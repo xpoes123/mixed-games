@@ -67,7 +67,7 @@ export function untold(state, before, hand) {
   for (const w of hand.wins) { const p = was(hand.players, "seat", w.seat); pot.set(p.person, pot.get(p.person) - w.amount); }
   // A bet nobody called is back in its stack already, which is not told either.
   if (before.hand?.hand === hand.hand) for (const p of before.people) if (pot.has(p.id)) pot.set(p.id, hand.roll ? p.stack : Math.min(p.stack, pot.get(p.id)));
-  return { ...state, choosing: null, next_hand_at: null, shown: {}, rabbit: null,
+  return { ...state, choosing: null, next_hand_at: null, rebuy_wait: null, shown: {}, rabbit: null,
     table: { ...state.table, status: state.table.status === "waiting" ? before.table.status : state.table.status }, // it waits because somebody is broke
     hand: { ...hand, done: false, wins: [], to_act: null },
     people: state.people.map((p) => (pot.has(p.id) ? { ...p, stack: pot.get(p.id), sitting_out: p.stack ? p.sitting_out : !!was(before.people, "id", p.id)?.sitting_out } : p)),

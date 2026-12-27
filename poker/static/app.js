@@ -4,7 +4,7 @@ import { mountChoose } from "./choose.js";
 import { mountTalk } from "./talk.js";
 import { makeClock, makeSync } from "./sync.js";
 import { askGiveSeat, askLeave, askMove, askRebuy, copyLink, dialog, el, flipSizes, gameName, gamesForm, hush, icon, mountPanel, MOST, NAME, num, openRebuys, run, toast,
-  shortName, usualStack, whole, why } from "./panel.js";
+  shortName, leftToBuy, usualStack, whole, why } from "./panel.js";
 
 const $ = (id) => document.getElementById(id);
 const code = location.pathname.startsWith("/t/") ? location.pathname.slice(3) : null;
@@ -129,7 +129,7 @@ function submit(id, work) {
   };
 }
 
-const games = gamesForm("new-");
+const games = gamesForm("new-", $("create").elements.big);
 $("create-games").replaceWith(games.node);
 submit("create", async (f) => {
   const stack = whole(f.stack), small = whole(f.small), big = whole(f.big);
@@ -137,7 +137,7 @@ submit("create", async (f) => {
   if (big > MOST) return "That big blind is too big.";
   if (!(small > 0 && big >= small)) return "The small blind cannot be bigger than the big blind.";
   if (games.wrong) return games.wrong;
-  const made = await createTable({ title: f.title, name: f.name, stack, pin: f.pin, roll: "off", choice: games.choice, bomb: games.bomb, games: games.games,
+  const made = await createTable({ title: f.title, name: f.name, stack, pin: f.pin, roll: "off", choice: games.choice, bomb: games.bomb || 0, games: games.games,
     stakes: { small_blind: small, big_blind: big } });
   location.href = `/t/${made.code}`;
 });
@@ -158,7 +158,9 @@ addEventListener("pageshow", () => { $("bots").disabled = false; }); // back fro
 submit("ask", async (f) => {
   const stack = whole(f.stack);
   if (f.stack && !(stack > 0 && stack <= MOST)) return "Type a number of chips, or leave it empty.";
-  await post(code, "request", { name: f.name, ...(f.stack && { stack }), ...(f.note && { note: f.note }), ...(f.pin && { pin: f.pin }) });
+  const limit = whole(f.limit);
+  if (f.limit && !(limit >= (stack || 1) && limit <= MOST)) return "The stop loss is all the chips you may buy, so it cannot be less than what you start with.";
+  await post(code, "request", { name: f.name, ...(f.stack && { stack }), ...(f.limit && { limit }), ...(f.note && { note: f.note }), ...(f.pin && { pin: f.pin }) });
   await refresh();
 });
 submit("pin", async (f) => {
@@ -236,7 +238,6 @@ function closeRoom() {
   for (const part of [room.talk, room.choose, room.table, room.review, room.panel]) try { part.destroy(); } catch (e) { broke("close", e); }
   $("review").hidden = true;
   $("notices").replaceChildren();
-  $("notices").held = false;
   room = null;
 }
 
@@ -289,6 +290,7 @@ const NAV = [ // id, label, key, icon, action
   ["ledger", "Ledger", "L", "ledger", () => room.panel.toggle("ledger")],
   ["chat", "Chat", "T", "chat", () => talk()],
   ["players", "Players", "P", "people", () => room.panel.toggle("players")],
+  ["settings", "Settings", "S", "settings", () => room.panel.toggle("settings")],
   ["keys", "Keys", "?", "keys", () => showKeys()],
 ];
 /** Phones get the small bar, so the table stays in sight. The word stands beside the button until it was used once. */
@@ -324,7 +326,7 @@ $("panel").addEventListener("panel", () => {
   if (!room?.panel) return; // still being mounted
   const tab = room.panel.tab;
   if (innerWidth >= 1200) localStorage.setItem("poker.panel", tab ? "open" : "shut");
-  for (const id of ["ledger", "chat", "players"]) $(`nav-${id}`).setAttribute("aria-expanded", tab === id);
+  for (const id of ["ledger", "chat", "players", "settings"]) $(`nav-${id}`).setAttribute("aria-expanded", tab === id);
   if (room.state) dot("chat", room.panel.unread());
 });
 $("shade").onclick = () => room?.panel.close();
@@ -334,7 +336,7 @@ function toggleReview(open = $("review").hidden) {
   if (open && room.review.open) room.review.open();
 }
 
-// ---------- notices: a row between the top bar and the table, so it never covers the buttons ----------
+// ---------- notices: they lie over the room, away from the buttons, and never move the table ----------
 
 function noticesFor(s) {
   const can = (c) => s.you.can.includes(c), out = [], { send } = room;
@@ -356,10 +358,10 @@ function noticesFor(s) {
     else if (twin) add(`r${r.id}`, `${r.name} wants to come in. ${twin.name} is already seated.`, no,
       can("kick") ? [`It is ${twin.name}`, () => askGiveSeat(send, r, twin), "white", "yes"] : ["Look", () => room.panel.open("players"), "white"]);
     else if (s.people.length > 5) add(`r${r.id}`, `${r.name} wants a seat. All 6 are taken.`, no);
-    else add(`r${r.id}`, `${r.name} wants a seat with ${num(r.stack)}. ${more}`, no, ["Approve", go("approve", { request: r.id }), "white", "yes"]);
+    else add(`r${r.id}`, `${r.name} wants a seat with ${num(r.stack)}${r.limit > r.stack ? `, up to ${num(r.limit)} in all` : ""}. ${more}`, no, ["Approve", go("approve", { request: r.id }), "white", "yes"]);
   }
   for (const r of openRebuys(s))
-    add(`b${r.person}`, `${r.name} asks for ${num(r.amount)} more chips.`, ["Decline", go("rebuy_answer", { person: r.person, ok: false }), "", "no"],
+    add(`b${r.person}`, `${r.name} asks for ${num(r.amount)} more chips${r.limit ? `, and up to ${num(r.limit)} in all` : ""}.`, ["Decline", go("rebuy_answer", { person: r.person, ok: false }), "", "no"],
       ["Approve", go("rebuy_answer", { person: r.person, ok: true }), "white", "yes"]);
 
   const mine = (s.rebuys || []).find((r) => r.person === s.you.id);
@@ -367,8 +369,8 @@ function noticesFor(s) {
   if (mine) add("mine", mine.approved ? `${num(mine.amount)} chips arrive when the hand ends.` : `You asked for ${num(mine.amount)} chips. ${host?.name || "The host"} has to approve.`,
     can("rebuy_cancel") && ["Take it back", go("rebuy_cancel")]);
   else if (me && !me.stack && !inHand) {
-    const amount = usualStack(s);
-    if (can("rebuy")) add("broke", "You are out of chips.", ["Other amount", () => askRebuy(send, s)], [`Rebuy ${num(amount)}`, go("rebuy", { amount }), "white"]);
+    const left = leftToBuy(s), amount = left ? Math.min(left, usualStack(s)) : usualStack(s);
+    if (can("rebuy")) add("broke", left === 0 ? `You are at your stop loss of ${num(s.you.limit)}.` : "You are out of chips.", ["Other amount", () => askRebuy(send, s)], [`Rebuy ${num(amount)}`, go("rebuy", { amount }), "white"]);
     else if (can("set_stack")) add("broke", "You are out of chips.", ["Set chips", () => room.panel.open("players"), "white"]);
     else add("broke", "You are out of chips. Ask the host for more.");
   }
@@ -383,18 +385,14 @@ function noticesFor(s) {
   return out;
 }
 
-/** While the table tells what happened, the row lies over the table instead of pushing it smaller. */
 function drawNotices(s) {
-  const box = $("notices"), old = new Map([...box.children].map((n) => [n.id, n])), behind = room.sync.behind();
+  const box = $("notices"), old = new Map([...box.children].map((n) => [n.id, n]));
   const list = noticesFor(s);
-  if (behind && !box.held) box.room = box.offsetHeight;
-  box.held = behind;
-  box.classList.toggle("held", behind);
   const nodes = list.map((n) => {
     const shape = JSON.stringify([n.words, n.actions.map((a) => a[0])]), id = `n-${n.key}`, was = old.get(id);
     if (was?.shape === shape) return was;
     const born = Date.now();
-    const node = el("div", { class: "notice", id }, el("p", {}, n.words), n.actions.length > 0 && el("div", {}, n.actions.map(([label, fn, cls = "", role]) =>
+    const node = el("div", { class: `notice${n.words.length > 56 ? " long" : ""}`, id }, el("p", {}, n.words), n.actions.length > 0 && el("div", {}, n.actions.map(([label, fn, cls = "", role]) =>
       // A second tap meant for the last notice must not land on the one that took its place.
       el("button", { type: "button", class: `btn ${cls}`, "data-role": role, onclick: (e) => { if (Date.now() - born > 400) fn(e); } }, label))));
     node.shape = shape;
@@ -404,7 +402,6 @@ function drawNotices(s) {
   const more = list.slice(1).filter((n) => n.key !== "start").length; // people waiting, not our own Start button
   box.dataset.more = more ? `${more} more` : "";
   box.classList.toggle("many", more > 0);
-  box.style.marginBottom = behind ? `${box.room - box.offsetHeight}px` : "";
 }
 
 // ---------- the sealed deck: every card we can see is checked against the hash published before the deal ----------

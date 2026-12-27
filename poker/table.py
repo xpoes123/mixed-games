@@ -131,7 +131,7 @@ Choice = Literal["off", "hand", "orbit"]
 ActSeconds = Annotated[int, Field(ge=5, le=600)] | None  # None: no limit
 BankSeconds = Annotated[int, Field(ge=0, le=300), AfterValidator(_off_or_five)]
 BankHands = Annotated[int, Field(ge=2, le=200)]
-Bomb = Annotated[int, Field(ge=0, le=50)]  # big blinds
+Bomb = Annotated[float, Field(ge=0, le=200, allow_inf_nan=False)]  # big blinds, also a part of one: the page asks for chips
 Positions = Annotated[list[Annotated[int, Field(ge=0, le=6)]], Field(max_length=7), AfterValidator(_distinct)]
 
 
@@ -167,6 +167,7 @@ class NewPractice(Msg):
 class SeatRequest(Msg):
     name: Name
     stack: Stack | None = None  # the table's starting stack
+    limit: Stack | None = None  # the most they want to bring in all: with the seat the host approves every rebuy up to it
     note: _text(140) | None = None
     pin: Pin | None = None
 
@@ -240,6 +241,7 @@ class MoveAnswer(Msg):
 class Approve(Msg):
     request: Id
     stack: Stack | None = None
+    limit: Stack | None = None  # instead of what they asked for
     seat: Annotated[int, Field(ge=0, lt=SEATS)] | None = None
     name: Name | None = None
     replaces: Id | None = None
@@ -264,6 +266,7 @@ class SetStack(Msg):
 
 class Rebuy(Msg):
     amount: Stack
+    limit: Stack | None = None  # a new limit, which the host approves together with the chips
 
 
 class RebuyAnswer(Msg):
@@ -386,6 +389,7 @@ class Person:
     new_stack: int | None = None  # waits for the hand to end
     bought_in: int | None = None  # chips brought minus chips taken away; stack - bought_in is won or lost at play
     rebuy: dict | None = None  # {"amount", "at", "approved"}; once approved it waits for the hand to end
+    limit: int | None = None  # `bought_in` may grow to this without asking again
     timed_out: bool = False  # sitting out because the clock ran out, not by choice
     dropped: bool = False  # and it ran out while they were disconnected: they sit in again when they are back
     was: str | None = None  # the token of someone who left, so that their ledger line goes on if they return
@@ -411,6 +415,9 @@ class Clock:
     runout: float = 1.5  # between streets while it runs twice
     flip: float = 15  # to say yes to a flip
     choose: float = 20  # dealer's choice, from the end of the hand before
+    bomb: float = 3  # more for the first decision of a bomb pot, while the page shows the antes, the deal and the flop
+    broke: float = 5  # the next hand waits this long for somebody who just lost everything to ask for chips
+    chips: float = 10  # and this long for the answer, once they asked
     alone: float = 60  # after this long without the person, no more hands are dealt at a practice table
 
 
@@ -541,9 +548,9 @@ class Table:
         rid = secrets.token_hex(8)
         # replaces: the seat the host said this person may take back. ask_until: when the old
         # device's time to object runs out, None while it has not been connected.
-        self.requests[rid] = {"id": rid, "token": token, "name": m.name, "stack": m.stack or self.starting_stack, "note": m.note, "pin": pin,
+        self.requests[rid] = {"id": rid, "token": token, "name": m.name, "stack": m.stack or self.starting_stack, "limit": m.limit, "note": m.note, "pin": pin,
                               "at": now, "replaces": None, "ask_until": None, "refused": False}
-        self._record(now, "request", request=rid, name=m.name, stack=m.stack or self.starting_stack)
+        self._record(now, "request", request=rid, name=m.name, stack=m.stack or self.starting_stack, limit=m.limit)
 
     def _allowed(self, p: Person, need: str, now: float) -> bool:
         return (need == "member" or p.id == self.host
@@ -848,6 +855,8 @@ class Table:
         del self.requests[r["id"]]
         self.declined.pop(r["token"], None)
         new = self._seat(r["token"], name, free[0] if m.seat is None else m.seat, m.stack or r["stack"], r["pin"])
+        limit = r.get("limit") if m.limit is None else m.limit
+        new.limit = limit if limit and limit > new.stack else None
         # Only under the name they asked for, or an approver could try old names on a newcomer and learn who they were.
         self._record_join(new, now, by=p.id, resumes=self._resume_line(new) if same_name(name, r["name"]) else None)
         self._say(now, f"{new.name} joined with {new.stack}")
@@ -881,8 +890,11 @@ class Table:
         if p.rebuy:
             raise Refused("rebuy_open")
         self._check_room(p, m.amount)
-        p.rebuy = {"amount": m.amount, "at": now, "approved": p.id == self.host or p.id in self.bots}
-        self._record(now, "rebuy", person=p.id, amount=m.amount)
+        p.rebuy = {"amount": m.amount, "at": now, "limit": m.limit if m.limit != p.limit else None}
+        # What the host agreed to once needs no second yes. A higher limit does.
+        within = bool(p.limit) and p.bought_in + m.amount <= p.limit and (p.rebuy["limit"] or 0) <= p.limit
+        p.rebuy["approved"] = p.id == self.host or p.id in self.bots or within
+        self._record(now, "rebuy", person=p.id, amount=m.amount, limit=m.limit)
         if not self.hand:
             self._land_rebuy(p, now)
 
@@ -989,6 +1001,7 @@ class Table:
         """Only between hands. Nothing about a rebuy is public before this."""
         if not p.rebuy or not p.rebuy["approved"]:
             return
+        p.limit = p.rebuy.get("limit") or p.limit
         if not p.stack and p.timed_out:
             p.sitting_out = p.timed_out = p.dropped = False
         # The hand or the host may have added chips since it was approved.
@@ -1119,12 +1132,24 @@ class Table:
         self._ask_choice(now)
         self.watch(now)
 
+    def _broke(self) -> list[Person]:
+        """Those who lost everything in the last hand and are still here. Not those who had nothing before it: they do not hold up the table."""
+        return [p for p in sorted(self.people.values(), key=lambda p: p.seat)
+                if self.dealt.get(p.seat) == p.id and p.token and not p.stack and p.id in self.online and not p.sitting_out]
+
+    def _deal_at(self) -> float | None:
+        """When the next hand starts: `next_at`, or a little later while somebody may still get chips for it."""
+        if self.next_at is None or self.hand:
+            return self.next_at
+        ask = self.next_at + self.clock.broke
+        return max([self.next_at, *(max(self.next_at, min(p.rebuy["at"], ask)) + self.clock.chips if p.rebuy else ask for p in self._broke())])
+
     def _choices(self) -> list[str]:
         """The table's games with enough cards for those who would be dealt in."""
-        return [g for g in self.games if len(self._ready()) <= GAME_SEATS.get(g, SEATS)]
+        return [g for g in self.games if len(self._ready()) + len(self._broke()) <= GAME_SEATS.get(g, SEATS)]
 
     def _bomb_size(self) -> int | None:
-        return self.bomb * self.stakes["big_blind"] or None
+        return max(1, round(self.bomb * self.stakes["big_blind"])) if self.bomb else None
 
     def _next_button(self, players: list[Person]) -> Person:
         return next((p for p in players if p.seat > self.button), players[0])
@@ -1233,6 +1258,8 @@ class Table:
                      players=[{"seat": p.seat, "person": p.id, "name": p.name, "stack": p.stack} for p in players])
         self._record_actions(now, "table")
         self._advance(now, moved=True)
+        if bomb and self.hand and self.hand.to_act is not None and self.deadline is not None:
+            self.deadline += self.clock.bomb
 
     def _advance(self, now: float, moved: bool) -> None:
         """After anything that may change whose turn it is."""
@@ -1379,7 +1406,7 @@ class Table:
         return self.deadline + actor.bank
 
     def next_event(self, now: float) -> float | None:
-        times = [None if self.choosing else self.next_at, self._choice_due(), self.own_until, self._flip_due()]
+        times = [None if self.choosing else self._deal_at(), self._choice_due(), self.own_until, self._flip_due()]
         if self.hand:
             times.append(self._turn_ends())
         else:
@@ -1426,7 +1453,7 @@ class Table:
             self._flip_step(now)
         if (due := self._choice_due()) is not None and now >= due:
             self._chosen(now, "clock" if due else "away")
-        if self.next_at is not None and now >= self.next_at and not self.choosing:
+        if self.next_at is not None and now >= self._deal_at() and not self.choosing:
             self._deal(now)
 
     def _say(self, now: float, text: str) -> None:
@@ -1442,7 +1469,7 @@ class Table:
         self.events = [*self.events, {"seq": self.seq, "at": _ms(now), "event": event, **fields}][-MAX_EVENTS:]
 
     def _record_join(self, p: Person, now: float, by: str, resumes: str | None) -> None:
-        self._record(now, "join", person=p.id, name=p.name, seat=p.seat, stack=p.stack, bought_in=p.bought_in, by=by,
+        self._record(now, "join", person=p.id, name=p.name, seat=p.seat, stack=p.stack, bought_in=p.bought_in, limit=p.limit, by=by,
                      resumes=resumes)
 
     def _record_actions(self, now: float, by: str) -> None:
@@ -1504,7 +1531,7 @@ class Table:
                 "hands_left": self.rotate_every - self.hands_in_game if self.choice == "off" else None,
             },
             "you": {
-                "id": me.id, "seat": me.seat, "sitting_out": me.sitting_out, "has_pin": me.pin is not None,
+                "id": me.id, "seat": me.seat, "sitting_out": me.sitting_out, "has_pin": me.pin is not None, "limit": me.limit,
                 "can": [kind for kind, (need, _) in COMMANDS.items() if self._allowed(me, need, now)],
                 "move_request": next(
                     ({"request": r["id"], "until": _ms(r["ask_until"])} for r in self.requests.values()
@@ -1521,7 +1548,7 @@ class Table:
                        for p in sorted(self.people.values(), key=lambda p: p.seat)]
                       + [_line(g["person"], g["name"], g["bought_in"], g["stack"], True) for g in self.gone],
             "rebuys": [{"person": p.id, "name": p.name, "amount": p.rebuy["amount"], "at": _ms(p.rebuy["at"]),
-                        "approved": p.rebuy["approved"]}
+                        "approved": p.rebuy["approved"], "limit": p.rebuy.get("limit")}
                        for p in sorted(self.people.values(), key=lambda p: p.rebuy["at"] if p.rebuy else 0)
                        if p.rebuy and (p is me or self._allowed(me, "approve", now))],
             "hand": hand,
@@ -1543,7 +1570,10 @@ class Table:
                                 "bank_deadline": self.deadline and _ms(self._turn_ends())},
             "choosing": self.choosing and {"seat": self.people[self.choosing["person"]].seat, "deadline": _ms(self.choosing["deadline"]),
                                            "games": self._choices(), "bomb": self._bomb_size(), "yours": self.choosing["person"] == me.id},
-            "next_hand_at": None if self.choosing else self.next_at and _ms(self.next_at),
+            "next_hand_at": None if self.choosing else self.next_at and _ms(self._deal_at()),
+            # The next hand is held up for these people, who are out of chips. It does not say whether they asked for more.
+            "rebuy_wait": {"people": [p.id for p in self._broke()], "from": _ms(self.next_at)}
+            if self.next_at and not self.choosing and self._broke() else None,
             "chat": self.chat,
             "log": self.log,
             "history": [{"rabbit": None, **{k: v for k, v in h.items() if k not in ("seals", "log")}} for h in self.history],
@@ -1552,7 +1582,7 @@ class Table:
             view["legal"] = {**_legal(self.hand.legal()), "roll": self._may_roll()}
         if self._allowed(me, "approve", now):
             view["requests"] = [
-                {"id": r["id"], "name": r["name"], "note": r["note"], "stack": r["stack"], "at": _ms(r["at"]),
+                {"id": r["id"], "name": r["name"], "note": r["note"], "stack": r["stack"], "limit": r.get("limit"), "at": _ms(r["at"]),
                  "played_before": r["token"] in self.played,
                  "same_name_as": next((p.id for p in self.people.values()
                                        if p.token and same_name(p.name, r["name"])), None),

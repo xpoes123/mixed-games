@@ -131,6 +131,10 @@ dialog.broad { max-width: 900px; }
   #plate { display: none; }
 }
 
+/* a bomb size of your own beside the usual ones */
+.bombsize { display: flex; gap: 8px; }
+.bombsize > * { flex: 1; min-width: 0; }
+
 /* the room */
 #room { height: 100dvh; display: grid; grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr) auto; }
 #top { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 52px; padding: 4px 8px 4px 16px; }
@@ -144,14 +148,16 @@ nav svg { display: none; }
 nav [aria-expanded=true] { color: #fff; background: var(--surface); }
 @media (hover: hover) { nav button:hover { color: #fff; } }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); margin-left: 6px; flex: none; }
-#notices { grid-area: 2 / 1; position: relative; display: grid; gap: 6px; justify-items: center; padding: 2px 12px 14px; z-index: 41; }
-#notices:empty:not(.held) { display: none; }
+/* Notices lie over the room and take no space of their own: the table never moves for one. On a wide screen they stand in the empty middle of the top bar. */
+#notices { grid-area: 2 / 1; height: 0; position: relative; display: grid; align-content: start; justify-items: center; padding: 0 12px; z-index: 41; pointer-events: none; }
+@media (min-width: 1200px) { #notices { grid-area: 1 / 1 / 2 / -1; margin-top: 4px; justify-items: start; padding: 0 0 0 290px; } #notices .notice { max-width: min(470px, 100% - 540px); } } /* between the title and the menu */
 .notice { display: flex; align-items: center; justify-content: space-between; gap: 6px 16px; width: 100%; max-width: 620px; padding: 6px 6px 6px 16px; border-radius: 8px;
-  background: var(--surface); font-weight: 600; }
+  background: var(--surface); font-weight: 600; pointer-events: auto; box-shadow: 0 0 0 1px #ffffff14, 0 6px 20px #0008; }
 .notice p { min-width: 0; overflow-wrap: anywhere; }
 .notice div { display: flex; gap: 6px; flex: none; }
 .notice:not(:has(button)) { width: auto; padding: 10px 16px; }
-.notice:nth-child(n+3) { display: none; }
+.notice:nth-child(n+2) { display: none; }
+#notices.many::after { content: attr(data-more); margin-top: 3px; padding: 1px 8px; border-radius: 6px; background: var(--surface); font-size: 12px; font-weight: 600; color: var(--muted); }
 #table { grid-area: 3 / 1; position: relative; min-height: 0; min-width: 0; }
 /* what people say, at their seats, and the bar to say something */
 .talk { position: fixed; inset: 0; z-index: 30; pointer-events: none; }
@@ -274,11 +280,12 @@ td:last-child { font-weight: 750; }
   nav .new { padding: 0 8px; gap: 6px; }
   nav .new span { display: block; }
   nav .new .dot { right: auto; left: 24px; }
+  @media (max-width: 429px) { nav .new { padding: 0; } nav .new span { display: none; } nav .new .dot { right: 7px; left: auto; } }
+  @media (max-width: 379px) { nav button { min-width: 38px; } }
   nav .dot { position: absolute; right: 7px; top: 8px; margin: 0; box-shadow: 0 0 0 2px var(--room); }
-  #notices { padding: 2px 8px 10px; }
-  .notice:nth-child(n+2) { display: none; }
-  #notices.many .notice:first-child { position: relative; padding-bottom: 22px; }
-  #notices.many::after { content: attr(data-more); position: absolute; left: 24px; bottom: 15px; font-size: 12px; font-weight: 600; color: var(--muted); }
+  #notices { padding: 0 8px; }
+  .notice { padding: 4px 4px 4px 12px; font-size: 14px; line-height: 1.25; }
+  .notice .btn { height: 38px; min-height: 0; padding: 0 12px; font-size: 14px; }
   #panel { position: fixed; inset: auto 0 0; height: min(76dvh, 640px); border-radius: 12px 12px 0 0; z-index: 60; box-shadow: 0 -12px 40px #000a; animation: up .26s cubic-bezier(.2, 1, .3, 1); transition: translate .2s; }
   #panel.drag { transition: none; }
   .grip { display: block; height: 22px; margin-bottom: -6px; touch-action: none; cursor: grab; flex: none; }
@@ -287,17 +294,16 @@ td:last-child { font-weight: 750; }
 }
 @media (max-width: 899px) and (max-height: 500px) { /* a phone on its side: the sheet comes in from the right */
   #top { min-height: 44px; padding-top: 0; padding-bottom: 0; }
-  #notices { padding-bottom: 12px; }
   #panel { inset: 0 0 0 auto; width: min(380px, 60vw); height: auto; border-radius: 12px 0 0 12px; animation-name: side; }
   .grip { display: none; }
   @keyframes side { from { translate: 100% 0; } }
 }
 @media (max-width: 374px) { #game { font-size: 14px; } }
 @media (max-width: 460px) {
-  .notice:has(button + button) { flex-wrap: wrap; padding: 10px; }
-  .notice:has(button + button) p { flex: 1 0 100%; }
-  .notice:has(button + button) div { flex: 1; }
-  .notice:has(button + button) .btn { flex: 1; }
+  .notice.long { flex-wrap: wrap; padding: 10px; }
+  .notice.long p { flex: 1 0 100%; }
+  .notice.long div { flex: 1; }
+  .notice.long .btn { flex: 1; }
 }
 
 #toast { position: fixed; inset: 5px 0 auto; margin: 0 auto; width: fit-content; max-width: min(480px, calc(100vw - 24px)); border: 0; border-radius: 8px; padding: 11px 16px; z-index: 90;

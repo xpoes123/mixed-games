@@ -7,9 +7,11 @@
 - `design/feel.html` is the prototype. New ideas may start there, but nobody plays on it.
 
 ## Next
-1. Play on real phones, Safari and Firefox: nothing has been tested there.
-2. Split showdowns wait 1 to 2.6 s longer than others, because each line is read out. Shorten table.js and `_show_time` together if that feels slow.
-3. A walkthrough with pictures for the blog post on the share page.
+1. Tic Tac Tomaha, then Oma-Limbo and Oma-Guts (branch `games`).
+2. Real phones and real Safari: only the Firefox and WebKit engines were tested.
+3. To decide: a file anybody can download with every card of the night, opened after the game (docs/SPEC.md says folded cards stay private).
+4. A rules card for each game, and a button that picks one.
+5. Split showdowns wait 1 to 2.6 s longer than others. Shorten table.js and `_show_time` together if that feels slow.
 
 ## Parked
 - Load figures for many tables; memory limits in poker.service are guesses.

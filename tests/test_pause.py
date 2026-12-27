@@ -88,7 +88,9 @@ def test_a_restart_in_the_middle():
     if t.next_at is None:  # one player has everything
         pytest.skip("nobody left to play")
     t = reload(t, now + 3)
-    assert t.next_at == t.own_until == at and view(t, now=now + 3)["next_hand_at"] == mod._ms(at)
+    assert t.next_at == t.own_until == at
+    at = t._deal_at()  # a little later when somebody lost everything
+    assert at == t.next_at + (t.clock.broke if t._broke() else 0) and view(t, now=now + 3)["next_hand_at"] == mod._ms(at)
     due(t, at - .1)
     assert not t.hand
     due(t, at)

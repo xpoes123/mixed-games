@@ -177,16 +177,21 @@ export const usualStack = (s) => (s.table.stakes.big_blind || 10) * 100;
 /** Rebuys this person may answer. A co-host may not approve their own, and the host's own needs no answer. */
 export const openRebuys = (s) => s.you.can.includes("rebuy_answer") ? (s.rebuys || []).filter((r) => !r.approved && r.person !== s.you.id) : [];
 
+/** Chips you may still buy without asking, or null without a stop loss. */
+export const leftToBuy = (s) => s.you.limit ? Math.max(0, s.you.limit - (s.ledger?.find((r) => r.person === s.you.id)?.bought_in ?? s.you.limit)) : null;
+
 export function askRebuy(send, state) {
   const input = el("input", { ...CHIPS, value: num(usualStack(state)) });
-  const mine = state.table.host === state.you.id;
+  const mine = state.table.host === state.you.id, left = leftToBuy(state), top = el("input", { ...CHIPS, required: false, placeholder: "No limit set", value: state.you.limit ? num(state.you.limit) : "" });
   ask({
-    title: "Rebuy", ok: mine ? "Add chips" : "Ask for chips", fields: [field("Chips", input)],
-    body: mine ? "The chips arrive between hands and go in the ledger." : "The host approves it. The chips arrive between hands.",
+    title: "Rebuy", ok: mine ? "Add chips" : "Ask for chips", fields: [field("Chips", input), !mine && field("Stop loss", top, "The most chips you will buy in all. The host agrees once, then rebuys up to it need no asking.")].filter(Boolean),
+    body: left ? `${num(left)} left before your stop loss. Up to that the chips come without asking.` : mine ? "The chips arrive between hands and go in the ledger." : "The host approves it. The chips arrive between hands.",
     onOk: async () => {
       const amount = whole(input.value);
       if (!(amount > 0 && amount <= MOST)) throw say(CHIPS_SAY);
-      await send("rebuy", { amount });
+      const limit = whole(top.value);
+      if (top.value.trim() && !(limit > 0 && limit <= MOST)) throw say(CHIPS_SAY);
+      await send("rebuy", { amount, ...(!mine && limit && limit !== state.you.limit && { limit }) });
     },
   });
 }
@@ -332,19 +337,21 @@ function playersView(send, code, now) {
 
   function request(first) {
     const name = el("b"), about = el("p", { class: "note" }), info = el("p", { class: "note" });
-    const chips = el("input", { ...CHIPS, value: num(first.stack) }), seat = el("select");
+    const chips = el("input", { ...CHIPS, value: num(first.stack) }), seat = el("select"), top = el("input", { ...CHIPS, required: false, placeholder: "None", value: first.limit ? num(first.limit) : "" });
     const rename = el("input", { type: "text", maxlength: 20, autocomplete: "off", value: first.name });
     const renameField = field("Name at the table", rename);
     const yes = button("Approve", (e) => {
       const stack = whole(chips.value);
       if (!(stack > 0 && stack <= MOST)) return toast(CHIPS_SAY);
-      const extra = seat.value === "" ? {} : { seat: Number(seat.value) };
+      const extra = seat.value === "" ? {} : { seat: Number(seat.value) }, limit = top.value.trim() ? whole(top.value) : stack;
+      if (!(limit > 0 && limit <= MOST)) return toast(CHIPS_SAY);
+      if (limit !== r.limit && (r.limit || limit > stack)) extra.limit = limit;
       if (rename.value.trim() && rename.value.trim() !== r.name) extra.name = rename.value.trim();
       run(send("approve", { request: r.id, stack, ...extra }), e.currentTarget, "", extra.name && { invalid: NAME });
     }, "btn white");
     const no = button("Decline", (e) => run(send("decline", { request: r.id }), e.currentTarget));
     const give = button("", () => askGiveSeat(send, r, now().people.find((p) => p.id === r.same_name_as)), "btn wide");
-    const form = el("div", { class: "two" }, field("Chips", chips), field("Seat", seat));
+    const form = el("div", {}, el("div", { class: "two" }, field("Chips", chips), field("Stop loss", top)), field("Seat", seat));
     const pair = el("div", { class: "pair" }, no, yes);
     let r = first, free = null;
     return {
@@ -481,7 +488,7 @@ function rebuyRow(send, now) {
       if (!r || r.amount !== next.amount) chips.value = num(next.amount);
       r = next;
       const s = now(), mine = r.person === s.you.id;
-      text(line, r.approved ? `${mine ? "You get" : `${r.name} gets`} ${num(r.amount)} when the hand ends.` : `${mine ? "You asked" : `${r.name} asks`} for ${num(r.amount)}.`);
+      text(line, r.approved ? `${mine ? "You get" : `${r.name} gets`} ${num(r.amount)} when the hand ends.` : `${mine ? "You asked" : `${r.name} asks`} for ${num(r.amount)}${r.limit ? `, and a stop loss of ${num(r.limit)}` : ""}.`);
       pair.hidden = !openRebuys(s).includes(r);
       undo.hidden = !mine;
     },
@@ -525,12 +532,20 @@ function chatView(send) {
 // ---------- which games, and who picks them: on the page for a new table and in the settings ----------
 
 const CHOICE = [["off", "Off"], ["hand", "Every hand"], ["orbit", "Once around"]];
-export function gamesForm(prefix) {
+/** The big blind is an input beside this form. A bomb is kept in big blinds, but everybody reads and types chips. */
+export function gamesForm(prefix, big) {
   const boxes = Object.keys(GAMES).filter((id) => !NOT_YET.includes(id)).map((id) => [id, el("input", { type: "checkbox", name: "games", value: id })]);
   const radios = CHOICE.map(([id]) => el("input", { type: "radio", name: `${prefix}choice`, value: id }));
   const legend = el("legend", {}, "Games"), note = el("small");
-  const bomb = menu([[0, "Off"], [2, "2 big blinds"], [5, "5 big blinds"], [10, "10 big blinds"]], (n) => n === 1 ? "1 big blind" : `${n} big blinds`);
-  const bombField = field("Bomb pots", bomb.node, "The button may ask for one. Everybody puts this in, and betting starts on the flop.");
+  const bomb = el("select"), own = el("input", { ...CHIPS, required: false, placeholder: "Chips each", "aria-label": "Chips each for a bomb pot" }), blind = () => whole(big.value) || 0;
+  const bombField = field("Bomb pots", el("div", { class: "bombsize" }, bomb, own), "The button may ask for one. Everybody puts this in, and betting starts on the flop.");
+  const sizes = () => { // the same sizes in chips after the blinds change
+    const was = bomb.value || "0", list = [["0", "Off"], ...[5, 10, 20].map((n) => [String(n), blind() ? `${num(n * blind())} each` : `${n} big blinds`]), ["own", "Custom"]];
+    if ([...bomb.options].map((o) => o.text).join() !== list.map(([, label]) => label).join()) bomb.replaceChildren(...list.map(([value, label]) => el("option", { value }, label)));
+    bomb.value = was;
+    own.hidden = bomb.value !== "own";
+  };
+  bomb.onchange = () => { sizes(); if (!own.hidden) own.focus(); };
   const chip = (input, label, title) => el("label", { title }, input, el("span", {}, label));
   const form = {
     node: el("div", { class: "games" },
@@ -538,21 +553,25 @@ export function gamesForm(prefix) {
       el("fieldset", {}, el("legend", {}, "Dealer's choice"), el("div", { class: "seg" }, radios.map((r, i) => chip(r, CHOICE[i][1]))), note), bombField),
     get games() { return boxes.filter(([, box]) => box.checked).map(([id]) => id); },
     get choice() { return radios.find((r) => r.checked).value; },
-    get bomb() { return bomb.value; },
+    get bomb() { return bomb.value === "own" ? whole(own.value) / blind() : +bomb.value; },
     set(games, choice, size = 0) {
-      bomb.value = size;
+      sizes();
+      bomb.value = [0, 5, 10, 20].includes(size) ? String(size) : "own";
+      if (bomb.value === "own") own.value = num(Math.round(size * blind()));
       for (const [id, box] of boxes) box.checked = games.includes(id);
       for (const r of radios) r.checked = r.value === choice;
       form.tidy();
     },
     /** What is wrong with it, or nothing. */
-    get wrong() { return !form.games.length ? "Pick at least one game." : form.choice !== "off" && form.games.length < 2 && !form.bomb ? "Dealer's choice needs at least 2 games to pick from, or bomb pots." : ""; },
+    get wrong() { return !form.games.length ? "Pick at least one game." : form.choice !== "off" && !(form.bomb >= 0 && form.bomb <= 200 && (bomb.value !== "own" || whole(own.value))) ? `Type how many chips a bomb pot costs each, up to ${num(200 * blind())}.`
+      : form.choice !== "off" && form.games.length < 2 && !form.bomb ? "Dealer's choice needs at least 2 games to pick from, or bomb pots." : ""; },
     tidy() {
       const { choice } = form;
       text(legend, choice === "off" ? "Games" : "Games to pick from");
       text(note, { off: "", hand: "Whoever gets the button picks the game for that hand.", orbit: "The button picks a game, and it stays until the button has gone once around." }[choice]);
       note.hidden = !note.textContent;
       bombField.hidden = choice === "off";
+      sizes();
     },
   };
   form.set(["nlhe"], "off");
@@ -585,7 +604,7 @@ function pick(k, label) {
 function settingsView(send, now) {
   const title = el("input", { type: "text", maxlength: 40, required: true, autocomplete: "off" });
   const small = el("input", CHIPS), big = el("input", CHIPS), every = el("input", { ...CHIPS, maxlength: 3 });
-  const games = gamesForm("set-");
+  const games = gamesForm("set-", big);
   const twice = el("input", { type: "checkbox" }), roll = el("input", { type: "checkbox" });
   const everyField = field("Hands before the game changes", every);
   /** A form of the host's. parts: its fields. keys: what it shows of state.table. fill(t), tidy(), and read(s): what to send, or what is wrong as text. */
@@ -640,7 +659,7 @@ function settingsView(send, now) {
       if (games.wrong) return games.wrong;
       if (!(n >= 1 && n <= 100)) return "The game can change every 1 to 100 hands.";
       const order = [...s.table.games.filter((g) => games.games.includes(g)), ...games.games.filter((g) => !s.table.games.includes(g))];
-      return { title: title.value.trim(), games: order, rotate_every: n, run_twice: twice.checked ? "ask" : "off", choice: games.choice, bomb: games.bomb,
+      return { title: title.value.trim(), games: order, rotate_every: n, run_twice: twice.checked ? "ask" : "off", choice: games.choice, bomb: games.choice === "off" ? games.bomb || 0 : games.bomb,
         roll: roll.checked ? "ask" : "off",
         stakes: { ...s.table.stakes, small_blind: sb, big_blind: bb } };
     },
@@ -769,6 +788,7 @@ function logView() {
 const ICONS = {
   close: "M6 6l12 12M18 6L6 18", link: "M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7l-1.5 1.500M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7l1.5-1.5",
   hands: "M4 5v5h5M4.5 10a8 8 0 1 1-.5 4M12 8v4.500l3 2", ledger: "M5 3h14v18H5zM9 8h6M9 12h6M9 16h4",
+  settings: "M4 7h9M19 7h1M16 4.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5zM4 17h1M11 17h9M8 14.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5z",
   chat: "M4 5h16v11H10l-5 4v-4H4z", people: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-4 2.7-6 6.5-6s6.5 2 6.5 6M16 4.500a3.5 3.5 0 0 1 0 6.500M18 14.500c2.3.8 3.5 2.7 3.5 5.5",
   keys: "M2 6h20v12H2zM6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8",
 };

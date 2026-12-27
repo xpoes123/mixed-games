@@ -34,7 +34,7 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   /* cards drawn: under the plate, away from the dealer button and the bet; beside it at the top and at your own place, where there is no room below */
   .drew{position:absolute;top:calc(100% - 3px);left:4px;z-index:2;padding:0 6px;border-radius:4px;background:#0d0e10;color:#d5d8dd;box-shadow:0 0 0 1px #ffffff26;font-size:12px;font-weight:650;line-height:17px;white-space:nowrap}
   .seat:is([data-slot="4"],[data-slot="5"]) .drew{left:auto;right:4px}.seat:is([data-slot="0"],[data-slot="3"]) .drew{top:calc(50% - 8px);left:auto;right:calc(100% + 7px)}
-  .drew:empty{display:none}
+  .drew:empty{display:none}.drew.best{background:#f5c542;color:#17130a;box-shadow:none}
   /* Cards shown by the two top corners may go below their plate, so on a big screen their label is beside it, away from the dealer button. */
   &.large .seat:is([data-slot="2"],[data-slot="4"]) .drew{top:calc(50% - 8px);left:auto;right:calc(100% + 7px)}&.large .seat[data-slot="4"] .drew{right:auto;left:calc(100% + 7px)}
   .tag:empty{display:none}.seat[data-slot="4"] .tag,.seat[data-slot="5"] .tag{left:auto;right:5px}
@@ -63,6 +63,7 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   .card .f.solid{background:currentColor;box-shadow:inset 0 0 0 calc(var(--w)*.035) #fff,0 0 0 .5px #0006,0 2px 6px #0006}.card .solid .r{color:#fff}.card .solid .s1{fill:#fff}
   .card.flat{perspective:none}.card.flat .in{transform:none;transform-style:flat;transition:none}.card.flat .f{transform:none;backface-visibility:visible;-webkit-backface-visibility:visible}.card.flat .b{display:none}
   .card .f:after{content:"";position:absolute;inset:0;border-radius:inherit;background:#000;opacity:0;transition:opacity .2s}.card.dim .f:after{opacity:.45}
+  .card .f:before{content:"";position:absolute;inset:0;z-index:1;border-radius:inherit;box-shadow:inset 0 0 0 2px #f5c542;opacity:0;transition:opacity .25s}.card.lit .f:before{opacity:1}.card.lit .f{box-shadow:0 0 10px #f5c54266,0 2px 6px #0006}
   .stage>.card.mine{z-index:30;cursor:grab;touch-action:none;pointer-events:auto}
 
   .stage>.card.mine{transition:opacity .2s}.card.laid{opacity:.4}.card.laid.fan{opacity:1}.card.laid.fan .f:after{background:var(--felt);opacity:.6}.card.rab .f:after{opacity:.3}

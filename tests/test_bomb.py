@@ -186,10 +186,10 @@ def test_nobody_chose_means_no_bomb():
 
 
 def test_refused_when_off_and_who_is_asked():
-    for size in (0, 1, 50):
+    for size in (0, 1, 2.5, 50):
         t = table(bomb=size)
         assert view(t)["table"]["bomb"] == size
-    for bad in (-1, 51, 2.5, "5", True):
+    for bad in (-1, 201, "5", True):
         assert code(table, bomb=bad) == code(host, t, "settings", bomb=bad) == "invalid"
     t = table(bomb=0)
     host(t, "start")
@@ -303,3 +303,33 @@ def test_the_page_reads_them():
     hand = Hand.new("h", "nlhe", [(1, 20), (2, 30)], 1, Stakes(), bomb=50)
     text = hf.dumps(hf.dump_hand(hand))
     assert node("return h.parse(data).errors;", text) == []
+
+
+def test_the_first_decision_gets_time_to_see_the_hand_begin():
+    from poker import bots
+    t = make(3)
+    host(t, "settings", choice="hand", bomb=5)
+    host(t, "start")
+    now = NOW
+    for bomb in (False, True):
+        now = max(now, t.next_at or 0)
+        due(t, now)
+        send(t, t.people[t.choosing["person"]], "choose_game", now, game="nlhe", bomb=bomb)
+        due(t, now)
+        assert t.deadline == pytest.approx(now + t.act_seconds + (t.clock.bomb if bomb else 0))
+        assert (bots.delay(view(t, t._actor(), now), random.Random(1)) >= 3) == bomb
+        move(t, "fold", now)
+        assert t.deadline == pytest.approx(now + t.act_seconds)
+        fold_out(t, now)
+
+
+@pytest.mark.parametrize("size, chips", [(5, 50), (7.5, 75), (1 / 3, 3), (.001, 1), (200, 2000), (0, None)])
+def test_any_size_in_chips(size, chips):
+    t = make(3, stakes={"small_blind": 5, "big_blind": 10}, games=["nlhe", "plo"], choice="hand", bomb=size)
+    assert t._bomb_size() == chips and reload(t)._bomb_size() == chips
+
+
+@pytest.mark.parametrize("size", [-1, 201, True, "5", float("nan"), float("inf"), None])
+def test_sizes_that_are_none(size):
+    with pytest.raises(Exception):
+        make(3, bomb=size)

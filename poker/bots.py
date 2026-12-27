@@ -161,4 +161,7 @@ def delay(state: dict, rng: random.Random) -> float:
         watching = not any(p["id"] in inside for p in people)
     else:
         watching = all(p["sitting_out"] or not p["stack"] for p in people)
-    return wait / 3 if watching else wait
+    if watching:
+        wait /= 3
+    opening = hand and hand["bomb"] and hand["street"] == "flop" and hand["log"][-1]["type"] == "street"
+    return wait + 3 if opening else wait  # as Clock.bomb: the page shows the antes, the deal and the flop first

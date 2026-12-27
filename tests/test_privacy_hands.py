@@ -13,7 +13,7 @@ from test_server_helpers import act, actor, site, table, wait_for
 CARD = re.compile(r"[2-9TJQKA][cdhs]")
 HEX32, HEX64 = re.compile(r"[0-9a-f]{32}"), re.compile(r"[0-9a-f]{64}")
 ALLOWED_KEYS = {
-    "state": {"boot", "turn_id", "flip", "flip_next", "rabbit", "run_twice", "roll", "choosing", "ledger", "rebuys", "type", "version", "now", "table", "you", "people", "hand", "legal", "timer", "shown", "next_hand_at", "chat",
+    "state": {"boot", "turn_id", "flip", "flip_next", "rabbit", "run_twice", "roll", "choosing", "rebuy_wait", "ledger", "rebuys", "type", "version", "now", "table", "you", "people", "hand", "legal", "timer", "shown", "next_hand_at", "chat",
               "history", "log", "requests", "pin_locked"},
     "hand": {"hand", "game", "name", "button", "turn", "to_act", "done", "street", "pot", "pots", "board", "boards", "players", "wins",
              "seals", "log", "kind", "roll", "bomb"},
@@ -23,7 +23,7 @@ ALLOWED_KEYS = {
     "win": {"pot", "half", "seat", "amount", "hand"},
     "card": {"card", "deck", "i", "salt"},
     "line": {"person", "name", "bought_in", "stack", "net", "left"},
-    "rebuy": {"person", "name", "amount", "at", "approved"},
+    "rebuy": {"person", "name", "amount", "at", "approved", "limit"},
 }
 
 

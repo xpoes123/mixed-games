@@ -226,7 +226,7 @@ def test_rebuy_is_asked_answered_and_lands():
     t = make(3)
     p = person(t, 1)
     say(t, p, "rebuy", NOW + 1, amount=500)
-    want = {"person": p.id, "name": "P1", "amount": 500, "at": int((NOW + 1) * 1000), "approved": False}
+    want = {"person": p.id, "name": "P1", "amount": 500, "at": int((NOW + 1) * 1000), "approved": False, "limit": None}
     assert view(t)["rebuys"] == view(t, p)["rebuys"] == [want] and view(t, person(t, 2))["rebuys"] == []
     assert p.stack == 1000 and code(say, t, p, "rebuy", amount=5) == "rebuy_open"
     host(t, "rebuy_answer", person=p.id, ok=True)
