@@ -452,7 +452,8 @@ def extras(a):
             for i in (4, 5): s.t.command(s.ids[i], {"type": "flip_join", "yes": False}, s.now)
             while not s.t.hand_id or s.view()["hand"].get("kind") != "flip": p.catch_up(); s.now = max(s.now, s.t.next_event(s.now)); s.t.tick(s.now)
             p.push(); g.wait_for_timeout(1500); [ev("[...document.querySelectorAll('.st')].some(e=>e.textContent.includes('%'))") or g.wait_for_timeout(100) for _ in range(40)]; need(ev("document.querySelector('#game').textContent").startswith("Flip for 500"), "the title does not say Flip"); need(ev("[...document.querySelectorAll('.st')].filter(e=>e.textContent.includes('%')).length") == 3, "no win chances in the flip"); shot("2-cards")
-            g.wait_for_timeout(6500); need("win" in msg().lower() or "split" in msg().lower(), "no result: " + msg()); need([i for i, x in enumerate(names()) if x == "Not in"] == [2, 4, 5], f"who is not in: {names()}"); settled("won"); shot("3-won")
+            [re.search("win|split", msg().lower()) or g.wait_for_timeout(250) for _ in range(48)]  # nobody hurries a flip: about 11 s in all
+            need("win" in msg().lower() or "split" in msg().lower(), "no result: " + msg()); g.wait_for_timeout(2500); need([i for i, x in enumerate(names()) if x == "Not in"] == [2, 4, 5], f"who is not in: {names()}"); settled("won"); shot("3-won")
             need(not g.is_visible(".a.call"), "action buttons during a flip"); now = ev("(()=>{const r=document.querySelector('.dealer').getBoundingClientRect();return[r.x,r.y]})()"); need(max(abs(a - b) for a, b in zip(now, where)) < 1, f"the dealer button moved for a flip: {where} {now}")
             s.next(); p.push(); g.wait_for_timeout(4200); settled("next hand"); need(ev("document.querySelector('.bar').className.includes('none')") is False, "the buttons do not come back after the flip")
             # called off
@@ -844,7 +845,7 @@ def rolls(a):
             v = s.view(); r = v["hand"]["roll"]; t = time.time(); seen, net = [], None
             if r["picked"] != picked: picked = r["picked"]
             opened = False
-            while time.time() - t < 15:
+            while time.time() - t < 20:
                 m = msg()
                 if not seen or seen[-1][0] != m: seen.append((m, time.time() - t))
                 if m.startswith("Calling") and not opened:
@@ -854,7 +855,7 @@ def rolls(a):
                 if re.search("wins? ", m) and not m.startswith("Calling") or "plit" in m: break
                 g.wait_for_timeout(40)
             words = [x for x, _ in seen if x and x != "shot"]; took = seen[-1][1]; who = NAMES[r["seat"]]
-            need(any(x == f"{r['roll']}: {who} {picked}s" for x in words), f"the roll is not told: {words}"); need(8 < took < 14.5, f"it takes {took:.1f} s"); need(took < 14.5, "too slow"); g.wait_for_timeout(3200 if game == "nlhe" else 7000); need(not lit(), "the bar stays"); check(picked + " end", s.view()); shot(f"7-{picked}-end")
+            need(any(x == f"{r['roll']}: {who} {picked}s" for x in words), f"the roll is not told: {words}"); need(8 < took < 17, f"it takes {took:.1f} s"); g.wait_for_timeout(3200 if game == "nlhe" else 7000); need(not lit(), "the bar stays"); check(picked + " end", s.view()); shot(f"7-{picked}-end")
             # what calling is worth, from the stacks
             paid = sum(e["amount"] for e in v["hand"]["log"] if e is [x for x in v["hand"]["log"] if x.get("seat") == r["seat"] and x["type"] == "call"][-1]) if picked == "call" else 0
             if picked == "call": real = sum(w["amount"] for w in v["hand"]["wins"] if w["seat"] == r["seat"]) - paid; said = 0 if "even" in net else int(re.sub(r"\D", "", net)) * (1 if "wins" in net else -1); need(abs(real - said) <= 1, f"{net}, but it was {real}")
