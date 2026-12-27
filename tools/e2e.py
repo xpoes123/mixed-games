@@ -635,7 +635,7 @@ def project_python() -> str:
 async def run_step(browser, base: str, name: str, serial: int) -> bool:
     w, start, note = World(browser, base, name, serial), time.monotonic(), ""
     try:
-        note = await asyncio.wait_for(STEPS[name](w), 110)
+        note = await asyncio.wait_for(STEPS[name](w), 240 if name == "split" else 110)  # split is five games, about 20 s each
         failed = []
     except Exception as e:
         where = next((f"line {f.lineno}" for f in reversed(traceback.extract_tb(e.__traceback__)) if f.filename == __file__), "")

@@ -12,16 +12,10 @@ commit=$(git rev-parse HEAD)
 root=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
 python=$([[ -x .venv/bin/python ]] && echo "$PWD/.venv/bin/python" || echo "$root/.venv/bin/python")
 "${PLAYWRIGHT:?set PLAYWRIGHT to a Python that has playwright}" -c 'import playwright'
-# Side by side: each part has its own ports and data. All of them finish, then any failure stops the release.
-logs=$(mktemp -d)
-nice "$python" -m pytest -q -n 4 >"$logs/pytest" 2>&1 & a=$!
-(nice "$PLAYWRIGHT" tools/e2e.py && nice "$python" tools/survive.py restart --rounds 4) >"$logs/play" 2>&1 & b=$!
-bad=0
-wait $a || bad=1
-wait $b || bad=1
-cat "$logs/pytest" "$logs/play"
-rm -r "${logs:?}"
-((bad == 0)) || { echo "Tests failed. No release."; exit 1; }
+# One after the other: the browser tests time out when the machine is busy with the unit tests.
+nice "$python" -m pytest -q -n 4
+nice "$PLAYWRIGHT" tools/e2e.py
+nice "$python" tools/survive.py restart --rounds 4
 [[ -z $(git status --porcelain) && $(git rev-parse HEAD) == "$commit" ]] || { echo "The files changed during the tests."; exit 1; }
 tag=release-$(date -u +%Y%m%d-%H%M%S)
 git tag -a "$tag" -m "Tests passed: pytest, end to end in browsers, restarts in the middle of hands"

@@ -252,7 +252,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   function spot(p, i, n, open) {
     const k = i - (n - 1) / 2, [x, y] = g.seats[p.i];
     // Two faded cards must not overlap, or they show through each other. A fan is darkened instead, so it need not move.
-    if (p.i == 0) return n < 3 ? [g.cx + k * (faded ? 1.1 : .94) * g.hw, g.hero, k * 8, 1] : [...fan(i, n, g.cx, g.hero - (g.big ? 0 : 5), g.hw * .56, 4.5), 1];
+    if (p.i == 0) return n < 3 ? [g.cx + k * (faded ? 1.1 : .94) * g.hw, g.hero, k * 8, 1] : [...fan(i, n, g.cx, g.hero - (g.big ? 2 : 5), g.hw * .56, 4.5), 1];
     if (open) { // kept on the screen
       let z = g.big ? 1.27 : n < 3 ? 1.25 : 1.35, gap = n < 3 ? g.big ? 57 : 35 : g.big ? 27 : n < 5 ? 19 : p.i == 3 ? 14 : 16;
       const half = () => ((n - 1) * gap + g.sw * z) / 2 + 8;

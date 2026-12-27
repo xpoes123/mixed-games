@@ -513,7 +513,9 @@ def draws(a):
         s = p.sim = Sim(game=game)
         me = s.ids[0]
         def settled(when, shot=True):
-            v = s.view(); found = ev(SAME, v) + ev(MEASURE, v); bad.extend(f"{when}: {x}" for x in found)
+            v = s.view(); found = ev(SAME, v) + ev(MEASURE, v)
+            if found: g.wait_for_timeout(3000); found = ev(SAME, v) + ev(MEASURE, v)  # a busy computer plays late, but it must get there
+            bad.extend(f"{when}: {x}" for x in found)
             if shot or found: g.screenshot(path=f"{out}/{name}-{game}-draw-{when.replace(' ', '-')}.png")
         def tap(i):  # the i-th card from the left, on the part that shows
             b = ev("[...document.querySelectorAll('.card.mine')].map(e=>e.getBoundingClientRect()).map(r=>[r.x,r.y,r.width,r.height]).sort((a,b)=>a[0]-b[0])")[i]
@@ -588,7 +590,9 @@ def live(a):
             if step % 6 == 5:
                 p.g.wait_for_timeout(11000 if not s.t.hand else 3800)
                 state = s.view()
-                found = [x for x in p.g.evaluate(SAME, state) if not (s.t.hand and s.t.hand.waiting and 'stack' in x)] + p.g.evaluate(MEASURE, state)
+                look = lambda: [x for x in p.g.evaluate(SAME, state) if not (s.t.hand and s.t.hand.waiting and 'stack' in x)] + p.g.evaluate(MEASURE, state)
+                found = look()
+                if found: p.g.wait_for_timeout(3000); found = look()  # as above
                 bad += [f"step {step}: {x}" for x in found]
                 if found: p.g.screenshot(path=f"{out}/{name}-{game}-live-{step}-BAD.png")
         bad += ["page error: " + e for e in p.errs]

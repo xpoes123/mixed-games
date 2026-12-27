@@ -851,7 +851,7 @@ export function mountReview(root, { code, art: drawings }) {
     }
     const head = el("tr", "", null, ...["", own ? "Your hand" : "Hand", ...sides.map((x) => label[x]), ...(versus ? ["Chance"] : [])].map((t) => el("th", t === "Chance" ? "rv-chance" : "", t)));
     const got = chances.get(id) || [];
-    parts.review.classList.toggle("parts", sides.length > 1);
+    parts.review.classList.toggle("parts", sides.length > 0);
     parts.review.replaceChildren(el("thead", "", null, head), el("tbody", "", null, ...rows.map((x, i) => {
       const cells = [el("th", "", x.run > 1 ? `${x.name} 2` : x.name), el("td", "", strength(x.cards, x.board))];
       for (const side of sides) cells.push(el("td", "", sideHand(side, x.cards, x.board)));

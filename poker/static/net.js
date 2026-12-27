@@ -101,7 +101,8 @@ export function connect(code, { onState, onClosed, onOnline = () => {}, clock })
     if (closeCode !== 4001) onOnline(false);
     if (lasted > 5000) tries = 0;
     // A planned restart takes a second. Our own fault (1003, 1008, 1009): go slowly, or the page would hammer the server.
-    const wait = [1003, 1008, 1009].includes(closeCode) ? 8000 : closeCode === 1012 && !tries ? 300 + Math.random() * 700
+    // 4001: the seat is gone, or moved to another device. who() finds out which before we try again.
+    const wait = [1003, 1008, 1009].includes(closeCode) ? 8000 : closeCode === 4001 ? 2000 : closeCode === 1012 && !tries ? 300 + Math.random() * 700
       : tries ? Math.min(8000, 300 * 1.8 ** tries) * (.5 + Math.random() / 2) : Math.random() * 200;
     tries++;
     retry = setTimeout(open, wait);
