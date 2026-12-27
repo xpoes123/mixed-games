@@ -90,6 +90,13 @@ none -> pending -> member, or declined. Host sees name and requested stack, may 
   `replaces` an existing person, which revokes the old cookie.
 - One pending request per cookie, capped per table. Declined people wait before asking again.
 - Someone approved mid-hand is dealt in on the next hand. Host leaving passes host to the longest-seated player.
+- A request may carry a short note, and the host sees whether that cookie has played here before, so they know who is asking.
+- Names are unique per table, with lookalike letters treated as equal, so nobody can pose as someone already seated.
+- Declined twice blocks that cookie at that table. The host can lock the table to new requests.
+- `replaces` takes effect only between hands, so a wrong approval never exposes cards in play. Refused while the old device is connected.
+- The host may name a co-host, who can approve and decline and nothing else. Nobody is ever approved automatically.
+- Host away 5 minutes with no co-host: play continues, the longest-seated player may pause and resume, requests wait.
+- The host gets a one-time recovery code when creating the table (shown once, stored hashed) to regain it from another browser.
 
 ## Play rules
 - 8-game order: 2-7 Triple Draw, Limit Hold'em, Omaha 8, Razz, Stud, Stud 8, No Limit Hold'em, PLO. Host may choose a subset.
