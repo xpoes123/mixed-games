@@ -1,11 +1,10 @@
-"""Pack the prototype and sound picker (everything inlined, each in an iframe) into the share repo. Usage: python design/publish.py"""
+"""Pack the sound page (everything inlined, in an iframe) into the share repo. Usage: python design/publish.py"""
 import base64, html, pathlib, sys
 here = pathlib.Path(__file__).parent
 share = pathlib.Path.home() / "code/infra/david-share"
 font = base64.b64encode((here / "fonts/archivo.woff2").read_bytes()).decode()
 takes = (here / "sounds/takes.js").read_text()
-PAGES = {"feel.html": ("mixed-games/2026-12-26-poker-table-feel.html", "Poker table: play the prototype"),
-         "pick.html": ("mixed-games/2026-12-26-poker-sounds.html", "Poker table: pick the sounds")}
+PAGES = {"pick.html": ("mixed-games/2026-12-26-poker-sounds.html", "Poker table: listen to the sounds")}  # the game itself lives at poker.djiang.xyz
 sys.path.insert(0, str(share))
 from app import manifest
 d = manifest.load()

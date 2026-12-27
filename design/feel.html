@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Poker table: feel prototype</title>
+<title>Poker</title>
 <!-- Feel prototype: hold'em against local bots, no network. Judges motion, sound and controls, not rules or security.
      The real client will play these same animations from the difference between two server snapshots. -->
 <style>
@@ -180,7 +180,8 @@ $('#vol').oninput=e=>{cfg.vol=+e.target.value;cfg.mute=0;applyCfg();snd.tick()};
 $('#menu').onclick=()=>$('#dlg').showModal();$('#done').onclick=()=>$('#dlg').close();
 document.querySelectorAll('dialog').forEach(d=>d.onclick=e=>{if(e.target==d)d.close()});
 /* ---------- sound: real recordings (sounds/takes.py), several takes each, chosen on the picker page, placed where they happen on the table ---------- */
-let ac,master;const buf={},last={};const picks=JSON.parse(localStorage.getItem('picks')||'{}'),CLIPS={};
+let ac,master;const buf={},last={};{const m=location.hash.match(/^#sounds=([a-z]+:\d+(?:,[a-z]+:\d+)*)$/);if(m){localStorage.setItem('picks',JSON.stringify(Object.fromEntries(m[1].split(',').map(x=>x.split(':')))));history.replaceState(null,'',location.pathname)}}
+const picks=JSON.parse(localStorage.getItem('picks')||'{}'),CLIPS={};
 for(const k in TAKES)CLIPS[k]=(TAKES[k].find(o=>o.id==picks[k])||TAKES[k][0]).clips;
 function audio(){if(ac){if(ac.state!='running')ac.resume();return}
   ac=new AudioContext({latencyHint:'interactive'});master=ac.createGain();master.gain.value=cfg.mute?0:cfg.vol;master.connect(ac.destination);

@@ -1,0 +1,21 @@
+# Imported by /etc/caddy/Caddyfile. Serves only the three files the prototype needs.
+poker.djiang.xyz {
+	root * /opt/mixed-games/design
+	encode gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		X-Robots-Tag noindex
+		Cache-Control no-cache
+		Content-Security-Policy "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; font-src 'self'; img-src data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+	}
+	@ok path / /fonts/archivo.woff2 /sounds/takes.js
+	handle @ok {
+		rewrite / /feel.html
+		file_server
+	}
+	handle {
+		respond 404
+	}
+}
