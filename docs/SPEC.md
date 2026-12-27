@@ -101,7 +101,7 @@ Must take seconds. All three routes keep seat, chips, cards and host role, and s
    sent in a request line), stored hashed, works once, for 2 minutes. No approval; works mid-hand.
 2. **Lost cookies or phone:** "I was already playing", then your name and your PIN. Each player sets a 6 digit PIN when
    asking for a seat (required for the host, optional for others). No approval; works mid-hand.
-   PIN is stored with scrypt and a per-person salt. 5 wrong tries lock that PIN until the host clears it; also limited per IP.
+   PIN is stored with scrypt and a per-person salt. 5 wrong tries lock that PIN for an hour or until the host clears it; also limited per IP.
    Wrong name, wrong PIN, no PIN and locked all give the same answer in the same time.
 3. **No PIN:** the request goes to the host as "Maya wants their seat back", one tap to approve (`approve` with `replaces`).
    If the old device is connected it is asked "Is this you?" and can refuse; no answer in 30s lets the host's approval stand.
