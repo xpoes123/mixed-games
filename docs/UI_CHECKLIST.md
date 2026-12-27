@@ -28,3 +28,4 @@ Safari, Firefox, a real phone, sound (listen to it), and how motion feels.
 - Bets going into the pot and out to the winner carry no numbers, move together and fade before they cover any text. Totals never count backwards.
 - Run `tools/check_plo6.py` too: six-card Omaha rules, pot limit and whole hands. The layout checks cover both games.
 - Run `tools/check_twice.py`: real all-ins, run once and twice.
+- Run `tools/check_extras.py`: river mix, flips, sitting out.

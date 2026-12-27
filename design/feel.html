@@ -136,6 +136,23 @@ kbd{font:600 11px/1 var(--font);opacity:.6;margin-left:7px}
 #after{position:fixed;left:0;right:0;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;justify-content:center;gap:8px;z-index:40;pointer-events:none}.wide #after{bottom:18px}
 #app:has(#after button:not([hidden])) #bar{visibility:hidden}
 #after button{height:60px;min-width:150px;padding:0 22px;border-radius:9px;background:var(--surface-2);font-size:17px;font-weight:650;pointer-events:auto}#after [hidden]{display:none}
+@media(max-width:899px){#after{padding:0 12px}#after button{flex:1;min-width:0;padding:0 8px;font-size:16px;white-space:nowrap}}
+#in{background:#fff!important;color:#0d0e10}
+/* mix: one bar cut into the choices, so it always adds up to 100 */
+#bar{position:relative}#bar.none{visibility:hidden}
+#mixb{position:absolute;right:12px;bottom:calc(100% - 4px);height:44px;padding:0 16px;border-radius:9px;background:var(--surface-2);font-weight:650;font-size:15px;z-index:33}#bar.mixing #mixb,#bar.sizing #mixb{display:none}
+#mix{display:none;grid-column:1/-1;grid-row:2;grid-template-columns:auto 1fr auto;gap:8px}#bar.mixing #mix{display:grid}#bar.mixing #go,#bar.mixing #adv{display:none}
+#mix>button{height:60px;min-width:64px;padding:0 14px;border-radius:9px;background:var(--surface-2);font-size:17px;font-weight:700}#roll{background:#fff!important;color:#0d0e10}#roll:disabled{opacity:.35}
+#bar.rolled #mix>button{visibility:hidden}
+#odds,.odds{position:relative;display:flex;height:60px;border-radius:9px;overflow:hidden;touch-action:none;cursor:ew-resize;user-select:none;-webkit-user-select:none}
+#odds div,.odds div{flex:0 0 auto;overflow:hidden;display:grid;place-content:center;text-align:center;font-size:13px;line-height:1.2;font-weight:650;white-space:nowrap;transition:opacity .25s}
+#odds b,.odds b{font-size:18px}
+.k-fold{background:#4a4f58}.k-call{background:#fff;color:#0d0e10}.k-raise{background:var(--accent);color:var(--on-accent)}
+#odds u{position:absolute;top:0;bottom:0;width:4px;margin-left:-2px;background:#0b0c0e}#odds u:after{content:"";position:absolute;left:-3px;top:18px;width:10px;height:24px;border-radius:5px;background:#e9ebee;box-shadow:0 0 0 2px #0b0c0e}
+#odds u:focus-visible{outline:2px solid #fff;outline-offset:3px}
+#odds i,.odds i{position:absolute;top:0;bottom:0;width:4px;margin-left:-2px;background:#ffd24a;box-shadow:0 0 0 1.5px #0b0c0e}
+#dice{z-index:27;width:208px;margin:0 0 0 -104px;opacity:0;transition:opacity .2s;pointer-events:none;text-align:center;font-size:13px;font-weight:650;text-shadow:0 1px 2px #000c}#dice.on{opacity:1}
+.odds{height:26px;border-radius:6px;box-shadow:0 2px 6px #0006;text-shadow:none}.odds div{font-size:12px;display:block;line-height:26px}.odds b{font-size:12px}
 dialog dl{display:grid;grid-template-columns:auto 1fr;gap:9px 16px;margin:0}dt{text-align:right}dd{margin:0}dt kbd{font-size:14px;opacity:1;margin:0;background:var(--surface-2);padding:4px 8px;border-radius:5px;display:inline-block}
 .board{align-items:flex-start;flex-direction:column}.sw2{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;width:100%}.sw2 button{height:44px;border-radius:7px;background:var(--surface-2);font-weight:600;font-size:14px}
 #exact{width:100%;height:56px;border-radius:7px;border:1.5px solid #fff;background:#000;color:#fff;font:700 26px var(--font);text-align:center;margin-bottom:10px}
@@ -156,20 +173,23 @@ dialog dl{display:grid;grid-template-columns:auto 1fr;gap:9px 16px;margin:0}dt{t
   <header><div><b id="game">No Limit Hold'em</b><span>10/20</span></div>
     <div class="tools"><button class="icon keys" id="help" aria-label="Keyboard shortcuts"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg></button><button class="icon" id="mute" aria-label="Mute sound"><svg viewBox="0 0 24 24"><path/></svg></button><button class="icon" id="menu" aria-label="Table settings"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button></div></header>
   <main id="stage"><div id="felt"></div>
-    <div id="pot" class="at"></div><div id="msg" class="at"><span></span></div><div class="dealer at" id="btn">D</div></main>
+    <div id="pot" class="at"></div><div id="msg" class="at"><span></span></div><div id="dice" class="at"><div class="odds"></div><span></span></div><div class="dealer at" id="btn">D</div></main>
   <div id="made"></div>
-  <div id="after"><button id="once" type="button" hidden>Run it once<kbd>1</kbd></button><button id="two" type="button" hidden>Run it twice<kbd>2</kbd></button><button id="rabbit" hidden>Rabbit hunt<kbd>R</kbd></button><button id="skip" hidden>Next hand<kbd>N</kbd></button></div><section id="bar" class="wait" aria-label="Your action">
+  <div id="after"><button id="in" type="button" hidden><span></span><kbd>1</kbd></button><button id="pass" type="button" hidden>Not this one<kbd>2</kbd></button><button id="once" type="button" hidden>Run it once<kbd>1</kbd></button><button id="two" type="button" hidden>Run it twice<kbd>2</kbd></button><button id="rabbit" hidden>Rabbit hunt<kbd>R</kbd></button><button id="showmix" hidden>Show my roll<kbd>Q</kbd></button><button id="sit" hidden></button><button id="skip" hidden>Next hand<kbd>N</kbd></button></div><section id="bar" class="wait" aria-label="Your action">
     <div id="size"><div id="pre"></div><div id="track" role="slider" tabindex="0" aria-label="Raise size"><i></i><u></u><div id="knob"></div></div></div>
     <div id="adv" role="group" aria-label="Decide in advance"><button data-a="fold"><i></i><span></span><kbd>F</kbd></button><button data-a="call"><i></i><span></span><kbd>C</kbd></button><button data-a="any"><i></i><span>Call any</span><kbd>Y</kbd></button></div>
     <div id="go"><button class="a" id="back">Back</button><button class="a" id="fold"><span>Fold</span><kbd>F</kbd></button><button class="a" id="call"><span>Check</span><kbd>C</kbd></button><button class="a" id="raise"><span>Raise</span><kbd>R</kbd></button></div>
+    <button id="mixb" type="button" hidden>Mix<kbd>Q</kbd></button>
+    <div id="mix" role="group" aria-label="Let the odds decide"><button id="unmix" type="button">Back</button><div id="odds"></div><button id="roll" type="button">Roll</button></div>
   </section>
 </div>
-<dialog id="keys"><h2>Keyboard</h2><dl><dt><kbd>F</kbd></dt><dd>Fold</dd><dt><kbd>C</kbd></dt><dd>Check or call</dd><dt><kbd>R</kbd></dt><dd>Bet or raise</dd><dt><kbd>F C Y</kbd></dt><dd>Before your turn: check / fold, check or call, call any</dd><dt><kbd>1 to 5</kbd></dt><dd>Preset sizes</dd><dt><kbd>← →</kbd></dt><dd>Size by one big blind</dd><dt><kbd>Shift ← →</kbd></dt><dd>Size by five</dd><dt><kbd>T</kbd></dt><dd>Type an exact amount</dd><dt><kbd>A</kbd></dt><dd>Size to the most you can bet</dd><dt><kbd>N</kbd></dt><dd>Skip to the next hand</dd><dt><kbd>R</kbd></dt><dd>After everyone folds: rabbit hunt</dd><dt>Flick</dt><dd>Throw your cards up to fold</dd><dt>Double tap</dt><dd>Tap the felt twice to check</dd><dt><kbd>O</kbd></dt><dd>Switch between hold'em and 6-card Omaha</dd><dt><kbd>M</kbd></dt><dd>Mute</dd><dt><kbd>S</kbd></dt><dd>Settings</dd><dt><kbd>G</kbd></dt><dd>Change felt</dd><dt><kbd>B</kbd></dt><dd>Change card back. With Shift: its colour</dd><dt><kbd>X</kbd></dt><dd>Change card style</dd><dt><kbd>U</kbd></dt><dd>Chips or big blinds</dd><dt><kbd>D</kbd></dt><dd>Two or four suit colours</dd><dt><kbd>V</kbd></dt><dd>Change speed</dd><dt><kbd>H</kbd></dt><dd>This list</dd></dl></dialog>
+<dialog id="keys"><h2>Keyboard</h2><dl><dt><kbd>F</kbd></dt><dd>Fold</dd><dt><kbd>C</kbd></dt><dd>Check or call</dd><dt><kbd>R</kbd></dt><dd>Bet or raise</dd><dt><kbd>F C Y</kbd></dt><dd>Before your turn: check / fold, check or call, call any</dd><dt><kbd>1 to 5</kbd></dt><dd>Preset sizes</dd><dt><kbd>← →</kbd></dt><dd>Size by one big blind</dd><dt><kbd>Shift ← →</kbd></dt><dd>Size by five</dd><dt><kbd>T</kbd></dt><dd>Type an exact amount</dd><dt><kbd>A</kbd></dt><dd>Size to the most you can bet</dd><dt><kbd>N</kbd></dt><dd>Skip to the next hand</dd><dt><kbd>R</kbd></dt><dd>After everyone folds: rabbit hunt</dd><dt><kbd>Q</kbd></dt><dd>On the river: let the odds decide. Afterwards: show your roll</dd><dt><kbd>Shift O</kbd></dt><dd>Sit out, or come back</dd><dt><kbd>Shift F</kbd></dt><dd>Start a flip</dd><dt>Flick</dt><dd>Throw your cards up to fold</dd><dt>Double tap</dt><dd>Tap the felt twice to check</dd><dt><kbd>O</kbd></dt><dd>Switch between hold'em and 6-card Omaha</dd><dt><kbd>M</kbd></dt><dd>Mute</dd><dt><kbd>S</kbd></dt><dd>Settings</dd><dt><kbd>G</kbd></dt><dd>Change felt</dd><dt><kbd>B</kbd></dt><dd>Change card back. With Shift: its colour</dd><dt><kbd>X</kbd></dt><dd>Change card style</dd><dt><kbd>U</kbd></dt><dd>Chips or big blinds</dd><dt><kbd>D</kbd></dt><dd>Two or four suit colours</dd><dt><kbd>V</kbd></dt><dd>Change speed</dd><dt><kbd>H</kbd></dt><dd>This list</dd></dl></dialog>
 <dialog id="type"><form method="dialog"><h2>Exact amount</h2><input id="exact" inputmode="decimal" autocomplete="off" aria-label="Raise to"><button class="big">Set</button></form></dialog>
 <div id="live" aria-live="polite"></div>
 <dialog id="dlg"><h2>Table settings</h2>
   <div class="row">Game<div class="sw" data-k="game"><button data-v="nlh">Hold'em</button><button data-v="plo6">6-card Omaha</button></div></div>
   <div class="row">Run it twice<div class="sw" data-k="twice"><button data-v="ask">Ask</button><button data-v="off">Never</button></div></div>
+  <div class="row">Start a flip<div class="sw" id="flips"></div></div>
   <div class="row">Felt<div class="sw" data-k="felt"><button data-v="green" style="--q:#0f5a3c" aria-label="Green"></button><button data-v="ink" style="--q:#123c78" aria-label="Ink blue"></button><button data-v="wine" style="--q:#6d1722" aria-label="Wine"></button><button data-v="slate" style="--q:#2c2f34" aria-label="Slate"></button></div></div>
   <div class="row faces">Cards<div class="sw" data-k="face"><button data-v="modern" aria-label="Modern" title="Modern"></button><button data-v="jumbo" aria-label="Casino" title="Casino"></button><button data-v="classic" aria-label="Classic" title="Classic"></button><button data-v="big" aria-label="Big rank" title="Big rank"></button><button data-v="solid" aria-label="Solid" title="Solid"></button><button data-v="double" aria-label="Double" title="Double"></button></div></div>
   <div class="row faces">Card back<div class="sw" data-k="pat"><button data-v="cat" aria-label="Cat" title="Cat"></button><button data-v="classic" aria-label="Classic" title="Classic"></button><button data-v="wave" aria-label="Wave" title="Wave"></button><button data-v="dot" aria-label="Dot" title="Dot"></button><button data-v="seventies" aria-label="Seventies" title="Seventies"></button><button data-v="sun" aria-label="Sun and moon" title="Sun and moon"></button><button data-v="pixel" aria-label="Pixel" title="Pixel"></button><button data-v="garden" aria-label="Garden" title="Garden"></button></div></div>
@@ -456,7 +476,7 @@ function equity(h,b,n){let w=0;const N=AUTO?16:h.length>2?24:70,rest=[...Array(5
 /* ---------- table ---------- */
 let nc=2; // hole cards each: 2 in hold'em, 6 in six-card Omaha
 if(['nlh','plo6'].includes(Q.get('game')))cfg.game=Q.get('game');
-function setGame(){nc=cfg.game=='plo6'?6:2;document.documentElement.classList.toggle('fan',nc>2);$('#game').textContent=nc>2?'Pot Limit Omaha, 6 cards':"No Limit Hold'em"}
+function setGame(flip){const was=nc;nc=cfg.game=='plo6'&&!flip?6:2;document.documentElement.classList.toggle('fan',nc>2);$('#game').textContent=flip?'Flip for '+fmt(flip):nc>2?'Pot Limit Omaha, 6 cards':"No Limit Hold'em";if(nc!=was&&g)layout()}
 const NAMES=['You','Maya','Leo','Priya','Sam','Noor'],BB=20,START=2000;
 const P=NAMES.map((n,i)=>{const e=document.createElement('div');e.className='seat at';e.innerHTML=`<div class="ring"></div><div class="plate"><div class="n">${n}</div><div class="st"></div></div>`;stage.append(e);
   return{i,n,el:e,st:e.querySelector('.st'),nm:e.querySelector('.n'),stack:START,bet:0,put:0,cards:[],ce:[],chips:null}});
@@ -515,8 +535,8 @@ function units(){P.forEach(p=>{p.st.rid=(p.st.rid||0)+1;p.st.v=p.stack;p.st.text
 function money(p){if(p.eq)p.st.v=p.stack;else roll(p.st,p.stack)}
 function setPot(){roll(potN,pot);$('#pot').style.visibility=pot?'visible':'hidden'}
 function speak(p,t){p.nm.textContent=t;p.nm.classList.add('say');clearTimeout(p.tm);if(t!='Fold'&&t!='All in')p.tm=setTimeout(()=>quiet(p),1700/spd())}
-function quiet(p){clearTimeout(p.tm);p.nm.textContent=p.n;p.nm.classList.remove('say')}
-const inn=()=>P.filter(p=>p.live),can=()=>P.filter(p=>p.live&&p.stack>0);
+function quiet(p){clearTimeout(p.tm);p.nm.textContent=!p.i&&away&&!p.live?'Sitting out':p.n;p.nm.classList.remove('say')}
+const inn=()=>P.filter(p=>p.live),can=()=>P.filter(p=>p.live&&p.stack>0&&!G.flip);
 function wager(p,to){const d=Math.min(to-p.bet,p.stack);p.stack-=d;p.bet+=d;p.put+=d;money(p);if(d<=0)return 0;
   const c=mkChips(p.bet,...g.seats[p.i]),old=p.chips;p.chips=c;lean(c,p.i);const all=!p.stack&&!AUTO;
   if(all){snd.allin(p.el.x);setTimeout(()=>{if(!calm)stage.animate([0,5,-3,2,-1,0].map(y=>({transform:`translateY(${y}px)`})),{duration:300,easing:'ease-out'});buzz([40,30,20])},480)}
@@ -554,6 +574,7 @@ function setVal(v,why){const{min,max}=lim();v=Math.max(Math.min(min,max),Math.mi
   document.querySelectorAll('.p').forEach(b=>b.classList.toggle('on',+b.dataset.v==v));
   const t=$('#track');t.setAttribute('aria-valuemin',min);t.setAttribute('aria-valuemax',max);t.setAttribute('aria-valuenow',v);
   if(why){if(!ghost)ghost=mkChips(v,g.bets[0][0],g.bets[0][1],1);fill(ghost,v);if(P[0].chips)P[0].chips.style.opacity=0}}
+const canMixNow=(c,can)=>board.length==5&&(c>0||can);
 function ask(){return new Promise(res=>{
   const c=call(),can=P[0].stack>c&&G.reopen(P[0]);bar.classList.remove('wait');$('#call span').textContent=c?(c==P[0].stack?'All in ':'Call ')+fmt(c):'Check';
   $('#raise').style.visibility=$('#size').style.visibility=can?'':'hidden';
@@ -561,10 +582,37 @@ function ask(){return new Promise(res=>{
     document.querySelectorAll('.p').forEach(b=>b.onclick=()=>{setVal(+b.dataset.v,'set');buzz(8)});
     document.querySelectorAll('#track s').forEach(s=>s.remove());L.slice(1,4).forEach(([,v])=>{const s=document.createElement('s');s.style.left=`calc(14px + ${v2f(v)}*(100% - 28px))`;$('#track').insertBefore(s,$('#knob'))});
     val=0;setVal(L[0][1])}
+  $('#mixb').hidden=!canMixNow(c,can);
   t0=performance.now();snd.turn();buzz([12,60,12]);document.title='Your turn';$('#live').textContent='Your turn. '+$('#call span').textContent;
   const late=[setTimeout(()=>{snd.late();buzz([60,70,60,70,120]);note('8 seconds left',2200);$('#live').textContent='8 seconds left'},22e3),...[0,1,2,3,4].map(n=>setTimeout(()=>{snd.tick1(n);buzz(10+n*6)},25e3+n*1e3))],end=setTimeout(()=>turn&&turn(c?['fold']:['call']),30e3);
-  turn=a=>{turn=null;late.forEach(clearTimeout);clearTimeout(end);unghost();bar.classList.add('wait');bar.classList.remove('sizing');document.title=$('#game').textContent;res(a)}})}
+  turn=a=>{turn=null;$('#mixb').hidden=true;if(!a[2])bar.classList.remove('mixing'),mx=null;late.forEach(clearTimeout);clearTimeout(end);unghost();bar.classList.add('wait');bar.classList.remove('sizing');document.title=$('#game').textContent;res(a)}})}
 const free=()=>turn&&call()==0;
+/* river only: give each choice a chance, the roll decides, and there is no way back. The server rolls in the real game. */
+let mx=null;const MIXN={fold:'Fold',call:'Call',raise:'Raise'};
+const canMix=()=>turn&&board.length==5&&(call()>0||canRaise());
+function mixing(on){if(on&&!canMix())return;bar.classList.toggle('mixing',!!on);if(!on){mx=null;if(!g.big&&bar.classList.contains('sizing'))sizing(false);return}
+  const L=[...(call()?['fold']:[]),'call',...(canRaise()?['raise']:[])];mx={L,cut:L.length>2?[35,70]:[50]};if(L.includes('raise'))setVal(val,'set');drawMix();$('#odds u').focus({preventScroll:true})}
+const pcts=()=>{const e=[0,...mx.cut,100];return mx.L.map((a,i)=>[a,e[i+1]-e[i]])};
+const segs=L=>L.map(([a,n,t])=>`<div class="k-${a}" style="width:${n}%">${n<(t?22:12)?'':t||`<span>${a=='call'&&!call()?'Check':a=='raise'&&!G.cur?'Bet':MIXN[a]}</span><b>${n}%</b>`}</div>`).join('');
+function drawMix(){const o=$('#odds'),at=[...o.querySelectorAll('u')].indexOf(document.activeElement),L=pcts();o.innerHTML=segs(L)+mx.cut.map((c,i)=>`<u role="slider" tabindex="0" aria-label="${MIXN[mx.L[i]]} or ${MIXN[mx.L[i+1]].toLowerCase()}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${c}" style="left:${c}%"></u>`).join('');
+  if(at>=0)o.querySelectorAll('u')[at].focus({preventScroll:true});$('#roll').disabled=L.filter(x=>x[1]).length<2}
+function cutTo(i,v){const c=mx.cut;v=Math.max(i?c[i-1]:0,Math.min(i<c.length-1?c[i+1]:100,v));if(v!=c[i]){c[i]=v;if(v%25==0)buzz(6);drawMix()}}
+{const o=$('#odds');let on=null;const f=e=>{const r=o.getBoundingClientRect();return(e.clientX-r.left)/r.width*100},to=e=>cutTo(on,Math.round(f(e)/5)*5);
+  o.addEventListener('pointerdown',e=>{if(!mx)return;const x=f(e),d=mx.cut.map(c=>Math.abs(c-x)),m=Math.min(...d);on=d[1]==m&&x>mx.cut[1]-.01?1:d.indexOf(m);o.setPointerCapture(e.pointerId);to(e);o.querySelectorAll('u')[on].focus({preventScroll:true});e.preventDefault()});
+  o.addEventListener('pointermove',e=>{if(mx&&on!=null&&o.hasPointerCapture(e.pointerId))to(e)});for(const n of['pointerup','pointercancel'])o.addEventListener(n,()=>on=null);
+  o.addEventListener('keydown',e=>{const d={ArrowLeft:-1,ArrowDown:-1,ArrowRight:1,ArrowUp:1}[e.key];if(!d||!mx)return;e.preventDefault();e.stopPropagation();const i=[...o.querySelectorAll('u')].indexOf(e.target);cutTo(i,mx.cut[i]+d*(e.shiftKey?1:5))})}
+function rollIt(){if(!mx||!turn||$('#roll').disabled)return;const m=dice(pcts().filter(x=>x[1]),call(),val);turn([m.pick,val,m])}
+/* parts, the roll 1 to 100, and what it picked, first part first */
+function dice(L,c,to){const roll=1+Math.floor(Math.random()*100);let n=0;const pick=L.find(([,q])=>(n+=q)>=roll)[0];
+  const w=a=>a=='call'?c?'call':'check':a=='raise'?(G.cur?'raise to ':'bet ')+fmt(to):'fold';return{L:L.map(([a,q])=>[a,q,`${w(a).split(' ')[0].replace(/^./,x=>x.toUpperCase())} <b>${q}%</b>`]),roll,pick,word:w(pick)}}
+async function rolling(m){const o=$('#odds');bar.classList.add('mixing','rolled');bar.classList.remove('sizing');o.querySelectorAll('u').forEach(u=>u.remove());const i=document.createElement('i');i.style.left=m.roll-.5+'%';o.append(i);
+  if(!calm)i.animate([{left:'0%'},{left:'100%',offset:.35},{left:'4%',offset:.65},{left:m.roll-.5+'%'}],{duration:1100/pace(),easing:'ease-in-out'});await sleep(1150);
+  o.querySelectorAll('div').forEach(d=>{if(!d.classList.contains('k-'+m.pick))d.style.opacity=.25});buzz(20);note(`Rolled ${m.roll}: ${m.word}`,1600);$('#live').textContent=$('#msg').textContent;await sleep(1100);bar.classList.remove('mixing','rolled');mx=null}
+/* after the hand, if the player wants: the odds they set and what came up */
+function reveal(p){const m=p.mix;if(!m||!G.over)return;if(!p.i)$('#showmix').hidden=true;const d=$('#dice');d.firstChild.innerHTML=segs(m.L)+`<i style="left:${m.roll-.5}%"></i>`;d.lastChild.textContent=`${p.i?p.n:'You'} rolled ${m.roll}: ${m.word}`;
+  const m0=$('#msg');clearTimeout(m0.t);m0.classList.remove('on');put(d,g.cx,m0.y-(m0.classList.contains('low')?2:8)); // it takes the place of the result; the winner's plate still shows who won
+  d.classList.add('on');$('#live').textContent=d.lastChild.textContent}
+$('#mixb').onclick=()=>mixing(1);$('#unmix').onclick=()=>mixing(0);$('#roll').onclick=rollIt;$('#showmix').onclick=()=>reveal(P[0]);
 /* The buttons change under your finger when your turn comes. A press in that moment means what the old button said: Check/fold, Check or Call N, Call any. */
 let pressed=0,seen=null;for(const n of['pointerdown','keydown'])addEventListener(n,()=>pressed=performance.now(),true);
 const early=()=>turn&&pressed-t0<350;
@@ -585,20 +633,22 @@ $('#back').onclick=()=>sizing(false);
   t.addEventListener('pointerdown',e=>{if(!turn)return;t.setPointerCapture(e.pointerId);t.classList.add('drag');go(e)});
   t.addEventListener('pointermove',e=>{if(turn&&t.hasPointerCapture(e.pointerId))go(e)});
   for(const n of['pointerup','pointercancel'])t.addEventListener(n,()=>{t.classList.remove('drag');last=null});}
+const FLIPS=[5,25,50].map(n=>n*BB);
 /* every action has a key; hints show on the buttons when there is a keyboard-style pointer */
 const cycle=k=>{const L=[...document.querySelectorAll(`.sw[data-k=${k}] button`)],i=L.findIndex(b=>b.dataset.v==cfg[k]);L[(i+1)%L.length].click()};
 function mute(){cfg.mute=cfg.mute?0:1;applyCfg();note(cfg.mute?'Sound off':'Sound on')}
 function skip(){if(turn||(P[0].live&&!G.shown&&!G.over))return note('Finish your hand first');hurry=7;[...naps].forEach(n=>n())}
 const canRaise=()=>turn&&$('#raise').style.visibility!='hidden',step=n=>canRaise()&&setVal(val+n*BB,'drag');
 const toggle=d=>{const o=$(d).open;document.querySelectorAll('dialog[open]').forEach(x=>x.close());if(!o)$(d).showModal()};
-const KEYS={f:()=>turn?act('fold'):plan('fold'),c:()=>turn?act('call'):plan('call'),k:()=>turn?act('call'):plan('call'),y:()=>plan('any'),r:()=>$('#rabbit').hidden?canRaise()&&$('#raise').click():rabbit(),
+const KEYS={q:()=>mx?rollIt():canMix()?mixing(1):$('#showmix').hidden||reveal(P[0]),escape:()=>mixing(0),f:e=>e.shiftKey?startFlip(FLIPS[1]):turn?act('fold'):plan('fold'),c:()=>turn?act('call'):plan('call'),k:()=>turn?act('call'):plan('call'),y:()=>plan('any'),r:()=>$('#rabbit').hidden?canRaise()&&$('#raise').click():rabbit(),
   a:()=>canRaise()&&[...document.querySelectorAll('.p')].pop().click(),t:()=>{if(canRaise()){toggle('#type');$('#exact').value=cfg.unit=='bb'?val/BB:val;$('#exact').select()}},
-  n:skip,m:mute,s:()=>toggle('#dlg'),'?':()=>toggle('#keys'),h:()=>toggle('#keys'),g:()=>cycle('felt'),b:e=>cycle(e.shiftKey?'back':'pat'),o:()=>cycle('game'),u:()=>{cycle('unit');note(cfg.unit=='bb'?'Amounts in big blinds':'Amounts in chips')},x:()=>{cycle('face');note('Cards: '+FACES.find(f=>f.id==cfg.face).name)},d:()=>cycle('deck'),v:()=>{cycle('speed');note('Speed: '+$('.sw[data-k=speed] [aria-pressed=true]').textContent)},
+  n:skip,m:mute,s:()=>toggle('#dlg'),'?':()=>toggle('#keys'),h:()=>toggle('#keys'),g:()=>cycle('felt'),b:e=>cycle(e.shiftKey?'back':'pat'),o:e=>e.shiftKey?sit():cycle('game'),u:()=>{cycle('unit');note(cfg.unit=='bb'?'Amounts in big blinds':'Amounts in chips')},x:()=>{cycle('face');note('Cards: '+FACES.find(f=>f.id==cfg.face).name)},d:()=>cycle('deck'),v:()=>{cycle('speed');note('Speed: '+$('.sw[data-k=speed] [aria-pressed=true]').textContent)},
   arrowup:e=>step(e.shiftKey?5:1),arrowright:e=>step(e.shiftKey?5:1),arrowdown:e=>step(e.shiftKey?-5:-1),arrowleft:e=>step(e.shiftKey?-5:-1)};
 for(const i of[1,2,3,4,5])KEYS[i]=()=>G.ask?i<3&&RUN(i):canRaise()&&document.querySelectorAll('.p')[i-1]?.click();
 addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey||e.altKey||e.target.tagName=='INPUT')return;const k=e.key.toLowerCase(),f=KEYS[k];if(!f||e.repeat&&!k.startsWith('arrow'))return;
   if(document.querySelector('dialog[open]')&&!'sh?gbdvmxu'.includes(k))return;e.preventDefault();f(e)});
 for(const[n,f]of Object.entries({Flip:()=>snd.flip(),Fold:()=>snd.fold(),Check:()=>snd.knock(),Call:()=>snd.call(),Bet:()=>snd.bet(null,1),'Big bet':()=>snd.bet(null,2),'All in':()=>snd.allin(),'Your turn':()=>snd.turn(),'Time low':()=>{snd.late();for(let n=0;n<3;n++)setTimeout(()=>snd.tick1(n+2),1400+n*1e3)}})){const b=document.createElement('button');b.type='button';b.textContent=n;b.onclick=f;$('#board').append(b)}
+$('#flips').innerHTML=FLIPS.map(n=>`<button type="button" data-v="${n}">${n}</button>`).join('');$('#flips').onclick=e=>e.target.dataset.v&&startFlip(+e.target.dataset.v);
 $('#help').onclick=()=>toggle('#keys');$('#mute').onclick=mute;$('#skip').onclick=skip;
 $('#type form').onsubmit=e=>{e.preventDefault();$('#type').close();$('#exact').blur();if(canRaise())setVal(Math.round(+$('#exact').value.replace(',','.')*(cfg.unit=='bb'?BB:1))||val,'set')};
 $('#rabbit').onclick=()=>rabbit();
@@ -627,6 +677,7 @@ function planned(){const q=pre,c=call();pre=null;if(!q)return null;if(q.a=='fold
 /* ---------- bots ---------- */
 function bot(p){const c=G.cur-p.bet,e=equity(p.cards,board,Math.min(2,inn().length-1)),T=tot(),odds=c/(T+c),x=Math.random(),mx=most(p);
   const to=f=>Math.min(mx,Math.max(G.min,Math.round((G.cur+f*(T+c))/5)*5)),up=p.stack>c&&G.reopen(p)&&G.n<4;
+  if(board.length==5&&c&&!AUTO&&Math.random()<.35){const q=5*Math.round(Math.max(.1,Math.min(.9,e))*20),m=dice([['call',q],['fold',100-q]],c);return[m.pick,0,m]}
   if(up&&(e>.72&&x<.75||e>.55&&x<.3||x<.05&&c<BB*4))return['raise',e>.85&&x<.12?mx:to(G.pre?.6:.35+Math.random()*.55)];
   if(!c||e>odds+.05+(c>p.stack*.5?.12:0))return['call'];return['fold']}
 /* ---------- one betting round ---------- */
@@ -635,9 +686,9 @@ async function round(first,cur){G.cur=cur;G.inc=BB;G.min=cur+BB;G.n=0;const acte
     const p=P[i%6];i++;if(!need.includes(p))continue;
     p.el.classList.add('act');const an=AUTO?null:p.el.querySelector('.ring').animate([{'--t':1},{'--t':0}],{duration:30e3,fill:'forwards'});
     let a;if(p.i==0&&!AUTO){const now=pre&&performance.now()-pre.t<700;if(!bar.classList.contains('adv'))seen=null;a=planned();G.busy=1;bar.classList.remove('adv');if(a)await sleep(now?0:rnd(1100,3400));else a=await ask();G.busy=0}else{a=bot(p);await sleep(think(p,a[0]))}
-    p.el.classList.remove('act');an&&an.cancel();
+    p.el.classList.remove('act');an&&an.cancel();if(a[2]){p.mix=a[2];if(!p.i)await rolling(a[2])}
     const c=G.cur-p.bet;
-    if(a[0]=='fold'){p.live=0;p.el.classList.add('out');if(!p.i)$('#skip').hidden=false;speak(p,'Fold');snd.fold(p.el.x,p.i?.5:1);p.i?mucked(p):layDown()}
+    if(a[0]=='fold'){p.live=0;p.el.classList.add('out');if(!p.i){$('#skip').hidden=false;foot()}speak(p,'Fold');snd.fold(p.el.x,p.i?.5:1);p.i?mucked(p):layDown()}
     else if(a[0]=='raise'){const t=Math.min(a[1],p.bet+p.stack),bet=!G.cur;wager(p,t);if(t-G.cur>=G.inc)G.inc=t-G.cur;G.cur=Math.max(G.cur,t);G.min=G.cur+G.inc;G.n++;speak(p,p.stack?(bet?'Bet ':'Raise ')+fmt(t):'All in');if(p.stack)snd.bet(p.el.x,t>=BB*12?2:1);else await sleep(900);if(!p.i)buzz(18)}
     else if(c>0){wager(p,G.cur);speak(p,p.stack?'Call':'All in');if(p.stack)snd.call(p.el.x,p.i?.6:1);else await sleep(900)}
     else{speak(p,'Check');snd.knock(p.el.x,p.i?.5:1);if(!p.i)buzz([14,70,14])}
@@ -670,16 +721,28 @@ async function odds(bd=board,dead=[]){const L=inn(),q=G,id=q.oid=(q.oid||0)+1;if
   if(G!=q||q.oid!=id||q.paid)return;
   L.forEach((p,i)=>{const x=w[i]/n*100;p.eq=x&&x<1?'<1%':x>99&&x<100?'>99%':Math.round(x)+'%';quiet(p);p.st.rid=(p.st.rid||0)+1;p.st.textContent=p.eq})}
 /* run it twice: everybody still in must say yes, then the rest of the board is dealt two times from the same deck, for half the pot each */
-const RUN=n=>{const f=G.ask;if(f){G.ask=0;$('#once').hidden=$('#two').hidden=true;f(n==2)}};$('#once').onclick=()=>RUN(1);$('#two').onclick=()=>RUN(2);
+const RUN=n=>{const f=G.ask;if(f){G.ask=0;for(const q of['once','two','in','pass'])$('#'+q).hidden=true;f(n);foot()}};$('#in').onclick=()=>RUN(1);$('#pass').onclick=()=>RUN(2);$('#once').onclick=()=>RUN(1);$('#two').onclick=()=>RUN(2);
 async function askTwice(){G.asked=1;await sweep();G.cur=0;adv();if(!G.shown){G.shown=1;await show(inn());odds();await sleep(500)}
   const bots=inn().filter(p=>p.i).every(()=>window.agree||Math.random()<.85);let yes=true;
-  if(P[0].live&&!AUTO){note('Run it twice?',0);$('#live').textContent='Run it twice?';$('#once').hidden=$('#two').hidden=false;snd.turn();yes=await new Promise(res=>{G.ask=res;setTimeout(()=>RUN(1),1e4)})}else await sleep(900);
+  if(P[0].live&&!AUTO){note('Run it twice?',0);$('#live').textContent='Run it twice?';$('#once').hidden=$('#two').hidden=false;snd.turn();yes=await new Promise(res=>{G.ask=res;foot();setTimeout(()=>G.ask==res&&RUN(1),1e4)})==2}else await sleep(900);
   G.two=yes&&bots;note(G.two?'Running it twice':'Running it once',1500);await sleep(700)}
 async function runTwice(){const base=board.slice();G.boards=[];words();bEl.forEach((c,i)=>{c.k=i;c.run=0;const[x,y,,z]=bpos(c);mv(c,x,y,{s:z})});await sleep(500);
   for(const run of[1,2]){const bd=base.slice();G.boards.push(bd);
     while(bd.length<5){const n=bd.length?1:3,L=Array.from({length:n},(_,j)=>{const c=mkCard(g.bw);c.k=bd.length+j;c.run=run;face(c,deck.pop());bEl.push(c);const[x,y,,z]=bpos(c);put(c,x+30,y,0,z);mv(c,x,y,{s:z,ms:300});return c});bd.push(...L.map(c=>c.c));
       await sleep(220);snd.flip();L.forEach(turnUp);hint();odds(bd,run==2?G.boards[0]:[]);await sleep(bd.length==5?1100:800)}}
   board=G.boards[0]}
+/* a flip: everybody who wants in puts in the same amount, cards go face up, the board runs out, best hand takes it */
+let flipFor=0;
+function startFlip(n){flipFor=n;document.querySelectorAll('dialog[open]').forEach(d=>d.close());note(`Flip for ${fmt(n)} after this hand`,2200)}
+async function askFlip(n){G={over:1,flip:n};$('#skip').hidden=true;bar.classList.add('none');P.forEach(p=>{p.live=0;p.cards=[];p.el.classList.remove('win','out');quiet(p)});words();setPot();const L=P.filter(p=>p.stack>=n),said=new Map(),tell=(p,y)=>{said.set(p,y);if(p.i||y){clearTimeout(p.tm);p.nm.textContent=y?'In':'Not in';p.nm.classList.add('say')}p.el.classList.toggle('out',!y)};
+  let left=15;const line=()=>note(`Flip for ${fmt(n)}? ${left}`,0);line();const tick=setInterval(()=>{left--;line()},1e3);
+  const bots=L.filter(p=>p.i).map(async p=>{await sleep(rnd(900,5200));tell(p,window.agree||Math.random()<.7)});
+  if(L.includes(P[0])&&!AUTO){$('#in span').textContent=`I'm in for ${fmt(n)}`;$('#in').hidden=$('#pass').hidden=false;snd.turn();tell(P[0],await new Promise(res=>{G.ask=res;foot();setTimeout(()=>G.ask==res&&RUN(2),15e3)})==1)}
+  await Promise.all(bots);clearInterval(tick);const who=[...said].filter(x=>x[1]).map(x=>x[0]);note(who.length>1?`${who.length} players in`:'Not enough players, no flip',1500);await sleep(1200);P.forEach(quiet);if(who.length<2)bar.classList.remove('none');return who}
+/* sitting out: from the next hand, until you say you are back */
+let away=0;function sit(){away=away?0:1;if(P[0].live&&!G.over)note(away?'You sit out from the next hand':'You stay in');else if(!away)note('You are in from the next hand');quiet(P[0]);foot()}
+function foot(){const b=$('#sit');b.hidden=!!G.ask||AUTO||!(away||G.over||!P[0].live);b.innerHTML=(away?"I'm back":'Sit out')+'<kbd>⇧O</kbd>'}
+$('#sit').onclick=sit;
 async function show(L){for(const p of L){if(p.i&&p.ce[0]&&!p.ce[0].open){p.ce.forEach((c,i)=>{face(c,p.cards[i]);c.open=1;if(nc==2)c.style.zIndex=25;c.classList.add('up');const[x,y,r,s]=oppCard(p,i,1);mv(c,x,y,{r,s,ms:380,ease:SNAP})});snd.flip(p.el.x);await sleep(420)}}}
 /* rabbit hunt: after everybody folds, the board cards that would have come, in the order they would really have been dealt */
 function rabbit(){if(!G.over||G.rab||board.length>4)return;$('#rabbit').hidden=true;const at=board.length,all=board.concat(Array.from({length:5-at},()=>deck.pop())),t='You would have had: '+say(best(P[0].cards,all)).toLowerCase();
@@ -687,14 +750,15 @@ function rabbit(){if(!G.over||G.rab||board.length>4)return;$('#rabbit').hidden=t
   G.rab=1;note('Would have come',0);const L=all.slice(at).map((cd,k)=>{const c=mkCard(g.bw,'rab');face(c,cd);bEl.push(c);slideIn(c,bx(at+k),g.board,0,g.bw*.7,0);return c});
   setTimeout(()=>{if(!L[0].isConnected)return;snd.flip();L.forEach(turnUp);$('#made').textContent=$('#live').textContent=t},220/pace())}
 /* ---------- one hand ---------- */
-async function hand(){pre=null;$('#skip').hidden=$('#rabbit').hidden=true;board=[];bEl=[];pot=0;G={pre:1};setGame();words();setPot();$('#made').textContent='';$('#made').classList.remove('past');deck=shuffle([...Array(52).keys()]);
-  adv();P.forEach(p=>{if(p.stack<BB*10){p.stack=START;speak(p,'Rebuys')}p.live=1;p.bet=p.put=0;p.cards=Array.from({length:nc},()=>deck.pop());if(nc>2&&!p.i)p.cards.sort((a,b)=>(b>>2)-(a>>2)||a-b);p.ce=[];p.el.classList.remove('out','win');if(p.nm.textContent!='Rebuys')quiet(p);money(p)});
-  btn=(btn+1)%6;dealer(1);await sleep(1900);
-  wager(P[(btn+1)%6],BB/2);wager(P[(btn+2)%6],BB);await sleep(260);
-  for(let k=0;k<nc;k++)for(let j=1;j<=6;j++){const p=P[(btn+j)%6],c=mkCard(p.i?g.sw:g.hw,p.i?'':'mine');p.ce.push(c);
+async function hand(flip,who){pre=null;$('#dice').classList.remove('on');$('#showmix').hidden=true;$('#skip').hidden=$('#rabbit').hidden=true;board=[];bEl=[];pot=0;G={pre:1,flip};bar.classList.toggle('none',!!flip);setGame(flip);words();setPot();$('#made').textContent='';$('#made').classList.remove('past');deck=shuffle([...Array(52).keys()]);
+  adv();P.forEach(p=>{if(p.stack<BB*10){p.stack=START;speak(p,'Rebuys')}p.live=flip?+who.includes(p):+!(away&&!p.i);p.mix=null;p.bet=p.put=0;p.cards=p.live?Array.from({length:nc},()=>deck.pop()):[];if(nc>2&&!p.i)p.cards.sort((a,b)=>(b>>2)-(a>>2)||a-b);p.ce=[];p.el.classList.remove('win');p.el.classList.toggle('out',!p.live);if(p.nm.textContent!='Rebuys')quiet(p);money(p)});
+  foot();if(!flip){do btn=(btn+1)%6;while(!P[btn].live);dealer(1);await sleep(1900)}
+  const T=[1,2,3,4,5,6].map(j=>P[(btn+j)%6]).filter(p=>p.live);
+  if(flip){for(const p of T){wager(p,flip);snd.call(p.el.x,.6);await sleep(140)}G.asked=1}else{wager(T[0],BB/2);wager(T[1],BB)}await sleep(260);
+  for(let k=0;k<nc;k++)for(const p of T){const c=mkCard(p.i?g.sw:g.hw,p.i?'':'mine');p.ce.push(c);
     p.i?dealTo(c,...oppCard(p,k).slice(0,3)):(face(c,p.cards[k]),dealTo(c,...myCard(k)));await sleep(nc>2?32:75)}
-  await sleep(230);const me=P[0].ce;snd.flip();for(const c of me){turnUp(c);await sleep(nc>2?35:70)}grab(me);hint();G.on=1;
-  await round(btn+3,BB);G.pre=0;
+  await sleep(230);const me=P[0].ce;if(me.length)snd.flip();for(const c of me){turnUp(c);await sleep(nc>2?35:70)}grab(me);hint();G.on=1;
+  if(!flip)await round(P.indexOf(T[2]),BB);G.pre=0;
   for(const n of[3,1,1]){if(inn().length<2)break;if(can().length<2&&!G.asked&&cfg.twice=='ask'){await askTwice();if(G.two){await runTwice();break}}await street(n);if(can().length>1)await round(btn+1,0)}
   G.over=1;adv();await sweep();
   // refund an uncalled bet, then pay each layer of the pot
@@ -717,12 +781,12 @@ async function hand(){pre=null;$('#skip').hidden=$('#rabbit').hidden=true;board=
   G.paid=1;P.forEach(p=>{if(p.eq){p.eq=null;p.st.v=p.stack;p.st.textContent=fmt(p.stack)}});
   for(const[p,a]of won){p.stack+=a;slide(mkChips(a,g.cx,g.pot),...g.seats[p.i],560);
     setTimeout(()=>{quiet(p);p.el.classList.add('win');money(p);if(!AUTO&&!calm)p.el.querySelector('.plate').animate([{scale:1},{scale:1.1},{scale:1}],{duration:380,easing:EASE})},330/spd())}
-  G.over=1;$('#skip').hidden=false;pot=0;$('#rabbit').hidden=!!v||board.length>4;await sleep(v?4200:3000);$('#rabbit').hidden=true;$('#made').textContent='';$('#msg').classList.remove('on');
+  G.over=1;$('#skip').hidden=false;pot=0;$('#rabbit').hidden=!!v||board.length>4||!P[0].cards.length;foot();$('#showmix').hidden=!P[0].mix;{const b=P.find(p=>p.i&&p.mix);if(b&&Math.random()<.7)setTimeout(()=>reveal(b),700/spd())}await sleep(v?4200:3000);$('#rabbit').hidden=$('#showmix').hidden=true;$('#dice').classList.remove('on');$('#made').textContent='';$('#msg').classList.remove('on');
   P.forEach(p=>mucked(p));bEl.forEach((c,i)=>c.animate([{opacity:1},{opacity:0}],{duration:220,fill:'forwards'}).finished.then(()=>c.remove(),()=>c.remove()));await sleep(420);bEl=[];
   document.querySelectorAll('.chips').forEach(c=>c.remove());hurry=1;await sleep(500);window.hands=(window.hands||0)+1}
 setGame();applyCfg();refaces();rebacks();layout();P.forEach(p=>{p.st.v=p.stack;p.st.textContent=fmt(p.stack)});
 new ResizeObserver(layout).observe(stage);addEventListener('resize',layout);
-(async()=>{await new Promise(r=>setTimeout(r,350));for(;;){const before=P.reduce((s,p)=>s+(p.stack<BB*10?START:p.stack),0);await(window.still?new Promise(()=>{}):hand());const after=P.reduce((s,p)=>s+p.stack,0);if(before!=after){console.error('chips not conserved',before,after)}}})();
+(async()=>{await new Promise(r=>setTimeout(r,350));for(;;){let f=flipFor,who;flipFor=0;if(f&&!window.still){who=await askFlip(f);if(who.length<2)f=0}const before=P.reduce((s,p)=>s+(p.stack<BB*10?START:p.stack),0);await(window.still?new Promise(()=>{}):hand(f,who));const after=P.reduce((s,p)=>s+p.stack,0);if(before!=after){console.error('chips not conserved',before,after)}}})();
 </script>
 </body>
 </html>
