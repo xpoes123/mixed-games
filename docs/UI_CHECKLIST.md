@@ -25,3 +25,4 @@ The script saves them. It cannot judge taste, so open at least: phone my turn, p
 
 ## Not covered
 Safari, Firefox, a real phone, sound (listen to it), and how motion feels.
+- Bets going into the pot and out to the winner carry no numbers, move together and fade before they cover any text. Totals never count backwards.

@@ -239,7 +239,7 @@ function put(el,x,y,r=0,s=1){el.getAnimations().forEach(a=>a.cancel());el.style.
 const fmt=n=>cfg.unit=='bb'?(Math.round(n/BB*10)/10).toLocaleString()+' BB':Math.round(n).toLocaleString();
 function roll(el,to,ms=420){const from=el.v??to,t0=performance.now(),id=el.rid=(el.rid||0)+1;el.v=to;
   if(from==to||calm||AUTO){el.textContent=fmt(to);return}
-  (function f(t){if(el.rid!=id)return;const k=Math.min(1,(t-t0)/ms),e=1-(1-k)**3;el.textContent=fmt(from+(to-from)*e);if(k<1)requestAnimationFrame(f)})(t0)}
+  (function f(t){if(el.rid!=id)return;const k=Math.max(0,Math.min(1,(t-t0)/ms)),e=1-(1-k)**3;el.textContent=fmt(from+(to-from)*e);if(k<1)requestAnimationFrame(f)})(t0)}
 /* ---------- cards ---------- */
 const R='23456789TJQKA',S='shdc',SUIT={
  s:'M12 2C9 7 3 10 3 15a4.6 4.6 0 0 0 8 3c0 2-1 3.4-2.4 4h6.800C14 21.400 13 20 13 18a4.600 4.600 0 0 0 8-3c0-5-6-8-9-13z',
@@ -458,8 +458,11 @@ function wager(p,to){const d=Math.min(to-p.bet,p.stack);p.stack-=d;p.bet+=d;p.pu
   // one number at a time: chips travel without theirs, and it replaces the old one as they land
   c.a.style.visibility='hidden';setTimeout(()=>{old&&old.remove();c.a.style.visibility=''},all?470:LAND()*1e3);
   mv(c,...g.bets[p.i],{ms:all?1370*pace():420,ease:SNAP});return d}
+/* a pile sliding into the pot or out to a winner: no number on it, and it is gone just before it would cover what it lands on */
+function slide(c,x,y,ms){c.a.remove();c.a=null;const done=mv(c,x,y,{ms,ease:'cubic-bezier(.45,.05,.4,1)'});if(calm||AUTO){c.remove();return done}
+  c.animate([{opacity:1},{opacity:1,offset:.5},{opacity:0,offset:.85},{opacity:0}],{duration:ms/pace(),fill:'forwards'});return done.then(()=>c.remove())}
 async function sweep(){const m=P.filter(p=>p.bet);if(!m.length)return;await sleep(260);
-  m.forEach((p,i)=>{const c=p.chips;p.chips=null;pot+=p.bet;p.bet=0;mv(c,g.cx-12,g.pot,{ms:430,delay:i*35}).then(()=>c.remove())});await sleep(300);setPot();await sleep(170)}
+  for(const p of m){slide(p.chips,g.cx,g.pot,420);p.chips=null;pot+=p.bet;p.bet=0}await sleep(290);setPot();await sleep(200)}
 /* your own folded cards stay where they are, only faded */
 function layDown(){P[0].ce.forEach((c,i)=>{c.laid=1;c.classList.add('laid');mv(c,hx(i,1),g.hero,{r:i?4:-4,ms:220})});$('#made').textContent=''}
 /* no two folds alike: where they go, how hard, how much they spin, and whether the cards stay together or split */
@@ -620,7 +623,7 @@ async function hand(){pre=null;$('#skip').hidden=$('#rabbit').hidden=true;board=
   const many=won.size>1&&v&&[...won.keys()].every(p=>v.get(p).k==v.get(main).k);
   note(many?'Split pot, '+say(v.get(main)).toLowerCase():(main.i?main.n+' wins ':'You win ')+fmt(won.get(main))+(v?', '+say(v.get(main)).toLowerCase():''),0);$('#live').textContent=$('#msg').textContent;
   $('#pot').style.visibility='hidden';const mine=won.has(P[0]);if(mine)buzz([20,50,20,50,40]);
-  let q=0;for(const[p,a]of won){p.stack+=a;const n=Math.min(6,2+Math.floor(a/250));for(let i=0;i<n;i++){const c=mkChips(Math.ceil(a/n),g.cx-12,g.pot);c.a.remove();mv(c,g.seats[p.i][0]+(Math.random()-.5)*36,g.seats[p.i][1],{ms:560,delay:q++*55}).then(()=>c.remove())}
+  for(const[p,a]of won){p.stack+=a;slide(mkChips(a,g.cx,g.pot),...g.seats[p.i],560);
     setTimeout(()=>{quiet(p);p.el.classList.add('win');money(p);if(!AUTO&&!calm)p.el.querySelector('.plate').animate([{scale:1},{scale:1.1},{scale:1}],{duration:380,easing:EASE})},330/spd())}
   G.over=1;$('#skip').hidden=false;pot=0;$('#rabbit').hidden=!!v||board.length>4;await sleep(v?4200:3000);$('#rabbit').hidden=true;if(G.rab)await G.rab.done;$('#made').textContent='';$('#msg').classList.remove('on');
   P.forEach(p=>mucked(p));bEl.forEach((c,i)=>c.animate([{opacity:1},{opacity:0}],{duration:220,fill:'forwards'}).finished.then(()=>c.remove(),()=>c.remove()));await sleep(420);bEl=[];

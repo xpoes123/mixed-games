@@ -92,6 +92,9 @@ def play(a):
         st = "P[0].ce.map(c=>[c.classList.contains('up'),+getComputedStyle(c).opacity,Math.abs(c.y-g.hero)<2])"
         need(all(u and o < .5 and y for u, o, y in ev(st)) and len(ev(st)) == 2, "folded cards are not in place, face up and faded"); g.screenshot(path=f"{out}/{name}-folded.png")
         q = box(".card.laid"); g.mouse.move(q[0], q[1]); g.wait_for_timeout(330); need(all(o < .5 for _, o, _ in ev(st)), "hovering changes the folded cards"); g.mouse.move(3, h / 2)
+        # a total counting up must never run backwards: a frame can be stamped earlier than the moment the count began
+        low = g.evaluate("""()=>{const real=requestAnimationFrame,e=document.createElement('b');let f;window.requestAnimationFrame=c=>{f=c;return 0};e.v=1000;roll(e,2000);f(performance.now()-40);window.requestAnimationFrame=real;return e.textContent}""")
+        need(low == "1,000", f"a total ran backwards: {low}")
         g.click("#skip"); g.wait_for_function("G.pre===1&&P[0].live", timeout=30000)
         need(ev("document.querySelectorAll('.card:not(.at)').length==0&&P.flatMap(p=>p.ce).length+bEl.length+[...document.querySelectorAll('.card')].filter(c=>c.gone).length>=document.querySelectorAll('.card').length"), "cards left over from the last hand")
         fresh(); need(ev("getComputedStyle($('#adv')).display=='none'||!$('#adv').offsetHeight"), "early buttons show during my turn")
