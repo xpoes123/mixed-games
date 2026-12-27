@@ -277,7 +277,7 @@ def test_over_the_wire_a_restart_between_the_runs(tmp_path):
         assert ps[1].state["run_twice"]["yours"] is True
         assert ps[0].send("run_twice", yes=True).get("ok") and len(ps[2].states) == frames[2]
         assert ps[2].send("run_twice", yes=True).get("ok")
-        wait_for(lambda: len(ps[0].state["hand"]["boards"][0]) == 5, 10)
+        wait_for(lambda: len(ps[0].state["hand"].get("boards", [[]])[0]) == 5, 10)
         first = [c["card"] for c in ps[0].state["hand"]["boards"][0]]
     with site(tmp_path / "p.db", clock=clock) as s:
         s.room(ps[0].code).table.deadline = 0  # do not sit out the ten seconds of grace
