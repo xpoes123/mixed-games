@@ -106,13 +106,14 @@ def make():
     K["allin"] = [allin() for _ in range(3)]
     bar = src("marimba")[s(8):s(1100)]   # rings at F Hz
     spec = np.abs(np.fft.rfft(bar[s(30):s(330)] * np.hanning(s(300)), 1 << 18)); F = np.fft.rfftfreq(1 << 18, 1 / SR)[spec.argmax()]
-    def tone(hz, ms=420, att=5, dec=130):
-        """The voice for "look here": a marimba bar played low, its mallet click taken off, damped by hand. High plucked notes sound retro."""
-        x = filt(pitch(bar, hz / F)[:s(ms)], 90, 1400, 2); x[:s(att)] *= np.sin(np.linspace(0, np.pi / 2, s(att))) ** 2
+    def tone(hz, ms=360, att=4, dec=95):
+        """The voice for "look here": a marimba bar with its mallet click and its upper partials taken off, damped by hand."""
+        x = filt(pitch(bar, hz / F)[:s(ms)], hz * .6, hz * 1.9, 3); x[:s(att)] *= np.sin(np.linspace(0, np.pi / 2, s(att))) ** 2
         return x * np.exp(-np.arange(len(x)) / s(dec)) / np.abs(x).max()
-    tap = filt(pitch(cut("UI_Select_Plastic", 206, 60, 3, .7), .8), 300, 5200); tap *= np.exp(-np.arange(len(tap)) / s(12))
-    K["alert"] = [finish(lay([(t + d, x, g) for t in (0, 430) for d, x, g in ((0, tap, .4), (0, tone(330, 260, dec=90), .85), (150, tone(440), 1))], 60), -15)]
-    K["turnnote"] = [finish(lay([(0, tap, .45), (0, thump(), .5), (4, tone(330), .9)], 40), -20)]
+    G, B = 392.0, 493.9   # up a major third: light and settled. Played at a fixed pitch, see TUNED in the page
+    up = lambda t, g: [(t, tone(G, 200, dec=60), .75 * g), (t + 85, tone(B), g)]
+    K["turnnote"] = [finish(lay(up(0, 1), 40), -24)]
+    K["alert"] = [finish(lay(up(0, 1) + up(380, 1), 60), -16)]
     K["tick"] = [finish(filt(cut("Clock_07", 48, 140), 150, 9000), -20)]
     K["turn"] = [finish(lay([(0, filt(pitch(cut("Flip_Toss", 84, 82, 80, .2), r), 180, 9000), .9), (78 / r, thump(r=.95), .4)]), -23, 210) for r in (.86, .92, .98, 1.04)]
     card = lambda at, r, soft: filt(pitch(cut("Riffeling_Playing_Cards", at, 60, 3, .8), r), 180, soft)   # one card snapping free in a riffle

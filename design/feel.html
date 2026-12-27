@@ -119,7 +119,9 @@ dialog h2{margin:0 0 14px;font-size:20px}
 .row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 0}
 .sw{display:flex;gap:8px}
 .sw button{min-width:44px;height:44px;border-radius:7px;background:var(--q,var(--surface-2));font-weight:600;padding:0 12px}
-.sw button[aria-pressed=true]{box-shadow:0 0 0 2px var(--surface),0 0 0 4px #fff}
+.faces .sw button{width:40px;min-width:0;height:56px;padding:0;background:#fff;border-radius:5px;overflow:hidden}.faces svg{position:static;display:block;width:100%;height:100%}
+@media(max-width:420px){.faces{flex-direction:column;align-items:flex-start!important}}
+.sw button{box-shadow:inset 0 0 0 1px #ffffff24}.sw button[aria-pressed=true]{box-shadow:0 0 0 2px var(--surface),0 0 0 4px #fff}
 input[type=range]{width:170px;height:44px;accent-color:#fff}
 #done{width:100%;height:52px;border-radius:9px;background:#fff;color:#0d0e10;font-weight:700;margin-top:12px}
 kbd{font:600 11px/1 var(--font);opacity:.6;margin-left:7px}
@@ -153,11 +155,12 @@ dialog dl{display:grid;grid-template-columns:auto 1fr;gap:9px 16px;margin:0}dt{t
     <div id="go"><button class="a" id="fold"><span>Fold</span><kbd>F</kbd></button><button class="a" id="call"><span>Check</span><kbd>C</kbd></button><button class="a" id="raise"><b id="hold"></b><span>Raise</span><kbd>R</kbd></button></div>
   </section>
 </div>
-<dialog id="keys"><h2>Keyboard</h2><dl><dt><kbd>F</kbd></dt><dd>Fold</dd><dt><kbd>C</kbd></dt><dd>Check or call</dd><dt><kbd>R</kbd></dt><dd>Bet or raise</dd><dt><kbd>F C Y</kbd></dt><dd>Before your turn: check / fold, check or call, call any</dd><dt><kbd>1 to 5</kbd></dt><dd>Preset sizes</dd><dt><kbd>← →</kbd></dt><dd>Size by one big blind</dd><dt><kbd>Shift ← →</kbd></dt><dd>Size by five</dd><dt><kbd>T</kbd></dt><dd>Type an exact amount</dd><dt><kbd>A</kbd></dt><dd>Size to all in</dd><dt><kbd>N</kbd></dt><dd>Skip to the next hand</dd><dt><kbd>M</kbd></dt><dd>Mute</dd><dt><kbd>S</kbd></dt><dd>Settings</dd><dt><kbd>G</kbd></dt><dd>Change felt</dd><dt><kbd>B</kbd></dt><dd>Change card back</dd><dt><kbd>D</kbd></dt><dd>Two or four suit colours</dd><dt><kbd>V</kbd></dt><dd>Change speed</dd><dt><kbd>H</kbd></dt><dd>This list</dd></dl></dialog>
+<dialog id="keys"><h2>Keyboard</h2><dl><dt><kbd>F</kbd></dt><dd>Fold</dd><dt><kbd>C</kbd></dt><dd>Check or call</dd><dt><kbd>R</kbd></dt><dd>Bet or raise</dd><dt><kbd>F C Y</kbd></dt><dd>Before your turn: check / fold, check or call, call any</dd><dt><kbd>1 to 5</kbd></dt><dd>Preset sizes</dd><dt><kbd>← →</kbd></dt><dd>Size by one big blind</dd><dt><kbd>Shift ← →</kbd></dt><dd>Size by five</dd><dt><kbd>T</kbd></dt><dd>Type an exact amount</dd><dt><kbd>A</kbd></dt><dd>Size to all in</dd><dt><kbd>N</kbd></dt><dd>Skip to the next hand</dd><dt><kbd>M</kbd></dt><dd>Mute</dd><dt><kbd>S</kbd></dt><dd>Settings</dd><dt><kbd>G</kbd></dt><dd>Change felt</dd><dt><kbd>B</kbd></dt><dd>Change card back</dd><dt><kbd>X</kbd></dt><dd>Change card style</dd><dt><kbd>D</kbd></dt><dd>Two or four suit colours</dd><dt><kbd>V</kbd></dt><dd>Change speed</dd><dt><kbd>H</kbd></dt><dd>This list</dd></dl></dialog>
 <dialog id="type"><form method="dialog"><h2>Exact amount</h2><input id="exact" inputmode="numeric" autocomplete="off" aria-label="Raise to"><button class="big">Set</button></form></dialog>
 <div id="live" aria-live="polite"></div>
 <dialog id="dlg"><h2>Table settings</h2>
   <div class="row">Felt<div class="sw" data-k="felt"><button data-v="green" style="--q:#0f5a3c" aria-label="Green"></button><button data-v="ink" style="--q:#123c78" aria-label="Ink blue"></button><button data-v="wine" style="--q:#6d1722" aria-label="Wine"></button><button data-v="slate" style="--q:#2c2f34" aria-label="Slate"></button></div></div>
+  <div class="row faces">Cards<div class="sw" data-k="face"><button data-v="modern" aria-label="Modern" title="Modern"></button><button data-v="jumbo" aria-label="Casino" title="Casino"></button><button data-v="classic" aria-label="Classic" title="Classic"></button><button data-v="big" aria-label="Big rank" title="Big rank"></button><button data-v="solid" aria-label="Solid" title="Solid"></button><button data-v="double" aria-label="Double" title="Double"></button></div></div>
   <div class="row">Card back<div class="sw" data-k="back"><button data-v="red" style="--q:#a81c26" aria-label="Red"></button><button data-v="ink" style="--q:#27477f" aria-label="Blue"></button><button data-v="moss" style="--q:#3c6a3a" aria-label="Moss"></button><button data-v="night" style="--q:#1a1b1d" aria-label="Black"></button></div></div>
   <div class="row">Suit colours<div class="sw" data-k="deck"><button data-v="4">Four</button><button data-v="2">Two</button></div></div>
   <div class="row">Speed<div class="sw" data-k="speed"><button data-v="1">Real</button><button data-v="1.7">Quick</button><button data-v="3">Fast</button></div></div>
@@ -170,7 +173,7 @@ dialog dl{display:grid;grid-template-columns:auto 1fr;gap:9px 16px;margin:0}dt{t
 const $=q=>document.querySelector(q), Q=new URLSearchParams(location.search), AUTO=Q.has('auto'), calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const stage=$('#stage'), bar=$('#bar');
 /* ---------- settings ---------- */
-const cfg=Object.assign({felt:'green',back:'red',deck:'4',speed:'1',vol:.8,mute:0},JSON.parse(localStorage.getItem('feel2')||'{}'));
+const cfg=Object.assign({felt:'green',back:'red',face:'modern',deck:'4',speed:'1',vol:.8,mute:0},JSON.parse(localStorage.getItem('feel2')||'{}'));
 let hurry=1; const spd=()=>AUTO?40:cfg.speed*hurry, pace=()=>(spd()*1.4)**.6;
 const naps=new Set(),sleep=ms=>new Promise(r=>{const n=()=>{clearTimeout(t);naps.delete(n);r()},t=setTimeout(n,ms/spd());naps.add(n)});
 const rnd=(a,b)=>a+(b-a)*Math.random()**1.7; // mostly quick, sometimes slow, like people
@@ -180,7 +183,7 @@ function think(p,a){const c=G.cur-p.bet,big=c>tot()*.35||c>p.stack*.25;
 function applyCfg(){for(const k of['felt','back','deck'])document.documentElement.dataset[k]=cfg[k];
   document.querySelectorAll('.sw').forEach(g=>g.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v==cfg[g.dataset.k])));
   $('#vol').value=cfg.vol;if(master)master.gain.value=cfg.mute?0:cfg.vol*1.3;$('#mute').setAttribute('aria-pressed',!!cfg.mute);$('#mute path').setAttribute('d',cfg.mute?'M4 9v6h4l5 4V5L8 9zM17 9l5 6M22 9l-5 6':'M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.500 8.500 0 0 1 0 12');localStorage.setItem('feel2',JSON.stringify(cfg))}
-document.querySelectorAll('.sw button').forEach(b=>b.onclick=()=>{cfg[b.parentNode.dataset.k]=b.dataset.v;applyCfg();});
+document.querySelectorAll('.sw button').forEach(b=>b.onclick=()=>{cfg[b.parentNode.dataset.k]=b.dataset.v;applyCfg();if('face deck'.includes(b.parentNode.dataset.k))refaces()});
 $('#vol').oninput=e=>{cfg.vol=+e.target.value;cfg.mute=0;applyCfg()};$('#vol').onchange=()=>snd.call();
 $('#menu').onclick=()=>$('#dlg').showModal();$('#done').onclick=()=>$('#dlg').close();
 document.querySelectorAll('dialog').forEach(d=>d.onclick=e=>{if(e.target==d)d.close()});
@@ -193,7 +196,8 @@ addEventListener('pointerdown',audio,true);addEventListener('keydown',audio,true
 function clip(k,vol=1,x=null,at=0){window.played?.push(k);if(!ac||ac.state!='running'||document.hidden||AUTO||!buf[k])return;
   const L=buf[k];let i=Math.floor(Math.random()*L.length);if(L.length>1&&i==last[k])i=(i+1)%L.length;last[k]=i;if(!L[i])return; // never the same take twice running
   const s=ac.createBufferSource(),v=ac.createGain(),p=ac.createStereoPanner(),f=ac.createBiquadFilter(),hard=Math.random();
-  s.buffer=L[i];s.playbackRate.value=.95+Math.random()*.1;v.gain.value=vol*(.78+hard*.27);f.type='lowpass';f.Q.value=.3;f.frequency.value=6500+hard*9500; // each landing is a bit harder or softer: louder and brighter together
+  s.buffer=L[i];s.playbackRate.value=k=='turnnote'||k=='alert'?1:.95+Math.random()*.1; // notes stay in tune
+  v.gain.value=vol*(.78+hard*.27);f.type='lowpass';f.Q.value=.3;f.frequency.value=6500+hard*9500; // each landing is a bit harder or softer: louder and brighter together
   p.pan.value=x==null?0:Math.max(-.6,Math.min(.6,(x/stage.clientWidth-.5)*1.1));s.connect(f).connect(v).connect(p).connect(master);s.start(ac.currentTime+at)}
 const LAND=()=>.147/pace(); // seconds from leaving a hand to touching the felt, measured
 const snd={
@@ -224,8 +228,144 @@ const R='23456789TJQKA',S='shdc',SUIT={
  h:'M12 21.500C5 16 2 12.500 2 8.500A5.300 5.300 0 0 1 12 6a5.300 5.300 0 0 1 10 2.500c0 4-3 7.500-10 13z',
  d:'M12 1.500L20.500 12 12 22.500 3.500 12z',
  c:'M12 2a4.700 4.700 0 0 0-4.100 7A4.700 4.700 0 1 0 11 16.600c-.1 2.400-.9 4.400-2.400 5.400h6.800c-1.500-1-2.300-3-2.400-5.400A4.700 4.700 0 1 0 16.100 9 4.700 4.700 0 0 0 12 2z'};
-function face(el,c){const s=S[c%4];el.querySelector('.f').innerHTML=`<span class="r">${R[c>>2]=='T'?'10':R[c>>2]}</span><svg class="s1" viewBox="0 0 24 24"><path d="${SUIT[s]}"/></svg>`;
-  el.querySelector('.f').style.color=`var(--${s})`;el.c=c}
+/* ---------- card faces: drawn by us, six styles ---------- */
+const FACES=(()=>{
+// Card faces. draw("Ah", "4") returns an <svg> that fills the face of a card (5:7). All artwork here is our own.
+// Text takes the page font. Colours are fixed per deck, so redraw a card when the deck setting changes.
+const NS = 'http://www.w3.org/2000/svg';
+const COLOURS = {
+  2: { s: '#0d0e10', h: '#d3141f', d: '#d3141f', c: '#0d0e10' },
+  4: { s: '#0d0e10', h: '#d3141f', d: '#0f55c8', c: '#0a7a34' },
+};
+const SUITS = { // 24 x 24, centred on 12,12
+  s: 'M12 2C9 7 3 10 3 15a4.6 4.6 0 0 0 8 3c0 2-1 3.4-2.4 4h6.8C14 21.4 13 20 13 18a4.6 4.6 0 0 0 8-3c0-5-6-8-9-13z',
+  h: 'M12 21.5C5 16 2 12.5 2 8.5A5.3 5.3 0 0 1 12 6a5.3 5.3 0 0 1 10 2.5c0 4-3 7.5-10 13z',
+  d: 'M12 1.5L20.5 12 12 22.5 3.5 12z',
+  c: 'M12 2a4.7 4.7 0 0 0-4.1 7A4.7 4.7 0 1 0 11 16.6c-.1 2.4-.9 4.4-2.4 5.4h6.8c-1.5-1-2.3-3-2.4-5.4A4.7 4.7 0 1 0 16.1 9 4.7 4.7 0 0 0 12 2z',
+};
+const CAP = 0.686; // height of Archivo's capitals and figures, in em
+
+function el(name, attrs, ...kids) {
+  const e = document.createElementNS(NS, name);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  e.append(...kids);
+  return e;
+}
+const pip = (suit, x, y, size, fill) => el('path', {
+  d: SUITS[suit], fill, transform: `translate(${x} ${y}) scale(${size / 24}) translate(-12 -12)`,
+});
+// top is the top of the figure, not of its line box
+function rank(text, x, top, size, fill, { anchor = 'start', weight = 700, stretch = 72 } = {}) {
+  const ten = text === '10';
+  const t = el('text', { x, y: top + size * CAP, fill, 'font-size': size, 'text-anchor': anchor }, text);
+  Object.assign(t.style, {
+    fontFamily: 'inherit', fontWeight: weight, fontStretch: (ten ? 62 : stretch) + '%',
+    letterSpacing: ten ? '-.05em' : '0', fontVariantNumeric: 'lining-nums proportional-nums',
+  });
+  return t;
+}
+const turned = (...kids) => el('g', { transform: 'rotate(180 50 70)' }, ...kids);
+
+function face(paint) {
+  return (card, deck) => {
+    const r = card[0] === 'T' ? '10' : card[0], s = card[1], colour = COLOURS[deck][s];
+    const svg = el('svg', { viewBox: '0 0 100 140', width: '100%', height: '100%', 'aria-hidden': 'true' });
+    svg.style.inset = '0';
+    svg.append(...paint(r, s, colour));
+    return svg;
+  };
+}
+
+const modern = (r, s, c) => [rank(r, 8, 13, 66, c), pip(s, 67, 106, 50, c)];
+
+const solid = (r, s, c) => [
+  el('rect', { x: 0, y: 0, width: 100, height: 140, fill: '#fff' }),
+  el('rect', { x: 3.5, y: 3.5, width: 93, height: 133, rx: 5.5, fill: c }),
+  rank(r, 11, 14, 66, '#fff'), pip(s, 66, 105, 46, '#fff'),
+];
+
+const big = (r, s, c) => [
+  rank(r, r === '10' ? 48 : 50, 13, 98, c, { anchor: 'middle', stretch: 84 }), pip(s, 50, 112, 36, c),
+];
+
+function jumbo(r, s, c) {
+  const index = () => [rank(r, r === '10' ? 5 : 8, 9, 44, c), pip(s, 18, 53, 18, c)];
+  return [...index(), pip(s, 50, 70, 46, c), turned(...index())];
+}
+
+function double(r, s, c) {
+  const half = () => [rank(r, r === '10' ? 6 : 8, 12, 64, c, { weight: 750 }), pip(s, 76, 34, 33, c)];
+  return [...half(), el('path', { d: 'M8 70H92', stroke: c, 'stroke-width': 1.5 }), turned(...half())];
+}
+
+/* Classic: true pip layouts. Columns at 36, 50, 64; rows measured from the top. */
+const L = 37, M = 50, N = 63;
+const four = [[L, 27], [N, 27], [L, 113], [N, 113]];
+const eight = [...four, [L, 55.7], [N, 55.7], [L, 84.3], [N, 84.3]];
+const LAYOUT = {
+  2: [[M, 27], [M, 113]],
+  3: [[M, 27], [M, 70], [M, 113]],
+  4: four,
+  5: [...four, [M, 70]],
+  6: [...four, [L, 70], [N, 70]],
+  7: [...four, [L, 70], [N, 70], [M, 48.5]],
+  8: [...four, [L, 70], [N, 70], [M, 48.5], [M, 91.5]],
+  9: [...eight, [M, 70]],
+  10: [...eight, [M, 41.3], [M, 98.7]],
+};
+// Half a court figure, head to waist, in flat shapes with a white line between them. The other half is the same thing turned round.
+const shape = (d, fill) => el('path', { d, fill, stroke: '#fff', 'stroke-width': 1.4, 'stroke-linejoin': 'round' });
+const COURT = {
+  K: (c, t) => [
+    shape('M41 31H59V44Q59 58 50 61Q41 58 41 44z', c), // hair and beard
+    shape('M44.5 31H55.5V45Q50 42.5 44.5 45z', t),
+    shape('M39.5 32L37 19L44.5 24.5L50 16.5L55.5 24.5L63 19L60.5 32z', c),
+  ],
+  Q: (c, t) => [
+    shape('M50 23Q61 23 61.5 36Q62 48 66 56H34Q38 48 38.5 36Q39 23 50 23z', c), // long hair
+    shape('M44 34Q50 32.5 56 34V41Q55.5 49.5 50 51.5Q44.5 49.5 44 41z', t),
+    shape('M41 27.5L42 19.5L46.5 22.5L50 17L53.5 22.5L58 19.5L59 27.5Q50 24 41 27.5z', c),
+  ],
+  J: (c, t) => [
+    el('path', { d: 'M46 47H54V58L50 62.5L46 58z', fill: t }),
+    shape('M40 32H60V47Q56 50 50 50Q44 50 40 47z', c), // bobbed hair
+    shape('M44 33H56V42Q55.5 51 50 53Q44.5 51 44 42z', t),
+    shape('M56 27Q58 17.5 69 17Q69 27 59 31z', t), // feather
+    shape('M37.5 34Q37 23 48 22.5Q60 22 62.5 34Q50 30.5 37.5 34z', c),
+  ],
+};
+const TINT = { '#0d0e10': '#d9dbdf', '#d3141f': '#f7d3d5', '#0f55c8': '#cfddf5', '#0a7a34': '#cfe6d7' };
+function classic(r, s, c) {
+  const index = () => [rank(r, r === '10' ? 4 : 5, 8, r === '10' ? 31 : 34, c), pip(s, 13.5, 43.5, 15, c)];
+  const all = [...index(), turned(...index())];
+  if (r === 'A') return [...all, pip(s, 50, 70, 50, c)];
+  if (LAYOUT[r]) return [...all, ...LAYOUT[r].map(([x, y]) => {
+    const p = pip(s, x, y, 17, c);
+    if (y > 70) p.setAttribute('transform', `rotate(180 ${x} ${y}) ` + p.getAttribute('transform'));
+    return p;
+  })];
+  const t = TINT[c];
+  const half = () => [
+    shape('M27 70V65Q29 56.5 43 54.5L50 63L57 54.5Q71 56.5 73 65V70z', c),
+    ...COURT[r](c, t),
+  ];
+  return [...all, ...half(), turned(...half()),
+    el('path', { d: 'M27 70H73', stroke: '#fff', 'stroke-width': 1.6 }),
+    el('rect', { x: 27, y: 14, width: 46, height: 112, rx: 2, fill: 'none', stroke: c, 'stroke-width': 1.2 })];
+}
+
+return [
+  { id: 'modern', name: 'Modern', draw: face(modern) },
+  { id: 'jumbo', name: 'Casino', draw: face(jumbo) },
+  { id: 'classic', name: 'Classic', draw: face(classic) },
+  { id: 'big', name: 'Big rank', draw: face(big) },
+  { id: 'solid', name: 'Solid', draw: face(solid) },
+  { id: 'double', name: 'Double', draw: face(double) },
+];
+})();
+function face(el,c){el.querySelector('.f').replaceChildren((FACES.find(f=>f.id==cfg.face)||FACES[0]).draw(R[c>>2]+S[c%4],cfg.deck));el.c=c}
+function refaces(){document.querySelectorAll('.card').forEach(e=>{if(e.c!=null)face(e,e.c)});
+  document.querySelectorAll('.sw[data-k=face] button').forEach(b=>b.replaceChildren(FACES.find(f=>f.id==b.dataset.v).draw('Kh',cfg.deck)))}
 function mkCard(w,cls=''){const e=document.createElement('div');e.className='card at '+cls;e.style.setProperty('--w',w+'px');e.innerHTML='<div class="in"><div class="b"></div><div class="f"></div></div>';e.firstChild.addEventListener('transitionend',v=>{if(v.target==e.firstChild&&e.classList.contains('up'))e.classList.add('flat')}); // once face up it is a plain picture: no 3D layer left to tear
   stage.append(e);return e}
 /* ---------- hand values ---------- */
@@ -316,7 +456,7 @@ function presets(){const{min,max}=lim(),pt=f=>Math.round((G.cur+f*(tot()+G.cur-P
 const v2f=v=>{const{min,max}=lim();return max<=min?1:Math.pow((v-min)/(max-min),1/3)},f2v=f=>{const{min,max}=lim();return f>=1?max:Math.min(max,Math.round((min+(max-min)*Math.pow(f,3))/5)*5)};
 function setVal(v,why){const{min,max}=lim();v=Math.max(Math.min(min,max),Math.min(max,v));val=v;
   const f=v2f(v),w=$('#track').clientWidth-28;$('#knob').style.left=14+f*w+'px';$('#track u').style.width=f*w+'px';
-  const all=v>=max;$('#raise').classList.toggle('allin',all);$('#raise span').textContent=all?'Hold: all in '+max.toLocaleString():(G.cur?'Raise to ':'Bet ')+v.toLocaleString();
+  const all=v>=max;$('#raise').classList.toggle('allin',all);$('#raise span').textContent=all?'Hold: all in':(G.cur?'Raise to ':'Bet ')+v.toLocaleString();
   document.querySelectorAll('.p').forEach(b=>b.classList.toggle('on',+b.dataset.v==v));
   const t=$('#track');t.setAttribute('aria-valuemin',min);t.setAttribute('aria-valuemax',max);t.setAttribute('aria-valuenow',v);
   if(why){if(!ghost)ghost=mkChips(v,g.bets[0][0],g.bets[0][1]-(P[0].bet?30:0),1);fill(ghost,v)}}
@@ -359,11 +499,11 @@ const canRaise=()=>turn&&$('#raise').style.visibility!='hidden',step=n=>canRaise
 const toggle=d=>{const o=$(d).open;document.querySelectorAll('dialog[open]').forEach(x=>x.close());if(!o)$(d).showModal()};
 const KEYS={f:()=>turn?act('fold'):plan('fold'),c:()=>turn?act('call'):plan('call'),k:()=>turn?act('call'):plan('call'),y:()=>plan('any'),r:()=>canRaise()&&$('#raise').click(),
   a:()=>canRaise()&&document.querySelectorAll('.p')[4].click(),t:()=>{if(canRaise()){toggle('#type');$('#exact').value=val;$('#exact').select()}},
-  n:skip,m:mute,s:()=>toggle('#dlg'),'?':()=>toggle('#keys'),h:()=>toggle('#keys'),g:()=>cycle('felt'),b:()=>cycle('back'),d:()=>cycle('deck'),v:()=>{cycle('speed');note('Speed: '+$('.sw[data-k=speed] [aria-pressed=true]').textContent)},
+  n:skip,m:mute,s:()=>toggle('#dlg'),'?':()=>toggle('#keys'),h:()=>toggle('#keys'),g:()=>cycle('felt'),b:()=>cycle('back'),x:()=>{cycle('face');note('Cards: '+FACES.find(f=>f.id==cfg.face).name)},d:()=>cycle('deck'),v:()=>{cycle('speed');note('Speed: '+$('.sw[data-k=speed] [aria-pressed=true]').textContent)},
   arrowup:e=>step(e.shiftKey?5:1),arrowright:e=>step(e.shiftKey?5:1),arrowdown:e=>step(e.shiftKey?-5:-1),arrowleft:e=>step(e.shiftKey?-5:-1)};
 for(const i of[1,2,3,4,5])KEYS[i]=()=>canRaise()&&document.querySelectorAll('.p')[i-1].click();
 addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey||e.altKey||e.target.tagName=='INPUT')return;const k=e.key.toLowerCase(),f=KEYS[k];if(!f||e.repeat&&!k.startsWith('arrow'))return;
-  if(document.querySelector('dialog[open]')&&!'sh?gbdvm'.includes(k))return;e.preventDefault();f(e)});
+  if(document.querySelector('dialog[open]')&&!'sh?gbdvmx'.includes(k))return;e.preventDefault();f(e)});
 for(const[n,f]of Object.entries({Flip:()=>snd.flip(),Fold:()=>snd.fold(),Check:()=>snd.knock(),Call:()=>snd.call(),Bet:()=>snd.bet(null,1),'Big bet':()=>snd.bet(null,2),'All in':()=>snd.allin(),'Your turn':()=>snd.turn(),'Time low':()=>{snd.late();for(let n=0;n<3;n++)setTimeout(()=>snd.tick1(n+2),1400+n*1e3)}})){const b=document.createElement('button');b.type='button';b.textContent=n;b.onclick=f;$('#board').append(b)}
 $('#help').onclick=()=>toggle('#keys');$('#mute').onclick=mute;$('#skip').onclick=skip;
 $('#type form').onsubmit=e=>{e.preventDefault();$('#type').close();$('#exact').blur();if(canRaise())setVal(Math.round(+$('#exact').value)||val,'set')};
@@ -453,7 +593,7 @@ async function hand(){pre=null;$('#skip').hidden=true;board=[];bEl=[];pot=0;G={p
   G.over=1;$('#skip').hidden=false;pot=0;await sleep(v?4200:2200);$('#msg').classList.remove('on');
   P.forEach(p=>mucked(p));bEl.forEach((c,i)=>c.animate([{opacity:1},{opacity:0}],{duration:220,fill:'forwards'}).finished.then(()=>c.remove(),()=>c.remove()));await sleep(420);bEl=[];
   document.querySelectorAll('.chips').forEach(c=>c.remove());hurry=1;await sleep(500);window.hands=(window.hands||0)+1}
-applyCfg();layout();P.forEach(p=>{p.st.v=p.stack;p.st.textContent=p.stack.toLocaleString()});
+applyCfg();refaces();layout();P.forEach(p=>{p.st.v=p.stack;p.st.textContent=p.stack.toLocaleString()});
 new ResizeObserver(layout).observe(stage);
 (async()=>{await new Promise(r=>setTimeout(r,350));for(;;){const before=P.reduce((s,p)=>s+(p.stack<BB*10?START:p.stack),0);await hand();const after=P.reduce((s,p)=>s+p.stack,0);if(before!=after){console.error('chips not conserved',before,after)}}})();
 </script>
