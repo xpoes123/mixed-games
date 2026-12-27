@@ -4,6 +4,10 @@
 - poker.djiang.xyz serves the bots-only prototype (design/feel.html), straight from /opt/mixed-games on the VPS. The server is not deployed.
 - Branch `live` (worktree ~/code/worktrees/mixed-games-live): real tables. Table UI, join and host screens, ledger and rebuys, hand reviewer, JSON hand files, deploy files. Contract: docs/CLIENT.md there.
 
+- On `live` and done: server with ledger, rebuys, rabbit hunt and the four security fixes; hand reviewer; hand files. Still going: table port, shell follow-ups, deploy files and end-to-end test.
+- Prototype look: Overpass, flat chips in the suit colours, flat plates, one shape at every screen size.
+- Open: make the repo public (David wants it, for fairness). Read docs/research/pokernow.md first.
+
 ## Next
 1. Put the parts of `live` together, test end to end, security test, deploy.
 2. Friends playtest.
