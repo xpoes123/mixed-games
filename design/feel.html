@@ -28,7 +28,7 @@ html,body{height:100%;margin:0;overflow:hidden;background:var(--room);color:var(
   font-variant-numeric:tabular-nums;touch-action:none;user-select:none;-webkit-user-select:none;overscroll-behavior:none}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-action:manipulation}
 :focus-visible{outline:3px solid #fff;outline-offset:2px}
-#app{height:100dvh;display:grid;grid-template-rows:auto 1fr auto}
+#app,dialog{zoom:var(--zoom,1)}#app{height:calc(100dvh/var(--zoom,1));display:grid;grid-template-rows:auto 1fr auto}
 header{display:flex;align-items:center;justify-content:space-between;padding:8px 8px 4px 16px}
 header b{font-weight:700}header span{color:var(--muted);margin-left:8px}
 .icon{width:44px;height:44px;display:grid;place-items:center;border-radius:12px;color:var(--muted)}
@@ -70,7 +70,7 @@ header b{font-weight:700}header span{color:var(--muted);margin-left:8px}
 .card.laid{opacity:.55}.card.mine{transition:opacity .2s}#peek{position:absolute;z-index:33;border-radius:10px;touch-action:none;-webkit-touch-callout:none;user-select:none}
 .card.rab .f:after{opacity:.3}
 .chips{z-index:15;width:0;height:0}
-.cv{font-family:'Times New Roman',Times,'Liberation Serif',serif;font-weight:700;text-anchor:middle}
+.cv{font-family:var(--font);font-weight:800;letter-spacing:-.03em;text-anchor:middle}
 #knob svg{display:block;width:100%;height:100%;overflow:visible}
 .chips{--z:1}.pile{position:absolute;left:0;top:0;transform:translate(-50%,-48px) scale(var(--z));transform-origin:50% 48px}.pile svg{display:block;overflow:visible}
 .amt{position:absolute;left:calc(var(--half)*var(--z) + 7px);top:-13px;font-weight:700;font-size:15px;white-space:nowrap;text-shadow:0 1px 2px #000b,0 0 6px #0006}
@@ -95,7 +95,7 @@ header b{font-weight:700}header span{color:var(--muted);margin-left:8px}
 #track i{position:absolute;left:14px;right:14px;top:19px;height:6px;border-radius:3px;background:var(--surface-2)}
 #track u{position:absolute;left:14px;top:19px;height:6px;border-radius:3px;background:#fff}
 #track s{position:absolute;top:13px;width:2px;height:18px;margin-left:-1px;background:#ffffff59}
-#knob{position:absolute;top:4px;width:36px;height:36px;margin-left:-18px;border-radius:50%;box-shadow:0 0 0 .5px #0008,0 3px 0 #b9b2a4,0 6px 12px #000a;transition:scale .14s}
+#knob{position:absolute;top:4px;width:36px;height:36px;margin-left:-18px;border-radius:50%;box-shadow:0 0 0 .5px #0008,0 3px 0 #7d0f18,0 6px 12px #000a;transition:scale .14s}
 #track.drag #knob{scale:1.14}
 #go,#adv{grid-column:1/-1;grid-row:2;grid-template-columns:1fr 1.25fr 1.5fr}
 #adv{display:none;gap:8px}#bar.adv #adv{display:grid}#bar.adv #go{display:none}
@@ -391,23 +391,25 @@ const P=NAMES.map((n,i)=>{const e=document.createElement('div');e.className='sea
   return{i,n,el:e,st:e.querySelector('.st'),nm:e.querySelector('.n'),stack:START,bet:0,put:0,cards:[],ce:[],chips:null}});
 let board=[],bEl=[],pot=0,btn=Math.floor(Math.random()*6),deck=[],G={};
 const potN=document.createElement('span');$('#pot').innerHTML='<small>Pot</small>';$('#pot').append(potN);
-function geo(){const w=stage.clientWidth,h=stage.clientHeight,big=w>=900;const cx=w/2;
-  const tw=big?Math.min(w*.78,1120):w-44,x=f=>cx+(f-.5)*(big?tw*1.02:w);
+let Z=1; // on big screens the whole table is enlarged, so cards, chips and text keep their proportions
+function fit(){Z=innerWidth<900?1:Math.max(1,Math.min(2.6,innerWidth/1280,innerHeight/760));document.documentElement.style.setProperty('--zoom',Z)}
+function geo(){const w=stage.clientWidth,H=stage.clientHeight,big=w>=900;const cx=w/2;
+  const tw=big?Math.min(w*.78,1120):w-44,h=big?Math.min(H,tw*.62):H,oy=(H-h)/2,x=f=>cx+(f-.5)*(big?tw*1.02:w);
   const seats=big?[[.5,.94],[.05,.62],[.2,.13],[.5,.08],[.8,.13],[.95,.62]]:[[.5,.955],[.155,.655],[.155,.255],[.5,.085],[.845,.255],[.845,.655]];
   const hw=big?Math.min(104,h*.17):Math.min(82,h*.145),bw=big?Math.min(84,h*.14):Math.min(56,(w-76)/5.300);
-  const board=h*(big?.43:.46);
-  return{w,h,big,cx,hw,bw,sw:big?46:34,seats:seats.map(([a,b])=>[x(a),b*h]),board,pot:board-bw*.7-(big?30:24),msg:board+bw*.7+(big?26:22),
-    hero:h*(big?.94:.955)-(big?29:25)-hw*.7+(big?6:4),felt:[cx-tw/2,h*.055,tw,h*(big?.86:.875)]}}
+  const board=oy+h*(big?.43:.46);
+  return{w,h,big,cx,hw,bw,sw:big?46:34,seats:seats.map(([a,b])=>[x(a),oy+b*h]),board,pot:board-bw*.7-(big?30:24),msg:board+bw*.7+(big?26:22),
+    hero:oy+h*(big?.94:.955)-(big?29:25)-hw*.7+(big?6:4),felt:[cx-tw/2,oy+h*.055,tw,h*(big?.86:.875)]}}
 // Bets sit just in front of each plate, always the same distance away. Phones are narrow, so there the lower side seats bet below their plate.
 function spots(g){const W=g.big?66:52,H=g.big?29:25,tall=g.big?46:36;
   return g.seats.map(([x,y],i)=>{const d=Math.sign(g.cx-x);
     if(i==0)return[x-(g.big?0:14),g.hero-g.hw*.7-(g.big?40:30)];if(i==3)return[x-(g.big?0:22),y+H+tall];
     return(i==1||i==5)==g.big?[x+d*(W+(g.big?30:19)),y+(g.big?8:g.h<500?13:20)]:[x+(g.big?d*26:-d*12),y+H+tall]})}
-let g=geo();g.bets=spots(g);
+fit();let g=geo();g.bets=spots(g);
 const bx=i=>g.cx+(i-2)*(g.bw+(g.big?9:5));
 const hx=i=>g.cx+(i?1:-1)*g.hw*.47;
 function oppCard(p,i,open){const[x,y]=g.seats[p.i],up=p.i==3||g.big;return open?[x+(i?1:-1)*g.sw*.62,y-(g.big?66:57),i?4:-4,1.24]:[x+(i?1:-1)*g.sw*.3,y-(g.big?40:33),i?7:-7,1]}
-function layout(){g=geo();g.bets=spots(g);const f=$('#felt');f.style.cssText=`left:${g.felt[0]}px;top:${g.felt[1]}px;width:${g.felt[2]}px;height:${g.felt[3]}px`;
+function layout(){fit();g=geo();g.bets=spots(g);const f=$('#felt');f.style.cssText=`left:${g.felt[0]}px;top:${g.felt[1]}px;width:${g.felt[2]}px;height:${g.felt[3]}px`;
   put($('#pot'),g.cx,g.pot);put($('#msg'),g.cx,g.msg);put($('#made'),g.cx,g.hero-g.hw*.7-13);
   P.forEach(p=>{put(p.el,...g.seats[p.i]);if(p.chips){lean(p.chips,p.i);put(p.chips,...g.bets[p.i])}
     p.ce.forEach((c,i)=>{c.style.setProperty('--w',(p.i?g.sw:g.hw)+'px');if(!c.gone)p.i?put(c,...oppCard(p,i,c.open)):c.rest&&!looking?put(c,g.cx+c.rest[0],g.hero+c.rest[1],c.rest[2],.8):put(c,hx(i),g.hero,i?4:-4)})});
@@ -415,28 +417,25 @@ function layout(){g=geo();g.bets=spots(g);const f=$('#felt');f.style.cssText=`le
   bEl.forEach((c,i)=>{c.style.setProperty('--w',g.bw+'px');put(c,bx(i),g.board)});dealer(0)}
 function dealer(anim){const[x,y]=g.seats[btn];
   const d=Math.sign(g.cx-x),low=btn==1||btn==5,at=btn==0?[x+(g.big?86:70),y]:btn==3?[x+(g.big?88:68),y+(g.big?18:6)]:!g.big?[x+d*39,low?y+39:y-39]:low?[x+d*28,y+47]:[x+d*88,y+18];anim?mv($('#btn'),...at,{ms:600}):put($('#btn'),...at)}
-/* chips: big pale centre with the value, thin coloured rim, edge marks in striped groups, after real cardroom clay.
-   [value, rim, outer stripe, middle stripe, ink] */
-const KS=[[5000,'#5a1a2b','#e8809a','#5b8fd0','#5a1a2b'],[1000,'#1b8a78','#f2a483','#f6efe2','#14705f'],[500,'#9aa3ab','#3f73b8','#f0cf4e','#59626b'],
-  [100,'#f3eee4','#d8437f','#2c4f9e','#b3202c'],[25,'#54377f','#f3eee4','#4fae6b','#4a2f74'],[5,'#efc12f','#2a2622','#c8452f','#a87a00'],[1,'#2f62ad','#f3eee4','#ef9a5b','#234f92']];
-const TAU=Math.PI*2,GROUPS=4,STRIPE=.118; // four groups of three stripes
-function spots3(k,rot,f){let o='';for(let n=0;n<GROUPS;n++)for(let j=-1;j<2;j++){const m=rot+n*TAU/GROUPS+j*STRIPE*2;o+=f(m-STRIPE,m+STRIPE,j?k[2]:k[3])}return o}
-function chipTop(k,rx,ry,rot,txt){const at=(a,q)=>`${(rx*q*Math.sin(a)).toFixed(2)} ${(ry*q*Math.cos(a)).toFixed(2)}`,n=(''+txt).length,fs=rx*[0,1.05,.98,.78,.62][n];
-  return`<ellipse rx="${rx}" ry="${ry}" fill="${k[1]}"/>`+spots3(k,rot,(a,b,c)=>`<path d="M${at(a,1)}A${rx} ${ry} 0 0 0 ${at(b,1)}L${at(b,.77)}A${rx*.77} ${ry*.77} 0 0 1 ${at(a,.77)}Z" fill="${c}"/>`)
-    +`<ellipse rx="${rx}" ry="${ry}" fill="url(#cst)"/><ellipse rx="${rx*.755}" ry="${ry*.755}" fill="#fbf9f4"/><ellipse rx="${rx*.755}" ry="${ry*.755}" fill="none" stroke="#000" stroke-opacity=".28" stroke-width=".5"/>`
-    +(txt?`<text transform="scale(1 ${ry/rx})" y="${fs*.34}" font-size="${fs}" fill="${k[4]}" class="cv">${txt}</text>`:'')}
+/* chips: flat like the cards and buttons, in the suit colours, with the table's own type. [value, body, marks and figures] */
+const KS=[[5000,'#d98a10','#fff'],[1000,'#6a3aa8','#fff'],[500,'#0f55c8','#fff'],[100,'#17181b','#fff'],[25,'#0a7a34','#fff'],[5,'#d3202c','#fff'],[1,'#e9eaec','#4a4f57']];
+const TAU=Math.PI*2,GROUPS=6,STRIPE=.17; // six plain marks round the edge
+function spots3(k,rot,f){let o='';for(let n=0;n<GROUPS;n++){const m=rot+n*TAU/GROUPS;o+=f(m-STRIPE,m+STRIPE,k[2])}return o}
+function chipTop(k,rx,ry,rot,txt){const at=(a,q)=>`${(rx*q*Math.sin(a)).toFixed(2)} ${(ry*q*Math.cos(a)).toFixed(2)}`,n=(''+txt).length,fs=rx*[0,1.08,.98,.76,.6][n];
+  return`<ellipse rx="${rx}" ry="${ry}" fill="${k[1]}"/>`+spots3(k,rot,(a,b,c)=>`<path d="M${at(a,1)}A${rx} ${ry} 0 0 0 ${at(b,1)}L${at(b,.8)}A${rx*.8} ${ry*.8} 0 0 1 ${at(a,.8)}Z" fill="${c}"/>`)
+    +(txt?`<text transform="scale(1 ${ry/rx*1.12})" y="${fs*.35}" font-size="${fs}" fill="${k[2]}" class="cv">${txt}</text>`:'')}
 function chipSvg(L){const rx=17,ry=9.6,t=4.1,cols=[];for(let i=0;i<L.length;i+=5)cols.push(L.slice(i,i+5));
   const at=a=>[(rx*Math.sin(a)).toFixed(2),+(ry*Math.cos(a)).toFixed(2)],gapx=35,w=cols.length*gapx,h=60;let o='';
   cols.forEach((C,c)=>{const cx=(c-(cols.length-1)/2)*gapx,by=c%2?-3:0;
     o+=`<ellipse cx="${cx+1.5}" cy="${by+2.5}" rx="${rx+3.5}" ry="${ry+2.6}" fill="url(#csh)"/>`;
     C.forEach((k,i)=>{const x=cx+[0,.8,-.5,.5,-.8][(i+c*2)%5],rot=(i*2.3+c*.9+k[0]%7)%(TAU/GROUPS),side=`M${-rx} ${-t}A${rx} ${ry} 0 0 0 ${rx} ${-t}V0A${rx} ${ry} 0 0 1 ${-rx} 0Z`;
       o+=`<g transform="translate(${x} ${by-i*t})"><path d="${side}" fill="${k[1]}"/>`+spots3(k,rot,(a,b,col)=>{let z='';for(const q of[-TAU,0]){const f=Math.max(-TAU/4,a+q),e=Math.min(TAU/4,b+q);if(f<e){const[a1,b1]=at(f),[a2,b2]=at(e);z+=`<path d="M${a1} ${b1-t}A${rx} ${ry} 0 0 0 ${a2} ${b2-t}V${b2}A${rx} ${ry} 0 0 1 ${a1} ${b1}Z" fill="${col}"/>`}}return z})
-        +`<path d="${side}" fill="url(#csd)"/><path d="M${-rx} 0A${rx} ${ry} 0 0 0 ${rx} 0" fill="none" stroke="#000" stroke-opacity=".5" stroke-width=".8"/>`;
-      if(i==C.length-1)o+=`<g transform="translate(0 ${-t})">${chipTop(k,rx,ry,rot,k[0])}<path d="M${-rx} 0A${rx} ${ry} 0 0 0 ${rx} 0" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width=".6"/></g>`;
+        +`<path d="${side}" fill="#000" fill-opacity=".2"/><path d="M${-rx} 0A${rx} ${ry} 0 0 0 ${rx} 0" fill="none" stroke="#000" stroke-opacity=".45" stroke-width=".7"/>`;
+      if(i==C.length-1)o+=`<g transform="translate(0 ${-t})">${chipTop(k,rx,ry,rot,k[0])}</g>`;
       o+='</g>'})});
   return[`<svg viewBox="${-w/2-6} ${-h+12} ${w+12} ${h}" width="${w+12}" height="${h}">${o}</svg>`,w]}
-document.body.insertAdjacentHTML('beforeend','<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="csd"><stop offset="0" stop-opacity=".42"/><stop offset=".25" stop-opacity=".05"/><stop offset=".45" stop-color="#fff" stop-opacity=".16"/><stop offset=".7" stop-opacity=".12"/><stop offset="1" stop-opacity=".6"/></linearGradient><linearGradient id="cst" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".26"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-opacity=".22"/></linearGradient><radialGradient id="csh"><stop offset=".55" stop-opacity=".5"/><stop offset="1" stop-opacity="0"/></radialGradient></defs></svg>');
-{const k=KS[3];$('#knob').innerHTML=`<svg viewBox="-18 -18 36 36">${chipTop(k,18,18,.4,'')}<path d="${SUIT.s}" fill="${k[4]}" transform="translate(-8.200 -8.200) scale(.68)"/></svg>`}
+document.body.insertAdjacentHTML('beforeend','<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><radialGradient id="csh"><stop offset=".55" stop-opacity=".5"/><stop offset="1" stop-opacity="0"/></radialGradient></defs></svg>');
+{const k=KS[5];$('#knob').innerHTML=`<svg viewBox="-18 -18 36 36">${chipTop(k,18,18,.4,'')}<path d="${SUIT.s}" fill="${k[2]}" transform="translate(-8.200 -8.200) scale(.68)"/></svg>`}
 function mkChips(n,x,y,ghost){const e=document.createElement('div');e.className='chips at'+(ghost?' ghost':'');stage.append(e);fill(e,n);put(e,x,y);return e}
 function fill(e,n){const L=[];let r=n;for(const k of KS){const v=k[0];let c=0;while(r>=v&&c<5&&L.length<(g.big?15:10)){L.push(k);r-=v;c++}}if(!L.length)L.push(KS.at(-1));
   const sig=L.map(k=>k[0]).join();if(e.sig!=sig){e.sig=sig;const[svg,w]=chipSvg(L);e.pile?.remove();e.pile=document.createElement('div');e.pile.className='pile';e.pile.innerHTML=svg;e.prepend(e.pile);e.style.setProperty('--half',w/2+'px')}
@@ -510,7 +509,7 @@ for(const id of['fold','call','raise']){const b=$('#'+id);let hold;const off=()=
   for(const e of['pointerup','pointerleave','pointercancel'])b.addEventListener(e,off);
   b.addEventListener('click',e=>{if(id=='raise'&&e.detail&&early())return aimed('any');if(id=='raise'&&b.classList.contains('allin')){if(e.detail==0){if(b.armed){b.armed=0;act('raise')}else{b.armed=1;note('Press R again to go all in',2000);setTimeout(()=>b.armed=0,2000)}}return}act(id)})}
 /* bet track: follows the finger, clicks into presets */
-{const t=$('#track');let last=null;const go=e=>{const r=t.getBoundingClientRect(),f=Math.max(0,Math.min(1,(e.clientX-r.left-14)/(r.width-28)));let v=f2v(f),hit=null;
+{const t=$('#track');let last=null;const go=e=>{const r=t.getBoundingClientRect(),f=Math.max(0,Math.min(1,(e.clientX-r.left-14*Z)/(r.width-28*Z)));let v=f2v(f),hit=null;
     for(const[,pv]of presets())if(Math.abs(v2f(pv)-f)<.022){v=pv;hit=pv}if(hit!=null&&hit!=last){buzz(10)}last=hit;setVal(v,'drag')};
   t.addEventListener('pointerdown',e=>{if(!turn)return;t.setPointerCapture(e.pointerId);t.classList.add('drag');go(e)});
   t.addEventListener('pointermove',e=>{if(turn&&t.hasPointerCapture(e.pointerId))go(e)});
@@ -539,9 +538,9 @@ addEventListener('keyup',e=>e.key.toLowerCase()=='z'&&look(false));addEventListe
 /* your cards are physical: drag them any time, flick them up to fold */
 function grab(els){let on=null,hist=[];els.forEach(el=>{
   el.addEventListener('pointerdown',e=>{el.setPointerCapture(e.pointerId);const cur=els.map(c=>{const m=new DOMMatrix(getComputedStyle(c).transform);return[m.e,m.f]});on={x:e.clientX,y:e.clientY,cur};hist=[[e.timeStamp,e.clientX,e.clientY]];els.forEach((c,i)=>put(c,cur[i][0],cur[i][1],i?4:-4,1.04))});
-  el.addEventListener('pointermove',e=>{if(!on)return;const dx=e.clientX-on.x,dy=e.clientY-on.y;hist.push([e.timeStamp,e.clientX,e.clientY]);if(hist.length>6)hist.shift();
+  el.addEventListener('pointermove',e=>{if(!on)return;const dx=(e.clientX-on.x)/Z,dy=(e.clientY-on.y)/Z;hist.push([e.timeStamp,e.clientX,e.clientY]);if(hist.length>6)hist.shift();
     els.forEach((c,i)=>put(c,on.cur[i][0]+dx,on.cur[i][1]+dy,(i?4:-4)+dx*.05,1.04))});
-  const up=()=>{if(!on)return;const a=hist[0],b=hist[hist.length-1],dt=Math.max(8,b[0]-a[0]),vy=(b[2]-a[2])/dt*1000,end=b[2]-on.y+vy*.18;on=null;
+  const up=()=>{if(!on)return;const a=hist[0],b=hist[hist.length-1],dt=Math.max(8,b[0]-a[0]),vy=(b[2]-a[2])/Z/dt*1000,end=(b[2]-on.y)/Z+vy*.18;on=null;
     if(end<-g.h*.24&&turn){if(!free()){act('fold');return}note('Checking is free')}
     els.forEach((c,i)=>mv(c,hx(i),g.hero,{r:i?4:-4,ms:560,ease:SNAP}))};
   el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up)})}
@@ -627,7 +626,7 @@ async function hand(){pre=null;$('#skip').hidden=$('#rabbit').hidden=true;board=
   P.forEach(p=>mucked(p));bEl.forEach((c,i)=>c.animate([{opacity:1},{opacity:0}],{duration:220,fill:'forwards'}).finished.then(()=>c.remove(),()=>c.remove()));await sleep(420);bEl=[];
   document.querySelectorAll('.chips').forEach(c=>c.remove());hurry=1;await sleep(500);window.hands=(window.hands||0)+1}
 applyCfg();refaces();layout();P.forEach(p=>{p.st.v=p.stack;p.st.textContent=fmt(p.stack)});
-new ResizeObserver(layout).observe(stage);
+new ResizeObserver(layout).observe(stage);addEventListener('resize',layout);
 (async()=>{await new Promise(r=>setTimeout(r,350));for(;;){const before=P.reduce((s,p)=>s+(p.stack<BB*10?START:p.stack),0);await hand();const after=P.reduce((s,p)=>s+p.stack,0);if(before!=after){console.error('chips not conserved',before,after)}}})();
 </script>
 </body>
