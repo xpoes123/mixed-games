@@ -414,6 +414,35 @@ def extras(a):
             # called off
             p.sent.clear(); g.keyboard.press("Shift+F"); g.wait_for_timeout(100); s.t.command(s.ids[0], {"type": "flip_cancel"}, s.now); p.push(); g.wait_for_timeout(100); need(msg() == "The flip is off", "calling it off says: " + msg())
             g.keyboard.press("s"); g.wait_for_timeout(500); g.screenshot(path=f"{out}/{name}-flip-4-settings.png"); g.get_by_role("button", name="1,000", exact=True).click(); g.wait_for_timeout(200); need(p.sent[-1].get("amount") == 1000, "the settings do not start a flip"); g.get_by_role("button", name="Cancel the flip").click(); g.wait_for_timeout(200); need(p.sent[-1]["type"] == "flip_cancel" and not s.t.flip, "the settings do not cancel a flip")
+        elif what == "talk":
+            # Words and emotes at the seats: on the sender's own plate or on empty felt, never on anything that has to be read.
+            OVER = """()=>{const T=[...document.querySelectorAll(".ptable .stage>.at:not(.seat,.msg,.chips,.off),.ptable .msg.on>span,.ptable .chips>*,.ptable .seat:not(.empty)>*:not(.ring),.ptable .bar,.ptable .pills,.ptable .choose,.ptable .made")].map(e=>[e,e.getBoundingClientRect()]).filter(([,r])=>r.width&&r.height);
+              const plates=[...document.querySelectorAll('.ptable .seat:not(.empty) .plate')].map(e=>e.getBoundingClientRect()),E=[];
+              for(const b of document.querySelectorAll('.talk button')){const r=b.getBoundingClientRect(),own=plates.find(p=>Math.abs(p.left-r.left)<1&&r.top>p.top-1&&r.top<p.bottom);
+                if(!own){E.push('not on a plate');continue}if(r.left<own.left-1||r.right>own.right+1||r.right>innerWidth+1||r.left<-1)E.push('wider than the plate');
+                for(const c of document.querySelectorAll('.ptable .card')){const t=c.getBoundingClientRect();if(+getComputedStyle(c).zIndex>20&&t.left<r.right-1&&t.right>r.left+1&&t.top<r.bottom-1&&t.bottom>r.top+1)E.push('over a card on the plate')}
+                if(r.bottom>own.bottom+1)for(const[e,t]of T)if(t.left<r.right-1&&t.right>r.left+1&&t.top<r.bottom-1&&t.bottom>own.bottom+1)E.push('over '+e.className)}return E}"""
+            BIG = "I had the nuts the whole way and you still called me down with that <b>garbage</b>, unbelievable, never again I promise you " * 2
+            t0 = {}
+            def say(i, text): p.catch_up(); s.now = max(s.now, t0.get(i, 0) + .01); t0[i] = s.now; s.t.command(s.ids[i], {"type": "chat", "text": text[:200]}, s.now)
+            for game in ("nlhe", "plo6", "drawmaha"):
+                s = p.sim = Sim(6, game=game, now=1_000_000.0 + 1000 * len(t0) + 5000 * ("nlhe", "plo6", "drawmaha").index(game)); s.version = getattr(p, "version", 0) + 9000; p.version = s.version
+                for stage in ("bets", "result"):
+                    if stage == "result":
+                        while s.t.hand: s.act("draw", cards=[]) if s.t.hand.legal().get("draw") else s.passive()
+                    p.still(s.view()); g.wait_for_timeout(900)
+                    for i in range(6): say(i, BIG if i % 2 == 0 else "nice hand")
+                    p.push(); g.wait_for_timeout(350); n = ev("document.querySelectorAll('.talk button').length"); need(n == 6, f"{game} {stage}: {n} of 6 lines at the seats"); over = ev(OVER); need(not over, f"{game} {stage}: {sorted(set(over))}"); shot(f"{game}-{stage}")
+                    need(not ev("document.querySelector('.talk b')"), "text from others became HTML"); need(ev("[...document.querySelectorAll('.talk span')].every(e=>e.getBoundingClientRect().bottom<=e.parentNode.getBoundingClientRect().bottom+1)"), f"{game} {stage}: text runs out of its place")
+                    g.wait_for_timeout(8200); need(ev("document.querySelectorAll('.talk button').length") == 0, "the words stay")
+            g.keyboard.press("t"); g.wait_for_timeout(200); g.keyboard.press("Escape"); g.keyboard.press("Escape"); g.wait_for_timeout(200)
+            unread = lambda: not ev("document.querySelector('#nav-chat i').hidden")
+            need(not unread(), "still unread after opening the chat"); say(3, "🔥"); p.push(); g.wait_for_timeout(300); need(ev("document.querySelector('.talk .emote')?.textContent") == "🔥" and not unread(), "an emote is not shown large, or counts as unread"); over = ev(OVER); need(not over, f"emote: {over}"); shot("emote")
+            g.wait_for_timeout(2000); need(not ev("document.querySelector('.talk .emote')"), "the emote stays"); say(3, "gg"); p.push(); g.wait_for_timeout(200); need(unread(), "a line is not counted as unread")
+            p.sent.clear(); g.keyboard.press("q"); g.wait_for_timeout(200); shot("bar"); r = ev("(()=>{const r=document.querySelector('.talkbar').getBoundingClientRect(),b=[...document.querySelectorAll('.talkbar button')].map(e=>e.getBoundingClientRect());return[r.left,r.right,Math.min(...b.map(x=>x.width)),Math.min(...b.map(x=>x.height))]})()")
+            need(r[0] >= 0 and r[1] <= p.w and r[2] >= 34 and r[3] >= 40, f"the bar: {r}"); need(not unread(), "unread with the last lines on screen"); g.keyboard.press("3"); g.wait_for_timeout(300)
+            need([m.get("text") for m in p.sent if m["type"] == "chat"] == ["😂"] and not g.is_visible(".talkbar"), f"key 3 in the bar: {p.sent}"); need(ev("document.querySelector('.talk .emote')?.textContent") == "😂", "your own emote is not at your seat")
+            g.keyboard.press("s"); g.get_by_label("Messages and emotes at the seats").uncheck(); g.wait_for_timeout(200); say(2, "hello"); p.push(); g.wait_for_timeout(300); need(not ev("document.querySelector('.talk button')"), "switched off, and still at the seats")
         elif what == "broke":
             # Losing all your chips, or somebody else losing theirs and asking for more: no notice says so before the table does, and nothing moves meanwhile.
             for loser, key in ((0, "#n-broke"), (1, "[id^=n-b]")):
@@ -617,7 +646,7 @@ if __name__ == "__main__":
     jobs = [(play, (n, o.out, game)) for n in ("iphone", "laptop", "desktop") for game in ("nlhe", "plo")] * (o.only != "layout")
     jobs += [(layout, (n, o.out, panel)) for n in SIZES for panel in (False, True) if not panel or SIZES[n][0] >= 1200] * (o.only != "play")
     jobs = [(live, (n, o.out, game)) for n in ("iphone", "laptop") for game in ("nlhe", "plo", *PARTS)] * (o.only in (None, "live")) + [j for j in jobs if o.only != "live"]
-    jobs = [(runs, (n, o.out, game)) for n in ("iphone", "small-phone", "laptop") for game in ("nlhe", "plo")] * (o.only in (None, "runs")) + [(extras, (n, o.out, w)) for n in ("iphone", "small-phone", "laptop", "phone-sideways") for w in ("flip", "away", "broke")] * (o.only in (None, "extras")) + [(split, (n, o.out, w)) for n in ("iphone", "small-phone", "laptop") for w in PARTS] * (o.only in (None, "split")) + [(draws, (n, o.out, w)) for n in ("iphone", "small-phone", "laptop") for w in ("drawmaha", "drawmabacc")] * (o.only in (None, "draw")) + [j for j in jobs if o.only not in ("runs", "extras", "split", "draw")]
+    jobs = [(runs, (n, o.out, game)) for n in ("iphone", "small-phone", "laptop") for game in ("nlhe", "plo")] * (o.only in (None, "runs")) + [(extras, (n, o.out, w)) for n in ("iphone", "small-phone", "laptop", "phone-sideways") for w in ("flip", "away", "broke", "talk")] * (o.only in (None, "extras")) + [(split, (n, o.out, w)) for n in ("iphone", "small-phone", "laptop") for w in PARTS] * (o.only in (None, "split")) + [(draws, (n, o.out, w)) for n in ("iphone", "small-phone", "laptop") for w in ("drawmaha", "drawmabacc")] * (o.only in (None, "draw")) + [j for j in jobs if o.only not in ("runs", "extras", "split", "draw")]
     if o.size: jobs = [j for j in jobs if j[1][0] == o.size]
     total = 0
     with ProcessPoolExecutor(max(6, (os.cpu_count() or 6) * 2 // 3)) as ex:

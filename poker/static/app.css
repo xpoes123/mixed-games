@@ -151,6 +151,23 @@ nav [aria-expanded=true] { color: #fff; background: var(--surface); }
 .notice:not(:has(button)) { width: auto; padding: 10px 16px; }
 .notice:nth-child(n+3) { display: none; }
 #table { grid-area: 3 / 1; position: relative; min-height: 0; min-width: 0; }
+/* what people say, at their seats, and the bar to say something */
+.talk { position: fixed; inset: 0; z-index: 30; pointer-events: none; }
+.talk button { position: absolute; display: grid; place-content: center; padding: 0 4px; border-radius: 8px; background: #e9ebee; color: #0d0e10; font-weight: 650; line-height: 1.15; text-align: center; overflow: hidden; pointer-events: auto; box-shadow: 0 2px 8px #0008; }
+.talk span { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.talk .emote { background: #141518; line-height: 1; }
+.talk .emote span { display: block; overflow: visible; }
+.talkbar { position: fixed; z-index: 42; top: 54px; left: 0; right: 0; margin: 0 auto; width: min(420px, calc(100% - 16px)); display: grid; gap: 8px; padding: 8px; border-radius: 12px; background: var(--surface); box-shadow: 0 8px 30px #000c; zoom: var(--grow); }
+.faces { display: grid; grid-template-columns: repeat(8, 1fr); }
+.faces button { position: relative; height: 46px; border-radius: 8px; font-size: 26px; line-height: 1; padding: 0; }
+.faces kbd { position: absolute; right: 2px; bottom: 0; font-size: 10px; }
+@media (hover: hover) { .faces button:hover { background: var(--surface-2); } }
+.last p { margin: 0; padding: 1px 6px; color: var(--muted); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.last b { color: #fff; }
+.last:empty { display: none; }
+.talkbar form { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; }
+.talkbar .btn { padding: 0 14px; }
+
 /* settings: three sections, and a row of buttons per choice */
 .sections { position: sticky; top: -16px; z-index: 2; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; border-radius: 10px; background: #0f1012; }
 .view .sections > button { margin: 0; }
@@ -252,6 +269,9 @@ td:last-child { font-weight: 750; }
   nav button { padding: 0; }
   nav span, #nav-keys, #nav-ledger { display: none; }
   nav svg { display: block; }
+  nav .new { padding: 0 8px; gap: 6px; }
+  nav .new span { display: block; }
+  nav .new .dot { right: auto; left: 24px; }
   nav .dot { position: absolute; right: 7px; top: 8px; margin: 0; box-shadow: 0 0 0 2px var(--room); }
   #notices { padding: 2px 8px 10px; }
   .notice:nth-child(n+2) { display: none; }

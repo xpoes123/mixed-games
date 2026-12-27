@@ -3,6 +3,7 @@
 
 import { CHOICES, FACES, backOf, cfg, clothOf, onLook, setLook, swatch } from "./looks.js";
 import { snd } from "./sound.js";
+import { EMOTES, isEmote } from "./talk.js";
 
 export const num = (n) => Number(n).toLocaleString("en-US");
 const signed = (n) => (n > 0 ? "+" : n < 0 ? "\u2212" : "") + num(Math.abs(n));
@@ -284,7 +285,7 @@ export function mountPanel(root, { send, code }) {
     back.hidden = !state.legal && !state.choosing?.yours;
     if (!shut) views[tab].update(state, seals);
   }
-  const unread = () => state ? state.chat.filter((c) => c.at > (seenChat ?? 0) && c.person !== state.you.id).length : 0;
+  const unread = () => state ? state.chat.filter((c) => c.at > (seenChat ?? 0) && c.person !== state.you.id && !isEmote(c.text)).length : 0;
 
   function open(id) {
     if (id && views[id]) tab = id;
@@ -307,6 +308,8 @@ export function mountPanel(root, { send, code }) {
     },
     update(next) { state = next; skew = next.now - Date.now(); draw(); },
     open, close, unread,
+    /** The last lines were read elsewhere. */
+    read() { seenChat = state?.chat.at(-1)?.at || seenChat; draw(); },
     toggle(id) { if (!shut && tab === id) close(); else open(id); },
     get tab() { return shut ? null : tab; },
     setSeals(line) { seals = line; if (tab === "log") draw(); },
@@ -495,7 +498,8 @@ function chatView(send) {
   const empty = el("p", { class: "note" }, "Nobody has said anything yet.");
   let last = "";
   return {
-    node: el("div", { class: "chatview" }, empty, lines, form),
+    node: el("div", { class: "chatview" }, empty, lines, el("div", { class: "faces" }, EMOTES.map(([e, name]) =>
+      el("button", { type: "button", title: name, "aria-label": name, onclick: (ev) => run(send("chat", { text: e }), ev.currentTarget) }, e))), form),
     focus: () => { if (matchMedia("(hover:hover)").matches) input.focus(); },
     update(s) {
       const key = `${s.chat.length}/${s.chat.at(-1)?.at}/${s.chat.at(-1)?.person}`;
@@ -656,11 +660,12 @@ function settingsView(send, now) {
   lock.after(lockNote);
   const vol = el("input", { type: "range", class: "vol", min: 0, max: 1, step: .05, oninput: (e) => setLook("vol", +e.target.value), onchange: () => snd.call() });
   const sound = el("input", { type: "checkbox", onchange: (e) => setLook("mute", !e.target.checked) });
+  const talk = el("input", { type: "checkbox", onchange: (e) => setLook("talk", e.target.checked) });
   const pace = el("div", {}, el("h3", {}, "Time"), clocks.node);
   const amounts = pick("unit", "Amounts");
   const looks = [["cloth", "Felt"], ["felt", "Felt colour"], ["pat", "Card back"], ["back", "Back colour"], ["face", "Cards"], ["deck", "Suit colours"]].map(([k, label]) => pick(k, label));
   const parts = {
-    table: ["Table", el("section", {}, el("h3", {}, "You"), sit, move, leave, amounts(), flipRow, host)],
+    table: ["Table", el("section", {}, el("h3", {}, "You"), sit, move, leave, amounts(), el("label", { class: "check" }, talk, "Messages and emotes at the seats"), flipRow, host)],
     pace: ["Time, sound", el("section", {}, pace, el("h3", {}, "Sound"), el("label", { class: "check" }, sound, "Sound on"), field("Volume", vol))],
     look: ["Appearance", el("section", {}, looks.map((draw) => draw()))],
   };
@@ -672,6 +677,7 @@ function settingsView(send, now) {
   function paint() {
     amounts();
     sound.checked = !cfg.mute;
+    talk.checked = cfg.talk;
     vol.value = cfg.vol;
     if (part === "look") for (const draw of looks) draw();
   }

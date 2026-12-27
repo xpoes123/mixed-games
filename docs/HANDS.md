@@ -73,7 +73,7 @@ player's whole bet on this street after the action. New here compared with the l
 | `complete` | `seat amount` | street total | raising the bring-in, or a short all-in, up to a full bet in a fixed game |
 | `draw` | `seat cards` | | the cards thrown away, `[]` for stand pat. All players draw, then the new cards are dealt; in turn if the street's `bet` is `none`. Version 3: `"open": true` when the one new card is dealt `up`; `draw_keep` follows |
 | `draw_keep` | `seat keep` | | version 3: `true` keeps the open card, it stays up. `false` throws it away, and one more is dealt `down` |
-| `reshuffle` | | | folded and discarded cards become the deck again. Written before the street's deals |
+| `reshuffle` | | | folded and discarded cards become the deck again. Written before the street's deals. So a card of a folded hand can be out a second time; no other card can |
 | `return` | `seat amount` | chips going back to the stack | the uncalled part of a bet, as soon as the betting is over. Always written, never a win |
 | `show` | `seat cards` | | at showdown: all the player's cards. After the first `win`: cards shown by choice, folded hands too |
 | `muck` | `seat` | | at showdown, without showing |

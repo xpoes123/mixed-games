@@ -81,15 +81,19 @@ def draw(hand, r):
     return legal["draw"] or legal["draw_keep"]
 
 
+def stacked(d, r):
+    """A dump with known decks, the one for when the stub runs out too, so that a seed always gives the same hand."""
+    decks = [d["decks"][0] | {"cards": r.sample(CARDS, 52), "order": list(range(52))} for _ in range(3)]
+    return Hand.load(d | {"decks": decks})
+
+
 def random_hand(seed):
     """A finished engine hand with short stacks, side pots and all-ins in most of them."""
     r = random.Random(seed)
     seats = sorted(r.sample(range(6), r.randint(2, 6)))
     start = {s: r.choice([r.randint(1, 30), r.randint(20, 300), 1000]) for s in seats}
     d = Hand.new(f"h{seed}", READY[seed % len(READY)], list(start.items()), r.choice(seats), Stakes()).dump()
-    d["decks"][0]["cards"] = r.sample(CARDS, 52)
-    d["decks"][0]["order"] = list(range(52))
-    hand = Hand.load(d)
+    hand = stacked(d, r)
     while not hand.done:
         if draw(hand, r):
             continue
@@ -253,6 +257,53 @@ def test_records_with_a_missing_tail_still_open(played_js):
     assert all(x["stack"] is None for x in answers[0][0]["results"])
 
 
+def refilled(seed, away=5):
+    """Seat 0 folds on the flop, the other five throw away five or four cards each. The deck runs out, so the folded cards are dealt again."""
+    d = Hand.new("r", "drawmabacc", [(s, 100) for s in range(6)], 5, Stakes()).dump()
+    hand = stacked(d, random.Random(seed))
+    while not hand.done:
+        legal = hand.legal()
+        if legal["draw"]:
+            hand.act(hand.to_act, "draw", None, list(range(away)))
+        elif hand.to_act == 0 and hand.view(None)["street"] == "flop":
+            hand.act(0, "fold")
+        else:
+            hand.act(hand.to_act, "check" if legal["check"] else "call")
+    return hand
+
+
+@pytest.mark.parametrize("away", [5, 4])  # to another player, and to the board
+@pytest.mark.parametrize("seed", [0, 1, 2, 3, 4, 5])
+def test_a_folded_card_may_be_dealt_again(seed, away):
+    hand = refilled(seed, away)
+    mine = [c["card"] for p in hand.view(0)["players"] if p["seat"] == 0 for c in p["cards"]]
+    others = [c["card"] for p in hand.view(None)["players"] if p["seat"] for c in p["cards"] if "card" in c] + [c["card"] for c in hand.view(None)["board"]]
+    assert set(mine) & (set(others) if away == 5 else {c["card"] for c in hand.view(None)["board"]}) and len(set(others)) == len(others)
+    start, log = {s: 100 for s in range(6)}, hand.view(0)["log"]
+    whole = hf.dump_hand(hand, 0)
+    assert hf.loads(hf.dumps(whole)) == ([whole], [])
+    # The folded hand shown afterwards, to somebody who had not seen it.
+    late = hf.dump_hand(hand, 3, shown={0: mine})
+    assert hf.loads(hf.dumps(late)) == ([late], [])
+    records = [record(hand, start, 0), record(hand, start, 3, shown={"0": mine})]
+    records += [record(hand, start, me) | {"complete": False, "log": log[:n]} for me in (0, 3) for n in range(len(log) + 1)]
+    # Still refused: the same card twice among those who are in, or in one hand.
+    gap = {"type": "gap", "board": [], "wins": [], "hands": [{"seat": 1, "cards": ["As"], "folded": False, "shown": True}, {"seat": 2, "cards": ["As"], "folded": False, "shown": True}]}
+    twice = whole | {"complete": False, "actions": [gap]}
+    same = whole | {"complete": False, "actions": [gap | {"hands": [{"seat": 1, "cards": ["As", "As"], "folded": True, "shown": True}]}]}
+    for bad in (twice, same):
+        with pytest.raises(hf.HandError, match="a card appears twice"):
+            hf.compile_hand(bad)
+    if not shutil.which("node"):
+        return
+    answers, refused = node("return [data[0].map((r) => run(() => { const x = h.fromRecord(r); return [x, h.steps(x)]; })), data[1].map(h.verify)];", [records, [twice, same]])
+    assert answers[0][0] == plain(whole) and answers[1][0] == plain(late)
+    for js in answers:
+        assert type(js) is list, js
+        assert js[1] == plain(hf.compile_hand(js[0]).steps)
+    assert refused == [{"message": "a card appears twice", "action": 1}] * 2
+
+
 @needs_node
 def test_cards_shown_by_choice():
     hand, start, _ = next(random_hand(n) for n in range(1000) if random_hand(n)[0].game in JS_GAMES and len(random_hand(n)[0].view(None)["wins"]) == 1
@@ -297,8 +348,7 @@ def random_twice(seed):
     n = r.randint(2, 6)
     start = {s: r.choice([r.randint(11, 60), r.randint(20, 300), 200]) for s in sorted(r.sample(range(6), n))}
     d = Hand.new(f"t{seed}", READY[seed % len(READY)], list(start.items()), r.choice(list(start)), Stakes(), ask_runs=True).dump()
-    d["decks"][0] |= {"cards": r.sample(CARDS, 52), "order": list(range(52))}
-    hand = Hand.load(d)
+    hand = stacked(d, r)
     while hand.to_act is not None:
         if draw(hand, r):
             continue

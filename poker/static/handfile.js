@@ -261,6 +261,7 @@ class Table {
     this.run = null; // 1 or 2, the board being dealt
     this.first = 0; // the first street of each run
     this.out = new Set(); // known cards that are not in the deck
+    this.reshuffled = false; // then a card of a folded hand may be out a second time
     this.toDraw = [];
     this.inTurn = false; // each player gets the new cards before the next one draws
     this.opening = false; // the card being dealt is one the player may refuse
@@ -368,7 +369,8 @@ class Table {
     }
     for (const card of left) {
       const slot = p.cards.find((c) => c.card === null) || fail(`seat ${p.seat} does not hold ${card}`);
-      slot.card = this.take(card);
+      const again = this.reshuffled && p.folded && !p.cards.some((c) => c.card === card);
+      slot.card = again ? card : this.take(card);
       slot.up = true;
     }
   }
@@ -452,6 +454,7 @@ class Table {
 
   on_reshuffle() {
     if (!this.toDeal.length && !this.toBoard) fail("nothing is being dealt");
+    this.reshuffled = true;
     const held = this.live.flatMap((p) => p.cards.map((c) => c.card)).filter((c) => c !== null);
     this.out = new Set([...held, ...this.board, ...(this.board2 || [])]);
   }
@@ -597,8 +600,14 @@ class Table {
     }
     const second = a.board2 || [], apart = second.findIndex((c, i) => i < this.board.length && c !== this.board[i]);
     const shared = apart < 0 ? second.length : apart;
-    const known = [...this.board, ...second.slice(shared), ...this.players.flatMap((p) => p.cards.map((c) => c.card))].filter((c) => c !== null);
-    if (new Set(known).size !== known.length) fail("a card appears twice");
+    const known = [...this.board, ...second.slice(shared)], twice = (xs) => new Set(xs).size !== xs.length;
+    // In a game with draws the deck may run out: then folded cards are dealt again, to others or to the board.
+    const again = this.hand.game.streets.some((s) => s.draw);
+    for (const p of this.players) {
+      const own = p.cards.map((c) => c.card).filter((c) => c !== null);
+      if (again && p.folded) { if (twice(own)) fail("a card appears twice"); } else known.push(...own);
+    }
+    if (twice(known)) fail("a card appears twice");
     for (const w of a.wins) this.player(w.seat).won += w.amount;
     for (const [i, r] of this.hand.results.entries()) {
       const p = this.players[i];

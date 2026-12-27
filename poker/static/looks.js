@@ -50,7 +50,7 @@ return[
 
 /* ---------- the settings, kept in this browser ---------- */
 const KEY = 'poker-table';
-export const cfg = {cloth: 'classic', felt: 'orig', pat: 'classic', back: 'orig', face: 'modern', deck: '4', unit: 'chips', vol: .8, mute: false};
+export const cfg = {cloth: 'classic', felt: 'orig', pat: 'classic', back: 'orig', face: 'modern', deck: '4', unit: 'chips', vol: .8, mute: false, talk: true};
 let saved = {}; try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* storage blocked: use the defaults */ }
 if (!saved.cloth) { if (saved.felt == 'green') saved.felt = 'orig'; if (saved.back == 'red') saved.back = 'orig'; } // from before every design took colours
 Object.assign(cfg, saved);

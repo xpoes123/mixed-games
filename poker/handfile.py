@@ -312,6 +312,7 @@ class _Table:
         self.run = None  # 1 or 2, the board being dealt
         self.first = 0  # the first street of each run
         self.out = set()  # known cards that are not in the deck
+        self.reshuffled = False  # then a card of a folded hand may be out a second time
         self.to_draw = []
         self.in_turn = False  # each player gets the new cards before the next one draws
         self.opening = False  # the card being dealt is one the player may refuse
@@ -424,7 +425,8 @@ class _Table:
                 c[1] = True
         for card in left:
             slot = next((c for c in p.cards if c[0] is None), None) or fail(f"seat {p.seat} does not hold {card}")
-            slot[:] = [self.take(card), True]
+            again = self.reshuffled and p.folded and all(c != card for c, _ in p.cards)
+            slot[:] = [card if again else self.take(card), True]
 
     def apply(self, a):
         if self.done:
@@ -519,6 +521,7 @@ class _Table:
     def on_reshuffle(self, *_):
         if not self.to_deal and not self.to_board:
             fail("nothing is being dealt")
+        self.reshuffled = True
         self.out = {c for p in self.live for c, _ in p.cards if c} | set(self.board + (self.board2 or []))
 
     def decide(self, a, p):
@@ -688,8 +691,16 @@ class _Table:
             p.cards = [[None if c == "??" else c, h["shown"] and c != "??"] for c in h["cards"]]
             p.folded, p.shown = h["folded"], h["shown"]
         shared = next((i for i, (x, y) in enumerate(zip(self.board, second or [])) if x != y), len(second or []))
-        known = self.board + (second or [])[shared:] + [c for p in self.players for c, _ in p.cards if c]
-        if len(set(known)) != len(known):
+        # In a game with draws the deck may run out: then folded cards are dealt again, to others or to the board.
+        again = any(s["draw"] for s in self.hand["game"]["streets"])
+        known, folded = self.board + (second or [])[shared:], []
+        for p in self.players:
+            own = [c for c, _ in p.cards if c]
+            if again and p.folded:
+                folded.append(own)
+            else:
+                known += own
+        if any(len(set(cards)) != len(cards) for cards in [known, *folded]):
             fail("a card appears twice")
         for w in a["wins"]:
             self.player(w["seat"]).won += w["amount"]

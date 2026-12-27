@@ -1,6 +1,7 @@
 // Which screen to show, the socket, the top bar, the notices above the table, and the shell's keys.
 import { connect, createTable, post, status } from "./net.js";
 import { mountChoose } from "./choose.js";
+import { mountTalk } from "./talk.js";
 import { makeClock, makeSync } from "./sync.js";
 import { askGiveSeat, askLeave, askMove, askRebuy, copyLink, dialog, el, flipSizes, gameName, gamesForm, hush, icon, mountPanel, MOST, NAME, num, openRebuys, run, toast,
   shortName, usualStack, whole, why } from "./panel.js";
@@ -205,6 +206,7 @@ async function enter() {
   r.sync = makeSync({ send });
   r.table = r.sync.table = mount(table.mountTable, $("table"), { send: r.sync.send, now: clock.now, idle: r.sync.idle }, "The table did not load. Reload the page.");
   r.choose = mountChoose(r.table, { send, now: clock.now });
+  r.talk = mountTalk($("room"), $("table"), { send, now: clock.now, chat: () => r.panel.open("chat"), read: () => { r.panel.read(); dot("chat", r.panel.unread()); } });
   r.review = mount(review.mountReview, $("review"), { code, art: table.art }, "Hand history is not available yet.");
   r.conn = connect(code, { onState, onClosed: ended, onOnline, clock });
 }
@@ -215,7 +217,7 @@ function closeRoom() {
   clearTimeout(room.later);
   room.conn.close();
   room.sync.stop();
-  for (const part of [room.choose, room.table, room.review, room.panel]) try { part.destroy(); } catch (e) { broke("close", e); }
+  for (const part of [room.talk, room.choose, room.table, room.review, room.panel]) try { part.destroy(); } catch (e) { broke("close", e); }
   $("review").hidden = true;
   $("notices").replaceChildren();
   $("notices").held = false;
@@ -232,15 +234,12 @@ function onOnline(on) {
 document.addEventListener("visibilitychange", () => { if (!document.hidden) room?.sync.awake(); });
 
 function onState(state) {
-  const old = room.state;
   room.state = state;
-  for (const [name, part] of [["table", room.table], ["choose", room.choose], ["panel", room.panel], ["review", room.review]])
+  for (const [name, part] of [["table", room.table], ["choose", room.choose], ["talk", room.talk], ["panel", room.panel], ["review", room.review]])
     try { if (part === room.table) room.sync.state(state); else part.update(state); } catch (e) { broke(name, e); }
   drawTop(state);
   drawNotices(state);
   checkSeals(state);
-  const line = state.chat.at(-1);
-  if (old && line && line.at > (old.chat.at(-1)?.at || 0) && line.person !== state.you.id && room.panel.tab !== "chat") toast(`${line.name}: ${line.text}`);
 }
 
 // ---------- top bar ----------
@@ -249,13 +248,20 @@ const NAV = [ // id, label, key, icon, action
   ["link", "Copy link", "I", "link", () => copyLink(code)],
   ["hands", "Hands", "H", "hands", () => toggleReview()],
   ["ledger", "Ledger", "L", "ledger", () => room.panel.toggle("ledger")],
-  ["chat", "Chat", "T", "chat", () => room.panel.toggle("chat")],
+  ["chat", "Chat", "T", "chat", () => talk()],
   ["players", "Players", "P", "people", () => room.panel.toggle("players")],
   ["keys", "Keys", "?", "keys", () => showKeys()],
 ];
+/** Phones get the small bar, so the table stays in sight. The word stands beside the button until it was used once. */
+function talk() {
+  $("nav-chat").classList.remove("new");
+  try { localStorage.setItem("poker.talk", "used"); } catch { /* storage blocked: it stays */ }
+  if (innerWidth < 900) room.talk.open(); else room.panel.toggle("chat");
+}
 for (const [id, label, key, pic, onclick] of NAV)
   $("top").querySelector("nav").append(el("button", { type: "button", id: `nav-${id}`, onclick, title: `${label} (${key})`, "aria-label": label },
     icon(pic), el("span", {}, label), el("i", { class: "dot", hidden: true })));
+try { $("nav-chat").classList.toggle("new", !localStorage.getItem("poker.talk")); } catch { /* storage blocked */ }
 const dot = (id, on) => { $(`nav-${id}`).lastChild.hidden = !on; };
 
 function drawTop(s) {
@@ -394,7 +400,7 @@ async function checkSeals(s) {
 
 const KEYS = [
   ["Your action", [["F", "Fold"], ["C", "Check or call"], ["R", "Bet or raise, rabbit hunt after a hand"], ["Y", "Call any, before your turn"], ["1 to 5", "Bet sizes"], ["\u2190 \u2192", "Change the size"], ["Enter", "Type an exact size"], ["1 2", "Answer when the table asks"], ["Swipe", "Flick your cards up to fold"], ["Tap", "Double-tap the felt to check"]]],
-  ["Table", [["P", "Players"], ["L", "Ledger"], ["T", "Chat"], ["S", "Settings"], ["E", "Log"], ["V", "Appearance"], ["H", "Hand history"], ["I", "Copy the link"], ["Esc", "Close"], ["?", "This list"]]],
+  ["Table", [["P", "Players"], ["L", "Ledger"], ["T", "Chat"], ["Q", "Emotes, then 1 to 8"], ["S", "Settings"], ["E", "Log"], ["V", "Appearance"], ["H", "Hand history"], ["I", "Copy the link"], ["Esc", "Close"], ["?", "This list"]]],
   ["Dealer's choice", [["1 to 9", "Pick the game"], ["B", "Bomb or no bomb"], ["Enter", "Deal"]]],
   ["You", [["Shift O", "Sit out, or back in"], ["Shift B", "Rebuy"], ["Shift M", "Move to another device"], ["Shift X", "Leave"]]],
   ["Look and sound", [["M", "Sound on or off"], ["G B X", "Felt, card back, card style"], ["Shift G", "Felt colour"], ["D", "Two or four suit colours"], ["U", "Chips or big blinds"]]],
@@ -406,7 +412,7 @@ function showKeys() {
   d.classList.add("broad");
 }
 
-const PLAIN = { p: () => room.panel.toggle("players"), l: () => room.panel.toggle("ledger"), t: () => room.panel.open("chat"), s: () => room.panel.toggle("settings"),
+const PLAIN = { p: () => room.panel.toggle("players"), l: () => room.panel.toggle("ledger"), t: () => room.panel.open("chat"), s: () => room.panel.toggle("settings"), q: () => room.talk.open(),
   e: () => room.panel.toggle("log"), v: () => room.panel.look(), h: () => toggleReview(), i: () => copyLink(code), "?": showKeys };
 const press = (role) => $("notices").querySelector(`[data-role=${role}]`)?.click();
 const can = (c) => room.state?.you.can.includes(c);
@@ -428,6 +434,7 @@ addEventListener("keydown", (e) => {
     if (!e.target.closest?.("dialog")) e.stopPropagation();
     return;
   }
+  if (!e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && (e.key === "Escape" || !typing(e.target)) && room.talk.key(e)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
   if (e.key === "Escape" && !e.defaultPrevented) {
     if (typing(e.target) && $("panel").contains(e.target)) { e.target.blur(); return; }
     if (!$("review").hidden) toggleReview(false);
