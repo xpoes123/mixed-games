@@ -28,7 +28,7 @@ html,body{height:100%;margin:0;overflow:hidden;background:var(--room);color:var(
   font-variant-numeric:tabular-nums;touch-action:none;user-select:none;-webkit-user-select:none;overscroll-behavior:none}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-action:manipulation}
 :focus-visible{outline:3px solid #fff;outline-offset:2px}
-#app,dialog{zoom:var(--zoom,1)}#app{height:calc(100dvh/var(--zoom,1));display:grid;grid-template-rows:auto 1fr auto}
+#app,dialog{zoom:var(--zoom,1)}#app{height:calc(100dvh/var(--zoom,1));display:grid;grid-template-rows:auto 1fr auto auto}
 header{display:flex;align-items:center;justify-content:space-between;padding:8px 8px 4px 16px}
 header b{font-weight:700}header span{color:var(--muted);margin-left:8px}
 .icon{width:44px;height:44px;display:grid;place-items:center;border-radius:12px;color:var(--muted)}
@@ -96,7 +96,8 @@ header b{font-weight:700}header span{color:var(--muted);margin-left:8px}
 #msg{z-index:26;width:320px;margin:-12px 0 0 -160px;text-align:center;font-weight:700;font-size:16px;opacity:0;transition:opacity .2s;pointer-events:none}
 #msg.on{opacity:1}
 #msg span{text-shadow:0 1px 2px #000c,0 0 10px #0008}
-#made{z-index:32;width:280px;margin:-9px 0 0 -140px;text-align:center;font-size:13px;font-weight:600;color:#ffffffd0;text-shadow:0 1px 3px #000a;pointer-events:none}
+/* what you hold, off the felt. It has its own line so nothing moves when it comes and goes, and room for a high and a low in split games */
+#made{height:20px;margin-top:4px;padding:0 12px;text-align:center;font-size:14px;line-height:20px;font-weight:600;color:#ffffffd0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
 #bar{padding:8px 12px calc(12px + env(safe-area-inset-bottom));width:100%;max-width:620px;margin:0 auto;display:grid;gap:8px}
 #size,#go{display:grid;gap:8px;transition:opacity .16s}
 #bar.wait #size{opacity:0;pointer-events:none}
@@ -162,7 +163,8 @@ dialog dl{display:grid;grid-template-columns:auto 1fr;gap:9px 16px;margin:0}dt{t
   <header><div><b>No Limit Hold'em</b><span>10/20</span></div>
     <div class="tools"><button class="icon keys" id="help" aria-label="Keyboard shortcuts"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg></button><button class="icon" id="mute" aria-label="Mute sound"><svg viewBox="0 0 24 24"><path/></svg></button><button class="icon" id="menu" aria-label="Table settings"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button></div></header>
   <main id="stage"><div id="felt"></div>
-    <div id="pot" class="at"></div><div id="msg" class="at"><span></span></div><div id="made" class="at"></div><div class="dealer at" id="btn">D</div></main>
+    <div id="pot" class="at"></div><div id="msg" class="at"><span></span></div><div class="dealer at" id="btn">D</div></main>
+  <div id="made"></div>
   <div id="after"><button id="rabbit" hidden>Rabbit hunt<kbd>R</kbd></button><button id="skip" hidden>Next hand<kbd>N</kbd></button></div><section id="bar" class="wait" aria-label="Your action">
     <div id="size"><div id="pre"></div><div id="track" role="slider" tabindex="0" aria-label="Raise size"><i></i><u></u><div id="knob"></div></div></div>
     <div id="adv" role="group" aria-label="Decide in advance"><button data-a="fold"><i></i><span></span><kbd>F</kbd></button><button data-a="call"><i></i><span></span><kbd>C</kbd></button><button data-a="any"><i></i><span>Call any</span><kbd>Y</kbd></button></div>
@@ -415,14 +417,14 @@ function geo(){const w=stage.clientWidth,H=stage.clientHeight,big=w>=900,cx=w/2;
   return{w,h,big,cx,hw,bw,sw:46,seats,board,pot:board-bw*.7-30,msg:board+bw*.7+26,hero:oy+h*.94-23-hw*.7,felt:[cx-tw/2,oy+h*.055,tw,h*.86]}}
 // Bets sit just in front of each plate, on its open side.
 function spots(g){return g.seats.map(([x,y],i)=>{const d=Math.sign(g.cx-x),low=i==1||i==5;
-  if(!g.big)return i==0?[x-17,Math.min(g.hero-g.hw*.7-56,g.seats[1][1]-22)]:i==3?[x-17,y+35]:[x+d*52,y];
-  return i==0?[x,g.hero-g.hw*.7-42]:i==3?[x,y+56]:low?[x+d*92,y+2]:[x+d*26,y+56]})}
+  if(!g.big)return i==0?[x-17,Math.min(g.hero-g.hw*.7-22,g.seats[1][1]-22)]:i==3?[x-17,y+35]:[x+d*52,y];
+  return i==0?[x,g.hero-g.hw*.7-30]:i==3?[x,y+56]:low?[x+d*92,y+2]:[x+d*26,y+56]})}
 fit();let g=geo();g.bets=spots(g);
 const bx=i=>g.cx+(i-2)*(g.bw+(g.big?9:5));
 const hx=(i,apart)=>g.cx+(i?1:-1)*g.hw*(apart?.55:.47); // faded cards must not overlap: they would show through each other
 function oppCard(p,i,open){const[x,y]=g.seats[p.i],d=i?1:-1;return g.big?open?[x+d*28.5,y-56,d*4,1.05]:[x+d*13.8,y-40,d*7,1]:open?[x+d*18.5,y-37,d*3,1.35]:[x+d*8,y-19,d*6,1]}
 function layout(){fit();g=geo();g.bets=spots(g);const f=$('#felt');f.style.cssText=`left:${g.felt[0]}px;top:${g.felt[1]}px;width:${g.felt[2]}px;height:${g.felt[3]}px`;
-  put($('#pot'),g.cx,g.pot);put($('#msg'),g.cx,g.msg);put($('#made'),g.cx,g.hero-g.hw*.7-(g.big?13:11));
+  put($('#pot'),g.cx,g.pot);put($('#msg'),g.cx,g.msg);
   P.forEach(p=>{put(p.el,...g.seats[p.i]);if(p.chips){lean(p.chips,p.i);put(p.chips,...g.bets[p.i])}
     p.ce.forEach((c,i)=>{c.style.setProperty('--w',(p.i?g.sw:g.hw)+'px');if(!c.gone)p.i?put(c,...oppCard(p,i,c.open)):put(c,hx(i,c.laid),g.hero,i?4:-4)})});
   bEl.forEach((c,i)=>{c.style.setProperty('--w',g.bw+'px');put(c,bx(i),g.board)});dealer(0)}
