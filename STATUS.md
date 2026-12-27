@@ -6,7 +6,9 @@
 
 - On `live` and done: server with ledger, rebuys, rabbit hunt and the four security fixes; hand reviewer; hand files. Still going: table port, shell follow-ups, deploy files and end-to-end test.
 - Prototype look: Overpass, flat chips in the suit colours, flat plates, one shape at every screen size.
-- Open: make the repo public (David wants it, for fairness). Read docs/research/pokernow.md first.
+- The repo is public. Keep hosts, tokens and personal details out of commits. The finished server is still only on `live`, unpushed.
+- Being built in their own worktrees: sync (server, browser, bad-network lab; plan in ~/data/mixed-games/sync/PLAN.md), a permanent game log without cards, a wider set of card backs.
+- The prototype also plays 6-card Pot Limit Omaha (?game=plo6 or key O). The server does not yet.
 
 ## Next
 1. Put the parts of `live` together, test end to end, security test, deploy.
@@ -17,4 +19,4 @@
 - Stud, draw and limit games, the rotation, the custom game builder, spectators.
 
 ## Deploy
-`cd /opt/mixed-games && git pull` on the VPS. Repo is private and the VPS has no key for it: pull with a forwarded ssh-agent (`ssh -A`). Caddy imports deploy/poker.caddy, so reload Caddy when that file changes.
+`cd /opt/mixed-games && git pull` on the VPS. The VPS remote uses SSH without a key of its own: pull with a forwarded ssh-agent (`ssh -A`). Caddy imports deploy/poker.caddy, so reload Caddy when that file changes.

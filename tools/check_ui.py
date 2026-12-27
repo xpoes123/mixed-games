@@ -10,13 +10,13 @@ SIZES = {"iphone": (390, 664), "small-phone": (360, 640), "iphone-se": (375, 553
          "tablet": (768, 1024), "laptop": (1280, 720), "macbook": (1440, 900), "desktop": (1920, 1080), "tall-window": (1100, 1300), "4k": (2560, 1440)}
 PHONES = {"iphone", "small-phone", "iphone-se", "big-phone", "phone-app"}
 
-SETUP = """([unit,style])=>{cfg.unit=unit;cfg.face=style;applyCfg();refaces();layout();
-  P.forEach(p=>{p.live=1;p.stack=p.i%2?12650:1975;p.ce.forEach(c=>c.remove());p.ce=[0,1].map(i=>{const c=mkCard(p.i?g.sw:g.hw,p.i?'':'mine');if(!p.i){face(c,i?33:50);c.classList.add('up','flat')}return c})});
+SETUP = """([unit,style,game])=>{cfg.game=game;setGame();cfg.unit=unit;cfg.face=style;applyCfg();refaces();layout();
+  P.forEach(p=>{p.live=1;p.stack=p.i%2?12650:1975;p.ce.forEach(c=>c.remove());p.ce=[...Array(nc).keys()].map(i=>{const c=mkCard(p.i?g.sw:g.hw,p.i?'':'mine');if(!p.i){face(c,nc>2?[50,47,33,32,21,2][i]:i?33:50);c.classList.add('up','flat')}return c})});
   bEl.forEach(c=>c.remove());bEl=[12,34,20,46,8].map(cd=>{const c=mkCard(g.bw);face(c,cd);c.classList.add('up','flat');return c});board=[12,34,20,46,8];pot=14320;$('#made').textContent='Queens full of tens';layout();units();setPot();
   document.getAnimations().forEach(a=>a.finish())}"""
 MEASURE = """([bets,open,b])=>{btn=b;
   P.forEach((p,i)=>{p.chips?.remove();p.chips=null;if(bets[i]){const c=p.chips=mkChips(bets[i],...g.bets[i]);lean(c,i)}
-    p.ce.forEach((c,k)=>{if(p.i){c.open=open;face(c,20+k*9+i);c.classList.toggle('up',!!open);put(c,...oppCard(p,k,open))}})});dealer(0);document.getAnimations().forEach(a=>a.finish());
+    p.ce.forEach((c,k)=>{if(p.i){c.open=open;face(c,(20+k*9+i)%52);c.classList.toggle('up',!!open);put(c,...oppCard(p,k,open))}})});dealer(0);document.getAnimations().forEach(a=>a.finish());
   const box=(n,o,e)=>{const r=e.getBoundingClientRect();return{n,o,x:r.left,y:r.top,X:r.right,Y:r.bottom}},text=(n,o,e)=>{const q=document.createRange();q.selectNodeContents(e);return box(n,o,q)},B=[];
   P.forEach((p,i)=>{B.push(box(p.n+' plate','p'+i,p.el.querySelector('.plate')));p.ce.forEach(c=>B.push(box(p.n+' cards','p'+i,c)));
     if(p.chips){const s=p.chips.querySelector('svg').getBoundingClientRect(),m=3*Z;B.push({n:p.n+' chips',o:'c'+i,x:s.left+m,y:s.top+m,X:s.right-m,Y:s.bottom-m*2});B.push(text(p.n+' amount','c'+i,p.chips.a))}});
@@ -43,14 +43,14 @@ def layout(a):
         g = b.new_context(viewport={"width": w, "height": h}, device_scale_factor=2 if w < 900 else 1, bypass_csp=True).new_page()
         g.on("pageerror", lambda e: errs.append(str(e)[:200])); g.on("console", lambda m: m.type == "error" and errs.append(m.text[:200]))
         g.add_init_script("window.still=true"); g.goto(url); g.wait_for_timeout(500); g.evaluate("document.fonts.ready")
-        for unit in ("chips", "bb"):
-            g.evaluate(SETUP, [unit, "jumbo"])
+        for unit, game in (("chips", "nlh"), ("bb", "nlh"), ("chips", "plo6")):
+            g.evaluate(SETUP, [unit, "jumbo", game]); six = game == "plo6"
             for label, bets in {"huge bets": [1888, 1975, 12390, 1640, 2390, 1888], "usual bets": [60, 0, 180, 60, 0, 10], "blinds": [0, 10, 20, 20, 60, 120]}.items():
                 for btn in range(6):
-                    bad += [f"{label}, {unit}: {x}" for x in g.evaluate(MEASURE, [bets, 0, btn])]
-                if unit == "chips" and label != "blinds": g.screenshot(path=f"{out}/{name}-{label.split()[0]}.png")
-            for btn in range(6): bad += [f"showdown, {unit}: {x}" for x in g.evaluate(MEASURE, [[0] * 6, 1, btn])]
-            if unit == "bb": g.screenshot(path=f"{out}/{name}-showdown.png")
+                    bad += [f"{game}, {label}, {unit}: {x}" for x in g.evaluate(MEASURE, [bets, 0, btn])]
+                if unit == "chips" and label != "blinds": g.screenshot(path=f"{out}/{name}-{'plo6-' * six}{label.split()[0]}.png")
+            for btn in range(6): bad += [f"{game}, showdown, {unit}: {x}" for x in g.evaluate(MEASURE, [[0] * 6, 1, btn])]
+            if unit == "bb" or six: g.screenshot(path=f"{out}/{name}-{'plo6-' * six}showdown.png")
         bad += g.evaluate(STATIC, name in PHONES)
         b.close()
     return "layout " + name, sorted(set(bad)), errs
