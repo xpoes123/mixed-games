@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<!--
+10 NIGHT
+Idea: one dark column for one hand and one thumb. True black, dark-faced cards, warm low-blue ink. Folded players shrink to a single line, so only live hands take up space.
+Borrows: Lichess zen mode, which strips the screen to the board and the clock (lichess.org forum, mobile app threads). PokerNow's four-colour deck and few controls, with everything decorative removed.
+Weakness: little table feel. Seat positions are lost, and dark cards read slower than white ones in a bright room.
+Font: the device's own, so nothing is embedded.
+-->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#000000"><title>Table</title>
+<style>
+:root{--felt:#000;--surface:#12100e;--text:#d8cbbb;--soft:#968a7c;--line:#2e2924;--edge:#75695c;--accent:#e2a24a;--on-accent:#000;--track:#3a332c;--thumb-edge:#000;--exact:#000;--exact-text:var(--text);--focus:#ffd48a;--card-face:#1a1714;--card-dead:#000;--card-back:#1a1714;--card-back-line:#4a4138;--suit-s:#efe5d8;--suit-h:#ff7d68;--suit-d:#e8b04c;--suit-c:#86bd72;--font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+:root.dim{--text:#a3978a;--soft:#837769;--accent:#b8823a;--suit-s:#b8aea2;--suit-h:#c96351;--suit-d:#b88b3c;--suit-c:#6b965b;--card-back-line:#352e28;--edge:#5a5046}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:var(--felt);color:var(--text);font-family:var(--font);font-variant-numeric:tabular-nums lining-nums;-webkit-text-size-adjust:100%;overflow:hidden}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;touch-action:manipulation}
+button:disabled{cursor:default}
+ul,ol{list-style:none;padding:0}
+#app{height:calc(100dvh/var(--z,1));zoom:var(--z,1)}
+/* Tablets get the phone layout in a centred column. */
+@media(max-width:1199px){#app{width:100%;max-width:560px;margin:auto}}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.card{display:inline-flex;flex:none;background:var(--card-face);color:var(--suit-s)}
+.card svg{fill:currentColor;display:block;flex:none}
+.card.h{color:var(--suit-h)}.card.d{color:var(--suit-d)}.card.c{color:var(--suit-c)}
+.row{display:flex}
+.btns{display:grid;grid-template-columns:1fr 1fr 1.25fr;gap:8px}
+.btns button{min-height:56px}
+.pre{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.pre button{min-height:44px}
+.slide{display:grid;grid-template-columns:44px minmax(0,1fr) 44px 76px;gap:8px;align-items:center}
+.slide button{height:44px}
+input[type=range]{width:100%;height:44px;margin:0;appearance:none;-webkit-appearance:none;background:none;cursor:pointer;--fill:linear-gradient(90deg,var(--accent) calc(var(--p,0)*100%),var(--track) 0)}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:var(--fill)}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(--fill)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;margin-top:-11px;border-radius:50%;background:var(--accent);border:3px solid var(--thumb-edge,#fff)}
+input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:var(--accent);border:3px solid var(--thumb-edge,#fff)}
+.slide button{font-size:22px!important}
+/* Game label: name, stakes, what is next. Kept to one quiet line. */
+.tag{display:flex;align-items:center;gap:0 10px;min-height:44px;padding-left:14px}
+.tag .snd,.tag .ico{flex:none}
+.tag h1{font-size:16px;white-space:nowrap}.tag p{flex:1;font-size:14px;white-space:nowrap}
+kbd{font:inherit;font-size:12px;font-weight:500;margin-left:6px}
+.exact{height:44px;width:100%;text-align:center;font-weight:700;font-size:16px;border:1px solid;border-radius:0;background:var(--exact,#fff);color:var(--exact-text,#111)}
+@media(max-width:1199px){kbd{display:none}}
+/* Short phone screens, such as a browser with its bars showing: one row of sizes, no slider, so your cards never scroll away. */
+@media(max-width:1199px) and (max-height:820px){.size{grid-template-columns:repeat(4,1fr) 66px!important;gap:5px!important}.pre,.slide{display:contents}.slide button,.slide input[type=range]{display:none}.pre button{padding:0}.pre button>*{display:block;line-height:1.15}.plo .mine small{display:none}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#app{display:grid;grid-template-rows:auto minmax(0,1fr) auto;max-width:760px;margin:auto}
+.tag{padding:4px 6px 0 16px;border-bottom:1px solid var(--line);gap:0 8px}.tag h1{font-weight:600}.tag p{color:var(--soft);font-size:14px}
+.ico{width:44px;height:44px;border:0;background:none;display:grid;place-items:center;color:var(--soft)}.snd{width:44px;height:44px;border:0;background:none;display:grid;place-items:center;color:var(--soft)}
+.snd[aria-pressed=true] .off,.snd[aria-pressed=false] .on{display:none}
+.mainc{overflow:auto;padding:0 16px;display:flex;flex-direction:column}
+.line{display:flex;align-items:center;gap:6px;font-size:15px;color:var(--soft);min-height:44px;border-bottom:1px solid var(--line)}.line p{line-height:1.25}.line p,.line>span:first-child{flex:1}.line b{font-weight:500;color:var(--text)}
+.line button{min-height:44px;padding:0 10px;border:0;background:none;color:var(--text);font-weight:600}.line .yes,.ask{color:var(--accent)!important}
+.line .no{margin-right:-10px}.line .ask{margin-right:-10px}
+.opp{display:grid;grid-template-columns:1fr auto;align-items:center;padding:12px 0;border-bottom:1px solid var(--line);gap:10px}
+.opp h2{font-size:18px;font-weight:600;display:flex;gap:8px;align-items:center;line-height:1.3}.opp .st{font-size:16px;color:var(--soft)}.opp .last{font-size:16px;color:var(--accent)}
+.hand{display:flex}
+.card{width:44px;height:60px;border-radius:6px;border:1px solid var(--edge);flex-direction:column;align-items:center;justify-content:center;gap:3px;font-weight:600;font-size:24px;line-height:1}.card svg{width:19px;height:19px}
+.hand .card+.card{margin-left:4px}.hand .back+.back{margin-left:-34px}
+.back{border-color:var(--card-back-line);background:linear-gradient(var(--card-back-line),var(--card-back-line)) center/14px 2px no-repeat,var(--card-back)}
+.folded{padding:10px 0;font-size:15px;color:var(--soft);line-height:1.5;border-bottom:1px solid var(--line)}
+.mini{white-space:nowrap}.mini .card{display:inline-flex;width:auto;height:auto;border:0;background:none;flex-direction:row;gap:1px;font-size:15px;vertical-align:baseline;margin-left:5px}.mini .card svg{width:12px;height:12px}
+.dealer{width:22px;height:22px;border-radius:50%;border:1px solid var(--text);color:var(--text);font-size:13px;display:inline-grid;place-items:center;flex:none}
+.pot{margin:auto;padding:10px 0;text-align:center;font-size:15px;color:var(--soft);line-height:1.2}.pot>div>b{display:block;font-size:42px;font-weight:300;color:var(--text);line-height:1.1}
+.board{justify-content:center;gap:6px;margin-bottom:8px}.board .card,.slot{width:58px;height:78px;font-size:32px}.board .card svg{width:25px;height:25px}.slot{border:1px dashed var(--edge);border-radius:6px;display:block}
+.mine{display:flex;justify-content:center;gap:16px;padding-bottom:8px}.mine .row{gap:5px}.grp small{display:block;font-size:14px;color:var(--soft);margin-top:6px;text-align:center}.priv small{color:var(--accent)}
+.mine .card{width:60px;height:86px;font-size:34px;border-radius:8px}.mine .card svg{width:28px;height:28px}.priv .card{border:2px solid var(--accent)}
+.foot{padding:0 16px calc(14px + env(safe-area-inset-bottom))}
+.time{height:2px;background:var(--line);margin-bottom:8px}.time i{display:block;height:100%;background:var(--accent);transform-origin:0;transform:scaleX(var(--t));transition:transform 1s linear}
+.id{display:flex;justify-content:space-between;align-items:center;font-size:16px;margin-bottom:8px}.id>span:first-child{display:flex;gap:8px;align-items:center}.id .turn{color:var(--accent)}
+.exact{border-color:var(--edge);border-radius:12px;font-weight:600}
+.act button{background:#000;border:1px solid var(--edge);border-radius:12px;font-weight:600;font-size:17px}.btns button{min-height:60px}
+.act .b-call{background:#2a241e;border-color:#2a241e}.act .b-raise{color:var(--accent);border-color:var(--accent)}
+.act button:disabled{color:var(--soft);border-color:var(--line)}
+.size{display:grid;gap:4px;margin-bottom:8px}.size button{font-size:14px;border-color:var(--line)}.size [aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+.note{display:none}
+@media(max-width:1199px){
+ .plo .opp{padding:9px 0}.plo .pot{width:100%}.plo .pot>div:last-child{display:flex;align-items:baseline;justify-content:center;gap:8px}.plo .pot>div>b{font-size:34px}
+ .plo .board .card,.plo .slot{width:64px;height:86px;font-size:36px}.plo .mine .card{width:76px;height:104px;font-size:44px}.plo .mine .card svg{width:35px;height:35px}
+}
+@media(max-width:1199px) and (max-height:820px){
+ .plo .opp{padding:5px 0}.plo .opp .card{height:40px;width:30px}.plo .opp .back+.back{margin-left:-22px}.plo .opp h2{font-size:16px;line-height:1.2}.plo .opp .st,.plo .opp .last{font-size:15px}.plo .pot{padding:6px 0 0}.plo .board{margin-bottom:2px}
+ .plo .board .card,.plo .slot{height:66px;font-size:28px}.plo .board .card svg{width:22px;height:22px}.plo .mine .card{height:80px;font-size:34px}.plo .mine .card svg{width:28px;height:28px}.id{margin-bottom:5px}
+}
+@media(min-width:1200px){
+ .tag{padding-top:18px}.tag h1{font-size:21px}.tag p{font-size:17px}.line,.folded{font-size:17px}
+ .mainc{padding-top:6px}.opp{padding:16px 0}.opp h2{font-size:23px}.opp .st,.opp .last{font-size:18px}
+ .opp .card{width:58px;height:80px;font-size:32px}.opp .card svg{width:25px;height:25px}.hand .back+.back{margin-left:-44px}
+ .pot>div>b{font-size:60px}.pot{font-size:17px}.plo .pot{display:flex;align-items:center;gap:36px}.board{margin:0;gap:8px}.board .card,.slot{width:70px;height:96px;font-size:38px}
+ .mine .card{width:74px;height:104px;font-size:42px}.mine .card svg{width:34px;height:34px}.mine{gap:28px}
+ .foot{padding-bottom:22px}.id{font-size:18px}.btns button{font-size:19px}.size{grid-template-columns:1fr 1fr;gap:14px}
+}
+</style></head><body><div id="app"></div>
+<script>
+/* Shared table state and behaviour. The five designs in 06-10 use the same data and controls, so only the design differs. */
+const scene=new URLSearchParams(location.search).get('scene')==='stud'?'stud':'plo';
+const GAMES=[
+ {k:'td',name:'2-7 Triple Draw',code:'2-7',lim:'Limit 20/40',rule:'Lowest hand wins. Three draws.'},
+ {k:'lhe',name:"Limit Hold'em",code:'LHE',lim:'Limit 20/40',rule:'Two cards each, five shared.'},
+ {k:'o8',name:'Omaha 8',code:'O8',lim:'Limit 20/40',rule:'Use two of four. High and low split.'},
+ {k:'razz',name:'Razz',code:'Razz',lim:'Limit 20/40',rule:'Stud, but the lowest hand wins.'},
+ {k:'stud',name:'Seven Card Stud',short:'Stud',code:'Stud',lim:'Limit 20/40',rule:'No shared cards. Best five of seven.'},
+ {k:'s8',name:'Stud 8',code:'S8',lim:'Limit 20/40',rule:'Stud. High and low split.'},
+ {k:'nlh',name:"No Limit Hold'em",code:'NLH',lim:'Blinds 10/20',rule:'Two cards each. Bet any amount.'},
+ {k:'plo',name:'Pot Limit Omaha',short:'PLO',code:'PLO',lim:'Blinds 10/20',rule:'Use exactly two of your four.'}];
+const T=scene==='stud'?{gi:4,street:'Fifth street',pot:210,round:80,call:40,min:80,max:80,board:null,button:'Sam',
+ seats:[
+  {n:'Maya',st:1840,last:'Bets 40',bet:40,down:2,up:['9d','9c']},
+  {n:'Leo',st:2205,last:'Folded',fold:1,down:0,up:['4h','Jc']},
+  {n:'Priya',st:960,last:'Calls 40',bet:40,down:2,up:['Ah','6h','2s']},
+  {n:'Sam',st:3120,last:'Folded',fold:1,down:0,up:['8d','5s']}],
+ me:{st:1515,down:['Qs','Qd'],up:['7s','Ts','3s']}}
+:{gi:7,street:'Turn',pot:460,round:360,call:180,min:360,max:1180,board:['Jh','Td','4s','8c'],button:'You',
+ seats:[
+  {n:'Maya',st:1620,last:'Bets 180',bet:180,down:4,up:[]},
+  {n:'Leo',st:2205,last:'Folded',fold:1,down:0,up:[]},
+  {n:'Priya',st:740,last:'All in 180',bet:180,allin:1,down:4,up:[]},
+  {n:'Sam',st:3120,last:'Folded',fold:1,down:0,up:[]}],
+ me:{st:1515,down:['Ah','Kh','Qs','9d'],up:[]}};
+const tag=()=>`<h1>${G.short||G.name} <span>${G.lim.split(' ')[1]}</span></h1><p>Next: ${NEXT.name}</p>`;
+const G=GAMES[T.gi],NEXT=GAMES[(T.gi+1)%8],HAND={now:3,of:6};
+const seat=n=>T.seats.find(s=>s.n===n);
+const fmt=n=>n.toLocaleString('en-US');
+const SUIT={s:['spades','M12 1.5C6 7 2.5 10.3 2.5 14c0 2.9 2.2 4.8 4.6 4.8 1.6 0 2.9-.7 3.8-1.9-.2 2.3-1 4.1-2.6 5.6h7.4c-1.6-1.5-2.4-3.3-2.6-5.6.9 1.2 2.2 1.9 3.8 1.9 2.4 0 4.6-1.9 4.6-4.8C21.5 10.3 18 7 12 1.5z'],
+ h:['hearts','M12 21.5C5 15.5 2 11.8 2 8c0-3.2 2.4-5.5 5-5.5 2 0 3.9 1.1 5 3.2 1.1-2.1 3-3.2 5-3.2 2.6 0 5 2.3 5 5.5 0 3.8-3 7.5-10 13.500z'],
+ d:['diamonds','M12 1.5 20 12 12 22.5 4 12z'],
+ c:['clubs','M12 1.800a4.7 4.7 0 0 0-3.7 7.6 4.7 4.7 0 1 0 2.5 7.100c-.2 2.4-1 4.5-2.5 6h7.400c-1.5-1.5-2.3-3.6-2.5-6a4.7 4.7 0 1 0 2.5-7.100A4.7 4.7 0 0 0 12 1.800z']};
+const WORD={A:'Ace',K:'King',Q:'Queen',J:'Jack',T:'10'};
+const pip=(s,z=24)=>`<svg viewBox="0 0 24 24" width="${z}" height="${z}" aria-hidden="true"><path d="${SUIT[s][1]}"/></svg>`;
+const card=c=>`<span class="card ${c[1]}${c[0]==='T'?' t':''}" role="img" aria-label="${WORD[c[0]]||c[0]} of ${SUIT[c[1]][0]}"><b>${c[0]==='T'?'10':c[0]}</b>${pip(c[1])}</span>`;
+const back='<span class="card back" aria-hidden="true"></span>';
+const slot='<span class="slot" aria-hidden="true"></span>';
+const hand=p=>(p.down?`<span class="vh">${p.down} cards face down.</span>`+back.repeat(p.down):'')+p.up.map(card).join('');
+const board=()=>T.board?`<div class="board row" aria-label="Board">${T.board.map(card).join('')}${slot}</div>`:'';
+const mine=()=>`<div class="mine"><div class="grp priv"><div class="row">${T.me.down.map(card).join('')}</div><small>Only you see ${T.me.up.length?'these':'your cards'}</small></div>${T.me.up.length?`<div class="grp pub"><div class="row">${T.me.up.map(card).join('')}</div><small>Everyone sees these</small></div>`:''}</div>`;
+const dealer=n=>T.button===n?`<span class="dealer" title="${T.board?'Dealer button':'Button waits here during stud games'}"><span aria-hidden="true">D</span><span class="vh">Dealer button</span></span>`:'';
+const ask='<button class="ask" data-ask>Request seat</button>';
+const req=()=>`<div class="req" role="status" data-req><p><b>Noor</b> wants to sit, 2,000 chips</p><button class="yes" data-yes>Approve</button><button class="no" data-no>Decline</button></div>`;
+const PRE=[['Min',360],['Half',680],['\u00be',930],['Pot',1180]];
+const sizer=()=>T.min===T.max?'':`<div class="size"><div class="pre" role="group" aria-label="Raise presets">${PRE.map(([l,v])=>`<button data-size="${v}" aria-pressed="false"><span>${l}</span> <b>${fmt(v)}</b></button>`).join('')}</div><div class="slide"><button data-step="-20" aria-label="Lower raise">\u2212</button><input type="range" min="${T.min}" max="${T.max}" step="10" value="${T.min}" aria-label="Raise amount" data-range><button data-step="20" aria-label="Higher raise">+</button><input class="exact" type="text" inputmode="numeric" autocomplete="off" value="${T.min}" aria-label="Exact raise" data-exact></div></div>`;
+const act=(fixed='')=>`<section class="act ${T.board?'big':'fix'}" aria-label="Your action">${sizer()||fixed}<div class="btns"><button class="b-fold" data-do="fold">Fold<kbd>F</kbd></button><button class="b-call" data-do="call">Call <b>${fmt(T.call)}</b><kbd>C</kbd></button><button class="b-raise" data-do="raise">Raise to <b data-amt>${fmt(T.min)}</b><kbd>R</kbd></button></div></section>`;
+const sound='<button class="snd" data-snd aria-pressed="true" aria-label="Sound"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.500v5h3.500L12 18.500v-13L7.5 9.500z"/><path class="on" d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/><path class="off" d="m16 9.5 5 5m0-5-5 5"/></svg></button>';
+/* Sounds are synthesised, so there are no files to load. PITCH is set per design. */
+let ac,loud=true;
+function tick(t,f,len,vol,type='triangle'){const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f*.6,t+len);g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0001,t+len);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+len)}
+function swish(t){const n=ac.sampleRate*.14|0,b=ac.createBuffer(1,n,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n)**2;const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();f.type='bandpass';f.frequency.value=2200;g.gain.value=.12;s.buffer=b;s.connect(f).connect(g).connect(ac.destination);s.start(t)}
+function play(k){if(!loud)return;ac=ac||new AudioContext();const t=ac.currentTime+.01,p=window.PITCH||1;
+ if(k==='fold')swish(t);else if(k==='call'){tick(t,1900*p,.05,.12);tick(t+.07,1500*p,.06,.1)}
+ else if(k==='raise')[0,.06,.12].forEach((x,i)=>tick(t+x,(1500+i*250)*p,.05,.12));
+ else tick(t,520*p,.18,.06,'sine')}
+/* Laptops smaller than 1440x900 get the same layout, scaled to fit. */
+const fit=()=>document.documentElement.style.setProperty('--z',innerWidth<1200?1:Math.min(1,innerWidth/1440,innerHeight/900));
+function start(){
+ fit();addEventListener('resize',fit);
+ const $=(s,r=document)=>r.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+ document.documentElement.classList.add(scene);document.title=G.name+', '+G.lim;
+ $('#app').innerHTML=view();
+ let left=18,amt=T.min,busy=false;
+ const paint=()=>{$$('[data-secs]').forEach(e=>e.textContent=left);document.documentElement.style.setProperty('--t',left/30)};
+ paint();setInterval(()=>{if(!busy){left=left>0?left-1:30;paint()}},1000);
+ const size=v=>{amt=Math.min(T.max,Math.max(T.min,v));$('[data-amt]').textContent=fmt(amt);const r=$('[data-range]');if(r){r.value=amt;$('[data-exact]').value=amt;r.style.setProperty('--p',(amt-T.min)/(T.max-T.min))}
+  $$('[data-size]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.size===amt))};
+ size(T.min);
+ const go=k=>{if(busy)return;busy=true;play(k);
+  $$('[data-turn]').forEach(e=>{e.dataset.was=e.innerHTML;e.textContent=k==='fold'?'You folded':k==='call'?'You called '+fmt(T.call):'You raised to '+fmt(amt)});
+  $$('.act button,.act input').forEach(b=>b.disabled=true);
+  setTimeout(()=>{busy=false;left=18;$$('[data-turn]').forEach(e=>e.innerHTML=e.dataset.was);$$('.act button,.act input').forEach(b=>b.disabled=false);paint()},2500)};
+ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+  if(d.do)go(d.do);else if(d.size){size(+d.size);play('tap')}else if(d.step){size(amt+ +d.step);play('tap')}
+  else if('snd' in d){loud=!loud;b.setAttribute('aria-pressed',loud);play('tap')}
+  else if('ask' in d){b.textContent='Asked the host';b.disabled=true;play('tap')}
+  else if('yes' in d||'no' in d){$$('[data-req]').forEach(x=>x.remove());if('yes' in d)$$('[data-ask]').forEach(x=>x.remove());play('tap');if('yes' in d)$$('[data-open]').forEach(x=>{x.innerHTML='<b>Noor</b> <span>2,000, in next hand</span>'})}});
+ $('[data-range]')?.addEventListener('input',e=>size(+e.target.value));
+ const ex=$('[data-exact]');ex?.addEventListener('focus',()=>ex.select());ex?.addEventListener('change',()=>size(parseInt(ex.value.replace(/\D/g,''),10)||T.min));
+ document.addEventListener('keydown',e=>{if(e.target===ex){if(e.key==='Enter')ex.blur();return}if(e.ctrlKey||e.metaKey||e.altKey)return;const k={f:'fold',c:'call',r:'raise'}[e.key.toLowerCase()];if(k)go(k)});
+}
+window.PITCH=.5;
+document.documentElement.classList.add(scene);
+const S=p=>`<article class="opp" aria-label="${p.n}"><div><h2>${p.n}${dealer(p.n)}</h2><p><span class="st">${fmt(p.st)}</span> <span class="last">${p.last}</span></p></div><div class="hand">${hand(p)}</div></article>`;
+const F=p=>`<span class="mini">${p.n} ${fmt(p.st)}${dealer(p.n)}${p.up.map(card).join('')}</span>`;
+const dimmer='<button class="ico" data-dim aria-pressed="false" aria-label="Dimmer screen"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z" stroke-linejoin="round"/></svg></button>';
+const view=()=>`
+<header class="tag">${tag()}${dimmer}${sound}</header>
+<main class="mainc">${req().replace('class="req"','class="req line"')}
+${T.seats.filter(p=>!p.fold).map(S).join('')}
+${T.board?`<div class="line"><span>Folded: ${T.seats.filter(p=>p.fold).map(F).join(', ')}</span><span data-open>${ask}</span></div>`:`<div class="folded">Folded: ${T.seats.filter(p=>p.fold).map(F).join(', ')}</div><div class="line"><span data-open>Seat 5 is open</span>${ask}</div>`}
+<div class="pot">${board()}<div>Pot<b>${fmt(T.pot)}</b>${T.street}, ${T.round} more bet</div></div>
+${mine()}</main>
+<footer class="foot"><div class="time"><i></i></div><div class="id"><span>You ${fmt(T.me.st)} ${dealer('You')}</span><span class="turn" data-turn aria-live="polite">Your turn, <span data-secs></span>s</span></div>${act()}</footer>`;
+start();
+document.querySelector('[data-dim]').addEventListener('click',e=>e.currentTarget.setAttribute('aria-pressed',document.documentElement.classList.toggle('dim')));
+</script></body></html>

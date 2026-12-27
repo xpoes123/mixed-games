@@ -6,6 +6,9 @@ font = base64.b64encode((here / "fonts/archivo.woff2").read_bytes()).decode()
 page = (here / "feel.html").read_text()
 assert "url(fonts/archivo.woff2)" in page
 page = page.replace("url(fonts/archivo.woff2)", f"url(data:font/woff2;base64,{font})")
+js = '<script src="sounds/sounds.js"></script>'
+assert js in page
+page = page.replace(js, "<script>" + (here / "sounds/sounds.js").read_text() + "</script>")
 rel = "mixed-games/2026-12-26-poker-table-feel.html"
 (share / rel).write_text(f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Poker table: play the prototype</title>

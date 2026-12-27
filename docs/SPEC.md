@@ -13,7 +13,7 @@ Out of scope for v1: game builder, spectators, real money, public lobby, bots.
 | 6 character game codes | 96-bit random codes, rate limited |
 | Games lost on restart | Every action stored before broadcast; live hand replays |
 | Host-only actions unverified | Role checked in one place, tested for every host command |
-| Instant pre-actions reveal a decision was already made | Pre-actions fire after a random delay; no unlimited "call any" |
+| Instant pre-actions reveal a decision was already made | Pre-actions fire after a random, human-looking delay |
 | Possible wrong payout when 2-7 checks through | Payout tests per game, including checked-through pots |
 
 ## Architecture
@@ -113,4 +113,8 @@ who is not a member.
 - 8-game order: 2-7 Triple Draw, Limit Hold'em, Omaha 8, Razz, Stud, Stud 8, No Limit Hold'em, PLO. Host may choose a subset.
 - Turn timer 30s plus a time bank. On expiry: check if free, else fold; stand pat on a draw. Disconnected plays the same timer.
 - Everyone sees whose turn it is, never whether they have queued an action.
+- Before your turn: Check / fold, Check, Call any. Once someone bets they read Fold, Call 40, Call any. Call 40 clears if the
+  price changes. None of them ever puts a whole stack in without asking. Held in the browser and sent only when the turn
+  comes, after a random delay of about 1 to 3 seconds, so others cannot tell.
+- Every action has a key. Sounds are our own mixes of real recordings (design/sounds), never synthesized beeps.
 - Kick or leave mid-hand folds first. Stack changes wait for the hand to end.
