@@ -199,7 +199,7 @@ const snd={
   bet(x,size){clip(size>1?'big':'bet',1,x,LAND())},
   sweep(n){for(let i=0;i<Math.min(4,n);i++)clip('call',.55,null,LAND()+i*.035/pace())},
   turn(){clip('chip',1);clip('chip',1,null,.13)}, // two chips tapped down in front of you
-  late(){clip('chip',1);clip('chip',1,null,.13);clip('chip',1,null,.26)},
+  late(){clip('alert',1)}, tick1(n){clip('tick',.6+n*.12)}, allin(x){clip('allin',1,x)},
   shuffle(x){clip('shuffle',1,x)},
   win(x,big){clip('rake',big?1:.8,x)}
 };
@@ -274,7 +274,9 @@ function speak(p,t){p.nm.textContent=t;p.nm.classList.add('say');clearTimeout(p.
 function quiet(p){clearTimeout(p.tm);p.nm.textContent=p.n;p.nm.classList.remove('say')}
 const inn=()=>P.filter(p=>p.live),can=()=>P.filter(p=>p.live&&p.stack>0);
 function wager(p,to){const d=Math.min(to-p.bet,p.stack);p.stack-=d;p.bet+=d;p.put+=d;money(p);if(d<=0)return 0;
-  const c=mkChips(p.bet,...g.seats[p.i]),old=p.chips;p.chips=c;mv(c,...g.bets[p.i],{ms:420,ease:SNAP}).then(()=>old&&old.remove());return d}
+  const c=mkChips(p.bet,...g.seats[p.i]),old=p.chips;p.chips=c;const all=!p.stack&&!AUTO;
+  if(all){snd.allin(p.el.x);setTimeout(()=>{if(!calm)stage.animate([0,5,-3,2,-1,0].map(y=>({transform:`translateY(${y}px)`})),{duration:300,easing:'ease-out'});buzz([40,30,20])},480)}
+  mv(c,...g.bets[p.i],{ms:all?1370*pace():420,ease:SNAP}).then(()=>old&&old.remove());return d}
 async function sweep(){const m=P.filter(p=>p.bet);if(!m.length)return;await sleep(260);
   m.forEach((p,i)=>{const c=p.chips;p.chips=null;pot+=p.bet;p.bet=0;mv(c,g.cx-12,g.pot,{ms:430,delay:i*35}).then(()=>c.remove())});snd.sweep(m.length);await sleep(300);setPot();await sleep(170)}
 function mucked(p){p.ce.forEach((c,i)=>{c.gone=1;c.classList.remove('up');mv(c,g.cx+(Math.random()-.5)*60,g.pot-10,{r:Math.random()*220-110,s:.45,ms:420,delay:i*30});c.animate([{opacity:1},{opacity:0}],{duration:400/pace(),delay:60,fill:'forwards'}).finished.then(()=>c.remove())});p.ce=[]}
@@ -300,8 +302,8 @@ function ask(){return new Promise(res=>{
     document.querySelectorAll('#track s').forEach(s=>s.remove());const w=$('#track').clientWidth-28;L.slice(1,4).forEach(([,v])=>{const s=document.createElement('s');s.style.left=14+v2f(v)*w+'px';$('#track').insertBefore(s,$('#knob'))});
     val=0;setVal(L[0][1])}
   t0=performance.now();snd.turn();buzz([12,60,12]);document.title='Your turn';$('#live').textContent='Your turn. '+$('#call span').textContent;
-  const late=setTimeout(()=>snd.late(),22e3),end=setTimeout(()=>turn&&turn(c?['fold']:['call']),30e3);
-  turn=a=>{turn=null;clearTimeout(late);clearTimeout(end);if(ghost){ghost.remove();ghost=null}bar.classList.add('wait');document.title="No Limit Hold'em";res(a)}})}
+  const late=[setTimeout(()=>{snd.late();buzz([60,70,60,70,120]);note('8 seconds left',2200);$('#live').textContent='8 seconds left'},22e3),...[0,1,2,3,4].map(n=>setTimeout(()=>{snd.tick1(n);buzz(10+n*6)},25e3+n*1e3))],end=setTimeout(()=>turn&&turn(c?['fold']:['call']),30e3);
+  turn=a=>{turn=null;late.forEach(clearTimeout);clearTimeout(end);if(ghost){ghost.remove();ghost=null}bar.classList.add('wait');document.title="No Limit Hold'em";res(a)}})}
 const free=()=>turn&&call()==0;
 function act(a){if(!turn||performance.now()-t0<320)return; // swallow a tap that was aimed at the previous screen
   if(a=='fold'&&free()){$('#fold').classList.remove('shake');void $('#fold').offsetWidth;$('#fold').classList.add('shake');note('Checking is free');return}
@@ -332,7 +334,7 @@ const KEYS={f:()=>turn?act('fold'):plan('fold'),c:()=>turn?act('call'):plan('cal
 for(const i of[1,2,3,4,5])KEYS[i]=()=>canRaise()&&document.querySelectorAll('.p')[i-1].click();
 addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey||e.altKey||e.target.tagName=='INPUT')return;const k=e.key.toLowerCase(),f=KEYS[k];if(!f||e.repeat&&!k.startsWith('arrow'))return;
   if(document.querySelector('dialog[open]')&&!'sh?gbdvm'.includes(k))return;e.preventDefault();f(e)});
-for(const[n,f]of Object.entries({Flip:()=>snd.flip(),Fold:()=>snd.fold(),Check:()=>snd.knock(),Call:()=>snd.call(),Bet:()=>snd.bet(null,1),'All in':()=>snd.bet(null,2),Win:()=>snd.win(null,1),'Your turn':()=>snd.turn(),'Time low':()=>snd.late(),Shuffle:()=>snd.shuffle()})){const b=document.createElement('button');b.type='button';b.textContent=n;b.onclick=f;$('#board').append(b)}
+for(const[n,f]of Object.entries({Flip:()=>snd.flip(),Fold:()=>snd.fold(),Check:()=>snd.knock(),Call:()=>snd.call(),Bet:()=>snd.bet(null,1),'Big bet':()=>snd.bet(null,2),'All in':()=>snd.allin(),Win:()=>snd.win(null,1),'Your turn':()=>snd.turn(),'Time low':()=>{snd.late();for(let n=0;n<3;n++)setTimeout(()=>snd.tick1(n+2),1400+n*1e3)},Shuffle:()=>snd.shuffle()})){const b=document.createElement('button');b.type='button';b.textContent=n;b.onclick=f;$('#board').append(b)}
 $('#help').onclick=()=>toggle('#keys');$('#mute').onclick=mute;$('#skip').onclick=skip;
 $('#type form').onsubmit=e=>{e.preventDefault();$('#type').close();$('#exact').blur();if(canRaise())setVal(Math.round(+$('#exact').value)||val,'set')};
 /* knock twice on the felt to check */
@@ -371,8 +373,8 @@ async function round(first,cur){G.cur=cur;G.inc=BB;G.min=cur+BB;G.n=0;const acte
     p.el.classList.remove('act');an&&an.cancel();
     const c=G.cur-p.bet;
     if(a[0]=='fold'){p.live=0;p.el.classList.add('out');if(!p.i)$('#skip').hidden=false;speak(p,'Fold');snd.fold(p.el.x);mucked(p);if(!p.i)$('#made').textContent=''}
-    else if(a[0]=='raise'){const t=Math.min(a[1],p.bet+p.stack),bet=!G.cur;wager(p,t);if(t-G.cur>=G.inc)G.inc=t-G.cur;G.cur=Math.max(G.cur,t);G.min=G.cur+G.inc;G.n++;speak(p,p.stack?(bet?'Bet ':'Raise ')+t.toLocaleString():'All in');snd.bet(p.el.x,!p.stack||t>=BB*12?2:1);if(!p.i)buzz(18)}
-    else if(c>0){wager(p,G.cur);speak(p,p.stack?'Call':'All in');p.stack?snd.call(p.el.x):snd.bet(p.el.x,2)}
+    else if(a[0]=='raise'){const t=Math.min(a[1],p.bet+p.stack),bet=!G.cur;wager(p,t);if(t-G.cur>=G.inc)G.inc=t-G.cur;G.cur=Math.max(G.cur,t);G.min=G.cur+G.inc;G.n++;speak(p,p.stack?(bet?'Bet ':'Raise ')+t.toLocaleString():'All in');if(p.stack)snd.bet(p.el.x,t>=BB*12?2:1);else await sleep(900);if(!p.i)buzz(18)}
+    else if(c>0){wager(p,G.cur);speak(p,p.stack?'Call':'All in');if(p.stack)snd.call(p.el.x);else await sleep(900)}
     else{speak(p,'Check');snd.knock(p.el.x);if(!p.i)buzz([14,70,14])}
     acted.set(p,G.cur);adv();await sleep(350)}}
 function hint(){if(!P[0].live)return;const b=P[0].cards.length?best(P[0].cards.concat(board)):null;const[a,c]=P[0].cards;$('#made').textContent=b?say(b):a>>2==c>>2?'Pair of '+pl(a>>2).toLowerCase():''}
