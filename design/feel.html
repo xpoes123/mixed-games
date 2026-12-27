@@ -110,7 +110,6 @@ header b{font-weight:700}header span{color:var(--muted);margin-left:8px}
 .a.dn{transform:scale(.955) translateY(2px);transition-duration:.05s;filter:brightness(.93)}
 #fold{background:#34383f}#call{background:#fff;color:#0d0e10}#raise{background:var(--accent);color:var(--on-accent)}
 #bar.wait .a{opacity:.32;pointer-events:none}
-#hold{position:absolute;inset:0;background:#7a0b14;transform:scaleX(0);transform-origin:left;z-index:0}
 #raise span{position:relative;z-index:1}
 @media (hover:hover){.a:hover{filter:brightness(1.07)}.p:hover,.icon:hover{color:var(--text)}}
 .shake{animation:sh .3s}@keyframes sh{25%{translate:-6px}50%{translate:5px}75%{translate:-3px}}
@@ -154,7 +153,7 @@ dialog dl{display:grid;grid-template-columns:auto 1fr;gap:9px 16px;margin:0}dt{t
   <div id="peek" hidden aria-hidden="true"></div><div id="after"><button id="rabbit" hidden>Rabbit hunt<kbd>R</kbd></button><button id="skip" hidden>Next hand<kbd>N</kbd></button></div><section id="bar" class="wait" aria-label="Your action">
     <div id="size"><div id="pre"></div><div id="track" role="slider" tabindex="0" aria-label="Raise size"><i></i><u></u><div id="knob"></div></div></div>
     <div id="adv" role="group" aria-label="Decide in advance"><button data-a="fold"><i></i><span></span><kbd>F</kbd></button><button data-a="call"><i></i><span></span><kbd>C</kbd></button><button data-a="any"><i></i><span>Call any</span><kbd>Y</kbd></button></div>
-    <div id="go"><button class="a" id="fold"><span>Fold</span><kbd>F</kbd></button><button class="a" id="call"><span>Check</span><kbd>C</kbd></button><button class="a" id="raise"><b id="hold"></b><span>Raise</span><kbd>R</kbd></button></div>
+    <div id="go"><button class="a" id="fold"><span>Fold</span><kbd>F</kbd></button><button class="a" id="call"><span>Check</span><kbd>C</kbd></button><button class="a" id="raise"><span>Raise</span><kbd>R</kbd></button></div>
   </section>
 </div>
 <dialog id="keys"><h2>Keyboard</h2><dl><dt><kbd>F</kbd></dt><dd>Fold</dd><dt><kbd>C</kbd></dt><dd>Check or call</dd><dt><kbd>R</kbd></dt><dd>Bet or raise</dd><dt><kbd>F C Y</kbd></dt><dd>Before your turn: check / fold, check or call, call any</dd><dt><kbd>1 to 5</kbd></dt><dd>Preset sizes</dd><dt><kbd>← →</kbd></dt><dd>Size by one big blind</dd><dt><kbd>Shift ← →</kbd></dt><dd>Size by five</dd><dt><kbd>T</kbd></dt><dd>Type an exact amount</dd><dt><kbd>A</kbd></dt><dd>Size to all in</dd><dt><kbd>N</kbd></dt><dd>Skip to the next hand</dd><dt><kbd>Z</kbd></dt><dd>Hold to look at your folded cards, or hover over them</dd><dt><kbd>R</kbd></dt><dd>After everyone folds: rabbit hunt</dd><dt>Flick</dt><dd>Throw your cards up to fold</dd><dt>Double tap</dt><dd>Tap the felt twice to check</dd><dt><kbd>M</kbd></dt><dd>Mute</dd><dt><kbd>S</kbd></dt><dd>Settings</dd><dt><kbd>G</kbd></dt><dd>Change felt</dd><dt><kbd>B</kbd></dt><dd>Change card back</dd><dt><kbd>X</kbd></dt><dd>Change card style</dd><dt><kbd>U</kbd></dt><dd>Chips or big blinds</dd><dt><kbd>D</kbd></dt><dd>Two or four suit colours</dd><dt><kbd>V</kbd></dt><dd>Change speed</dd><dt><kbd>H</kbd></dt><dd>This list</dd></dl></dialog>
@@ -479,7 +478,7 @@ function presets(){const{min,max}=lim(),pt=f=>Math.round((G.cur+f*(tot()+G.cur-P
 const v2f=v=>{const{min,max}=lim();return max<=min?1:Math.pow((v-min)/(max-min),1/3)},f2v=f=>{const{min,max}=lim();return f>=1?max:Math.min(max,Math.round((min+(max-min)*Math.pow(f,3))/5)*5)};
 function setVal(v,why){const{min,max}=lim();v=Math.max(Math.min(min,max),Math.min(max,v));val=v;
   const f=v2f(v),w=$('#track').clientWidth-28;$('#knob').style.left=14+f*w+'px';$('#track u').style.width=f*w+'px';
-  const all=v>=max;$('#raise').classList.toggle('allin',all);$('#raise span').textContent=all?'Hold: all in':(G.cur?'Raise to ':'Bet ')+fmt(v);
+  const all=v>=max;$('#raise').classList.toggle('allin',all);$('#raise span').textContent=(all?'All in ':G.cur?'Raise to ':'Bet ')+fmt(v);
   document.querySelectorAll('.p').forEach(b=>b.classList.toggle('on',+b.dataset.v==v));
   const t=$('#track');t.setAttribute('aria-valuemin',min);t.setAttribute('aria-valuemax',max);t.setAttribute('aria-valuenow',v);
   if(why){if(!ghost)ghost=mkChips(v,g.bets[0][0],g.bets[0][1]-(P[0].bet?30:0),1);fill(ghost,v)}}
@@ -503,11 +502,10 @@ function act(a){if(!turn)return;if(early()&&a!='raise')return aimed(a);
   turn([a,val])}
 function note(t,ms=1300){const m=$('#msg');m.firstChild.textContent=t;m.classList.add('on');clearTimeout(m.t);if(ms)m.t=setTimeout(()=>m.classList.remove('on'),ms)}
 /* press feedback on touch-down, commit on release, drag off to cancel */
-for(const id of['fold','call','raise']){const b=$('#'+id);let hold;const off=()=>{b.classList.remove('dn');if(hold){hold.cancel();hold=null}};
-  b.addEventListener('pointerdown',()=>{b.classList.add('dn');buzz(6);
-    if(!early()&&id=='raise'&&b.classList.contains('allin')&&turn){hold=$('#hold').animate([{transform:'scaleX(0)'},{transform:'scaleX(1)'}],{duration:480,easing:'linear'});hold.onfinish=()=>{hold=null;buzz([30,40,60]);act('raise')}}});
+for(const id of['fold','call','raise']){const b=$('#'+id);const off=()=>b.classList.remove('dn');
+  b.addEventListener('pointerdown',()=>{b.classList.add('dn');buzz(6)});
   for(const e of['pointerup','pointerleave','pointercancel'])b.addEventListener(e,off);
-  b.addEventListener('click',e=>{if(id=='raise'&&e.detail&&early())return aimed('any');if(id=='raise'&&b.classList.contains('allin')){if(e.detail==0){if(b.armed){b.armed=0;act('raise')}else{b.armed=1;note('Press R again to go all in',2000);setTimeout(()=>b.armed=0,2000)}}return}act(id)})}
+  b.addEventListener('click',e=>{if(id=='raise'&&e.detail&&early())return aimed('any');act(id)})}
 /* bet track: follows the finger, clicks into presets */
 {const t=$('#track');let last=null;const go=e=>{const r=t.getBoundingClientRect(),f=Math.max(0,Math.min(1,(e.clientX-r.left-14*Z)/(r.width-28*Z)));let v=f2v(f),hit=null;
     for(const[,pv]of presets())if(Math.abs(v2f(pv)-f)<.022){v=pv;hit=pv}if(hit!=null&&hit!=last){buzz(10)}last=hit;setVal(v,'drag')};
@@ -552,8 +550,8 @@ function adv(){const on=P[0].live&&P[0].stack>0&&!turn&&G.on&&!G.shown&&!G.over&
   for(const a of['fold','call','any'])A(a).setAttribute('aria-pressed',pre?.a==a)}
 function plan(a){if(!bar.classList.contains('adv'))return;pre=pre?.a==a?null:{a,c:call(),t:performance.now()};buzz(8);adv()}
 document.querySelectorAll('#adv button').forEach(b=>{b.onpointerdown=e=>e.button||plan(b.dataset.a);b.onclick=e=>e.detail||plan(b.dataset.a)}); // on touch-down, so a press that straddles the switch still counts
-/* what the plan means now that it is your turn; null = ask as usual. Never puts your whole stack in unasked */
-function planned(){const q=pre,c=call();pre=null;if(!q)return null;if(q.a=='fold')return[c?'fold':'call'];if(c&&c>=P[0].stack){note('That call is for all your chips',2200);return null}
+/* what the plan means now that it is your turn; null = ask as usual */
+function planned(){const q=pre,c=call();pre=null;if(!q)return null;if(q.a=='fold')return[c?'fold':'call'];
   return q.a=='any'||q.c==c?['call']:null}
 /* ---------- bots ---------- */
 function bot(p){const c=G.cur-p.bet,e=equity(p.cards,board,Math.min(2,inn().length-1)),T=tot(),odds=c/(T+c),x=Math.random(),mx=p.bet+p.stack;
