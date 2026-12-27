@@ -90,7 +90,7 @@ def play(a):
         g.mouse.move(c[0] + 40, c[1] - ev("g.h*Z*.55"), steps=3); g.mouse.up(); g.wait_for_timeout(450)
         need(ev("!P[0].live"), "flicking the cards up does not fold"); g.mouse.move(3, h / 2); g.wait_for_timeout(300)
         st = "P[0].ce.map(c=>[c.classList.contains('up'),+getComputedStyle(c).opacity,Math.abs(c.y-g.hero)<2])"
-        need(all(u and o < .5 and y for u, o, y in ev(st)) and len(ev(st)) == 2, "folded cards are not in place, face up and faded"); g.screenshot(path=f"{out}/{name}-folded.png")
+        need(all(u and o < .5 and y for u, o, y in ev(st)) and len(ev(st)) == 2, "folded cards are not in place, face up and faded"); need(ev("$('#made').textContent.length>0||P[0].cards[0]>>2!=P[0].cards[1]>>2&&board.length<3"), "hand reading is gone after folding"); g.screenshot(path=f"{out}/{name}-folded.png")
         q = box(".card.laid"); g.mouse.move(q[0], q[1]); g.wait_for_timeout(330); need(all(o < .5 for _, o, _ in ev(st)), "hovering changes the folded cards"); g.mouse.move(3, h / 2)
         # a total counting up must never run backwards: a frame can be stamped earlier than the moment the count began
         low = g.evaluate("""()=>{const real=requestAnimationFrame,e=document.createElement('b');let f;window.requestAnimationFrame=c=>{f=c;return 0};e.v=1000;roll(e,2000);f(performance.now()-40);window.requestAnimationFrame=real;return e.textContent}""")
@@ -100,9 +100,11 @@ def play(a):
         fresh(); need(ev("getComputedStyle($('#adv')).display=='none'||!$('#adv').offsetHeight"), "early buttons show during my turn")
         ev("window.foldAll=1;0"); name in PHONES and g.click("#raise"); g.click(".p:last-child"); g.wait_for_timeout(80); lab = ev("$('#raise span').textContent"); need(lab.startswith("All in "), "no all in label: " + lab)
         g.click("#raise"); g.wait_for_timeout(500); need(ev("P[0].stack==0||!!G.over"), "one press does not go all in")
-        ev("cfg.speed=3"); g.wait_for_function("!$('#rabbit').hidden", timeout=20000); ev("cfg.speed=1"); g.screenshot(path=f"{out}/{name}-everyone-folded.png")
-        n = ev("board.length"); want = ev("deck.slice(-(5-board.length)).reverse()"); g.click("#rabbit"); g.wait_for_timeout(2700)
-        need(ev("bEl.map(c=>c.c)")[n:] == want, "rabbit cards are not the next cards of the deck"); g.screenshot(path=f"{out}/{name}-rabbit.png")
+        ev("cfg.speed=3"); g.wait_for_function("inn().length<2||!!G.over", timeout=20000); ev("cfg.speed=1"); g.wait_for_function("!$('#rabbit').hidden", timeout=20000); g.screenshot(path=f"{out}/{name}-everyone-folded.png")
+        n = ev("board.length"); want = ev("deck.slice(-(5-board.length)).reverse()"); g.click("#rabbit"); g.wait_for_timeout(900)
+        need(ev("bEl.map(c=>c.c)")[n:] == want, "rabbit cards are not the next cards of the deck"); g.screenshot(path=f"{out}/{name}-rabbit.png"); need(ev("$('#made').textContent.startsWith('You would have had')"), "rabbit hunt does not say what you would have had")
+        try: g.wait_for_function("G.pre===1", timeout=4000)
+        except Exception: bad.append("rabbit hunt makes the pause between hands longer")
         for key, sel in (("s", "#dlg"), ("?", "#keys")):
             g.keyboard.press(key); g.wait_for_timeout(350); q = box(sel)
             need(ev("s=>document.querySelector(s).open", sel) and q[1] - q[3] / 2 >= -1 and q[1] + q[3] / 2 <= h + 1 and q[2] <= w + 1, sel + " does not fit the window"); g.screenshot(path=f"{out}/{name}-{sel[1:]}.png"); g.keyboard.press("Escape"); g.wait_for_timeout(250)
