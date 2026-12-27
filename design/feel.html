@@ -257,7 +257,7 @@ function geo(){const w=stage.clientWidth,h=stage.clientHeight,big=w>=900;const c
 function spots(g){const W=g.big?66:52,H=g.big?29:25,tall=g.big?46:36;
   return g.seats.map(([x,y],i)=>{const d=Math.sign(g.cx-x);
     if(i==0)return[x-(g.big?0:14),g.hero-g.hw*.7-(g.big?40:30)];if(i==3)return[x-(g.big?0:22),y+H+tall];
-    return(i==1||i==5)==g.big?[x+d*(W+(g.big?30:19)),y+(g.big?8:13)]:[x+(g.big?d*26:-d*12),y+H+tall]})}
+    return(i==1||i==5)==g.big?[x+d*(W+(g.big?30:19)),y+(g.big?8:g.h<500?13:20)]:[x+(g.big?d*26:-d*12),y+H+tall]})}
 let g=geo();g.bets=spots(g);
 const bx=i=>g.cx+(i-2)*(g.bw+(g.big?9:5));
 const hx=i=>g.cx+(i?1:-1)*g.hw*.47;
@@ -300,7 +300,9 @@ const inn=()=>P.filter(p=>p.live),can=()=>P.filter(p=>p.live&&p.stack>0);
 function wager(p,to){const d=Math.min(to-p.bet,p.stack);p.stack-=d;p.bet+=d;p.put+=d;money(p);if(d<=0)return 0;
   const c=mkChips(p.bet,...g.seats[p.i]),old=p.chips;p.chips=c;lean(c,p.i);const all=!p.stack&&!AUTO;
   if(all){snd.allin(p.el.x);setTimeout(()=>{if(!calm)stage.animate([0,5,-3,2,-1,0].map(y=>({transform:`translateY(${y}px)`})),{duration:300,easing:'ease-out'});buzz([40,30,20])},480)}
-  mv(c,...g.bets[p.i],{ms:all?1370*pace():420,ease:SNAP}).then(()=>old&&old.remove());return d}
+  // one number at a time: chips travel without theirs, and it replaces the old one as they land
+  c.a.style.visibility='hidden';setTimeout(()=>{old&&old.remove();c.a.style.visibility=''},all?470:LAND()*1e3);
+  mv(c,...g.bets[p.i],{ms:all?1370*pace():420,ease:SNAP});return d}
 async function sweep(){const m=P.filter(p=>p.bet);if(!m.length)return;await sleep(260);
   m.forEach((p,i)=>{const c=p.chips;p.chips=null;pot+=p.bet;p.bet=0;mv(c,g.cx-12,g.pot,{ms:430,delay:i*35}).then(()=>c.remove())});await sleep(300);setPot();await sleep(170)}
 function mucked(p){p.ce.forEach((c,i)=>{c.gone=1;c.classList.remove('up','flat');mv(c,g.cx+(Math.random()-.5)*60,g.pot-10,{r:Math.random()*220-110,s:.45,ms:420,delay:i*30});c.animate([{opacity:1},{opacity:0}],{duration:400/pace(),delay:60,fill:'forwards'}).finished.then(()=>c.remove())});p.ce=[]}
