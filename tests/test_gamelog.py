@@ -62,6 +62,20 @@ def test_every_kind_of_event_is_listed():
     assert recorded(Path(mod.__file__).read_text()) | {"join"} == set(FIELDS)
 
 
+def cards_in(text: str) -> list[str]:
+    """Cards in whole pieces of quoted text, also in rows that are gone. Only there: SQLite cuts old rows anywhere and puts its own bytes
+    behind them, so `"seat": 2` with an s after it, or the first two letters of an id, are not cards."""
+    whole = re.findall(r'(?<=[\[{:, ])"([^"]*)"(?=[\]},:])', text)
+    return [x for x in whole if re.search(r"(?<![0-9A-Za-z])" + CARD.pattern + r"(?![0-9A-Za-z])", x)]
+
+
+def test_the_scan_knows_a_card_from_a_cut_row():
+    for leak in ({"card": "3s"}, {"cards": ["Ah", "Td"]}, {"by": "won with Ks Kd"}, {"2c": 1}):
+        assert cards_in("xx\n" + json.dumps({"seat": 1, **leak, "by2": "x"})[3:] + "\nyy"), leak
+    for cut in ('"number": 18, "seat": 2s', '"seat": 2s{"seq": 4, "event": "act"}', '"person": "9d', '"run": 1}4d', '{"seq": 4s', "3s{X"):
+        assert not cards_in(cut), cut
+
+
 def test_no_card_ever_reaches_the_log(tmp_path, monkeypatch):
     """Showdowns, shown cards and rabbit hunts, then every byte of the file."""
     hidden, new = set(), mod.Hand.new
@@ -122,8 +136,7 @@ def test_no_card_ever_reaches_the_log(tmp_path, monkeypatch):
     assert all(i.encode() in raw for i in ids), "the scan must be able to find things"
     assert not [h for h in hidden if h.encode() in raw]
     text = "\n".join(x.decode() for x in re.findall(rb"[\x20-\x7e]{4,}", raw))
-    text = re.sub(r"\b[0-9a-f]{16}\b", "", text)
-    assert not re.search(r"(?<![0-9A-Za-z])" + CARD.pattern + r"(?![0-9A-Za-z])", text) and not HAND_NAMES.search(text)
+    assert not cards_in(text) and not HAND_NAMES.search(text)
     [(tbl, events)] = read(tmp_path / "gamelog.db").items()
     assert tbl == log_id
     assert not [x for x in strings(events) if CARD.search(re.sub(r"^[0-9a-f]{16}$", "", x))]
