@@ -528,7 +528,7 @@ async def headsup(w: World) -> str:
                 return [...document.querySelectorAll('.seat:not(.empty)')].map(e => [Math.hypot(c(e.querySelector('.plate'))[0] - d[0], c(e.querySelector('.plate'))[1] - d[1]), +e.dataset.slot]).sort((x, y) => x[0] - y[0])[0][1]; }""")
             assert near == slot, f"{p.name}: the dealer button is beside slot {near}, not {slot}"
         seen.append(button)
-        await a.until("the next hand", lambda s: s["hand"] and s["hand"]["hand"] != h["hand"], 20)
+        await asyncio.gather(*(p.until("the next hand", lambda s: s["hand"] and s["hand"]["hand"] != h["hand"], 20) for p in people))
     assert seen[0] != seen[1], "the button did not move"
     play = asyncio.gather(*(allin(p) for p in people))
     await asyncio.gather(*(p.until("the question", lambda s: s["run_twice"], 40) for p in people))
