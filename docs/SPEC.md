@@ -2,7 +2,7 @@
 
 Private tables for friends at poker.djiang.xyz. Play chips, no accounts, 2 to 6 seats, 8-game mix.
 The link only lets someone ask for a seat. The host approves every new person. UX reference: PokerNow, minus the clutter.
-Out of scope for v1: game builder, spectators, real money, public lobby, bots.
+Out of scope for v1: game builder, spectators, real money, public lobby, bots at real tables.
 
 ## Lessons applied from the Dec 26 card-room review
 | Found there | Here |
@@ -25,8 +25,9 @@ One Python 3.12+ process, one uvicorn worker, FastAPI + WebSocket, SQLite, vanil
 | `poker/hands.py` | the hands for the other parts of the split pot games | PokerKit |
 | `poker/engine.py` | `Hand`: deck, seals, legal actions, apply, per-viewer view | games.py |
 | `poker/table.py` | people, join requests, seats, stacks, rotation, timers, `view_for(person)`. No I/O | engine.py |
+| `poker/bots.py` | what a bot does with the state its seat is sent. Also used by `tools/bots.py` | PokerKit |
 | `poker/store.py` | SQLite: the tables, and the game log | nothing |
-| `poker/server.py` | HTTP, WebSocket, cookies, headers, rate limits | table.py, store.py |
+| `poker/server.py` | HTTP, WebSocket, cookies, headers, rate limits | table.py, store.py, bots.py |
 
 ### `Hand` interface (fixed; the server is built against this)
 ```python
@@ -44,6 +45,7 @@ hand.dump() -> dict ; Hand.load(d) -> Hand     # JSON-safe, SECRET, resumes exac
 ## API: the same for all 8 games
 HTTP
 - `POST /api/tables` `{title, name, stack, stakes, games, rotate_every}` creates a table, caller is host, returns `{code}`
+- `POST /api/practice` `{name?}` makes a table with three bots, see Practice, returns `{code}`
 - `GET /api/t/{code}` returns `{status: "none"|"pending"|"declined"|"member", title, host}` and nothing else
 - `POST /api/t/{code}/request` `{name, stack?}` asks for a seat
 - `GET /`, `GET /t/{code}`, `/static/*`. The table page is identical whether or not the code exists.
@@ -90,6 +92,7 @@ Fixed limit has min == max. Draw rounds send `"draw": {"max": 5, "open": true}`;
 15. Remembered answers belong to the cookie that asked. Nobody else gets them by repeating the key, not even the seat's new device.
 16. The roll: hands are opened only when every player still in the hand has said yes, all at once and in the same stored step as the roll and its result. An offer that
     is declined or runs out shows no card, and nobody learns who said no, or that a no is in before it is decided.
+17. A bot decides, and takes its time, only from the state its own seat would be sent, never from the hand. `poker/bots.py` does not import the table or the engine.
 
 ## Shuffle and seals
 - Shuffle with `secrets.SystemRandom`. Never `random`, never a stored or time seed.
@@ -125,19 +128,17 @@ The table sees "Maya moved to a new device" in the log, so a takeover is never s
 who is not a member.
 
 ## Play rules
-- 8-game order: 2-7 Triple Draw, Limit Hold'em, Omaha 8, Razz, Stud, Stud 8, No Limit Hold'em, PLO. Host may choose a subset, and PLO with 5 or 6 cards.
 - Time to act: host setting `act_seconds`, 5 to 600, default 30, or no limit. Then a time bank runs: `bank_seconds`, 0 or 5 to 300, default 60. Only seconds used come off; an
   empty one is full again after `bank_hands` hands dealt to the player, 2 to 200, default 20, in equal steps. Not while sitting out or away. Everyone sees every bank.
   Without a limit nobody who is there is folded by time; who is disconnected or sitting out has 30 seconds.
 - On expiry: check if free, else fold; stand pat on a draw. Disconnected plays the same timer, no longer
+  and no shorter. Who runs out of time while disconnected is sat out, and sits in again by coming back.
 - 8-game order: 2-7 Triple Draw, Limit Hold'em, Omaha 8, Razz, Stud, Stud 8, No Limit Hold'em, PLO. Host may choose a subset, PLO with 5 or 6 cards, Drawmaha, Omahabac, Omahajack, Drawmabacc and Drawmajack.
 - Split pot games: half to the best Omaha hand, half to the second hand, odd chips to the first parts, side pots layer by layer. Drawmaha (Sviten Special): your own five
   cards after one draw. Omahabac and Omahajack: the three cards your best Omaha hand leaves, as baccarat or blackjack; cards speak, equal values split, and if all are bust the
   Omaha hand takes that part too. Drawmabacc and Drawmajack: Drawmaha in three equal parts, Omaha, the five cards, and the three cards left over.
 - Draw in Drawmaha, Drawmabacc and Drawmajack: once, after the flop betting, in turn from the left of the button, also all in. A single card may be taken open: keep it, or refuse it for a final one
   face down. All-in hands stay closed until the last draw, and running it twice is asked after it. Out of time: stand pat, keep the open card. Six players at most.
-- Turn timer 30s plus a time bank. On expiry: check if free, else fold; stand pat on a draw. Disconnected plays the same timer, no longer
-  and no shorter. Who runs out of time while disconnected is sat out, and sits in again by coming back.
 - An action the server read before the deadline counts, even if the table was busy and got to it later.
 - Others see someone as away after 5 seconds without a connection.
 - Run it twice: when players are all in with board cards to come, everyone still in the hand is asked, 10 seconds. All must say yes. The rest of the board
@@ -160,6 +161,17 @@ who is not a member.
   comes, after a random delay of about 1 to 3 seconds, so others cannot tell.
 - Every action has a key. Sounds are layered from studio recordings (design/sounds/mix.py), never synthesized. A sound means "look here": your turn, time running low, bets, new board cards. Other players' folds, checks and calls are quiet. No sounds for dealing, collecting the pot or interface taps.
 - Kick or leave mid-hand folds first. Stack changes wait for the hand to end.
+
+## Practice
+One person against three bots, to try the table. Everything works as at a real table, and the bots run inside the server.
+- Nobody else gets in, and no bot can be host or co-host. All games, dealer's choice every hand, bomb pots of 5 big blinds, 5/10, 1,000 chips; the person may change it all.
+- It starts when the person first connects, and they choose the first game.
+- Bots play like friends at a home game: mostly calls and folds, bets from a third of the pot to all of it, few raises of a raise, and under 5 percent of hands all in at 100 big blinds.
+  They answer in 0.8 to 3 seconds, up to 6 for a big call, never twice the same, and three times faster once the person is out of the hand. They rebuy by themselves.
+- A bot that fails checks, or folds if it must. The server's log gets the kind of error, no more.
+- The person is away for 60 seconds: the hand is played out and the bots stop. They go on when the person is back. After 30 minutes away the table is dropped.
+- Limits: per address 6, then 1 a minute. One per browser, a new one closes the old. Bots at 12 tables at most, and up to 12 more tables that wait for their person, the longest away dropped first.
+  These do not count as real tables, and `/healthz` counts them apart. Practice is in no game log and no backup, but a restart keeps it.
 
 ## Ledger and rebuys
 - Chips enter or leave only by joining, an approved rebuy or `set_stack`. The nets in the ledger sum to 0 in every state.

@@ -625,6 +625,11 @@ def fits(a):
 MARKED = "[...document.querySelectorAll('.card.mine')].filter(e => e.sel).length"
 
 
+# Every frame: the cards in your hand from left to right, by where they are going. High to low and later ones on top, also while new ones come.
+ORDER = """()=>{window.__order=new Set();const R='23456789TJQKA',look=()=>{const L=[...document.querySelectorAll('.card.mine')].filter(e=>e.code&&e.at&&!e.offer&&!e.gone).sort((a,b)=>a.at[0]-b.at[0]);
+  if(L.some((e,i)=>i&&(R.indexOf(e.code[0])>R.indexOf(L[i-1].code[0])||+e.style.zIndex<=+L[i-1].style.zIndex)))window.__order.add(L.map(e=>e.code[0]).join(' '));requestAnimationFrame(look)};look()}"""
+
+
 def draws(a):
     """Drawmaha's draw with everything moving: others draw, stand pat, take one open and keep or swap it. You do each of these by tap and by key."""
     name, out, game = a
@@ -669,6 +674,7 @@ def draws(a):
                     continue
                 settled(f"{plan} asked", plan == "keep"); before = {c["card"] for c in next(q for q in s.view()["hand"]["players"] if q["seat"] == 0)["cards"]}
                 if g.is_visible(".a.call") or not g.is_visible(".dr"): bad.append(f"{plan}: not the draw buttons")
+                ev("!window.__order") and ev(ORDER); ev("window.__order.clear()")
                 pick = {"keep": [1], "swap": [4], "down": [2], "two": [0, 3], "pat": []}[plan]
                 for i in pick if plan not in ("two", "down") else []: tap(i) if plan in ("keep", "two") else (g.keyboard.press(str(i + 1)), g.wait_for_timeout(300))
                 fan = [c["code"] for c in ev("[...document.querySelectorAll('.card.mine')].map(e=>({x:e.getBoundingClientRect().x,code:e.code})).sort((a,b)=>a.x-b.x)")]; gone = {fan[i] for i in pick}
@@ -682,6 +688,7 @@ def draws(a):
                     g.click(".keep") if plan == "keep" else g.keyboard.press("2"); g.wait_for_timeout(1900)
                     if p.sent[-1].get("keep") is not (plan == "keep"): bad.append(f"{plan}: wrong answer to the open card")
                 settled(f"{plan} drawn", plan == "keep")
+                jumbled = ev("[...window.__order]"); jumbled and bad.append(f"{plan}: your hand is out of order for a moment: {len(jumbled)} times")
             g.wait_for_timeout(1500); settled(f"{plan} turn", plan == "keep")
             while s.t.hand: s.passive(); s.t.hand and (p.push(), g.wait_for_timeout(250))
             p.push(); g.wait_for_timeout(6500); settled(f"{plan} over", plan == "keep"); s.next()

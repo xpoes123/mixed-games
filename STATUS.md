@@ -8,10 +8,9 @@
 
 ## Next
 1. Play on real phones, Safari and Firefox: nothing has been tested there.
-2. Bad connections (branch `netlab`): the newest state at once after a frozen line, sound that comes back after a failed load. Needs a run on a quiet machine.
-3. Roll for it on the real table (the server has it, the page does not). Then turn it on for practice tables too.
-4. Win chances for the split games.
-5. The Players and Ledger panels show who lost before the table has told it.
+2. Roll for it on the real table (the server has it, the page does not). Then turn it on for practice tables too.
+3. Win chances for the split games.
+4. The Players and Ledger panels show who lost before the table has told it.
 
 ## Parked
 - Load figures for many tables; memory limits in poker.service are guesses.

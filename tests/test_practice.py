@@ -311,3 +311,20 @@ def test_bots_play_like_friends(game):
             all_in += any(p.stack == won[p.seat] for p in t.people.values())
             bets += any(e["type"] in ("bet", "raise") for e in t.history[-1]["log"])
     assert all_in <= 15 and bets > 75, (all_in, bets)
+
+
+def test_no_bot_is_woken_after_the_stop(tmp_path):
+    with site(tmp_path / "p.db", bot_pace=50) as s:
+        p = practice(s)
+        p.do("choose_game", game="nlhe", bomb=False)
+        room = s.room(p.code)
+        wait_for(lambda: room.bots or p.state["legal"])
+        for _ in range(2):  # until it is a bot's turn
+            if p.state.get("legal"):
+                p.send("act", turn_id=p.state["turn_id"], action="call")
+        wait_for(lambda: room.bots)
+        s.server.stopping = True
+        room.bots.clear()
+        s.server._wake_bots(room, time.time())
+        assert not room.bots
+        s.server.stopping = False

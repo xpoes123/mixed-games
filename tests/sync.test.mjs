@@ -125,6 +125,49 @@ test("a hidden tab gets everything at once; back in front, or after a long gap, 
   assert.deepEqual(seen.at(-1), { state: d, fresh: true });
 });
 
+test("a lost line counts from the last sign of life, not from when somebody noticed", (t) => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  t.after(() => mock.timers.reset());
+  const { s, seen, busy, pass } = setup(), a = state(), b = after(a, CHECK), c = after(b, CHECK);
+  s.state(a);
+  busy(true);
+  pass(2000); s.lost(); // silent for 2 s, noticed only now
+  pass(100); s.back();
+  s.state(b);
+  assert.deepEqual(seen.at(-1), { state: b, fresh: true });
+  pass(500); s.lost(); pass(300); s.back(); // a blip
+  s.state(c);
+  assert.equal(seen.at(-1).state, b); // waits for its turn, as always
+});
+
+test("a frozen line that comes back is not played out, a slow clock is no frozen line", (t) => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  t.after(() => mock.timers.reset());
+  const { s, seen, busy, pass } = setup();
+  const at = (s, now) => ({ ...s, now }), L = [state()];
+  for (let i = 0; i < 4; i++) L.push(after(L.at(-1), CHECK));
+  s.state(at(L[0], 70_000));
+  busy(true);
+  pass(2000); // what happened in between arrives all at once
+  s.state(at(L[1], 70_600)); s.state(at(L[2], 71_900));
+  assert.deepEqual([seen.at(-1).state.version, seen.at(-1).fresh], [3, true]);
+  pass(20_000_000); // hours later their clock has fallen 2 s behind ours
+  s.state(at(L[3], 71_900 + 19_998_000));
+  assert.equal(seen.at(-1).state.version, 3);
+});
+
+test("the time a state was under way counts as waiting in line", (t) => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  t.after(() => mock.timers.reset());
+  const { s, seen, busy, pass } = setup(), a = state(), b = after(a, CHECK), c = after(b, CHECK);
+  s.state({ ...a, now: 0 });
+  busy(true);
+  pass(3000);
+  s.state({ ...b, now: 2100 }); s.state({ ...c, now: 2900 });
+  pass(110); mock.timers.tick(110);
+  assert.deepEqual([seen.at(-1).state.version, seen.at(-1).fresh], [3, true]);
+});
+
 test("the clock believes the quickest ping, never runs back, and starts over after a sleep", () => {
   let t = 0;
   const clock = makeClock(() => t), real = (x) => 1e6 + x;

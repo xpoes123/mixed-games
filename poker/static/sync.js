@@ -59,6 +59,7 @@ const BEAT = 120; // at least this between two events, so a burst is a quick run
 const PATIENCE = 1000; // no state waits longer than this for the ones before it
 const FAR = 3; // more events than this behind: go straight to the present
 const GAP = 1500; // away longer than this: the present, without playing what was missed
+const DRIFT = .001; // how far two clocks may part, per second
 
 /**
  * Sits between the socket and the table. `table` is set once the table exists: {update(state, {fresh}), busy(), hurry(k), note(text)}.
@@ -67,7 +68,15 @@ const GAP = 1500; // away longer than this: the present, without playing what wa
 export function makeSync({ send, hidden = () => document.hidden, local = () => performance.now() }) {
   let truth = null, shown = null, mine = null; // the newest state, what the table was last given, the action drawn ahead of the server
   let line = [], timer = 0, beat = -Infinity, lostAt = null, calmTill = -Infinity;
+  let heard = -Infinity, quickest = -Infinity; // when the last state came, and the highest (their clock - ours) of late: that one was hardly delayed
 
+  /** How long this state was under way, more than the quickest. A line that froze delivers everything late and at once. */
+  function delay({ now = local() }) {
+    const t = local(), off = now - t;
+    quickest = Math.max(off, quickest - (t - heard) * DRIFT);
+    heard = t;
+    return quickest - off;
+  }
   function show(state, fresh = false) {
     if (shown && moved(shown, state)) beat = local();
     shown = state;
@@ -105,6 +114,8 @@ export function makeSync({ send, hidden = () => document.hidden, local = () => p
     /** Every new state, in order. */
     state(state) {
       truth = state;
+      const late = delay(state);
+      if (late > PATIENCE) calmTill = local() + 50;
       if (mine && state.hand?.hand === mine.hand && state.hand.turn === mine.turn) { // something else changed; it is still our turn over there
         const g = guess(state, mine.msg);
         return g ? show(g) : putBack();
@@ -119,7 +130,7 @@ export function makeSync({ send, hidden = () => document.hidden, local = () => p
       const tail = last(line);
       if (tail && !moved(tail.state, state)) tail.state = state;
       else {
-        line.push({ state, at: local() });
+        line.push({ state, at: local() - late }); // its patience runs since it was sent
         // The hold after your own all in is drawn from a guess: let it finish. Otherwise a queue means hurry.
         if (shown && moved(shown, state) && !(shown.guess && line.length === 1)) self.table.hurry?.(line.length > 1 ? .4 : .5);
       }
@@ -129,7 +140,8 @@ export function makeSync({ send, hidden = () => document.hidden, local = () => p
     idle: () => pump(),
     /** The newest state is not on the table yet, or not told to its end. */
     behind: () => line.length > 0 || !!self.table.busy?.(),
-    lost() { lostAt ??= local(); },
+    /** Noticed only now, but nothing has come since the last state. */
+    lost() { lostAt ??= heard; },
     /** Connected again; the newest state follows at once, if there is a newer one. */
     back() { if (lostAt !== null && local() - lostAt > GAP) calmTill = local() + 50; lostAt = null; },
     /** The tab is in front again. What was held back while it slept is not news. */

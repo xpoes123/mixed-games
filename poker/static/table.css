@@ -35,6 +35,8 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   .drew{position:absolute;top:calc(100% - 3px);left:4px;z-index:2;padding:0 6px;border-radius:4px;background:#0d0e10;color:#d5d8dd;box-shadow:0 0 0 1px #ffffff26;font-size:12px;font-weight:650;line-height:17px;white-space:nowrap}
   .seat:is([data-slot="4"],[data-slot="5"]) .drew{left:auto;right:4px}.seat:is([data-slot="0"],[data-slot="3"]) .drew{top:calc(50% - 8px);left:auto;right:calc(100% + 7px)}
   .drew:empty{display:none}
+  /* Cards shown by the two top corners may go below their plate, so on a big screen their label is beside it, away from the dealer button. */
+  &.large .seat:is([data-slot="2"],[data-slot="4"]) .drew{top:calc(50% - 8px);left:auto;right:calc(100% + 7px)}&.large .seat[data-slot="4"] .drew{right:auto;left:calc(100% + 7px)}
   .tag:empty{display:none}.seat[data-slot="4"] .tag,.seat[data-slot="5"] .tag{left:auto;right:5px}
   .seat.act .n{color:var(--text)}.seat.act .plate{background:#33373e}
   .seat.out .plate{opacity:.62}

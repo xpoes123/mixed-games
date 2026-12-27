@@ -197,6 +197,7 @@ class Server:
         # One thread each: SQLite wants its writes one after another, and the log must not hold up the tables.
         self.disk, self.log_disk = ThreadPoolExecutor(1), ThreadPoolExecutor(1)
         self.boot = secrets.token_hex(8)
+        self.stopping = False
         self.disk_ok = True  # the last write of a table worked
         self.skipped = self.voided = 0  # tables and hands in the database that this version could not read
 
@@ -233,6 +234,7 @@ class Server:
             return 0
 
     async def stop(self) -> None:
+        self.stopping = True
         for room in self.rooms.values():
             _cancel_timers(room)
         while self.tasks:  # what was read is still carried out, stored and logged
@@ -353,7 +355,8 @@ class Server:
             room.timer = asyncio.get_running_loop().call_later(max(0.0, at - now) + 0.001, self._ring, room)
 
     def _ring(self, room: Room) -> None:
-        self._spawn("timer", self._on_timer(room))
+        if not self.stopping:  # the disk is closing. What was due is stored with the table and done after the next start
+            self._spawn("timer", self._on_timer(room))
 
     async def _on_timer(self, room: Room) -> None:
         async with room.turn() as now:
@@ -384,7 +387,7 @@ class Server:
 
     def _wake_bots(self, room: Room, now: float) -> None:
         """Lets every bot that has something new to answer do so after a moment."""
-        if room.key not in self.rooms:
+        if self.stopping or room.key not in self.rooms:
             return
         for pid in room.table.bots:
             try:
@@ -731,7 +734,7 @@ class Server:
                     sock.close_code = 1008
                     return
                 if not ping:
-                    sock.reply({"re": None, "error": "slow_down"})
+                    sock.reply({"re": _id(raw), "error": "slow_down"})
             elif ping:
                 sock.pong = json.dumps({"type": "pong", "t": raw["t"], "now": int(time.time() * 1000)})
                 sock.wake.set()
@@ -745,9 +748,10 @@ class Server:
             p = room.table.person(sock.token) if room.key in self.rooms else None
             if not p or p.id != sock.person:
                 return sock.kill(4001)
-            re_id = raw.pop("id", None) if type(raw) is dict else None
-            if type(re_id) not in (int, str) or len(str(re_id)) > 40:
+            re_id = _id(raw)
+            if re_id is None:
                 return sock.reply({"re": None, "error": "invalid"})
+            del raw["id"]
             keyed, key = "key" in raw, raw.pop("key", None)
             if keyed and not (type(key) is str and 8 <= len(key) <= 40):
                 return sock.reply({"re": re_id, "error": "invalid"})
@@ -788,6 +792,12 @@ class Server:
 
 
 # --- plumbing -------------------------------------------------------------------------------
+
+def _id(raw: object) -> int | str | None:
+    """The number a page gave its command, so that every answer finds the button it belongs to."""
+    i = raw.get("id") if type(raw) is dict else None
+    return i if type(i) in (int, str) and len(str(i)) <= 40 else None
+
 
 def _cancel_timers(room: Room) -> None:
     for timer in (room.timer, *room.leaving.values(), *(timer for _, timer in room.bots.values())):

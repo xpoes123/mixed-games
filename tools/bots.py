@@ -39,6 +39,7 @@ class Bot:
         self.ids, self.waiting = 0, {}
         self.jobs: set[asyncio.Task] = set()
         self.seen_turn = self.last_shown = None
+        self.hosting = False  # busy with what a host does
         self.answered = None  # the last question that was not a turn
         self.friends: set[str] = set()  # names of the other bots, so the host can tell them from people
         self.acts: list[float] = []  # seconds from sending an act to the state it caused
@@ -152,8 +153,9 @@ class Bot:
 
     def _play(self, m: dict) -> None:
         hand = m["hand"]
-        if self.host:
-            self._spawn(self._run_table(m))
+        if self.host and not self.hosting:
+            self.hosting = True
+            self._spawn(self._host())
         if hand and m.get("legal") and (hand["hand"], hand["turn"]) != self.seen_turn:
             self.seen_turn = hand["hand"], hand["turn"]
             self._spawn(self._act(m))
@@ -189,6 +191,16 @@ class Bot:
         if "error" in answer and answer["error"] != "stale":
             self.errors.append(f"{move['action']}: {answer['error']}")
         self.kinds[move["action"]] = self.kinds.get(move["action"], 0) + 1
+
+    async def _host(self) -> None:
+        """One thing at a time, always from the newest state. Two at once would send everything twice and run into the rate limit."""
+        try:
+            done = None
+            while done is not self.state:
+                done = self.state
+                await self._run_table(done)
+        finally:
+            self.hosting = False
 
     async def _run_table(self, m: dict) -> None:
         """What a friendly host does: let everybody in, hand out chips, deal."""

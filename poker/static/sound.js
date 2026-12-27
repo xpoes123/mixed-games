@@ -4,7 +4,7 @@
 const PACE = 1.4 ** .6; // the same pace the table moves at
 const LAND = .147 / PACE; // seconds from leaving a hand to touching the felt, measured
 
-let ac, master, volume = .8, muted = false;
+let ac, master, volume = .8, muted = false, loaded = false, tries = 0;
 const buf = {}, last = {};
 const gain = () => muted ? 0 : volume * 1.3;
 
@@ -15,15 +15,23 @@ export function setSound(vol, mute) {
 
 // Browsers only allow sound after a gesture, so everything loads on the first one.
 function wake() {
-  if (ac) { if (ac.state != 'running') ac.resume(); return; }
+  if (ac) { if (ac.state != 'running') ac.resume(); return load(); }
   ac = new AudioContext({latencyHint: 'interactive'});
   master = ac.createGain(); master.gain.value = gain(); master.connect(ac.destination);
-  import('./clips.js').then(({CLIPS}) => {
+  load();
+}
+// Without the recordings there is no sound, and the next gesture asks for them again: under a new name, because a browser may
+// remember that a module failed.
+async function load() {
+  if (loaded) return;
+  loaded = true;
+  try {
+    const {CLIPS} = await import(tries++ ? `./clips.js?${tries}` : './clips.js');
     for (const k in CLIPS) {
       buf[k] = CLIPS[k].map(() => null);
-      CLIPS[k].forEach((b, i) => ac.decodeAudioData(Uint8Array.from(atob(b), c => c.charCodeAt(0)).buffer).then(d => buf[k][i] = d));
+      CLIPS[k].forEach((b, i) => ac.decodeAudioData(Uint8Array.from(atob(b), c => c.charCodeAt(0)).buffer).then(d => buf[k][i] = d, () => {}));
     }
-  });
+  } catch { loaded = false; }
 }
 addEventListener('pointerdown', wake, true);
 addEventListener('keydown', wake, true);

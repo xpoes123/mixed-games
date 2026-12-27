@@ -360,6 +360,9 @@ async def test_ping_waits_for_nothing_and_changes_nothing(net):
         say(wire, **junk)
         await net.settle()
     assert [json.loads(x) for x in wire.down[n:]] == [{"re": None, "error": "invalid"}, *[{"re": None, "error": "slow_down"}] * 2]
+    say(wire, id=9, type="sit_in")
+    await net.settle()
+    assert heard(wire, 9) == [{"re": 9, "error": "slow_down"}]  # or the button on the page would wait for an answer that never comes
 
 
 # --- the deadline ---
@@ -704,3 +707,24 @@ def test_chaos(tmp_path, monkeypatch, seed):
     assert not wrong and [x["net"] for x in lines] == [x["net"] for x in ledger]
     assert sum(e["event"] == "deal" for e in events) == hands
     assert sqlite3.connect(tmp_path / "p.db").execute("SELECT count(*) FROM tables").fetchone() == (1,)
+
+
+def test_no_timer_rings_after_the_stop(tmp_path, capsys, caplog):
+    """The last commands still arm their table's timer. The next start does what was due."""
+    async def run():
+        server = srv.Server(srv.Config(db=str(tmp_path / "p.db"), origin=ORIGIN))
+        server.start()
+        due = type("", (), {"next_event": lambda self, now: now, "tick": lambda self, now: rang.append(now)})()
+        room = server.rooms["k"] = srv.Room("k", due, time.time())
+
+        async def command():
+            await asyncio.sleep(0.02)
+            server._set_timer(room)
+
+        server._spawn("command", command())
+        await server.stop()
+        await asyncio.sleep(0.05)
+
+    rang = []
+    asyncio.run(run())
+    assert not rang

@@ -502,9 +502,11 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   function drawn(Q, h, p, e) {
     const have = codes(h.players.find(x => x.seat == p.seat)?.cards || []);
     const toss = L => { const rest = p.ce.filter(c => !L.includes(c)); p.ce = L; mucked(p); p.ce = rest; refan(p); };
-    const get = code => { const c = mkCard(p.i ? g.sw : g.hw, (p.i ? '' : 'mine') + ' fan'); p.ce.push(c); if (!p.i) c.style.zIndex = 29 + p.ce.length; if (code) face(c, code); return c; };
+    const get = code => { const c = mkCard(p.i ? g.sw : g.hw, (p.i ? '' : 'mine') + ' fan'); p.ce.push(c); if (code) face(c, code); return c; };
+    // Your fan stays in order while the new cards come in: each goes straight to its own place. The open one lies apart, last.
+    const tidy = () => { if (!p.i && p.ce.every(c => c.code)) p.ce.sort((a, b) => !!a.offer - !!b.offer || high(a.code, b.code)).forEach((c, i) => { c.style.zIndex = c.offer ? 40 : 30 + i; }); };
     const deal = n => { for (let k = 0; k < n; k++) Q.push([() => {
-      const c = get(p.i ? null : have.find(x => !p.ce.some(y => y.code == x))); refan(p); dealTo(c, spotOf(p, p.ce.length - 1));
+      const c = get(p.i ? null : have.find(x => !p.ce.some(y => y.code == x))); tidy(); refan(p); dealTo(c, spotOf(p, p.ce.indexOf(c)));
       if (c.code) setTimeout(() => { turnUp(c); if (!rush) snd.flip(); }, rush ? 0 : 150);
     }, 110]); };
     if (e.type == 'draw') {
@@ -520,7 +522,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     } else {
       Q.push([() => {
         const c = p.ce.find(c => c.offer); speak(p, e.keep ? 'Keeps it' : 'Swaps it'); drew(p, [1]); if (!c) return;
-        c.offer = false; c.style.zIndex = p.i ? '' : 29 + p.ce.length; if (e.keep) refan(p); else toss([c]);
+        c.offer = false; if (p.i) c.style.zIndex = ''; if (e.keep) { tidy(); refan(p); } else toss([c]);
       }, 350]);
       if (!e.keep) deal(1);
     }
@@ -528,7 +530,8 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   }
   function boardCard(code, k, run, cls) { const c = mkCard(g.bw, cls); c.k = k; c.run = run; face(c, code); (cls ? rEl : bEl).push(c); return c; }
   // Your own fan is held in order, high to low.
-  const order = L => L.length < 3 || L.includes(null) ? L : [...L].sort((a, b) => RANKS.indexOf(b[0]) - RANKS.indexOf(a[0]) || (a[1] < b[1] ? -1 : 1));
+  const high = (a, b) => RANKS.indexOf(b[0]) - RANKS.indexOf(a[0]) || (a[1] < b[1] ? -1 : 1);
+  const order = L => L.length < 3 || L.includes(null) ? L : [...L].sort(high);
   function deal(Q, h) {
     const n = Math.max(...h.players.map(p => p.cards.length));
     for (let k = 0; k < n; k++) for (const hp of h.players) Q.push([() => {
