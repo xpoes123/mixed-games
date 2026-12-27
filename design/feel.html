@@ -233,7 +233,7 @@ let g=geo();
 const bx=i=>g.cx+(i-2)*(g.bw+(g.big?9:5));
 const hx=i=>g.cx+(i?1:-1)*g.hw*.47;
 function oppCard(p,i,open){const[x,y]=g.seats[p.i],up=p.i==3||g.big;return open?[x+(i?1:-1)*g.sw*.62,y-(g.big?66:57),i?4:-4,1.24]:[x+(i?1:-1)*g.sw*.3,y-(g.big?40:33),i?7:-7,1]}
-function layout(){g=geo();const f=$('#felt');f.style.cssText=`left:${g.felt[0]}px;top:${g.felt[1]}px;width:${g.felt[2]}px;height:${g.felt[3]}px`;
+function layout(){g=geo();g.bets[0][1]=Math.min(g.bets[0][1],g.hero-g.hw*.7-(g.big?46:42));const f=$('#felt');f.style.cssText=`left:${g.felt[0]}px;top:${g.felt[1]}px;width:${g.felt[2]}px;height:${g.felt[3]}px`;
   put($('#pot'),g.cx,g.pot);put($('#msg'),g.cx,g.msg);put($('#made'),g.cx,g.hero-g.hw*.7-13);
   P.forEach(p=>{put(p.el,...g.seats[p.i]);if(p.chips)put(p.chips,...g.bets[p.i]);
     p.ce.forEach((c,i)=>{c.style.setProperty('--w',(p.i?g.sw:g.hw)+'px');if(!c.gone)p.i?put(c,...oppCard(p,i,c.open)):put(c,hx(i),g.hero,i?4:-4)})});
