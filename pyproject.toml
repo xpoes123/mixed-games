@@ -1,0 +1,18 @@
+[project]
+name = "mixed-games"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["fastapi", "uvicorn[standard]", "pokerkit==0.7.9"]
+
+[project.optional-dependencies]
+dev = ["pytest", "httpx", "pytest-xdist"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["poker"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
