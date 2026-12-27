@@ -100,8 +100,9 @@ class Browser:
         route.fulfill(body=f.read_bytes(), headers={"content-type": mimetypes.guess_type(f.name)[0] or "font/woff2", "content-security-policy": CSP})
 
     def _socket(self, ws):
-        self.ws = ws
+        again, self.ws = self.ws, ws
         ws.on_message(self._message)
+        if again and self.sim: self.push()  # like the server. The page connects again when a check computes for longer than it waits for a pong
 
     def _message(self, data):
         m = json.loads(data)
@@ -877,7 +878,10 @@ def watchers(a):
         for n in N[1:]:
             for (a1, t1), (b1, t2) in zip([x for x in N[0] if x[0] in words(N[0])], [x for x in n if x[0] in words(n)]):
                 if abs(t1 - t2) > 250: bad.append(f"{a1!r} {t1:.0f} ms after the start, on another phone {t2:.0f}")
-        for who, i, p in P: bad.extend(f"{who}: {x}" for x in p.g.evaluate(SAME, s.view(i)) + p.errs); p.b.close()
+        for who, i, p in P:
+            if p.g.evaluate(SAME, s.view(i)): p.g.wait_for_timeout(4000)  # four results take longer than one, but it must get there
+            bad.extend(f"{who}: {x}" for x in p.g.evaluate(SAME, s.view(i)) + p.errs)
+        for *_, p in P: p.b.close()
     return f"watchers {name} {game}", bad
 
 

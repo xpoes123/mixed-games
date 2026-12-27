@@ -160,6 +160,8 @@ def test_other_cards_change_nothing():
             if not t.hand or not t._actor():
                 break
             state = t.view_for(t._actor().id, 1001.0)
+            if not bots.asked(state):  # it offered a roll and waits for the others
+                break
             t.command(t._actor().id, bots.reply(state, rng), 1001.0)
         for pid in t.bots:
             if not t.hand:
