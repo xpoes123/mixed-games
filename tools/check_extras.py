@@ -1,4 +1,4 @@
-"""River mix, flips and sitting out, played for real in the prototype on a phone and a desktop.   tools/check_extras.py [url]"""
+"""Roll for it, flips and sitting out, played for real in the prototype on a phone and a desktop.   tools/check_extras.py [url]"""
 import pathlib, sys
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from playwright.sync_api import sync_playwright
@@ -8,29 +8,29 @@ MINE = "!!turn"
 
 
 def one(job):
-    game, w, h, what = job; tag = f"{what}-{game}-{w}"
+    game, w, h, what = job; refuse = what == "refuse"; what = "mix" if refuse else what; tag = f"{what}-{game}-{w}"
     with sync_playwright() as p:
         b = p.chromium.launch(); g = b.new_context(viewport={"width": w, "height": h}, device_scale_factor=2 if w < 500 else 1, bypass_csp=True).new_page(); errs = []
         g.on("pageerror", lambda e: errs.append(str(e)[:200])); g.on("console", lambda m: m.type == "error" and errs.append(m.text[:200]))
         g.goto(f"{URL}?game={game}"); g.wait_for_timeout(700); assert not errs, errs; ev = g.evaluate; shot = lambda n: g.screenshot(path=OUT / f"{tag}-{n}.png")
-        ev("cfg.speed=3;window.agree=1;0"); wait = lambda js, t=20000: g.wait_for_function(js, timeout=t)
+        ev("cfg.speed=3;window.agree=1;window.rolls=0;0"); wait = lambda js, t=20000: g.wait_for_function(js, timeout=t)
         if what == "mix":
             g.set_default_timeout(20000)
-            ev("bot=p=>board.length==5&&!G.cur&&p.i==1?['raise',100]:['call'];0")
+            ev("window.rolls=0;bot=p=>board.length==5?G.cur?['fold']:p.i==1?['raise',100]:['call']:['call'];0")
             for _ in range(8):  # call down to the river
                 wait(MINE); g.wait_for_timeout(400)
                 if ev("board.length==5&&call()>0"): break
                 assert ev("board.length==5") or not g.locator("#mixb").is_visible(), "mix offered before the river"; g.keyboard.press("c"); wait("!turn")
-            assert g.locator("#mixb").is_visible(), "no mix on the river"; shot("0ask"); g.click("#mixb"); g.wait_for_timeout(250)
-            assert ev("pcts().reduce((a,x)=>a+x[1],0)") == 100; o = g.locator("#odds").bounding_box()
-            y = o["y"] + 30; c = ev("mx.cut[0]"); g.mouse.move(o["x"] + o["width"] * c / 100, y); g.mouse.down(); g.mouse.move(o["x"] + o["width"] * .6, y, steps=4); g.mouse.up()
-            assert ev("mx.cut[0]") == 60, ev("mx.cut"); g.keyboard.press("Shift+ArrowRight"); assert ev("mx.cut[0]") == 61
-            assert ev("pcts().reduce((a,x)=>a+x[1],0)") == 100; shot("1set"); g.keyboard.press("q"); wait("!turn&&P[0].mix")
-            m = ev("P[0].mix"); g.wait_for_timeout(900); shot("2roll"); wait("G.over&&!$('#showmix').hidden"); g.wait_for_timeout(500)
-            want = "fold" if m["roll"] <= 61 else None; assert (m["pick"] == "fold") == (want == "fold"), m
-            assert (m["pick"] == "fold") == (not ev("!!P[0].live")), "the pick was not what was played"; g.keyboard.press("q"); g.wait_for_timeout(400); shot("3show")
-            f = ev("(()=>{G.cur=0;let n=0;for(let i=0;i<4e4;i++)n+=dice([['fold',30],['call',70]],1).pick=='fold';return n/4e4})()"); assert .29 < f < .31, f
-            said = f"rolled {m['roll']}, {m['pick']}"
+            assert g.locator("#mixb").is_visible(), "no roll offered"; shot("0ask"); g.click("#mixb"); g.wait_for_timeout(250); o = g.locator("#odds").bounding_box()
+            y = o["y"] + 30; g.mouse.move(o["x"] + o["width"] * .5, y); g.mouse.down(); g.mouse.move(o["x"] + o["width"] * .6, y, steps=4); g.mouse.up(); assert ev("mx.call") == 60, ev("mx")
+            g.keyboard.press("Shift+ArrowRight"); assert ev("mx.call") == 61; shot("1set")
+            if refuse: ev("window.agree=0;Math.random=()=>.99;0")
+            assert not ev("P.some(p=>p.i&&p.ce.some(c=>c.open))"); g.keyboard.press("q"); g.wait_for_timeout(200)
+            if refuse:
+                wait("!!turn"); assert not ev("P.some(p=>p.i&&p.ce.some(c=>c.open))"), "hands shown after a no"; assert not g.locator("#mixb").is_visible(), "asked twice"; assert not errs, errs; b.close(); return f"ok {tag}: declined, nothing shown"
+            assert not ev("P.some(p=>p.i&&p.ce.some(c=>c.open))"), "hands open before everybody agreed"
+            wait("$('#dice').classList.contains('on')"); assert ev("inn().filter(p=>p.i).every(p=>p.ce.every(c=>c.open))"); g.wait_for_timeout(1000); shot("2good"); assert ev("!G.roll"); g.wait_for_timeout(5200); shot("3crawl"); wait("G.roll"); g.wait_for_timeout(500); shot("4land"); m = ev("G.roll")
+            assert m["pick"] == ("call" if m["roll"] <= 61 else "fold"); wait("G.over"); assert ev("!!P[0].live") == (m["pick"] == "call"), "the pick was not played"; said = str(m)
         elif what == "flip":
             wait(MINE); g.keyboard.press("Shift+F"); ev("bot=()=>['fold'];0"); g.wait_for_timeout(300); g.keyboard.press("f") if ev("call()>0") else g.keyboard.press("c")
             wait("G.flip&&!$('#in').hidden"); g.wait_for_timeout(500); shot("0ask"); g.keyboard.press("1"); wait("G.flip&&P[0].cards.length==2"); before = ev("P.map(p=>p.stack+p.bet).reduce((a,b)=>a+b,0)")
@@ -43,6 +43,9 @@ def one(job):
                 if ev(MINE): ev("turn([call()?'fold':'call'])")
                 g.wait_for_timeout(150)
             g.keyboard.press("1"); wait("$('#msg').textContent.includes('Not enough')"); wait("!G.flip&&P[0].cards.length")
+        elif what == "choice":
+            wait(MINE); ev("cfg.choice='on';btn=5;P.forEach(p=>p.i);0"); ev("bot=()=>['fold'];turn(['fold'])"); wait("!$('#choose').hidden"); g.wait_for_timeout(500); shot("0pick"); g.keyboard.press("4"); wait("half&&half.name=='Omahabac'&&P[0].cards.length==5"); assert ev("btn") == 0
+            wait("G.over&&G.paid||!!turn"); ev("turn&&turn([call()?'fold':'call'])"); wait("btn==1&&G.many&&$('#msg').textContent.includes('picks the game')"); shot("1bot"); wait("btn==1&&!G.many&&P[0].cards.length==nc&&nc==({nlh:2,plo6:6}[picked]||5)"); said = "I picked Omahabac, the next button picked " + ev("picked")
         else:
             wait(MINE); g.keyboard.press("Shift+O"); assert ev("!!P[0].live&&!!turn"), "sitting out folded a live hand"; g.wait_for_timeout(300); ev("turn(['fold'])"); n = ev("window.hands||0"); g.wait_for_timeout(500); g.keyboard.press("n")
             wait(f"(window.hands||0)>{n}&&G.on"); g.wait_for_timeout(300); shot("0away"); assert ev("P[0].cards.length==0&&!P[0].put"), "dealt in while away"; g.keyboard.press("n")
@@ -52,8 +55,8 @@ def one(job):
 
 
 if __name__ == "__main__":
-    bad = 0; jobs = [("nlh", 390, 664, "mix"), ("plo6", 390, 664, "mix"), ("nlh", 1280, 720, "mix"), ("nlh", 390, 664, "flip"), ("plo6", 1280, 720, "flip"), ("nlh", 390, 664, "away")]
-    with ProcessPoolExecutor(6) as ex:
+    bad = 0; jobs = [("nlh", 390, 664, "mix"), ("plo6", 390, 664, "mix"), ("omahajack", 1280, 720, "mix"), ("nlh", 1280, 720, "refuse"), ("nlh", 390, 664, "flip"), ("plo6", 1280, 720, "flip"), ("nlh", 390, 664, "away"), ("nlh", 390, 664, "choice"), ("nlh", 1280, 720, "choice")]
+    with ProcessPoolExecutor(9) as ex:
         todo = {ex.submit(one, j): j for j in jobs}
         for f in as_completed(todo):
             try: print(f.result(), flush=True)

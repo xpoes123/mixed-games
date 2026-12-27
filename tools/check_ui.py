@@ -43,18 +43,18 @@ def layout(a):
         g = b.new_context(viewport={"width": w, "height": h}, device_scale_factor=2 if w < 900 else 1, bypass_csp=True).new_page()
         g.on("pageerror", lambda e: errs.append(str(e)[:200])); g.on("console", lambda m: m.type == "error" and errs.append(m.text[:200]))
         g.add_init_script("window.still=true"); g.goto(url); g.wait_for_timeout(500); g.evaluate("document.fonts.ready")
-        for unit, game in (("chips", "nlh"), ("bb", "nlh"), ("chips", "plo6")):
-            g.evaluate(SETUP, [unit, "jumbo", game]); six = game == "plo6"
+        for unit, game in (("chips", "nlh"), ("bb", "nlh"), ("chips", "plo6"), ("chips", "drawmaha")):
+            g.evaluate(SETUP, [unit, "jumbo", game]); six = game != "nlh"
             for label, bets in {"huge bets": [1888, 1975, 12390, 1640, 2390, 1888], "usual bets": [60, 0, 180, 60, 0, 10], "blinds": [0, 10, 20, 20, 60, 120]}.items():
                 for btn in range(6):
                     bad += [f"{game}, {label}, {unit}: {x}" for x in g.evaluate(MEASURE, [bets, 0, btn])]
-                if unit == "chips" and label != "blinds": g.screenshot(path=f"{out}/{name}-{'plo6-' * six}{label.split()[0]}.png")
+                if unit == "chips" and label != "blinds": g.screenshot(path=f"{out}/{name}-{(game + '-') * six}{label.split()[0]}.png")
             for btn in range(6): bad += [f"{game}, showdown, {unit}: {x}" for x in g.evaluate(MEASURE, [[0] * 6, 1, btn])]
             g.evaluate("""()=>{G.two=1;bEl.forEach(c=>c.remove());bEl=[1,2].flatMap(run=>[12,34,20,46,8].map((cd,k)=>{const c=mkCard(g.bw);c.k=k;c.run=run;face(c,(cd+run)%52);c.classList.add('up','flat');return c}));layout()}""")
             for btn in range(6): bad += [f"{game}, two runs, {unit}: {x}" for x in g.evaluate(MEASURE, [[0] * 6, 1, btn])]
-            if unit == "chips": g.evaluate("$('#msg').classList.add('on');document.getAnimations().forEach(a=>a.finish())"); g.screenshot(path=f"{out}/{name}-{'plo6-' * six}twice.png")
+            if unit == "chips": g.evaluate("$('#msg').classList.add('on');document.getAnimations().forEach(a=>a.finish())"); g.screenshot(path=f"{out}/{name}-{(game + '-') * six}twice.png")
             g.evaluate("G.two=0;$('#msg').classList.remove('on');bEl.forEach(c=>c.remove());bEl=[];0"); g.evaluate(SETUP, [unit, "jumbo", game]); g.evaluate(MEASURE, [[0] * 6, 1, 0])
-            if unit == "bb" or six: g.screenshot(path=f"{out}/{name}-{'plo6-' * six}showdown.png")
+            if unit == "bb" or six: g.screenshot(path=f"{out}/{name}-{(game + '-') * six}showdown.png")
         bad += g.evaluate(STATIC, name in PHONES)
         b.close()
     return "layout " + name, sorted(set(bad)), errs
