@@ -1,0 +1,27 @@
+# Front-end checklist
+
+Run `~/code/games/games/venv/bin/python tools/check_ui.py` after every change to how the table looks or responds. It takes about a minute and must end with 0 problems.
+Give it `https://poker.djiang.xyz/` after a deploy. When David finds something it missed, add a check for it first, then fix it.
+
+## The script checks
+**Layout**, at 12 window sizes: five phones (with the browser's bars taken off), a phone on its side, tablet, laptop, MacBook, 1080p, a tall window, 1440p.
+Each with blinds, usual bets, huge bets at every seat and a showdown, the dealer button at every seat, amounts in chips and in big blinds.
+- Nothing overlaps: plates, cards, board, chips, amounts, pot, hand name, dealer button, title, icons.
+- Nothing runs off the screen or under the buttons.
+- The table looks like a table: its shape stays in range and it does not touch the sides.
+- Touch targets are big enough, no text is cut off, the font loaded, nothing scrolls sideways.
+
+**Play**, on a phone, a laptop and a 1080p screen, with a real pointer and keys:
+- The slider and the cards follow the finger. The raise button shows the slider's amount. On phones Raise opens the sizes and Back closes them.
+- Flicking folds. Folded cards stay in place, face up and faded; hover and Z show them clearly.
+- One press goes all in. Rabbit hunt shows the next cards of the deck. No cards are left over in the next hand.
+- Settings and the keys list fit the window. No errors in the console.
+
+## Then look at the pictures
+The script saves them. It cannot judge taste, so open at least: phone my turn, phone sizing, phone huge bets, laptop my turn, desktop, and whatever changed.
+- Is there anything that could be taken away?
+- Do chips, cards, plates and buttons look like one set?
+- Is it clear at a glance whose turn it is, what it costs and what is in the pot?
+
+## Not covered
+Safari, Firefox, a real phone, sound (listen to it), and how motion feels.
