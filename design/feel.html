@@ -26,6 +26,7 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;margin:0;overflow:hidden;background:var(--room);color:var(--text);font:500 15px/1.3 var(--font);
   font-variant-numeric:tabular-nums;touch-action:none;user-select:none;-webkit-user-select:none;overscroll-behavior:none}
+html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-action:manipulation}
 :focus-visible{outline:3px solid #fff;outline-offset:2px}
 #app,dialog{zoom:var(--zoom,1)}#app{height:calc(100dvh/var(--zoom,1));display:grid;grid-template-rows:auto 1fr auto auto}
@@ -157,7 +158,7 @@ kbd{font:600 11px/1 var(--font);opacity:.6;margin-left:7px}
 .wide #dice{width:360px;margin-left:-180px;font-size:17px!important}.odds{height:32px;border-radius:7px;margin-bottom:5px;box-shadow:0 2px 6px #0006;text-shadow:none}.odds div{font-size:13px;display:block;line-height:32px;color:#fff}.odds b{font-size:14px}.odds i{background:#fff;box-shadow:0 0 0 2px #0b0c0e}
 dialog dl{display:grid;grid-template-columns:auto 1fr;gap:9px 16px;margin:0}dt{text-align:right}dd{margin:0}dt kbd{font-size:14px;opacity:1;margin:0;background:var(--surface-2);padding:4px 8px;border-radius:5px;display:inline-block}
 .board{align-items:flex-start;flex-direction:column}.sw2{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;width:100%}.sw2 button{height:44px;border-radius:7px;background:var(--surface-2);font-weight:600;font-size:14px}
-#exact{width:100%;height:56px;border-radius:7px;border:1.5px solid #fff;background:#000;color:#fff;font:700 26px var(--font);text-align:center;margin-bottom:10px}
+#exact{width:100%;height:56px;border-radius:7px;border:1.5px solid #fff;background:#000;color:#fff;font:700 max(26px,17px/var(--zoom,1)) var(--font);text-align:center;margin-bottom:10px}
 .big{width:100%;height:52px;border-radius:9px;background:#fff;color:#0d0e10;font-weight:700}
 @media (hover:none){kbd,.keys{display:none!important}}
 #live{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
@@ -499,6 +500,7 @@ const P=NAMES.map((n,i)=>{const e=document.createElement('div');e.className='sea
 let board=[],bEl=[],pot=0,btn=Math.floor(Math.random()*6),deck=[],G={};
 const potN=document.createElement('span');$('#pot').innerHTML='<small>Pot</small>';$('#pot').append(potN);
 let Z=1; // on big screens the whole table is enlarged, so cards, chips and text keep their proportions
+const zoomed=()=>(window.visualViewport?.scale||1)>1.02; // pinched in: some phones report a smaller window then, so keep the sizes
 function fit(){const w=innerWidth,h=innerHeight;Z=w>=900&&h>=600?Math.max(1,Math.min(2.6,w/1280,h/760)):Math.min(1,h/(w>h*1.2?720:650));document.documentElement.classList.toggle('wide',w/Z>=900);document.documentElement.style.setProperty('--zoom',Z)}
 function geo(){const w=stage.clientWidth,H=stage.clientHeight,big=w>=900,cx=w/2;
   if(!big){ // phone: an upright oval with little on it. Rows are set from the top, and spare height is shared out between them
@@ -524,7 +526,7 @@ function oppCard(p,i,open){const[x,y]=g.seats[p.i],d=i?1:-1;
   return g.big?open?[x+d*28.5,y-56,d*4,1.27]:[x+d*11.4,y-33,d*7,1]:open?[x+d*17.5,y-39,d*3,1.25]:[x+d*8,y-19,d*6,1]}
 function bpos(c,i){if(!G.two)return[bx(i),g.board,0,1];const z=g.big?.8:.74,y=g.board-(g.big?0:g.bw*.37);return[g.cx+(c.k-2)*(g.bw*z+5),y+[0,-1,1][c.run]*(g.bw*.7*z+2),0,z]}
 function words(){const low=!g.big&&(nc>2||G.two),t=G.two?bpos({k:2,run:1})[1]-g.bw*.5-(g.big?26:17):g.pot;$('#msg').classList.toggle('low',!!low);put($('#pot'),g.cx,t);put($('#msg'),g.cx,low?g.seats[1][1]+10:G.two?g.board+g.bw*1.2+24:g.msg)}
-function layout(){fit();g=geo();g.bets=spots(g);const f=$('#felt');f.style.cssText=`left:${g.felt[0]}px;top:${g.felt[1]}px;width:${g.felt[2]}px;height:${g.felt[3]}px`;
+function layout(){if(!zoomed())fit();g=geo();g.bets=spots(g);const f=$('#felt');f.style.cssText=`left:${g.felt[0]}px;top:${g.felt[1]}px;width:${g.felt[2]}px;height:${g.felt[3]}px`;
   words();
   P.forEach(p=>{put(p.el,...g.seats[p.i]);if(p.chips){lean(p.chips,p.i);put(p.chips,...g.bets[p.i])}
     p.ce.forEach((c,i)=>{c.style.setProperty('--w',(p.i?g.sw:g.hw)+'px');if(!c.gone)put(c,...spotOf(p,i))})});
@@ -850,6 +852,9 @@ async function hand(flip,who){pre=null;$('#dice').classList.remove('on');$('#ski
   document.querySelectorAll('.chips').forEach(c=>c.remove());hurry=1;await sleep(500);window.hands=(window.hands||0)+1}
 setGame();applyCfg();refaces();rebacks();layout();P.forEach(p=>{p.st.v=p.stack;p.st.textContent=fmt(p.stack)});
 new ResizeObserver(layout).observe(stage);addEventListener('resize',layout);
+/* never zoom in by accident, but when a phone has zoomed anyway (typing does it) two fingers must always bring it back */
+{const z=()=>{document.documentElement.classList.toggle('zoomed',zoomed());if(!zoomed())layout()};window.visualViewport?.addEventListener('resize',z);z()}
+addEventListener('gesturestart',e=>{if(!zoomed())e.preventDefault()},{passive:false});
 (async()=>{await new Promise(r=>setTimeout(r,350));for(;;){let f=flipFor,who;flipFor=0;if(f&&!window.still){who=await askFlip(f);if(who.length<2)f=0}if(!f&&cfg.choice=='on'&&!window.still){nextButton();P.forEach(quiet);dealer(1);await askGame(P[btn])}const before=P.reduce((s,p)=>s+(p.stack<BB*10?START:p.stack),0);await(window.still?new Promise(()=>{}):hand(f,who));const after=P.reduce((s,p)=>s+p.stack,0);if(before!=after){console.error('chips not conserved',before,after)}}})();
 </script>
 </body>

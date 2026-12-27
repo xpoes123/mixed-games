@@ -30,4 +30,5 @@ Safari, Firefox, a real phone, sound (listen to it), and how motion feels.
 - Run `tools/check_twice.py`: real all-ins, run once and twice.
 - Run `tools/check_extras.py`: roll for it, dealer's choice, flips, sitting out.
 - Run `tools/check_drawmaha.py` and `tools/check_sidegames.py`: the split pot games, with every payout worked out a second time in Python.
+- Run `tools/check_zoom.py`: a phone can never get stuck zoomed in.
 - Keep the full output of a check, not only its last line: a problem that shows up once is lost otherwise.
