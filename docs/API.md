@@ -115,7 +115,7 @@ Draw host controls from `you.can`, which lists the types this person may send ri
   name stay as they were, so those fields are ignored. It happens between hands. If the old device is connected it has 30 seconds to
   object; until all that is over the request stays in the list with `replaces` set. If the owner objects, `refused` becomes true.
 - Errors: `no_request`, `name_taken` (same as, or looks like, a seated name), `seat_taken`, `table_full`, `no_person`, and
-  `forbidden` when a co-host tries to give away the host's seat.
+  `forbidden` when a co-host uses `replaces`: only the host can hand over a seat.
 
 **`decline`** (host, co-host) `{"id": 22, "type": "decline", "request": "a1b2c3d4e5f60718"}`. Twice blocks that browser at this table.
 **`start`** `{"id": 23, "type": "start"}`: deals the first hand, or resumes. Later hands follow by themselves. Error `need_players`.

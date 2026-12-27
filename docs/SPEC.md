@@ -92,7 +92,7 @@ none -> pending -> member, or declined. Host sees name and requested stack, may 
 - A request may carry a short note, and the host sees whether that cookie has played here before, so they know who is asking.
 - Names are unique per table, with lookalike letters treated as equal, so nobody can pose as someone already seated.
 - Declined twice blocks that cookie at that table. The host can lock the table to new requests.
-- The host may name a co-host, who can approve and decline and nothing else. Nobody is ever approved automatically.
+- The host may name a co-host, who can approve and decline new people and nothing else. Only the host can hand an existing seat to a new device. Nobody is ever approved automatically.
 - Host away 5 minutes with no co-host: play continues, the longest-seated player may pause and resume, requests wait.
 
 ### Taking your seat back

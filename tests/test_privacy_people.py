@@ -104,6 +104,21 @@ def test_cohost_cannot_give_away_the_hosts_seat(s):
     assert friend.status().json()["status"] == "pending"
 
 
+def test_cohost_cannot_take_an_absent_players_seat(s):
+    host, leo, priya = table(s, 3)
+    host.do("cohost", person=leo.id)
+    victim, second = priya.id, Player(s, priya.name)
+    priya.close()
+    leo.wait(lambda st: not next(p for p in st["people"] if p["id"] == victim)["connected"])
+    second.ask(host.code)
+    request = leo.wait(lambda st: st["requests"])["requests"][0]["id"]
+    assert leo.send("approve", request=request, replaces=victim)["error"] == "forbidden"
+    assert second.status().json()["status"] == "pending"
+    assert priya.status().json()["status"] == "member"  # still theirs
+    host.do("approve", request=request, replaces=victim)  # the host can
+    assert second.status().json()["status"] == "member"
+
+
 def outsiders(s, host):
     """Everyone who must be shut out: name -> player."""
     stranger = Player(s, "Str")

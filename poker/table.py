@@ -481,8 +481,8 @@ class Table:
             raise Refused("no_request")
         if m.replaces is not None:
             old = self._target(m.replaces)
-            if old.id == self.host and p.id != self.host:
-                raise Refused("forbidden")  # or a co-host could hand the host's seat to a friend
+            if p.id != self.host:
+                raise Refused("forbidden")  # or a co-host could give themselves an absent player's seat, chips and cards
             r["replaces"], r["refused"] = old.id, False
             r["ask_until"] = now + ASK_SECONDS if old.id in self.online else None
             if not self.hand:
