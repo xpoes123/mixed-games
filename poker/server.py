@@ -439,8 +439,8 @@ class Server:
         token, cookie = self.identity(request)
         rooms, now = self._practice(), time.time()
         mine = [r for r in rooms if r.table.person(token)]
-        idle = sorted((r for r in rooms if r not in mine and not r.table.hand and _away(r, now) > self.config.clock.alone),
-                      key=lambda r: r.table.host_away_since)  # their bots have stopped
+        # Left for a while. Their last hand may still be timing out, but nobody waits for it.
+        idle = sorted((r for r in rooms if r not in mine and _away(r, now) > self.config.clock.alone), key=lambda r: r.table.host_away_since)
         if len(rooms) - len(mine) - len(idle) >= self.config.max_practice:
             raise Refused("busy")
         code = secrets.token_urlsafe(12)
