@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<!--
+Name: 05 Grinder
+Idea: a dense grid with pot odds and cards seen on the left, hand history on the right, and F / C / R keys. On a phone the rails become tabs.
+Borrows: PokerStars' always-available hand history and preset bet buttons; PokerNow's full session log, moved out of the way.
+Weakness: a lot to look at for a casual game; the cards-seen grid does work some players think you should do yourself.
+Scenes: ?scene=plo (default) or ?scene=stud. Buttons are a demo and send nothing.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>05 Grinder</title>
+<style>
+:root{--felt:#2c3136;--bg:#1d2125;--surface:#24292e;--text:#eef1f3;--soft:#b9c2ca;--line:#5f6b76;--accent:#6fd0a5;--accent-t:#10251c;--focus:#fff;--card-face:#f5f6f4;--card-edge:#0006;--card-back:#556a86;--card-back-2:#93a6bf;--suit-s:#15181b;--suit-h:#bb1c2c;--suit-d:#1b59ab;--suit-c:#1a6b39;--fold:#434b53;--fold-t:#fff;--call:#eef1f3;--call-t:#15181b;--raise:#6fd0a5;--raise-t:#10251c;--btn:#eef1f3;--btn-t:#15181b;--font:Tahoma,"DejaVu Sans","Segoe UI",Verdana,sans-serif;--r:4px}
+*{box-sizing:border-box;margin:0}
+html{-webkit-text-size-adjust:100%}
+body{min-height:100dvh;background:var(--bg);color:var(--text);font-family:var(--font);font-size:15px;line-height:1.3;font-variant-numeric:tabular-nums}
+button,input,summary{font:inherit;color:inherit}
+button,summary{cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.cards{display:flex;align-items:flex-start}
+.c{--w:var(--cw,40px);position:relative;flex:none;width:var(--w);height:calc(var(--w)*1.4);border-radius:calc(var(--w)*.11);background:var(--card-face);color:var(--suit-s);box-shadow:0 0 0 1px var(--card-edge);overflow:hidden;display:flex;flex-direction:column;align-items:flex-start;padding:calc(var(--w)*.05) calc(var(--w)*.09)}
+.c+.c{margin-left:var(--gap,3px)}
+.c b{font:700 calc(var(--w)*.62)/1 var(--card-font,Arial,sans-serif);letter-spacing:-.06em}
+.c b.ten{font-size:calc(var(--w)*.56);line-height:1.1;letter-spacing:-.1em;margin-left:-.05em}
+.c svg{width:calc(var(--w)*.42);height:calc(var(--w)*.42);fill:currentColor;display:block}
+.c.h{color:var(--suit-h)}.c.d{color:var(--suit-d)}.c.k{color:var(--suit-c)}
+.c.back,.c.mine::after{background:repeating-linear-gradient(45deg,var(--card-back) 0 4px,var(--card-back-2) 4px 7px)}
+.c.back{border:calc(var(--w)*.07) solid var(--card-face)}
+.c.mine::after{content:"";position:absolute;left:0;right:0;bottom:0;height:22%;border-top:1px solid var(--card-edge)}
+.c.slot{background:none;box-shadow:inset 0 0 0 1.5px var(--line)}
+.own{display:flex;gap:14px;align-items:flex-end}
+.own .g{display:grid;gap:5px;justify-items:center}
+.own small{font-size:12px;border-top:2px solid currentColor;padding-top:3px;width:100%;text-align:center;white-space:nowrap}
+.btns{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.btns button{min-height:56px;border:0;border-radius:var(--r,8px);font-weight:700;font-size:17px;padding:4px 8px}
+.btns .fold{background:var(--fold);color:var(--fold-t)}.btns .call{background:var(--call);color:var(--call-t)}.btns .raise{background:var(--raise);color:var(--raise-t)}
+.btns button:active{transform:translateY(1px)}
+.btns button[aria-pressed=true]{outline:3px solid var(--focus);outline-offset:2px}
+.btns span{display:block;font-size:19px}
+.size{display:grid;gap:6px}
+.pre{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.pre button{min-height:44px;border:1px solid var(--line);background:var(--surface);border-radius:var(--r,8px);font-size:14px;font-weight:600;line-height:1.15;padding:2px}
+.pre button span{display:block;font-weight:400;font-size:13px}
+.pre button[aria-pressed=true]{background:var(--text);color:var(--bg);border-color:var(--text)}
+.sl{display:flex;gap:8px;align-items:center}
+.sl input[type=range]{flex:1;min-width:0;height:44px;accent-color:var(--accent);cursor:pointer}
+.sl input[type=number]{width:92px;height:44px;border:1px solid var(--line);border-radius:var(--r,8px);background:var(--surface);text-align:center;font-weight:700;font-size:17px;appearance:textfield;-moz-appearance:textfield}
+.sl input::-webkit-inner-spin-button{display:none}
+.turn{display:flex;align-items:center;gap:10px;font-weight:700}
+.turn i{flex:1;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.turn i::before{content:"";display:block;height:100%;background:var(--accent);width:calc(var(--left,.6)*100%);transition:width 1s linear}
+.req{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.req p{flex:1;min-width:130px}
+.req button,.ask{min-height:44px;border-radius:var(--r,8px);border:1px solid currentColor;background:none;font-weight:700;padding:0 14px}
+.req .yes{background:var(--accent);color:var(--accent-t);border-color:var(--accent)}
+.D{display:inline-grid;place-items:center;min-width:24px;height:24px;border-radius:12px;background:var(--btn);color:var(--btn-t);font-size:13px;font-weight:700;padding:0 7px;white-space:nowrap;vertical-align:middle}
+.menu{position:relative}
+.menu summary{list-style:none;min-height:44px;min-width:44px;display:grid;place-items:center;padding:0 12px;border:1px solid var(--line);border-radius:var(--r,8px);font-weight:600}
+.menu summary::-webkit-details-marker{display:none}
+.menu>div{position:absolute;right:0;top:50px;z-index:9;width:250px;padding:14px;display:grid;gap:8px;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:var(--r,8px);box-shadow:0 10px 30px #0006}
+.menu .row{display:flex;gap:6px}.menu .row button{flex:1;min-height:44px;border:1px solid var(--line);border-radius:6px;background:none;font-weight:600;font-size:14px}
+.menu .row button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--text)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.rs{display:block;font-size:13px}
+.dead .c{filter:brightness(.8)}
+.act{background:var(--bg)}
+.game{font-size:16px!important;font-weight:700;letter-spacing:0!important;line-height:1.2}
+.btns em{font-style:normal}.btns [aria-disabled=true]{opacity:.45}
+.sl .st{width:44px;min-height:44px;flex:none;border:1px solid var(--line);background:var(--surface);border-radius:var(--r,8px);font-size:22px;font-weight:700}
+.menu p{font-size:14px}
+body{font-size:14px}
+#t{height:100dvh;display:grid;grid-template:"head head head" auto "l main r" 1fr "l act r" auto/250px 1fr 270px}
+header{grid-area:head;display:flex;align-items:center;gap:18px;padding:4px 12px;border-bottom:1px solid var(--line)}header h1{font-size:17px}header p{flex:1}.pot b{font-size:19px}.pot small{font-size:13px;margin-left:5px}
+.rail{padding:12px;display:grid;gap:18px;align-content:start;overflow:auto;background:var(--surface)}.rail.l{grid-area:l;border-right:1px solid var(--line)}.rail.r{grid-area:r;border-left:1px solid var(--line)}
+.rail h2{font-size:14px;margin-bottom:6px}
+.log{list-style:none;padding:0;line-height:1.75}.log .h{font-weight:700;margin-top:5px}
+.seen{border-collapse:collapse;width:100%;table-layout:fixed;text-align:center;font-size:13px}.seen th{font-weight:400;color:var(--soft);height:19px}.seen td{border:1px solid var(--line);height:19px;padding:0}.seen .x{background:var(--soft);color:var(--bg);font-weight:700}
+.seen svg{width:12px;height:12px;fill:currentColor;vertical-align:middle}
+.note{color:var(--soft);font-size:13px;margin-top:5px}
+main{grid-area:main;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:1fr 1fr;gap:1px;background:var(--line);min-height:0;--cw:64px;--gap:-18px}.hs{width:100%;table-layout:fixed;border-collapse:collapse;font-size:13px;text-align:left}.hs th{font-weight:400;color:var(--soft);border-bottom:1px solid var(--line);padding:3px 0}.hs td{padding:4px 0;height:25px}.log .c{display:inline-flex;--w:22px;vertical-align:middle;margin:0 1px}.box .slot{margin-left:4px!important}.box .cards.board{--cw:46px;--gap:3px}
+.box{background:var(--felt);padding:12px 14px;display:grid;gap:8px;align-content:space-between;min-width:0}
+.box .t{display:flex;justify-content:space-between;gap:6px;font-size:16px}.box .st{font-weight:700}.box .b{display:flex;justify-content:space-between;align-items:center;font-size:15px;min-height:24px}.box.on .b b{color:var(--accent)}
+.box .c.back+.c.back{margin-left:calc(var(--cw)*-.62)}
+.box.fold{background:var(--bg);color:var(--soft);--cw:48px}.box.you{box-shadow:inset 0 3px var(--accent)}
+.box em{font-style:normal}.box .ask{width:100%;border-color:var(--line)}.box .req button{flex:1}.box .req p{flex-basis:100%}
+.strip{display:flex;gap:12px;align-items:center;--cw:52px;--gap:4px}
+.act{grid-area:act;padding:10px 14px 12px;display:grid;grid-template-columns:1fr 58%;gap:10px 20px;align-items:end;border-top:1px solid var(--line);--cw:62px;--gap:3px}
+.act .right{display:grid;gap:8px}.act .btns{gap:6px}.act .btns button{min-height:52px}.act .own{gap:10px}.act .own small{font-size:12px}
+.boardrow{grid-area:main;display:none}.kbd{font-weight:400;font-size:13px}
+.tabs{display:none}
+@media(min-width:1100px){.pre button::after{content:none}}
+@media(max-width:1099px){
+#t{grid-template:"head" auto "tabs" auto "main" 1fr "act" auto/1fr}
+header{padding:3px 8px;gap:8px;flex-wrap:nowrap}header h1{font-size:15px;line-height:1.2}header p{font-size:13px;line-height:1.2}
+.tabs{grid-area:tabs;display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid var(--line)}.tabs button{min-height:44px;border:0;background:none;color:var(--soft);font-weight:600}.tabs [aria-pressed=true]{color:var(--text);box-shadow:inset 0 -3px var(--accent)}
+.rail{display:none;border:0!important;background:var(--bg)}.rail.show{display:grid;grid-area:main;z-index:2}.rail>section{display:none}.rail>section.show{display:block;font-size:15px}
+.hs{display:none}main{grid-template-columns:1fr 1fr;grid-template-rows:auto auto auto;align-content:stretch;--cw:38px;--gap:-7px}.box .cards.board{--cw:36px;--gap:-6px}.box{padding:6px 9px;gap:4px}.box .t{font-size:15px}.box .b{font-size:14px}.box.fold{--cw:27px}
+.box .req{gap:5px}.box .req button{padding:0 4px}.box .req p{line-height:1.2}
+.potbox{grid-column:auto}.act{grid-template-columns:1fr;gap:7px;padding:7px 8px 10px;--cw:50px}body[data-scene=plo] .act{--cw:58px}.act .own{justify-content:center}.kbd{display:none}.act .right{gap:6px}.size{gap:3px}}
+
+.many .c+.c,.many.cards .c+.c{margin-left:calc(var(--cw)*-.45)}.cards.many .c.back+.c.back{margin-left:calc(var(--cw)*-.74)}
+.many .c b.ten{font-size:calc(var(--cw)*.48);line-height:1.29}
+@media(max-height:780px){#t{height:auto;min-height:100dvh}.act,.dock{position:sticky;bottom:0;z-index:5}}
+@media(min-width:1100px) and (max-width:1380px){main{--cw:54px}.box .cards.board{--cw:38px}}
+@media(min-width:1100px) and (max-width:1380px){.act{--cw:51px}}
+dl{display:grid;grid-template-columns:1fr auto;gap:5px}dd{margin:0;font-weight:700}
+header{justify-content:space-between}.tabs{grid-template-columns:repeat(3,1fr)!important}
+</style>
+</head>
+<body>
+<div id="t"></div>
+<script>
+const SC={
+stud:{game:'Seven Card Stud',short:'Stud',limits:'20/40',kind:'Limit',next:'Stud 8',at:4,street:'Fifth street',pot:210,live:290,mark:'leo',markText:'Bring-in',board:null,
+ p:{maya:{n:'Maya',s:1840,down:2,up:['Ks','9d','9c'],act:'Bets 40',bet:40},leo:{n:'Leo',s:2205,fold:1,up:['4h','Jc'],act:'Folded'},priya:{n:'Priya',s:960,down:2,up:['Ah','6h','2s'],act:'Calls 40',bet:40},sam:{n:'Sam',s:3120,fold:1,up:['8d','5s'],act:'Folded'},you:{n:'You',s:1515,mine:['Qs','Qd'],up:['7s','Ts','3s'],act:'To act'}},
+ call:40,raise:80,log:['#Third street','Leo brings it in for 10','Priya raises to 20','Sam, You, Maya, Leo call','#Fourth street','Priya bets 20','Sam folds','You, Maya call','Leo folds','#Fifth street','Maya bets 40','Priya calls 40'],hist:{maya:['Calls 20','Calls 20','Bets 40'],leo:['Calls 20','Folds',''],priya:['Raises to 20','Bets 20','Calls 40'],sam:['Calls 20','Folds','']},hs:['3rd','4th','5th']},
+plo:{game:'Pot Limit Omaha',short:'PLO',limits:'10/20',kind:'Pot limit',next:'2-7 Triple Draw',at:7,street:'Turn',pot:460,live:820,mark:'you',markText:'D',board:['Jh','Td','4s','8c'],
+ p:{maya:{n:'Maya',s:1620,down:4,up:[],act:'Bets 180',bet:180},leo:{n:'Leo',s:2205,fold:1,up:[],act:'Folded'},priya:{n:'Priya',s:740,down:4,up:[],act:'All in 180',bet:180,allin:1},sam:{n:'Sam',s:3120,fold:1,up:[],act:'Folded'},you:{n:'You',s:1515,mine:['Ah','Kh','Qs','9d'],up:[],act:'To act'}},
+ call:180,raise:360,max:1180,pre:[['Min',360],['Half pot',680],['3/4 pot',930],['Pot',1180]],log:['#Before the flop','Priya raises to 50','Sam, You, Maya, Leo call','#Flop [Jh] [Td] [4s]','Priya bets 70','Sam folds','You, Maya call','Leo folds','#Turn [8c]','Maya bets 180','Priya calls 180, all in'],hist:{maya:['Calls 50','Calls 70','Bets 180'],leo:['Calls 50','Folds',''],priya:['Raises to 50','Bets 70','All in 180'],sam:['Calls 50','Folds','']},hs:['Pre','Flop','Turn']}};
+const ROT=['2-7 Triple Draw',"Limit Hold'em",'Omaha 8','Razz','Stud','Stud 8',"No Limit Hold'em",'PLO'],RS=['2-7','LHE','O8','Razz','Stud','St8','NLH','PLO'];
+const sceneName=new URLSearchParams(location.search).get('scene')==='stud'?'stud':'plo';
+const G=SC[sceneName],P=G.p,F=n=>n.toLocaleString('en-US');
+const HANDS=6,HAND=3,TOGO=HANDS-HAND+1; // demo rotation: a new game every 6 hands
+let noor='pending',sent='',secs=18,size=G.raise;
+const SU={s:['spades','M12 2C9 7 3 10 3 15a4.6 4.6 0 0 0 8 3l-2 4h6l-2-4a4.6 4.6 0 0 0 8-3c0-5-6-8-9-13z'],h:['hearts','M12 21C5 15 2 12 2 8a5 5 0 0 1 10-2 5 5 0 0 1 10 2c0 4-3 7-10 13z'],d:['diamonds','M12 1l8 11-8 11-8-11z'],c:['clubs','M12 2a4.8 4.8 0 0 0-4.3 7A4.8 4.8 0 1 0 11 16l-2 6h6l-2-6a4.8 4.8 0 1 0 3.300-7A4.800 4.800 0 0 0 12 2z']};
+const RN={A:'Ace',K:'King',Q:'Queen',J:'Jack',T:'10'};
+function card(c,cls=''){const r=c[0],s=c[1];return `<span class="c ${s==='c'?'k':s} ${cls}" role="img" aria-label="${RN[r]||r} of ${SU[s][0]}${cls==='mine'?', only you see this':''}"><b class="${r==='T'?'ten':''}">${r==='T'?'10':r}</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${SU[s][1]}"/></svg></span>`}
+const back='<span class="c back" role="img" aria-label="Face-down card"></span>',slot='<span class="c slot" aria-hidden="true"></span>';
+const hand=p=>`<div class="cards ${p.fold?'dead':''} ${(p.down||0)+p.up.length>5?'many':''}">${back.repeat(p.down||0)}${p.up.map(c=>card(c,'up')).join('')}</div>`;
+const own=()=>`<div class="own ${P.you.mine.length+P.you.up.length>5?'many':''}"><div class="g"><div class="cards">${P.you.mine.map(c=>card(c,'mine')).join('')}</div><small>Only you see</small></div>${P.you.up.length?`<div class="g"><div class="cards">${P.you.up.map(c=>card(c,'up')).join('')}</div><small>Everyone sees</small></div>`:''}</div>`;
+const board=()=>G.board?`<div class="cards board">${G.board.map(c=>card(c)).join('')}${slot.repeat(5-G.board.length)}</div>`:'';
+const mark=id=>G.mark===id?` <span class="D" title="${sceneName==='plo'?'Dealer button':'Lowest door card, brought it in'}">${G.markText}</span>`:'';
+const btns=()=>`<div class="btns"><button class="fold" data-a="Fold" aria-pressed="${sent==='Fold'}">Fold</button><button class="call" data-a="Call" aria-pressed="${sent==='Call'}">Call <span>${G.call}</span></button><button class="raise" data-a="Raise" aria-pressed="${sent==='Raise'}"><em data-word>${word()}</em> <span data-size>${F(size)}</span></button></div>`;
+const word=()=>G.max&&size===G.max?'Raise pot':'Raise to';
+const step=d=>`<button class="st" data-s="${d}" aria-label="${d>0?'Raise 20 more':'Raise 20 less'}">${d>0?'+':'\u2212'}</button>`;
+const pre=()=>`<div class="pre">${G.pre.map(([n,v])=>`<button data-v="${v}" aria-pressed="${v===size}">${n}<span>${F(v)}</span></button>`).join('')}</div>`;
+const range=()=>`<input type="range" min="${G.raise}" max="${G.max}" step="10" value="${size}" aria-label="Raise size">`;
+const num=()=>`<input type="number" inputmode="numeric" min="${G.raise}" max="${G.max}" value="${size}" aria-label="Type a raise size">`;
+const sizer=()=>G.pre?`<div class="size">${pre()}<div class="sl">${step(-1)}${range()}${step(1)}${num()}</div></div>`:'';
+const turn=()=>`<div class="turn"><span class="say" role="status">${sent?sent+' sent':'Your turn'}</span><i></i><span class="sec">${secs}s</span></div>`;
+const req=()=>noor==='pending'?`<div class="req" role="status"><p><span class="rs">Request seat</span><b>Noor</b> wants to sit, 2,000 chips</p><button class="yes" data-n="in">Approve</button><button data-n="open">Decline</button></div>`:'';
+const noorSeat=()=>noor==='in'?'<b>Noor</b> <span>2,000</span><em>In next hand</em>':'<button class="ask">Request seat</button>';
+const pot=()=>`<div class="pot"><span>Pot</span> <b>${F(G.pot)}</b> <small>${F(G.live)} with bets</small></div>`;
+const menu=()=>`<details class="menu"><summary>Menu</summary><div><p>Next game: <b>${G.next}</b>, in ${TOGO} hands</p><b>Felt</b><div class="row">${FELTS.map((f,i)=>`<button data-f="${i}" aria-pressed="${i===felt}">${f[0]}</button>`).join('')}</div><b>Deck</b><div class="row"><button data-d="4" aria-pressed="${deck===4}">Four colour</button><button data-d="2" aria-pressed="${deck===2}">Two colour</button></div></div></details>`;
+let felt=0,deck=4;
+const root=document.getElementById('t');
+function draw(){const o=root.querySelector('.menu')?.open;root.innerHTML=view();document.body.dataset.scene=sceneName;if(o)root.querySelector('.menu').open=true;tick0()}
+function tick0(){root.style.setProperty('--left',secs/30);root.querySelectorAll('.sec').forEach(e=>e.textContent=secs+'s')}
+function setSize(v,from){size=Math.max(G.raise,Math.min(G.max,Math.round(v)||G.raise));root.querySelectorAll('[data-size]').forEach(e=>e.textContent=F(size));root.querySelectorAll('[data-word]').forEach(e=>e.textContent=word());root.querySelectorAll('input').forEach(e=>{if(e!==from)e.value=size});root.querySelectorAll('[data-v]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.v===size))}
+root.addEventListener('input',e=>{if(e.target.type==='range')setSize(+e.target.value,e.target)});
+root.addEventListener('change',e=>{if(e.target.type==='number')setSize(+e.target.value)});
+root.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset,st=document.documentElement.style;
+ if(d.s)return setSize(size+20*d.s);
+ if(d.v)return setSize(+d.v);
+ if(d.a){if(sent)return;sent=d.a;setTimeout(()=>{sent='';draw()},2500); // demo only: the real table waits for the server
+root.querySelectorAll('[data-a]').forEach(x=>{x.setAttribute('aria-pressed',x===b);x.setAttribute('aria-disabled',x!==b)});root.querySelectorAll('.say').forEach(x=>x.textContent=d.a+' sent');return}
+ if(d.n){noor=d.n;draw()}
+ if(d.f){felt=+d.f;for(const k in FELTS[felt][1])st.setProperty(k,FELTS[felt][1][k]);draw()}
+ if(d.d){deck=+d.d;if(deck===2){st.setProperty('--suit-d','var(--suit-h)');st.setProperty('--suit-c','var(--suit-s)')}else{st.removeProperty('--suit-d');st.removeProperty('--suit-c')}draw()}
+ if(d.tab){tab=d.tab;draw()}
+ if('flip' in d){b.setAttribute('aria-pressed',document.body.classList.toggle('left'))}
+});
+setInterval(()=>{secs=secs>0?secs-1:30;tick0()},1000);
+const FELTS=[['Graphite',{'--felt':'#2c3136'}],['Green',{'--felt':'#1f4536'}],['Blue',{'--felt':'#24405e'}]];
+let tab='table';
+const seenSet=new Set([...(G.board||[]),...Object.values(P).flatMap(p=>[...(p.mine||[]),...p.up])]);
+const box=id=>{const p=P[id];return `<div class="box ${p.fold?'fold':'on'}"><div class="t"><b>${p.n}</b><span class="st">${F(p.s)}</span></div>${p.up.length||p.down?hand(p):''}<table class="hs"><tr>${G.hs.map(h=>`<th>${h}</th>`).join('')}</tr><tr>${G.hist[id].map(h=>`<td>${h}</td>`).join('')}</tr></table><div class="b"><b>${p.act}</b>${mark(id)}</div></div>`};
+const seen=()=>`<table class="seen"><tr><th></th>${['s','h','d','c'].map(s=>`<th><svg viewBox="0 0 24 24" role="img" aria-label="${SU[s][0]}"><path d="${SU[s][1]}"/></svg></th>`).join('')}</tr>${[...'AKQJT98765432'].map(r=>`<tr><th>${r==='T'?10:r}</th>${['s','h','d','c'].map(s=>seenSet.has(r+s)?`<td class="x">${r==='T'?10:r}</td>`:'<td></td>').join('')}</tr>`).join('')}</table><p class="note">${seenSet.size} cards you can see, ${52-seenSet.size} you cannot</p>`;
+const sec=(id,h,b)=>`<section class="${tab===id?'show':''}"><h2>${h}</h2>${b}</section>`;
+const view=()=>`<header><h1 class="game">${G.game} ${G.limits}</h1>${menu()}</header>
+<nav class="tabs" aria-label="Views">${[['table','Table'],['log','History'],['seen','Seen']].map(([k,n])=>`<button data-tab="${k}" aria-pressed="${tab===k}">${n}</button>`).join('')}</nav>
+<aside class="rail l ${tab==='seen'?'show':''}">${sec('seen','Numbers',`<dl><dt>To call</dt><dd>${F(G.call)}</dd><dt>You win</dt><dd>${F(G.live)}</dd><dt>Equity needed</dt><dd>${Math.round(100*G.call/(G.live+G.call))}%</dd><dt>Stack to pot</dt><dd>${(P.you.s/G.live).toFixed(1)}</dd></dl>`)}${sec('seen','Cards seen',seen())}</aside>
+<main>${box('maya')}${box('leo')}${box('priya')}${box('sam')}<div class="box">${noor==='pending'?req():noorSeat()}</div><div class="box you"><div class="t"><b>${G.street}</b><span>${G.kind}</span></div>${board()}${pot()}<div class="b"><span>${F(G.call)} to call</span></div></div></main>
+<aside class="rail r ${tab==='log'?'show':''}">${sec('log','This hand',`<ol class="log">${G.log.map(l=>`<li class="${l[0]==='#'?'h':''}">${l.replace('#','').replace(/\[(..)\]/g,(m,c)=>card(c))}</li>`).join('')}<li class="h">You to act</li></ol>`)}</aside>
+<section class="act" aria-label="Your hand and action"><div>${own()}</div><div class="right">${turn().replace('<i>',`<span>${F(P.you.s)}${mark('you')}</span><i>`)}${sizer()}${btns()}<span class="kbd">Keys: F fold, C call, R raise</span></div></section>`;
+draw();
+addEventListener('keydown',e=>{if(e.target.matches('input')||e.ctrlKey||e.metaKey||e.altKey)return;const a={f:'Fold',c:'Call',r:'Raise'}[e.key.toLowerCase()];if(a)root.querySelector(`[data-a="${a}"]`).click()});
+</script>
+</body>
+</html>
