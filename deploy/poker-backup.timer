@@ -1,0 +1,9 @@
+[Unit]
+Description=Nightly poker backup
+
+[Timer]
+OnCalendar=*-*-* 10:30:00 UTC
+Persistent=yes
+
+[Install]
+WantedBy=timers.target

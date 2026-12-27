@@ -1,0 +1,36 @@
+# Imported by /etc/caddy/Caddyfile in place of poker.caddy, once poker.service runs.
+# No `log` directive: every path under /t/ and /api/t/ holds a table code.
+# No headers for proxied responses: the server sends its own, and they must arrive as they are.
+poker.djiang.xyz {
+	# Only the static files. Compressing states would make their size depend on what is in them.
+	@static path /static/*
+	encode @static zstd gzip
+
+	reverse_proxy 127.0.0.1:7800 {
+		# A restart takes a second or two: hold requests instead of failing them.
+		lb_try_duration 8s
+		lb_try_interval 200ms
+		# A reload for any other site on this machine must not cut everybody's socket.
+		stream_close_delay 10m
+	}
+
+	# Also keeps codes out of Caddy's own log: errors that are not handled here are logged with their full path.
+	handle_errors {
+		header {
+			Strict-Transport-Security "max-age=63072000"
+			Content-Security-Policy "default-src 'none'; frame-ancestors 'none'"
+			X-Content-Type-Options nosniff
+			Referrer-Policy no-referrer
+			X-Robots-Tag "noindex, nofollow"
+			Cache-Control no-store
+		}
+		@api path /api/*
+		handle @api {
+			header Content-Type application/json
+			respond `{"error": "server"}`
+		}
+		handle {
+			respond "The table is restarting. Reload this page in a few seconds."
+		}
+	}
+}

@@ -12,8 +12,9 @@ from poker.table import COMMANDS, Clock
 from test_server_helpers import Player, act, actor, join, site, table, wait_for
 
 # Written out on purpose: a new command must be added here, and so be given a test, before the suite passes.
-MEMBER = {"act", "sit_out", "sit_in", "leave", "show", "chat", "move", "move_answer"}
-APPROVER = {"approve", "decline"}
+MEMBER = {"act", "sit_out", "sit_in", "leave", "show", "chat", "move", "move_answer", "rebuy", "rebuy_cancel", "rabbit", "run_twice",
+          "roll_offer", "roll_answer", "choose_game", "flip_join"}
+APPROVER = {"approve", "decline", "rebuy_answer", "flip_start", "flip_cancel"}
 PAUSER = {"start", "pause"}
 HOST = {"kick", "set_stack", "settings", "transfer", "cohost", "lock", "unlock_pin"}
 
@@ -22,7 +23,8 @@ def host_messages(target, request="0" * 16):
     return {"approve": {"request": request}, "decline": {"request": request}, "start": {}, "pause": {},
             "kick": {"person": target}, "set_stack": {"person": target, "stack": 5}, "settings": {"title": "Mine"},
             "transfer": {"person": target}, "cohost": {"person": target}, "lock": {"locked": True},
-            "unlock_pin": {"person": target}}
+            "unlock_pin": {"person": target}, "rebuy_answer": {"person": target, "ok": True},
+            "flip_start": {"amount": 5}, "flip_cancel": {}}
 
 
 @pytest.fixture
@@ -73,6 +75,7 @@ def test_host_commands_from_everyone_else(s):
     host.do("cohost", person=priya.id)
     Player(s, "Zed").ask(host.code)
     request = host.wait(lambda st: st["requests"])["requests"][0]["id"]
+    wait_for(lambda: not s.room(host.code).table.events)  # written to the game log
     before = json.dumps(s.room(host.code).table.dump(), sort_keys=True)
     for kind, fields in host_messages(host.id, request).items():
         assert leo.send(kind, **fields)["error"] == "forbidden", kind
@@ -84,7 +87,7 @@ def test_host_commands_from_everyone_else(s):
     assert set(priya.state["you"]["can"]) == MEMBER | APPROVER
     assert "requests" not in leo.state and "pin_locked" not in leo.state
     assert "requests" in priya.state and "pin_locked" not in priya.state
-    # and the co-host's two do work
+    # and the co-host's do work (rebuy_answer: see test_ledger.py)
     assert priya.do("approve", request=request)
     Player(s, "Zoe").ask(host.code)
     assert priya.do("decline", request=priya.wait(lambda st: st["requests"])["requests"][0]["id"])
@@ -208,7 +211,7 @@ def test_note_and_played_before(s):
     assert host.wait(lambda st: st["requests"])["requests"][0]["played_before"] is True
 
 
-@pytest.mark.parametrize("fake", ["maya", "Mауа", "M aya", "Máya", "MAYA", "ＭＡＹＡ"])
+@pytest.mark.parametrize("fake", ["maya", "Мауа", "M aya", "Máya", "MAYA", "ＭＡＹＡ"])
 def test_lookalike_names(s, fake):
     host = Player(s, "Maya").create().open()
     Player(s, fake).ask(host.code)
@@ -216,6 +219,12 @@ def test_lookalike_names(s, fake):
     assert r["same_name_as"] == host.id
     assert host.send("approve", request=r["id"])["error"] == "name_taken"
     assert host.do("approve", request=r["id"], name="Other")
+
+
+def test_a_name_in_mixed_scripts_never_reaches_the_host(s):
+    host = Player(s, "Maya").create().open()
+    r = Player(s, "Mауа").ask(host.code)  # Latin M, then Cyrillic
+    assert (r.status_code, r.json()) == (400, {"error": "invalid"}) and host.state["requests"] == []
 
 
 def test_declined_twice_is_final(s, clock):
@@ -530,3 +539,33 @@ def test_newcomer_in_a_vacated_seat_sees_no_old_cards(tmp_path):
         host.do("approve", request=host.wait(lambda st: st["requests"])["requests"][0]["id"], seat=seat)
         new.open()
         assert new.state["you"]["seat"] == seat and not any(x in "".join(new.got) for x in salts)
+
+
+@pytest.mark.parametrize("second", ["pin", "approve"])
+def test_a_cookie_seated_while_its_pin_is_checked_gets_no_second_seat(s, monkeypatch, second):
+    host = Player(s, "Maya").create().open()
+    for name in ("Leo", "Sam"):
+        join(host, name, pin="246802")
+    x = Player(s, "Xen")
+    x.ask(host.code)
+    request = host.wait(lambda st: st["requests"])["requests"][0]["id"]
+    hashing, go, real = threading.Barrier(3 if second == "pin" else 2), threading.Event(), srv.hash_pin
+
+    def slow(*a):
+        hashing.wait(8)
+        go.wait(8)
+        return real(*a)
+    monkeypatch.setattr(srv, "hash_pin", slow)
+    codes = []
+    threads = [threading.Thread(target=lambda n=n: codes.append(pin(x, n, "246802", host.code).status_code))
+               for n in (("Leo", "Sam") if second == "pin" else ("Leo",))]
+    for t in threads:
+        t.start()
+    hashing.wait(8)
+    if second == "approve":
+        host.do("approve", request=request)
+    go.set()
+    for t in threads:
+        t.join(8)
+    tokens = [p.token for p in s.room(host.code).table.people.values()]
+    assert len(set(tokens)) == len(tokens) and sorted(codes) == ([200, 409] if second == "pin" else [409])

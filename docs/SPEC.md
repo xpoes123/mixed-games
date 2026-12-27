@@ -21,10 +21,11 @@ One Python 3.12+ process, one uvicorn worker, FastAPI + WebSocket, SQLite, vanil
 
 | File | Job | Knows about |
 |---|---|---|
-| `poker/games.py` | the 8 game definitions as data | PokerKit |
+| `poker/games.py` | the game definitions as data | PokerKit |
+| `poker/hands.py` | the second hands of the split pot games | PokerKit |
 | `poker/engine.py` | `Hand`: deck, seals, legal actions, apply, per-viewer view | games.py |
 | `poker/table.py` | people, join requests, seats, stacks, rotation, timers, `view_for(person)`. No I/O | engine.py |
-| `poker/store.py` | SQLite | nothing |
+| `poker/store.py` | SQLite: the tables, and the game log | nothing |
 | `poker/server.py` | HTTP, WebSocket, cookies, headers, rate limits | table.py, store.py |
 
 ### `Hand` interface (fixed; the server is built against this)
@@ -44,26 +45,30 @@ hand.dump() -> dict ; Hand.load(d) -> Hand     # JSON-safe, SECRET, resumes exac
 HTTP
 - `POST /api/tables` `{title, name, stack, stakes, games, rotate_every}` creates a table, caller is host, returns `{code}`
 - `GET /api/t/{code}` returns `{status: "none"|"pending"|"declined"|"member", title, host}` and nothing else
-- `POST /api/t/{code}/request` `{name, stack}` asks for a seat
+- `POST /api/t/{code}/request` `{name, stack?}` asks for a seat
 - `GET /`, `GET /t/{code}`, `/static/*`. The table page is identical whether or not the code exists.
 
 WebSocket `/api/t/{code}/ws`. Client sends `{id, type, ...}`, gets `{re: id, ok}` or `{re: id, error: "<code>"}`.
-- Player: `act {hand, turn, action, amount?, cards?}`, `sit_out`, `sit_in`, `leave`, `show {cards}`, `chat {text}`
+- Any command may carry `key`, so that sending it again after a lost connection does not do it twice. `ping` measures the connection. Details in docs/API.md.
+- Player: `act {turn_id, action, amount?, cards?}`, `sit_out`, `sit_in`, `leave`, `show {cards}`, `rabbit {hand}`, `chat {text}`
+- Player: `run_twice {turn_id, yes}` and `flip_join {yes}`, only while it is asked. `roll_offer {turn_id, call}` in place of `act`, `roll_answer {yes}` while it is asked. `choose_game {game}` when it is your choice
+- Host and co-host: `flip_start {amount}`, `flip_cancel`
+- Player: `rebuy {amount}`, `rebuy_cancel`. Host and co-host: `rebuy_answer {person, ok, amount?}`
 - Host: `approve {request, stack, seat, replaces?}`, `decline {request}`, `kick`, `set_stack`, `start`, `pause`, `settings`, `transfer`
-- `action` is one of `fold check call bet raise discard complete`. `amount` is the TOTAL bet for the street, integer chips.
+- `action` is one of `fold check call bet raise complete draw draw_keep`. `amount` is the TOTAL bet for the street, integer chips.
 - Server pushes one message type, `state`: a complete snapshot for that person with a rising `version`. No deltas.
   One projection function means one place a card could leak, and one place to test.
 
 `state.legal`, present only for the person to act; the buttons are drawn from it:
 ```json
 {"fold": true, "check": false, "call": 40,
- "raise": {"kind": "raise", "min": 80, "max": 80, "pot": null}, "discard": null}
+ "raise": {"kind": "raise", "min": 80, "max": 80, "pot": null}, "draw": null, "draw_keep": false}
 ```
-Fixed limit has min == max. Draw rounds send `"discard": {"max": 5}`; `cards` are positions in your own hand.
+Fixed limit has min == max. Draw rounds send `"draw": {"max": 5, "open": true}`; `cards` are positions in your own hand.
 
 ## Privacy rules (each has a test)
 1. A client never receives a card it may not see, nor anything derived from one: no hand strength, no hash input, no odd timing or size.
-   Down cards are `{"down": true}`. Opponents' discards are a count.
+   Down cards are `{"down": true}`. Opponents' discards are a count, and no order or place of a card tells more. The one exception is a card drawn open: everybody saw it.
 2. At showdown only hands the rules require to be shown are sent. Mucked and folded hands stay private, in history too.
 3. Pending, declined and unknown visitors get the four fields above. No players, stacks, chat, game or seat count.
 4. Unknown table, malformed code and not permitted all give the same 404.
@@ -76,6 +81,15 @@ Fixed limit has min == max. Draw rounds send `"discard": {"max": 5}`; `cards` ar
 10. Headers everywhere: CSP `default-src 'self'` with no inline script, HSTS, nosniff, frame-ancestors 'none',
     Referrer-Policy no-referrer, Cache-Control no-store on API, X-Robots-Tag noindex.
 11. The database is mode 0600. When a hand ends, the deck, salts and never-shown cards are erased.
+12. The one exception to 1 and 11 is rabbit hunting: when a hand ends before the board is complete, the missing board cards (at most 5, no
+    others) stay in memory, never on disk, until the next deal. If someone who was dealt in asks, everyone sees them, marked apart from the
+    board. Nobody asks: nobody ever gets them. Never while the hand is running, and never a folded or mucked card.
+13. Run it twice: nobody learns who said no, or who has answered; only once or twice. A card of either run is sent when its street is dealt, never before.
+14. The game log (below) never holds a card, a hand's name, a seal, a salt, chat, a note, a cookie, a PIN or a table code. Every field in it is
+    named where it is recorded; nothing is copied from a view or a dump.
+15. Remembered answers belong to the cookie that asked. Nobody else gets them by repeating the key, not even the seat's new device.
+16. The roll: hands are opened only when every player still in the hand has said yes, all at once and in the same stored step as the roll and its result. An offer that
+    is declined or runs out shows no card, and nobody learns who said no, or that a no is in before it is decided.
 
 ## Shuffle and seals
 - Shuffle with `secrets.SystemRandom`. Never `random`, never a stored or time seed.
@@ -91,8 +105,9 @@ none -> pending -> member, or declined. Host sees name and requested stack, may 
 - Someone approved mid-hand is dealt in on the next hand. Host leaving passes host to the longest-seated player.
 - A request may carry a short note, and the host sees whether that cookie has played here before, so they know who is asking.
 - Names are unique per table, with lookalike letters treated as equal, so nobody can pose as someone already seated.
+  A name uses one script, and no invisible or rare look-alike letters.
 - Declined twice blocks that cookie at that table. The host can lock the table to new requests.
-- The host may name a co-host, who can approve and decline new people and nothing else. Only the host can hand an existing seat to a new device. Nobody is ever approved automatically.
+- The host may name a co-host, who can approve and decline new people, answer other players' rebuys (never their own, never more than was asked), and nothing else. Only the host can hand an existing seat to a new device. Nobody is ever approved automatically.
 - Host away 5 minutes with no co-host: play continues, the longest-seated player may pause and resume, requests wait.
 
 ### Taking your seat back
@@ -110,11 +125,53 @@ The table sees "Maya moved to a new device" in the log, so a takeover is never s
 who is not a member.
 
 ## Play rules
-- 8-game order: 2-7 Triple Draw, Limit Hold'em, Omaha 8, Razz, Stud, Stud 8, No Limit Hold'em, PLO. Host may choose a subset.
-- Turn timer 30s plus a time bank. On expiry: check if free, else fold; stand pat on a draw. Disconnected plays the same timer.
+- 8-game order: 2-7 Triple Draw, Limit Hold'em, Omaha 8, Razz, Stud, Stud 8, No Limit Hold'em, PLO. Host may choose a subset, PLO with 5 or 6 cards, Drawmaha, Omahabac and Omahajack.
+- Split pot games: half to the best Omaha hand, half to the second hand, odd chip to the Omaha half, side pots layer by layer. Drawmaha (Sviten Special): your own five
+  cards after one draw. Omahabac and Omahajack: the three cards your best Omaha hand leaves, as baccarat or blackjack; cards speak, equal values split, and if all are bust the
+  Omaha hand takes it all.
+- Draw in Drawmaha: once, after the flop betting, in turn from the left of the button, also all in. A single card may be taken open: keep it, or refuse it for a final one
+  face down. All-in hands stay closed until the last draw, and running it twice is asked after it. Out of time: stand pat, keep the open card. Six players at most.
+- Turn timer 30s plus a time bank. On expiry: check if free, else fold; stand pat on a draw. Disconnected plays the same timer, no longer
+  and no shorter. Who runs out of time while disconnected is sat out, and sits in again by coming back.
+- An action the server read before the deadline counts, even if the table was busy and got to it later.
+- Others see someone as away after 5 seconds without a connection.
+- Run it twice: when players are all in with board cards to come, everyone still in the hand is asked, 10 seconds. All must say yes. The rest of the board
+  is dealt twice from the same deck in order: all of run 1, then all of run 2, no reshuffle. Each pot is halved, odd chip to run 1. Host setting `run_twice`: `ask` or `off`.
+- Flip: the host or co-host names an amount, 15 seconds to say yes. Nobody is in without their own yes; sitting out does not matter. Everyone in puts
+  in exactly that much, two hold'em cards each face up, no betting, one board, ties split. A real hand: sealed deck, ledger, history, game log. In a
+  hand file it is a hand whose ante is everyone's whole stack. The button, blinds and rotation do not move. Works while paused.
+- The roll: on the river, facing a bet, when a call or a fold ends the hand, that player may offer a roll: 5 to 95 percent call, the rest fold. Everyone else still in the
+  hand is asked, 10 seconds, and all must say yes. The turn clock stands still meanwhile. Then all those hands are opened for the whole table, the server rolls 1 to 100 with
+  `secrets` and plays the result, in one stored step: no backing out, no second roll. One offer per turn, no raises. The next deal waits 11 seconds longer. Host setting `roll`: `ask` or `off`.
+- Dealer's choice, host setting `choice`: `off`, `hand` or `orbit`. Before every hand, or once per round of the button, the player who gets the button picks one of the
+  table's games. 20 seconds, counted from the end of the hand before; no choice, or away: the last game goes on. The game stays until the next choice. It holds up only
+  the deal. Who leaves or sits out while choosing passes it on. A flip neither uses up a choice nor moves the button. Everybody sees who is choosing and what came of it.
+- Sitting out starts with the next hand and never folds the one you are in. It holds up no deal.
 - Everyone sees whose turn it is, never whether they have queued an action.
 - Before your turn: Check / fold, Check, Call any. Once someone bets they read Fold, Call 40, Call any. Call 40 clears if the
   price changes. None of them ever puts a whole stack in without asking. Held in the browser and sent only when the turn
   comes, after a random delay of about 1 to 3 seconds, so others cannot tell.
 - Every action has a key. Sounds are layered from studio recordings (design/sounds/mix.py), never synthesized. A sound means "look here": your turn, time running low, bets, new board cards. Other players' folds, checks and calls are quiet. No sounds for dealing, collecting the pot or interface taps.
 - Kick or leave mid-hand folds first. Stack changes wait for the hand to end.
+
+## Ledger and rebuys
+- Chips enter or leave only by joining, an approved rebuy or `set_stack`. The nets in the ledger sum to 0 in every state.
+- People who leave, are kicked or are away stay in the ledger. Same browser asking for the same name again: same line. Otherwise a new one.
+- Seated people see the whole ledger. A rebuy request is seen only by the player, the host and the co-host until its chips land.
+- A player asks, the host or co-host answers, chips land between hands. The host's own needs no answer.
+
+## Game log
+So that chips can always be accounted for, whatever happens to a table. `gamelog.db`, next to the main database, mode 0600.
+- Kept, with server times: table settings and every change to them, requests for a seat, joining, leaving, kicks, moving to another device (only that
+  it happened, and how), roles, buy-ins, rebuys, `set_stack`, all with who did it. Flips and who said yes. Rolls: who offered,
+  the percent, the number and what was played, or that it was declined. Dealer's choices: who, which game,
+  and whether they, the clock or their being away decided. Per hand: number, game, blinds, button, seats, names,
+  starting stacks, every action with its amount and whether the player, the clock, a roll or their leaving did it, pots, refunds, whether it ran twice, who won how
+  much (per run and pot), ending stacks, cancelled hands. Server starts.
+- Never kept: see privacy rule 14. So, unlike the main database with its live decks, this file may be backed up.
+- Tables have a random id in it that has nothing to do with the table code. Names are in it.
+- Kept after the table closes, until the owner of the server deletes the file. Nothing deletes it by itself.
+- Append-only. An event is stored with the table in the same write as the change, then copied to the log, then forgotten by the table. A crash
+  loses and doubles nothing. If the log cannot be written the game goes on, the server's log says so without contents, and the events
+  wait with the table, the newest 2000 of them.
+- No endpoint reads it. On the server: `python tools/gamelog.py gamelog.db [table] [--ledger]`, which also checks that every chip adds up.

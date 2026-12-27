@@ -1,0 +1,210 @@
+# Hand files, versions 1 to 3
+
+One JSON format for a finished hand of any of our games: written by the reviewer, read back by the reviewer, by `python -m poker.handfile`
+or by anyone else. Shape: `docs/hand.schema.json`. Code: `poker/static/handfile.js` (browser) and `poker/handfile.py` (command line, full rules).
+The server has no import or export endpoint and never sees these files.
+
+**Why our own.** [PHH](https://phh.readthedocs.io) (PokerKit's format) covers all our games and has the best ideas: a flat ordered action list,
+deals as actions, `??` for unknown cards, bets as "to" amounts. We took those. But it is TOML with actions as strings (`p2 cbr 60`) to be
+parsed again, it knows games only by a code, and it has no posts, streets, uncalled bets or wins per pot, so a reader needs a poker
+engine to show even the pot. [Open Hand History](https://hh-specs.handhistory.org) is JSON with clear actions and pots, but it has no discard,
+bring-in or complete, its streets are hold'em streets, razz is missing, and a raise is counted in chips added while everything we have uses
+street totals. Neither does the whole job. We export to PHH for other tools (`python -m poker.handfile phh FILE`).
+
+## File
+A file is one hand object, or a session: `{"v": 1, "hands": [HAND, ...]}`. Every hand carries `v`, so it stands alone.
+**Version 2 adds running it twice and nothing else.** Writers use `2` only for a hand that was run twice (a session: if it holds one), and
+`1` for all others, so files without it stay readable everywhere. Version 1 files are read as before; the new words are refused in them.
+Every field below is required unless marked optional. **Unknown fields are refused.** Chips are whole numbers. Cards are `"Td"`; an unknown card is `"??"`.
+**Version 3 adds what Drawmaha, Omahabac and Omahajack need**: the hand types `own_high`, `bacc_left`, `blackjack_left`, streets without betting (`bet` `none`), `draw_keep`, `open` in
+`draw`, and four more names for `half`. Writers use `3` for every hand of such a game, run twice or not. All of version 2 is in it.
+
+| Field | |
+|---|---|
+| `v` | `1`, `2` if the hand was run twice, `3` for the games of version 3 |
+| `id` | optional. Hand id, up to 40 of `A-Z a-z 0-9 _ -` |
+| `at` | optional. When it was played, epoch ms |
+| `game` | the rules, below |
+| `stakes` | `ante`, `small_blind`, `big_blind`, `bring_in`, `small_bet`, `big_bet`. All six, `0` where the game does not use it |
+| `button` | seat number |
+| `me` | seat of the player who saved it, or `null` |
+| `seats` | `[{"seat", "name", "stack"}]`, seat numbers 0 to 9 rising, `stack` before any post |
+| `complete` | `false` when part of the hand was not seen; then the last action is `gap` |
+| `actions` | everything that happened, in order |
+| `results` | `[{"seat", "stack"}]`, same seats, same order: stacks after the hand. `null` only if not complete and not known |
+
+Never in a file: salts, seals, deck positions, table codes, person ids. There is no field for them, and unknown fields are refused.
+
+### `game`
+```json
+{"key": "stud8", "name": "Stud 8 or Better", "limit": "fixed", "cap": 4, "forced": "bring_in", "hands": ["high", "low8"],
+ "opens": ["low_card", "high_hand"],
+ "streets": [{"name": "3rd street", "deal": "ddu", "board": 0, "draw": false, "bet": "small"}]}
+```
+| Field | |
+|---|---|
+| `key` | `td27 lhe o8 razz stud stud8 nlhe plo plo5 plo6 drawmaha omahabac omahajack`, or a new one. For a key we know, all rules must be exactly ours |
+| `limit`, `cap` | `no`, `pot` or `fixed`. `cap`: bets and raises per street in a fixed game, `null` for none |
+| `forced` | `blinds` or `bring_in` (with antes) |
+| `hands` | what wins: one entry, or two for a split pot, high first. `high`, `omaha_high` and `omaha_low8` (exactly two hole cards), `low8`, `low_a5`, `low27`, `badugi`. Version 3: `own_high` (your own five cards), `bacc_left` and `blackjack_left` (what the three cards are worth that the Omaha hand does not use) |
+| `opens` | who acts first on the first street, and on later ones: `position low_card high_card high_hand low_hand` |
+| `streets` | `deal`: cards to each player, `d` down then `u` up. `board`: community cards. `draw`: players may discard first. `bet`: `small` or `big`. Version 3: `none`, on a street with only a draw: no betting, and each player is dealt the new cards before the next one draws |
+
+## Actions
+The names and amounts are those of `hand.log` in docs/API.md. **Added** = chips moved from the stack by this action. **Street total** = the
+player's whole bet on this street after the action. New here compared with the log: `deal`, `board`, `return`, `gap`, cards in `draw` and `show`, details in `win`.
+
+| `type` | Other fields | `amount` | When |
+|---|---|---|---|
+| `ante` | `seat amount` | added; not part of the street's bet | before the first street, short if the stack is |
+| `blind` | `seat amount` | added; counts as the seat's bet on the first street | after the antes |
+| `street` | `name` | | starts a street. Bets so far go into the pot |
+| `deal` | `seat`, `down` and/or `up` (lists) | | one action per player, left of the button first; after a draw, in the order they drew |
+| `board` | `cards`, `run` after `run_twice` | | the new community cards only |
+| `run_twice` | | | version 2: after the last `show`, before the next street. The rest of the board is dealt twice |
+| `bring_in` | `seat amount` | added | first action of a stud hand |
+| `fold` `check` | `seat` | | |
+| `call` | `seat amount` | added, capped at the stack, and at what all-in opponents can match | |
+| `bet` | `seat amount` | street total | nobody has bet on this street |
+| `raise` | `seat amount` | street total ("raise to") | |
+| `complete` | `seat amount` | street total | raising the bring-in, or a short all-in, up to a full bet in a fixed game |
+| `draw` | `seat cards` | | the cards thrown away, `[]` for stand pat. All players draw, then the new cards are dealt; in turn if the street's `bet` is `none`. Version 3: `"open": true` when the one new card is dealt `up`; `draw_keep` follows |
+| `draw_keep` | `seat keep` | | version 3: `true` keeps the open card, it stays up. `false` throws it away, and one more is dealt `down` |
+| `reshuffle` | | | folded and discarded cards become the deck again. Written before the street's deals |
+| `return` | `seat amount` | chips going back to the stack | the uncalled part of a bet, as soon as the betting is over. Always written, never a win |
+| `show` | `seat cards` | | at showdown: all the player's cards. After the first `win`: cards shown by choice, folded hands too |
+| `muck` | `seat` | | at showdown, without showing |
+| `win` | `pot half seat amount hand`, `run` after `run_twice` | chips received | one per pot and winner (and run). `pot` 0 is the main pot. `half`: `high`, `low`, or `null` when not split. Version 3: `omaha` with `draw`, `bacc` or `blackjack`, by the second of the game's `hands`. `hand`: name such as `"Two pair"`, `null` if nothing was shown |
+| `gap` | `board hands wins`, `board2` if run twice | | last action of an incomplete hand: what is known of the rest. `hands`: `[{"seat", "cards", "folded", "shown"}]`; `wins` as above |
+
+Rules that follow, checked by both readers:
+- All cards due are dealt before anyone acts. A street, showdown or win needs the betting to be finished and the uncalled bet returned.
+- A player who can only check, because nobody is left to bet against, takes no action.
+- When everyone is all in, the hands are shown first and the remaining streets follow.
+- After `run_twice` the remaining streets come twice: first all of run 1, then the same `street` names again for run 2. Each `board` and `win`
+  then has `run`, `1` or `2`. Cards dealt before `run_twice` belong to both boards and are written once. All cards come from one deck, so no card is on both runs.
+  Each pot is halved between the runs, an odd chip goes to run 1, and wins may not take more than the run's half.
+- Every pot is paid out in full, and the stacks end as `results` says. `stack at start - put + won = stack` holds after every action.
+- A `down` card is `"??"` unless the owner of the file could see it. What others showed is in `show`, not in their `deal`: that is how a card
+  only you saw is told from one the table saw. Up cards, board cards and shown cards are never `"??"`.
+
+## JavaScript, `/static/handfile.js`
+```js
+fromRecord(record) -> hand                        // throws HandError
+steps(hand) -> [state]                            // one per action; throws HandError
+verify(hand) -> null | {message, action}          // same checks, no states
+parse(text) -> {hands, errors: [{hand, action, message}]}   // never throws; good hands are kept
+stringify(hand | [hand], {anonymous: false}) -> text        // throws HandError rather than write a broken file
+anonymize(hand) -> hand
+GAMES (Map key -> rules), VERSION, LIMITS
+```
+In messages, `action` and `hand` count from 1; `null` means it is not about one. `steps()[i]` belongs to `actions[i]`.
+
+A state is the table **after** the action. Objects are keyed by seat number:
+```js
+{n, type, seat, amount, all_in,          // the action; n counts from 1; all_in: it took the player's last chip
+ street, board: ["7c"], boards,          // boards: only when run twice, [run 1, run 2], shared cards in both. board is run 1
+ pot,             // pot includes bets on this street, less what has been won
+ pots: [{amount, seats}],                // collected main and side pots
+ bets, stacks, put, won,                 // {seat: chips}. bets: this street. put: this hand, less returned
+ cards: {seat: [{card: "Ah" | null, up}]},  // up: the whole table sees it. Kept after a fold
+ drew: {seat: [3, 1]}, folded: [seat], mucked: [seat], revealed: [seat],   // revealed: showed at showdown
+ to_act, to_call,                        // who decides next, and the chips to add (0: can check; null: a draw, or nobody)
+ done}
+```
+`to_act` comes from the next action in the file, so it is `null` before a deal, a new street or a win.
+
+### `fromRecord(record)`
+```js
+{id?, at?, game: "nlhe", stakes: table.stakes, button, me: seat | null,
+ players: [{seat, name, stack_start, cards, held?, end?, folded?, shown?}],
+ board, log: hand.log, wins: hand.wins, shown: {seat: cards}?, complete: true}
+```
+- Cards may be strings or the server's card objects; only `card` is read, `{"down": true}` becomes `"??"`. `stack_start` is before the blinds
+  (`start` works too). `shown` is `state.shown` (`extra` works too).
+- `cards`: the most you saw of that hand, in the server's order. For stud keep the up cards of players who folded: the server stops sending them.
+- `held`: draw games only, your own cards on each street: `[[5 cards], [after draw 1], ...]`. Without it your cards before the last draw stay `"??"`.
+- `return` is worked out here, since the log has none. `results` too, unless `complete` is `false`.
+- `complete: false`: `log` may stop anywhere or be empty. `board`, `cards`, `wins` and each `end` then go into the `gap`. End stacks that do not add up are dropped.
+
+### Sharing without giving anything away
+`anonymous` takes out `id`, `at`, `me` and all names (they become Seat 1, Seat 2 in seat order), and turns every down card the table did not see into `"??"`,
+discards too. A hand by itself holds only what `me` could see, so opponents' unshown cards are never there to begin with.
+
+## Python, `poker/handfile.py`
+```
+python -m poker.handfile check FILE     every hand: ok, or the action number and the reason. Exit code 1 if any is broken
+python -m poker.handfile phh FILE       the first hand as PHH
+```
+`compile_hand(obj) -> Compiled(hand, steps)`, `loads(text) -> (hands, errors)`, `dump_hand(engine_hand, seat=None, names=None, shown=None, anonymous=False) -> obj`, `dumps(hand | hands)`, `to_phh(hand)`.
+PHH knows only our games without `plo5`, `plo6`, `drawmaha`, `omahabac` and `omahajack` and complete hands (none run twice), gives all odd chips of a pot to one winner, and refuses a few limit hands with a raise after a short all-in.
+The steps equal the JavaScript ones. On top it replays the hand through PokerKit and refuses what the shape and the chip counts cannot show: acting out of
+turn, a raise that is too small or not allowed, wrong blinds, a check nobody could make, a loser winning, a wrong split.
+It checks fixed-limit games with a cap of 4 only.
+
+## Flips
+**A flip** needs no new words: hold'em, version 1, `stakes.ante` is the flip's amount, every `stack` in `seats` is that amount too, and `results` are what is left of
+it. The chips a player did not put in are not in the file. 
+**A roll** needs none either: the call or fold it picked is an ordinary one, and the hands it opened are shown cards.
+
+## Imported files are not trusted
+At most 4 MB, 500 hands, 500 actions a hand, 10 seats, 10^12 chips, 40 characters in a name. Names are plain text: no control characters, no
+bidi overrides. Show them with `textContent`. Every object is rebuilt field by field, so `__proto__` is just an unknown field.
+
+## Examples
+Shortened: `game`, `stakes`, `seats` left out. Whole files are in `tests/hands/`.
+
+**Hold'em** (`nlhe-side-pot.json`): a short all-in, a side pot, an uncalled bet.
+```json
+{"type":"blind","seat":1,"amount":5}, {"type":"blind","seat":2,"amount":10}, {"type":"street","name":"preflop"},
+{"type":"deal","seat":1,"down":["As","Ah"]}, {"type":"deal","seat":2,"down":["??","??"]}, {"type":"deal","seat":3,"down":["??","??"]},
+{"type":"raise","seat":3,"amount":40}, {"type":"raise","seat":1,"amount":300}, {"type":"call","seat":2,"amount":190}, {"type":"call","seat":3,"amount":110},
+{"type":"return","seat":1,"amount":100}
+```
+Seat 2 had 200 and adds 190 to the blind. Seat 3 had 150 and adds 110 to 40. Seat 1 gets back the 100 nobody can match.
+Then the shows, three streets with their boards, and one `win` per pot.
+
+**PLO** (`plo-pot-raise.json`): the same, with four down cards. A pot raise under the gun at 5/10 is `{"type":"raise","seat":3,"amount":35}`: to 35, all of it added.
+
+**Run twice** (`nlhe-run-twice.json`): all in on the flop, a main pot of 75 and a side pot of 70.
+```json
+{"type":"run_twice"}, {"type":"street","name":"turn"}, {"type":"board","run":1,"cards":["Jd"]}, {"type":"street","name":"river"}, {"type":"board","run":1,"cards":["8s"]},
+{"type":"street","name":"turn"}, {"type":"board","run":2,"cards":["Qd"]}, {"type":"street","name":"river"}, {"type":"board","run":2,"cards":["2c"]},
+{"type":"win","run":1,"pot":0,"half":null,"seat":1,"amount":38,"hand":"One pair"}, {"type":"win","run":2,"pot":0,"half":null,"seat":3,"amount":37,"hand":"Three of a kind"}
+```
+
+**Stud** (`stud-showdown.json`): ante 4, bring-in 5, bets 20 and 40.
+```json
+{"type":"ante","seat":0,"amount":4}, {"type":"ante","seat":1,"amount":4}, {"type":"street","name":"3rd street"},
+{"type":"deal","seat":0,"down":["Ah","Kd"],"up":["2c"]}, {"type":"deal","seat":1,"down":["??","??"],"up":["Td"]},
+{"type":"bring_in","seat":0,"amount":5}, {"type":"complete","seat":1,"amount":20}, {"type":"call","seat":0,"amount":15},
+{"type":"street","name":"4th street"}, {"type":"deal","seat":0,"up":["Kh"]}, {"type":"deal","seat":1,"up":["7s"]}
+```
+
+**Triple draw** (`td27-three-draws.json`):
+```json
+{"type":"street","name":"first draw"}, {"type":"draw","seat":0,"cards":["Kd","Ks"]}, {"type":"draw","seat":1,"cards":["??"]},
+{"type":"deal","seat":0,"down":["3c","4h"]}, {"type":"deal","seat":1,"down":["??"]}, {"type":"check","seat":0}
+```
+
+**Drawmaha** (`drawmaha-open-cards.json`): one open card kept, two cards face down.
+```json
+{"type":"street","name":"draw"}, {"type":"draw","seat":1,"cards":["??"],"open":true}, {"type":"deal","seat":1,"up":["Jd"]}, {"type":"draw_keep","seat":1,"keep":true},
+{"type":"draw","seat":2,"cards":["??","??"]}, {"type":"deal","seat":2,"down":["??","??"]}
+```
+
+**Omahajack** (`omahajack-bust.json`): in the side pot everybody is bust, so it all goes to the Omaha hand.
+```json
+{"type":"win","pot":0,"half":"omaha","seat":1,"amount":30,"hand":"Two pair"}, {"type":"win","pot":0,"half":"blackjack","seat":1,"amount":30,"hand":"12"},
+{"type":"win","pot":1,"half":"omaha","seat":2,"amount":60,"hand":"Two pair"}
+```
+
+## Adding a game or an action
+Files already saved must keep loading, unchanged, for good.
+- **A new game** that fits the words above (Big O, badugi, 2-7 single draw, no-limit stud) needs a new `key` and its rules. No new version: files carry
+  their rules, so the current reader replays it at once. Add it to `GAMES` in both readers, with a fixture. Never change the rules of a key that is in use:
+  a house variant is a new key (`plo5`, `lhe_cap5`).
+- **A new word** (an action, field, hand type, opening rule: a kill pot, a straddle) makes the version `4`, as running it twice made `2` and the split pot games made `3`. Old readers then refuse the file with a clear message
+  instead of replaying it wrongly. New readers keep reading the older ones by filling in what they meant.
+- An action's meaning, above all what `amount` means, never changes. If it has to, it gets a new name.
+- Both readers, the schema, this page and one good and one broken fixture change in the same commit.

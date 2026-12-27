@@ -1,163 +1,469 @@
-// Plain test page: proves the API works. The real UI replaces it.
-"use strict";
+// Which screen to show, the socket, the top bar, the notices above the table, and the shell's keys.
+import { connect, createTable, post, status } from "./net.js";
+import { makeClock, makeSync } from "./sync.js";
+import { askGiveSeat, askLeave, askMove, askRebuy, copyLink, dialog, el, flipSizes, gameName, hush, icon, mountPanel, MOST, NAME, num, openRebuys, run, toast,
+  usualStack, whole, why } from "./panel.js";
+
 const $ = (id) => document.getElementById(id);
 const code = location.pathname.startsWith("/t/") ? location.pathname.slice(3) : null;
-const api = "/api/t/" + code;
-let ws, state, nextId = 1, version = 0, poll, queued;
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const broke = (where, e) => console.error(`${where} failed: ${e?.name}`); // never the message or the state: they can hold cards
 
-const say = (text) => { $("message").textContent = text; };
+let info = { title: "", host: "" }; // what a person without a seat may know
+let room = null, poll = 0;
 
-async function post(path, body) {
-  const r = await fetch(path, { method: "POST", body: JSON.stringify(body) });
-  const data = await r.json();
-  if (!r.ok) say("Refused: " + data.error);
-  return r.ok ? data : null;
+// Everything grows or shrinks together. The table was drawn for 1280 by 760, and for phones 650 high. A phone on its side gets the wide table, smaller.
+function fit() {
+  const zoomed = (visualViewport?.scale || 1) > 1.02;
+  document.documentElement.classList.toggle("zoomed", zoomed);
+  if (zoomed) return; // some phones report a smaller window then, so keep the sizes
+  const w = innerWidth, h = innerHeight;
+  const z = w >= 900 && h >= 600 ? Math.max(Math.min(1, h / 720), Math.min(2.6, w / 1280, h / 760)) : Math.min(1, h / (w > h * 1.2 ? 720 : 650));
+  document.documentElement.classList.toggle("wide", w / z >= 900);
+  document.documentElement.style.setProperty("--zoom", z);
+}
+fit();
+addEventListener("resize", fit);
+visualViewport?.addEventListener("resize", fit); // a pinch
+
+// ---------- screens before and after the table ----------
+
+function screen(name) {
+  clearTimeout(poll);
+  document.querySelectorAll("dialog[open]").forEach((d) => d.close());
+  hush();
+  $("room").hidden = true;
+  $("gate").hidden = false;
+  $("offline").hidden = true;
+  for (const id of ["create", "ask", "pin", "say"]) $(`s-${id}`).hidden = id !== name;
+  document.title = info.title || "Poker";
+  if (name === "ask") { $("ask-title").textContent = info.title; $("ask-host").textContent = `${info.host} is hosting.`; }
+  preview();
+  const first = $(`s-${name}`).querySelector("input:not([type=radio])");
+  if (first && matchMedia("(hover:hover)").matches) first.focus();
 }
 
-function fields(form) {
-  const out = Object.fromEntries([...new FormData(form)].filter(([, v]) => v !== ""));
-  if (out.stack) out.stack = Number(out.stack);
+function tell(title, words, ...buttons) {
+  const same = !$("s-say").hidden && !$("gate").hidden && $("say-title").textContent === title;
+  $("say-title").textContent = title;
+  $("say-text").textContent = words;
+  $("say-do").replaceChildren(...buttons.map(([label, onclick], i) => el("button", { type: "button", class: i ? "btn wide" : "btn white wide", onclick }, label)));
+  if (!same) { screen("say"); $("say-title").focus(); }
+}
+const NEW = ["New table", () => { location.href = "/"; }];
+const ASK = ["Ask for a seat", () => screen("ask")];
+const BACK = ["I was already playing", () => screen("pin")];
+
+/** Asks the server who we are here, and shows that. */
+async function refresh() {
+  clearTimeout(poll);
+  let s;
+  try {
+    s = await status(code);
+  } catch (e) {
+    if (e.message === "not_found") return tell("This link does not work", "The table is closed or the link is not complete. Ask your friend to send it again.", NEW);
+    if ($("gate").hidden || !$("s-say").hidden || !info.title) tell("No connection", "Trying again.");
+    poll = setTimeout(refresh, 3000 + Math.random() * 1000);
+    return;
+  }
+  info = s;
+  if (s.status === "member") return enter();
+  if (s.status === "pending") {
+    tell("Waiting for the host", `${s.host} has to let you in. Keep this page open.`);
+    document.title = `Waiting: ${s.title}`;
+    poll = setTimeout(refresh, 2000 + Math.random() * 1000);
+  } else if (s.status === "declined") {
+    tell("No seat this time", `${s.host} said no. You may be able to ask again in 5 minutes.`, NEW);
+    poll = setTimeout(refresh, 20_000);
+  } else screen("ask");
+}
+
+function ended(why) {
+  const { state, leaving } = room, me = state?.people.find((p) => p.id === state.you.id);
+  const row = state?.ledger?.find((r) => r.person === state.you.id);
+  closeRoom();
+  if (why.title) info = why;
+  if (why.why === "tabs") return tell("Open in too many tabs", "This table is open in more than 4 tabs. This one was closed.", ["Use this tab", enter]);
+  if (leaving) {
+    const mine = state?.hand && !state.hand.done && state.hand.players.find((p) => p.person === state.you.id);
+    const left = mine ? me?.stack : row?.stack ?? me?.stack, net = row && left - row.bought_in; // chips bet in this hand are gone
+    const words = !me ? "" : mine?.all_in ? "You were all in. The ledger at the table shows your result when the hand ends."
+      : `You left with ${num(left)} chips.${row ? ` Net ${net > 0 ? "+" : ""}${num(net)}.` : ""}`;
+    return tell("You left the table", words, ...(why.why === "gone" ? [NEW] : [ASK, NEW]));
+  }
+  if (why.why === "gone") return tell("The table is closed", "Everyone has left, or nobody played for 2 days.", NEW);
+  if (why.status === "declined") {
+    tell("You were removed", `${info.host} took you off the table. You can ask again in 5 minutes.`, NEW);
+    poll = setTimeout(refresh, 60_000);
+    return;
+  }
+  if (why.status === "pending") return refresh();
+  tell("Signed out here", "Your seat is open on another device, or you left from another tab.", BACK, ASK);
+}
+
+// ---------- forms ----------
+
+const SEATED = "This browser already has a seat here. One seat per browser.";
+
+function submit(id, work) {
+  const form = $(id), error = form.querySelector(".error"), btn = form.querySelector(".btn.white");
+  form.oninput = () => { error.textContent = ""; preview(); };
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    btn.disabled = true;
+    error.textContent = "";
+    const f = Object.fromEntries([...new FormData(form)].map(([k, v]) => [k, v.trim()]));
+    try {
+      const wrong = await work(f);
+      if (wrong) error.textContent = wrong;
+    } catch (err) {
+      if (err.message === "already_member") { await refresh(); toast(SEATED); }
+      else if (err.message === "invalid") error.textContent = NAME; // the rest was checked before it was sent
+      else error.textContent = why(err);
+    } finally {
+      btn.disabled = false;
+    }
+  };
+}
+
+submit("create", async (f) => {
+  const stack = whole(f.stack), small = whole(f.small), big = whole(f.big);
+  if (!(stack > 0 && stack <= MOST)) return "Type how many chips everyone starts with, up to 10,000,000.";
+  if (big > MOST) return "That big blind is too big.";
+  if (!(small > 0 && big >= small)) return "The small blind cannot be bigger than the big blind.";
+  const made = await createTable({ title: f.title, name: f.name, stack, pin: f.pin, roll: "off", choice: "off", games: f.game === "both" ? ["nlhe", "plo"] : [f.game],
+    stakes: { small_blind: small, big_blind: big } });
+  location.href = `/t/${made.code}`;
+});
+submit("ask", async (f) => {
+  const stack = whole(f.stack);
+  if (f.stack && !(stack > 0 && stack <= MOST)) return "Type a number of chips, or leave it empty.";
+  await post(code, "request", { name: f.name, ...(f.stack && { stack }), ...(f.note && { note: f.note }), ...(f.pin && { pin: f.pin }) });
+  await refresh();
+});
+submit("pin", async (f) => {
+  try {
+    await post(code, "pin", { name: f.name, pin: f.pin });
+  } catch (e) {
+    if (e.message !== "not_found") throw e;
+    return "That did not match. After 5 wrong tries a PIN is locked for an hour, or until the host unlocks it.";
+  }
+  await refresh();
+});
+$("to-pin").onclick = () => screen("pin");
+$("to-ask").onclick = () => screen("ask");
+for (const i of document.querySelectorAll("input[name=pin]")) i.addEventListener("input", () => { i.value = i.value.replace(/\D/g, ""); });
+
+/** The felt beside the form shows the table as it is being typed. */
+function preview() {
+  const create = !$("s-create").hidden, form = create ? $("create") : !$("s-ask").hidden ? $("ask") : null;
+  const f = form ? Object.fromEntries(new FormData(form)) : {};
+  const games = { nlhe: gameName("nlhe"), plo: gameName("plo"), both: "Hold'em and Omaha" };
+  $("print").firstChild.textContent = create ? f.title : info.title;
+  $("print").lastChild.textContent = create ? `${games[f.game]} ${f.small}/${f.big}` : "";
+  $("plate").hidden = !form;
+  $("plate").firstChild.textContent = f.name || "You";
+  $("plate").lastChild.textContent = f.stack && !Number.isNaN(whole(f.stack)) ? num(whole(f.stack)) : create ? "0" : "Usual stack";
+}
+
+// ---------- the table ----------
+
+const load = async (file) => { try { return await import(file); } catch (e) { broke(file, e); return {}; } };
+let modules;
+const loadAll = () => modules ||= Promise.all([load("./table.js"), load("./review.js")]);
+
+function placeholder(root, words) {
+  root.replaceChildren(el("p", { class: "missing" }, words));
+  return { update() {}, destroy() { root.replaceChildren(); } };
+}
+function mount(fn, root, args, words) {
+  try { if (fn) return fn(root, args); } catch (e) { broke("mount", e); }
+  return placeholder(root, words);
+}
+
+async function enter() {
+  clearTimeout(poll);
+  const [table, review] = await loadAll();
+  if (room) return;
+  $("gate").hidden = true;
+  $("room").hidden = false;
+  document.title = info.title;
+  const r = room = { state: null, leaving: false, parts: [], away: 0 };
+  const send = (type, fields) => {
+    if (type === "leave") r.leaving = true;
+    return r.conn.send(type, fields).catch((e) => { if (e.message !== "closed") r.leaving = false; throw e; });
+  };
+  r.send = send;
+  r.panel = mountPanel($("panel"), { send, code, look: () => r.table.settings?.() });
+  if (innerWidth >= 1200 && localStorage.getItem("poker.panel") === "open") r.panel.open("players");
+  const clock = makeClock();
+  r.sync = makeSync({ send });
+  r.table = r.sync.table = mount(table.mountTable, $("table"), { send: r.sync.send, now: clock.now, idle: r.sync.idle }, "The table did not load. Reload the page.");
+  r.review = mount(review.mountReview, $("review"), { code, art: table.art }, "Hand history is not available yet.");
+  r.conn = connect(code, { onState, onClosed: ended, onOnline, clock });
+}
+
+function closeRoom() {
+  if (!room) return;
+  clearTimeout(room.away);
+  room.conn.close();
+  room.sync.stop();
+  for (const part of [room.table, room.review, room.panel]) try { part.destroy(); } catch (e) { broke("close", e); }
+  $("review").hidden = true;
+  $("notices").replaceChildren();
+  room = null;
+}
+
+function onOnline(on) {
+  if (!room) return;
+  clearTimeout(room.away);
+  if (on) { $("offline").hidden = true; room.sync.back(); return; }
+  room.sync.lost();
+  room.away = setTimeout(() => { $("offline").hidden = false; }, 1500); // a blip is not worth a word
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) room?.sync.awake(); });
+
+function onState(state) {
+  const old = room.state;
+  room.state = state;
+  for (const [name, part] of [["table", room.table], ["panel", room.panel], ["review", room.review]])
+    try { if (part === room.table) room.sync.state(state); else part.update(state); } catch (e) { broke(name, e); }
+  drawTop(state);
+  drawNotices(state);
+  checkSeals(state);
+  const line = state.chat.at(-1);
+  if (old && line && line.at > (old.chat.at(-1)?.at || 0) && line.person !== state.you.id && room.panel.tab !== "chat") toast(`${line.name}: ${line.text}`);
+}
+
+// ---------- top bar ----------
+
+const NAV = [ // id, label, key, icon, action
+  ["link", "Copy link", "I", "link", () => copyLink(code)],
+  ["hands", "Hands", "H", "hands", () => toggleReview()],
+  ["ledger", "Ledger", "L", "ledger", () => room.panel.toggle("ledger")],
+  ["chat", "Chat", "T", "chat", () => room.panel.toggle("chat")],
+  ["players", "Players", "P", "people", () => room.panel.toggle("players")],
+  ["keys", "Keys", "?", "keys", () => showKeys()],
+];
+for (const [id, label, key, pic, onclick] of NAV)
+  $("top").querySelector("nav").append(el("button", { type: "button", id: `nav-${id}`, onclick, title: `${label} (${key})`, "aria-label": label },
+    icon(pic), el("span", {}, label), el("i", { class: "dot", hidden: true })));
+const dot = (id, on) => { $(`nav-${id}`).lastChild.hidden = !on; };
+
+function drawTop(s) {
+  const [name, stakes, more] = $("game").children, t = s.table, id = s.hand && !s.hand.done ? s.hand.game : t.game;
+  const flip = s.hand?.kind === "flip" && s.hand.log.find((e) => e.type === "ante")?.amount;
+  name.textContent = flip ? `Flip for ${num(flip)}` : gameName(id);
+  stakes.textContent = flip ? "" : `${num(t.stakes.small_blind)}/${num(t.stakes.big_blind)}`;
+  const next = t.games.length > 1 && t.next_game && t.next_game !== t.game;
+  more.textContent = next ? `${gameName(t.next_game)} ${t.hands_left > 1 ? `in ${t.hands_left} hands` : "next hand"}` : t.title;
+  const wants = (s.requests || []).filter((r) => !r.replaces).length;
+  const chips = openRebuys(s).length;
+  dot("players", wants);
+  dot("ledger", chips);
+  dot("chat", room.panel.unread());
+  document.title = (wants + chips ? `(${wants + chips}) ` : s.legal ? "Your turn: " : "") + t.title;
+}
+
+$("panel").addEventListener("panel", () => {
+  if (!room?.panel) return; // still being mounted
+  const tab = room.panel.tab;
+  if (innerWidth >= 1200) localStorage.setItem("poker.panel", tab ? "open" : "shut");
+  for (const id of ["ledger", "chat", "players"]) $(`nav-${id}`).setAttribute("aria-expanded", tab === id);
+  if (room.state) dot("chat", room.panel.unread());
+});
+$("shade").onclick = () => room?.panel.close();
+
+function toggleReview(open = $("review").hidden) {
+  $("review").hidden = !open;
+  if (open && room.review.open) room.review.open();
+}
+
+// ---------- notices: a row between the top bar and the table, so it never covers the buttons ----------
+
+function noticesFor(s) {
+  const can = (c) => s.you.can.includes(c), out = [], { send } = room;
+  const me = s.people.find((p) => p.id === s.you.id), host = s.people.find((p) => p.id === s.table.host);
+  const add = (key, words, ...actions) => out.push({ key, words, actions: actions.filter(Boolean) });
+  const go = (type, fields) => (e) => run(send(type, fields), e.currentTarget);
+
+  if (room.badSeal) add("seal", "A card does not match the sealed deck. Stop playing and tell the host.", ["Details", () => room.panel.open("log")]);
+  if (s.you.move_request) {
+    const request = s.you.move_request.request;
+    add(`move${request}`, "Is this you on a new device? Someone is taking over your seat.",
+      ["No, stop it", go("move_answer", { request, mine: false }), "red"], ["Yes, it is me", go("move_answer", { request, mine: true })]);
+  }
+  if (can("approve")) for (const r of s.requests || []) {
+    if (r.replaces) continue;
+    const twin = s.people.find((p) => p.id === r.same_name_as), no = ["Decline", go("decline", { request: r.id }), "", "no"];
+    const more = [r.note && `"${r.note}"`, r.played_before && "Has played here before."].filter(Boolean).join(" ");
+    if (r.refused) add(`r${r.id}`, `${r.name} asked for a seat already taken. ${twin?.name || "The player"} said it is not them.`, no, ["Look", () => room.panel.open("players"), "white"]);
+    else if (twin) add(`r${r.id}`, `${r.name} wants to come in. ${twin.name} is already seated.`, no,
+      can("kick") ? [`It is ${twin.name}`, () => askGiveSeat(send, r, twin), "white", "yes"] : ["Look", () => room.panel.open("players"), "white"]);
+    else if (s.people.length > 5) add(`r${r.id}`, `${r.name} wants a seat. All 6 are taken.`, no);
+    else add(`r${r.id}`, `${r.name} wants a seat with ${num(r.stack)}. ${more}`, no, ["Approve", go("approve", { request: r.id }), "white", "yes"]);
+  }
+  for (const r of openRebuys(s))
+    add(`b${r.person}`, `${r.name} asks for ${num(r.amount)} more chips.`, ["Decline", go("rebuy_answer", { person: r.person, ok: false }), "", "no"],
+      ["Approve", go("rebuy_answer", { person: r.person, ok: true }), "white", "yes"]);
+
+  const mine = (s.rebuys || []).find((r) => r.person === s.you.id);
+  const inHand = s.hand && !s.hand.done && s.hand.players.some((p) => p.person === s.you.id && !p.folded);
+  if (mine) add("mine", mine.approved ? `${num(mine.amount)} chips arrive when the hand ends.` : `You asked for ${num(mine.amount)} chips. ${host?.name || "The host"} has to approve.`,
+    can("rebuy_cancel") && ["Take it back", go("rebuy_cancel")]);
+  else if (me && !me.stack && !inHand) {
+    const amount = usualStack(s);
+    if (can("rebuy")) add("broke", "You are out of chips.", ["Other amount", () => askRebuy(send, s)], [`Rebuy ${num(amount)}`, go("rebuy", { amount }), "white"]);
+    else if (can("set_stack")) add("broke", "You are out of chips.", ["Set chips", () => room.panel.open("players"), "white"]);
+    else add("broke", "You are out of chips. Ask the host for more.");
+  }
+
+  const ready = s.people.filter((p) => !p.left && !p.sitting_out && p.stack > 0).length, copy = ["Copy link", () => copyLink(code)];
+  if (s.table.status === "waiting") {
+    if (!can("settings")) { /* the felt says who we are waiting for */ }
+    else if (ready < 2) out.length || add("alone", "Send friends the link. Starting needs 2 players.", ["Copy link", () => copyLink(code), "white"]);
+    else add("start", `${ready} players are ready.`, copy, ["Start", go("start"), "white"]);
+  } else if (s.table.status === "paused" && can("start")) add("paused", s.hand && !s.hand.done ? "Pausing after this hand." : "The game is paused.", ["Resume", go("start"), "white"]);
+  else if (s.table.status === "playing" && ready < 2 && (!s.hand || s.hand.done)) add("few", "Dealing needs 2 players with chips.", copy);
   return out;
 }
 
-function send(type, extra = {}) {
-  ws.send(JSON.stringify({ id: nextId++, type, ...extra }));
+function drawNotices(s) {
+  const box = $("notices"), list = noticesFor(s), old = new Map([...box.children].map((n) => [n.id, n]));
+  const nodes = list.map((n) => {
+    const shape = JSON.stringify([n.words, n.actions.map((a) => a[0])]), id = `n-${n.key}`, was = old.get(id);
+    if (was?.shape === shape) return was;
+    const born = Date.now();
+    const node = el("div", { class: "notice", id }, el("p", {}, n.words), n.actions.length > 0 && el("div", {}, n.actions.map(([label, fn, cls = "", role]) =>
+      // A second tap meant for the last notice must not land on the one that took its place.
+      el("button", { type: "button", class: `btn ${cls}`, "data-role": role, onclick: (e) => { if (Date.now() - born > 400) fn(e); } }, label))));
+    node.shape = shape;
+    return node;
+  });
+  if (nodes.length !== box.children.length || nodes.some((n, i) => n !== box.children[i])) box.replaceChildren(...nodes);
+  const more = list.slice(1).filter((n) => n.key !== "start").length; // people waiting, not our own Start button
+  box.dataset.more = more ? `${more} more` : "";
+  box.classList.toggle("many", more > 0);
 }
 
-function button(parent, text, onclick) {
-  const b = document.createElement("button");
-  b.type = "button";
-  b.textContent = text;
-  b.onclick = onclick;
-  parent.append(b);
-}
+// ---------- the sealed deck: every card we can see is checked against the hash published before the deal ----------
 
-function item(parent, text) {
-  const li = document.createElement("li");
-  li.textContent = text;
-  parent.append(li);
-  return li;
-}
-
-async function checkSeals(hand) {
-  const cards = [...hand.board, ...hand.players.flatMap((p) => p.cards)].filter((c) => c.card);
-  const good = await Promise.all(cards.map(async (c) => {
-    const salt = c.salt.match(/../g).map((h) => parseInt(h, 16));
-    const bytes = new Uint8Array([...salt, c.i, ...new TextEncoder().encode(c.card)]);
-    const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-    return [...hash].map((b) => b.toString(16).padStart(2, "0")).join("") === hand.seals[c.deck][c.i];
+const checked = new Map(); // hand, deck, position, card -> true or false
+let checkedHand = "";
+async function checkSeals(s) {
+  const hand = s.hand;
+  if (!hand?.seals?.length || !crypto.subtle) return;
+  if (hand.hand !== checkedHand) { checked.clear(); checkedHand = hand.hand; }
+  const cards = [...hand.board, ...hand.players.flatMap((p) => p.cards), ...Object.values(s.shown || {}).flat(), ...(s.rabbit?.cards || [])].filter((c) => c.card && c.salt);
+  const keys = await Promise.all(cards.map(async (c) => {
+    const key = `${c.deck}/${c.i}/${c.card}`;
+    if (!checked.has(key)) {
+      const salt = c.salt.match(/../g).map((h) => parseInt(h, 16));
+      const hash = await crypto.subtle.digest("SHA-256", new Uint8Array([...salt, c.i, ...new TextEncoder().encode(c.card)]));
+      const good = [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("") === hand.seals[c.deck]?.[c.i];
+      if (hand.hand === checkedHand) checked.set(key, good);
+      return good;
+    }
+    return checked.get(key);
   }));
-  $("seals").textContent = `${good.filter(Boolean).length} of ${good.length} visible cards match their seals`;
+  if (!room || room.state !== s) return;
+  const good = keys.filter(Boolean).length;
+  room.panel.setSeals(`${good} of ${keys.length} cards you can see match the sealed deck.`);
+  if (good < keys.length && !room.badSeal) { room.badSeal = true; drawNotices(s); }
 }
 
-function act(action, amount) {
-  send("act", { hand: state.hand.hand, turn: state.hand.turn, action, ...(amount === undefined ? {} : { amount }) });
+// ---------- keys ----------
+
+const KEYS = [
+  ["Your action", [["F", "Fold"], ["C", "Check or call"], ["R", "Bet or raise, rabbit hunt after a hand"], ["Y", "Call any, before your turn"], ["1 to 5", "Bet sizes"], ["\u2190 \u2192", "Change the size"], ["Enter", "Type an exact size"], ["1 2", "Answer when the table asks"], ["Swipe", "Flick your cards up to fold"], ["Tap", "Double-tap the felt to check"]]],
+  ["Table", [["P", "Players"], ["L", "Ledger"], ["T", "Chat"], ["S", "Settings"], ["E", "Log"], ["V", "Look and sound"], ["H", "Hand history"], ["I", "Copy the link"], ["Esc", "Close"], ["?", "This list"]]],
+  ["You", [["Shift O", "Sit out, or back in"], ["Shift B", "Rebuy"], ["Shift M", "Move to another device"], ["Shift X", "Leave"]]],
+  ["Look and sound", [["M", "Sound on or off"], ["G B X", "Felt, card back, card style"], ["D", "Two or four suit colours"], ["U", "Chips or big blinds"]]],
+  ["Host", [["Shift A", "Approve the first request"], ["Shift D", "Decline it"], ["Shift F", "Start a flip"], ["Shift S", "Start, pause or resume"]]],
+];
+function showKeys() {
+  const d = dialog("Keys", el("div", { class: "keys" }, KEYS.map(([name, keys]) => el("section", {}, el("h3", {}, name),
+    el("dl", {}, keys.flatMap(([k, words]) => [el("dt", {}, el("kbd", {}, k)), el("dd", {}, words)]))))));
+  d.classList.add("broad");
 }
 
-function draw() {
-  const { table, you, hand, legal } = state;
-  const names = Object.fromEntries(state.people.map((p) => [p.id, p]));
-  $("summary").textContent = `${table.title}: ${hand ? hand.name : table.game}, ${table.status}. ` +
-    (hand ? `Pot ${hand.pot}. Board ${hand.board.map((c) => c.card).join(" ") || "none"}. ${hand.done ? "Hand over." : ""}` : "");
-  $("players").replaceChildren();
-  for (const p of state.people) {
-    const h = hand && hand.players.find((x) => x.person === p.id);
-    const cards = h ? h.cards.map((c) => c.card || "??").join(" ") : "";
-    const li = item($("players"), `Seat ${p.seat} ${p.name}${p.id === you.id ? " (you)" : ""} ${p.stack}` +
-      `${h ? ` bet ${h.bet}${h.folded ? " folded" : ""} [${cards}]` : ""}${p.connected ? "" : " offline"}` +
-      `${p.sitting_out ? " sitting out" : ""}${hand && !hand.done && hand.to_act === p.seat ? " <- to act" : ""} `);
-    if (you.can.includes("kick") && p.id !== you.id) button(li, "Kick", () => send("kick", { person: p.id }));
+const PLAIN = { p: () => room.panel.toggle("players"), l: () => room.panel.toggle("ledger"), t: () => room.panel.open("chat"), s: () => room.panel.toggle("settings"),
+  e: () => room.panel.toggle("log"), v: () => room.table.settings?.(), h: () => toggleReview(), i: () => copyLink(code), "?": showKeys };
+const press = (role) => $("notices").querySelector(`[data-role=${role}]`)?.click();
+const can = (c) => room.state?.you.can.includes(c);
+const SHIFT = {
+  a: () => press("yes"), d: () => press("no"),
+  o: () => can("sit_out") && run(room.send(room.state.people.find((p) => p.id === room.state.you.id)?.sitting_out ? "sit_in" : "sit_out")),
+  f: () => can("flip_start") && run(room.send("flip_start", { amount: flipSizes(room.state)[1] })),
+  b: () => can("rebuy") && askRebuy(room.send, room.state),
+  m: () => can("move") && askMove(room.send, () => room.state),
+  x: () => can("leave") && askLeave(room.send, room.state),
+  s: () => { const on = room.state?.table.status === "playing"; if (can("start")) run(room.send(on ? "pause" : "start")); },
+};
+const typing = (t) => t.isContentEditable || t.matches?.("textarea, select, input:not([type=checkbox],[type=radio],[type=range],[type=button])");
+
+// On the way down, so a key the shell takes never reaches the table as well.
+addEventListener("keydown", (e) => {
+  if (!room) return;
+  if (document.querySelector("dialog[open]")) { // the dialog has the keyboard; the table must not act behind it
+    if (!e.target.closest?.("dialog")) e.stopPropagation();
+    return;
   }
-  $("buttons").replaceChildren();
-  if (legal) {
-    if (legal.fold) button($("buttons"), "Fold", () => act("fold"));
-    if (legal.check) button($("buttons"), "Check", () => act("check"));
-    if (legal.call !== null) button($("buttons"), `Call ${legal.call}`, () => act("call"));
-    if (legal.raise) {
-      const input = document.createElement("input");
-      Object.assign(input, { type: "number", min: legal.raise.min, max: legal.raise.max, value: legal.raise.min });
-      input.setAttribute("aria-label", "Total bet");
-      $("buttons").append(input);
-      button($("buttons"), legal.raise.kind, () => act(legal.raise.kind, Number(input.value)));
+  if (e.key === "Escape" && !e.defaultPrevented) {
+    if (typing(e.target) && $("panel").contains(e.target)) { e.target.blur(); return; }
+    if (!$("review").hidden) toggleReview(false);
+    else if (room.panel.tab) room.panel.close();
+    return;
+  }
+  if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+  const key = e.key.toLowerCase(), fn = key === "?" ? showKeys : e.shiftKey ? SHIFT[key] : PLAIN[key];
+  if (!fn || !room.state) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  if (!e.repeat) fn();
+}, true);
+// Enter, space and arrows belong to the button that has focus, not to the table's hotkeys.
+const own = (e) => { if (["Enter", " ", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key) || typing(e.target)) e.stopPropagation(); };
+for (const id of ["top", "notices", "panel", "review"]) $(id).addEventListener("keydown", own);
+document.addEventListener("keydown", (e) => { if (e.target.closest?.("dialog")) e.stopPropagation(); });
+
+// ---------- start ----------
+
+let seated = false; // a move link was opened in a browser that has a seat of its own
+async function takeMove() {
+  const secret = new URLSearchParams(location.hash.slice(1)).get("move");
+  if (location.hash) history.replaceState(null, "", location.pathname); // out of the address bar before it is used
+  if (!secret || !code) return;
+  tell("Taking your seat", "One moment.");
+  for (let i = 0; ; i++) {
+    try {
+      await post(code, "move", { secret });
+      return;
+    } catch (e) {
+      if (e.message === "offline" && i < 5) { await wait(1500); continue; }
+      if (e.message === "already_member") return void (seated = true);
+      const words = e.message === "not_found" ? "A move link works once, for 2 minutes. Make a new one on the device you are playing on." : why(e);
+      return new Promise((go) => tell("This move link did not work", words, ["Continue", go]));
     }
   }
-  const turn = hand && `${hand.hand}/${hand.turn}`;
-  if (legal && $("prefold").checked && queued !== turn) {
-    queued = turn;
-    // A queued action must look like a thought about one, so it waits a random moment.
-    setTimeout(() => { if (state.hand && `${state.hand.hand}/${state.hand.turn}` === turn && state.legal) act(state.legal.check ? "check" : "fold"); },
-      800 + Math.random() * 2200);
-  }
-  $("commands").replaceChildren();
-  for (const c of ["start", "pause", "sit_out", "sit_in", "leave", "move"])
-    if (you.can.includes(c)) button($("commands"), c, () => send(c));
-  if (hand && hand.done) button($("commands"), "Show my cards", () =>
-    send("show", { cards: hand.players.find((p) => p.person === you.id).cards.map((_, i) => i) }));
-  if (you.move_request) {
-    button($("commands"), "New device is me", () => send("move_answer", { request: you.move_request.request, mine: true }));
-    button($("commands"), "Not me", () => send("move_answer", { request: you.move_request.request, mine: false }));
-  }
-  $("requests").replaceChildren();
-  for (const r of state.requests || []) {
-    const li = item($("requests"), `${r.name} wants ${r.stack}. ${r.note || ""} ${r.played_before ? "Played here before." : ""}`);
-    button(li, "Approve", () => send("approve", { request: r.id }));
-    if (r.same_name_as) button(li, `Give ${names[r.same_name_as].name}'s seat back`, () => send("approve", { request: r.id, replaces: r.same_name_as }));
-    button(li, "Decline", () => send("decline", { request: r.id }));
-  }
-  $("log").textContent = [...state.log.map((l) => l.text), ...state.chat.map((c) => `${c.name}: ${c.text}`)].join("\n");
-  $("raw").textContent = JSON.stringify(state, null, 1);
-  if (hand) checkSeals(hand);
 }
-
-function connect() {
-  ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}${api}/ws`);
-  ws.onmessage = (e) => {
-    const m = JSON.parse(e.data);
-    if (m.type === "state") {
-      if (m.version <= version) return;
-      version = m.version;
-      state = m;
-      $("table").hidden = false;
-      draw();
-    } else if (m.error) say("Refused: " + m.error);
-    else if (m.secret) say(`Open this on the other device within 2 minutes: ${location.origin}${location.pathname}#move=${m.secret}`);
-  };
-  ws.onclose = (e) => {
-    $("table").hidden = true;
-    if (e.code === 4002) say("Open in too many tabs");
-    else setTimeout(refresh, 1000 + Math.random() * 1000);
-  };
-}
-
-async function refresh() {
-  clearTimeout(poll);
-  const r = await fetch(api);
-  if (!r.ok) return say(r.status === 404 ? "No such table" : "Try again soon");
-  const s = await r.json();
-  $("ask").hidden = $("pin").hidden = s.status !== "none";
-  say(`${s.title}, hosted by ${s.host}: ${s.status}`);
-  if (s.status === "member") connect();
-  else if (s.status !== "none") poll = setTimeout(refresh, 2500);
-}
-
-$("create").onsubmit = async (e) => {
-  e.preventDefault();
-  const made = await post("/api/tables", {
-    ...fields(e.target), games: ["nlhe", "plo"],
-    stakes: { small_bet: 20, ante: 4, bring_in: 5, small_blind: 5, big_blind: 10 },
-  });
-  if (made) location.href = "/t/" + made.code;
-};
-$("ask").onsubmit = async (e) => { e.preventDefault(); if (await post(api + "/request", fields(e.target))) refresh(); };
-$("pin").onsubmit = async (e) => { e.preventDefault(); if (await post(api + "/pin", fields(e.target))) refresh(); };
-$("chat").onsubmit = (e) => { e.preventDefault(); send("chat", fields(e.target)); e.target.reset(); };
+addEventListener("hashchange", async () => {
+  if (!location.hash.startsWith("#move=")) return;
+  if (room) {
+    history.replaceState(null, "", location.pathname);
+    return toast(SEATED);
+  }
+  await takeMove();
+  refresh();
+});
 
 (async () => {
-  if (!code) { $("create").hidden = false; return; }
-  const move = new URLSearchParams(location.hash.slice(1)).get("move");
-  if (move) {
-    history.replaceState(null, "", location.pathname); // the secret leaves the address bar before it is used
-    await post(api + "/move", { secret: move });
+  if (!code) {
+    $("create").elements.title.value = `${new Date().toLocaleDateString("en-US", { weekday: "long" })} night`;
+    return screen("create");
   }
-  refresh();
+  loadAll();
+  await takeMove();
+  await refresh();
+  if (seated) toast(SEATED);
 })();

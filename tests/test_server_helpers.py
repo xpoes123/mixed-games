@@ -22,7 +22,7 @@ class Site:
     """The app as production runs it, apart from the port and whatever config a test overrides."""
 
     def __init__(self, db, **config):
-        config = {"limits": FREE, "clock": FAST, "idle_seconds": 3600, **config}
+        config = {"limits": FREE, "clock": FAST, "idle_seconds": 3600, "away_after": 0.05, **config}
         self.config = srv.Config(db=str(db), **config)
         self.app = srv.create_app(self.config)
         options = {**srv.uvicorn_options(self.config), "port": 0}
@@ -74,6 +74,7 @@ class Player:
         self.got: list[str] = []  # every body and every frame, as received
         self.replies: dict = {}
         self.states: list[dict] = []
+        self.pongs: list[dict] = []
         self.closed = None
         self.next_id = 0
 
@@ -95,7 +96,8 @@ class Player:
 
     def create(self, **over):
         r = self.http("POST", "/api/tables", {"title": "Friday", "name": self.name, "stack": 1000, "pin": "135790",
-                                              "stakes": STAKES, "games": ["nlhe"], "rotate_every": 6, **over})
+                                              "stakes": STAKES, "games": ["nlhe"], "rotate_every": 6,
+                                              "run_twice": "off", **over})  # tests of running it twice turn it on
         assert r.status_code == 200, r.text
         self.code = r.json()["code"]
         return self
@@ -126,6 +128,8 @@ class Player:
                 m = json.loads(text)
                 if m.get("type") == "state":
                     self.states.append(m)
+                elif m.get("type") == "pong":
+                    self.pongs.append(m)
                 else:
                     self.replies[m["re"]] = m
         except ConnectionClosed:

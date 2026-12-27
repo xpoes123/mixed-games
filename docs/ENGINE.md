@@ -2,44 +2,59 @@
 
 `from poker.games import GAMES, ORDER, Stakes` and `from poker.engine import Hand, IllegalAction`
 
-- `ORDER` = `["td27", "lhe", "o8", "razz", "stud", "stud8", "nlhe", "plo"]`. `GAMES[key]["name"]` is the display name.
-- **Only `READY` = `["nlhe", "plo"]` can be played now.** Any other key raises `ValueError("game not ready")`, so offer `READY`, not
+- `ORDER` = `["td27", "lhe", "o8", "razz", "stud", "stud8", "nlhe", "plo", "plo5", "plo6", "drawmaha", "omahabac", "omahajack"]`. `GAMES[key]["name"]` is the display name.
+- **Only `READY` = `["nlhe", "plo", "plo5", "plo6", "drawmaha", "omahabac", "omahajack"]` can be played now.** Any other key raises `ValueError("game not ready")`, so offer `READY`, not
   `ORDER`. Everything below about limit, stud and draw games is the planned shape, coded but not tested.
 - `Stakes(small_bet=20, ante=4, bring_in=5, small_blind=5, big_blind=10)`. Whole chips.
   Limit games bet `small_bet` early and twice that late; their blinds are `small_bet // 2` and `small_bet`.
   Stud games use `ante` and `bring_in`. NLHE and PLO use `small_blind` and `big_blind`.
   `Stakes(**dict)` and `dataclasses.asdict(stakes)` convert. Bad values raise `ValueError` with a fixed message.
 - `Hand.new(...)` needs 2 to 6 distinct seats, every stack at least 1, button on one of the seats. Otherwise `ValueError`.
+  `games.SEATS[key]` is how many players one deck serves with two whole boards, nothing burned: `(52 - 10) // cards each`, so `nlhe` 21, `plo` 10,
+  `plo5`, `omahabac` and `omahajack` 8, `plo6` 7. `drawmaha` 6, because discards have to come back. More are refused too, whatever the table allows.
   **A new hand can already be `done`** (blinds or antes put everyone all in). Check `done` after `new`, not only after `act`.
 
+## Run it twice
+`Hand.new(..., ask_runs=True)` stops the hand when everybody is all in, two or more hands are live (and shown) and board cards are due.
+- `hand.waiting`: `"runs"` = call `choose_runs(1)` or `choose_runs(2)`; `"deal"` = it runs twice, call `deal_next()` for each further street; else `None`.
+  While waiting `to_act` is `None`, `done` is false and `legal()` is all off. Each call adds 1 to `turn` and is in the dump, so a load resumes at the same point.
+- `choose_runs(1)` deals the rest at once, exactly as without the question. `choose_runs(2)` deals the first street of run 1. All of run 1 comes, then all of
+  run 2, from the same deck in order: no reshuffle, no burn. PokerKit does the runouts; `_State.run_twice` starts them, because its own
+  question is off in tournament mode, which we need so that everyone shows.
+- `view()["boards"]`, only when run twice: two lists of CARDs, shared cards in both. `board` stays run 1. A card of run 2 is in no view before it is dealt.
+- Each pot is halved, odd chip to run 1. Inside a run everything is as usual: high and low, ties, odd chips left of the button.
+- `wins` then have `"run": 1 | 2`, also when one hand won both. `log` gets `run_twice`, `run` on each later `street`, and one `win` per run, pot, half and seat
+  (`{"type", "run", "pot", "half", "seat", "amount"}`) instead of one per seat. `rest_of_board()` is `[]`.
+
 ## legal()
-Always these five keys. For nobody to act, all are off (`false`/`null`).
+Always these six keys. For nobody to act, all are off (`false`/`null`).
 ```json
 {"fold": true, "check": false, "call": 40,
- "raise": {"kind": "raise", "min": 80, "max": 80, "pot": null}, "discard": null}
+ "raise": {"kind": "raise", "min": 80, "max": 80, "pot": null}, "draw": null, "draw_keep": false}
 ```
 - `call`: chips to ADD now, already capped at the stack. `null` when there is nothing to call.
 - `raise`: `null`, or `kind` = `bet`, `raise` or `complete`. **The action sent must equal `kind`.** `min`/`max` are totals for
   the street. `min == max` in limit or when only an all-in fits. `pot` is the pot-size total (NLHE and PLO), capped to `min..max`.
-- `discard`: `{"max": 5}` on a draw, and everything else is off. Stand pat is `discard` with `cards: []`.
+- `draw`: `{"max": 5, "open": true}` on a draw, and everything else is off. Stand pat is `draw` with `cards: []`. `open`: a single card may be taken face up.
+- `draw_keep`: true when the player has been dealt an open card and must keep or refuse it. Everything else is off.
 - `fold` is true on every betting turn, even when check is free, with one exception:
   **the stud/razz bring-in cannot fold or check.** It gets `fold: false, check: false, call: <bring-in>` and a `complete`.
-  So the timeout rule is: discard `[]` if `discard`; else check if `check`; else fold if `fold`; else call.
+  So the timeout rule is: draw `[]` if `draw`; keep if `draw_keep`; else check if `check`; else fold if `fold`; else call.
 - A player who can only check because nobody is left to bet against is checked automatically, no turn is offered.
-- Kick or leave: when their turn comes, fold if `fold`; on a draw send `discard []`; on a bring-in send `call`.
+- Kick or leave: when their turn comes, fold if `fold`; on a draw the same as on timeout; on a bring-in send `call`.
 
-## act(seat, action, amount=None, cards=None)
-`amount` only with bet/raise/complete (may be omitted when `min == max`). `cards` only with `discard`: distinct 0-based positions
+## act(seat, action, amount=None, cards=None, flag=None)
+`amount` only with bet/raise/complete (may be omitted when `min == max`). `flag` only with `draw` (true: deal the one new card open) and `draw_keep` (true: keep it). `cards` only with `draw`: distinct 0-based positions
 in your own `cards` list. `IllegalAction.code` (also `str(e)`), checked in this order; nothing changes when raised:
 
 | code | when |
 |---|---|
 | `hand_over` | the hand is done |
 | `not_your_turn` | seat is not `to_act` |
-| `unknown_action` | not one of the 7 actions |
+| `unknown_action` | not one of the 8 actions |
 | `not_allowed` | real action, not legal now |
 | `bad_amount` | missing, not an int, out of range, or sent with an action that takes none |
-| `bad_cards` | missing, not a list of distinct valid positions, or sent with another action |
+| `bad_cards` | missing, not a list of distinct valid positions, or sent with another action. Also a wrong `flag` |
 
 ## view(seat)
 Safe to send to that seat as is. `None` gives the public view. Same keys for every viewer and every game.
@@ -65,7 +80,21 @@ Safe to send to that seat as is. `None` gives the public view. Same keys for eve
   without showdown. An uncalled bet goes back to the stack and is not a win.
 - `log` types: `ante blind bring_in fold check call bet raise complete` with `seat` and `amount` (`null` for fold and check);
   bet, raise and complete amounts are street totals, others are chips added. `draw` with `seat`, `count`; `street` with `name`;
-  `reshuffle` with `deck`; `show` and `muck` with `seat`; `win` with `seat`, `amount`. Never a card.
+  `reshuffle` with `deck`; `show` and `muck` with `seat`; `win` with `seat`, `amount`. Never a card, except the one in `draw_open`.
+
+## Drawmaha, Omahabac, Omahajack
+- PokerKit deals all the new cards of a draw at once, after everybody has discarded, and it always bets after a draw. So the draw of Drawmaha is a street of its own with bet
+  `"none"`. `_State.quiet` holds such streets: they skip the betting, and there a player gets the new cards before the next one draws.
+- An open card is not given to PokerKit until it is kept. `Hand.offer` has it; a refused one goes straight to the discards.
+- New deck: everything that is not on the board or in a live hand, without the discards of this draw unless nothing else is left, and never a card to somebody who threw it
+  away in this draw. With six players 19 cards are outside the hands and the flop, so there is always another one.
+- `hands.py` has the second hands as PokerKit hand types: pots, side pots, runs and showing work as in any split game. A bust hand is no hand, as a missing low is in Omaha 8.
+- `wins[].half` is `"omaha"`, `"draw"`, `"bacc"` or `"blackjack"`, also when one hand won everything (a high-low game then has `null`). `null` if all others folded.
+- `log`: `draw` has `"open": true` for an open card, then `draw_open` with `seat` and `card` (a CARD, public) and `draw_keep` with `seat` and `keep`.
+
+## rest_of_board()
+Only when `done`, else `ValueError`. The board cards that would have come, in the order they would have been dealt (nothing is burned), as
+CARDs. `[]` if the board is complete, the game has none, a draw was still to come, or the deck ran out. SECRET until a player asks for them; the server sends them only then.
 
 ## Seals
 `seals[deck][i] = sha256(salt (16 raw bytes) + bytes([i]) + card (2 ASCII chars, "Td"))` in hex.
@@ -73,9 +102,16 @@ Cards are dealt from random positions, so `i` says nothing about when a card was
 Usually one deck. If a draw runs out, a second list appears and **all 52 cards are resealed**, held ones too, with new salts and
 positions, and every visible card then points to the newest deck. Otherwise the deck number of a shown card would reveal that it was drawn late.
 
+`Hand.new(..., flip=100)`: everyone's ante is 100 and nobody has a decision. The hand is `done` when `new` returns, all cards shown. `stacks()` and `view()`
+count the chips kept aside, `view()["kind"]` is `"flip"`. The amount may not be above the smallest stack.
+
+`hand.last_call`: true when the player to act faces a bet on the river and nobody acts after them, so a call or a fold ends the hand. Only then `open_hands()` turns
+every hand still in face up for good: `view()` gives their cards to everyone, also if they then fold or muck. `opened_cards()` lists those the showdown did not show.
+
 ## dump() / load(d)
 SECRET: holds every card. `{"v": 1, "id", "game", "seats": [[seat, stack]], "button", "stakes": {...},
-"decks": [{"cards": [52], "salts": [52 hex], "order": [52 ints]}], "actions": [[seat, action, amount, cards]]}`.
+"ask_runs": false, "flip": null, "decks": [{"cards": [52], "salts": [52 hex], "order": [52 ints]}], "actions": [[seat, action, amount, cards]]}`, with the `flag` as a fifth item if there was one.
+`actions` also holds `[null, "runs", 1 or 2, null]` , `[null, "deal", null, null]` and `[null, "open", null, null]`. Dumps without `ask_runs` or `flip` load as false and null.
 `load` replays the actions, so a dump must not outlive a rules change: finish live hands before deploying one.
 When `done`, store `view(None)` as history and delete the dump. `view(None)` holds no salt or card beyond what was shown.
 Engine exceptions never carry cards. `RuntimeError("engine: ...")` means a bug: reload the hand from the last stored dump.

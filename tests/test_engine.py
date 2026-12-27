@@ -9,11 +9,12 @@ import json
 
 import pytest
 
+from poker import engine
 from poker.engine import CARDS, Hand, IllegalAction
-from poker.games import GAMES, ORDER, READY, Stakes
+from poker.games import GAMES, ORDER, READY, SEATS, Stakes
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
-OFF = {"fold": False, "check": False, "call": None, "raise": None, "discard": None}
+OFF = {"fold": False, "check": False, "call": None, "raise": None, "draw": None, "draw_keep": False}
 DRY = "2c7d9hJs4c"  # no straight or flush for the hands used with it
 
 
@@ -292,6 +293,24 @@ def test_hidden_card_is_exactly_down_and_public_view_matches():
     assert h.view(1)["log"] == h.view(None)["log"]
 
 
+@pytest.mark.parametrize("game, cards, most", [("nlhe", 2, 21), ("plo", 4, 10), ("plo5", 5, 8), ("plo6", 6, 7)])
+def test_the_deck_is_enough_for_a_full_table_and_two_boards(game, cards, most, monkeypatch):
+    assert SEATS[game] == most and most * cards + 10 <= 52 < (most + 1) * cards + 10
+    monkeypatch.setattr(engine, "MAX_SEATS", 99)
+    h = Hand.new("h", game, [(i, 5) for i in range(most)], 0, Stakes(), ask_runs=True)
+    while h.to_act is not None:
+        h.act(h.to_act, "call" if h.legal()["call"] else "check")
+    h.choose_runs(2)
+    while not h.done:
+        h.deal_next()
+    v = h.view(None)
+    faces = [c["card"] for x in [*v["boards"], *(p["cards"] for p in v["players"])] for c in x]
+    assert len(faces) == len(set(faces)) == most * cards + 10 and len(v["seals"]) == 1  # never a second deck
+    assert sum(h.stacks().values()) == 5 * most
+    with pytest.raises(ValueError, match="bad seats"):
+        Hand.new("h", game, [(i, 5) for i in range(most + 1)], 0, Stakes())
+
+
 def test_seal_format():
     h = Hand.new("h", "plo", [(1, 100), (2, 100)], 1, Stakes())
     [seals] = h.view(None)["seals"]
@@ -309,13 +328,13 @@ def test_decks_are_fresh_and_positions_random():
 
 
 def test_production_cannot_choose_a_deck():
-    assert list(inspect.signature(Hand.new).parameters) == ["hand_id", "game", "seats", "button", "stakes"]
+    assert list(inspect.signature(Hand.new).parameters) == ["hand_id", "game", "seats", "button", "stakes", "ask_runs", "flip"]
 
 
 @pytest.mark.parametrize("args, code", [
     ((1, "check"), "not_your_turn"), ((None, "fold"), "not_your_turn"), ((3, "shove"), "unknown_action"),
     ((3, None), "unknown_action"), ((3, ["fold"]), "unknown_action"), ((3, "check"), "not_allowed"),
-    ((3, "bet", 30), "not_allowed"), ((3, "complete", 30), "not_allowed"), ((3, "discard", None, []), "not_allowed"),
+    ((3, "bet", 30), "not_allowed"), ((3, "complete", 30), "not_allowed"), ((3, "draw", None, []), "not_allowed"), ((3, "draw_keep"), "not_allowed"),
     ((3, "raise"), "bad_amount"), ((3, "raise", 19), "bad_amount"), ((3, "raise", 1001), "bad_amount"),
     ((3, "raise", 30.0), "bad_amount"), ((3, "raise", True), "bad_amount"), ((3, "raise", "30"), "bad_amount"),
     ((3, "raise", -5), "bad_amount"), ((3, "call", 10), "bad_amount"), ((3, "fold", 0), "bad_amount"),
@@ -343,7 +362,7 @@ def test_dump_is_plain_json_and_resumes():
     assert all(twin.view(s) == h.view(s) for s in (None, 1, 2, 3))
 
 
-@pytest.mark.parametrize("game", [g for g in ORDER if g not in ("nlhe", "plo")])
+@pytest.mark.parametrize("game", [g for g in ORDER if g not in ("nlhe", "plo", "plo5", "plo6", "drawmaha", "omahabac", "omahajack")])
 def test_untested_games_refuse_to_start(game):
     assert game not in READY and game in GAMES
     with pytest.raises(ValueError, match="game not ready"):

@@ -1,0 +1,150 @@
+// Keeps the table in step with the server: the server's clock, your own action drawn before the answer comes, and states that arrive in bursts.
+// No DOM and no socket in here, so tests/sync.test.mjs can run it in node.
+
+/**
+ * The server's time, measured. Of the recent pings the one with the shortest round trip is believed, as in NTP.
+ * It never runs backwards: when it was ahead it stands still for a moment instead.
+ */
+export function makeClock(local = () => performance.now()) {
+  let pings = [], low = -Infinity, offset = null, last = -Infinity;
+  const best = () => { offset = Math.max(low, pings.length ? pings.reduce((a, b) => (b.rtt < a.rtt ? b : a)).off : low); };
+  return {
+    /** A state left the server at `now`, so it is at least that late there. */
+    atLeast(now) {
+      const off = now - local();
+      if (off <= low) return;
+      low = off;
+      best();
+    },
+    /** t: our clock when the ping left. now: the server's when it answered. */
+    pong(t, now) {
+      const rtt = local() - t, off = now - t - rtt / 2;
+      // Both cannot be right: this device slept, or a clock was set. Believe the new one.
+      if (pings.some((p) => Math.abs(p.off - off) > (p.rtt + rtt) / 2 + 20)) { pings = []; low = -Infinity; }
+      pings = [...pings.slice(-11), { rtt, off }];
+      best();
+    },
+    now() {
+      const t = local() + (offset ?? 0);
+      return last = t < last - 3000 ? t : Math.max(last, t); // that far off was not a wobble but a wrong clock
+    },
+    get rtt() { return pings.length ? Math.min(...pings.map((p) => p.rtt)) : null; },
+  };
+}
+
+/**
+ * What the table looks like once this action has counted, as far as you may know it: your own chips, and that your turn is over.
+ * Not who is next, nor whether the street or the hand ends. Null for actions that are not worth a guess.
+ */
+export function guess(state, { action, amount }) {
+  const h = state.hand, me = h?.players.find((p) => p.seat === state.you.seat);
+  if (!me || !state.legal) return null;
+  const entry = { type: action, seat: me.seat, amount: null }; // as the server writes it
+  let add = 0;
+  if (action === "call") entry.amount = add = state.legal.call || 0;
+  else if (["bet", "raise", "complete"].includes(action)) { entry.amount = amount; add = amount - me.bet; }
+  else if (action !== "fold" && action !== "check") return null;
+  const mine = { ...me, bet: me.bet + add, stack: me.stack - add, all_in: me.all_in || (add > 0 && add === me.stack), folded: action === "fold" };
+  const { legal, ...rest } = state;
+  return { ...rest, guess: true, turn_id: null, timer: null,
+    people: state.people.map((p) => (p.id === state.you.id ? { ...p, stack: mine.stack } : p)),
+    hand: { ...h, turn: h.turn + 1, to_act: null, pot: h.pot + add, players: h.players.map((p) => (p === me ? mine : p)), log: [...h.log, entry] } };
+}
+
+const last = (a) => a[a.length - 1];
+/** Did something happen at the table between these two that is played out, not just drawn? */
+const moved = (a, b) => a.hand?.hand !== b.hand?.hand || !!b.hand && (a.hand.log.length !== b.hand.log.length || a.hand.done !== b.hand.done);
+
+const BEAT = 120; // at least this between two events, so a burst is a quick run of events and not one noise
+const PATIENCE = 1000; // no state waits longer than this for the ones before it
+const FAR = 3; // more events than this behind: go straight to the present
+const GAP = 1500; // away longer than this: the present, without playing what was missed
+
+/**
+ * Sits between the socket and the table. `table` is set once the table exists: {update(state, {fresh}), busy(), hurry(k), note(text)}.
+ * send(type, fields): the socket's own. hidden(): is the tab in the background.
+ */
+export function makeSync({ send, hidden = () => document.hidden, local = () => performance.now() }) {
+  let truth = null, shown = null, mine = null; // the newest state, what the table was last given, the action drawn ahead of the server
+  let line = [], timer = 0, beat = -Infinity, lostAt = null, calmTill = -Infinity;
+
+  function show(state, fresh = false) {
+    if (shown && moved(shown, state)) beat = local();
+    shown = state;
+    self.table.update(state, { fresh });
+  }
+  function jump(state) {
+    clearTimeout(timer);
+    line = [];
+    show(state, true);
+  }
+  function pump() {
+    clearTimeout(timer);
+    while (line.length) {
+      if (line.length > FAR || (hidden() && line.length > 1)) return jump(last(line).state);
+      const { state, at } = line[0], now = local();
+      if (shown && moved(shown, state) && !hidden()) {
+        if (now - at >= PATIENCE) { if (line.length > 1) return jump(last(line).state); }
+        else {
+          const wait = self.table.busy?.() ? PATIENCE - (now - at) : beat + BEAT - now;
+          if (wait > 0) { timer = setTimeout(pump, wait); return; }
+        }
+      }
+      line.shift();
+      show(state);
+    }
+  }
+  function putBack(words) {
+    mine = null;
+    jump(truth);
+    if (words) self.table.note?.(words);
+  }
+
+  const self = {
+    table: null,
+    /** Every new state, in order. */
+    state(state) {
+      truth = state;
+      if (mine && state.hand?.hand === mine.hand && state.hand.turn === mine.turn) { // something else changed; it is still our turn over there
+        const g = guess(state, mine.msg);
+        return g ? show(g) : putBack();
+      }
+      if (mine) {
+        const { hand, n, entry } = mine, real = state.hand?.hand === hand ? state.hand.log[n] : null;
+        if (real && ["type", "seat", "amount"].some((k) => real[k] !== entry[k]))
+          return putBack("Your turn was over"); // the clock, or your other screen
+        mine = null;
+      }
+      if (local() < calmTill) return jump(state);
+      const tail = last(line);
+      if (tail && !moved(tail.state, state)) tail.state = state;
+      else {
+        line.push({ state, at: local() });
+        // The hold after your own all in is drawn from a guess: let it finish. Otherwise a queue means hurry.
+        if (shown && moved(shown, state) && !(shown.guess && line.length === 1)) self.table.hurry?.(line.length > 1 ? .4 : .5);
+      }
+      pump();
+    },
+    /** The table has played out what it had. */
+    idle: () => pump(),
+    lost() { lostAt ??= local(); },
+    /** Connected again; the newest state follows at once, if there is a newer one. */
+    back() { if (lostAt !== null && local() - lostAt > GAP) calmTill = local() + 50; lostAt = null; },
+    /** The tab is in front again. What was held back while it slept is not news. */
+    awake() { calmTill = local() + 700; if (line.length) jump(last(line).state); },
+    send(type, fields) {
+      if (type !== "act") return send(type, fields);
+      // The buttons belong to the state on screen. A newer one may be waiting in line, or this action was already pressed.
+      if (!shown || shown.guess || shown.hand?.hand !== truth.hand?.hand || shown.hand?.turn !== truth.hand?.turn) return Promise.reject(new Error("stale"));
+      const h = truth.hand, turn_id = truth.turn_id, drawn = guess(truth, fields);
+      const me = mine = drawn && { hand: h.hand, turn: h.turn, n: h.log.length, entry: last(drawn.hand.log), msg: fields };
+      if (drawn) show(drawn);
+      return send(type, { ...fields, turn_id }).catch((e) => {
+        if (me && mine === me && e.message !== "closed") putBack(e.message === "stale" ? "Your turn was over" : "");
+        throw e;
+      });
+    },
+    stop() { clearTimeout(timer); line = []; mine = null; },
+  };
+  return self;
+}

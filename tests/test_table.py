@@ -6,14 +6,15 @@ from pathlib import Path
 import pytest
 
 from poker import table as mod
-from poker.table import COMMANDS, Clock, NewTable, Refused, SeatRequest, Table, digest, fold_name, parse
+from poker.table import COMMANDS, Clock, NewTable, Refused, SeatRequest, Table, digest, fold_name, parse, same_name
 
 STAKES = {"small_blind": 5, "big_blind": 10}
 NOW = 1_000_000.0
 
 
 def make(n=3, clock=Clock(), **over):
-    m = parse(NewTable, {"title": "T", "name": "P0", "stack": 1000, "pin": "123456", "stakes": STAKES, "games": ["nlhe"], **over})
+    m = parse(NewTable, {"title": "T", "name": "P0", "stack": 1000, "pin": "123456", "stakes": STAKES, "games": ["nlhe"],
+                         "run_twice": "off", **over})  # tests of running it twice turn it on
     t = Table.create(m, ["00", "x"], digest("0"), clock, NOW)
     for i in range(1, n):
         add(t, i)
@@ -50,6 +51,41 @@ def code(call, *a, **k):
 def total(t):
     return sum(t.view_for(t.host, NOW)["people"][i]["stack"] for i in range(len(t.people))) + (
         t.hand.view(None)["pot"] if t.hand else 0)
+
+
+# --- games with more cards ---
+
+@pytest.mark.parametrize("game, cards", [("plo5", 5), ("plo6", 6)])
+def test_five_and_six_cards_at_a_full_table(game, cards):
+    t = make(6, games=[game, "nlhe"], rotate_every=1)
+    host(t, "start")
+    p = t._actor()
+    own = [s for s in t.view_for(p.id, NOW)["hand"]["players"] if s["seat"] == p.seat][0]["cards"]
+    assert len(own) == cards and all("card" in c for c in own)
+    first = t._actor().id
+    move(t, "fold")
+    while t.hand:
+        move(t, "call" if t.hand.legal()["call"] else "check")
+    t.command(first, {"type": "show", "cards": list(range(cards))}, NOW)  # all of them, also after folding
+    assert len(t.history[-1]["shown"][str(t.people[first].seat)]) == cards
+    t.tick(NOW + 6)
+    assert t.hand.game == "nlhe"
+
+
+def test_no_game_the_deck_cannot_serve(monkeypatch):
+    """Cannot happen with six seats. It would with more, so it is refused rather than failing in the middle of an evening."""
+    monkeypatch.setattr(mod, "SEATS", 9)
+    t = make(7)
+    host(t, "settings", games=["nlhe", "plo6"])
+    assert code(add, t, 7) == "table_full"
+    host(t, "settings", games=["plo5"])
+    add(t, 8)
+    assert code(add, t, 9) == "table_full" and len(t.people) == 8
+    assert code(host, t, "settings", games=["nlhe", "plo6"]) == "too_many_players" and t.games == ["plo5"]
+    host(t, "settings", games=["plo"])
+    add(t, 10)
+    assert code(host, t, "settings", games=["plo5"]) == "too_many_players"
+    t.request(digest("x"), parse(SeatRequest, {"name": "Zed"}), None, NOW)  # may ask; there is just no seat
 
 
 # --- time ---
@@ -285,7 +321,7 @@ def test_illegal_moves_change_nothing():
     t = make(3)
     host(t, "start")
     before = json.dumps(t.dump(), sort_keys=True)
-    for action, more in (("check", {}), ("bet", {"amount": 50}), ("raise", {}), ("raise", {"amount": 11}), ("discard", {"cards": []}),
+    for action, more in (("check", {}), ("bet", {"amount": 50}), ("raise", {}), ("raise", {"amount": 11}), ("draw", {"cards": []}),
                          ("raise", {"amount": 1001}), ("call", {"amount": 10}), ("complete", {"amount": 20}), ("fold", {"cards": [0]})):
         assert code(move, t, action, **more) == "illegal", (action, more)
     assert json.dumps(t.dump(), sort_keys=True) == before
@@ -361,6 +397,12 @@ def test_memory_is_bounded():
     {"type": "settings", "games": ["nlhe", "nlhe"]}, {"type": "settings", "games": ["stud"]}, {"type": "settings", "stakes": {"x": 1}},
     {"type": "settings", "stakes": {"big_blind": 1}}, {"type": "settings", "stakes": {"big_blind": 10**9}}, {"type": "settings", "rotate_every": 0},
     {"type": "act", "hand": "h", "turn": 0, "action": "cheat"}, {"type": "act", "hand": "h", "turn": 0, "action": "fold", "cards": [0, 0]},
+    {"type": "rabbit"}, {"type": "rabbit", "hand": 5}, {"type": "rabbit", "hand": "h", "cards": [0]},
+    {"type": "rebuy"}, {"type": "rebuy", "amount": 0}, {"type": "rebuy", "amount": -5}, {"type": "rebuy", "amount": 1.0}, {"type": "rebuy", "amount": True},
+    {"type": "rebuy", "amount": "5"}, {"type": "rebuy", "amount": None}, {"type": "rebuy", "amount": 10_000_001}, {"type": "rebuy", "amount": 5, "person": "x"},
+    {"type": "rebuy_cancel", "amount": 5}, {"type": "rebuy_answer", "person": "x"}, {"type": "rebuy_answer", "ok": True},
+    {"type": "rebuy_answer", "person": "x", "ok": 1}, {"type": "rebuy_answer", "person": "x", "ok": True, "amount": 0},
+    {"type": "rebuy_answer", "person": "x", "ok": True, "amount": 10_000_001}, {"type": "rebuy_answer", "person": "x", "ok": True, "approved": True},
     {"type": "show", "cards": []}, {"type": "show", "cards": [-1]}, {"type": "start", "now": 1}, {"type": "approve"},
 ])
 def test_bad_messages(raw):
@@ -388,6 +430,65 @@ def test_name_folding():
     assert fold_name("Maya") != fold_name("Mia") and fold_name("\U0001f600") != fold_name("\U0001f601")
 
 
+@pytest.mark.parametrize("name", [
+    "José", "Zoë", "Jose\u0301", "李雷", "Иван", "Їжак", "Nguyễn", "Łukasz", "Søren", "Strauß", "O'Brien", "O\u2019Brien", "J.R. 2", "Anne-Marie",
+    "Γιώργος", "さくら", "ガッキー", "佐々木", "민준", "דוד", "محمد", "अमित", "สมชาย", "Kamaʻi", "Maya 🎲", "👩\u200d🚀 Ana", "Kim ❤\ufe0f", "🏳\ufe0f\u200d🌈", "ＭＡＹＡ"])
+def test_ordinary_names_are_fine(name):
+    assert parse(SeatRequest, {"name": name, "stack": 5})
+
+
+@pytest.mark.parametrize("name", [
+    "Leo\u3164", "L\u115feo", "L\u1160eo", "Leo\uffa0", "Leo\u2800", "\u3164", "\u2800", "\ufe0f", "\u200d\ufe0f", "Leo\u034f", "Leo\u17b4", "Leo\u180b",
+    "\ua4e1eo", "\ua4e1\ua4f0\ua4f3", "Le\u0585", "Le\u1d0f", "Le\u0ed0", "Le\u101d", "Le\u3007", "\u01c0eo", "Le\u06f5", "\u05d5eo", "\u4e28eo", "\u0196eo",
+    "Le\u25cb", "\u2758eo", "L\u0435o", "\u041beo", "\u13deeo", "\U00010411eo"])
+def test_invisible_mixed_and_rare_letters_are_refused(name):
+    assert code(parse, SeatRequest, {"name": name, "stack": 5}) == "invalid"
+    t = make(2)
+    t.request(digest("9"), parse(SeatRequest, {"name": "Leo", "stack": 5}), None, NOW)
+    assert code(host, t, "approve", request=list(t.requests)[0], name=name) == "invalid"
+
+
+def test_whole_names_in_look_alike_letters_are_the_same_name():
+    pairs = [("MAYA", "ΜΑΥΑ"), ("Νίκη", "ΝΙΚΗ"), ("Leo", "Leð"), ("Leo", "Leoʻ"), ("Hatty", "Ħaŧŧy"), ("Haha", "Һаһа"), ("Maya", "Мауа")]
+    assert all(same_name(a, b) and same_name(b, a) for a, b in pairs)
+    assert not same_name("Maya", "Mia") and not same_name("Νίκη", "Νίκος")
+
+
+def test_old_names_can_still_come_back_by_pin():
+    assert parse(mod.PinTakeover, {"name": "L\u0435o", "pin": "123456"})
+
+
+def test_a_stack_above_sixty_million_can_go_all_in():
+    t = make(2)
+    for p in t.people.values():
+        p.stack = p.bought_in = 90_000_000
+    host(t, "start")
+    move(t, "raise", amount=90_000_000)
+    move(t, "call")
+    assert t.hand is None
+
+
+@pytest.mark.parametrize("route", ["move", "pin", "approved"])
+def test_one_browser_never_holds_two_seats(route):
+    t = make(3)
+    me, other, token = person(t, 1), person(t, 2), digest("1")
+    before = other.token
+    if route == "move":
+        secret = t.command(other.id, {"type": "move"}, NOW)["secret"]
+        assert code(t.move_here, secret, token, NOW) == "already_member"
+    elif route == "pin":
+        other.pin, other.pin_tries = ["00", "x"], 3
+        assert code(t.pin_result, other.id, other.pin, "x", token, NOW) == "already_member"
+        assert other.pin_tries == 3
+    else:  # cannot happen through the API; must still not break the clock
+        t.request(digest("9"), parse(SeatRequest, {"name": "P2", "stack": 5}), None, NOW)
+        r = next(iter(t.requests.values()))
+        r.update(token=token, replaces=other.id)
+        t.tick(NOW)
+        assert t.requests == {}
+    assert other.token == before and t.person(token) is me
+
+
 def test_every_example_in_the_api_doc_is_accepted():
     doc = (Path(__file__).parent.parent / "docs" / "API.md").read_text()
     seen = set()
@@ -397,12 +498,13 @@ def test_every_example_in_the_api_doc_is_accepted():
         raw.pop("id")
         parse(COMMANDS[kind][1], raw)
         seen.add((kind, raw.get("action")))
-    assert {k for k, _ in seen} == set(COMMANDS) and {a for _, a in seen if a} == {"fold", "check", "call", "bet", "raise", "discard", "complete"}
+    assert {k for k, _ in seen} == set(COMMANDS) and {a for _, a in seen if a} == {"fold", "check", "call", "bet", "raise", "complete", "draw", "draw_keep"}
     state = json.loads(re.search(r'```json\n(\{"type": "state".*?)```', doc, re.S)[1])
     t = make(3)
     host(t, "start")
-    real = {**t.view_for(t._actor().id, NOW), "requests": 0, "pin_locked": 0, "version": 0, "now": 0}
+    real = {**t.view_for(t._actor().id, NOW), "requests": 0, "pin_locked": 0, "version": 0, "now": 0, "boot": 0}
     assert set(state) == set(real)
     for key in ("table", "you", "hand", "legal", "timer"):
         assert set(state[key]) == set(real[key]), key
+    assert set(state["ledger"][0]) == set(real["ledger"][0]) and sum(x["net"] for x in state["ledger"]) == 0
     assert set(state["people"][0]) == set(real["people"][0]) and set(state["hand"]["players"][0]) == set(real["hand"]["players"][0])

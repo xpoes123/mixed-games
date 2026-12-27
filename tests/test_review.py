@@ -1,0 +1,272 @@
+"""The hand reviewer's recorder and arithmetic (poker/static/review.js), run in node on states made by the real table."""
+import hashlib
+import json
+import random
+import re
+import shutil
+import subprocess
+from itertools import combinations
+from pathlib import Path
+
+import pytest
+from pokerkit import OmahaHoldemHand, StandardHighHand
+
+from poker.engine import CARDS, Hand
+from poker.table import Clock, Refused
+from test_table import NOW, host, make, person
+
+STATIC = Path(__file__).parents[1] / "poker" / "static"
+pytestmark = pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+
+CHECK = """
+import * as R from "%(static)s/review.js";
+import { parse, steps, stringify } from "%(static)s/handfile.js";
+import { readFileSync } from "node:fs";
+const { states, truth, seed } = JSON.parse(readFileSync(0, "utf8"));
+let r = seed; const rnd = () => (r = r * 48271 %% 2147483647) / 2147483647;
+const bad = []; const must = (ok, what) => { if (!ok) bad.push(what); };
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+class Box { // localStorage with a size limit
+  constructor(limit = Infinity) { this.m = new Map(); this.limit = limit; }
+  get length() { return this.m.size; }
+  key(i) { return [...this.m.keys()][i] ?? null; }
+  getItem(k) { return this.m.get(k) ?? null; }
+  removeItem(k) { this.m.delete(k); }
+  setItem(k, v) {
+    let n = k.length + v.length; for (const [a, b] of this.m) if (a !== k) n += a.length + b.length;
+    if (n > this.limit) throw new Error("full"); this.m.set(k, v); this.wrote?.(k, v);
+  }
+}
+const open = (box) => { const s = new R.Store(box); s.open("t"); return s; };
+const runs = {
+  full() { const s = open(new Box()); states.forEach((x) => s.take(x)); return s; },
+  gaps() { const s = open(new Box()); states.forEach((x) => rnd() < .6 && s.take(x)); return s; },
+  away() { const s = open(new Box()); states.forEach((x, i) => Math.floor(i / 25) %% 3 && s.take(x)); return s; },
+  reload() { const box = new Box(); let s = open(box); states.forEach((x, i) => { if (i %% 7 === 3) s = open(box); s.take(x); }); return open(box); },
+  tabs() {
+    const box = new Box(), a = open(box), b = open(box); let from = null;
+    box.wrote = (key, newValue) => { const to = from === a ? b : a; to.heard({ key, newValue }); };
+    states.forEach((x) => { for (const s of [a, b]) if (rnd() < .7) { from = s; s.take(x); } }); return b;
+  },
+  late() { const box = new Box(), s = new R.Store(box); states.forEach((x, i) => { if (i === 60) s.open("t"); s.take(x); }); return open(box); }, // the hash of the code takes a moment
+  blocked() { const s = open(new Proxy({}, { get() { throw new Error("no"); } })); states.forEach((x) => s.take(x)); must(!s.saving, "says it saves"); return s; },
+  small() { const box = new Box(40000); box.m.set("poker.review.old.x", "{}"); box.m.set("other", "keep"); const s = open(box); states.forEach((x) => s.take(x)); must(box.getItem("other") === "keep", "deleted a stranger"); return s; },
+};
+const cardsIn = (t) => t.match(/\\b[2-9TJQKA][cdhs]\\b/g) || [], out = {};
+for (const [name, run] of Object.entries(runs)) {
+  const s = run(), items = s.sorted(), seen = { hands: items.length, complete: 0, partial: 0, result: 0, void: 0 };
+  for (const item of items) {
+    const t = truth[item.id], hand = item.hand || R.compile(item.rec), f = R.facts(hand, item.rec), at = `${name} hand ${t.n}`;
+    if (t.void) { must(f.void && !hand, `${at} void`); seen.void++; continue; }
+    must(!f.void, `${at} is not void`);
+    if (f.net !== null && f.me !== null) must(f.net === t.net, `${at} net`);
+    if (f.done) must(f.won === t.won && f.pot === t.pot, `${at} pot`);
+    must(f.cards.every((c, i) => c === "??" || t.mine.includes(c)), `${at} own cards`);
+    must(R.result(f).length > 3 && !/undefined|null|NaN/.test(R.result(f)), `${at} words`);
+    if (!hand) { seen.result++; must(name !== "full", `${at} has no hand`); continue; }
+    const allowed = new Set([...t.shown, ...t.board, ...t.mine]), text = R.asText(hand);
+    must(cardsIn(text).every((c) => allowed.has(c)) && !/undefined|null|NaN/.test(text), `${at} text`);
+    must(same(Object.fromEntries(hand.seats.map((x) => [x.seat, x.stack])), t.start), `${at} start`);
+    const open = new Set([...t.shown, ...t.board]);
+    for (const hideNames of [true, false]) {
+      const file = stringify(R.forFile(hand, { hideCards: true, hideNames }));
+      must(cardsIn(file).every((c) => open.has(c)), `${at} file gives cards away`);
+      must(!hideNames || !/"P\\d"/.test(file), `${at} file gives names away`);
+      must(parse(file).errors.length === 0, `${at} file`);
+    }
+    must(same(parse(stringify(R.forFile(hand, { hideCards: false, hideNames: false }))).hands[0], hand), `${at} round trip`);
+    if (!f.complete) { seen.partial++; must(name !== "full" || !t.turns.length, `${at} incomplete`); continue; }
+    seen.complete++;
+    must(same(Object.fromEntries(hand.results.map((x) => [x.seat, x.stack])), t.end), `${at} end`);
+    if (["full", "reload", "late", "blocked"].includes(name)) must(same([...f.cards].sort(), [...t.mine].sort()), `${at} lost own cards`);
+    const turns = f.states.filter((x) => x.to_act !== null);
+    must(same(turns.map((x) => [x.to_act, x.to_call || null]), t.turns), `${at} price to call`);
+    for (const x of turns) { const o = R.odds(x); if (o) must(o.need > 0 && o.need < 1 && o.win <= x.pot, `${at} odds ${JSON.stringify(o)} pot ${x.pot}`); }
+    const stop = R.stops(f.states); must(stop.at(-1) === f.states.length - 1 && turns.every((x) => stop.includes(x.n - 1)), `${at} stops`);
+    must(f.showdown === t.showdown, `${at} showdown`);
+  }
+  seen.stats = R.stats(items.map((i) => R.facts(i.hand || R.compile(i.rec), i.rec)));
+  delete seen.stats.line;
+  out[name] = seen;
+}
+{ // clear: hands the server still lists stay away, later ones come
+  const s = open(new Box()), half = states.findIndex((x, i) => i > states.length / 2 && x.hand?.done);
+  states.slice(0, half + 1).forEach((x) => s.take(x)); s.clear(states[half]); s.take(states[half]);
+  must(s.sorted().length === 0, "clear"); states.slice(half).forEach((x) => s.take(x)); must(s.sorted().length > 3, "after clear");
+}
+console.log(JSON.stringify({ bad: bad.slice(0, 20), count: bad.length, out }));
+"""
+
+
+def node(script, data):
+    r = subprocess.run(["node", "--input-type=module", "-e", script], input=json.dumps(data), text=True, capture_output=True, timeout=100)
+    assert r.returncode == 0, r.stderr[-2000:]
+    return json.loads(r.stdout)
+
+
+def play(seed, monkeypatch, hands=45):
+    """States one player got, and what really happened."""
+    rng, dealt, new = random.Random(seed), [], Hand.new
+    # The table lets go of a hand that is over the moment it is dealt (blinds put everyone all in), so keep them here.
+    monkeypatch.setattr(Hand, "new", lambda *a: dealt.append(new(*a)) or dealt[-1])
+    t = make(rng.choice([2, 3, 6]), Clock(between_hands=6), games=["nlhe", "plo"], rotate_every=4)
+    me, now, states, truth, cancelled = person(t, 1), NOW, [], {}, False
+
+    def snap():
+        nonlocal now
+        now += .5
+        s = json.loads(json.dumps(t.view_for(me.id, now)))
+        for h in [s["hand"], *s["history"]]:
+            if h:
+                h.pop("seals", None)
+        states.append({**s, "now": int(now * 1000), "version": len(states)})
+
+    host(t, "start", now)
+    while len(truth) < hands:
+        hand = dealt[-1]
+        assert hand.id not in truth
+        seat = me.seat if t.dealt.get(me.seat) == me.id else None
+        v = hand.view(seat)
+        one = truth[hand.id] = {"n": len(truth), "start": dict(sorted(hand.start)), "void": False, "turns": [], "shown": [], "mine": []}
+        if seat is not None:
+            one["mine"] = [c["card"] for p in v["players"] if p["seat"] == seat for c in p["cards"]]
+        snap()
+        cancel = not cancelled and len(truth) > 10 and not hand.done
+        while t.hand:
+            legal, p = t.hand.legal(), t._actor()
+            one["turns"].append([p.seat, legal["call"]])
+            r = legal["raise"]
+            options = ["check"] * 6 if legal["check"] else ["call"] * 6 + ["fold"] * 2
+            action = rng.choice(options + ([r["kind"]] * 3 if r else []))
+            extra = {"amount": rng.choice([r["min"], r["pot"] or r["max"], r["max"], rng.randint(r["min"], r["max"])])} if r and action == r["kind"] else {}
+            t.command(p.id, {"type": "act", "hand": t.hand_id, "turn": t.hand.turn, "action": action, **extra}, now)
+            if cancel and t.hand:
+                snap()
+                t.void_hand(now)
+                one["void"] = cancelled = True
+                snap()
+                host(t, "start", now)
+                break
+            if t.hand:
+                snap()
+        if not one["void"]:
+            v = hand.view(None)
+            won = {s: sum(w["amount"] for w in v["wins"] if w["seat"] == s) for s in one["start"]}
+            one |= {"end": dict(sorted(hand.stacks().items())), "pot": v["pot"], "won": won.get(seat, 0),
+                    "net": hand.stacks()[seat] - one["start"][seat] if seat is not None else None,
+                    "board": [c["card"] for c in v["board"]], "showdown": any(w["hand"] for w in v["wins"]), "log": v["log"], "seat": seat}
+            snap()
+            if rng.random() < .3:
+                p = rng.choice([q for q in t.people.values() if q.id in t.own])
+                try:
+                    t.command(p.id, {"type": "show", "cards": [rng.randint(0, 1)]}, now)
+                    snap()
+                except Refused:
+                    pass
+            shown = t.history[-1]["shown"]
+            one["shown"] = [c["card"] for p in v["players"] for c in p["cards"] if c.get("card")] + [c["card"] for cs in shown.values() for c in cs]
+        for p in t.people.values():  # rebuys and odd stacks between hands
+            if p.stack < 10 or rng.random() < .15:
+                host(t, "set_stack", now, person=p.id, stack=rng.choice([7, 60, 333, 1000, 2500]))
+        if rng.random() < .1:
+            host(t, "settings", now, stakes=rng.choice([{"small_blind": 5, "big_blind": 10}, {"small_blind": 10, "big_blind": 20}]))
+        me.sitting_out = len(t.people) > 2 and rng.random() < .1
+        snap()
+        t._schedule(now)
+        now = max(now, t.next_at or now)
+        if dealt[-1].id in truth:
+            t.tick(now)
+    return states, truth
+
+
+@pytest.mark.parametrize("seed", range(1, 7))
+def test_recorded_hands_match_the_table(seed, monkeypatch):
+    states, truth = play(seed, monkeypatch)
+    got = node(CHECK % {"static": STATIC}, {"states": states, "truth": truth, "seed": seed})
+    assert not got["count"], got["bad"]
+    out = got["out"]
+    whole = [h for h in truth.values() if not h["void"]]
+    # A hand that ended at the blinds with both of them short does not say what the stakes were, so it may be incomplete.
+    assert out["full"]["complete"] >= sum(bool(h["turns"]) for h in whole) and out["full"]["hands"] == len(truth) and out["full"]["void"] == 1
+    assert out["reload"] == out["full"] == out["blocked"] == out["late"]
+    assert out["away"]["complete"] < len(whole)
+    mine = [h for h in whole if h["seat"] is not None]
+    before = [h["log"][:next((i for i, e in enumerate(h["log"]) if e.get("name") == "flop"), None)] for h in mine]
+    chose = [{e["type"] for e in log if e.get("seat") == h["seat"]} & {"call", "bet", "raise"} for h, log in zip(mine, before)]
+    s = out["full"]["stats"]
+    assert s["hands"] == s["vpip"][1] + s["partial"] == len(mine)
+    assert s["net"] == sum(h["net"] for h in mine) and s["biggest"] == max(h["won"] for h in mine)
+    assert s["noNet"] == 0 and s["vpip"][0] == sum(bool(c) for c in chose) and s["pfr"][0] == sum(bool(c & {"bet", "raise"}) for c in chose)
+
+
+def test_storage_never_holds_the_table_code():
+    code, other = "Zk3v9QeXw0aB_c1D", "Aa-3v9QeXw0aB_c1"
+    got = node("""
+import * as R from "%s/review.js";
+import { readFileSync } from "node:fs";
+const { code, other } = JSON.parse(readFileSync(0, "utf8")), m = new Map();
+const box = { get length() { return m.size; }, key: (i) => [...m.keys()][i] ?? null, getItem: (k) => m.get(k) ?? null, removeItem: (k) => m.delete(k), setItem: (k, v) => m.set(k, v) };
+m.set(`poker.hands.${code}.h1`, "a").set(`poker.hands.${code}.skip`, "[]").set(`poker.hands.${other}.h2`, "b").set("poker.panel", "open");
+await R.moveOld(box); await R.moveOld(box);
+console.log(JSON.stringify([...m]));
+""" % STATIC, {"code": code, "other": other})
+    one, two = (hashlib.sha256(c.encode()).hexdigest()[:16] for c in (code, other))
+    assert dict(got) == {"poker.panel": "open", f"poker.review.{one}.h1": "a", f"poker.review.{one}.skip": "[]", f"poker.review.{two}.h2": "b"}
+
+
+def test_cards_that_would_have_come_stay_apart(monkeypatch):
+    states, truth = play(9, monkeypatch, 20)
+    rabbits = {}
+    for s in states:
+        h = s["hand"]
+        if h and h["done"] and s["next_hand_at"] and len(h["board"]) < 5 and not any(w["hand"] for w in h["wins"]):
+            seen = {c["card"] for p in h["players"] for c in p["cards"] if c.get("card")} | {c["card"] for c in h["board"]} | set(truth[h["hand"]]["shown"])
+            rabbits.setdefault(h["hand"], [c for c in CARDS if c not in seen][:5 - len(h["board"])])
+            s["rabbit"] = {"by": s["you"]["id"], "cards": [{"card": c, "deck": 0, "i": 0, "salt": "00"} for c in rabbits[h["hand"]]]}
+    assert rabbits
+    got = node("""
+import * as R from "%s/review.js";
+import { stringify } from "%s/handfile.js";
+import { readFileSync } from "node:fs";
+const states = JSON.parse(readFileSync(0, "utf8")), run = (keep) => { const s = new R.Store(null); states.forEach((x) => s.take(keep ? x : { ...x, rabbit: null })); return s.sorted(); };
+const out = (items) => items.filter((i) => i.hand).map((i) => [i.id, i.rabbit, R.facts(i.hand).board, R.asText(i.hand), stringify(i.hand)]);
+console.log(JSON.stringify([out(run(true)), out(run(false))]));
+""" % (STATIC, STATIC), states)
+    assert {i: cards for i, cards, *_ in got[0] if cards} == {i: c for i, c in rabbits.items() if i in {x[0] for x in got[0]}}
+    assert [[i, *rest] for i, _, *rest in got[0]] == [[i, *rest] for i, _, *rest in got[1]]  # board, text and file are the same without them
+
+
+def test_hand_strength_and_equity():
+    rng = random.Random(3)
+    cases = []
+    for _ in range(400):
+        deal = rng.sample(CARDS, 13)
+        a, b, board, omaha = deal[:4], deal[4:8], deal[8:], rng.random() < .3
+        kind, n = (OmahaHoldemHand, 4) if omaha else (StandardHighHand, 2)
+        x, y = (kind.from_game("".join(h[:n]), "".join(board)) for h in (a, b))
+        cases.append([omaha, a[:n], b[:n], board, (x > y) - (x < y), x.entry.label.value])
+    aces = [[list(a), list(k)] for a in combinations(["As", "Ah", "Ad", "Ac"], 2) for k in combinations(["Ks", "Kh", "Kd", "Kc"], 2)]
+    hero, villain, flop = ["Ah", "Kh"], ["8s", "8c"], ["8h", "5h", "2c"]
+    rest = [c for c in CARDS if c not in hero + villain + flop]
+    share = 0
+    for two in combinations(rest, 2):
+        x, y = (StandardHighHand.from_game("".join(h), "".join([*flop, *two])) for h in (hero, villain))
+        share += 1 if x > y else .5 if x == y else 0
+    got = node("""
+import * as W from "%s/review-worker.js";
+import { readFileSync } from "node:fs";
+const { cases, known, spot } = JSON.parse(readFileSync(0, "utf8"));
+const v = (o, h, b) => (o ? W.omahaValue(h, b) : W.value([...h, ...b])), run = (hands, board) => { const g = W.equity(hands, board); for (;;) { const x = g.next(); if (x.done) return x.value.share; } };
+console.log(JSON.stringify({ cases: cases.map(([o, a, b, board]) => [Math.sign(v(o, a, board) - v(o, b, board)), v(o, a, board) >> 20]), known: known.map((h) => run(h, [])), spot: run(spot.slice(0, 2), spot[2]) }));
+""" % STATIC, {"cases": cases, "known": aces, "spot": [hero, villain, flop]})
+    labels = ["High card", "One pair", "Two pair", "Three of a kind", "Straight", "Flush", "Full house", "Four of a kind", "Straight flush"]
+    assert [[c[4], c[5]] for c in cases] == [[s, labels[k]] for s, k in got["cases"]]
+    assert sum(got["known"]) / 36 == pytest.approx(.8195, abs=.0001)  # aces against kings over all suits, the usual figure
+    assert got["spot"] == pytest.approx(share / 990)
+
+
+def test_reviewer_never_builds_html_from_text():
+    for name in ("review.js", "review-worker.js"):
+        source = (STATIC / name).read_text()
+        assert not re.search(r"innerHTML|insertAdjacentHTML|outerHTML|setAttribute\(\"style|fetch\(|WebSocket", source)
+    assert "data:" not in (STATIC / "review.css").read_text()

@@ -11,10 +11,11 @@ import random
 import pytest
 
 from poker.engine import ACTIONS, CARDS, Hand, IllegalAction
-from poker.games import READY, Stakes
+from poker.games import Stakes
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
 PLAYOUTS, CHUNKS = int(os.environ.get("PLAYOUTS", 1500)), 23  # 23 shares no factor with the seed pattern
+HOLE = {"nlhe": 2, "plo": 4, "plo5": 5, "plo6": 6}
 SEED = int(os.environ.get("SEED", 0))
 
 
@@ -134,7 +135,7 @@ def check_legal(hand, view, game):
     owed = min(top - me["bet"], me["stack"])
     if not any(p["stack"] for p in others):
         owed = min(owed, max(p["bet"] for p in others) - me["bet"])
-    assert legal["fold"] and legal["discard"] is None
+    assert legal["fold"] and legal["draw"] is None and not legal["draw_keep"]
     assert (legal["call"] or 0) == owed and legal["check"] == (owed == 0)
     if r := legal["raise"]:
         stack = me["bet"] + me["stack"]
@@ -172,7 +173,7 @@ def choose(legal, rng, fold, push):
 
 def playout(seed):
     rng = random.Random(seed)
-    game, n = READY[seed % len(READY)], 2 + seed // len(READY) % 5
+    game, n = list(HOLE)[seed % len(HOLE)], 2 + seed // len(HOLE) % 5  # test_split_games.py has the others
     seats = rng.sample(range(1, 10), n)
     sizes = rng.choice([[1000], [3, 8, 14, 60], [40, 100, 101, 350], [7, 200, 1000]])
     start = {s: rng.choice(sizes) + rng.randint(0, 2) for s in seats}
@@ -180,19 +181,19 @@ def playout(seed):
     hand = Hand.new("h", game, list(start.items()), button, Stakes())
     if rng.random() < .25:  # paired-up decks so ties and odd chips are common: board makes the hand
         d = hand.dump()
-        deck, size = d["decks"][0], 2 if game == "nlhe" else 4
+        deck, size = d["decks"][0], HOLE[game]
         royal = ["As", "Ks", "Qs", "Js", "Ts"]
         rest = [c for c in CARDS if c not in royal]
         rng.shuffle(rest)
         # Omaha cannot play the board: hand out matching ranks instead
-        if game == "plo":
+        if game != "nlhe":
             rest.sort(key=lambda c: "23456789TJQKA".index(c[0]))
         deck["cards"], deck["order"] = rest[:n * size] + royal + rest[n * size:], list(range(52))
         hand = Hand.load(d)
     secret = hand.dump()
     dealt = [secret["decks"][0]["cards"][i] for i in secret["decks"][0]["order"]]
     ring = sorted(seats, key=lambda s: (s <= button, s))
-    size = 2 if game == "nlhe" else 4
+    size = HOLE[game]
     hole = {s: dealt[i:n * size:n] for i, s in enumerate(ring)}
     runout = dealt[n * size:n * size + 5]
     fork, twin, folded, swap = rng.randint(0, 8), None, set(), rng.randint(0, 8)

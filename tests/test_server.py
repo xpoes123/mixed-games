@@ -1,5 +1,6 @@
 """HTTP, cookies, headers, limits and races, against a running server."""
 import json
+import re
 import sqlite3
 import threading
 import time
@@ -49,7 +50,9 @@ def test_headers_on_every_answer(s):
 def test_page_has_nothing_inline():
     html = (srv.STATIC / "index.html").read_text()
     assert "<style" not in html and "style=" not in html and " on" + "click" not in html
-    assert html.count("<script") == html.count('<script src="/static/')
+    scripts = re.findall(r"<script\b([^>]*)>(.*?)</script>", html, re.S)
+    assert len(scripts) == html.count("<script") > 0
+    assert all(re.search(r' src="/static/[^"]+"', tag) and not body for tag, body in scripts)
     assert "innerHTML" not in (srv.STATIC / "app.js").read_text()
 
 

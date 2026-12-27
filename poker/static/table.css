@@ -1,0 +1,149 @@
+/* The table and its buttons, from design/feel.html. Everything is inside .ptable; colours come from app.css. */
+@property --t { syntax: "<number>"; inherits: false; initial-value: 0; }
+@keyframes table-shake { 25% { translate: -6px } 50% { translate: 5px } 75% { translate: -3px } }
+
+/* However the page got zoomed (typing does it on some phones), two fingers always bring it back. */
+html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
+.ptable{position:relative;height:100%;min-height:0;display:grid;grid-template-rows:minmax(0,1fr) auto auto;font:500 15px/1.3 var(--font);font-variant-numeric:tabular-nums;
+  touch-action:none;user-select:none;-webkit-user-select:none;overscroll-behavior:none;
+  [hidden]{display:none!important}
+  .stage{position:relative;min-width:0;min-height:0;overflow:visible;contain:layout}
+  .felt{position:absolute;border-radius:999px;background:url(grain.svg),radial-gradient(95% 80% at 50% 36%,var(--felt-hi),var(--felt) 70%,color-mix(in srgb,var(--felt),#000 28%));background-blend-mode:soft-light,normal;
+    box-shadow:0 0 0 2px #0009,0 0 0 15px #17181b,0 0 0 16px #35383e,inset 0 6px 26px #0009,0 34px 60px #000c}
+  .felt:before{content:"";position:absolute;inset:-15px;border-radius:inherit;pointer-events:none;background:linear-gradient(178deg,#ffffff30,#fff0 22%,#0000 75%,#ffffff12);
+    -webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);padding:14px}
+  .felt:after{content:"";position:absolute;inset:7%;border-radius:inherit;border:1.5px solid #ffffff1f;pointer-events:none}
+  .stage>.at{position:absolute;left:0;top:0;will-change:transform;pointer-events:none}
+
+  .seat{width:104px;height:50px;margin:-25px 0 0 -52px;z-index:20}
+  .plate{position:absolute;inset:0;border-radius:8px;background:#141518;display:grid;place-content:center;text-align:center;
+    box-shadow:0 2px 8px #0006;transition:opacity .25s,background .2s}
+  .plate .n{font-size:13px;font-weight:600;color:var(--muted);line-height:1.2;white-space:nowrap;max-width:96px;overflow:hidden;text-overflow:ellipsis}.plate .n.say{color:#fff;font-weight:750}
+  .plate .st{font-size:17px;font-weight:700;line-height:1.2}
+  .tag{position:absolute;top:-8px;left:5px;padding:0 6px;border-radius:4px;background:#0d0e10;color:#d5d8dd;box-shadow:0 0 0 1px #ffffff26;font-size:11px;font-weight:650;line-height:16px;white-space:nowrap}
+  .tag.late{animation:late .2s 4s backwards}@keyframes late{from{opacity:0}}
+  .tag:empty{display:none}.seat[data-slot="4"] .tag,.seat[data-slot="5"] .tag{left:auto;right:5px}
+  .seat.act .n{color:var(--text)}.seat.act .plate{background:#33373e}
+  .seat.out .plate{opacity:.62}
+  .seat.empty .plate{background:#0000002e;box-shadow:inset 0 0 0 1.5px #ffffff1a}
+  .seat.win .plate{background:#fff}.seat.win .n,.seat.win .st{color:#0d0e10}
+  /* whose turn: the plate lights up and a thin line along its foot runs out with the time */
+  .ring{position:absolute;inset:0;z-index:1;border-radius:8px;opacity:0;--t:1;--ring:#fff;background:linear-gradient(var(--ring) 0 0) 0 100%/calc(var(--t)*100%) 3px no-repeat}
+  .seat.act .ring{opacity:1}.seat.bank .ring{--ring:#f0b23a}
+  .dealer{width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;background:radial-gradient(#fff 58%,#d9dbe0);color:#111;
+    display:grid;place-items:center;font-size:12px;font-weight:800;box-shadow:0 2px 0 #9b9ea6,0 4px 7px #0009;z-index:21}
+
+  .card{--w:52px;width:var(--w);height:calc(var(--w)*1.4);margin:calc(var(--w)*-.7) 0 0 calc(var(--w)*-.5);padding:0;background:none;border-radius:0;perspective:700px;z-index:10}
+  .card .in{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .34s cubic-bezier(.3,.9,.3,1)}
+  .card.up .in{transform:rotateY(180deg)}
+  .card .f,.card .b{position:absolute;inset:0;border-radius:calc(var(--w)*.085);backface-visibility:hidden;-webkit-backface-visibility:hidden;box-shadow:0 0 0 .5px #0006,0 2px 6px #0006}
+  .card .b svg{display:block;width:100%;height:100%}
+  .card .f{transform:rotateY(180deg);background:var(--card-face);overflow:hidden}
+  .card .r{position:absolute;left:8%;top:2%;font-size:calc(var(--w)*.66);line-height:1;font-weight:700;letter-spacing:-.03em;transform-origin:0 0}.card .r.ten{transform:scaleX(.72)}
+  .card svg{position:absolute}
+  .card .s1{right:8%;bottom:6%;width:50%;fill:currentColor}
+  .card.fan .r{left:6%;font-size:calc(var(--w)*.5)}.card.fan .s1{left:8%;right:auto;bottom:auto;top:40%;width:34%}
+  .card .f.solid{background:currentColor;box-shadow:inset 0 0 0 calc(var(--w)*.035) #fff,0 0 0 .5px #0006,0 2px 6px #0006}.card .solid .r{color:#fff}.card .solid .s1{fill:#fff}
+  .card.flat{perspective:none}.card.flat .in{transform:none;transform-style:flat;transition:none}.card.flat .f{transform:none;backface-visibility:visible;-webkit-backface-visibility:visible}.card.flat .b{display:none}
+  .card .f:after{content:"";position:absolute;inset:0;border-radius:inherit;background:#000;opacity:0;transition:opacity .2s}.card.dim .f:after{opacity:.45}
+  .stage>.card.mine{z-index:30;cursor:grab;touch-action:none;pointer-events:auto}
+
+  .stage>.card.mine{transition:opacity .2s}.card.laid{opacity:.4}.card.laid.fan{opacity:1}.card.laid.fan .f:after{background:var(--felt);opacity:.6}.card.rab .f:after{opacity:.3}
+  .chips{z-index:15;width:0;height:0}
+  .pile{position:absolute;left:0;top:0;transform:translate(-50%,-50%)}.pile svg{display:block;overflow:visible}
+  .amt{position:absolute;left:calc(var(--half) + 6px);top:-10px;line-height:20px;font-weight:700;font-size:15px;white-space:nowrap;text-shadow:0 1px 2px #000b,0 0 6px #0006}
+  .chips.left .amt{left:auto;right:calc(var(--half) + 7px)}
+  .chips.ghost{opacity:.55}.chips.ghost .amt{pointer-events:auto;cursor:pointer}
+  .pot{z-index:14;width:220px;margin:-14px 0 0 -110px;text-align:center;font-size:21px;font-weight:700;letter-spacing:-.01em;white-space:nowrap}
+  .pot small{font-size:14px;font-weight:600;color:#ffffffb8;margin-right:6px;letter-spacing:0;line-height:inherit}
+  .pot.many{font-size:18px}.pot.many small:not(:first-child){margin-left:12px}
+  .pot.off{visibility:hidden}
+  .msg{z-index:26;width:320px;margin:-12px 0 0 -160px;text-align:center;font-weight:700;font-size:16px;opacity:0;transition:opacity .2s;text-wrap:balance}
+  .msg.on{opacity:1}
+  .msg span{text-shadow:0 1px 2px #000c,0 0 10px #0008}
+  /* what you hold, off the felt. Its line is always there, so nothing moves when it comes and goes, with room for a high and a low in split games */
+  .made{height:20px;margin-top:4px;padding:0 12px;text-align:center;font-size:14px;line-height:20px;font-weight:600;color:#ffffffd0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.made.past{opacity:.6}
+
+  .bar{padding:8px 12px calc(12px + env(safe-area-inset-bottom));width:100%;max-width:620px;margin:0 auto;display:grid;gap:8px}
+  .size,.go{display:grid;gap:8px;transition:opacity .16s}
+  .bar.wait .size{opacity:0;pointer-events:none}
+  .none{visibility:hidden}
+  .pre{min-height:44px;display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+  .p{height:44px;min-width:0;padding:0;border-radius:7px;background:var(--surface);font-weight:600;font-size:14px;color:var(--muted)}
+  .p.on{background:var(--surface-2);color:var(--text);box-shadow:inset 0 0 0 1.5px #fff}
+  .slide{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
+  .amount{height:44px;min-width:66px;padding:0 9px;border-radius:7px;background:#000;box-shadow:inset 0 0 0 1px #ffffff40;font-weight:650;font-size:15px;color:#fff;cursor:text}
+  .track{position:relative;height:44px;touch-action:none;cursor:pointer;border-radius:14px}
+  .track i{position:absolute;left:14px;right:14px;top:19px;height:6px;border-radius:3px;background:var(--surface-2)}
+  .track u{position:absolute;left:14px;top:19px;height:6px;border-radius:3px;background:#fff}
+  .track s{position:absolute;top:13px;width:2px;height:18px;margin-left:-1px;background:#ffffff59}
+  .knob{position:absolute;top:4px;width:36px;height:36px;margin-left:-18px;border-radius:50%;box-shadow:0 0 0 .5px #0008,0 3px 0 #7d0f18,0 6px 12px #000a;transition:scale .14s}
+  .knob svg{display:block;width:100%;height:100%;overflow:visible}
+  .track.drag .knob{scale:1.14}
+  .go,.adv{grid-column:1/-1;grid-row:2;grid-template-columns:1fr 1.25fr 1.5fr}
+  .adv{display:none;gap:8px}.bar.before .adv{display:grid}.bar.before .go{display:none}
+  .adv button{height:60px;padding:0 4px;border-radius:9px;background:var(--surface);box-shadow:inset 0 0 0 1px #ffffff1f;color:#d5d8dd;font-size:16px;font-weight:650;display:flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap}
+  .adv kbd{margin:0}
+  .adv i{width:18px;height:18px;border-radius:4px;box-shadow:inset 0 0 0 2px #7c828c;flex:none}
+  .adv [aria-pressed=true]{box-shadow:inset 0 0 0 2px #fff;color:#fff;background:var(--surface-2)}
+  .adv [aria-pressed=true] i{background:#fff;box-shadow:none;clip-path:polygon(14% 50%,28% 36%,43% 52%,73% 18%,88% 32%,44% 82%)}
+  @media (max-width:420px){.adv button{font-size:15px;gap:6px}}
+  .a{position:relative;overflow:hidden;height:60px;padding:0 4px;border-radius:9px;font-size:19px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;
+    box-shadow:inset 0 1px 0 #ffffff2e,inset 0 -3px 0 #0004,0 3px 8px #0006;transition:transform .16s cubic-bezier(.2,1.5,.4,1),opacity .16s,filter .1s}
+  .a.dn{transform:scale(.955) translateY(2px);transition-duration:.05s;filter:brightness(.93)}
+  .a.fold{background:#34383f}.a.call{background:#fff;color:#0d0e10}.a.raise{background:var(--accent);color:var(--on-accent)}
+  .bar.wait .a{opacity:.32;pointer-events:none}
+  &:not(.large){.a.long{font-size:16px}.a.longer{font-size:14px}}
+  .a.shut{display:none;background:#34383f}
+  @media (hover:hover){.a:hover{filter:brightness(1.07)}.p:hover{color:var(--text)}}
+  .shake{animation:table-shake .3s}
+  /* after the hand these take the place of the action buttons */
+  .pills{position:absolute;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:40;display:flex;justify-content:center;gap:8px;pointer-events:none}&.large .pills{bottom:18px}
+  .pills button{height:60px;flex:0 1 170px;min-width:0;padding:0 6px;border-radius:9px;background:var(--surface-2);font-size:17px;font-weight:650;white-space:nowrap;pointer-events:auto}
+  .pills .join{background:#fff;color:#0d0e10}
+  &:has(.pills button:not([hidden])) .bar{visibility:hidden}
+
+  dialog{zoom:calc(var(--grow,1)/var(--zoom,1))} /* the table shrinks on small screens, its dialogs and buttons do not */
+  .made,.bar,.pills{zoom:max(1,calc(.74/var(--zoom,1)))}
+  dialog.type{margin:max(12px,env(safe-area-inset-top)) auto auto;border-radius:12px;max-width:min(460px,calc(100% - 24px));animation:none} /* at the top, clear of the phone's keyboard */
+  dialog h2{margin:0 0 14px;font-size:20px}
+  .row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 0;margin:0}
+  .sw{display:flex;gap:8px}
+  .sw button{min-width:44px;height:44px;border-radius:7px;background:var(--q,var(--surface-2));font-weight:600;padding:0 12px}
+  .sw button{box-shadow:inset 0 0 0 1px #ffffff24}.sw button[aria-pressed=true]{box-shadow:0 0 0 2px var(--surface),0 0 0 4px #fff}
+  .faces .sw button{width:40px;min-width:0;height:56px;padding:0;background:#fff;border-radius:5px;overflow:hidden}.faces svg{position:static;display:block;width:100%;height:100%}
+  .faces{white-space:nowrap}.faces .sw[data-k=pat]{gap:6px}.faces .sw[data-k=pat] button{width:36px;height:50px}
+  @media (max-width:899px){.faces{flex-direction:column;align-items:flex-start}.faces .sw[data-k=pat]{display:grid;grid-template-columns:repeat(4,auto);gap:10px 14px}.faces .sw[data-k=pat] button{width:48px;height:67px}}
+  .vol{width:170px;height:44px;padding:0;accent-color:#fff}.muted{width:24px;height:24px;margin:10px;padding:0;accent-color:#fff}
+  .exact{width:100%;height:56px;border-radius:7px;border:0;background:#000;color:#fff;font:700 max(26px,17px / var(--zoom,1)) var(--font);text-align:center;user-select:text;-webkit-user-select:text}
+  .big{width:100%;height:52px;border-radius:9px;background:#fff;color:#0d0e10;font-weight:700}.done{margin-top:12px}
+  kbd{font:600 11px/1 var(--font);opacity:.6;margin-left:7px}
+  @media (hover:none){kbd{display:none!important}}
+  .live{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+
+  /* a phone, or a table with little width: small plates, and nothing that can wait */
+  &:not(.large){
+    .amt{font-size:14px}.dealer{width:18px;height:18px;margin:-9px 0 0 -9px;font-size:10px}
+    .seat{width:76px;height:40px;margin:-20px 0 0 -38px}.plate .n{font-size:12px;max-width:70px}.plate .st{font-size:15px}.seat.rich .st{font-size:12px}
+    .tag{font-size:10px;line-height:14px;padding:0 4px;left:3px;top:-9px}.seat[data-slot="4"] .tag,.seat[data-slot="5"] .tag{right:3px}
+    .felt:after{display:none}
+    .msg{width:200px;margin-left:0;translate:-50% 0;font-size:15px;line-height:1.2}.msg.low{width:208px}
+    .card.fan .r{font-size:calc(var(--w)*.46)}.card.fan .r.ten{transform:scaleX(.62)}
+    /* sizing a raise: hidden until Raise is pressed, then it lies over the foot of the table and the table does not move */
+    .size{display:none}.pills button{flex:1 1 0;font-size:16px}
+    .bar.sizing .size{display:grid;gap:4px;position:absolute;left:0;right:0;bottom:calc(100% - 4px);padding:8px 12px 0;background:var(--room);z-index:41}
+    .bar.sizing .go{grid-template-columns:1fr 2.6fr}.bar.sizing .shut{display:block}.bar.sizing :is(.a.fold,.a.call){display:none}
+  }
+  &.large{
+    .seat{width:132px;height:58px;margin:-29px 0 0 -66px}.plate .n{font-size:14px;max-width:122px}.plate .st{font-size:20px}
+    .pot{font-size:28px}.pot.many{font-size:22px}.msg{font-size:18px;width:480px;margin-left:-240px}.msg.wide{width:640px;margin-left:-320px}.made{font-size:15px}
+    .bar{max-width:760px;padding-bottom:18px}
+    .size{grid-template-columns:1.1fr 1fr;align-items:center}
+    dialog.type{margin:auto}
+    @media (max-height:499px){ /* a phone on its side: sizes and buttons share one row */
+      .bar{grid-template-columns:1fr 1fr;max-width:none;padding:4px 12px calc(6px + env(safe-area-inset-bottom));align-items:center}
+      .size{grid-area:1/1;grid-template-columns:1fr;gap:0}.pre{min-height:0}.go{grid-area:1/2}.adv{grid-row:1}.made{margin-top:0}.pills{bottom:14px}
+    }
+  }
+  @media (prefers-reduced-motion:reduce){.card .in,.a{transition-duration:.01s}.shake{animation:none}}
+}

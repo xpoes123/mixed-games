@@ -1,0 +1,21 @@
+{"v":1,
+"id":"cut",
+"at":1798334230595,
+"game":{"key":"nlhe","name":"No Limit Hold'em","limit":"no","cap":null,"forced":"blinds","hands":["high"],"opens":["position","position"],"streets":[{"name":"preflop","deal":"dd","board":0,"draw":false,"bet":"small"},{"name":"flop","deal":"","board":3,"draw":false,"bet":"small"},{"name":"turn","deal":"","board":1,"draw":false,"bet":"big"},{"name":"river","deal":"","board":1,"draw":false,"bet":"big"}]},
+"stakes":{"ante":0,"small_blind":5,"big_blind":10,"bring_in":0,"small_bet":0,"big_bet":0},
+"button":3,
+"me":1,
+"seats":[{"seat":1,"name":"Maya","stack":1000},{"seat":2,"name":"Leo","stack":200},{"seat":3,"name":"Priya","stack":150}],
+"complete":false,
+"actions":[
+{"type":"blind","seat":1,"amount":5},
+{"type":"blind","seat":2,"amount":10},
+{"type":"street","name":"preflop"},
+{"type":"deal","seat":1,"down":["As","Ah"]},
+{"type":"deal","seat":2,"down":["??","??"]},
+{"type":"deal","seat":3,"down":["??","??"]},
+{"type":"raise","seat":3,"amount":40},
+{"type":"raise","seat":1,"amount":300},
+{"type":"gap","board":["2c","7d","Qd","9h"],"hands":[{"seat":1,"cards":["As","Ah"],"folded":false,"shown":false},{"seat":3,"cards":["Qh","Qs"],"folded":false,"shown":true}],"wins":[{"pot":0,"half":null,"seat":3,"amount":450,"hand":"Three of a kind"}]}
+],
+"results":[{"seat":1,"stack":null},{"seat":2,"stack":0},{"seat":3,"stack":450}]}

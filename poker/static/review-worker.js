@@ -1,0 +1,118 @@
+// Hand strength and all-in equity for the reviewer. Runs as a worker, and is also imported by review.js.
+// Every equity here is exact: all boards that can still come are counted.
+const RANKS = "23456789TJQKA", SUITS = "cdhs";
+const POP = new Uint8Array(8192), TOP = new Uint8Array(8192), TOP5 = new Int32Array(8192), STRAIGHT = new Uint8Array(8192);
+for (let m = 1; m < 8192; m++) {
+  POP[m] = POP[m >> 1] + (m & 1);
+  TOP[m] = 31 - Math.clz32(m);
+  for (let r = 12, n = 0; r >= 0 && n < 5; r--) if (m >> r & 1) TOP5[m] |= r << 4 * (4 - n++);
+  for (let r = 12; r >= 4 && !STRAIGHT[m]; r--) if ((m >> r - 4 & 31) === 31) STRAIGHT[m] = r;
+  if (!STRAIGHT[m] && (m & 0x100f) === 0x100f) STRAIGHT[m] = 3; // ace to five
+}
+const kind = (k, a = 0, b = 0, rest = 0) => k << 20 | a << 16 | b << 12 | rest;
+
+/** Best five of 5 to 7 cards, given one 13-bit mask per suit. A higher number is a better hand; equal is a tie. */
+function best(c, d, h, s, n) {
+  const all = c | d | h | s, extra = n - POP[all];
+  if (POP[all] >= 5) {
+    const f = POP[c] > 4 ? c : POP[d] > 4 ? d : POP[h] > 4 ? h : POP[s] > 4 ? s : 0;
+    if (f) return STRAIGHT[f] ? kind(8, STRAIGHT[f]) : kind(5) | TOP5[f];
+    if (STRAIGHT[all]) return kind(4, STRAIGHT[all]);
+  }
+  if (!extra) return TOP5[all];
+  const even = all ^ c ^ d ^ h ^ s; // ranks held twice or four times
+  if (extra === 1) return kind(1, TOP[even]) | TOP5[all ^ even] >> 8 << 4;
+  const three = (c & d | h & s) & (c & h | d & s); // ranks held three or four times
+  if (extra === 2 && three) return kind(3, TOP[three]) | TOP5[all ^ three] >> 12 << 8;
+  const four = c & d & h & s;
+  if (four) return kind(7, TOP[four], TOP[all ^ four]);
+  if (three) {
+    const t = TOP[three];
+    return kind(6, t, TOP[(even | three) ^ 1 << t]);
+  }
+  const hi = TOP[even], lo = TOP[even ^ 1 << hi];
+  return kind(2, hi, lo, TOP[all ^ 1 << hi ^ 1 << lo] << 8);
+}
+
+const id = (card) => RANKS.indexOf(card[0]) * 4 + SUITS.indexOf(card[1]);
+function masks(cards) {
+  const m = [0, 0, 0, 0];
+  for (const c of cards) m[SUITS.indexOf(c[1])] |= 1 << RANKS.indexOf(c[0]);
+  return m;
+}
+export const value = (cards) => best(...masks(cards), cards.length);
+
+/** Omaha: exactly two from the hand and three from the board. */
+export function omahaValue(hole, board) {
+  let top = 0;
+  for (let a = 0; a < hole.length; a++) for (let b = a + 1; b < hole.length; b++)
+    for (let i = 0; i < board.length; i++) for (let j = i + 1; j < board.length; j++) for (let k = j + 1; k < board.length; k++)
+      top = Math.max(top, value([hole[a], hole[b], board[i], board[j], board[k]]));
+  return top;
+}
+
+const ONE = ["two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "jack", "queen", "king", "ace"];
+const many = (r) => ONE[r] === "six" ? "sixes" : ONE[r] + "s";
+const cap = (t) => t[0].toUpperCase() + t.slice(1);
+const lead = (r) => cap(ONE[r]);
+
+export function words(v) {
+  const a = v >> 16 & 15, b = v >> 12 & 15;
+  return [`${lead(a)} high`, `Pair of ${many(a)}`, `${cap(many(a))} and ${many(b)}`, `Three ${many(a)}`, `${lead(a)} high straight`,
+    `${lead(a)} high flush`, `${cap(many(a))} full of ${many(b)}`, `Four ${many(a)}`, a === 12 ? "Royal flush" : `${lead(a)} high straight flush`][v >> 20];
+}
+
+/** What a hand is called, on any street. */
+export function strength(game, hole, board) {
+  if (board.length >= 3) return words(game.startsWith("plo") ? omahaValue(hole, board) : value([...hole, ...board]));
+  const r = hole.map((c) => RANKS.indexOf(c[0])).sort((x, y) => y - x);
+  const suits = Object.values(Object.groupBy(hole, (c) => c[1])).filter((g) => g.length > 1).length;
+  if (hole.length === 2) return r[0] === r[1] ? `Pair of ${many(r[0])}` : `${lead(r[0])} ${ONE[r[1]]}${suits ? " suited" : ""}`;
+  const pairs = [...new Set(r.filter((x, i) => r.indexOf(x) !== i))];
+  return (pairs.length ? pairs.map((x, i) => `${i ? "and " : "Pair of "}${many(x)}`).join(" ").replace(/^Pair of (\w+) and/, (_, w) => `${cap(w)} and`) : `${lead(r[0])} high`)
+    + (suits === 2 ? ", double suited" : suits ? ", suited" : "");
+}
+
+/** Hold'em. Yields now and then so a page without workers can spread the work; returns {win, tie, share} for hands[0]. */
+export function* equity(hands, board) {
+  const held = hands.map(masks), start = masks(board), used = new Set([...hands.flat(), ...board].map(id));
+  const deck = [...Array(52).keys()].filter((c) => !used.has(c)), n = held.length;
+  let total = 0, wins = 0, ties = 0, share = 0;
+  const bit = deck.map((c) => 1 << (c >> 2)), suit = deck.map((c) => c & 3);
+  const count = (c, d, h, s) => {
+    const m = held[0], mine = best(c | m[0], d | m[1], h | m[2], s | m[3], 7);
+    let same = 1;
+    total++;
+    for (let i = 1; i < n; i++) {
+      const o = held[i], v = best(c | o[0], d | o[1], h | o[2], s | o[3], 7);
+      if (v > mine) return;
+      if (v === mine) same++;
+    }
+    if (same > 1) ties++; else wins++;
+    share += 1 / same;
+  };
+  const deal = (from, left, c, d, h, s) => {
+    if (!left) return count(c, d, h, s);
+    for (let i = from; i <= deck.length - left; i++) {
+      const b = bit[i], u = suit[i];
+      deal(i + 1, left - 1, u === 0 ? c | b : c, u === 1 ? d | b : d, u === 2 ? h | b : h, u === 3 ? s | b : s);
+    }
+  };
+  const left = 5 - board.length;
+  if (left < 3) deal(0, left, ...start);
+  else for (let i = 0; i < deck.length; i++) for (let j = i + 1; j < deck.length; j++) {
+    const m = [...start];
+    m[suit[i]] |= bit[i];
+    m[suit[j]] |= bit[j];
+    deal(j + 1, left - 2, ...m);
+    yield;
+  }
+  return { win: wins / total, tie: ties / total, share: share / total };
+}
+
+export function finish(run) {
+  for (;;) { const { done, value } = run.next(); if (done) return value; }
+}
+
+if (typeof WorkerGlobalScope !== "undefined" && self instanceof WorkerGlobalScope)
+  onmessage = ({ data: { key, hands, boards } }) => boards.forEach((b, i) => postMessage({ key, i, ...finish(equity(hands, b)) }));

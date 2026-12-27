@@ -1,0 +1,326 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Mixed games hand file, versions 1 to 3",
+  "description": "Shape only. What the fields mean and the rules between them: docs/HANDS.md.",
+  "anyOf": [{"$ref": "#/$defs/hand"}, {"$ref": "#/$defs/session"}],
+  "$defs": {
+    "session": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["v", "hands"],
+      "properties": {"v": {"enum": [1, 2, 3]}, "hands": {"type": "array", "items": {"$ref": "#/$defs/hand"}, "minItems": 1, "maxItems": 500}}
+    },
+    "hand": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["v", "game", "stakes", "button", "me", "seats", "complete", "actions", "results"],
+      "properties": {
+        "v": {"enum": [1, 2, 3]},
+        "id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,40}$"},
+        "at": {"type": "integer", "minimum": 0, "maximum": 8640000000000000},
+        "game": {"$ref": "#/$defs/game"},
+        "stakes": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["ante", "small_blind", "big_blind", "bring_in", "small_bet", "big_bet"],
+          "properties": {
+            "ante": {"type": "integer", "minimum": 0, "maximum": 1000000000000},
+            "small_blind": {"type": "integer", "minimum": 0, "maximum": 1000000000000},
+            "big_blind": {"type": "integer", "minimum": 0, "maximum": 1000000000000},
+            "bring_in": {"type": "integer", "minimum": 0, "maximum": 1000000000000},
+            "small_bet": {"type": "integer", "minimum": 0, "maximum": 1000000000000},
+            "big_bet": {"type": "integer", "minimum": 0, "maximum": 1000000000000}
+          }
+        },
+        "button": {"$ref": "#/$defs/seat"},
+        "me": {"anyOf": [{"$ref": "#/$defs/seat"}, {"type": "null"}]},
+        "seats": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["seat", "name", "stack"],
+            "properties": {"seat": {"$ref": "#/$defs/seat"}, "name": {"$ref": "#/$defs/text"}, "stack": {"$ref": "#/$defs/amount"}}
+          },
+          "minItems": 2,
+          "maxItems": 10
+        },
+        "complete": {"type": "boolean"},
+        "actions": {"type": "array", "items": {"$ref": "#/$defs/action"}, "minItems": 1, "maxItems": 500},
+        "results": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["seat", "stack"],
+            "properties": {
+              "seat": {"$ref": "#/$defs/seat"},
+              "stack": {"anyOf": [{"type": "integer", "minimum": 0, "maximum": 10000000000000}, {"type": "null"}]}
+            }
+          },
+          "minItems": 2,
+          "maxItems": 10
+        }
+      }
+    },
+    "game": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "name", "limit", "cap", "forced", "hands", "opens", "streets"],
+      "properties": {
+        "key": {"type": "string", "pattern": "^[a-z0-9_]{1,20}$"},
+        "name": {"$ref": "#/$defs/text"},
+        "limit": {"enum": ["no", "pot", "fixed"]},
+        "cap": {"anyOf": [{"type": "integer", "minimum": 1, "maximum": 100}, {"type": "null"}]},
+        "forced": {"enum": ["blinds", "bring_in"]},
+        "hands": {
+          "type": "array",
+          "items": {"enum": ["high", "omaha_high", "low8", "omaha_low8", "low_a5", "low27", "badugi", "own_high", "bacc_left", "blackjack_left"]},
+          "minItems": 1,
+          "maxItems": 2
+        },
+        "opens": {
+          "type": "array",
+          "items": {"enum": ["position", "low_card", "high_card", "high_hand", "low_hand"]},
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "streets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "deal", "board", "draw", "bet"],
+            "properties": {
+              "name": {"$ref": "#/$defs/text"},
+              "deal": {"type": "string", "maxLength": 7, "pattern": "^d*u*$"},
+              "board": {"type": "integer", "minimum": 0, "maximum": 5},
+              "draw": {"type": "boolean"},
+              "bet": {"enum": ["small", "big", "none"]}
+            }
+          },
+          "minItems": 1,
+          "maxItems": 10
+        }
+      }
+    },
+    "action": {
+      "oneOf": [
+        {
+          "description": "amount: chips added, not part of the street's bet",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "seat", "amount"],
+          "properties": {"type": {"const": "ante"}, "seat": {"$ref": "#/$defs/seat"}, "amount": {"$ref": "#/$defs/amount"}}
+        },
+        {
+          "description": "amount: chips added",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "seat", "amount"],
+          "properties": {"type": {"const": "blind"}, "seat": {"$ref": "#/$defs/seat"}, "amount": {"$ref": "#/$defs/amount"}}
+        },
+        {
+          "description": "A street starts.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "name"],
+          "properties": {"type": {"const": "street"}, "name": {"$ref": "#/$defs/text"}}
+        },
+        {
+          "description": "Cards to one player, face down and face up.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "seat"],
+          "properties": {
+            "type": {"const": "deal"},
+            "seat": {"$ref": "#/$defs/seat"},
+            "down": {"type": "array", "items": {"$ref": "#/$defs/card_or_unknown"}, "minItems": 1, "maxItems": 7},
+            "up": {"type": "array", "items": {"$ref": "#/$defs/card"}, "minItems": 1, "maxItems": 7}
+          },
+          "anyOf": [{"required": ["down"]}, {"required": ["up"]}]
+        },
+        {
+          "description": "The new community cards only.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "cards"],
+          "properties": {
+            "type": {"const": "board"},
+            "run": {"$ref": "#/$defs/run"},
+            "cards": {"type": "array", "items": {"$ref": "#/$defs/card"}, "minItems": 1, "maxItems": 7}
+          }
+        },
+        {
+          "description": "amount: chips added",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "seat", "amount"],
+          "properties": {"type": {"const": "bring_in"}, "seat": {"$ref": "#/$defs/seat"}, "amount": {"$ref": "#/$defs/amount"}}
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "seat"],
+          "properties": {"type": {"const": "fold"}, "seat": {"$ref": "#/$defs/seat"}}
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "seat"],
+          "properties": {"type": {"const": "check"}, "seat": {"$ref": "#/$defs/seat"}}
+        },
+        {
+          "description": "amount: chips added",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "seat", "amount"],
+          "properties": {"type": {"const": "call"}, "seat": {"$ref": "#/$defs/seat"}, "amount": {"$ref": "#/$defs/amount"}}
+        },
+        {
+          "description": "amount: street total",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "seat", "amount"],
+          "properties": {"type": {"const": "bet"}, "seat": {"$ref": "#/$defs/seat"}, "amount": {"$ref": "#/$defs/amount"}}
+        },
+        {
+          "description": "amount: street total",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "seat", "amount"],
+          "properties": {"type": {"const": "raise"}, "seat": {"$ref": "#/$defs/seat"}, "amount": {"$ref": "#/$defs/amount"}}
+        },
+        {
+          "description": "amount: street total",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "seat", "amount"],
+          "properties": {"type": {"const": "complete"}, "seat": {"$ref": "#/$defs/seat"}, "amount": {"$ref": "#/$defs/amount"}}
+        },
+        {
+          "description": "The cards thrown away; an empty list stands pat.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "seat", "cards"],
+          "properties": {
+            "type": {"const": "draw"},
+            "seat": {"$ref": "#/$defs/seat"},
+            "cards": {"type": "array", "items": {"$ref": "#/$defs/card_or_unknown"}, "minItems": 0, "maxItems": 7},
+            "open": {"const": true, "description": "Version 3: the one new card is dealt face up, and draw_keep follows."}
+          }
+        },
+        {
+          "description": "Version 3: the player keeps the open card, or gets another one face down.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "seat", "keep"],
+          "properties": {"type": {"const": "draw_keep"}, "seat": {"$ref": "#/$defs/seat"}, "keep": {"type": "boolean"}}
+        },
+        {
+          "description": "Folded and discarded cards become the deck.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": {"type": {"const": "reshuffle"}}
+        },
+        {
+          "description": "Version 2: everyone in the hand agreed to deal the rest of the board twice.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": {"type": {"const": "run_twice"}}
+        },
+        {
+          "description": "amount: uncalled chips going back to the stack",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "seat", "amount"],
+          "properties": {"type": {"const": "return"}, "seat": {"$ref": "#/$defs/seat"}, "amount": {"$ref": "#/$defs/amount"}}
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "seat", "cards"],
+          "properties": {
+            "type": {"const": "show"},
+            "seat": {"$ref": "#/$defs/seat"},
+            "cards": {"type": "array", "items": {"$ref": "#/$defs/card"}, "minItems": 1, "maxItems": 7}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "seat"],
+          "properties": {"type": {"const": "muck"}, "seat": {"$ref": "#/$defs/seat"}}
+        },
+        {
+          "description": "amount: chips received",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "pot", "half", "seat", "amount", "hand"],
+          "properties": {
+            "type": {"const": "win"},
+            "run": {"$ref": "#/$defs/run"},
+            "pot": {"type": "integer", "minimum": 0, "maximum": 9},
+            "half": {"enum": ["high", "low", "omaha", "draw", "bacc", "blackjack", null]},
+            "seat": {"$ref": "#/$defs/seat"},
+            "amount": {"$ref": "#/$defs/amount"},
+            "hand": {"anyOf": [{"$ref": "#/$defs/text"}, {"type": "null"}]}
+          }
+        },
+        {
+          "description": "Last action of an incomplete hand.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "board", "hands", "wins"],
+          "properties": {
+            "type": {"const": "gap"},
+            "board": {"type": "array", "items": {"$ref": "#/$defs/card"}, "minItems": 0, "maxItems": 5},
+            "board2": {"type": "array", "items": {"$ref": "#/$defs/card"}, "minItems": 0, "maxItems": 5},
+            "hands": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["seat", "cards", "folded", "shown"],
+                "properties": {
+                  "seat": {"$ref": "#/$defs/seat"},
+                  "cards": {"type": "array", "items": {"$ref": "#/$defs/card_or_unknown"}, "minItems": 0, "maxItems": 7},
+                  "folded": {"type": "boolean"},
+                  "shown": {"type": "boolean"}
+                }
+              },
+              "minItems": 0,
+              "maxItems": 10
+            },
+            "wins": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["pot", "half", "seat", "amount", "hand"],
+                "properties": {
+                  "run": {"$ref": "#/$defs/run"},
+                  "pot": {"type": "integer", "minimum": 0, "maximum": 9},
+                  "half": {"enum": ["high", "low", "omaha", "draw", "bacc", "blackjack", null]},
+                  "seat": {"$ref": "#/$defs/seat"},
+                  "amount": {"$ref": "#/$defs/amount"},
+                  "hand": {"anyOf": [{"$ref": "#/$defs/text"}, {"type": "null"}]}
+                }
+              },
+              "minItems": 0,
+              "maxItems": 40
+            }
+          }
+        }
+      ]
+    },
+    "seat": {"type": "integer", "minimum": 0, "maximum": 9},
+    "run": {"enum": [1, 2], "description": "Version 2, after run_twice: which of the two boards."},
+    "amount": {"type": "integer", "minimum": 1, "maximum": 1000000000000},
+    "text": {"type": "string", "minLength": 1, "maxLength": 40, "description": "Plain text: no control or bidi characters."},
+    "card": {"type": "string", "pattern": "^[2-9TJQKA][cdhs]$"},
+    "card_or_unknown": {"type": "string", "pattern": "^([2-9TJQKA][cdhs]|\\?\\?)$"}
+  }
+}

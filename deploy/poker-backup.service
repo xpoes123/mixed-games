@@ -1,0 +1,21 @@
+# Installed by deploy/deploy.sh. Runs nightly by poker-backup.timer.
+[Unit]
+Description=Back up the poker databases
+
+[Service]
+Type=oneshot
+User=poker
+Group=poker
+WorkingDirectory=/opt/mixed-games/current
+ExecStart=/opt/mixed-games/current/.venv/bin/python tools/backup.py make nightly
+Environment=PYTHONDONTWRITEBYTECODE=1
+TimeoutStartSec=120
+Nice=10
+UMask=0077
+LimitCORE=0
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/poker
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes

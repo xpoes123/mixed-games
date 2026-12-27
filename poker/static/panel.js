@@ -1,0 +1,737 @@
+// The side panel: people and host tools, ledger and rebuys, chat, settings, log.
+// Also the small pieces the shell shares: el, toast, dialogs, wording. Other people's text only ever goes in as text nodes.
+
+export const num = (n) => Number(n).toLocaleString("en-US");
+const signed = (n) => (n > 0 ? "+" : n < 0 ? "\u2212" : "") + num(Math.abs(n));
+const clock = (at) => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+export const GAMES = { nlhe: "No Limit Hold'em", plo: "Pot Limit Omaha", plo5: "5-Card Pot Limit Omaha", plo6: "6-Card Pot Limit Omaha" };
+export const gameName = (id) => GAMES[id] || id;
+const CHIPS_SAY = "Type a number of chips, up to 10,000,000.";
+const CHIPS = { type: "text", inputmode: "numeric", autocomplete: "off", maxlength: 10, required: true };
+export const PIN = { type: "text", inputmode: "numeric", autocomplete: "off", maxlength: 6, pattern: "[0-9]{6}", title: "6 digits" };
+
+const WHY = {
+  offline: "No connection. Try again in a moment.", server: "That did not work. Nothing was changed.",
+  invalid: "That was not accepted. Check what you typed.", forbidden: "Only the host can do that.",
+  flip_open: "A flip is already on.", flip_too_big: "A flip needs 2 connected players with that many chips.", no_flip: "The flip is already over.",
+  no_request: "That request is gone.", no_person: "They are no longer at the table.",
+  name_taken: "Someone at the table already has that name.", seat_taken: "That seat is taken.",
+  table_full: "All 6 seats are taken.", need_players: "Starting needs 2 players with chips.",
+  slow_down: "Too many tries. Wait a few seconds.", unknown_type: "This table cannot do that yet.",
+  closed: "This table is not taking requests right now.", declined: "The host said no. Try again in 5 minutes.",
+  rebuy_open: "You already asked. Wait for the host.", no_rebuy: "That was already answered or taken back.",
+  too_many_chips: "That is more than 10,000,000 chips.", already_member: "That browser already has a seat at this table.", busy: "Too many tables are open. Try again later.", origin: "Open the page from its own address.",
+};
+export const NAME = "That name does not work. Use letters of one alphabet only, and no invisible characters.";
+export const MOST = 10_000_000; // chips
+export const why = (e) => WHY[e.message] || WHY.server;
+
+// ---------- small DOM tools ----------
+
+/** el("button", {class, onclick, "aria-label": ..., disabled: true}, "text", node, ...) */
+export function el(tag, props = {}, ...kids) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k.startsWith("on")) node[k] = v;
+    else if (k === "value") node.value = v;
+    else node.setAttribute(k, v === true ? "" : v);
+  }
+  node.append(...kids.flat().filter((k) => k !== null && k !== undefined && k !== false));
+  return node;
+}
+const text = (node, s) => { if (node.textContent !== s) node.textContent = s; };
+const button = (label, onclick, cls = "btn") => el("button", { type: "button", class: cls, onclick }, label);
+const field = (label, input, hint) => el("label", { class: "field" }, el("span", {}, label), input, hint && el("small", {}, hint));
+
+/** Whole number from what somebody typed: "1,500" is 1500. NaN when it is not one. */
+export const whole = (s) => { const t = String(s).replace(/[,\s]/g, ""); return /^\d+$/.test(t) ? Number(t) : NaN; };
+
+/** Keeps one node per key, so typing and focus survive the many states that change nothing here. make(item) -> {node, set(item)} */
+function keyed(root, items, key, make) {
+  const old = root.kept || new Map(), kept = new Map();
+  let at = root.firstChild;
+  for (const item of items) {
+    const row = old.get(key(item)) || make(item);
+    old.delete(key(item));
+    kept.set(key(item), row);
+    row.set(item);
+    if (row.node === at) at = at.nextSibling;
+    else root.insertBefore(row.node, at);
+  }
+  for (const row of old.values()) row.node.remove();
+  root.kept = kept;
+}
+
+let toastTimer, skew = 0; // skew: the server's clock minus ours
+export function toast(message) {
+  const box = document.getElementById("toast");
+  box.textContent = message;
+  // A modal dialog is in the top layer, so the message has to be there too.
+  if (box.showPopover) { if (box.matches(":popover-open")) box.hidePopover(); box.showPopover(); }
+  box.classList.add("on");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(hush, 4000);
+}
+export function hush() {
+  const box = document.getElementById("toast");
+  box.classList.remove("on");
+  if (box.hidePopover && box.matches(":popover-open")) box.hidePopover();
+}
+
+export async function copy(value, done) {
+  try {
+    await navigator.clipboard.writeText(value);
+    toast(done);
+  } catch {
+    const area = el("textarea", { readonly: true, rows: 5, "aria-label": "Text to copy" });
+    area.value = value;
+    const d = dialog("Copy this", area);
+    area.focus();
+    area.select();
+    return d;
+  }
+}
+
+/** A plain modal. Resolves nothing; use ask() for a question. Removed from the page when closed. */
+export function dialog(title, ...kids) {
+  const d = el("dialog", { "aria-label": title }, el("h2", {}, title), ...kids);
+  if (!kids.some((k) => k.matches?.("form"))) d.append(button("Close", () => d.close(), "btn wide"));
+  // A press that starts on the backdrop closes; a drag out of a text field does not.
+  d.onpointerdown = (e) => {
+    const r = d.getBoundingClientRect();
+    if (e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) d.close();
+  };
+  d.onclose = () => d.remove();
+  document.body.append(d);
+  d.showModal();
+  return d;
+}
+
+/** A question with optional fields {name: input}. onOk(values) may reject with an API code: the dialog stays and says why. */
+export function ask({ title, body, fields = [], ok, danger, onOk }) {
+  const error = el("p", { class: "error", role: "alert" });
+  const yes = el("button", { class: danger ? "btn red" : "btn white" }, ok);
+  const form = el("form", {}, body && el("p", {}, body), ...fields, error,
+    el("div", { class: "pair" }, button("Cancel", () => d.close()), yes));
+  const d = dialog(title, form);
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    yes.disabled = true;
+    error.textContent = "";
+    try {
+      await onOk();
+      d.close();
+    } catch (err) {
+      error.textContent = err.say || why(err);
+      yes.disabled = false;
+    }
+  };
+  (form.querySelector("input") || yes).focus();
+  form.querySelector("input")?.select();
+  return d;
+}
+const say = (message) => Object.assign(new Error("say"), { say: message });
+
+/** Runs a command from a button: no double clicks, and a refusal is said out loud. */
+export async function run(promise, btn, done, words) {
+  if (btn) btn.disabled = true;
+  try {
+    const reply = await promise;
+    if (done) toast(done);
+    return reply;
+  } catch (e) {
+    if (e.message !== "closed" && e.message !== "stale") toast(words?.[e.message] || why(e));
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+// ---------- questions used from more than one place ----------
+
+const myself = (s) => s.people.find((p) => p.id === s.you.id);
+export const flipSizes = (s) => [5, 25, 50].map((n) => n * (s.table.stakes.big_blind || 10));
+export const usualStack = (s) => (s.table.stakes.big_blind || 10) * 100;
+/** Rebuys this person may answer. A co-host may not approve their own, and the host's own needs no answer. */
+export const openRebuys = (s) => s.you.can.includes("rebuy_answer") ? (s.rebuys || []).filter((r) => !r.approved && r.person !== s.you.id) : [];
+
+export function askRebuy(send, state) {
+  const input = el("input", { ...CHIPS, value: num(usualStack(state)) });
+  const mine = state.table.host === state.you.id;
+  ask({
+    title: "Rebuy", ok: mine ? "Add chips" : "Ask for chips", fields: [field("Chips", input)],
+    body: mine ? "The chips arrive between hands and go in the ledger." : "The host approves it. The chips arrive between hands.",
+    onOk: async () => {
+      const amount = whole(input.value);
+      if (!(amount > 0 && amount <= MOST)) throw say(CHIPS_SAY);
+      await send("rebuy", { amount });
+    },
+  });
+}
+
+export function askLeave(send, state) {
+  const me = myself(state), alone = state.people.filter((p) => !p.left).length < 2;
+  const live = state.hand && !state.hand.done && state.hand.players.some((p) => p.person === me.id && !p.folded);
+  ask({
+    title: "Leave the table?", ok: "Leave", danger: true,
+    body: alone ? "You are the last one here, so the table closes for good."
+      : `${live ? "Your hand is folded and chips already bet stay in the pot. " : ""}You leave with ${num(me.stack)} chips and your seat opens up. The ledger keeps your result.`,
+    onOk: () => send("leave").catch((e) => { if (e.message !== "closed") throw e; }),
+  });
+}
+
+/** Someone uses the name of a seated player: a new device, or somebody else. */
+export function askGiveSeat(send, request, person) {
+  ask({
+    title: `Give ${person.name}'s seat to this device?`, ok: "Give the seat",
+    body: `Only do this if you know it is ${person.name}. The new device gets the seat, chips and cards. ` +
+      (person.connected ? `${person.name}'s current device has 30 seconds to say no.` : "The old device is signed out."),
+    onOk: () => send("approve", { request: request.id, replaces: person.id }),
+  });
+}
+
+const ledgerText = (s) => [`${s.table.title}, ${new Date().toLocaleDateString([], { day: "numeric", month: "short" })}`,
+  ...[...s.ledger].sort((a, b) => b.net - a.net)
+    .map((r) => `${r.name}: ${signed(r.net)} (in ${num(r.bought_in)}, ${r.left ? "left with" : "now"} ${num(r.stack)})`)].join("\n");
+
+// ---------- the panel ----------
+
+const TABS = [["players", "Players", "P"], ["ledger", "Ledger", "L"], ["chat", "Chat", "T"], ["settings", "Settings", "S"], ["log", "Log", "E"]];
+
+export function mountPanel(root, { send, code, look = () => {} }) {
+  let state, tab = "players", seenChat = null, shut = true, seals = "";
+  const views = {
+    players: playersView(send, code, () => state), ledger: ledgerView(send, () => state), chat: chatView(send),
+    settings: settingsView(send, () => state, look), log: logView(),
+  };
+  const tabs = {};
+  const bar = el("div", { role: "tablist", class: "tabs", "aria-label": "Table panel" }, TABS.map(([id, label, key]) =>
+    tabs[id] = el("button", { type: "button", role: "tab", id: `tab-${id}`, "aria-controls": `view-${id}`, title: `${label} (${key})`,
+      onclick: () => open(id) }, label, el("i", { class: "dot", hidden: true }))));
+  bar.onkeydown = (e) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (!step) return;
+    const i = TABS.findIndex(([id]) => id === tab);
+    open(TABS[(i + step + TABS.length) % TABS.length][0]);
+    tabs[tab].focus();
+  };
+  const back = button("Your turn. Back to the table", () => close(), "btn white turn");
+  const grip = el("div", { class: "grip" });
+  const shutter = button("", () => close(), "icon");
+  shutter.setAttribute("aria-label", "Close panel");
+  shutter.append(icon("close"));
+  root.replaceChildren(grip, el("div", { class: "tabrow" }, bar, shutter), back,
+    ...TABS.map(([id]) => Object.assign(views[id].node, { id: `view-${id}` })));
+  for (const [id] of TABS) {
+    views[id].node.setAttribute("role", "tabpanel");
+    views[id].node.setAttribute("aria-labelledby", `tab-${id}`);
+    views[id].node.classList.add("view");
+  }
+
+  // Phones: pull the sheet down by its top edge to put it away.
+  let from = null;
+  grip.onpointerdown = (e) => { from = e.clientY; grip.setPointerCapture(e.pointerId); root.classList.add("drag"); };
+  grip.onpointermove = (e) => { if (from !== null) root.style.translate = `0 ${Math.max(0, e.clientY - from)}px`; };
+  grip.onpointerup = grip.onpointercancel = (e) => {
+    if (from === null) return;
+    root.classList.remove("drag");
+    root.style.translate = "";
+    if (e.type === "pointerup" && e.clientY - from > 70) close();
+    from = null;
+  };
+
+  function show() {
+    root.classList.toggle("open", !shut);
+    root.inert = shut;
+    for (const [id] of TABS) {
+      tabs[id].setAttribute("aria-selected", id === tab);
+      tabs[id].tabIndex = id === tab ? 0 : -1;
+      views[id].node.hidden = id !== tab;
+    }
+    draw();
+    root.dispatchEvent(new Event("panel"));
+  }
+  function draw() {
+    if (!state) return;
+    const last = state.chat.at(-1)?.at || 0;
+    if (seenChat === null || !shut && tab === "chat") seenChat = last;
+    const dot = {
+      players: (state.requests || []).length > 0, chat: unread() > 0,
+      ledger: openRebuys(state).length > 0,
+    };
+    for (const [id] of TABS) tabs[id].lastChild.hidden = !dot[id];
+    back.hidden = !state.legal;
+    if (!shut) views[tab].update(state, seals);
+  }
+  const unread = () => state ? state.chat.filter((c) => c.at > (seenChat ?? 0) && c.person !== state.you.id).length : 0;
+
+  function open(id) {
+    if (id && views[id]) tab = id;
+    shut = false;
+    show();
+    if (id === "chat") views.chat.focus();
+  }
+  function close() {
+    if (root.contains(document.activeElement)) document.activeElement.blur();
+    shut = true;
+    show();
+  }
+  show();
+  return {
+    update(next) { state = next; skew = next.now - Date.now(); draw(); },
+    open, close, unread,
+    toggle(id) { if (!shut && tab === id) close(); else open(id); },
+    get tab() { return shut ? null : tab; },
+    setSeals(line) { seals = line; if (tab === "log") draw(); },
+    destroy() { root.replaceChildren(); root.classList.remove("open"); shut = true; },
+  };
+}
+
+// ---------- players ----------
+
+function playersView(send, code, now) {
+  const waiting = el("div", { class: "rows" }), people = el("div", { class: "rows" });
+  const head = el("h3", {}, "Asking for a seat"), count = el("h3");
+  const link = button("Copy link", () => copyLink(code), "btn wide");
+  const note = el("p", { class: "note" }, "Friends open the link and ask for a seat. Nobody sits down until the host approves.");
+  const node = el("div", {}, head, waiting, count, people, link, note);
+
+  function request(first) {
+    const name = el("b"), about = el("p", { class: "note" }), info = el("p", { class: "note" });
+    const chips = el("input", { ...CHIPS, value: num(first.stack) }), seat = el("select");
+    const rename = el("input", { type: "text", maxlength: 20, autocomplete: "off", value: first.name });
+    const renameField = field("Name at the table", rename);
+    const yes = button("Approve", (e) => {
+      const stack = whole(chips.value);
+      if (!(stack > 0 && stack <= MOST)) return toast(CHIPS_SAY);
+      const extra = seat.value === "" ? {} : { seat: Number(seat.value) };
+      if (rename.value.trim() && rename.value.trim() !== r.name) extra.name = rename.value.trim();
+      run(send("approve", { request: r.id, stack, ...extra }), e.currentTarget, "", extra.name && { invalid: NAME });
+    }, "btn white");
+    const no = button("Decline", (e) => run(send("decline", { request: r.id }), e.currentTarget));
+    const give = button("", () => askGiveSeat(send, r, now().people.find((p) => p.id === r.same_name_as)), "btn wide");
+    const form = el("div", { class: "two" }, field("Chips", chips), field("Seat", seat));
+    const pair = el("div", { class: "pair" }, no, yes);
+    let r = first, free = null;
+    return {
+      node: el("div", { class: "card request" }, name, about, info, give, renameField, form, pair),
+      set(next) {
+        r = next;
+        const s = now(), twin = s.people.find((p) => p.id === r.same_name_as);
+        text(name, r.name);
+        text(about, [r.note && `"${r.note}"`, r.played_before && "Has played at this table before."].filter(Boolean).join(" "));
+        about.hidden = !about.textContent;
+        const host = s.you.can.includes("kick");
+        text(info, r.replaces ? "Seat handed over. It moves when the hand ends and the old device has had its chance to say no."
+          : r.refused ? `${twin ? twin.name : "The player"} said no from the current device.`
+          : twin ? `${twin.name} is already seated. This may be ${twin.name} on a new device${host ? "." : ". Only the host can hand the seat over."}` : "");
+        info.hidden = !info.textContent;
+        give.hidden = !twin || !host || !!r.replaces;
+        if (twin) text(give, `Give ${twin.name}'s seat back`);
+        renameField.hidden = !twin || !!r.replaces;
+        form.hidden = yes.hidden = !!r.replaces;
+        const open = [0, 1, 2, 3, 4, 5].filter((i) => !s.people.some((p) => p.seat === i));
+        if (String(open) !== free) {
+          const was = seat.value;
+          seat.replaceChildren(el("option", { value: "" }, open.length ? "First free" : "None free"), ...open.map((i) => el("option", { value: i }, `Seat ${i + 1}`)));
+          seat.value = open.includes(Number(was)) && was !== "" ? was : "";
+          free = String(open);
+        }
+      },
+    };
+  }
+
+  function person(first) {
+    let p = first;
+    const name = el("b"), tags = el("small"), stack = el("span", { class: "num" });
+    const act = (label, fn, cls = "btn") => button(label, fn, cls);
+    const cohost = act("", (e) => run(send("cohost", { person: now().table.cohost === p.id ? null : p.id }), e.currentTarget));
+    const unlock = act("Unlock PIN", (e) => run(send("unlock_pin", { person: p.id }), e.currentTarget, "PIN unlocked."));
+    const tools = el("div", { class: "tools", hidden: true },
+      act("Set chips", () => {
+        const input = el("input", { ...CHIPS, value: num(p.stack) });
+        ask({ title: `Set ${p.name}'s chips`, ok: "Set", fields: [field("Chips", input)],
+          body: "The change goes in the ledger as chips bought or handed back. During a hand it waits for the end.",
+          onOk: async () => {
+            const n = whole(input.value);
+            if (!(n >= 0 && n <= MOST)) throw say(CHIPS_SAY);
+            await send("set_stack", { person: p.id, stack: n });
+          } });
+      }),
+      cohost,
+      act("Make host", () => ask({ title: `Make ${p.name} the host?`, ok: "Make host",
+        body: "You stay in your seat and lose the host tools.", onOk: () => send("transfer", { person: p.id }) })),
+      unlock,
+      act("Remove", () => ask({ title: `Remove ${p.name}?`, ok: "Remove", danger: true,
+        body: "They are signed out at once and lose the seat. They can ask again after 5 minutes.", onOk: () => send("kick", { person: p.id }) }), "btn redtext"));
+    const more = button("Manage", () => { tools.hidden = !tools.hidden; more.setAttribute("aria-expanded", !tools.hidden); }, "btn small");
+    more.setAttribute("aria-expanded", "false");
+    return {
+      node: el("div", { class: "person" }, el("div", { class: "line" }, el("div", { class: "who" }, name, tags), stack, more), tools),
+      set(next) {
+        p = next;
+        const s = now(), self = p.id === s.you.id, locked = (s.pin_locked || []).includes(p.id);
+        text(name, p.name);
+        text(tags, [self && "You", p.id === s.table.host && "Host", p.id === s.table.cohost && "Co-host", p.left && "Left",
+          !p.left && !p.connected && "Offline", p.sitting_out && "Sitting out", locked && "PIN locked"].filter(Boolean).join(", "));
+        text(stack, num(p.stack));
+        const can = s.you.can.includes("set_stack") && !p.left;
+        more.hidden = !can;
+        more.setAttribute("aria-label", `Manage ${p.name}`);
+        if (!can) tools.hidden = true;
+        for (const b of [...tools.children].slice(1)) b.hidden = self;
+        unlock.hidden = !locked;
+        text(cohost, p.id === s.table.cohost ? "Remove co-host" : "Make co-host");
+      },
+    };
+  }
+  return {
+    node,
+    update(s) {
+      const requests = s.requests || [];
+      head.hidden = !requests.length;
+      keyed(waiting, requests, (r) => r.id, request);
+      text(count, `${s.people.length} of 6 seats taken`);
+      keyed(people, s.people, (p) => p.id, person);
+    },
+  };
+}
+export const copyLink = (code) => copy(`${location.origin}/t/${code}`, "Link copied. Send it to your friends.");
+
+// ---------- ledger ----------
+
+function ledgerView(send, now) {
+  const asks = el("div", { class: "rows" }), body = el("tbody"), none = el("p", { class: "note" }, "No ledger yet.");
+  const table = el("table", {}, el("thead", {}, el("tr", {}, ["Name", "Bought in", "Now", "Net"].map((h) => el("th", { scope: "col" }, h)))), body);
+  const rebuy = button("Rebuy", () => askRebuy(send, now()), "btn white");
+  const share = button("Copy", () => copy(ledgerText(now()), "Ledger copied."));
+  const node = el("div", {}, asks, table, none, el("div", { class: "pair" }, share, rebuy),
+    el("p", { class: "note" }, "Play chips. Net is chips now minus chips bought. The numbers move when a hand ends."));
+  const row = () => {
+    const cells = [el("th", { scope: "row" }), el("td"), el("td"), el("td")];
+    return { node: el("tr", {}, cells), set(r) {
+      [r.left ? `${r.name} (left)` : r.name, num(r.bought_in), num(r.stack), signed(r.net)].forEach((v, i) => text(cells[i], v));
+      cells[3].className = r.net < 0 ? "down" : r.net > 0 ? "up" : "";
+    } };
+  };
+  return {
+    node,
+    update(s) {
+      keyed(asks, s.rebuys || [], (r) => r.person, () => rebuyRow(send, now));
+      const has = Array.isArray(s.ledger);
+      table.hidden = share.hidden = !has;
+      none.hidden = has;
+      keyed(body, s.ledger || [], (r) => r.person, row);
+      rebuy.hidden = !s.you.can.includes("rebuy") || (s.rebuys || []).some((r) => r.person === s.you.id);
+    },
+  };
+}
+
+/** One rebuy: approve or decline for the host, take it back for the one who asked. */
+function rebuyRow(send, now) {
+  let r;
+  const line = el("p"), chips = el("input", { ...CHIPS, "aria-label": "Chips" });
+  const yes = button("Approve", (e) => {
+    const amount = whole(chips.value);
+    if (!(amount > 0 && amount <= MOST)) return toast(CHIPS_SAY);
+    run(send("rebuy_answer", { person: r.person, ok: true, amount }), e.currentTarget, "", { forbidden: "A co-host can give what was asked for, or less." });
+  }, "btn white");
+  const no = button("Decline", (e) => run(send("rebuy_answer", { person: r.person, ok: false }), e.currentTarget));
+  const undo = button("Take it back", (e) => run(send("rebuy_cancel"), e.currentTarget), "btn wide");
+  const pair = el("div", { class: "trio" }, chips, no, yes);
+  return {
+    node: el("div", { class: "card" }, line, pair, undo),
+    set(next) {
+      if (!r || r.amount !== next.amount) chips.value = num(next.amount);
+      r = next;
+      const s = now(), mine = r.person === s.you.id;
+      text(line, r.approved ? `${mine ? "You get" : `${r.name} gets`} ${num(r.amount)} when the hand ends.` : `${mine ? "You asked" : `${r.name} asks`} for ${num(r.amount)}.`);
+      pair.hidden = !openRebuys(s).includes(r);
+      undo.hidden = !mine;
+    },
+  };
+}
+
+// ---------- chat ----------
+
+function chatView(send) {
+  const lines = el("div", { class: "chat", role: "log", "aria-label": "Chat" });
+  const input = el("input", { type: "text", maxlength: 200, autocomplete: "off", "aria-label": "Message", placeholder: "Message", enterkeyhint: "send" });
+  const go = el("button", { class: "btn white" }, "Send");
+  const form = el("form", { class: "say" }, input, go);
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const words = input.value.trim();
+    if (!words || go.disabled) return;
+    if (await run(send("chat", { text: words }), go)) input.value = "";
+  };
+  const empty = el("p", { class: "note" }, "Nobody has said anything yet.");
+  let last = "";
+  return {
+    node: el("div", { class: "chatview" }, empty, lines, form),
+    focus: () => { if (matchMedia("(hover:hover)").matches) input.focus(); },
+    update(s) {
+      const key = `${s.chat.length}/${s.chat.at(-1)?.at}/${s.chat.at(-1)?.person}`;
+      if (key === last) return;
+      const low = !last || lines.scrollHeight - lines.scrollTop - lines.clientHeight < 60;
+      last = key;
+      empty.hidden = s.chat.length > 0;
+      lines.replaceChildren(...s.chat.map((c, i) => {
+        const same = i && s.chat[i - 1].person === c.person && c.at - s.chat[i - 1].at < 120_000;
+        return el("div", { class: c.person === s.you.id ? "me" : "" }, !same && el("small", {}, `${c.name} ${clock(c.at)}`), el("p", {}, c.text));
+      }));
+      if (low) lines.scrollTop = lines.scrollHeight;
+    },
+  };
+}
+
+// ---------- settings ----------
+
+function settingsView(send, now, look) {
+  let dirty = false, shown = "";
+  const title = el("input", { type: "text", maxlength: 40, required: true, autocomplete: "off" });
+  const small = el("input", CHIPS), big = el("input", CHIPS), every = el("input", { ...CHIPS, maxlength: 3 });
+  const games = Object.entries(GAMES).map(([id, name]) => [id, el("input", { type: "checkbox" }), name]);
+  const twice = el("input", { type: "checkbox" });
+  const everyField = field("Hands before the game changes", every);
+  const error = el("p", { class: "error", role: "alert" }), save = el("button", { class: "btn white wide", disabled: true }, "Save");
+  const form = el("form", { oninput: () => { dirty = true; error.textContent = ""; tidy(); } }, field("Table name", title),
+    el("div", { class: "two" }, field("Small blind", small), field("Big blind", big)),
+    el("fieldset", {}, el("legend", {}, "Games"), games.map(([, box, name]) => el("label", { class: "check" }, box, name))),
+    everyField, el("label", { class: "check" }, twice, "Ask to run it twice when players are all in"), error, save, el("p", { class: "note" }, "Changes start with the next hand."));
+  const picked = () => games.filter(([, box]) => box.checked).map(([id]) => id);
+  const tidy = () => { everyField.hidden = picked().length < 2; save.disabled = !dirty; };
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const s = now(), sb = whole(small.value), bb = whole(big.value), n = whole(every.value);
+    if (!(sb > 0) || !(bb >= sb)) return void (error.textContent = "The small blind cannot be bigger than the big blind.");
+    if (!picked().length) return void (error.textContent = "Pick at least one game.");
+    if (!(n >= 1 && n <= 100)) return void (error.textContent = "The game can change every 1 to 100 hands.");
+    save.disabled = true;
+    const name = title.value.trim();
+    const order = [...s.table.games.filter((g) => picked().includes(g)), ...picked().filter((g) => !s.table.games.includes(g))];
+    try {
+      await send("settings", { title: name, games: order, rotate_every: n, run_twice: twice.checked ? "ask" : "off", roll: "off", choice: "off", // ponytail: the last two are not in the browser yet
+        stakes: { ...s.table.stakes, small_blind: sb, big_blind: bb } });
+      dirty = false;
+      toast(s.hand && !s.hand.done ? "Saved. It starts with the next hand." : "Saved.");
+    } catch (err) {
+      error.textContent = why(err);
+    }
+    tidy();
+  };
+  const cmd = (type, fields) => (e) => run(send(type, typeof fields === "function" ? fields() : fields), e.currentTarget);
+  const play = button("", (e) => cmd(now().table.status === "playing" ? "pause" : "start")(e), "btn wide");
+  const lock = button("", cmd("lock", () => ({ locked: !now().table.locked })), "btn wide");
+  const sit = button("", (e) => cmd(myself(now()).sitting_out ? "sit_in" : "sit_out")(e), "btn wide");
+  const move = button("Move to another device", () => askMove(send, now), "btn wide");
+  const leave = button("Leave table", () => askLeave(send, now()), "btn wide redtext");
+  // Everyone who says yes puts in the same amount, the cards go face up and the best hand wins it.
+  const flips = [1, 2, 3].map((_, i) => button("", (e) => cmd("flip_start", { amount: flipSizes(now())[i] })(e), "btn")), noFlip = button("Cancel the flip", cmd("flip_cancel"), "btn wide");
+  const flipRow = el("div", {}, el("h3", {}, "Start a flip"), el("div", { class: "three" }, flips), noFlip, el("p", { class: "note" }, "Everyone who joins puts in the same amount. No betting, best hand wins."));
+  const host = el("div", {}, el("h3", {}, "Table"), play, lock, form);
+  const lockNote = el("p", { class: "note" });
+  lock.after(lockNote);
+  return {
+    node: el("div", {}, el("h3", {}, "You"), sit, button("Look and sound", look, "btn wide"), move, leave, flipRow, host),
+    update(s) {
+      const can = (c) => s.you.can.includes(c), me = myself(s);
+      sit.hidden = !can("sit_out");
+      text(sit, me?.sitting_out ? "Deal me in" : "Sit out next hand");
+      play.hidden = !can("start") || s.table.status === "waiting" && !can("settings");
+      text(play, { waiting: "Start the game", playing: "Pause after this hand", paused: "Resume" }[s.table.status]);
+      lock.hidden = lockNote.hidden = !can("lock");
+      text(lock, s.table.locked ? "Unlock the table" : "Lock the table");
+      text(lockNote, s.table.locked ? "Locked. Nobody new can ask for a seat." : "Open. Anyone with the link can ask for a seat.");
+      const on = s.flip || s.flip_next;
+      flipRow.hidden = !can("flip_start");
+      noFlip.hidden = !on;
+      flips.forEach((b, i) => { b.hidden = !!on; text(b, num(flipSizes(s)[i])); });
+      form.hidden = !can("settings");
+      host.hidden = play.hidden && lock.hidden && form.hidden;
+      const t = s.table, key = JSON.stringify([t.title, t.stakes, t.games, t.rotate_every, t.run_twice]);
+      if (!dirty && key !== shown) {
+        shown = key;
+        title.value = t.title;
+        small.value = num(t.stakes.small_blind);
+        big.value = num(t.stakes.big_blind);
+        every.value = t.rotate_every;
+        twice.checked = t.run_twice !== "off";
+        for (const [id, box] of games) box.checked = t.games.includes(id);
+        tidy();
+      }
+    },
+  };
+}
+
+/** A one-time link and its QR code. The secret lives in this closure and the picture, nowhere else. */
+export async function askMove(send, now) {
+  const reply = await run(send("move"));
+  if (!reply) return;
+  const url = `${location.origin}${location.pathname}#move=${reply.secret}`;
+  const left = el("p", { class: "note" }), link = button("Copy link", () => copy(url, "Link copied. Open it on the other device."), "btn white wide");
+  const again = button("Make a new one", () => { d.close(); askMove(send, now); }, "btn white wide");
+  const code = qr(url);
+  const d = dialog("Move to another device", el("p", {}, "Scan this with the other device, or open the link there. You keep your seat, chips and cards. This device is signed out."),
+    code, left, link, again);
+  const tick = () => {
+    const s = Math.max(0, Math.round((reply.expires_at - Date.now() - skew) / 1000));
+    text(left, s ? `Works once, for ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")} more.` : "This code has run out.");
+    code.classList.toggle("gone", !s);
+    link.hidden = !s;
+    again.hidden = !!s;
+  };
+  tick();
+  const timer = setInterval(tick, 1000);
+  d.addEventListener("close", () => clearInterval(timer));
+}
+
+// ---------- log ----------
+
+function logView() {
+  const list = el("ol", { class: "log" }), seals = el("p", { class: "note" });
+  let last = "";
+  return {
+    node: el("div", {}, el("h3", {}, "Deck check"), seals,
+      el("p", { class: "note" }, "The deck is sealed before each deal. This proves it was not changed after the deal. It does not prove the server did not look."),
+      el("h3", {}, "Table log"), list),
+    update(s, sealLine) {
+      text(seals, sealLine || "Cards are checked as you see them.");
+      const key = `${s.log.length}/${s.log.at(-1)?.at}/${s.log.at(-1)?.text}`;
+      if (key === last) return;
+      last = key;
+      list.replaceChildren(...[...s.log].reverse().map((l) => el("li", {}, el("small", {}, clock(l.at)), el("span", {}, l.text))));
+    },
+  };
+}
+
+// ---------- icons ----------
+
+const ICONS = {
+  close: "M6 6l12 12M18 6L6 18", link: "M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7l-1.5 1.500M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7l1.5-1.5",
+  hands: "M4 5v5h5M4.5 10a8 8 0 1 1-.5 4M12 8v4.500l3 2", ledger: "M5 3h14v18H5zM9 8h6M9 12h6M9 16h4",
+  chat: "M4 5h16v11H10l-5 4v-4H4z", people: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-4 2.7-6 6.5-6s6.5 2 6.5 6M16 4.500a3.5 3.5 0 0 1 0 6.500M18 14.500c2.3.8 3.5 2.7 3.5 5.5",
+  keys: "M2 6h20v12H2zM6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8",
+};
+const NS = "http://www.w3.org/2000/svg";
+export function icon(name) {
+  const svg = document.createElementNS(NS, "svg"), path = document.createElementNS(NS, "path");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  path.setAttribute("d", ICONS[name]);
+  svg.append(path);
+  return svg;
+}
+
+// ---------- QR code: byte mode, error correction M, versions 1 to 9 (180 bytes, twice what a move link needs) ----------
+
+const EC = [0, 10, 16, 26, 18, 24, 16, 18, 22, 22], BLOCKS = [0, 1, 1, 1, 2, 2, 4, 4, 4, 5]; // by version
+function rawBits(v) { // room for data and error correction, in modules
+  let n = (16 * v + 128) * v + 64;
+  if (v > 1) { const a = Math.floor(v / 7) + 2; n -= (25 * a - 10) * a - 55; if (v > 6) n -= 36; }
+  return n;
+}
+const dataBytes = (v) => Math.floor(rawBits(v) / 8) - EC[v] * BLOCKS[v];
+function gf(a, b) { // multiply in GF(256), polynomial 0x11d
+  let z = 0;
+  for (let i = 7; i >= 0; i--) z = (z << 1) ^ ((z >> 7) * 0x11d) ^ ((b >> i & 1) * a);
+  return z;
+}
+
+/** rows of booleans, true is dark */
+export function qrMatrix(words) {
+  const bytes = new TextEncoder().encode(words);
+  let v = 1;
+  while (v < 10 && dataBytes(v) < bytes.length + 2) v++;
+  if (v > 9) throw new Error("too long");
+  // data: mode 4, length, bytes, terminator, padding
+  const nibbles = [4, bytes.length >> 4, bytes.length & 15, ...[...bytes].flatMap((b) => [b >> 4, b & 15]), 0];
+  const data = [];
+  for (let i = 0; i < nibbles.length; i += 2) data.push(nibbles[i] << 4 | nibbles[i + 1]);
+  for (let pad = 0xec; data.length < dataBytes(v); pad ^= 0xec ^ 0x11) data.push(pad);
+  // error correction, block by block
+  const n = EC[v], gen = Array(n).fill(0);
+  gen[n - 1] = 1;
+  for (let i = 0, root = 1; i < n; i++, root = gf(root, 2))
+    for (let j = 0; j < n; j++) gen[j] = gf(gen[j], root) ^ (gen[j + 1] || 0);
+  const total = Math.floor(rawBits(v) / 8), short = BLOCKS[v] - total % BLOCKS[v], len = Math.floor(total / BLOCKS[v]) - n;
+  const parts = [];
+  for (let b = 0, k = 0; b < BLOCKS[v]; b++) {
+    const d = data.slice(k, k += len + (b >= short ? 1 : 0)), rem = Array(n).fill(0);
+    for (const x of d) { const f = x ^ rem.shift(); rem.push(0); gen.forEach((g, i) => { rem[i] ^= gf(g, f); }); }
+    parts.push([d, rem]);
+  }
+  const stream = [];
+  for (const [which, most] of [[0, len + 1], [1, n]])
+    for (let i = 0; i < most; i++) for (const p of parts) if (i < p[which].length) stream.push(p[which][i]);
+  // fixed patterns
+  const size = v * 4 + 17, m = Array.from({ length: size }, () => Array(size).fill(false)), fixed = m.map((r) => [...r]);
+  const put = (x, y, dark) => { if (x >= 0 && y >= 0 && x < size && y < size) { m[y][x] = !!dark; fixed[y][x] = true; } };
+  for (let i = 0; i < size; i++) { put(6, i, i % 2 === 0); put(i, 6, i % 2 === 0); }
+  for (const [cx, cy] of [[3, 3], [size - 4, 3], [3, size - 4]])
+    for (let y = -4; y <= 4; y++) for (let x = -4; x <= 4; x++) { const r = Math.max(Math.abs(x), Math.abs(y)); put(cx + x, cy + y, r !== 2 && r !== 4); }
+  const spots = v === 1 ? [] : v < 7 ? [6, size - 7] : [6, 2 * v + 8, size - 7];
+  for (const cx of spots) for (const cy of spots) {
+    if (cx === 6 && cy === 6 || cx === 6 && cy === size - 7 || cx === size - 7 && cy === 6) continue;
+    for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) put(cx + x, cy + y, Math.max(Math.abs(x), Math.abs(y)) !== 1);
+  }
+  const format = (mask) => { // level M is 00
+    let rem = mask;
+    for (let i = 0; i < 10; i++) rem = rem << 1 ^ (rem >> 9) * 0x537;
+    const bits = (mask << 10 | rem) ^ 0x5412, bit = (i) => bits >> i & 1;
+    for (let i = 0; i < 6; i++) put(8, i, bit(i));
+    put(8, 7, bit(6)); put(8, 8, bit(7)); put(7, 8, bit(8));
+    for (let i = 9; i < 15; i++) put(14 - i, 8, bit(i));
+    for (let i = 0; i < 8; i++) put(size - 1 - i, 8, bit(i));
+    for (let i = 8; i < 15; i++) put(8, size - 15 + i, bit(i));
+    put(8, size - 8, true);
+  };
+  format(0);
+  if (v > 6) {
+    let rem = v;
+    for (let i = 0; i < 12; i++) rem = rem << 1 ^ (rem >> 11) * 0x1f25;
+    for (let i = 0; i < 18; i++) {
+      const a = size - 11 + i % 3, b = Math.floor(i / 3), bit = (v << 12 | rem) >> i & 1;
+      put(a, b, bit); put(b, a, bit);
+    }
+  }
+  // data, in columns of two from the right, up and down
+  let i = 0;
+  for (let right = size - 1; right > 0; right -= 2) {
+    if (right === 6) right = 5;
+    for (let k = 0; k < size; k++) for (const x of [right, right - 1]) {
+      const y = (right + 1 & 2) === 0 ? size - 1 - k : k;
+      if (!fixed[y][x] && i < stream.length * 8) { m[y][x] = !!(stream[i >> 3] >> 7 - (i & 7) & 1); i++; }
+    }
+  }
+  const MASKS = [(x, y) => (x + y) % 2, (x, y) => y % 2, (x) => x % 3, (x, y) => (x + y) % 3, (x, y) => (Math.floor(x / 3) + Math.floor(y / 2)) % 2,
+    (x, y) => x * y % 2 + x * y % 3, (x, y) => (x * y % 2 + x * y % 3) % 2, (x, y) => ((x + y) % 2 + x * y % 3) % 2];
+  const flip = (f) => { for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (!fixed[y][x] && f(x, y) === 0) m[y][x] = !m[y][x]; };
+  const cost = () => { // long runs, solid blocks and imbalance are what trips readers
+    let sum = 0, dark = 0;
+    for (let y = 0; y < size; y++) for (const at of [(k) => m[y][k], (k) => m[k][y]])
+      for (let k = 1, r = 1; k <= size; k++) if (k < size && at(k) === at(k - 1)) r++; else { if (r > 4) sum += r - 2; r = 1; }
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      dark += m[y][x];
+      if (x && y && m[y][x] === m[y - 1][x] && m[y][x] === m[y][x - 1] && m[y][x] === m[y - 1][x - 1]) sum += 3;
+    }
+    return sum + Math.floor(Math.abs(dark / size / size - 0.5) * 20) * 10;
+  };
+  let best = 0, least = Infinity;
+  MASKS.forEach((f, k) => { flip(f); format(k); const c = cost(); if (c < least) { least = c; best = k; } flip(f); });
+  flip(MASKS[best]);
+  format(best);
+  return m;
+}
+
+function qr(words) {
+  const m = qrMatrix(words), svg = document.createElementNS(NS, "svg"), path = document.createElementNS(NS, "path");
+  svg.setAttribute("viewBox", `-4 -4 ${m.length + 8} ${m.length + 8}`); // four modules of quiet around it
+  svg.setAttribute("class", "qr");
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", "QR code with the link");
+  svg.setAttribute("shape-rendering", "crispEdges");
+  path.setAttribute("d", m.flatMap((row, y) => row.map((on, x) => on ? `M${x} ${y}h1v1h-1z` : "")).join(""));
+  svg.append(path);
+  return svg;
+}

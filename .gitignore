@@ -5,3 +5,6 @@ __pycache__/
 *.db*
 *.egg-info/
 .pytest_cache/
+releases/
+current
+previous

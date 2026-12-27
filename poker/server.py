@@ -1,7 +1,11 @@
 """HTTP, WebSocket, cookies, headers and rate limits around table.py and store.py.
 
 Run with `python -m poker.server`. One process only: tables live in memory, SQLite is the backup.
-Order for every change, all under the table's lock: change the table, store it, then tell people.
+Order for every change, all under the table's lock: change the table, store it, then tell people. Then the game log.
+
+Time: whoever wants the lock notes the time first and waits for it afterwards (Room.turn). The lock is first come, first
+served, so an action read before the deadline counts, however long the table was busy, and the clock waits its turn behind it.
+Disk work runs in threads: a slow disk holds up one table's changes, never pings or other tables' play.
 """
 import asyncio
 import ipaddress
@@ -10,9 +14,13 @@ import logging
 import os
 import re
 import secrets
+import signal
+import socket
+import sqlite3
 import time
-from collections import Counter, OrderedDict, deque
-from contextlib import asynccontextmanager
+from collections import Counter, OrderedDict
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -21,7 +29,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
 
-from poker.store import Store
+from poker.store import GameLog, Store
 from poker.table import (Clock, MoveTakeover, NewTable, PinTakeover, Refused, SeatRequest, Table, digest, hash_pin,
                          parse)
 
@@ -42,9 +50,11 @@ HEADERS = {
     "Cross-Origin-Resource-Policy": "same-origin",
     "X-Robots-Tag": "noindex, nofollow",
 }
-# burst, then this many per second. Everything is per IP except message and chat, which are per person.
+# burst, then this many per second. Everything is per IP except message, chat and ping, which are per person.
 LIMITS = {"status": (60, 5), "create": (10, 1 / 360), "request": (10, 1 / 30), "takeover": (10, 1 / 60),
-          "connect": (30, 1), "message": (20, 5), "chat": (5, 0.5)}
+          "connect": (30, 1), "message": (20, 5), "chat": (5, 0.5), "ping": (40, 5)}
+KEYS, KEY_SECONDS = 64, 120  # answers remembered per person, for commands sent again
+MAX_REPLIES = 100  # waiting for one slow socket
 
 
 @dataclass(frozen=True)
@@ -60,6 +70,7 @@ class Config:
     max_sockets_ip: int = 30
     max_tabs: int = 4  # sockets per person; the oldest is dropped
     idle_seconds: float = 48 * 3600
+    away_after: float = 5  # without a socket this long, others see you as gone
 
     def __post_init__(self):
         if self.insecure_cookies and not re.fullmatch(r"http://(localhost|127\.0\.0\.1)(:\d+)?", self.origin):
@@ -90,17 +101,21 @@ class Limiter:
 
 
 class Sock:
-    """One connection. Holds only the newest state, so a slow reader costs a bounded amount of memory."""
+    """One connection. Of the states only the newest unsent one is kept. Answers are never dropped: with too many waiting
+    the socket is closed instead, and the browser sends again what was not answered."""
 
     def __init__(self, ws: WebSocket, token: str, person: str):
         self.ws, self.token, self.person = ws, token, person
         self.fresh = True  # has not been sent a state yet
-        self.replies: deque[str] = deque(maxlen=50)
+        self.replies: list[str] = []
         self.state: str | None = None
+        self.pong: str | None = None
         self.wake, self.stop = asyncio.Event(), asyncio.Event()
         self.close_code = 1000
 
     def reply(self, msg: dict) -> None:
+        if len(self.replies) >= MAX_REPLIES:
+            return self.kill(1013)
         self.replies.append(json.dumps(msg))
         self.wake.set()
 
@@ -109,20 +124,21 @@ class Sock:
         self.wake.set()
 
     def kill(self, code: int) -> None:
-        self.replies.clear()
-        self.state, self.close_code = None, code
+        if self.stop.is_set():
+            return
+        self.replies, self.state, self.pong, self.close_code = [], None, None, code
         self.stop.set()
 
     async def write(self) -> None:
         while True:
             await self.wake.wait()
             self.wake.clear()
-            while self.replies or self.state:
-                if self.replies:
-                    text = self.replies.popleft()
-                else:
-                    text, self.state = self.state, None
-                await asyncio.wait_for(self.ws.send_text(text), 10)
+            while self.pong or self.state or self.replies:
+                # An answer is queued after the state it speaks of, so this order keeps "state first, then the answer".
+                batch = [t for t in (self.pong, self.state, *self.replies) if t]
+                self.pong, self.state, self.replies = None, None, []
+                for text in batch:
+                    await asyncio.wait_for(self.ws.send_text(text), 10)
 
 
 class Room:
@@ -130,8 +146,31 @@ class Room:
         self.key, self.table, self.active = key, table, active
         self.lock = asyncio.Lock()
         self.socks: list[Sock] = []
-        self.sent: dict[str, tuple[str, int]] = {}  # person -> the last state they were sent, and its version
+        self.sent: dict[str, tuple[str, int]] = {}  # person -> the last state made for them, and its version
         self.timer: asyncio.TimerHandle | None = None
+        self.leaving: dict[str, asyncio.TimerHandle] = {}  # people without a socket whom the others still see as here
+        # Token of the cookie -> key -> when, and the answer. By cookie and not by person: after a seat has moved to
+        # another device, neither device can ask for the other's answers.
+        self.answers: dict[str, OrderedDict[str, tuple[float, dict]]] = {}
+        self.stored_seq = 0  # the game log may take events up to here
+        self.logging = False
+
+    @asynccontextmanager
+    async def turn(self):
+        now = time.time()
+        async with self.lock:
+            yield now
+
+    def remember(self, token: str, key: str, answer: dict, now: float) -> None:
+        self.answers = {t: a for t, a in self.answers.items() if t == token or next(reversed(a.values()))[0] > now - KEY_SECONDS}
+        mine = self.answers.setdefault(token, OrderedDict())
+        mine[key] = now, answer
+        while len(mine) > KEYS:
+            mine.popitem(last=False)
+
+    def remembered(self, token: str, key: str | None, now: float) -> dict | None:
+        at, answer = self.answers.get(token, {}).get(key, (0, None))
+        return answer if at > now - KEY_SECONDS else None
 
 
 class Server:
@@ -144,22 +183,68 @@ class Server:
         self.scrypt_slots = asyncio.Semaphore(2)
         self.cookie = "id" if config.insecure_cookies else "__Host-id"
         self.store: Store | None = None
+        self.gamelog = GameLog(str(Path(config.db).with_name("gamelog.db")))
+        # One thread each: SQLite wants its writes one after another, and the log must not hold up the tables.
+        self.disk, self.log_disk = ThreadPoolExecutor(1), ThreadPoolExecutor(1)
+        self.boot = secrets.token_hex(8)
+        self.disk_ok = True  # the last write of a table worked
+        self.skipped = self.voided = 0  # tables and hands in the database that this version could not read
 
     def start(self) -> None:
         self.store = Store(self.config.db)
         now = time.time()
         for key, state, hand in self.store.load():
             try:
-                self.rooms[key] = room = Room(key, self._load(state, hand, now), state["active"])
-                self._set_timer(room)
+                room = Room(key, self._load(state, hand, now), state["active"])
+                if room.table.closed:  # its last events did not reach the log
+                    self._spawn("drop", self._drop(room))
+                    continue
+                self.rooms[key] = room
+                room.table.restored(now, self._last_logged(room.table.log_id))
+                state, hand = room.table.dump()
+                self.store.save(key, {**state, "active": room.active}, hand)
+                room.stored_seq = room.table.seq
             except Exception as e:
+                self.skipped += 1
                 _log_error("load table", e)
+            if key in self.rooms:
+                for pid in room.table.online:
+                    self._leaves(room, pid)
+                self._log(room)
+                self._set_timer(room)
 
-    def stop(self) -> None:
+    def _last_logged(self, log_id: str) -> int:
+        try:
+            return self.gamelog.last(log_id)
+        except Exception as e:
+            _log_error("game log", e)
+            return 0
+
+    async def stop(self) -> None:
         for room in self.rooms.values():
-            if room.timer:
-                room.timer.cancel()
+            for timer in (room.timer, *room.leaving.values()):
+                if timer:
+                    timer.cancel()
+        while self.tasks:  # what was read is still carried out, stored and logged
+            await asyncio.wait(self.tasks)
+        for thread in (self.disk, self.log_disk):
+            thread.shutdown()
         self.store.close()
+        self.gamelog.close()
+
+    def _spawn(self, where: str, work) -> None:
+        async def guarded():
+            try:
+                await work
+            except Exception as e:  # asyncio would log it with its text
+                _log_error(where, e)
+
+        task = asyncio.create_task(guarded())
+        self.tasks.add(task)
+        task.add_done_callback(self.tasks.discard)
+
+    def _on_disk(self, call, *args):
+        return asyncio.get_running_loop().run_in_executor(self.disk, call, *args)
 
     def _load(self, state: dict, hand: dict | None, now: float) -> Table:
         try:
@@ -167,6 +252,7 @@ class Server:
         except Exception as e:
             if not hand:
                 raise
+            self.voided += 1
             _log_error("load hand", e)
             table = Table.load(state, None, self.config.clock, now)
             table.void_hand(now)
@@ -174,49 +260,76 @@ class Server:
 
     # --- changing a table. Call these with room.lock held ---
 
-    def _save(self, room: Room, now: float) -> None:
+    async def _save(self, room: Room, now: float) -> None:
         room.active = now
-        if room.table.closed:
-            self._drop(room)
-            return
+        table = room.table
         try:
-            state, hand = room.table.dump()
-            self.store.save(room.key, {**state, "active": now}, hand)
-        except Exception:
-            if room.key in self.rooms:
-                self._undo(room, now)  # never get ahead of the disk
+            state, hand = table.dump()
+            await self._on_disk(self.store.save, room.key, {**state, "active": now}, None if table.closed else hand)
+            self.disk_ok = True
+        except Exception as e:
+            self.disk_ok = not isinstance(e, (sqlite3.Error, OSError))
+            await self._undo(room, now)  # never get ahead of the disk
             raise
+        room.stored_seq = table.seq
+        if table.closed:
+            await self._drop(room)
+        else:
+            self._log(room)
 
-    def _undo(self, room: Room, now: float) -> None:
+    async def _undo(self, room: Room, now: float) -> None:
         """Something unexpected broke half way: go back to the last stored state."""
-        state, hand = self.store.get(room.key)
+        stored = await self._on_disk(self.store.get, room.key)
+        if not stored:  # a new table that could not be stored
+            self.rooms.pop(room.key, None)
+            return
+        state, hand = stored
         old, room.table = room.table, self._load(state, hand, now)
         room.table.online, room.table.host_away_since = old.online, old.host_away_since
         room.table.deadline = state["deadline"]
 
-    def _tell(self, room: Room, now: float) -> None:
+    def _log(self, room: Room) -> None:
+        if room.table.events and not room.logging:
+            room.logging = True
+            self._spawn("game log", self._write_log(room))
+
+    async def _write_log(self, room: Room) -> bool:
+        """Events wait in the table, and so in the main database, until they are in the log. A crash or a full disk loses none."""
+        try:
+            while events := [e for e in room.table.events if e["seq"] <= room.stored_seq]:
+                await asyncio.get_running_loop().run_in_executor(self.log_disk, self.gamelog.write, room.table.log_id, events)
+                room.table.events = [e for e in room.table.events if e["seq"] > events[-1]["seq"]]
+            return True
+        except Exception as e:
+            _log_error("game log", e)  # tried again with the next event
+            return False
+        finally:
+            room.logging = False
+
+    def _tell(self, room: Room, now: float, sender: str | None = None) -> None:
         """Send each person their own view, and only if it changed: a change you cannot see must not reach you
-        as an identical message whose timing says something happened."""
+        as an identical message whose timing says something happened. `sender` gets a version even if their socket is gone."""
         for s in list(room.socks):
             if (p := room.table.person(s.token)) is None or p.id != s.person:
                 room.socks.remove(s)
                 s.kill(4001)
-        by_person: dict[str, list[Sock]] = {}
+        by_person: dict[str, list[Sock]] = {sender: []} if sender in room.table.people else {}
         for s in room.socks:
             by_person.setdefault(s.person, []).append(s)
         for pid, socks in by_person.items():
             view = room.table.view_for(pid, now)
             text = json.dumps(view)
             last, version = room.sent.get(pid, ("", 0))
-            changed = text != last
-            if changed or any(s.fresh for s in socks):
-                version = max(version + 1, int(now * 1000))  # rises across restarts too
+            if text != last or any(s.fresh for s in socks):
+                sent_at = int(time.time() * 1000)  # not `now`, which may be from before a wait for the lock and the disk
+                version = max(version + 1, sent_at)  # rises across restarts too
                 room.sent[pid] = text, version
-                message = json.dumps({**view, "version": version, "now": int(now * 1000)})
-                for s in socks:
-                    if changed or s.fresh:
-                        s.push(message)
-        room.sent = {pid: last for pid, last in room.sent.items() if pid in by_person}
+                message = json.dumps({**view, "version": version, "now": sent_at, "boot": self.boot})
+                for s in socks:  # all their tabs, or an answer in one could name a version only another has seen
+                    s.push(message)
+        # Without a socket only the version is kept: it must go on rising for them, but their cards need not stay here.
+        room.sent = {pid: last if by_person.get(pid) else ("", last[1]) for pid, last in room.sent.items()
+                     if pid in room.table.people}
         self._set_timer(room)
 
     def _set_timer(self, room: Room) -> None:
@@ -225,48 +338,91 @@ class Server:
             room.timer = None
         now = time.time()
         if room.key in self.rooms and (at := room.table.next_event(now)) is not None:
-            room.timer = asyncio.get_running_loop().call_later(max(0.0, at - now) + 0.001, self._spawn, room)
+            room.timer = asyncio.get_running_loop().call_later(max(0.0, at - now) + 0.001, self._ring, room)
 
-    def _spawn(self, room: Room) -> None:
-        task = asyncio.create_task(self._on_timer(room))
-        self.tasks.add(task)
-        task.add_done_callback(self.tasks.discard)
+    def _ring(self, room: Room) -> None:
+        self._spawn("timer", self._on_timer(room))
 
     async def _on_timer(self, room: Room) -> None:
-        async with room.lock:
+        async with room.turn() as now:
             if room.key not in self.rooms:
                 return
-            now = time.time()
             active = room.active
             try:
                 room.table.tick(now)
-                self._save(room, now)
             except Exception as e:
                 _log_error("timer", e)
-                self._undo(room, now)
+                await self._undo(room, now)
                 if room.table.hand:
                     room.table.void_hand(now)
-                    self._save(room, now)
+            try:
+                await self._save(room, now)
+            except Exception as e:  # nothing happened yet as far as anyone knows, so try again
+                _log_error("timer", e)
+                room.timer = asyncio.get_running_loop().call_later(1, self._ring, room)
+                return
             if not room.socks:
                 room.active = active  # a table playing on by itself still expires
             self._tell(room, now)
 
-    def _drop(self, room: Room) -> None:
+    def _leaves(self, room: Room, pid: str) -> None:
+        """Their last socket is gone. A phone that changes network is back in a second or two, so tell nobody yet."""
+        if timer := room.leaving.pop(pid, None):
+            timer.cancel()
+        room.leaving[pid] = asyncio.get_running_loop().call_later(
+            self.config.away_after, lambda: self._spawn("away", self._gone(room, pid)))
+
+    async def _gone(self, room: Room, pid: str) -> None:
+        async with room.turn() as now:
+            if room.key in self.rooms and not any(s.person == pid for s in room.socks):
+                room.leaving.pop(pid, None)
+                room.table.set_online(pid, False, now)
+                self._tell(room, now)
+
+    async def _drop(self, room: Room) -> None:
         self.rooms.pop(room.key, None)
-        self.store.delete(room.key)
-        if room.timer:
-            room.timer.cancel()
+        for timer in (room.timer, *room.leaving.values()):
+            if timer:
+                timer.cancel()
         for s in room.socks:
             s.kill(4001)
         room.socks = []
+        room.stored_seq = room.table.seq
+        if await self._write_log(room):
+            await self._on_disk(self.store.delete, room.key)
+        else:  # keep it for the next start to try again, but not the deck
+            await self._on_disk(self.store.save, room.key, {**room.table.dump()[0], "active": room.active}, None)
 
     async def janitor(self) -> None:
         while True:
             await asyncio.sleep(60)
             for room in list(self.rooms.values()):
-                async with room.lock:
-                    if room.active < time.time() - self.config.idle_seconds and room.key in self.rooms:
-                        self._drop(room)
+                try:
+                    async with room.turn() as now:
+                        if room.active < now - self.config.idle_seconds and room.key in self.rooms:
+                            room.table.close(now, "idle")
+                            await self._drop(room)
+                except Exception as e:
+                    _log_error("janitor", e)
+
+    # --- for whoever runs the server ---
+
+    async def health(self) -> dict:
+        """Counts only. The answer goes through the disk's thread, so a stuck disk shows as no answer."""
+        await self._on_disk(time.time)
+        return {"ok": self.disk_ok, "boot": self.boot, "tables": len(self.rooms),
+                "hands": sum(r.table.hand is not None for r in self.rooms.values()), "sockets": self.ips.total(),
+                "skipped": self.skipped, "voided": self.voided}
+
+    def backup(self) -> None:
+        """tools/backup.py asks with a signal, because only this process can open the database."""
+        self._spawn("backup", self._on_disk(self.store.backup, str(Path(self.config.db).with_name("backup.db"))))
+
+    async def watchdog(self) -> None:
+        """Tells systemd that the event loop still turns. If it stops, systemd restarts us."""
+        while True:
+            _notify("WATCHDOG=1")
+            await asyncio.sleep(5)
 
     # --- requests ---
 
@@ -335,8 +491,8 @@ class Server:
         token, cookie = self.identity(request)
         code, now = secrets.token_urlsafe(12), time.time()
         room = Room(digest(code), Table.create(m, pin, token, self.config.clock, now), now)
-        self._save(room, now)
         self.rooms[room.key] = room
+        await self._save(room, now)
         self._set_timer(room)
         return self.answer({"code": code}, cookie)
 
@@ -350,12 +506,11 @@ class Server:
         m = parse(SeatRequest, await read_json(request))
         room = self.room(code)
         pin = await self.new_pin(m.pin)
-        async with room.lock:
+        async with room.turn() as now:
             self._alive(room)
-            now = time.time()
             token, cookie = self.identity(request)
             room.table.request(token, m, pin, now)
-            self._save(room, now)
+            await self._save(room, now)
             self._tell(room, now)
             return self.answer(room.table.status_for(token, now), cookie)
 
@@ -367,41 +522,38 @@ class Server:
         room = self.rooms.get(digest(code))
         attempt = None
         if room:
-            async with room.lock:
+            async with room.turn() as now:
                 self._alive(room)
                 if room.table.person(self.token(request)):
                     raise Refused("already_member")
-                now = time.time()
                 attempt = room.table.pin_attempt(m.name, now)
-                self._save(room, now)  # the guess is counted on disk before it is checked
+                await self._save(room, now)  # the guess is counted on disk before it is checked
                 self._tell(room, now)
         pid, pin = attempt or ("", ["00" * 16, ""])
         hashed = await self.scrypt(m.pin, pin[0])
         if not room:
             raise Refused("not_found")
-        async with room.lock:
+        async with room.turn() as now:
             self._alive(room)
-            now = time.time()
             token, cookie = self.identity(request)
             room.table.pin_result(pid, pin, hashed, token, now)
-            return self._taken(room, token, cookie, now)
+            return await self._taken(room, token, cookie, now)
 
     async def take_by_secret(self, request: Request, code: str) -> JSONResponse:
         self.check_origin(request)
         self.limit("takeover", request)
         m = parse(MoveTakeover, await read_json(request))
         room = self.room(code)
-        async with room.lock:
+        async with room.turn() as now:
             self._alive(room)
             if room.table.person(self.token(request)):
                 raise Refused("already_member")
-            now = time.time()
             token, cookie = self.identity(request)
             room.table.move_here(m.secret, token, now)
-            return self._taken(room, token, cookie, now)
+            return await self._taken(room, token, cookie, now)
 
-    def _taken(self, room: Room, token: str, cookie: str | None, now: float) -> JSONResponse:
-        self._save(room, now)
+    async def _taken(self, room: Room, token: str, cookie: str | None, now: float) -> JSONResponse:
+        await self._save(room, now)
         self._tell(room, now)
         return self.answer(room.table.status_for(token, now), cookie)
 
@@ -430,16 +582,18 @@ class Server:
         self.ips[ip] += 1
         try:
             await ws.accept()
-            async with room.lock:
+            async with room.turn() as now:
                 self._alive(room)
                 mine = [s for s in room.socks if s.person == person.id]
                 for old in mine[:max(0, len(mine) + 1 - self.config.max_tabs)]:
                     room.socks.remove(old)
                     old.kill(4002)
                 room.socks.append(sock)
-                now = time.time()
-                room.table.set_online(person.id, True, now)
+                if timer := room.leaving.pop(person.id, None):
+                    timer.cancel()
                 room.active = now
+                if room.table.set_online(person.id, True, now):
+                    await self._save(room, now)
                 self._tell(room, now)  # also drops this socket if the person was removed meanwhile
             jobs = [asyncio.create_task(c) for c in (self._read(room, sock), sock.write(), sock.stop.wait())]
             try:
@@ -458,17 +612,12 @@ class Server:
             self.ips[ip] -= 1
             if not self.ips[ip]:
                 del self.ips[ip]
-            async with room.lock:
-                if sock in room.socks:
-                    room.socks.remove(sock)
-                if room.key in self.rooms and not any(s.person == sock.person for s in room.socks):
-                    now = time.time()
-                    room.table.set_online(sock.person, False, now)
-                    self._tell(room, now)
-            try:
+            if sock in room.socks:  # no lock needed, nothing here waits
+                room.socks.remove(sock)
+            if room.key in self.rooms and sock.person in room.table.online and not any(s.person == sock.person for s in room.socks):
+                self._leaves(room, sock.person)
+            with suppress(Exception):  # already closed by the other side
                 await ws.close(sock.close_code)
-            except Exception:
-                pass  # already closed by the other side
 
     async def _read(self, room: Room, sock: Sock) -> None:
         strikes = 0
@@ -480,44 +629,73 @@ class Server:
             if text is None or len(text.encode()) > MAX_BYTES:
                 sock.close_code = 1009 if text else 1003
                 return
-            if not self.limiter.take("message", f"{room.key}{sock.person}"):
+            try:
+                raw = json.loads(text)
+            except (ValueError, RecursionError):
+                raw = None
+            # Kept apart from commands: a ping waits for no lock, costs no message, and says nothing about being here.
+            ping = type(raw) is dict and raw.keys() == {"type", "t"} and raw["type"] == "ping" \
+                and type(raw["t"]) in (int, float) and abs(raw["t"]) < 2**53
+            if not self.limiter.take("ping" if ping else "message", f"{room.key}{sock.person}"):
                 strikes += 1
                 if strikes > 50:
                     sock.close_code = 1008
                     return
-                sock.reply({"re": None, "error": "slow_down"})
-                continue
-            await self._message(room, sock, text)
+                if not ping:
+                    sock.reply({"re": None, "error": "slow_down"})
+            elif ping:
+                sock.pong = json.dumps({"type": "pong", "t": raw["t"], "now": int(time.time() * 1000)})
+                sock.wake.set()
+            else:
+                # Its own task, so that pings behind it need not wait, and it is finished even if this socket dies now.
+                # Tasks start in the order they were made, so commands keep their order.
+                self._spawn("command", self._command(room, sock, raw))
 
-    async def _message(self, room: Room, sock: Sock, text: str) -> None:
-        try:
-            raw = json.loads(text)
-            re_id = raw.pop("id")
-            if type(re_id) not in (int, str) or len(str(re_id)) > 40:
-                raise ValueError
-        except (ValueError, KeyError, AttributeError, TypeError, RecursionError):
-            return sock.reply({"re": None, "error": "invalid"})
-        if raw.get("type") == "chat" and not self.limiter.take("chat", f"{room.key}{sock.person}"):
-            return sock.reply({"re": re_id, "error": "slow_down"})
-        async with room.lock:
-            now = time.time()
+    async def _command(self, room: Room, sock: Sock, raw: object) -> None:
+        async with room.turn() as now:
             p = room.table.person(sock.token) if room.key in self.rooms else None
             if not p or p.id != sock.person:
                 return sock.kill(4001)
+            re_id = raw.pop("id", None) if type(raw) is dict else None
+            if type(re_id) not in (int, str) or len(str(re_id)) > 40:
+                return sock.reply({"re": None, "error": "invalid"})
+            keyed, key = "key" in raw, raw.pop("key", None)
+            if keyed and not (type(key) is str and 8 <= len(key) <= 40):
+                return sock.reply({"re": re_id, "error": "invalid"})
+            if known := room.remembered(sock.token, key, now):
+                return sock.reply({"re": re_id, **known})
+            if raw.get("type") == "chat" and not self.limiter.take("chat", f"{room.key}{sock.person}"):
+                return sock.reply({"re": re_id, "error": "slow_down"})
             try:
                 room.table.tick(now)  # a turn that ran out a moment ago is over, whoever gets here first
                 try:
                     answer = {"ok": True, **room.table.command(p.id, raw, now)}
                 except Refused as e:
                     answer = {"error": e.code}
-                self._save(room, now)
             except Exception as e:
                 _log_error("command", e)
-                self._undo(room, now)
+                await self._undo(room, now)
                 answer = {"error": "server"}
+            else:
+                try:
+                    await self._save(room, now)  # undoes it by itself if it fails
+                except Exception as e:
+                    _log_error("command", e)
+                    answer = {"error": "server"}
+            if room.key not in self.rooms:
+                return
+            try:
+                self._tell(room, now, p.id)
+            except Exception:
+                sock.kill(1011)  # or the browser would wait for an answer that never comes
+                raise
+            if room.table.person(sock.token) is None:
+                return  # they left
+            if "ok" in answer:
+                answer["version"] = room.sent[p.id][1]
+            if key and answer.get("error") != "server":
+                room.remember(sock.token, key, answer, now)
             sock.reply({"re": re_id, **answer})
-            if room.key in self.rooms:
-                self._tell(room, now)
 
 
 # --- plumbing -------------------------------------------------------------------------------
@@ -529,6 +707,12 @@ def _log_error(where: str, e: BaseException) -> None:
         tb = tb.tb_next
     at = f"{Path(tb.tb_frame.f_code.co_filename).name}:{tb.tb_lineno}" if tb else "?"
     log.error("%s failed: %s at %s", where, type(e).__name__, at)
+
+
+def _notify(text: str) -> None:
+    if path := os.environ.get("NOTIFY_SOCKET"):
+        with suppress(OSError), socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as s:
+            s.sendto(text.encode(), "\0" + path[1:] if path[0] == "@" else path)
 
 
 def refusal(e: Refused) -> JSONResponse:
@@ -585,10 +769,15 @@ def create_app(config: Config) -> Harden:
             logging.getLogger(name).setLevel(logging.WARNING)
         app.state.server = server = Server(config)
         server.start()
-        janitor = asyncio.create_task(server.janitor())
+        with suppress(ValueError, RuntimeError):  # not the main thread, as in tests
+            asyncio.get_running_loop().add_signal_handler(signal.SIGUSR1, server.backup)
+        jobs = [asyncio.create_task(server.janitor()), asyncio.create_task(server.watchdog())]
+        _notify("READY=1")
         yield
-        janitor.cancel()
-        server.stop()
+        _notify("STOPPING=1")
+        for job in jobs:
+            job.cancel()
+        await server.stop()
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan, redirect_slashes=False)
 
@@ -608,6 +797,14 @@ def create_app(config: Config) -> Harden:
     @app.get("/t/{code}")
     async def page():
         return FileResponse(STATIC / "index.html")
+
+    @app.get("/healthz")
+    async def healthz(request: Request):
+        # Caddy's requests come from this machine too, but it always says for whom.
+        if (request.client.host if request.client else "") not in ("127.0.0.1", "::1") or "x-forwarded-for" in request.headers:
+            raise Refused("not_found")
+        health = await app.state.server.health()
+        return JSONResponse(health, 200 if health["ok"] else 503)
 
     @app.post("/api/tables")
     async def create(request: Request):

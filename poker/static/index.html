@@ -2,48 +2,85 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0c0e">
 <title>Poker</title>
 <link rel="stylesheet" href="/static/app.css">
-<script src="/static/app.js" defer></script>
+<link rel="stylesheet" href="/static/table.css">
+<link rel="stylesheet" href="/static/review.css">
+<script type="module" src="/static/app.js"></script>
 </head>
 <body>
-<h1>Poker test page</h1>
-<p id="message" role="status"></p>
-<form id="create" hidden>
-  <h2>New table</h2>
-  <label>Title <input name="title" value="Friday" required maxlength="40"></label>
-  <label>Your name <input name="name" required maxlength="20"></label>
-  <label>Stack <input name="stack" type="number" value="1000" required></label>
-  <label>6 digit PIN <input name="pin" inputmode="numeric" pattern="[0-9]{6}" required></label>
-  <button>Create</button>
-</form>
-<form id="ask" hidden>
-  <h2>Ask for a seat</h2>
-  <label>Your name <input name="name" required maxlength="20"></label>
-  <label>Stack <input name="stack" type="number" value="1000" required></label>
-  <label>Note <input name="note" maxlength="140"></label>
-  <label>6 digit PIN (optional) <input name="pin" inputmode="numeric" pattern="[0-9]{6}"></label>
-  <button>Ask</button>
-</form>
-<form id="pin" hidden>
-  <h2>I was already playing</h2>
-  <label>Your name <input name="name" required maxlength="20"></label>
-  <label>Your PIN <input name="pin" inputmode="numeric" pattern="[0-9]{6}" required></label>
-  <button>Take my seat back</button>
-</form>
-<main id="table" hidden>
-  <p id="summary"></p>
-  <ul id="players"></ul>
-  <p id="buttons"></p>
-  <label><input type="checkbox" id="prefold"> Check or fold when it is my turn</label>
-  <p id="commands"></p>
-  <ul id="requests"></ul>
-  <form id="chat"><input name="text" maxlength="200" aria-label="Chat"><button>Send</button></form>
-  <pre id="log"></pre>
-  <p>The seals prove the deck was not changed after the deal. They do not prove the server did not look at it.</p>
-  <p id="seals"></p>
-  <details><summary>Last state</summary><pre id="raw"></pre></details>
-</main>
+<div id="gate" hidden>
+  <main>
+    <section id="s-create" hidden>
+      <h1>New table</h1>
+      <form id="create">
+        <label class="field"><span>Your name</span><input name="name" required maxlength="20" autocomplete="nickname"></label>
+        <label class="field"><span>Table name</span><input name="title" required maxlength="40" autocomplete="off"></label>
+        <fieldset><legend>Game</legend>
+          <div class="seg">
+            <label><input type="radio" name="game" value="nlhe" checked><span>Hold'em</span></label>
+            <label><input type="radio" name="game" value="plo"><span>Omaha</span></label>
+            <label><input type="radio" name="game" value="both"><span>Both</span></label>
+          </div>
+        </fieldset>
+        <div class="three">
+          <label class="field"><span>Starting chips</span><input name="stack" required inputmode="numeric" autocomplete="off" maxlength="10" value="1,000"></label>
+          <label class="field"><span>Small blind</span><input name="small" required inputmode="numeric" autocomplete="off" maxlength="10" value="5"></label>
+          <label class="field"><span>Big blind</span><input name="big" required inputmode="numeric" autocomplete="off" maxlength="10" value="10"></label>
+        </div>
+        <label class="field"><span>6-digit PIN</span><input name="pin" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" title="6 digits" autocomplete="off"><small>Pick any 6 digits. With your name, they get your seat back on another device.</small></label>
+        <p class="error" role="alert"></p>
+        <button class="btn white wide">Open the table</button>
+      </form>
+    </section>
+    <section id="s-ask" hidden>
+      <h1 id="ask-title"></h1>
+      <p id="ask-host"></p>
+      <form id="ask">
+        <label class="field"><span>Your name</span><input name="name" required maxlength="20" autocomplete="nickname"></label>
+        <label class="field"><span>Chips to start with <i>optional</i></span><input name="stack" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="Table's usual stack"><small>Leave it empty for the usual stack. The host can change it.</small></label>
+        <label class="field"><span>Note to the host <i>optional</i></span><input name="note" maxlength="140" autocomplete="off"></label>
+        <label class="field"><span>6-digit PIN <i>optional</i></span><input name="pin" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" title="6 digits" autocomplete="off"><small>With your name, it gets your seat back on another device.</small></label>
+        <p class="error" role="alert"></p>
+        <button class="btn white wide">Ask for a seat</button>
+      </form>
+      <button type="button" class="btn wide" id="to-pin">I was already playing</button>
+    </section>
+    <section id="s-pin" hidden>
+      <h1>Take your seat back</h1>
+      <p>You keep your chips and cards. The old device is signed out.</p>
+      <form id="pin">
+        <label class="field"><span>Your name at the table</span><input name="name" required maxlength="20" autocomplete="nickname"></label>
+        <label class="field"><span>6-digit PIN</span><input name="pin" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" title="6 digits" autocomplete="off"></label>
+        <p class="error" role="alert"></p>
+        <button class="btn white wide">Take my seat</button>
+      </form>
+      <p class="note">No PIN? Ask for a seat with the same name. The host can hand your seat over.</p>
+      <button type="button" class="btn wide" id="to-ask">Ask for a seat</button>
+    </section>
+    <section id="s-say" hidden>
+      <h1 id="say-title" tabindex="-1"></h1>
+      <p id="say-text" role="status"></p>
+      <div id="say-do"></div>
+    </section>
+  </main>
+  <div id="show" aria-hidden="true"><div class="oval"><p id="print"><b></b><span></span></p><div id="plate"><span></span><b></b></div></div></div>
+</div>
+<div id="room" hidden>
+  <header id="top">
+    <div id="game"><b></b><span></span><small></small></div>
+    <nav aria-label="Table"></nav>
+  </header>
+  <div id="notices" aria-live="polite"></div>
+  <main id="table"></main>
+  <aside id="panel" aria-label="Table panel"></aside>
+  <section id="review" aria-label="Hand history" hidden></section>
+  <div id="shade"></div>
+</div>
+<div id="offline" role="status" hidden>Reconnecting</div>
+<div id="toast" role="status" popover="manual"></div>
+<noscript>This page needs JavaScript.</noscript>
 </body>
 </html>

@@ -1,0 +1,77 @@
+# Installed by deploy/deploy.sh as /etc/systemd/system/poker.service.
+[Unit]
+Description=Poker tables
+After=network.target
+# Keep trying for good: every start is quick, and a table waiting for players should come back whenever it can.
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+NotifyAccess=main
+User=poker
+Group=poker
+WorkingDirectory=/opt/mixed-games/current
+ExecStart=/opt/mixed-games/current/.venv/bin/python -m poker.server
+Environment=POKER_DB=/var/lib/poker/poker.db POKER_PORT=7800 POKER_ORIGIN=https://poker.djiang.xyz
+Environment=PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 MALLOC_ARENA_MAX=2
+Restart=always
+RestartSec=1
+RestartSteps=5
+RestartMaxDelaySec=30
+TimeoutStartSec=30
+TimeoutStopSec=20
+# The server says every 5 seconds that it is alive. Silent for 30: killed and started again. Hands resume.
+WatchdogSec=30
+WatchdogSignal=SIGKILL
+
+# What it may use. Numbers from tools/load.py, see deploy/README.md.
+MemoryHigh=384M
+MemoryMax=512M
+MemorySwapMax=0
+TasksMax=64
+LimitNOFILE=4096
+CPUWeight=200
+OOMScoreAdjust=-200
+LogRateLimitIntervalSec=60
+LogRateLimitBurst=200
+
+# The database holds the live hand. Only this user can read it, and nothing may copy it to swap or a core dump.
+StateDirectory=poker
+StateDirectoryMode=0700
+UMask=0077
+LimitCORE=0
+
+# It listens on localhost, writes one folder, and needs nothing else.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+TemporaryFileSystem=/opt:ro
+BindReadOnlyPaths=/opt/mixed-games
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateIPC=yes
+ProtectProc=invisible
+ProcSubset=pid
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+
+[Install]
+WantedBy=multi-user.target
