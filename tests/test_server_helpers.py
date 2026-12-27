@@ -1,0 +1,193 @@
+"""Shared by the server and privacy tests: a real uvicorn on a real port, and players that keep every byte they get."""
+import contextlib
+import json
+import threading
+import time
+
+import httpx
+import uvicorn
+from websockets.exceptions import ConnectionClosed
+from websockets.sync.client import connect
+
+from poker import server as srv
+from poker.table import Clock
+
+ORIGIN = "https://poker.djiang.xyz"
+STAKES = {"small_bet": 20, "ante": 4, "bring_in": 5, "small_blind": 5, "big_blind": 10}
+FREE = {k: (10**6, 10**6) for k in srv.LIMITS}
+FAST = Clock(turn=30, bank=30, between_hands=0.4)
+
+
+class Site:
+    """The app as production runs it, apart from the port and whatever config a test overrides."""
+
+    def __init__(self, db, **config):
+        config = {"limits": FREE, "clock": FAST, "idle_seconds": 3600, **config}
+        self.config = srv.Config(db=str(db), **config)
+        self.app = srv.create_app(self.config)
+        options = {**srv.uvicorn_options(self.config), "port": 0}
+        self.uvicorn = uvicorn.Server(uvicorn.Config(self.app, **options))
+        self.thread = threading.Thread(target=self.uvicorn.run, daemon=True)
+        self.thread.start()
+        wait_for(lambda: self.uvicorn.started or not self.thread.is_alive())
+        assert self.uvicorn.started, "server did not start"
+        self.port = self.uvicorn.servers[0].sockets[0].getsockname()[1]
+        self.url = f"http://127.0.0.1:{self.port}"
+        self.http = httpx.Client(base_url=self.url, timeout=10)
+
+    @property
+    def server(self) -> srv.Server:
+        return self.app.app.state.server
+
+    def room(self, code):
+        return self.server.rooms[srv.digest(code)]
+
+    def stop(self):
+        self.http.close()
+        self.uvicorn.should_exit = True
+        self.thread.join(15)
+        assert not self.thread.is_alive()
+
+
+@contextlib.contextmanager
+def site(db, **config):
+    s = Site(db, **config)
+    try:
+        yield s
+    finally:
+        s.stop()
+
+
+def wait_for(check, seconds=8):
+    end = time.time() + seconds
+    while time.time() < end:
+        if result := check():
+            return result
+        time.sleep(0.003)
+    raise AssertionError("timed out waiting")
+
+
+class Player:
+    def __init__(self, site: Site, name="Maya", cookie=None):
+        self.site, self.name, self.cookie = site, name, cookie
+        self.code = self.ws = None
+        self.got: list[str] = []  # every body and every frame, as received
+        self.replies: dict = {}
+        self.states: list[dict] = []
+        self.closed = None
+        self.next_id = 0
+
+    # HTTP
+
+    def headers(self, origin=ORIGIN):
+        h = {"Origin": origin} if origin else {}
+        if self.cookie:
+            h["Cookie"] = f"__Host-id={self.cookie}"
+        return h
+
+    def http(self, method, path, body=None, origin=ORIGIN):
+        r = self.site.http.request(method, path, headers=self.headers(origin),
+                                   content=None if body is None else json.dumps(body))
+        self.got.append(r.text)
+        if "set-cookie" in r.headers:
+            self.cookie = r.headers["set-cookie"].split(";")[0].split("=", 1)[1]
+        return r
+
+    def create(self, **over):
+        r = self.http("POST", "/api/tables", {"title": "Friday", "name": self.name, "stack": 1000, "pin": "135790",
+                                              "stakes": STAKES, "games": ["nlhe"], "rotate_every": 6, **over})
+        assert r.status_code == 200, r.text
+        self.code = r.json()["code"]
+        return self
+
+    def ask(self, code, **over):
+        self.code = code
+        return self.http("POST", f"/api/t/{code}/request", {"name": self.name, "stack": 1000, **over})
+
+    def status(self, code=None):
+        return self.http("GET", f"/api/t/{code or self.code}")
+
+    # WebSocket
+
+    def open(self, code=None):
+        self.ws = connect(f"ws://127.0.0.1:{self.site.port}/api/t/{code or self.code}/ws", origin=ORIGIN,
+                          additional_headers={"Cookie": f"__Host-id={self.cookie}"} if self.cookie else {},
+                          compression=None, max_size=None, legacy=True)
+        self.closed = None
+        n = len(self.states)
+        threading.Thread(target=self._read, args=(self.ws,), daemon=True).start()
+        wait_for(lambda: len(self.states) > n or self.closed)
+        return self
+
+    def _read(self, ws):
+        try:
+            for text in ws:
+                self.got.append(text)
+                m = json.loads(text)
+                if m.get("type") == "state":
+                    self.states.append(m)
+                else:
+                    self.replies[m["re"]] = m
+        except ConnectionClosed:
+            pass
+        self.closed = ws.close_code or 1006
+
+    def post(self, type, **fields):
+        self.next_id += 1
+        self.ws.send(json.dumps({"id": self.next_id, "type": type, **fields}))
+        return self.next_id
+
+    def send(self, type, **fields):
+        n = self.post(type, **fields)
+        return wait_for(lambda: self.replies.get(n))
+
+    def do(self, type, **fields):
+        r = self.send(type, **fields)
+        assert r.get("ok"), r
+        return r
+
+    @property
+    def state(self):
+        return self.states[-1]
+
+    def wait(self, check, seconds=8):
+        return wait_for(lambda: check(self.state) and self.state, seconds)
+
+    @property
+    def id(self):
+        return self.state["you"]["id"]
+
+    def close(self):
+        if self.ws:
+            self.ws.close()
+
+
+def join(host: Player, name, **over) -> Player:
+    p = Player(host.site, name)
+    r = p.ask(host.code, **over)
+    assert r.json()["status"] == "pending", r.text
+    request = wait_for(lambda: next((r for r in host.state["requests"] if r["name"] == name), None))
+    host.do("approve", request=request["id"])
+    return p.open()
+
+
+def table(site, n=3, **over) -> list[Player]:
+    """A host and n-1 approved players, all connected."""
+    host = Player(site, "Maya").create(**over).open()
+    return [host, *(join(host, name) for name in ["Leo", "Priya", "Sam", "Noor", "Kim"][:n - 1])]
+
+
+def actor(players):
+    """The player to act, once everyone has the same turn."""
+    def find():
+        hands = [p.state["hand"] for p in players]
+        if any(h is None or h["done"] for h in hands) or len({(h["hand"], h["turn"]) for h in hands}) != 1:
+            return None
+        return next((p for p in players if "legal" in p.state), None)
+    return wait_for(find)
+
+
+def act(p: Player, action, amount=None, state=None):
+    hand = (state or p.state)["hand"]
+    extra = {} if amount is None else {"amount": amount}
+    return p.send("act", hand=hand["hand"], turn=hand["turn"], action=action, **extra)

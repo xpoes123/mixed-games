@@ -1,0 +1,4 @@
+body { font: 16px/1.4 system-ui, sans-serif; max-width: 60rem; margin: 1rem auto; padding: 0 1rem; }
+label { display: block; margin: .4rem 0; }
+button { min-height: 44px; margin: .2rem; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; }

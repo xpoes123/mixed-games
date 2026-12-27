@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Poker</title>
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<h1>Poker test page</h1>
+<p id="message" role="status"></p>
+<form id="create" hidden>
+  <h2>New table</h2>
+  <label>Title <input name="title" value="Friday" required maxlength="40"></label>
+  <label>Your name <input name="name" required maxlength="20"></label>
+  <label>Stack <input name="stack" type="number" value="1000" required></label>
+  <label>6 digit PIN <input name="pin" inputmode="numeric" pattern="[0-9]{6}" required></label>
+  <button>Create</button>
+</form>
+<form id="ask" hidden>
+  <h2>Ask for a seat</h2>
+  <label>Your name <input name="name" required maxlength="20"></label>
+  <label>Stack <input name="stack" type="number" value="1000" required></label>
+  <label>Note <input name="note" maxlength="140"></label>
+  <label>6 digit PIN (optional) <input name="pin" inputmode="numeric" pattern="[0-9]{6}"></label>
+  <button>Ask</button>
+</form>
+<form id="pin" hidden>
+  <h2>I was already playing</h2>
+  <label>Your name <input name="name" required maxlength="20"></label>
+  <label>Your PIN <input name="pin" inputmode="numeric" pattern="[0-9]{6}" required></label>
+  <button>Take my seat back</button>
+</form>
+<main id="table" hidden>
+  <p id="summary"></p>
+  <ul id="players"></ul>
+  <p id="buttons"></p>
+  <label><input type="checkbox" id="prefold"> Check or fold when it is my turn</label>
+  <p id="commands"></p>
+  <ul id="requests"></ul>
+  <form id="chat"><input name="text" maxlength="200" aria-label="Chat"><button>Send</button></form>
+  <pre id="log"></pre>
+  <p>The seals prove the deck was not changed after the deal. They do not prove the server did not look at it.</p>
+  <p id="seals"></p>
+  <details><summary>Last state</summary><pre id="raw"></pre></details>
+</main>
+</body>
+</html>
