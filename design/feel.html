@@ -194,7 +194,7 @@ function clip(k,vol=1,x=null,at=0){window.played?.push(k);if(!ac||ac.state!='run
 const snd={
   tick(){const t=performance.now();if(t-(this.t||0)>45){this.t=t;clip('chip',.45)}},
   detent(){clip('chip',.75)},
-  card(x){clip('deal',1,x)}, flip(x){clip('turn',1,x)}, fold(x){clip('muck',1,x)}, knock(x){clip('knock',1,x)},
+  flip(x){clip('turn',1,x)}, fold(x){clip('muck',1,x)}, knock(x){clip('knock',1,x)},
   call(x){clip('call',1,x)},
   bet(x,size){clip(size>1?'big':'bet',.9,x)},
   sweep(n){for(let i=0;i<Math.min(4,n);i++)clip('call',.55,null,i*.06)},
@@ -332,14 +332,14 @@ const KEYS={f:()=>turn?act('fold'):plan('fold'),c:()=>turn?act('call'):plan('cal
 for(const i of[1,2,3,4,5])KEYS[i]=()=>canRaise()&&document.querySelectorAll('.p')[i-1].click();
 addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey||e.altKey||e.target.tagName=='INPUT')return;const k=e.key.toLowerCase(),f=KEYS[k];if(!f||e.repeat&&!k.startsWith('arrow'))return;
   if(document.querySelector('dialog[open]')&&!'sh?gbdvm'.includes(k))return;e.preventDefault();f(e)});
-for(const[n,f]of Object.entries({Deal:()=>snd.card(),Flip:()=>snd.flip(),Fold:()=>snd.fold(),Check:()=>snd.knock(),Call:()=>snd.call(),Bet:()=>snd.bet(null,1),'All in':()=>snd.bet(null,2),Win:()=>snd.win(null,1),'Your turn':()=>snd.turn(),'Time low':()=>snd.late(),Shuffle:()=>snd.shuffle()})){const b=document.createElement('button');b.type='button';b.textContent=n;b.onclick=f;$('#board').append(b)}
+for(const[n,f]of Object.entries({Flip:()=>snd.flip(),Fold:()=>snd.fold(),Check:()=>snd.knock(),Call:()=>snd.call(),Bet:()=>snd.bet(null,1),'All in':()=>snd.bet(null,2),Win:()=>snd.win(null,1),'Your turn':()=>snd.turn(),'Time low':()=>snd.late(),Shuffle:()=>snd.shuffle()})){const b=document.createElement('button');b.type='button';b.textContent=n;b.onclick=f;$('#board').append(b)}
 $('#help').onclick=()=>toggle('#keys');$('#mute').onclick=mute;$('#skip').onclick=skip;
 $('#type form').onsubmit=e=>{e.preventDefault();$('#type').close();$('#exact').blur();if(canRaise())setVal(Math.round(+$('#exact').value)||val,'set')};
 /* knock twice on the felt to check */
 {let n=0;$('#felt').addEventListener('pointerdown',()=>{const t=performance.now();if(t-n<350&&free()){n=0;act('call')}else n=t})}
 /* your cards are physical: drag them any time, flick them up to fold */
 function grab(els){let on=null,hist=[];els.forEach(el=>{
-  el.addEventListener('pointerdown',e=>{el.setPointerCapture(e.pointerId);const cur=els.map(c=>{const m=new DOMMatrix(getComputedStyle(c).transform);return[m.e,m.f]});on={x:e.clientX,y:e.clientY,cur};hist=[[e.timeStamp,e.clientX,e.clientY]];els.forEach((c,i)=>put(c,cur[i][0],cur[i][1],i?4:-4,1.04));snd.card()});
+  el.addEventListener('pointerdown',e=>{el.setPointerCapture(e.pointerId);const cur=els.map(c=>{const m=new DOMMatrix(getComputedStyle(c).transform);return[m.e,m.f]});on={x:e.clientX,y:e.clientY,cur};hist=[[e.timeStamp,e.clientX,e.clientY]];els.forEach((c,i)=>put(c,cur[i][0],cur[i][1],i?4:-4,1.04))});
   el.addEventListener('pointermove',e=>{if(!on)return;const dx=e.clientX-on.x,dy=e.clientY-on.y;hist.push([e.timeStamp,e.clientX,e.clientY]);if(hist.length>6)hist.shift();
     els.forEach((c,i)=>put(c,on.cur[i][0]+dx,on.cur[i][1]+dy,(i?4:-4)+dx*.05,1.04))});
   const up=()=>{if(!on)return;const a=hist[0],b=hist[hist.length-1],dt=Math.max(8,b[0]-a[0]),vy=(b[2]-a[2])/dt*1000,end=b[2]-on.y+vy*.18;on=null;
@@ -380,8 +380,8 @@ async function street(n){await sweep();G.cur=0;adv();const allin=can().length<2&
   const at=board.length,els=[];for(let k=0;k<n;k++){const c=mkCard(g.bw);face(c,deck.pop());board.push(c.c);bEl.push(c);els.push(c);put(c,g.cx,-60,-20,.7)}
   await sleep(allin&&n==1?(at==4?2200:1500):500);
   // the flop lands as one packet, turns, then fans out
-  els.forEach((c,k)=>{c.style.zIndex=10+k;mv(c,bx(at),g.board,{ms:430,delay:k*28})});snd.card();await sleep(n>1?330:260);els.forEach(c=>c.classList.add('up'));snd.flip();await sleep(n>1?170:120);
-  if(n>1){els.forEach((c,k)=>mv(c,bx(at+k),g.board,{ms:480,ease:SNAP}));snd.card()}await sleep(300);hint()}
+  els.forEach((c,k)=>{c.style.zIndex=10+k;mv(c,bx(at),g.board,{ms:430,delay:k*28})});await sleep(n>1?330:260);els.forEach(c=>c.classList.add('up'));snd.flip();await sleep(n>1?170:120);
+  if(n>1){els.forEach((c,k)=>mv(c,bx(at+k),g.board,{ms:480,ease:SNAP}))}await sleep(300);hint()}
 async function show(L){for(const p of L){if(p.i&&p.ce[0]&&!p.ce[0].open){p.ce.forEach((c,i)=>{face(c,p.cards[i]);c.open=1;c.style.zIndex=25;c.classList.add('up');mv(c,...oppCard(p,i,1).slice(0,2),{r:i?4:-4,s:1.24,ms:380,ease:SNAP})});snd.flip(p.el.x);await sleep(420)}}}
 /* ---------- one hand ---------- */
 async function hand(){pre=null;$('#skip').hidden=true;board=[];bEl=[];pot=0;G={pre:1};setPot();$('#made').textContent='';deck=shuffle([...Array(52).keys()]);
@@ -389,7 +389,7 @@ async function hand(){pre=null;$('#skip').hidden=true;board=[];bEl=[];pot=0;G={p
   btn=(btn+1)%6;dealer(1);snd.shuffle(g.seats[btn][0]);await sleep(1900);
   wager(P[(btn+1)%6],BB/2);wager(P[(btn+2)%6],BB);snd.call(P[(btn+1)%6].el.x);await sleep(260);
   const o=g.seats[btn];for(let k=0;k<2;k++)for(let j=1;j<=6;j++){const p=P[(btn+j)%6],c=mkCard(p.i?g.sw:g.hw,p.i?'':'mine');p.ce.push(c);put(c,o[0],o[1]-20,0,.5);
-    p.i?mv(c,...oppCard(p,k).slice(0,2),{r:k?7:-7,ms:400}):(face(c,p.cards[k]),mv(c,hx(k),g.hero,{r:k?4:-4,ms:470,ease:SNAP}));snd.card(p.el.x);await sleep(135)}
+    p.i?mv(c,...oppCard(p,k).slice(0,2),{r:k?7:-7,ms:400}):(face(c,p.cards[k]),mv(c,hx(k),g.hero,{r:k?4:-4,ms:470,ease:SNAP}));await sleep(135)}
   await sleep(230);const me=P[0].ce;for(const c of me){c.classList.add('up');snd.flip();await sleep(110)}grab(me);hint();G.on=1;
   await round(btn+3,BB);G.pre=0;
   for(const n of[3,1,1]){if(inn().length<2)break;await street(n);if(can().length>1)await round(btn+1,0)}
