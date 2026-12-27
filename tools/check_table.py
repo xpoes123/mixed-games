@@ -168,7 +168,7 @@ MEASURE = r"""S=>{const root=document.querySelector('#table'),q=(s,e=root)=>[...
   q('.pills button,.go button,.adv button').forEach(e=>{if(!seen(e))return;const d=document.createRange();d.selectNodeContents(e);const a=d.getBoundingClientRect(),b=R(e);if(Math.abs(a.top+a.height/2-b.top-b.height/2)>4||Math.abs(a.left+a.width/2-b.left-b.width/2)>4)bad.add('text not in the middle: '+e.textContent)});
   // a name may lose its top edge to the cards, not its middle
   q('.card.up').forEach(c=>{const a=R(c);for(const s of seats){const e=s.e.querySelector('.n'),b=R(e);if(e.textContent&&a.left<b.right&&a.right>b.left&&a.top<b.top&&a.bottom>b.top+b.height*.62)bad.add('cards hide the name at seat '+s.i)}});
-  const m=root.querySelector('.made'),was=m.textContent;for(const t of['High: two pair, aces and tens  \u00b7  Low: 8-6-4-3-A','You would have had: ten high straight flush']){m.textContent=t;if(m.scrollWidth>m.clientWidth)bad.add('no room for: '+t)}m.textContent=was;
+  const m=root.querySelector('.made'),was=m.textContent;for(const t of['High: two pair, aces and tens  \u00b7  Low: 8-6-4-3-A','You would have had: ten high straight flush']){m.textContent=t;if(m.scrollWidth>m.clientWidth)bad.add('no room for: '+t)}m.textContent=was;const sp=root.classList.contains('split'),kids=[...m.childNodes];root.classList.add('split');for(const t of[['Omaha: queens full of sevens.','Draw: queens full of sevens.','Blackjack: bust'],['Omaha: three of a kind, then full house.','Draw: three of a kind.','Blackjack: bust, then 21']]){m.replaceChildren(...t.flatMap(x=>{const e=document.createElement('span');e.textContent=x;return[e,' ']}));if(m.scrollWidth>m.clientWidth||m.scrollHeight>m.clientHeight)bad.add('no room for: '+t.join(' '))}root.classList.toggle('split',sp);m.replaceChildren(...kids);
   q('.plate .st').forEach(e=>{if(e.scrollWidth>e.parentNode.offsetWidth)bad.add('plate too narrow for '+e.textContent)});
   return[...bad]}"""
 
@@ -317,8 +317,8 @@ def play(a):
             early.click(); g.wait_for_timeout(900); count = len(p.sent)
             while p.sim.t._actor().id != p.sim.ids[0]: p.sim.passive()
             p.push(); g.wait_for_timeout(4300); need(len(p.sent) == count + 1 and p.sent[-1]["action"] in ("call", "check"), "the early choice was not played")
-        for key, title in (("v", "Table settings"), ("?", "Keys")):
-            g.keyboard.press(key); g.wait_for_timeout(400); q = ev("(()=>{const d=document.querySelector('dialog[open]');if(!d)return null;const r=d.getBoundingClientRect();return[r.left,r.top,r.right,r.bottom]})()")
+        for key, title in (("v", "Appearance"), ("?", "Keys")):
+            g.keyboard.press(key); g.wait_for_timeout(400); q = ev("(()=>{const d=document.querySelector('dialog[open]')||[...document.querySelectorAll('#set-look')].filter(e=>e.offsetParent).map(e=>e.closest('#panel'))[0];if(!d)return null;const r=d.getBoundingClientRect();return[r.left,r.top,r.right,r.bottom]})()")
             need(q and q[0] >= -1 and q[1] >= -1 and q[2] <= p.w + 1 and q[3] <= p.h + 1, f"{title} does not fit the window: {q}"); shot(title.split()[-1].lower()); g.keyboard.press("Escape"); g.wait_for_timeout(250)
         bad += ["page error: " + e for e in p.errs]
         p.b.close()
@@ -429,10 +429,15 @@ def extras(a):
     return f"{what} {name}", bad
 
 
+PARTS = {"drawmaha": ["omaha", "draw"], "omahabac": ["omaha", "bacc"], "omahajack": ["omaha", "blackjack"], "drawmabacc": ["omaha", "draw", "bacc"], "drawmajack": ["omaha", "draw", "blackjack"]}
+KIND = {"High card": "high", "One pair": "pair of", "Two pair": " and ", "Three of a kind": "three ", "Straight": "straight", "Flush": "flush", "Full house": "full of", "Four of a kind": "four ", "Straight flush": "flush"}
+
+
 def split(a):
-    """The split pot games: what the page says you hold and who won each half, against the server's own hands."""
+    """The split pot games: what the page says you hold and who won each part, against the server's own hands."""
     name, out, game = a
-    bad, side, pre = [], {"omahabac": BaccHand, "omahajack": BlackjackHand, "drawmaha": OwnHighHand}[game], {"omahabac": "Bacc", "omahajack": "Blackjack", "drawmaha": "Draw"}[game]
+    bad, parts = [], PARTS[game]
+    pre = {k: k.capitalize() + ": " for k in parts}
     with sync_playwright() as pw:
         p = Browser(pw, name)
         g, ev = p.g, p.g.evaluate
@@ -440,10 +445,15 @@ def split(a):
         codes = lambda L: "".join(c["card"] for c in L)
         def made(v, when):
             h = v["hand"]; mine = next((codes(q["cards"]) for q in h["players"] if q["seat"] == 0 and not q["folded"]), "")
-            if len(h["board"]) < 3 or not mine or game == "drawmaha": return
-            try: want = side.from_game(mine, codes(h["board"])).value
-            except ValueError: want = "bust"
-            said = ev("document.querySelector('.made').textContent"); said.endswith(f". {pre}: {want}") and said.startswith("Omaha: ") or bad.append(f"{when}: holds {said!r}, the second hand is {want}")
+            if len(h["board"]) < 3 or not mine: return
+            said = ev("document.querySelector('.made').textContent"); ok = said.startswith("Omaha: ")
+            if "draw" in parts: ok = ok and KIND[str(OwnHighHand.from_game(mine).entry.label.value)] in said.split("Draw: ")[-1].lower()
+            if side := {"bacc": BaccHand, "blackjack": BlackjackHand}.get(parts[-1]):
+                try: want = side.from_game(mine, codes(h["board"])).value
+                except ValueError: want = "bust"
+                ok = ok and said.endswith(f". {pre[parts[-1]]}{want}")
+            else: want = ""
+            ok or bad.append(f"{when}: holds {said!r}, last part {want}")
         for n in range(12):
             while s.t.hand:
                 while s.t.hand and s.t.hand.legal().get("draw"): s.act("draw", cards=[])
@@ -457,13 +467,14 @@ def split(a):
                     s.act("draw", cards=[]) if s.t.hand.legal().get("draw") else s.passive()
                     if s.t.hand: p.push(); g.wait_for_timeout(400)
                 p.push(); heard = []
-                for _ in range(75):
+                for _ in range(62):
                     t = ev("document.querySelector('.msg.on')?.textContent||''"); t not in heard and heard.append(t); g.wait_for_timeout(100)
-                    if t.startswith(pre): g.screenshot(path=f"{out}/{name}-{game}-second.png")
+                    for k in parts:
+                        if t.startswith(pre[k]) and len(heard) and heard[-1] == t: g.screenshot(path=f"{out}/{name}-{game}-said-{k}.png")
                 w = s.view()["hand"]["wins"]
-                for half, word in (("omaha", "Omaha: "), (None, pre + ": ")):
-                    part = [x for x in w if (x["half"] == "omaha") == bool(half)]; line = next((t for t in heard if t.startswith(word)), "")
-                    if not line or len(part) == 1 and f"{part[0]['amount']:,}" not in line or not part and "all bust" not in line: bad.append(f"the result says {heard}, the server {[(x['half'], x['amount'], x['hand']) for x in w]}")
+                if len({x["seat"] for x in w}) == 1 and {x["half"] for x in w} == set(parts): ok = any(("both halves: " if len(parts) == 2 else "all three: ") + f"{sum(x['amount'] for x in w):,}" in t for t in heard)
+                else: ok = all(any(t.startswith(pre[k]) and (f"{q[0]['amount']:,}" in t if len(q) == 1 else "all bust" in t if not q else True) for t in heard) for k in parts for q in [[x for x in w if x["half"] == k]])
+                if not ok: bad.append(f"the result says {heard}, the server {[(x['half'], x['amount'], x['hand']) for x in w]}")
                 found = ev(SAME, s.view()); bad.extend(f"moving: {x}" for x in found)
             s.next()
         bad += ["page error: " + e for e in p.errs]
@@ -473,16 +484,16 @@ def split(a):
 
 def draws(a):
     """Drawmaha's draw with everything moving: others draw, stand pat, take one open and keep or swap it. You do each of these by tap and by key."""
-    name, out = a
+    name, out, game = a
     bad = []
     with sync_playwright() as pw:
         p = Browser(pw, name)
         g, ev = p.g, p.g.evaluate
-        s = p.sim = Sim(game="drawmaha")
+        s = p.sim = Sim(game=game)
         me = s.ids[0]
         def settled(when, shot=True):
             v = s.view(); found = ev(SAME, v) + ev(MEASURE, v); bad.extend(f"{when}: {x}" for x in found)
-            if shot or found: g.screenshot(path=f"{out}/{name}-draw-{when.replace(' ', '-')}.png")
+            if shot or found: g.screenshot(path=f"{out}/{name}-{game}-draw-{when.replace(' ', '-')}.png")
         def tap(i):  # the i-th card from the left, on the part that shows
             b = ev("[...document.querySelectorAll('.card.mine')].map(e=>e.getBoundingClientRect()).map(r=>[r.x,r.y,r.width,r.height]).sort((a,b)=>a[0]-b[0])")[i]
             x, y = b[0] + b[2] * .3, b[1] + b[3] * .45; g.touchscreen.tap(x, y) if name in PHONES else g.mouse.click(x, y); g.wait_for_timeout(350)
@@ -502,7 +513,7 @@ def draws(a):
                 pick = {"keep": [1], "swap": [4], "down": [2], "two": [0, 3], "pat": []}[plan]
                 for i in pick: tap(i) if plan in ("keep", "two") else (g.keyboard.press(str(i + 1)), g.wait_for_timeout(300))
                 fan = [c["code"] for c in ev("[...document.querySelectorAll('.card.mine')].map(e=>({x:e.getBoundingClientRect().x,code:e.code})).sort((a,b)=>a.x-b.x)")]; gone = {fan[i] for i in pick}
-                if plan in ("keep", "two"): g.screenshot(path=f"{out}/{name}-draw-{plan}-picked.png")
+                if plan in ("keep", "two"): g.screenshot(path=f"{out}/{name}-{game}-draw-{plan}-picked.png")
                 want = {"two": "Draw 2", "pat": "Stand pat"}.get(plan, "Draw 1 face up"); t = ev("document.querySelector('.dr span').textContent"); t == want or bad.append(f"{plan}: the button says {t}")
                 g.click(".dn") if plan == "down" else g.click(".dr"); g.wait_for_timeout(1700)
                 m = p.sent[-1]; now = {c["card"] for c in next(q for q in s.view()["hand"]["players"] if q["seat"] == 0)["cards"]}
@@ -517,7 +528,7 @@ def draws(a):
             p.push(); g.wait_for_timeout(6500); settled(f"{plan} over", plan == "keep"); s.next()
         bad += ["page error: " + e for e in p.errs]
         p.b.close()
-    return f"draw {name}", bad
+    return f"draw {name} {game}", bad
 
 
 def live(a):
@@ -580,8 +591,8 @@ if __name__ == "__main__":
     [f.unlink() for f in Path(o.out).glob("*-BAD.png")]
     jobs = [(play, (n, o.out, game)) for n in ("iphone", "laptop", "desktop") for game in ("nlhe", "plo")] * (o.only != "layout")
     jobs += [(layout, (n, o.out, panel)) for n in SIZES for panel in (False, True) if not panel or SIZES[n][0] >= 1200] * (o.only != "play")
-    jobs = [(live, (n, o.out, game)) for n in ("iphone", "laptop") for game in ("nlhe", "plo", "drawmaha", "omahabac", "omahajack")] * (o.only in (None, "live")) + [j for j in jobs if o.only != "live"]
-    jobs = [(runs, (n, o.out, game)) for n in ("iphone", "small-phone", "laptop") for game in ("nlhe", "plo")] * (o.only in (None, "runs")) + [(extras, (n, o.out, w)) for n in ("iphone", "small-phone", "laptop", "phone-sideways") for w in ("flip", "away")] * (o.only in (None, "extras")) + [(split, (n, o.out, w)) for n in ("iphone", "small-phone", "laptop") for w in ("omahabac", "omahajack", "drawmaha")] * (o.only in (None, "split")) + [(draws, (n, o.out)) for n in ("iphone", "small-phone", "laptop")] * (o.only in (None, "draw")) + [j for j in jobs if o.only not in ("runs", "extras", "split", "draw")]
+    jobs = [(live, (n, o.out, game)) for n in ("iphone", "laptop") for game in ("nlhe", "plo", *PARTS)] * (o.only in (None, "live")) + [j for j in jobs if o.only != "live"]
+    jobs = [(runs, (n, o.out, game)) for n in ("iphone", "small-phone", "laptop") for game in ("nlhe", "plo")] * (o.only in (None, "runs")) + [(extras, (n, o.out, w)) for n in ("iphone", "small-phone", "laptop", "phone-sideways") for w in ("flip", "away")] * (o.only in (None, "extras")) + [(split, (n, o.out, w)) for n in ("iphone", "small-phone", "laptop") for w in PARTS] * (o.only in (None, "split")) + [(draws, (n, o.out, w)) for n in ("iphone", "small-phone", "laptop") for w in ("drawmaha", "drawmabacc")] * (o.only in (None, "draw")) + [j for j in jobs if o.only not in ("runs", "extras", "split", "draw")]
     if o.size: jobs = [j for j in jobs if j[1][0] == o.size]
     total = 0
     with ProcessPoolExecutor(max(6, (os.cpu_count() or 6) * 2 // 3)) as ex:

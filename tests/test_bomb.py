@@ -17,7 +17,7 @@ from test_gamelog import check_fields, replay
 from test_handfile import JS, fits, needs_node, node, record
 from test_ledger import balanced
 from test_run_twice import high, layers, share
-from test_split_games import GAMES as SPLIT, settle as settle_split
+from test_split_games import DRAWS, GAMES as SPLIT, settle as settle_split
 from test_table import NOW, code, fold_out, host, make, move, person
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
@@ -36,7 +36,7 @@ def settle(game, ring, paid, folded, hole, runs):
     return {k: x for k, x in out.items() if x}
 
 
-def step(hand, rng, fold=.1, push=1):
+def step(hand, rng, fold=.2, push=1):
     legal, seat = hand.legal(), hand.to_act
     if hand.waiting == "runs":
         hand.choose_runs(rng.choice([1, 2]))
@@ -64,7 +64,7 @@ def test_random_bomb_pots(game):
         ring = sorted(seats, key=lambda s: (s <= button, s))
         log, behind = hand.view(None)["log"], [s for s in ring if start[s] > bomb]
         assert log[:len(ring) + 1] == [{"type": "ante", "seat": s, "amount": min(bomb, start[s])} for s in ring] + [{"type": "street", "name": "preflop"}]
-        assert log[len(ring) + 1]["type"] == ("street" if game == "drawmaha" or len(behind) > 1 else "show"), "no betting before the flop"
+        assert log[len(ring) + 1]["type"] == ("street" if game in DRAWS or len(behind) > 1 else "show"), "no betting before the flop"
         if len(behind) > 1:
             view = hand.view(None)
             assert (view["street"], len(view["board"]), hand.to_act) == ("flop", 3, behind[0]) and view["pot"] == sum(min(bomb, x) for x in start.values())
@@ -98,10 +98,10 @@ def test_random_bomb_pots(game):
 
         me = rng.choice([None, *seats])
         obj = hf.dump_hand(hand, me)
-        assert (obj["v"], obj["bomb"]) == (4, bomb) and fits(obj, SCHEMA, SCHEMA) and hf.loads(hf.dumps(obj)) == ([obj], [])
+        assert (obj["v"], obj["bomb"]) == (5 if len(SPLIT.get(game, "")) == 2 else 4, bomb) and fits(obj, SCHEMA, SCHEMA) and hf.loads(hf.dumps(obj)) == ([obj], [])
         assert hf.compile_hand(obj).steps[-1]["stacks"] == hand.stacks()
         to_js.append((record(hand, start, me) | {"bomb": bomb}, obj))
-    assert all(tally[k] for k in ("all in from the ante", "side pots", "twice", "fold", "short", "everybody")) and bool(tally["draw"]) == (game == "drawmaha"), tally
+    assert all(tally[k] for k in ("all in from the ante", "side pots", "twice", "fold", "short", "everybody")) and bool(tally["draw"]) == (game in DRAWS), tally
     if "bomb" in JS and f'rules("{game}"' in JS:  # switches itself on when handfile.js knows them
         assert node("return data.map((r) => run(() => h.fromRecord(r)));", [r for r, _ in to_js]) == [o for _, o in to_js]
 

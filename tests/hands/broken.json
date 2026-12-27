@@ -1,5 +1,5 @@
 [
-{"why": "other version", "file": "nlhe-side-pot", "edits": [["set", ["v"], 5]], "error": "hand: only versions 1 to 4 can be read", "at": null},
+{"why": "other version", "file": "nlhe-side-pot", "edits": [["set", ["v"], 6]], "error": "hand: only versions 1 to 5 can be read", "at": null},
 {"why": "unknown field", "file": "nlhe-side-pot", "edits": [["set", ["code"], "Zk3v9QeXw0aB_c1D"]], "error": "hand: unknown field", "at": null},
 {"why": "a salt on a card", "file": "nlhe-side-pot", "edits": [["set", ["actions", 3, "salt"], "00"]], "error": "deal: unknown field", "at": 4},
 {"why": "prototype key", "file": "nlhe-side-pot", "edits": [["set", ["__proto__"], {"polluted": true}]], "error": "hand: unknown field", "at": null},
@@ -56,6 +56,8 @@
 {"why": "no second board", "file": "nlhe-run-twice", "edits": [["cut", ["actions", 24]], ["cut", ["actions", 23]]], "error": "the next street is turn", "at": 24},
 {"why": "win without its run", "file": "nlhe-run-twice", "edits": [["cut", ["actions", 27, "run"]]], "error": "run is missing", "at": 28},
 {"why": "odd chip in run 2", "file": "nlhe-run-twice", "edits": [["set", ["actions", 28, "amount"], 38]], "error": "only 37 is left in pot 0 of run 2", "at": 29},
+{"why": "a part this game does not have", "file": "drawmajack-bust", "edits": [["set", ["actions", 19, "half"], "bacc"]], "error": "the halves of this game are omaha and draw and blackjack", "at": 20},
+{"why": "three parts in version 4", "file": "drawmajack-bust", "edits": [["set", ["v"], 4]], "error": "game.hands: must be a list of 1 to 2", "at": null},
 {"why": "a word of version 3 in version 2", "file": "drawmaha-open-cards", "edits": [["set", ["v"], 2]], "error": "game.hands: must be one of high, omaha_high, low8, omaha_low8, low_a5, low27, badugi", "at": null},
 {"why": "an open draw of nothing", "file": "drawmaha-open-cards", "edits": [["set", ["actions", 16, "cards"], []]], "error": "only a single card can be drawn open, and only when players draw in turn", "at": 17},
 {"why": "open false", "file": "drawmaha-open-cards", "edits": [["set", ["actions", 16, "open"], false]], "error": "open: must be true or left out", "at": 17},

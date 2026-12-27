@@ -22,7 +22,7 @@ One Python 3.12+ process, one uvicorn worker, FastAPI + WebSocket, SQLite, vanil
 | File | Job | Knows about |
 |---|---|---|
 | `poker/games.py` | the game definitions as data | PokerKit |
-| `poker/hands.py` | the second hands of the split pot games | PokerKit |
+| `poker/hands.py` | the hands for the other parts of the split pot games | PokerKit |
 | `poker/engine.py` | `Hand`: deck, seals, legal actions, apply, per-viewer view | games.py |
 | `poker/table.py` | people, join requests, seats, stacks, rotation, timers, `view_for(person)`. No I/O | engine.py |
 | `poker/store.py` | SQLite: the tables, and the game log | nothing |
@@ -130,11 +130,11 @@ who is not a member.
   empty one is full again after `bank_hands` hands dealt to the player, 2 to 200, default 20, in equal steps. Not while sitting out or away. Everyone sees every bank.
   Without a limit nobody who is there is folded by time; who is disconnected or sitting out has 30 seconds.
 - On expiry: check if free, else fold; stand pat on a draw. Disconnected plays the same timer, no longer
-- 8-game order: 2-7 Triple Draw, Limit Hold'em, Omaha 8, Razz, Stud, Stud 8, No Limit Hold'em, PLO. Host may choose a subset, PLO with 5 or 6 cards, Drawmaha, Omahabac and Omahajack.
-- Split pot games: half to the best Omaha hand, half to the second hand, odd chip to the Omaha half, side pots layer by layer. Drawmaha (Sviten Special): your own five
+- 8-game order: 2-7 Triple Draw, Limit Hold'em, Omaha 8, Razz, Stud, Stud 8, No Limit Hold'em, PLO. Host may choose a subset, PLO with 5 or 6 cards, Drawmaha, Omahabac, Omahajack, Drawmabacc and Drawmajack.
+- Split pot games: half to the best Omaha hand, half to the second hand, odd chips to the first parts, side pots layer by layer. Drawmaha (Sviten Special): your own five
   cards after one draw. Omahabac and Omahajack: the three cards your best Omaha hand leaves, as baccarat or blackjack; cards speak, equal values split, and if all are bust the
-  Omaha hand takes it all.
-- Draw in Drawmaha: once, after the flop betting, in turn from the left of the button, also all in. A single card may be taken open: keep it, or refuse it for a final one
+  Omaha hand takes that part too. Drawmabacc and Drawmajack: Drawmaha in three equal parts, Omaha, the five cards, and the three cards left over.
+- Draw in Drawmaha, Drawmabacc and Drawmajack: once, after the flop betting, in turn from the left of the button, also all in. A single card may be taken open: keep it, or refuse it for a final one
   face down. All-in hands stay closed until the last draw, and running it twice is asked after it. Out of time: stand pat, keep the open card. Six players at most.
 - Turn timer 30s plus a time bank. On expiry: check if free, else fold; stand pat on a draw. Disconnected plays the same timer, no longer
   and no shorter. Who runs out of time while disconnected is sat out, and sits in again by coming back.
@@ -149,7 +149,7 @@ who is not a member.
   hand is asked, 10 seconds, and all must say yes. The turn clock stands still meanwhile. Then all those hands are opened for the whole table, the server rolls 1 to 100 with
   `secrets` and plays the result, in one stored step: no backing out, no second roll. One offer per turn, no raises. The next deal waits 11 seconds longer. Host setting `roll`: `ask` or `off`.
 - Bomb pots, host setting `bomb`: 0, or 1 to 50 big blinds. With dealer's choice the chooser also says bomb or no bomb, for that one hand. Everyone dealt in antes that much, or all
-  they have with side pots as usual; no blinds, no betting before the flop, then normal betting from the left of the button. One board. Drawmaha draws and running it twice as always.
+  they have with side pots as usual; no blinds, no betting before the flop, then normal betting from the left of the button. One board. The Drawmaha games draw and running it twice as always.
 - Dealer's choice, host setting `choice`: `off`, `hand` or `orbit`. Before every hand, or once per round of the button, the player who gets the button picks one of the
   table's games. 20 seconds, counted from the end of the hand before; no choice, or away: the last game goes on. The game stays until the next choice. It holds up only
   the deal. Who leaves or sits out while choosing passes it on. A flip neither uses up a choice nor moves the button. Everybody sees who is choosing and what came of it.

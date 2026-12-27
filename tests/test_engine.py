@@ -362,7 +362,7 @@ def test_dump_is_plain_json_and_resumes():
     assert all(twin.view(s) == h.view(s) for s in (None, 1, 2, 3))
 
 
-@pytest.mark.parametrize("game", [g for g in ORDER if g not in ("nlhe", "plo", "plo5", "plo6", "drawmaha", "omahabac", "omahajack")])
+@pytest.mark.parametrize("game", [g for g in ORDER if g not in ("nlhe", "plo", "plo5", "plo6", "drawmaha", "omahabac", "omahajack", "drawmabacc", "drawmajack")])
 def test_untested_games_refuse_to_start(game):
     assert game not in READY and game in GAMES
     with pytest.raises(ValueError, match="game not ready"):

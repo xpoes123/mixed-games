@@ -1,4 +1,4 @@
-"""Hand types: PokerKit's, and ours for the second half of the split pot games. Only cards that PokerKit was given get here."""
+"""Hand types: PokerKit's, and ours for the other parts of the split pot games. Only cards that PokerKit was given get here."""
 from functools import total_ordering
 from itertools import combinations
 
@@ -71,9 +71,9 @@ def hand_type(name: str):
 
 
 def halves(types) -> tuple[str, ...]:
-    """What the parts of a split pot are called, in the order of the hand types: `half` in a win."""
-    return ("omaha", second) if len(types) > 1 and (second := {OwnHighHand: "draw", BaccHand: "bacc", BlackjackHand: "blackjack"}.get(types[1])) \
-        else ("high", "low")[:len(types)]
+    """What the parts of a split pot are called, in the order of the hand types: `half` in a win, also when there are three parts."""
+    ours = {OwnHighHand: "draw", BaccHand: "bacc", BlackjackHand: "blackjack"}
+    return ("omaha", *(ours[t] for t in types[1:])) if len(types) > 1 and types[1] in ours else ("high", "low")[:len(types)]
 
 
 def describe(hand) -> str:

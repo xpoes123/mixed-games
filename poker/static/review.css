@@ -48,8 +48,8 @@
 
 /* one hand */
 .rv-top { display: flex; align-items: center; gap: 10px; padding: 0 14px 0 6px; min-height: 48px; }
-.rv-top h2 { margin: 0; font-size: 16px; white-space: nowrap; }
-.rv-top .rv-when { margin-left: auto; }
+.rv-top h2 { margin: 0; font-size: 16px; line-height: 1.2; }
+.rv-top .rv-when { margin-left: auto; flex: none; }
 .rv-day { display: none; }
 .rv-back { display: flex; align-items: center; gap: 2px; height: 44px; padding: 0 8px 0 2px; color: #c6cad1; font-weight: 600; white-space: nowrap; }
 .rv-scroll { flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; padding: 0 12px 16px; }
@@ -60,6 +60,7 @@
 .rv-pot small { font-size: 13px; font-weight: 600; color: #ffffffb8; }
 .rv-board { position: absolute; left: 50%; top: 47%; translate: -50% -50%; display: flex; gap: 4px; }
 .rv-board .rv-card { --w: var(--bw); }
+.rv-board.two { display: grid; grid-template-columns: repeat(5, auto); top: 51%; --bw: 30px; }
 .rv-slot { width: var(--bw); height: calc(var(--bw) * 1.4); border-radius: calc(var(--bw) * .1); box-shadow: inset 0 0 0 1px #ffffff1f; }
 .rv-seat { position: absolute; width: 0; height: 0; }
 .rv-plate { position: absolute; left: -45px; top: -20px; width: 90px; height: 40px; border-radius: 7px; background: #141518; display: grid; place-content: center; text-align: center; box-shadow: 0 0 0 1px #000, 0 2px 6px #0006; }
@@ -76,6 +77,8 @@
 .rv-seat .open { bottom: 21px; }
 .rv-seat .many { gap: 1px; }
 .rv-seat .many .rv-card { --w: calc(var(--cw) * .88); }
+.rv-seat:not(.me) .more .rv-card + .rv-card { margin-left: -5px; box-shadow: -1px 0 0 #0007; }
+.rv-seat:not(.me) .six .rv-card + .rv-card { margin-left: -7px; }
 .rv-seat.me .rv-card { --w: calc(var(--cw) * 1.65); }
 .rv-seat.me .many .rv-card { --w: calc(var(--cw) * 1.36); }
 .rv-seat.me.out .rv-card { filter: brightness(.55); }
@@ -87,6 +90,7 @@
 .rv-seat.p3 .rv-cards { left: 50px; bottom: -18px; translate: none; }
 .rv-seat.p3 .rv-bet { top: 24px; left: 0; translate: -50% 0; }
 .rv-seat.p0 .rv-bet { left: 76px; top: -54px; }
+.rv-seat.p0 .more ~ .rv-bet { left: 112px; }
 /* more than six players: only in files from elsewhere */
 .rv-table.ring .rv-seat { left: calc(50% + 43% * sin(var(--a))); top: calc(51% + 40% * cos(var(--a))); }
 .rv-table.ring .rv-seat .rv-plate { left: -34px; width: 68px; }
@@ -114,7 +118,7 @@
 .rv-review :is(th, td) { padding: 8px 10px; text-align: left; border-top: 1px solid #ffffff14; font-weight: 600; }
 .rv-review th { color: var(--muted); font-size: 14px; width: 78px; }
 .rv-review thead th { border-top: 0; padding-block: 4px; font-size: 13px; }
-.rv-review :is(.rv-chance, th:nth-child(3)) { text-align: right; width: 90px; }
+.rv-review .rv-chance { text-align: right; width: 90px; }
 .rv-review tr.now :is(th, td) { background: var(--surface-2); color: #fff; }
 .rv-detail .note { max-width: 560px; margin: 8px auto 0; }
 .rv-share { max-width: 560px; margin: 18px auto 0; display: flex; flex-wrap: wrap; gap: 8px; }
@@ -156,8 +160,9 @@
   .rv-plate { left: -56px; top: -23px; width: 112px; height: 46px; }
   .rv-plate .n { max-width: 102px; font-size: 13px; } .rv-plate .st { font-size: 16px; }
   .rv-seat .rv-cards { bottom: 20px; } .rv-seat .open { bottom: 24px; }
-  .rv-bet { left: 65px; font-size: 15px; } .rv-seat:is(.p4, .p5) .rv-bet { right: 65px; } .rv-seat.p0 .rv-bet { left: 94px; top: -62px; }
+  .rv-bet { left: 65px; font-size: 15px; } .rv-seat:is(.p4, .p5) .rv-bet { right: 65px; } .rv-seat.p0 .rv-bet { left: 94px; top: -62px; } .rv-seat.p0 .more ~ .rv-bet { left: 138px; }
   .rv-seat.p3 .rv-cards { left: 62px; bottom: -21px; } .rv-seat.p3 .rv-bet { top: 27px; }
+  .rv-board.two { --bw: 44px; }
   .rv-pot { font-size: 21px; }
   .rv-controls { grid-template-columns: 1.300fr 1fr; align-items: center; }
   .rv-step { height: 44px; }

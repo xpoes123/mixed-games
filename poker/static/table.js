@@ -1,21 +1,14 @@
 // The table: draws the newest state, and plays what changed since the one before it.
 // Everything on screen is set to its final place at once; motion is laid on top. Steps that must follow each other
 // (sweep, flop, show, win) sit in a queue, and a newer state runs whatever is left of it before drawing itself.
-import {snd, setSound} from './sound.js';
-import {BACKS} from './backs.js';
+import {snd} from './sound.js';
+import {FACES, backOf, cfg, clothOf, nextLook, onLook, setLook} from './looks.js';
 
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const PACE = 1.4 ** .6, TURN = 30e3, EARLY = 350;
 const rnd = (a, b) => a + (b - a) * Math.random() ** 1.7; // mostly quick, sometimes slow, like people
 // The shell enlarges the page on big screens. Pointer and getBoundingClientRect values are in enlarged pixels, all places here are not.
 const buzz = p => { if (navigator.vibrate && navigator.userActivation?.hasBeenActive) navigator.vibrate(p); };
-
-/* ---------- settings, kept in this browser ---------- */
-const KEY = 'poker-table';
-const cfg = {felt: 'green', back: 'red', pat: 'classic', deck: '4', face: 'modern', unit: 'chips', vol: .8, mute: false};
-try { Object.assign(cfg, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* storage blocked: use the defaults */ }
-if (!BACKS.some(b => b.id == cfg.pat)) cfg.pat = 'classic';
-const backOf = (id, small) => BACKS.find(b => b.id == id).svg('var(--card-back)', '#fff', small);
 
 /* ---------- amounts, in chips or in big blinds ---------- */
 let bigBlind = 1;
@@ -65,8 +58,6 @@ const RANKS = '23456789TJQKA', SUITS = 'shdc', SUIT = {
   d: 'M12 1.500L20.500 12 12 22.500 3.500 12z',
   c: 'M12 2a4.700 4.700 0 0 0-4.100 7A4.700 4.700 0 1 0 11 16.600c-.1 2.400-.9 4.400-2.400 5.400h6.800c-1.500-1-2.300-3-2.400-5.400A4.700 4.700 0 1 0 16.100 9 4.700 4.700 0 0 0 12 2z'};
 const id = code => RANKS.indexOf(code[0]) * 4 + SUITS.indexOf(code[1]);
-let FACES = [];
-const faces = import('./faces.js').then(m => { FACES = m.FACES; }, () => { /* without the file, the built-in face */ });
 function face(el, code) {
   const fan = el.classList.contains('fan'), style = FACES.find(x => x.id == cfg.face), key = [code, style?.id, cfg.deck, fan].join();
   el.code = code; if (el.drawn == key) return;
@@ -91,31 +82,33 @@ function v5(a) {
 }
 function pick(a, n) { return n == 0 ? [[]] : a.length < n ? [] : [...pick(a.slice(1), n - 1).map(p => [a[0], ...p]), ...pick(a.slice(1), n)]; }
 const OMAHA = ['plo', 'plo5', 'plo6'];
-/* Split pots: half for the Omaha hand, half for a second hand. Drawmaha: the five you hold. The others: what the three cards are worth that the
-   best Omaha hand leaves over. Cards speak: if several pairs make that Omaha hand, the best second hand counts. value: below 0 is bust. */
+/* Split pots, in two or three equal parts, named as in wins[].half. draw: the five you hold. bacc and blackjack: what the three cards are worth that
+   the best Omaha hand leaves over. Cards speak: if several pairs make that Omaha hand, the best of these counts. value: below 0 is bust. */
+const SPLIT = {drawmaha: ['omaha', 'draw'], omahabac: ['omaha', 'bacc'], omahajack: ['omaha', 'blackjack'], drawmabacc: ['omaha', 'draw', 'bacc'], drawmajack: ['omaha', 'draw', 'blackjack']};
+const PART = {omaha: 'Omaha', draw: 'Draw', bacc: 'Bacc', blackjack: 'Blackjack'};
 const face10 = c => (c >> 2) == 12 ? 11 : Math.min(10, (c >> 2) + 2);
-const SIDES = {
-  drawmaha: {pre: 'Draw'},
-  omahabac: {pre: 'Bacc', value: L => L.reduce((n, c) => n + face10(c) % 10, 0) % 10},
-  omahajack: {pre: 'Blackjack', value(L) { let n = L.reduce((n, c) => n + face10(c), 0), a = L.filter(c => face10(c) == 11).length; while (n > 21 && a--) n -= 10; return n > 21 ? -1 : n; }},
+const VALUE = {
+  bacc: L => L.reduce((n, c) => n + face10(c) % 10, 0) % 10,
+  blackjack(L) { let n = L.reduce((n, c) => n + face10(c), 0), a = L.filter(c => face10(c) == 11).length; while (n > 21 && a--) n -= 10; return n > 21 ? -1 : n; },
 };
-/** A player's two hands: o, the Omaha hand, and d, the second one. */
-function both(game, hole, board) {
-  const h = hole.map(id), {value} = SIDES[game], o = best(game, hole, board);
-  if (!value) return {o, d: h.length == 5 ? v5(h) : null};
-  let d = null; if (!o) return {o, d};
+/** A player's hand for one part of the pot: {k, use}, a bigger k wins. Null while there is none. */
+function partHand(part, game, hole, board) {
+  const h = hole.map(id), value = VALUE[part]; if (part == 'draw') return h.length == 5 ? v5(h) : null;
+  const o = best(game, hole, board); if (!value || !o) return o;
+  let d = null;
   for (const pair of pick(h, 2)) {
     const cs = pair.map(i => hole[h.indexOf(i)]); if (best(game, cs, board).k != o.k) continue;
     const use = h.filter(c => !pair.includes(c)), k = value(use); if (!d || k > d.k) d = {k, use};
   }
-  return {o, d};
+  return d;
 }
-const sideWord = (game, d) => SIDES[game].value ? d.k < 0 ? 'bust' : String(d.k) : say(d).toLowerCase();
+const KINDS = ['high card', 'pair', 'two pair', 'three of a kind', 'straight', 'flush', 'full house', 'four of a kind', 'straight flush'];
+const partWord = (part, v) => VALUE[part] ? v.k < 0 ? 'bust' : String(v.k) : say(v).toLowerCase();
 /** Best hand from codes. Omaha plays exactly two of your own. Null when there is nothing to name yet. */
 function best(game, hole, board) {
   const h = hole.map(id), b = board.map(id);
   if (b.length < 3 || h.length < 2) return null;
-  const all = OMAHA.includes(game) || SIDES[game] ? pick(h, 2).flatMap(x => pick(b, 3).map(y => [...x, ...y])) : game == 'nlhe' ? pick([...h, ...b], 5) : [];
+  const all = OMAHA.includes(game) || SPLIT[game] ? pick(h, 2).flatMap(x => pick(b, 3).map(y => [...x, ...y])) : game == 'nlhe' ? pick([...h, ...b], 5) : [];
   return all.map(v5).reduce((m, v) => !m || v.k > m.k ? v : m, null);
 }
 const W = ['Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Jack', 'Queen', 'King', 'Ace'];
@@ -157,7 +150,7 @@ const node = svg => { const e = document.createElement('template'); e.innerHTML 
 export const art = {back: () => node(backOf(cfg.pat, true)), chip: n => node(chipSvg(chipsFor(n, 1), false)[0])};
 
 const HTML = `
-<div class="stage"><div class="felt"></div>
+<div class="stage"><div class="felt"><div class="cloth"></div></div>
   <div class="pot at"></div><div class="msg at"><span></span></div><div class="dealer at">D</div></div>
 <div class="made"></div>
 <div class="pills"><button class="join" hidden><span></span><kbd>1</kbd></button><button class="pass" hidden>Not this one<kbd>2</kbd></button><button class="dr" hidden><span></span><kbd>C</kbd></button><button class="dn" hidden>Face down<kbd>D</kbd></button><button class="keep" hidden>Keep it<kbd>1</kbd></button><button class="swap" hidden>Swap, face down<kbd>2</kbd></button><button class="once" hidden>Run it once<kbd>1</kbd></button><button class="twice" hidden>Run it twice<kbd>2</kbd></button><button class="show" hidden>Show cards</button><button class="rabbit" hidden>Rabbit hunt<kbd>R</kbd></button><button class="sit" hidden><span></span><kbd>⇧O</kbd></button></div>
@@ -168,22 +161,12 @@ const HTML = `
   <div class="go"><button class="a shut">Back</button><button class="a fold"><span>Fold</span><kbd>F</kbd></button><button class="a call"><span>Check</span><kbd>C</kbd></button><button class="a raise"><span>Raise</span><kbd>R</kbd></button></div>
 </section>
 <dialog class="type"><form method="dialog"><h2>Exact amount</h2><input class="exact" inputmode="decimal" autocomplete="off" aria-label="Total bet"><button class="big">Set</button></form></dialog>
-<dialog class="look"><h2>Table settings</h2>
-  <div class="row">Felt<div class="sw" data-k="felt"><button data-v="green" data-q="#0f5a3c" aria-label="Green"></button><button data-v="ink" data-q="#123c78" aria-label="Ink blue"></button><button data-v="wine" data-q="#6d1722" aria-label="Wine"></button><button data-v="slate" data-q="#2c2f34" aria-label="Slate"></button></div></div>
-  <div class="row faces">Card back<div class="sw" data-k="pat">${BACKS.map(b => `<button data-v="${b.id}" title="${b.name}" aria-label="${b.name}">${backOf(b.id)}</button>`).join('')}</div></div>
-  <div class="row">Back colour<div class="sw" data-k="back"><button data-v="red" data-q="#a81c26" aria-label="Red"></button><button data-v="ink" data-q="#27477f" aria-label="Blue"></button><button data-v="moss" data-q="#3c6a3a" aria-label="Moss"></button><button data-v="night" data-q="#1a1b1d" aria-label="Black"></button></div></div>
-  <div class="row faces" hidden>Cards<div class="sw" data-k="face"></div></div>
-  <div class="row">Suit colours<div class="sw" data-k="deck"><button data-v="4">Four</button><button data-v="2">Two</button></div></div>
-  <div class="row">Amounts<div class="sw" data-k="unit"><button data-v="chips">Chips</button><button data-v="bb">Big blinds</button></div></div>
-  <label class="row">Volume<input class="vol" type="range" min="0" max="1" step=".05"></label>
-  <label class="row">Mute<input class="muted" type="checkbox"></label>
-  <button class="big done">Done</button></dialog>
 <div class="live" aria-live="polite"></div>`;
 
 /**
  * send(type, fields). now(): the server's time. idle(): called when everything there was to play has been played.
  * update(state, {fresh}): every state in order. fresh: drawn at once, without replay. busy(), hurry(k), note(text): for sync.js.
- * settings(), mute(): for the shell's own buttons.
+ * mute(): for the shell's own button.
  */
 export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   const bye = new AbortController(), on = (el, type, f, o = {}) => el.addEventListener(type, f, {signal: bye.signal, ...o});
@@ -196,30 +179,21 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   let shrink = 1;
   const zoom = () => (+getComputedStyle(document.documentElement).getPropertyValue('--zoom') || 1) * shrink; // from the stage's own units to the screen's
 
-  /* ---------- settings ---------- */
-  root.querySelectorAll('.sw button').forEach(b => { if (b.dataset.q) b.style.setProperty('--q', b.dataset.q); });
-  root.querySelectorAll('.sw').forEach(w => w.onclick = e => { const b = e.target.closest('button'); if (b) { cfg[w.dataset.k] = b.dataset.v; applyCfg(); if (w.dataset.k == 'unit') units(); if (w.dataset.k == 'pat') rebacks(); } });
-  faces.then(() => {
-    if (bye.signal.aborted || !FACES.length) return;
-    $('[data-k=face]').parentNode.hidden = false;
-    $('[data-k=face]').replaceChildren(...FACES.map(x => { const b = document.createElement('button'); b.dataset.v = x.id; b.title = x.name; b.setAttribute('aria-label', x.name); return b; }));
-    applyCfg();
+  /* ---------- how it looks. The controls are in the panel's settings ---------- */
+  const stopLooking = onLook(k => {
+    if (k == 'face' || k == 'deck') root.querySelectorAll('.card').forEach(c => c.code && face(c, c.code));
+    if (k == 'pat' || k == 'back') rebacks();
+    if (k == 'cloth' || k == 'felt') recloth();
+    if (k == 'unit') units();
   });
-  function applyCfg() {
-    for (const k of ['felt', 'back', 'deck']) document.documentElement.dataset[k] = cfg[k];
-    root.querySelectorAll('.sw button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v == cfg[b.parentNode.dataset.k]));
-    root.querySelectorAll('[data-k=face] button').forEach(b => b.replaceChildren(FACES.find(x => x.id == b.dataset.v).draw('Kh', cfg.deck)));
-    root.querySelectorAll('.card').forEach(c => c.code && face(c, c.code));
-    $('[data-k=back]').parentNode.style.opacity = BACKS.find(b => b.id == cfg.pat).own ? .35 : ''; // it has its own colours
-    $('.vol').value = cfg.vol; $('.muted').checked = cfg.mute; setSound(cfg.vol, cfg.mute);
-    try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch { /* storage blocked */ }
+  let clothKey = '';
+  function recloth() {
+    const f = $('.felt'), c = $('.cloth'), w = f.offsetWidth, h = f.offsetHeight, key = [cfg.cloth, cfg.felt, w, h].join();
+    if (!w || key == clothKey) return; clothKey = key;
+    const o = clothOf(w, h); c.classList.toggle('own', o.own); c.classList.toggle('calm', o.calm); c.innerHTML = o.svg;
   }
-  $('.vol').oninput = e => { cfg.vol = +e.target.value; cfg.mute = false; applyCfg(); };
-  $('.vol').onchange = () => snd.call();
-  $('.muted').onchange = e => { cfg.mute = e.target.checked; applyCfg(); };
-  $('.done').onclick = () => $('.look').close();
   root.querySelectorAll('dialog').forEach(d => d.onclick = e => { if (e.target == d) d.close(); });
-  function mute() { cfg.mute = !cfg.mute; applyCfg(); note(cfg.mute ? 'Sound off' : 'Sound on'); return cfg.mute; }
+  function mute() { setLook('mute', !cfg.mute); note(cfg.mute ? 'Sound off' : 'Sound on'); return cfg.mute; }
   function toggle(q) { const d = $(q), o = d.open; root.querySelectorAll('dialog[open]').forEach(x => x.close()); if (!o) d.showModal(); }
 
   /* ---------- places. Slot 0 is always the viewer, at the bottom ---------- */
@@ -312,6 +286,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   function layout() {
     g = geo();
     Object.assign($('.felt').style, {left: g.felt[0] + 'px', top: g.felt[1] + 'px', width: g.felt[2] + 'px', height: g.felt[3] + 'px'});
+    recloth();
     msg.style.maxWidth = g.big ? '' : Math.min(200, g.felt[2] - 110) + 'px';
     words();
     for (const p of P) {
@@ -393,7 +368,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     else if (!g.big && parts.length > 2) parts = [parts[0], pot - parts[0]]; // nor for every side pot
     const shape = String(parts.length > 1 && parts.length);
     if (shape != potParts || !potEl.firstChild) {
-      potParts = shape; potEl.replaceChildren(); potEl.classList.toggle('many', parts.length > 1);
+      potParts = shape; potEl.replaceChildren(); potEl.classList.toggle('many', parts.length > 1); potEl.classList.remove('parts');
       (parts.length > 1 ? parts : [0]).forEach((_, i) => {
         const l = document.createElement('small'), v = document.createElement('span');
         l.textContent = parts.length > 1 ? i ? 'Side' : 'Main' : 'Pot'; potEl.append(l, v);
@@ -403,7 +378,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     potEl.querySelectorAll('span').forEach((v, i) => roll(v, parts[i] || 0, still));
     potEl.classList.toggle('off', !pot);
   }
-  function idleText(t) { potParts = 'text'; pot = 0; const l = document.createElement('small'); l.textContent = t; potEl.replaceChildren(l); potEl.classList.remove('off', 'many'); }
+  function idleText(t) { potParts = 'text'; pot = 0; const l = document.createElement('small'); l.textContent = t; potEl.replaceChildren(l); potEl.classList.remove('off', 'many', 'parts'); }
   function rest(p) { clearTimeout(p.tm); p.tm = 0; const t = p.word || p.name; p.nm.textContent = t; p.nm.classList.toggle('say', !!p.word); }
   function speak(p, t, stay) { rest(p); if (!g.big && t.length > 11) t = t.split(' ')[0]; /* a small plate; the chips say how much */ if (stay) p.word = t; p.nm.textContent = t; p.nm.classList.add('say'); if (!stay) p.tm = setTimeout(() => rest(p), 1700); }
   let msgBase = '', outcomeText = '';
@@ -564,7 +539,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     const paid = new Map(); log.forEach(e => { if (['blind', 'ante', 'bring_in'].includes(e.type)) paid.set(e.seat, (paid.get(e.seat) || 0) + e.amount); });
     const won = h.done ? result(h)?.won : null; // a flip arrives finished
     return [[() => clearHand(), 250],
-      [() => { seats(false); h.players.forEach(hp => { const p = P[hp.seat]; p.stack = hp.stack + (paid.get(hp.seat) || 0) - (won?.get(hp.seat) || 0); money(p); }); H = h; if (h.kind == 'flip') return P.forEach(p => { if (p.name && !h.players.some(x => x.seat == p.seat)) { p.word = 'Not in'; rest(p); p.el.classList.add('out'); } }); btnSeat = h.button; btn.hidden = false; const at = buttonAt(P[h.button].i); btn.at ? mv(btn, ...at, {ms: 600}) : put(btn, ...at); }, 400],
+      [() => { seats(false); h.players.forEach(hp => { const p = P[hp.seat]; p.stack = hp.stack + (paid.get(hp.seat) || 0) - (won?.get(hp.seat) || 0); money(p); }); H = h; root.classList.toggle('split', !!SPLIT[h.game]); if (h.kind == 'flip') return P.forEach(p => { if (p.name && !h.players.some(x => x.seat == p.seat)) { p.word = 'Not in'; rest(p); p.el.classList.add('out'); } }); btnSeat = h.button; btn.hidden = false; const at = buttonAt(P[h.button].i); btn.at ? mv(btn, ...at, {ms: 600}) : put(btn, ...at); }, 400],
       ...steps(h, log, true)];
   }
   function reveal(p, L) {
@@ -612,24 +587,27 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   function result(h) {
     const won = new Map(); h.wins.forEach(w => won.set(w.seat, (won.get(w.seat) || 0) + w.amount));
     if (!won.size) return null;
-    const runs = SIDES[h.game] && h.wins.some(w => w.half && w.hand) ? halves(h) : h.boards ? [1, 2].map(n => ({...outcome(h, h.wins.filter(w => w.run == n), h.boards[n - 1], n), run: n})) : [outcome(h, h.wins, h.board)];
+    const runs = SPLIT[h.game] && h.wins.some(w => w.half && w.hand) ? splits(h) : h.boards ? [1, 2].map(n => ({...outcome(h, h.wins.filter(w => w.run == n), h.boards[n - 1], n), run: n})) : [outcome(h, h.wins, h.board)];
     return {won, runs, ...runs.at(-1), won};
   }
-  // A split pot, part by part: the Omaha hand and then the second one, on each board. The five of Drawmaha do not use the board, so they are said once.
-  function halves(h) {
-    const {pre, value} = SIDES[h.game], many = !!h.boards, out = [], live = h.players.filter(p => p.cards.length && !p.cards.some(c => !c.card));
-    const of = (p, n) => both(h.game, codes(p.cards), codes(many ? h.boards[n - 1] : h.board));
-    const part = (side, n) => {
-      const wins = h.wins.filter(w => (w.half != 'omaha') == side && (!n || !many || w.run == n)), at = `${side ? pre : 'Omaha'}${many && n ? n == 1 ? ', first' : ', second' : ''}: `;
-      if (!wins.length) return side && out.push({text: at + 'all bust', use: null, run: many && n || 0, split: true});
+  // A split pot, part by part, on each board. The five you hold do not use the board, so they are said once. Whoever wins everything gets one line.
+  function splits(h) {
+    const names = SPLIT[h.game], many = !!h.boards, out = [], live = h.players.filter(p => p.cards.length && !p.cards.some(c => !c.card));
+    const of = (part, p, n) => partHand(part, h.game, codes(p.cards), codes(many ? h.boards[n - 1] : h.board)), who = s => s == S.you.seat ? 'You win ' : nameOf(s) + ' wins ';
+    const all = names.every(part => h.wins.some(w => w.half == part)) && new Set(h.wins.map(w => w.seat)).size == 1 && live.find(p => p.seat == h.wins[0].seat);
+    if (all) return [{text: `${who(all.seat)}${names.length > 2 ? 'all three' : 'both halves'}: ${fmt(h.wins.reduce((n, w) => n + w.amount, 0))}`, use: new Set(names.flatMap(part => (many ? [1, 2] : [1]).flatMap(n => of(part, all, n)?.use || []))), run: 0, split: true}];
+    const say1 = (part, n) => {
+      const wins = h.wins.filter(w => w.half == part && (!n || !many || w.run == n)), run = many && n || 0, at = `${PART[part]}${run ? run == 1 ? ', first' : ', second' : ''}: `;
+      if (!wins.length) return out.push({text: at + 'all bust', use: null, run, split: true});
       const won = new Map(); wins.forEach(w => won.set(w.seat, (won.get(w.seat) || 0) + w.amount));
-      const L = [...won].sort((a, b) => (b[0] == S.you.seat) - (a[0] == S.you.seat) || b[1] - a[1]), hands = new Map(live.map(p => [p.seat, of(p, n || 1)[side ? 'd' : 'o']]));
-      const same = new Set(L.map(([s]) => hands.get(s)?.k)).size == 1, word = s => { const v = hands.get(s); return !v ? '' : side && value ? ` with ${v.k}` : ', ' + say(v).toLowerCase(); };
-      const takes = ([s, a]) => (s == S.you.seat ? 'You win ' : nameOf(s) + ' wins ') + fmt(a);
+      const L = [...won].sort((a, b) => (b[0] == S.you.seat) - (a[0] == S.you.seat) || b[1] - a[1]), hands = new Map(live.map(p => [p.seat, of(part, p, n || 1)]));
+      const same = new Set(L.map(([s]) => hands.get(s)?.k)).size == 1, word = s => { const v = hands.get(s); return !v ? '' : (VALUE[part] ? ' with ' : ', ') + partWord(part, v); }, takes = ([s, a]) => who(s) + fmt(a);
       out.push({text: at + (L.length == 1 ? takes(L[0]) + word(L[0][0]) : same ? 'split pot' + word(L[0][0]) : L.map(takes).join(', ')),
-        use: new Set(L.flatMap(([s]) => hands.get(s)?.use || [])), run: many && n || 0, split: true});
+        use: new Set(L.flatMap(([s]) => hands.get(s)?.use || [])), run, split: true, part, won});
     };
-    if (!value) { for (const n of many ? [1, 2] : [1]) part(false, n); part(true, 0); } else for (const n of many ? [1, 2] : [1]) { part(false, n); part(true, n); }
+    const own = names.includes('draw');
+    for (const n of many ? [1, 2] : [1]) for (const part of names) if (part != 'draw') say1(part, n); else if (!many) say1(part, 0);
+    if (own && many) say1('draw', 0);
     return out;
   }
   // Who won what on one board. n: which of the two runs.
@@ -651,16 +629,28 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
       for (const hp of h.players) { const p = P[hp.seat]; p.stack = hp.stack - (r.won.get(hp.seat) || 0); money(p); }
       setPot([h.pot]);
     }, 260]);
+    // A split pot is seen in its parts, and each goes out as it is said.
+    const paid = r.runs.length > 1 && r.runs[0].split && r.runs.every(x => x.won || !x.use);
+    if (paid) Q.push([() => parted(SPLIT[h.game].map(part => [part, h.wins.reduce((n, w) => n + (w.half == part && w.amount), 0)]).filter(([, n]) => n)), 420]);
     for (const x of r.runs) {
       Q.push([() => { if (x.use) light(x); if (x.run) odds(x.run); }, x.use ? 420 : 0]);
-      Q.push([() => { msgBase = x.text; baseNote(); live(x.text); }, x == r.runs.at(-1) ? 0 : 2300]);
+      Q.push([() => { msgBase = x.text; baseNote(); live(x.text); if (paid) pay(x); }, x == r.runs.at(-1) ? 0 : r.runs.length > 2 ? 1700 : 2300]);
     }
     Q.push([() => {
       noOdds(); potEl.classList.add('off');
       if (r.won.has(S.you.seat)) sound(() => buzz([20, 50, 20, 50, 40]));
-      if (!rush) for (const [seat, a] of r.won) slide(mkChips(a, g.cx, g.pot), ...g.seats[P[seat].i], 560);
+      if (!rush && !paid) for (const [seat, a] of r.won) slide(mkChips(a, g.cx, g.pot), ...g.seats[P[seat].i], 560);
     }, 330]);
-    Q.push([() => { for (const [seat, a] of r.won) { const p = P[seat]; p.stack += a; money(p); p.word = ''; rest(p); p.el.classList.add('win'); if (!calm && !document.hidden) p.el.querySelector('.plate').animate([{scale: 1}, {scale: 1.1}, {scale: 1}], {duration: 380, easing: EASE}); } }]);
+    Q.push([() => { for (const [seat, a] of r.won) { const p = P[seat]; if (!paid) p.stack += a; money(p); p.word = ''; rest(p); p.el.classList.add('win'); if (!calm && !document.hidden) p.el.querySelector('.plate').animate([{scale: 1}, {scale: 1.1}, {scale: 1}], {duration: 380, easing: EASE}); } }]);
+  }
+  function parted(L) {
+    potParts = 'parts'; potEl.classList.remove('off'); potEl.classList.add('many', 'parts');
+    potEl.replaceChildren(...L.flatMap(([part, n]) => { const l = document.createElement('small'), v = document.createElement('span'); l.textContent = PART[part]; v.textContent = fmt(n); v.left = n; v.part = part; return [l, v]; }));
+  }
+  function pay({part, won}) {
+    if (!part) return; const v = [...potEl.querySelectorAll('span')].find(v => v.part == part), l = v?.previousSibling; if (!v) return;
+    for (const [seat, a] of won) { const p = P[seat]; p.stack += a; money(p); v.left -= a; if (!rush) slide(mkChips(a, g.cx, g.pot), ...g.seats[p.i], 560); }
+    if (v.left > 0) v.textContent = fmt(v.left); else v.style.opacity = l.style.opacity = .3;
   }
   // The winning five stay bright. On a single board they also rise a little.
   function light(r) {
@@ -675,10 +665,13 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     $('.made').classList.toggle('past', faded);
     const m = me(), hole = m.ce.map(c => c.code).filter(Boolean), codesOf = L => L.map(c => c.code), all = [...bEl, ...rEl];
     const after = rEl.length && all.length == 5 && all.every(c => c.classList.contains('up')), v = H && hole.length ? best(H.game, hole, codesOf(after ? all : bEl)) : null;
-    if (SIDES[H?.game]) {
-      const boards = !hole.length ? [] : after ? [all] : two ? [1, 2].map(n => bEl.filter(c => !c.run || c.run == n)) : [bEl], low = t => t.toLowerCase();
-      const both2 = boards.map(b => both(H.game, hole, codesOf(b))), seq = f => [...new Set(both2.map(f).filter(Boolean))].join(', then '), o = seq(v => v.o && low(say(v.o))), d = seq(v => v.d && sideWord(H.game, v.d));
-      $('.made').textContent = [o && 'Omaha: ' + o, d && SIDES[H.game].pre + ': ' + d].filter(Boolean).join('. '); return;
+    if (SPLIT[H?.game]) {
+      const boards = !hole.length ? [] : after ? [all] : two ? [1, 2].map(n => bEl.filter(c => !c.run || c.run == n)) : [bEl], brief = two && !g.big;
+      const said = SPLIT[H.game].flatMap(part => { // on a phone two boards leave room for the kind of hand only
+        const w = [...new Set(boards.map(b => partHand(part, H.game, hole, codesOf(b))).filter(Boolean).map(v => brief && !VALUE[part] ? KINDS[v.cat] : partWord(part, v)))];
+        return w.length ? [`${PART[part]}: ${w.join(', then ')}`] : [];
+      });
+      $('.made').replaceChildren(...said.flatMap((t, i) => { const e = document.createElement('span'); e.textContent = t + (i < said.length - 1 ? '.' : ''); return i ? [' ', e] : [e]; })); return;
     }
     if (two) { const t = [1, 2].map(n => best(H.game, hole, codesOf(bEl.filter(c => !c.run || c.run == n)))).filter(Boolean).map(say); $('.made').textContent = t[1] && t[1] != t[0] ? t[0] + ', then ' + t[1].toLowerCase() : t[0] || ''; return; }
     $('.made').textContent = after ? v ? 'You would have had: ' + say(v).toLowerCase() : '' : v ? say(v) : hole.length == 2 && hole[0][0] == hole[1][0] ? 'Pair of ' + pl(RANKS.indexOf(hole[0][0])).toLowerCase() : '';
@@ -724,7 +717,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
       if (p.chips) { if (still) p.chips.a.style.visibility = ''; lean(p.chips, p.i); place(p.chips, ...g.bets[p.i]); }
       cards(p, hp, still);
     }
-    two = !!H?.boards; words();
+    two = !!H?.boards; words(); root.classList.toggle('split', !!SPLIT[H?.game]);
     const base = two ? H.log.filter(e => e.type == 'street' && !e.run).reduce((n, e) => n + (STREET[e.name] || 0), 0) : 0;
     const row = (L, run, from = 0) => codes(L).slice(from).map((code, i) => ({code, k: from + i, run}));
     const lay = (els, want, cls) => {
@@ -961,15 +954,15 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   on($('.type form'), 'submit', e => { e.preventDefault(); $('.type').close(); $('.exact').blur(); const t = $('.exact').value, v = Math.round(cfg.unit == 'bb' ? parseFloat(t.replace(',', '.')) * bigBlind : parseFloat(t.replace(/[^\d]/g, ''))); if (canRaise() && v) setVal(v, 'set'); });
 
   /* every action has a key */
-  const cycle = k => { const b = [...root.querySelectorAll(`.sw[data-k=${k}] button`)], i = b.findIndex(x => x.dataset.v == cfg[k]); b[(i + 1) % b.length].click(); };
+  const cycle = (k, what) => note(`${what}: ${nextLook(k)}`);
   const step = n => canRaise() && setVal(val + n * bigBlind, 'drag'), up = e => step(e.shiftKey ? 5 : 1), down = e => step(e.shiftKey ? -5 : -1);
   const KEYS = {f: () => turn ? act('fold') : plan('fold'), c: () => turn ? act('call') : plan('call'), y: () => turn ? early() && aimed('any') : plan('any'), r: () => $('.rabbit').hidden ? canRaise() && B.raise.click() : $('.rabbit').click(),
-    enter: exact, m: mute, g: () => cycle('felt'), b: e => { if (e.shiftKey) return cycle('back'); cycle('pat'); note('Card back: ' + BACKS.find(b => b.id == cfg.pat).name); }, d: () => picking() ? drawIt(false) : cycle('deck'), u: () => { cycle('unit'); note(cfg.unit == 'bb' ? 'Amounts in big blinds' : 'Amounts in chips'); }, x: () => { if (!FACES.length) return; cycle('face'); note('Cards: ' + FACES.find(x => x.id == cfg.face).name); }, arrowup: up, arrowright: up, arrowdown: down, arrowleft: down};
+    enter: exact, m: mute, g: e => cycle(...e.shiftKey ? ['felt', 'Felt colour'] : ['cloth', 'Felt']), b: () => cycle('pat', 'Card back'), d: () => picking() ? drawIt(false) : cycle('deck', 'Suit colours'), u: () => cycle('unit', 'Amounts'), x: () => FACES.length && cycle('face', 'Cards'), arrowup: up, arrowright: up, arrowdown: down, arrowleft: down};
   for (const i of [1, 2, 3, 4, 5]) KEYS[i] = () => !$('.join').hidden ? i < 3 && join(i == 1) : picking() ? pickCard(i - 1) : deciding() ? i < 3 && keepIt(i == 1) : !$('.twice').hidden ? i < 3 && answer(i == 2) : canRaise() && root.querySelectorAll('.p')[i - 1]?.click();
   on(window, 'keydown', e => {
     if (!S || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.('input,textarea,select,[contenteditable]')) return;
-    const k = e.key.toLowerCase(), f = KEYS[k]; if (!f || (e.repeat || e.shiftKey && k != 'b') && !k.startsWith('arrow')) return;
-    if (document.querySelector('dialog[open]') && !(root.querySelector('dialog[open]') && 'gbdxum'.includes(k))) return;
+    const k = e.key.toLowerCase(), f = KEYS[k]; if (!f || (e.repeat || e.shiftKey && k != 'g') && !k.startsWith('arrow')) return;
+    if (document.querySelector('dialog[open]')) return;
     if ((k == 'enter' || k.startsWith('arrow')) && e.target != document.body && !root.contains(e.target) || k == 'enter' && e.target.closest?.('button,a')) return;
     e.preventDefault(); f(e);
   });
@@ -1069,6 +1062,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
       else if ((was.flip || was.flip_next) && !state.flip && !state.flip_next && (!b || same)) note('The flip is off', 2000);
       else if (away != was.you.sitting_out && (me || !away)) note(me ? away ? 'You sit out from the next hand' : 'You stay in' : 'You are in from the next hand', 2000);
     }
+    for (const x of state.people) if (x.connected && P[x.seat].tag.textContent == 'Away') P[x.seat].tag.textContent = ''; // at once, not after what is being played
     if (!same) pre = null; bigBlind = state.table.stakes.big_blind || 2 * state.table.stakes.small_bet;
     if (!fresh && !document.hidden) {
       if (same && b.log.length == a.log.length && b.turn == a.turn && b.done == a.done) { // chat, people, a shown hand
@@ -1108,11 +1102,11 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   const ro = new ResizeObserver(() => layout());
   on(document, 'visibilitychange', () => { if (document.hidden && queue) { flush(); draw(true); } });
   $('.knob').innerHTML = `<svg viewBox="-18 -18 36 36">${chipTop(KS[5], 18, 12)}</svg>`;
-  applyCfg(); layout(); ro.observe(stage); btn.hidden = true;
+  layout(); ro.observe(stage); btn.hidden = true;
   return {
     // For choose.js: a place over the action buttons, which are away while anything is in it, and the seat that decides with its time running.
     choose: $('.choose'), highlight,
-    update, mute, busy: () => !!queue, hurry, note, settings: () => toggle('.look'),
-    destroy() { bye.abort(); ro.disconnect(); clearTimeout(timer); clearInterval(tickT); clearInterval(askT); clearTimeout(auto?.t); clearTimeout(msg.t); P.forEach(p => clearTimeout(p.tm)); queue = null; endTurn(); root.replaceChildren(); root.classList.remove('ptable'); },
+    update, mute, busy: () => !!queue, hurry, note,
+    destroy() { bye.abort(); stopLooking(); ro.disconnect(); clearTimeout(timer); clearInterval(tickT); clearInterval(askT); clearTimeout(auto?.t); clearTimeout(msg.t); P.forEach(p => clearTimeout(p.tm)); queue = null; endTurn(); root.replaceChildren(); root.classList.remove('ptable'); },
   };
 }

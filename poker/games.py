@@ -60,7 +60,7 @@ GAMES = {
              "opens": ["POSITION", "POSITION"], "streets": _flop_streets("ddddd")},
     "plo6": {"name": "6-Card Pot Limit Omaha", "limit": "pot", "forced": "blinds", "hands": ["OmahaHoldemHand"],
              "opens": ["POSITION", "POSITION"], "streets": _flop_streets("dddddd")},
-    # Split pots: half for the best Omaha hand, half for the five cards you hold after the draw (also called Sviten Special), or for
+    # Split pots, a part for each entry of `hands`: half for the best Omaha hand, half for the five cards you hold after the draw (also called Sviten Special), or for
     # what the three cards are worth that your best Omaha hand does not use.
     "drawmaha": {"name": "Drawmaha", "limit": "pot", "forced": "blinds", "hands": ["OmahaHoldemHand", "OwnHighHand"],
                  "opens": ["POSITION", "POSITION"],
@@ -70,9 +70,12 @@ GAMES = {
     "omahajack": {"name": "Omahajack", "limit": "pot", "forced": "blinds", "hands": ["OmahaHoldemHand", "BlackjackHand"],
                   "opens": ["POSITION", "POSITION"], "streets": _flop_streets("ddddd")},
 }
+# Drawmaha with a third part: what the best Omaha hand leaves of the five cards after the draw.
+GAMES |= {key: GAMES["drawmaha"] | {"name": name, "hands": [*GAMES["drawmaha"]["hands"], side]}
+          for key, name, side in (("drawmabacc", "Drawmabacc", "BaccHand"), ("drawmajack", "Drawmajack", "BlackjackHand"))}
 ORDER = list(GAMES)
 BOARD = {game: sum(street[2] for street in rules["streets"]) for game, rules in GAMES.items()}  # cards on a full board
 # How many players one deck serves in a flop game: everyone's cards and two whole boards, for running it twice. No card is burned.
 SEATS = {game: (52 - 2 * BOARD[game]) // len(rules["streets"][0][1]) for game, rules in GAMES.items() if BOARD[game]}
-SEATS["drawmaha"] = 6  # the draw may use up the deck, then discards come back. Six leave enough of them for everyone
-READY = ["nlhe", "plo", "plo5", "plo6", "drawmaha", "omahabac", "omahajack"]  # tested. Hand refuses to start any other game; add one here when it has its own tests
+SEATS |= dict.fromkeys(("drawmaha", "drawmabacc", "drawmajack"), 6)  # the draw may use up the deck, then discards come back. Six leave enough of them for everyone
+READY = ["nlhe", "plo", "plo5", "plo6", "drawmaha", "omahabac", "omahajack", "drawmabacc", "drawmajack"]  # tested. Hand refuses to start any other game; add one here when it has its own tests

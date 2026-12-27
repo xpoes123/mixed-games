@@ -31,7 +31,7 @@ class IllegalAction(Exception):
 
 
 class _State(State):
-    """PokerKit with two corrections: odd chips, and fixed-limit betting around short all-ins (not tested yet). And with streets
+    """PokerKit with two corrections: the parts of a split pot and their odd chips, and fixed-limit betting around short all-ins (not tested yet). And with streets
     that have no betting (`quiet`, their numbers): draws, on which each player gets the new cards before the next one draws, and the first
     street of a bomb pot.
 
@@ -131,16 +131,35 @@ class _State(State):
                 continue
             # One hand won everything, so PokerKit did not split the pot. Say what it won with, except in a high-low game.
             for board, part in _shares([0, 1] if self.runout_count else [0], amount):
-                kinds = [None]
+                parts = [(None, part)]
                 if len(self.hand_types) > 1 and halves(self.hand_types)[0] == "omaha":
-                    kinds = [k for k in self.hand_type_indices if self._has(k, hole(i), board)]
-                yield from ((board + 1 if self.runout_count else None, k, i, x) for k, x in _shares(kinds, part) if x)
+                    parts = self._parts(part, lambda k: self._has(k, hole(i), board))
+                yield from ((board + 1 if self.runout_count else None, k, i, x) for k, x in parts)
 
     def _has(self, k, hole, board):
         try:
             return self.hand_types[k].from_game(hole, tuple(self.get_board_cards(board)))
         except ValueError:
             return None
+
+    def _parts(self, amount, has):
+        """[(hand type index, chips)]: equal parts, odd chips one each to the first ones. What nobody has a hand for goes to the first."""
+        parts = dict(_shares(self.hand_type_indices, amount))
+        for k in self.hand_type_indices[1:]:
+            if not has(k):
+                parts[0] += parts.pop(k)
+        return [(k, x) for k, x in parts.items() if x]
+
+    def _update_chips_pushing(self, operation=None):
+        """Before the first push: PokerKit gives both odd chips of three parts to the first, and splits a part nobody has a hand for."""
+        if operation is None and len(self.hand_types) > 1:
+            pots = {}
+            for amount, pot, board, _ in self._sub_pots:
+                pots[pot, board] = pots.get((pot, board), 0) + amount
+            self._sub_pots[:] = [(x, pot, board, k) for (pot, board), amount in pots.items() for k, x in (
+                [(None, amount)] if board is None else self._parts(
+                    amount, lambda k: any(self.get_up_hand(i, board, k) is not None for i in self._pots[pot].player_indices)))]
+        super()._update_chips_pushing(operation)
 
     def _split_amount(self, amount, player_indices):
         """Odd chips go one each, in order. PokerKit gives all of them to the first player."""

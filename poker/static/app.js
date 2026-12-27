@@ -199,7 +199,7 @@ async function enter() {
     return r.conn.send(type, fields).catch((e) => { if (e.message !== "closed") r.leaving = false; throw e; });
   };
   r.send = send;
-  r.panel = mountPanel($("panel"), { send, code, look: () => r.table.settings?.() });
+  r.panel = mountPanel($("panel"), { send, code });
   if (innerWidth >= 1200 && localStorage.getItem("poker.panel") === "open") r.panel.open("players");
   const clock = makeClock();
   r.sync = makeSync({ send });
@@ -257,13 +257,13 @@ for (const [id, label, key, pic, onclick] of NAV)
 const dot = (id, on) => { $(`nav-${id}`).lastChild.hidden = !on; };
 
 function drawTop(s) {
-  const [name, stakes, more] = $("game").children, t = s.table, id = s.hand && !s.hand.done ? s.hand.game : t.game;
+  const [name, stakes, more] = $("game").children, t = s.table, id = s.hand ? s.hand.game : t.game; // the result on the table belongs to the hand before
   const say = innerWidth < 900 ? shortName : gameName;
   const flip = s.hand?.kind === "flip" && s.hand.log.find((e) => e.type === "ante")?.amount;
   name.textContent = flip ? `Flip for ${num(flip)}` : say(id);
   stakes.textContent = flip ? "" : `${num(t.stakes.small_blind)}/${num(t.stakes.big_blind)}`;
-  const next = t.choice === "off" && t.games.length > 1 && t.next_game && t.next_game !== t.game;
-  more.textContent = next ? `${say(t.next_game)} ${t.hands_left > 1 ? `in ${t.hands_left} hands` : "next hand"}` : t.title;
+  const soon = t.game !== id, next = soon ? t.game : t.choice === "off" && t.games.length > 1 && t.next_game !== t.game && t.next_game;
+  more.textContent = next ? `${say(next)} ${!soon && t.hands_left > 1 ? `in ${t.hands_left} hands` : "next hand"}` : t.title;
   const wants = (s.requests || []).filter((r) => !r.replaces).length;
   const chips = openRebuys(s).length;
   dot("players", wants);
@@ -383,10 +383,10 @@ async function checkSeals(s) {
 
 const KEYS = [
   ["Your action", [["F", "Fold"], ["C", "Check or call"], ["R", "Bet or raise, rabbit hunt after a hand"], ["Y", "Call any, before your turn"], ["1 to 5", "Bet sizes"], ["\u2190 \u2192", "Change the size"], ["Enter", "Type an exact size"], ["1 2", "Answer when the table asks"], ["Swipe", "Flick your cards up to fold"], ["Tap", "Double-tap the felt to check"]]],
-  ["Table", [["P", "Players"], ["L", "Ledger"], ["T", "Chat"], ["S", "Settings"], ["E", "Log"], ["V", "Look and sound"], ["H", "Hand history"], ["I", "Copy the link"], ["Esc", "Close"], ["?", "This list"]]],
-  ["Dealer's choice", [["1 to 7", "Pick the game"], ["B", "Bomb or no bomb"], ["Enter", "Deal"]]],
+  ["Table", [["P", "Players"], ["L", "Ledger"], ["T", "Chat"], ["S", "Settings"], ["E", "Log"], ["V", "Appearance"], ["H", "Hand history"], ["I", "Copy the link"], ["Esc", "Close"], ["?", "This list"]]],
+  ["Dealer's choice", [["1 to 9", "Pick the game"], ["B", "Bomb or no bomb"], ["Enter", "Deal"]]],
   ["You", [["Shift O", "Sit out, or back in"], ["Shift B", "Rebuy"], ["Shift M", "Move to another device"], ["Shift X", "Leave"]]],
-  ["Look and sound", [["M", "Sound on or off"], ["G B X", "Felt, card back, card style"], ["D", "Two or four suit colours"], ["U", "Chips or big blinds"]]],
+  ["Look and sound", [["M", "Sound on or off"], ["G B X", "Felt, card back, card style"], ["Shift G", "Felt colour"], ["D", "Two or four suit colours"], ["U", "Chips or big blinds"]]],
   ["Host", [["Shift A", "Approve the first request"], ["Shift D", "Decline it"], ["Shift F", "Start a flip"], ["Shift S", "Start, pause or resume"]]],
 ];
 function showKeys() {
@@ -396,7 +396,7 @@ function showKeys() {
 }
 
 const PLAIN = { p: () => room.panel.toggle("players"), l: () => room.panel.toggle("ledger"), t: () => room.panel.open("chat"), s: () => room.panel.toggle("settings"),
-  e: () => room.panel.toggle("log"), v: () => room.table.settings?.(), h: () => toggleReview(), i: () => copyLink(code), "?": showKeys };
+  e: () => room.panel.toggle("log"), v: () => room.panel.look(), h: () => toggleReview(), i: () => copyLink(code), "?": showKeys };
 const press = (role) => $("notices").querySelector(`[data-role=${role}]`)?.click();
 const can = (c) => room.state?.you.can.includes(c);
 const SHIFT = {

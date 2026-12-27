@@ -1,4 +1,4 @@
-"""Drawmaha, Omahabac and Omahajack. Winners, chips and the cards of the draw are worked out again here, without PokerKit and poker/hands.py."""
+"""The split pot games. Winners, chips and the cards of the draw are worked out again here, without PokerKit and poker/hands.py."""
 import hashlib
 import itertools
 import json
@@ -18,8 +18,10 @@ from test_run_twice import boards, faces, finish, layers, rig, share, won
 from test_table import NOW, code, host, make, move, person
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
-GAMES = {"drawmaha": "draw", "omahabac": "bacc", "omahajack": "blackjack"}
-PLAYOUTS, CHUNKS = int(os.environ.get("PLAYOUTS", 900)), 10
+GAMES = {"drawmaha": ["draw"], "omahabac": ["bacc"], "omahajack": ["blackjack"],
+         "drawmabacc": ["draw", "bacc"], "drawmajack": ["draw", "blackjack"]}  # what is won next to "omaha", in order
+DRAWS = [g for g, parts in GAMES.items() if "draw" in parts]
+PLAYOUTS, CHUNKS = int(os.environ.get("PLAYOUTS", 900)), 9  # not a multiple of the number of games: every chunk plays them all
 
 
 # ---- the rules again
@@ -38,32 +40,36 @@ def blackjack(three):
     return max((t for t in map(sum, itertools.product(*ways)) if t <= 21), default=None)
 
 
-def both(game, hole, board):
-    """(Omaha hand, second hand). The second is None when bust."""
+def hands_of(game, hole, board):
+    """[Omaha hand, the others]. None when bust."""
     pairs = {pair: omaha(pair, board) for pair in itertools.combinations(hole, 2)}
     top = max(pairs.values())
-    if game == "drawmaha":
-        return top, rank5(hole)
-    left = [(bacc if game == "omahabac" else blackjack)([c for c in hole if c not in pair]) for pair, x in pairs.items() if x == top]
-    return top, max((x for x in left if x is not None), default=None)
+    left = [[c for c in hole if c not in pair] for pair, x in pairs.items() if x == top]
+    side = {"draw": lambda: rank5(hole), "bacc": lambda: max(map(bacc, left)),
+            "blackjack": lambda: max((x for x in map(blackjack, left) if x is not None), default=None)}
+    return [top, *(side[part]() for part in GAMES[game])]
 
 
 def settle(game, ring, paid, folded, hole, runs):
-    """{(run, pot, seat): chips}. `runs`: {None: board} or {1: board, 2: board}. Odd chips: run 1, the Omaha half, left of the button."""
+    """{(run, pot, seat): chips}. `runs`: {None: board} or {1: board, 2: board}. Odd chips: run 1, the first parts, left of the button."""
     out = {}
     for n, (amount, able) in enumerate(layers(ring, paid, folded)):
         for run, part in zip(runs, [amount] if len(runs) == 1 else [(amount + 1) // 2, amount // 2]):
             if len(able) == 1:
                 shares = [{able[0]: part}]
             else:
-                hands = {s: both(game, hole[s], runs[run]) for s in able}
-                top = max(x for x, _ in hands.values())
-                second = max((y for _, y in hands.values() if y is not None), default=None)
-                up, down = [s for s in able if hands[s][0] == top], [s for s in able if second is not None and hands[s][1] == second]
-                if not down or up == down:
-                    shares = [share(part, up)]
-                else:
-                    shares = [share((part + 1) // 2, up), share(part // 2, down)]
+                hands = {s: hands_of(game, hole[s], runs[run]) for s in able}
+                many, won = 1 + len(GAMES[game]), []  # won: [winners, chips]
+                for k in range(many):
+                    best = max((h[k] for h in hands.values() if h[k] is not None), default=None)
+                    chips, winners = (part + many - 1 - k) // many, [s for s in able if best is not None and hands[s][k] == best]
+                    if not winners:
+                        won[0][1] += chips
+                    elif won and won[-1][0] == winners:  # the same players again: as one part
+                        won[-1][1] += chips
+                    else:
+                        won.append([winners, chips])
+                shares = [share(chips, winners) for winners, chips in won]
             for s, x in (pair for sh in shares for pair in sh.items()):
                 out[run, n, s] = out.get((run, n, s), 0) + x
     return {k: x for k, x in out.items() if x}
@@ -147,7 +153,7 @@ class Dealer:
 
 def playout(seed, tally):
     rng = random.Random(seed)
-    game, n = list(GAMES)[seed % 3], 2 + seed // 3 % 5
+    game, n = list(GAMES)[seed % len(GAMES)], 2 + seed // len(GAMES) % 5
     seats = rng.sample(range(1, 10), n)
     sizes = rng.choice([[1000], [3, 8, 14, 60], [40, 100, 101, 350], [7, 200, 1000]])
     start = {s: rng.choice(sizes) + rng.randint(0, 2) for s in seats}
@@ -177,7 +183,7 @@ def playout(seed, tally):
         if hand.done:
             break
         if hand.waiting:
-            assert game != "drawmaha" or [s for s in drawn if s not in dealer.folded] == [s for s in ring if s not in dealer.folded]  # never before the last draw
+            assert game not in DRAWS or [s for s in drawn if s not in dealer.folded] == [s for s in ring if s not in dealer.folded]  # never before the last draw
             assert hand.legal() == OFF
             if hand.waiting == "runs":
                 runs = rng.choice([1, 2, 2])
@@ -214,22 +220,23 @@ def playout(seed, tally):
     else:
         assert all(len(b) == 5 for b in full.values())
         got = settle(game, ring, paid, dealer.folded, dealer.hole, full)
-        if game == "drawmaha":
+        if game in DRAWS:
             assert [s for s in drawn if s in live] == live
     result = {}
     for w in view["wins"]:
         key = w.get("run"), w["pot"], w["seat"]
         result[key] = result.get(key, 0) + w["amount"]
-        assert w["half"] in (("omaha", GAMES[game]) if len(live) > 1 else (None,))
+        assert w["half"] in (("omaha", *GAMES[game]) if len(live) > 1 else (None,))
         if w["hand"] and w["half"] in ("bacc", "blackjack"):
-            assert w["hand"] == str(both(game, dealer.hole[w["seat"]], full[w.get("run")])[1])
+            assert w["hand"] == str(hands_of(game, dealer.hole[w["seat"]], full[w.get("run")])[-1])
     assert result == got
     assert hand.stacks() == {s: start[s] - paid[s] + sum(x for k, x in got.items() if k[2] == s) for s in ring}
     for what, true in {"side pots": len({p for _, p, _ in got}) > 1 and len(live) > 1, "twice": "boards" in view, "fold": len(live) == 1,
                        "reshuffle": len(hand.dump()["decks"]) > 1, "refused": any(e.get("keep") is False for e in view["log"]),
-                       "all bust": game == "omahajack" and len(live) > 1 and any(both(game, dealer.hole[s], b)[1] is None for s in live for b in full.values())
+                       "all bust": GAMES[game][-1] == "blackjack" and len(live) > 1 and any(hands_of(game, dealer.hole[s], b)[-1] is None for s in live for b in full.values())
                        and not any(w["half"] == "blackjack" for w in view["wins"]),
-                       "scoop": len(live) > 1 and len(got) == 1, "kept": any(e.get("keep") for e in view["log"])}.items():
+                       "scoop": len(live) > 1 and len(got) == 1, "kept": any(e.get("keep") for e in view["log"]),
+                       "three": len(live) > 1 and len({w["half"] for w in view["wins"]}) == 3}.items():
         tally[what] = tally.get(what, 0) + bool(true)
 
 
@@ -242,13 +249,14 @@ def test_playouts(chunk):
         except BaseException:
             print("seed", seed * 7919)
             raise
-    assert all(tally[k] for k in ("side pots", "twice", "fold", "refused", "kept", "scoop")), tally
+    assert all(tally[k] for k in ("side pots", "twice", "fold", "refused", "kept", "scoop", "three")), tally
 
 
-def test_the_deck_is_enough_when_six_players_throw_everything_away():
+@pytest.mark.parametrize("game", DRAWS)
+def test_the_deck_is_enough_when_six_players_throw_everything_away(game):
     for seed in range(60):
         rng = random.Random(seed)
-        hand = Hand.new("h", "drawmaha", [(i, 30) for i in range(6)], 5, Stakes(), ask_runs=True)
+        hand = Hand.new("h", game, [(i, 30) for i in range(6)], 5, Stakes(), ask_runs=True)
         dealer = Dealer(hand, list(range(6)))
         while not hand.done:
             legal = hand.legal()
@@ -373,7 +381,7 @@ def test_bacc_by_hand():
     assert shown_down(["AsAh9cKdTd", "KsKh9d8h2c"], "3c4s6hJdJc", [21, 21], "omahabac") == [
         ("omaha", 1, 21, "Two pair"), ("bacc", 1, 11, "9"), ("bacc", 2, 10, "9")]
     # Any pair of fives makes the same full house... with three fives the best three cards are left: 5 + 4 + 9 = 8, not a choice.
-    assert both("omahabac", ["5s", "5h", "5d", "4c", "9c"], ["Ks", "Kh", "Kd", "2c", "7s"])[1] == 8
+    assert hands_of("omahabac", ["5s", "5h", "5d", "4c", "9c"], ["Ks", "Kh", "Kd", "2c", "7s"])[1] == 8
 
 
 def test_blackjack_by_hand():
@@ -388,6 +396,28 @@ def test_a_side_pot_has_its_own_blackjack():
     # Seat 1 is short and has 20. In the side pot the others are both bust, so seat 2's kings take all of it.
     assert shown_down(["AsAh9cAd2h", "KsKh9dQhTc", "QsQdTh9s8d"], "3c4s6hJdJc", [20, 50, 50], "omahajack") == [
         ("omaha", 1, 30, "Two pair"), ("blackjack", 1, 30, "12"), ("omaha", 2, 60, "Two pair")]
+
+
+def test_three_parts_by_hand():
+    def drawn(game, stacks, holes, board="3c4s6hJdJc"):
+        h = rig(holes, board, stacks, game)
+        while not h.done:
+            legal = h.legal()
+            if legal["draw"]:
+                h.act(h.to_act, "draw", None, [])
+            elif h.waiting:
+                h.choose_runs(1)
+            else:
+                h.act(h.to_act, legal["raise"]["kind"] if legal["raise"] else "call", legal["raise"] and legal["raise"]["max"])
+        return [(w["half"], w["seat"], w["amount"], w["hand"]) for w in h.wins]
+    # The aces win Omaha, three queens the five cards. Left over: 9 K T, Q 9 8 and 9 8 2.
+    holes = ["AsAh9cKdTd", "QsQhQd9h8s", "KsKh9d8h2c"]
+    assert drawn("drawmajack", [21, 21, 21], holes) == [("omaha", 1, 21, "Two pair"), ("draw", 2, 21, "Three of a kind"), ("blackjack", 3, 21, "19")]
+    assert drawn("drawmabacc", [21, 21, 21], holes) == [("omaha", 1, 21, "Two pair"), ("draw", 2, 21, "Three of a kind"),
+                                                        ("bacc", 1, 11, "9"), ("bacc", 3, 10, "9")]
+    # Two odd chips, one each to Omaha and the draw. Both bust: the last third goes to the Omaha hand.
+    assert drawn("drawmabacc", [22, 22], holes[:2]) == [("omaha", 1, 15, "Two pair"), ("draw", 2, 15, "Three of a kind"), ("bacc", 1, 14, "9")]
+    assert drawn("drawmajack", [22, 22], holes[:2]) == [("omaha", 1, 29, "Two pair"), ("draw", 2, 15, "Three of a kind")]
 
 
 @pytest.mark.parametrize("three, value", [("AsAhAd", 13), ("AsKd9c", 20), ("AsKdQc", 21), ("Ts9d2c", 21), ("Ts9d3c", None), ("As9dTc", 20), ("As5d5c", 21)])
@@ -417,8 +447,8 @@ def test_no_rabbit_before_the_draw():
 
 # ---- at the table
 
-def at_the_draw(n=3, **over):
-    t = make(n, games=["drawmaha"], **over)
+def at_the_draw(n=3, game="drawmaha", **over):
+    t = make(n, games=[game], **over)
     host(t, "start")
     while not t.hand.legal()["draw"]:
         move(t, "call" if t.hand.legal()["call"] else "check")
@@ -430,8 +460,9 @@ def seen_by(t, i=None):
     return set(re.findall(r'"([2-9TJQKA][cdhs])"', json.dumps(t.view_for(person(t, i).id, NOW))))
 
 
-def test_the_draw_at_a_table():
-    t = at_the_draw()
+@pytest.mark.parametrize("game", DRAWS)
+def test_the_draw_at_a_table(game):
+    t = at_the_draw(game=game)
     a = t._actor()
     others = [p for p in t.people.values() if p is not a]
     mine = [s for s in t.view_for(a.id, NOW)["hand"]["players"] if s["seat"] == a.seat][0]["cards"]
@@ -507,11 +538,12 @@ def test_run_twice_is_asked_after_the_draw_and_the_log_has_counts_only():
     assert not re.search(r'"[2-9TJQKA][cdhs]"|salt|"open"|"keep"|draw_', json.dumps(t.events))
 
 
-def test_random_draws_at_a_table_leak_nothing():
+@pytest.mark.parametrize("game", DRAWS)
+def test_random_draws_at_a_table_leak_nothing(game):
     """All that everybody is sent, after every step, against the engine's own cards."""
     for seed in range(12):
         rng = random.Random(seed)
-        t = make(2 + seed % 5, games=["drawmaha"], run_twice="ask")
+        t = make(2 + seed % 5, games=[game], run_twice="ask")
         host(t, "start")
         seen, now, t0 = set(), NOW, {}
         while t.hand:
@@ -543,3 +575,32 @@ def test_random_draws_at_a_table_leak_nothing():
                 assert set(re.findall(r'"([2-9TJQKA][cdhs])"', v)) <= public | own
                 for deck in h.decks:
                     assert {c for c, salt in zip(deck["cards"], deck["salts"]) if salt in v} <= public | own
+
+
+@pytest.mark.parametrize("game, seconds", [("drawmabacc", 10), ("drawmajack", 10), ("omahabac", 8), ("drawmaha", 6), ("plo", 6)])
+def test_the_pause_is_longer_when_there_is_more_to_tell(game, seconds):
+    """6 seconds for three lines, 2 more for each other one: a part of a run, the draw once. One line if one player wins it all."""
+    pauses = set()
+    for _ in range(40):
+        t = make(2, games=[game], run_twice="ask")
+        host(t, "start")
+        while not t.asked:
+            legal = t.hand.legal()
+            if legal["draw"]:
+                move(t, "draw", cards=[])
+            else:
+                move(t, legal["raise"]["kind"] if legal["raise"] else "call", **({"amount": legal["raise"]["max"]} if legal["raise"] else {}))
+        for pid in list(t.asked):
+            t.command(pid, {"type": "run_twice", "yes": True}, NOW)
+        now = NOW
+        while t.hand:
+            now += 2
+            t.tick(now)
+        wins = t.history[-1]["wins"]
+        lines = len({(w["run"], w["half"]) for w in wins}) - (game in DRAWS)  # nobody has the better draw in one run only
+        one = len({w["seat"] for w in wins}) == 1
+        assert round(t.own_until - now, 6) == 6 + (0 if one else 2 * max(0, lines - 3))
+        pauses.add(round(t.own_until - now, 6))
+        if t.next_at:
+            assert t.next_at == t.own_until
+    assert max(pauses) == seconds

@@ -544,18 +544,22 @@ async def headsup(w: World) -> str:
     return "blinds, order and button right in 2 hands, all in run twice after a reload"
 
 
+SPLIT = (("drawmaha", "Draw"), ("omahabac", "Bacc"), ("omahajack", "Blackjack"), ("drawmabacc", "Bacc"), ("drawmajack", "Blackjack"))
+
+
 async def split(w: World) -> str:
     """Two people play a hand of each split pot game to the end, a computer and a phone. Both see each half said."""
-    people = await w.table("Maya", "Leo", games=("drawmaha", "omahabac", "omahajack"), rotate_every=1)
+    people = await w.table("Maya", "Leo", games=[g for g, _ in SPLIT], rotate_every=1)
     said = []
-    for i, pre in enumerate(("Draw", "Bacc", "Blackjack")):
-        await asyncio.gather(*(w.play(people, 1), *(expect(p.page.locator(".msg.on")).to_contain_text(pre + ": ", timeout=45_000) for p in people)))
+    for i, (game, pre) in enumerate(SPLIT):
+        await asyncio.gather(*(w.play(people, 1), *(expect(p.page.locator(".msg.on")).to_contain_text(re.compile(f"{pre}: |both halves: |all three: "), timeout=45_000) for p in people)))
         h = people[0].state["hand"]
         assert {x["half"] for x in h["wins"]} - {"omaha", "draw", "bacc", "blackjack"} == set(), h["wins"]
         for p in people:
-            await p.page.screenshot(path=SHOTS / f"split-{pre}-{p.name}.png")
+            await p.page.screenshot(path=SHOTS / f"split-{game}-{p.name}.png")
         said.append(h["game"])
-        if i < 2:
+        assert h["game"] == game, h["game"]
+        if i < len(SPLIT) - 1:
             await asyncio.gather(*(p.until("the next hand", lambda s: s["hand"]["hand"] != h["hand"] and not s["hand"]["done"], 20) for p in people))
     draws = [e for _, m in w.leaks.messages if m["hand"] for e in m["hand"]["log"] if e["type"] == "draw"]
     assert {e["count"] for e in draws} == {1, 2}, "the draws did not happen"

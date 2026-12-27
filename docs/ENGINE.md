@@ -2,8 +2,8 @@
 
 `from poker.games import GAMES, ORDER, Stakes` and `from poker.engine import Hand, IllegalAction`
 
-- `ORDER` = `["td27", "lhe", "o8", "razz", "stud", "stud8", "nlhe", "plo", "plo5", "plo6", "drawmaha", "omahabac", "omahajack"]`. `GAMES[key]["name"]` is the display name.
-- **Only `READY` = `["nlhe", "plo", "plo5", "plo6", "drawmaha", "omahabac", "omahajack"]` can be played now.** Any other key raises `ValueError("game not ready")`, so offer `READY`, not
+- `ORDER` = `["td27", "lhe", "o8", "razz", "stud", "stud8", "nlhe", "plo", "plo5", "plo6", "drawmaha", "omahabac", "omahajack", "drawmabacc", "drawmajack"]`. `GAMES[key]["name"]` is the display name.
+- **Only `READY` = `["nlhe", "plo", "plo5", "plo6", "drawmaha", "omahabac", "omahajack", "drawmabacc", "drawmajack"]` can be played now.** Any other key raises `ValueError("game not ready")`, so offer `READY`, not
   `ORDER`. Everything below about limit, stud and draw games is the planned shape, coded but not tested.
 - `Stakes(small_bet=20, ante=4, bring_in=5, small_blind=5, big_blind=10)`. Whole chips.
   Limit games bet `small_bet` early and twice that late; their blinds are `small_bet // 2` and `small_bet`.
@@ -11,7 +11,7 @@
   `Stakes(**dict)` and `dataclasses.asdict(stakes)` convert. Bad values raise `ValueError` with a fixed message.
 - `Hand.new(...)` needs 2 to 6 distinct seats, every stack at least 1, button on one of the seats. Otherwise `ValueError`.
   `games.SEATS[key]` is how many players one deck serves with two whole boards, nothing burned: `(52 - 10) // cards each`, so `nlhe` 21, `plo` 10,
-  `plo5`, `omahabac` and `omahajack` 8, `plo6` 7. `drawmaha` 6, because discards have to come back. More are refused too, whatever the table allows.
+  `plo5`, `omahabac` and `omahajack` 8, `plo6` 7. `drawmaha`, `drawmabacc` and `drawmajack` 6, because discards have to come back. More are refused too, whatever the table allows.
   **A new hand can already be `done`** (blinds or antes put everyone all in). Check `done` after `new`, not only after `act`.
 
 ## Run it twice
@@ -82,13 +82,15 @@ Safe to send to that seat as is. `None` gives the public view. Same keys for eve
   bet, raise and complete amounts are street totals, others are chips added. `draw` with `seat`, `count`; `street` with `name`;
   `reshuffle` with `deck`; `show` and `muck` with `seat`; `win` with `seat`, `amount`. Never a card, except the one in `draw_open`.
 
-## Drawmaha, Omahabac, Omahajack
+## Drawmaha, Omahabac, Omahajack, Drawmabacc, Drawmajack
 - PokerKit deals all the new cards of a draw at once, after everybody has discarded, and it always bets after a draw. So the draw of Drawmaha is a street of its own with bet
   `"none"`. `_State.quiet` holds such streets: they skip the betting, and there a player gets the new cards before the next one draws.
 - An open card is not given to PokerKit until it is kept. `Hand.offer` has it; a refused one goes straight to the discards.
 - New deck: everything that is not on the board or in a live hand, without the discards of this draw unless nothing else is left, and never a card to somebody who threw it
   away in this draw. With six players 19 cards are outside the hands and the flop, so there is always another one.
-- `hands.py` has the second hands as PokerKit hand types: pots, side pots, runs and showing work as in any split game. A bust hand is no hand, as a missing low is in Omaha 8.
+- `hands.py` has the hands of the other parts as PokerKit hand types: pots, side pots, runs and showing work as in any split game. A bust hand is no hand, as a missing low is in Omaha 8.
+- A pot has as many equal parts as the game has `hands`, two or three. `_State._parts` corrects PokerKit in two things: odd chips go one each to the first parts, and a part
+  nobody has a hand for goes to the first part whole. Players who win two parts in a row together share them as one.
 - `wins[].half` is `"omaha"`, `"draw"`, `"bacc"` or `"blackjack"`, also when one hand won everything (a high-low game then has `null`). `null` if all others folded.
 - `log`: `draw` has `"open": true` for an open card, then `draw_open` with `seat` and `card` (a CARD, public) and `draw_keep` with `seat` and `keep`.
 
@@ -104,7 +106,7 @@ positions, and every visible card then points to the newest deck. Otherwise the 
 
 `Hand.new(..., flip=100)`: everyone's ante is 100 and nobody has a decision. The hand is `done` when `new` returns, all cards shown. `stacks()` and `view()`
 count the chips kept aside, `view()["kind"]` is `"flip"`. The amount may not be above the smallest stack.
-Streets with a draw are left out, so in Drawmaha the five cards dealt count.
+Streets with a draw are left out, so in the Drawmaha games the five cards dealt count.
 
 `Hand.new(..., bomb=50)`: everyone antes 50, or their whole stack. No blinds; the first street only deals, so the first decision is on the flop, left of the button. `stakes.big_blind`
 is still the smallest bet. `view()["bomb"]` is the amount, `null` in every other hand. Not together with `flip`, and only in games with a board: `ValueError("bad bomb")`.

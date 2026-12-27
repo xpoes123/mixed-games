@@ -18,12 +18,13 @@ A file is one hand object, or a session: `{"v": 1, "hands": [HAND, ...]}`. Every
 Every field below is required unless marked optional. **Unknown fields are refused.** Chips are whole numbers. Cards are `"Td"`; an unknown card is `"??"`.
 **Version 3 adds what Drawmaha, Omahabac and Omahajack need**: the hand types `own_high`, `bacc_left`, `blackjack_left`, streets without betting (`bet` `none`), `draw_keep`, `open` in
 `draw`, and four more names for `half`. Writers use `3` for every hand of such a game, run twice or not. All of version 2 is in it.
-**Version 4 adds bomb pots**: one field, `bomb`. Writers use `4` for every bomb pot, whatever the game, and for nothing else. All of version 3 is in it.
+**Version 4 adds bomb pots**: one field, `bomb`. Writers use `4` for every bomb pot, whatever the game, unless it needs version 5. All of version 3 is in it.
+**Version 5 adds games with three parts**, Drawmabacc and Drawmajack: `hands` may have three entries. Writers use `5` for every hand of such a game, bomb pot or not. All of version 4 is in it.
 
 | Field | |
 |---|---|
-| `v` | `1`, `2` if the hand was run twice, `3` for the games of version 3, `4` for a bomb pot |
-| `bomb` | version 4, only in a bomb pot: the ante in chips. Written after `stakes` |
+| `v` | `1`, `2` if the hand was run twice, `3` for the games of version 3, `4` for a bomb pot, `5` for the games of version 5 |
+| `bomb` | from version 4, only in a bomb pot: the ante in chips. Written after `stakes` |
 | `id` | optional. Hand id, up to 40 of `A-Z a-z 0-9 _ -` |
 | `at` | optional. When it was played, epoch ms |
 | `game` | the rules, below |
@@ -45,10 +46,10 @@ Never in a file: salts, seals, deck positions, table codes, person ids. There is
 ```
 | Field | |
 |---|---|
-| `key` | `td27 lhe o8 razz stud stud8 nlhe plo plo5 plo6 drawmaha omahabac omahajack`, or a new one. For a key we know, all rules must be exactly ours |
+| `key` | `td27 lhe o8 razz stud stud8 nlhe plo plo5 plo6 drawmaha omahabac omahajack drawmabacc drawmajack`, or a new one. For a key we know, all rules must be exactly ours |
 | `limit`, `cap` | `no`, `pot` or `fixed`. `cap`: bets and raises per street in a fixed game, `null` for none |
 | `forced` | `blinds` or `bring_in` (with antes) |
-| `hands` | what wins: one entry, or two for a split pot, high first. `high`, `omaha_high` and `omaha_low8` (exactly two hole cards), `low8`, `low_a5`, `low27`, `badugi`. Version 3: `own_high` (your own five cards), `bacc_left` and `blackjack_left` (what the three cards are worth that the Omaha hand does not use) |
+| `hands` | what wins: one entry, or two for a split pot, high first; from version 5 up to three. `high`, `omaha_high` and `omaha_low8` (exactly two hole cards), `low8`, `low_a5`, `low27`, `badugi`. Version 3: `own_high` (your own five cards), `bacc_left` and `blackjack_left` (what the three cards are worth that the Omaha hand does not use) |
 | `opens` | who acts first on the first street, and on later ones: `position low_card high_card high_hand low_hand` |
 | `streets` | `deal`: cards to each player, `d` down then `u` up. `board`: community cards. `draw`: players may discard first. `bet`: `small` or `big`. Version 3: `none`, on a street with only a draw: no betting, and each player is dealt the new cards before the next one draws |
 
@@ -76,7 +77,7 @@ player's whole bet on this street after the action. New here compared with the l
 | `return` | `seat amount` | chips going back to the stack | the uncalled part of a bet, as soon as the betting is over. Always written, never a win |
 | `show` | `seat cards` | | at showdown: all the player's cards. After the first `win`: cards shown by choice, folded hands too |
 | `muck` | `seat` | | at showdown, without showing |
-| `win` | `pot half seat amount hand`, `run` after `run_twice` | chips received | one per pot and winner (and run). `pot` 0 is the main pot. `half`: `high`, `low`, or `null` when not split. Version 3: `omaha` with `draw`, `bacc` or `blackjack`, by the second of the game's `hands`. `hand`: name such as `"Two pair"`, `null` if nothing was shown |
+| `win` | `pot half seat amount hand`, `run` after `run_twice` | chips received | one per pot and winner (and run). `pot` 0 is the main pot. `half`: `high`, `low`, or `null` when not split. Version 3: `omaha` with `draw`, `bacc` or `blackjack`, by the game's `hands` after the first. `hand`: name such as `"Two pair"`, `null` if nothing was shown |
 | `gap` | `board hands wins`, `board2` if run twice | | last action of an incomplete hand: what is known of the rest. `hands`: `[{"seat", "cards", "folded", "shown"}]`; `wins` as above |
 
 Rules that follow, checked by both readers:
@@ -120,12 +121,14 @@ A state is the table **after** the action. Objects are keyed by seat number:
 ```js
 {id?, at?, game: "nlhe", stakes: table.stakes, button, me: seat | null,
  players: [{seat, name, stack_start, cards, held?, end?, folded?, shown?}],
- board, log: hand.log, wins: hand.wins, shown: {seat: cards}?, complete: true}
+ board, boards?, kind?, bomb?, log: hand.log, wins: hand.wins, shown: {seat: cards}?, complete: true}
 ```
 - Cards may be strings or the server's card objects; only `card` is read, `{"down": true}` becomes `"??"`. `stack_start` is before the blinds
   (`start` works too). `shown` is `state.shown` (`extra` works too).
 - `cards`: the most you saw of that hand, in the server's order. For stud keep the up cards of players who folded: the server stops sending them.
-- `held`: draw games only, your own cards on each street: `[[5 cards], [after draw 1], ...]`. Without it your cards before the last draw stay `"??"`.
+- `held`: draw games only, your own cards after each number of draws: `[[before any draw], [after draw 1], ...]`, `null` for what you did not see. Gaps are filled from the entries around them where that is certain;
+  otherwise your cards before the last draw stay `"??"`.
+- `boards`, `kind` and `bomb` as in `state.hand`: a hand run twice, a flip, a bomb pot.
 - `return` is worked out here, since the log has none. `results` too, unless `complete` is `false`.
 - `complete: false`: `log` may stop anywhere or be empty. `board`, `cards`, `wins` and each `end` then go into the `gap`. End stacks that do not add up are dropped.
 
@@ -139,15 +142,15 @@ python -m poker.handfile check FILE     every hand: ok, or the action number and
 python -m poker.handfile phh FILE       the first hand as PHH
 ```
 `compile_hand(obj) -> Compiled(hand, steps)`, `loads(text) -> (hands, errors)`, `dump_hand(engine_hand, seat=None, names=None, shown=None, anonymous=False) -> obj`, `dumps(hand | hands)`, `to_phh(hand)`.
-PHH knows only our games without `plo5`, `plo6`, `drawmaha`, `omahabac` and `omahajack` and complete hands (none run twice), gives all odd chips of a pot to one winner, and refuses a few limit hands with a raise after a short all-in.
+PHH knows only our games without `plo5`, `plo6`, `drawmaha`, `omahabac`, `omahajack`, `drawmabacc` and `drawmajack` and complete hands (none run twice), gives all odd chips of a pot to one winner, and refuses a few limit hands with a raise after a short all-in.
 The steps equal the JavaScript ones. On top it replays the hand through PokerKit and refuses what the shape and the chip counts cannot show: acting out of
 turn, a raise that is too small or not allowed, wrong blinds, a check nobody could make, a loser winning, a wrong split.
 It checks fixed-limit games with a cap of 4 only.
 
 ## Flips
 **A flip** needs no new words: the version its game has, `stakes.ante` is the flip's amount, every `stack` in `seats` is that amount too, and `results` are what is left of
-it. The chips a player did not put in are not in the file. A Drawmaha flip has no
-draw, so it is a variant: key `drawmaha_flip`, the rules of `drawmaha` without the `draw` street. 
+it. The chips a player did not put in are not in the file. A flip has no draw,
+so in a game with one it is a variant: key `drawmaha_flip`, the rules of `drawmaha` without the `draw` street. The same for `drawmabacc_flip` and `drawmajack_flip`.
 **A roll** needs none either: the call or fold it picked is an ordinary one, and the hands it opened are shown cards.
 
 **A bomb pot** has `"bomb": 50`. Then every seat posts an `ante` of that much, or its whole stack; there is no `blind`; and nobody acts on the first street, which is there
@@ -208,12 +211,17 @@ Then the shows, three streets with their boards, and one `win` per pot.
 {"type":"win","pot":1,"half":"omaha","seat":2,"amount":60,"hand":"Two pair"}
 ```
 
+**Drawmajack** (`drawmajack-bust.json`): 44 chips in thirds, two odd ones to `omaha` and `draw`. Both players are bust, so the last third goes to the Omaha hand.
+```json
+{"type":"win","pot":0,"half":"omaha","seat":1,"amount":29,"hand":"Two pair"}, {"type":"win","pot":0,"half":"draw","seat":2,"amount":15,"hand":"Three of a kind"}
+```
+
 ## Adding a game or an action
 Files already saved must keep loading, unchanged, for good.
 - **A new game** that fits the words above (Big O, badugi, 2-7 single draw, no-limit stud) needs a new `key` and its rules. No new version: files carry
   their rules, so the current reader replays it at once. Add it to `GAMES` in both readers, with a fixture. Never change the rules of a key that is in use:
   a house variant is a new key (`plo5`, `lhe_cap5`).
-- **A new word** (an action, field, hand type, opening rule: a kill pot, a straddle) makes the version `4`, as running it twice made `2` and the split pot games made `3`. Old readers then refuse the file with a clear message
+- **A new word** (an action, field, hand type, opening rule: a kill pot, a straddle) makes the version `6`, as running it twice made `2`, the split pot games `3`, bomb pots `4` and three parts `5`. Old readers then refuse the file with a clear message
   instead of replaying it wrongly. New readers keep reading the older ones by filling in what they meant.
 - An action's meaning, above all what `amount` means, never changes. If it has to, it gets a new name.
 - Both readers, the schema, this page and one good and one broken fixture change in the same commit.

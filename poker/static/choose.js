@@ -20,6 +20,7 @@ export function mountChoose(table, { send, now }) {
   const choice = (label, key, on, pick) => el("button", { type: "button", "aria-pressed": String(on), onclick: pick }, label, key && el("kbd", {}, key));
   function draw() {
     const c = state.choosing;
+    root.classList.toggle("many", c.games.length > 4);
     modes.hidden = c.games.length < 2;
     modes.replaceChildren(el("span", {}, "Mode"), ...c.games.map((id, i) => Object.assign(choice(shortName(id), String(i + 1), id === game, () => { game = id; draw(); }), { title: gameName(id) })));
     bombs.hidden = !c.bomb;

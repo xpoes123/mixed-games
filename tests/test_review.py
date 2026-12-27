@@ -12,6 +12,8 @@ import pytest
 from pokerkit import OmahaHoldemHand, StandardHighHand
 
 from poker.engine import CARDS, Hand
+from poker.handfile import HANDS_3
+from poker.hands import describe, hand_type
 from poker.table import Clock, Refused
 from test_table import NOW, host, make, person
 
@@ -78,7 +80,7 @@ for (const [name, run] of Object.entries(runs)) {
     if (!f.complete) { seen.partial++; must(name !== "full" || !t.turns.length, `${at} incomplete`); continue; }
     seen.complete++;
     must(same(Object.fromEntries(hand.results.map((x) => [x.seat, x.stack])), t.end), `${at} end`);
-    if (["full", "reload", "late", "blocked"].includes(name)) must(same([...f.cards].sort(), [...t.mine].sort()), `${at} lost own cards`);
+    if (["full", "reload", "late", "blocked"].includes(name)) must(same([...f.cards].sort(), [...t.last].sort()), `${at} lost own cards`);
     const turns = f.states.filter((x) => x.to_act !== null);
     must(same(turns.map((x) => [x.to_act, x.to_call || null]), t.turns), `${at} price to call`);
     for (const x of turns) { const o = R.odds(x); if (o) must(o.need > 0 && o.need < 1 && o.win <= x.pot, `${at} odds ${JSON.stringify(o)} pot ${x.pot}`); }
@@ -104,12 +106,12 @@ def node(script, data):
     return json.loads(r.stdout)
 
 
-def play(seed, monkeypatch, hands=45):
+def play(seed, monkeypatch, hands=45, **options):
     """States one player got, and what really happened."""
     rng, dealt, new = random.Random(seed), [], Hand.new
     # The table lets go of a hand that is over the moment it is dealt (blinds put everyone all in), so keep them here.
     monkeypatch.setattr(Hand, "new", lambda *a: dealt.append(new(*a)) or dealt[-1])
-    t = make(rng.choice([2, 3, 6]), Clock(between_hands=6), games=["nlhe", "plo"], rotate_every=4)
+    t = make(rng.choice([2, 3, 6]), Clock(between_hands=6), **{"games": ["nlhe", "plo"], "rotate_every": 4, **options})
     me, now, states, truth, cancelled = person(t, 1), NOW, [], {}, False
 
     def snap():
@@ -121,20 +123,48 @@ def play(seed, monkeypatch, hands=45):
                 h.pop("seals", None)
         states.append({**s, "now": int(now * 1000), "version": len(states)})
 
+    def choose():
+        nonlocal now
+        if t.choosing:
+            t.command(t.choosing["person"], {"type": "choose_game", "game": rng.choice(t.games), "bomb": rng.random() < .6}, now)
+            if not t.hand and t.next_at:
+                now = max(now, t.next_at)
+            t.tick(now)
+
     host(t, "start", now)
+    choose()
     while len(truth) < hands:
         hand = dealt[-1]
         assert hand.id not in truth
         seat = me.seat if t.dealt.get(me.seat) == me.id else None
         v = hand.view(seat)
-        one = truth[hand.id] = {"n": len(truth), "start": dict(sorted(hand.start)), "void": False, "turns": [], "shown": [], "mine": []}
+        one = truth[hand.id] = {"n": len(truth), "start": dict(sorted(hand.start)), "void": False, "turns": [], "shown": [], "mine": [], "last": []}
         if seat is not None:
-            one["mine"] = [c["card"] for p in v["players"] if p["seat"] == seat for c in p["cards"]]
+            one["mine"] = one["last"] = [c["card"] for p in v["players"] if p["seat"] == seat for c in p["cards"]]
         snap()
         cancel = not cancelled and len(truth) > 10 and not hand.done
         while t.hand:
+            if t.asked:
+                for pid in list(t.asked):
+                    t.command(pid, {"type": "run_twice", "yes": rng.random() < .9}, now)
+                snap()
+                continue
+            if t.hand.waiting:
+                now = max(now, t.deadline)
+                t.tick(now)
+                snap()
+                continue
             legal, p = t.hand.legal(), t._actor()
             one["turns"].append([p.seat, legal["call"]])
+            if legal["draw"] or legal["draw_keep"]:
+                cards = rng.sample(range(5), rng.choice([0, 1, 1, 2, 5]))
+                what = {"action": "draw", "cards": cards, "open": len(cards) == 1 and rng.random() < .8} if legal["draw"] else {"action": "draw_keep", "keep": rng.random() < .5}
+                t.command(p.id, {"type": "act", "hand": t.hand_id, "turn": t.hand.turn, **what}, now)
+                if seat is not None:
+                    one["last"] = [c["card"] for q in hand.view(seat)["players"] if q["seat"] == seat for c in q["cards"]] or one["last"]
+                    one["mine"] = one["mine"] + one["last"]
+                snap()
+                continue
             r = legal["raise"]
             options = ["check"] * 6 if legal["check"] else ["call"] * 6 + ["fold"] * 2
             action = rng.choice(options + ([r["kind"]] * 3 if r else []))
@@ -146,6 +176,7 @@ def play(seed, monkeypatch, hands=45):
                 one["void"] = cancelled = True
                 snap()
                 host(t, "start", now)
+                choose()
                 break
             if t.hand:
                 snap()
@@ -154,7 +185,7 @@ def play(seed, monkeypatch, hands=45):
             won = {s: sum(w["amount"] for w in v["wins"] if w["seat"] == s) for s in one["start"]}
             one |= {"end": dict(sorted(hand.stacks().items())), "pot": v["pot"], "won": won.get(seat, 0),
                     "net": hand.stacks()[seat] - one["start"][seat] if seat is not None else None,
-                    "board": [c["card"] for c in v["board"]], "showdown": any(w["hand"] for w in v["wins"]), "log": v["log"], "seat": seat}
+                    "board": [c["card"] for b in v.get("boards", [v["board"]]) for c in b], "showdown": any(w["hand"] for w in v["wins"]), "log": v["log"], "seat": seat}
             snap()
             if rng.random() < .3:
                 p = rng.choice([q for q in t.people.values() if q.id in t.own])
@@ -164,7 +195,7 @@ def play(seed, monkeypatch, hands=45):
                 except Refused:
                     pass
             shown = t.history[-1]["shown"]
-            one["shown"] = [c["card"] for p in v["players"] for c in p["cards"] if c.get("card")] + [c["card"] for cs in shown.values() for c in cs]
+            one["shown"] = [e["card"]["card"] for e in v["log"] if e["type"] == "draw_open"] + [c["card"] for p in v["players"] for c in p["cards"] if c.get("card")] + [c["card"] for cs in shown.values() for c in cs]
         for p in t.people.values():  # rebuys and odd stacks between hands
             if p.stack < 10 or rng.random() < .15:
                 host(t, "set_stack", now, person=p.id, stack=rng.choice([7, 60, 333, 1000, 2500]))
@@ -176,6 +207,7 @@ def play(seed, monkeypatch, hands=45):
         now = max(now, t.next_at or now)
         if dealt[-1].id in truth:
             t.tick(now)
+            choose()
     return states, truth
 
 
@@ -197,6 +229,60 @@ def test_recorded_hands_match_the_table(seed, monkeypatch):
     assert s["hands"] == s["vpip"][1] + s["partial"] == len(mine)
     assert s["net"] == sum(h["net"] for h in mine) and s["biggest"] == max(h["won"] for h in mine)
     assert s["noNet"] == 0 and s["vpip"][0] == sum(bool(c) for c in chose) and s["pfr"][0] == sum(bool(c & {"bet", "raise"}) for c in chose)
+
+
+@pytest.mark.parametrize("seed", range(1, 13))
+def test_split_games_and_hands_run_twice(seed, monkeypatch):
+    """Every hand seen from start to end replays in full: draws, open cards, both boards, the halves."""
+    states, truth = play(seed, monkeypatch, 24, games=["drawmaha", "omahabac", "omahajack", "plo5", "nlhe"], rotate_every=1, run_twice="ask")
+    got = node(CHECK % {"static": STATIC}, {"states": states, "truth": truth, "seed": seed})
+    assert not got["count"], got["bad"]
+    out, whole = got["out"], [h for h in truth.values() if not h["void"]]
+    assert out["full"]["complete"] >= sum(bool(h["turns"]) for h in whole) and out["full"]["hands"] == len(truth)
+    assert out["reload"] == out["full"] == out["blocked"] == out["late"]
+
+
+@pytest.mark.parametrize("seed", range(1, 7))
+def test_own_cards_when_the_deal_was_not_seen(seed, monkeypatch):
+    """The page came late, or drew only the last of a burst of states: the hand still knows every card it had at the end."""
+    states, truth = play(seed, monkeypatch, 12, games=["drawmaha"], run_twice="ask")
+    late = [s for s in states if not s["hand"] or s["hand"]["done"] or any(e["type"] == "draw" and e["seat"] == s["you"]["seat"] for e in s["hand"]["log"])]
+    got = node("""
+import * as R from "%s/review.js";
+import { readFileSync } from "node:fs";
+const s = new R.Store(null); JSON.parse(readFileSync(0, "utf8")).forEach((x) => s.take(x));
+console.log(JSON.stringify(s.sorted().filter((i) => i.hand && i.hand.complete).map((i) => [i.id, R.facts(i.hand).cards])));
+""" % STATIC, late)
+    drew = [(i, cards) for i, cards in got if any(e["type"] == "draw" and e["seat"] == truth[i]["seat"] for e in truth[i].get("log", []))]
+    assert drew and all(sorted(cards) == sorted(truth[i]["last"]) for i, cards in drew)
+
+
+@pytest.mark.parametrize("seed", range(1, 7))
+def test_bomb_pots(seed, monkeypatch):
+    states, truth = play(seed, monkeypatch, 20, games=["nlhe", "drawmaha", "omahajack"], choice="hand", bomb=3, run_twice="ask")
+    got = node(CHECK % {"static": STATIC}, {"states": states, "truth": truth, "seed": seed})
+    assert not got["count"], got["bad"]
+    assert any(s["hand"] and s["hand"]["bomb"] for s in states)
+    assert got["out"]["full"]["complete"] >= sum(bool(h["turns"]) for h in truth.values() if not h["void"])
+
+
+def test_second_hands_match_the_server():
+    rng, cases = random.Random(5), []
+    for _ in range(300):
+        deal = rng.sample(CARDS, 10)
+        hole, board = deal[:5], deal[5:5 + rng.choice([3, 4, 5])]
+        for name in ("bacc_left", "blackjack_left"):
+            try:
+                want = describe(hand_type(HANDS_3[name]).from_game("".join(hole), "".join(board)))
+            except ValueError:
+                want = "Bust"
+            cases.append([name, hole, board, want])
+    got = node("""
+import * as W from "%s/review-worker.js";
+import { readFileSync } from "node:fs";
+console.log(JSON.stringify(JSON.parse(readFileSync(0, "utf8")).map(([n, h, b]) => W.sideHand(n, h, b))));
+""" % STATIC, cases)
+    assert got == [c[3] for c in cases] and "Bust" in got
 
 
 def test_storage_never_holds_the_table_code():

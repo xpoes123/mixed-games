@@ -115,7 +115,7 @@ def record(hand, start, me, shown=None):
     """What the browser has: the state's hand, with names and starting stacks added."""
     view = plain(hand.view(me))
     return {"id": view["hand"], "game": view["game"], "button": view["button"], "stakes": asdict(hand.stakes), "me": me,
-            "board": view["board"], "log": view["log"], "wins": view["wins"], "shown": shown or {},
+            "board": view["board"], **{k: view[k] for k in ("boards", "kind", "bomb") if k in view}, "log": view["log"], "wins": view["wins"], "shown": shown or {},
             "players": [{"seat": p["seat"], "name": f"Seat {p['seat']}", "stack_start": start[p["seat"]], "end": p["stack"],
                          "cards": p["cards"], "folded": p["folded"], "shown": p["shown"]} for p in view["players"]]}
 
@@ -287,9 +287,9 @@ def test_records_of_stud_and_draw_hands():
     assert node("return data.map((r) => run(() => h.fromRecord(r)));", records) == wanted
 
 
-# ---- run twice: version 2
+# ---- run twice: version 2, or that of the game
 
-V3 = ("drawmaha", "omahabac", "omahajack")
+SPLIT_V = dict.fromkeys(("drawmaha", "omahabac", "omahajack"), 3) | dict.fromkeys(("drawmabacc", "drawmajack"), 5)
 
 
 def random_twice(seed):
@@ -323,10 +323,10 @@ def test_hands_run_twice_round_trip():
         last = hf.compile_hand(obj).steps[-1]
         assert last["stacks"] == hand.stacks() and last["pot"] == 0 and last["board"] == [c["card"] for c in view["board"]]
         if "boards" not in view:
-            assert obj["v"] == (3 if hand.game in V3 else 1) and "boards" not in last and "run" not in text.replace("runs", "")
+            assert obj["v"] == SPLIT_V.get(hand.game, 1) and "boards" not in last and "run" not in text.replace("runs", "")
             continue
         twice += 1
-        assert obj["v"] == (3 if hand.game in V3 else 2) and last["boards"] == [[c["card"] for c in b] for b in view["boards"]]
+        assert obj["v"] == SPLIT_V.get(hand.game, 2) and last["boards"] == [[c["card"] for c in b] for b in view["boards"]]
         assert [{k: w[k] for k in w if k != "type"} for w in obj["actions"] if w["type"] == "win"] == view["wins"]
         anonymous = hf.dumps(hf.dump_hand(hand, me, anonymous=True))
         public = open_cards(hand) | {c["card"] for p in hand.view(None)["players"] for c in p["cards"] if "card" in c} | {c for b in last["boards"] for c in b}
@@ -337,6 +337,31 @@ def test_hands_run_twice_round_trip():
         with pytest.raises(hf.HandError):
             hf.compile_hand(obj)
     assert twice > HANDS / 2
+
+
+@needs_node
+def test_records_of_hands_run_twice():
+    hands = [(hand, me) for hand, me in map(random_twice, range(HANDS))]
+    records = [record(hand, dict(hand.start), me) for hand, me in hands]
+    ends = [r | {"complete": False, "log": r["log"][:random.Random(n).randint(0, len(r["log"]))]} for n, r in enumerate(records)]
+    whole, cut = node("return data.map((all) => all.map((r) => run(() => { const x = h.fromRecord(r); return [x, h.steps(x)]; })));", [records, ends])
+    assert whole == [plain([obj, hf.compile_hand(obj).steps]) for obj in (hf.dump_hand(hand, me) for hand, me in hands)]
+    for r, js in zip(ends, cut):
+        assert type(js) is list, js
+        assert js[1] == plain(hf.compile_hand(js[0]).steps) and js[1][-1].get("boards") == ([[c["card"] for c in b] for b in r["boards"]] if "boards" in r else None)
+
+
+@needs_node
+def test_a_flip_from_a_record():
+    for n, game in enumerate(JS_GAMES * 3):
+        if game not in READY:
+            continue
+        start = {0: 50 + n, 2: 400, 5: 90}
+        hand = Hand.new("f", game, list(start.items()), 2, Stakes(), flip=50)
+        while hand.waiting:
+            hand.deal_next()
+        js = node("return h.fromRecord(data);", record(hand, start, 0))
+        assert js == plain(hf.dump_hand(hand, 0)) and {s["stack"] for s in js["seats"]} == {50}
 
 
 def test_a_session_has_the_version_of_its_newest_hand():
@@ -535,7 +560,7 @@ def test_command(tmp_path):
 def test_phh_plays_to_the_same_stacks(played):
     """PokerKit reads our export. It gives all odd chips of a pot to one winner, so hands with odd chips may differ by those."""
     hands = [hf.dump_hand(hand, me) for hand, _, me in played[:300] if hand.game in hf.VARIANTS]
-    hands += [h for name, t in FILES.items() if "new-game" not in name and "run-twice" not in name and not name.startswith(("plo5", "plo6", *V3)) for h in hf.loads(t)[0] if h["complete"]]
+    hands += [h for name, t in FILES.items() if "new-game" not in name and "run-twice" not in name and not name.startswith(("plo5", "plo6", *SPLIT_V)) for h in hf.loads(t)[0] if h["complete"]]
     for hand in hands:
         if hand == json.loads(FILES["lhe-complete-after-short-raise"]):  # PokerKit's own limit games refuse the completion
             with pytest.raises(hf.HandError):

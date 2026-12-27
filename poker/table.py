@@ -1272,7 +1272,10 @@ class Table:
         for seat, stack in hand.stacks().items():
             self.people[self.dealt[seat]].stack = stack
         self.own = {pid: self._hand_view(hand, seat) for seat, pid in self.dealt.items() if self.people[pid].token}
-        self.own_until = now + self.clock.between_hands + (self.clock.roll if self.rolled else 0)
+        # Browsers say who won each part of the pot in turn. The usual pause is enough for three; more get a third of it each.
+        lines = {(None if w["half"] == "draw" else w.get("run"), w["half"]) for w in hand.wins}  # both runs have the same draw
+        more = max(0, len(lines) - 3) if len({w["seat"] for w in hand.wins}) > 1 else 0
+        self.own_until = now + self.clock.between_hands * (1 + more / 3) + (self.clock.roll if self.rolled else 0)
         self.hunt = [_card(c, own=False) for c in hand.rest_of_board()]
         for old in self.history:
             old.pop("seals", None)  # too big to keep for every old hand

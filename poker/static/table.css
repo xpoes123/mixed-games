@@ -1,5 +1,6 @@
 /* The table and its buttons, from design/feel.html. Everything is inside .ptable; colours come from app.css. */
 @property --t { syntax: "<number>"; inherits: false; initial-value: 0; }
+@keyframes table-late { from { opacity: 0 } }
 @keyframes table-shake { 25% { translate: -6px } 50% { translate: 5px } 75% { translate: -3px } }
 
 /* However the page got zoomed (typing does it on some phones), two fingers always bring it back. */
@@ -13,6 +14,10 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   .felt:before{content:"";position:absolute;inset:-15px;border-radius:inherit;pointer-events:none;background:linear-gradient(178deg,#ffffff30,#fff0 22%,#0000 75%,#ffffff12);
     -webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);padding:14px}
   .felt:after{content:"";position:absolute;inset:7%;border-radius:inherit;border:1.5px solid #ffffff1f;pointer-events:none}
+  .cloth{position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none}.cloth svg{position:absolute;inset:0;width:100%;height:100%}
+  .cloth.own:after{content:"";position:absolute;inset:0;border-radius:inherit;background:radial-gradient(95% 80% at 50% 36%,#ffffff12,#0000 60%,#0005);box-shadow:inset 0 6px 26px #000a}
+  .cloth.calm svg{-webkit-mask:radial-gradient(closest-side,#0003 45%,#000 92%);mask:radial-gradient(closest-side,#0003 45%,#000 92%)} /* quiet where the cards lie */
+  .felt:has(.cloth.own):after{display:none}
   .stage>.at{position:absolute;left:0;top:0;will-change:transform;pointer-events:none}
 
   .seat{width:104px;height:50px;margin:-25px 0 0 -52px;z-index:20}
@@ -21,7 +26,7 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   .plate .n{font-size:13px;font-weight:600;color:var(--muted);line-height:1.2;white-space:nowrap;max-width:96px;overflow:hidden;text-overflow:ellipsis}.plate .n.say{color:#fff;font-weight:750}
   .plate .st{font-size:17px;font-weight:700;line-height:1.2}
   .tag{position:absolute;top:-8px;left:5px;padding:0 6px;border-radius:4px;background:#0d0e10;color:#d5d8dd;box-shadow:0 0 0 1px #ffffff26;font-size:11px;font-weight:650;line-height:16px;white-space:nowrap}
-  .tag.late{animation:late .2s 4s backwards}@keyframes late{from{opacity:0}}
+  .tag.late{animation:table-late .2s 4s backwards}
   .tag:empty{display:none}.seat[data-slot="4"] .tag,.seat[data-slot="5"] .tag{left:auto;right:5px}
   .seat.act .n{color:var(--text)}.seat.act .plate{background:#33373e}
   .seat.out .plate{opacity:.62}
@@ -57,12 +62,14 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   .pot{z-index:14;width:220px;margin:-14px 0 0 -110px;text-align:center;font-size:21px;font-weight:700;letter-spacing:-.01em;white-space:nowrap}
   .pot small{font-size:14px;font-weight:600;color:#ffffffb8;margin-right:6px;letter-spacing:0;line-height:inherit}
   .pot.many{font-size:18px}.pot.many small:not(:first-child){margin-left:12px}
+  .pot.parts{display:flex;justify-content:center;align-items:baseline;transition:none}.pot.parts :is(small,span){transition:opacity .3s}&:not(.large) .pot.parts{display:grid;grid-template-rows:13px 18px;grid-auto-flow:column;gap:0 14px;margin-top:-20px;font-size:15px;line-height:18px}&:not(.large) .pot.parts small{font-size:11px;line-height:13px;margin:0}
   .pot.off{visibility:hidden}
   .msg{z-index:26;width:320px;margin:-12px 0 0 -160px;text-align:center;font-weight:700;font-size:16px;opacity:0;transition:opacity .2s;text-wrap:balance}
   .msg.on{opacity:1}
   .msg span{text-shadow:0 1px 2px #000c,0 0 10px #0008}
   /* what you hold, off the felt. Its line is always there, so nothing moves when it comes and goes, with room for a high and a low in split games */
   .made{height:20px;margin-top:4px;padding:0 12px;text-align:center;font-size:14px;line-height:20px;font-weight:600;color:#ffffffd0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.made.past{opacity:.6}
+  &.split .made span{display:inline-block}&.split:not(.large) .made{height:36px;line-height:18px;white-space:normal;text-wrap:balance} /* two or three hands to read: two lines on a phone, also while there is little to say */
 
   .bar{padding:8px 12px calc(12px + env(safe-area-inset-bottom));width:100%;max-width:620px;margin:0 auto;display:grid;gap:8px}
   .size,.go{display:grid;gap:8px;transition:opacity .16s}
@@ -108,13 +115,6 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   .made,.bar,.pills,.choose{zoom:max(1,calc(.74/var(--zoom,1)))}
   dialog.type{margin:max(12px,env(safe-area-inset-top)) auto auto;border-radius:12px;max-width:min(460px,calc(100% - 24px));animation:none} /* at the top, clear of the phone's keyboard */
   dialog h2{margin:0 0 14px;font-size:20px}
-  .row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 0;margin:0}
-  .sw{display:flex;gap:8px}
-  .sw button{min-width:44px;height:44px;border-radius:7px;background:var(--q,var(--surface-2));font-weight:600;padding:0 12px}
-  .sw button{box-shadow:inset 0 0 0 1px #ffffff24}.sw button[aria-pressed=true]{box-shadow:0 0 0 2px var(--surface),0 0 0 4px #fff}
-  .faces .sw button{width:40px;min-width:0;height:56px;padding:0;background:#fff;border-radius:5px;overflow:hidden}.faces svg{position:static;display:block;width:100%;height:100%}
-  .faces{white-space:nowrap}.faces .sw[data-k=pat]{gap:6px}.faces .sw[data-k=pat] button{width:36px;height:50px}
-  @media (max-width:899px){.faces{flex-direction:column;align-items:flex-start}.faces .sw[data-k=pat]{display:grid;grid-template-columns:repeat(4,auto);gap:10px 14px}.faces .sw[data-k=pat] button{width:48px;height:67px}}
   .vol{width:170px;height:44px;padding:0;accent-color:#fff}.muted{width:24px;height:24px;margin:10px;padding:0;accent-color:#fff}
   .exact{width:100%;height:56px;border-radius:7px;border:0;background:#000;color:#fff;font:700 max(26px,17px / var(--zoom,1)) var(--font);text-align:center;user-select:text;-webkit-user-select:text}
   .big{width:100%;height:52px;border-radius:9px;background:#fff;color:#0d0e10;font-weight:700}.done{margin-top:12px}

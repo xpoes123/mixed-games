@@ -50,7 +50,7 @@ def strength(game: str, hole: list[str], board: list[str]) -> float:
             score *= .45  # everybody has it
     if len(board) < 5 and any(sum(c[1] == s for c in board) == 2 and suits.count(s) >= 2 for s in "cdhs"):
         score += .15
-    if game == "drawmaha" and len(hole) == 5:  # half the pot is for the five cards themselves
+    if game.startswith("drawma") and len(hole) == 5:  # half the pot is for the five cards themselves
         score = (score + MADE[StandardHighHand("".join(hole)).entry.label.value]) / 2
     return min(1, score)
 

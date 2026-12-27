@@ -63,14 +63,33 @@ export function words(v) {
 }
 
 /** What a hand is called, on any street. */
-export function strength(game, hole, board) {
-  if (board.length >= 3) return words(game.startsWith("plo") ? omahaValue(hole, board) : value([...hole, ...board]));
+export function strength(hole, board) {
+  if (board.length >= 3) return words(hole.length > 2 ? omahaValue(hole, board) : value([...hole, ...board]));
   const r = hole.map((c) => RANKS.indexOf(c[0])).sort((x, y) => y - x);
   const suits = Object.values(Object.groupBy(hole, (c) => c[1])).filter((g) => g.length > 1).length;
   if (hole.length === 2) return r[0] === r[1] ? `Pair of ${many(r[0])}` : `${lead(r[0])} ${ONE[r[1]]}${suits ? " suited" : ""}`;
   const pairs = [...new Set(r.filter((x, i) => r.indexOf(x) !== i))];
   return (pairs.length ? pairs.map((x, i) => `${i ? "and " : "Pair of "}${many(x)}`).join(" ").replace(/^Pair of (\w+) and/, (_, w) => `${cap(w)} and`) : `${lead(r[0])} high`)
     + (suits === 2 ? ", double suited" : suits ? ", suited" : "");
+}
+
+const worth = {
+  bacc_left: (ranks) => ranks.reduce((sum, r) => sum + (r < 8 ? r + 2 : r === 12 ? 1 : 0), 0) % 10,
+  blackjack_left(ranks) { // -1 is bust
+    const sum = ranks.reduce((n, r) => n + (r === 12 ? 1 : Math.min(10, r + 2)), 0), total = ranks.includes(12) && sum < 12 ? sum + 10 : sum;
+    return total > 21 ? -1 : total;
+  },
+};
+/** The second half of a split pot game (poker/hands.py): your own five, or what the best Omaha hand leaves over. If several pairs make that hand, the best rest. */
+export function sideHand(type, hole, board) {
+  if (type === "own_high") return words(value(hole));
+  if (board.length < 3) return "";
+  let top = -1, rest = -1;
+  for (let a = 0; a < hole.length; a++) for (let b = a + 1; b < hole.length; b++) {
+    const v = omahaValue([hole[a], hole[b]], board), left = worth[type](hole.filter((_, i) => i !== a && i !== b).map((c) => RANKS.indexOf(c[0])));
+    if (v > top) [top, rest] = [v, left]; else if (v === top) rest = Math.max(rest, left);
+  }
+  return rest < 0 ? "Bust" : String(rest);
 }
 
 /** Hold'em. Yields now and then so a page without workers can spread the work; returns {win, tie, share} for hands[0]. */

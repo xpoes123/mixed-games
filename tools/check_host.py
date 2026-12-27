@@ -31,7 +31,7 @@ def one(job):
                         except Exception: pass
             draws = 0; end = time.time() + 98; q = g.locator("section.question:visible"); shown = set(); hand = None
             go = g.locator("section[aria-label='Your action']:not(.wait) .go").get_by_role("button", name=re.compile("^(Check|Call|All in)"))
-            while time.time() < end and (len(seen) < HANDS or mine < 1 or 'drawmaha' in GAMES and not draws):
+            while time.time() < end and (len(seen) < HANDS or mine < 1 or any(x.startswith('drawma') for x in GAMES) and not draws):
                 host()
                 if q.count():
                     want = GAMES[mine % len(GAMES)]; g.wait_for_timeout(250); names = q.locator("[aria-label=Mode] button").count(); assert names == len(GAMES), names
@@ -40,7 +40,7 @@ def one(job):
                 for m in g.locator(".msg:visible").all_inner_texts():
                     if m and m not in said:
                         said.add(m)
-                        if re.match("(Omaha|Bacc|Blackjack|Draw)", m) and re.search("win|split|bust", m, re.I): seen.append(m.replace("\n", " ")); len(seen) < 3 and snap("result")
+                        if re.match("(Omaha|Bacc|Blackjack|Draw|.* wins? (all|every))", m) and re.search("win|split|bust", m, re.I): seen.append(m.replace("\n", " ")); len(seen) < 3 and snap("result")
                 dr = g.locator(".pills .dr:visible"); keep = g.locator(".pills").get_by_role("button", name=re.compile("^(Keep|Stand pat)"))
                 try:
                     if dr.count() and dr.first.is_enabled():

@@ -1,11 +1,14 @@
 // The side panel: people and host tools, ledger and rebuys, chat, settings, log.
 // Also the small pieces the shell shares: el, toast, dialogs, wording. Other people's text only ever goes in as text nodes.
 
+import { CHOICES, FACES, backOf, cfg, clothOf, onLook, setLook, swatch } from "./looks.js";
+import { snd } from "./sound.js";
+
 export const num = (n) => Number(n).toLocaleString("en-US");
 const signed = (n) => (n > 0 ? "+" : n < 0 ? "\u2212" : "") + num(Math.abs(n));
 const clock = (at) => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 export const GAMES = { nlhe: "No Limit Hold'em", plo: "Pot Limit Omaha", plo5: "5-Card Pot Limit Omaha", plo6: "6-Card Pot Limit Omaha",
-  drawmaha: "Drawmaha", omahabac: "Omahabac", omahajack: "Omahajack" };
+  drawmaha: "Drawmaha", omahabac: "Omahabac", omahajack: "Omahajack", drawmabacc: "Drawmabacc", drawmajack: "Drawmajack" };
 const NOT_YET = []; // games the table cannot play yet
 const SHORT = { nlhe: "Hold'em", plo: "PLO", plo5: "PLO5", plo6: "PLO6" };
 export const shortName = (id) => SHORT[id] || gameName(id);
@@ -216,11 +219,11 @@ const ledgerText = (s) => [`${s.table.title}, ${new Date().toLocaleDateString([]
 
 const TABS = [["players", "Players", "P"], ["ledger", "Ledger", "L"], ["chat", "Chat", "T"], ["settings", "Settings", "S"], ["log", "Log", "E"]];
 
-export function mountPanel(root, { send, code, look = () => {} }) {
+export function mountPanel(root, { send, code }) {
   let state, tab = "players", seenChat = null, shut = true, seals = "";
   const views = {
     players: playersView(send, code, () => state), ledger: ledgerView(send, () => state), chat: chatView(send),
-    settings: settingsView(send, () => state, look), log: logView(),
+    settings: settingsView(send, () => state), log: logView(),
   };
   const tabs = {};
   const bar = el("div", { role: "tablist", class: "tabs", "aria-label": "Table panel" }, TABS.map(([id, label, key]) =>
@@ -296,12 +299,18 @@ export function mountPanel(root, { send, code, look = () => {} }) {
   }
   show();
   return {
+    /** The settings at Appearance, or away again. */
+    look() {
+      if (!shut && tab === "settings" && views.settings.section() === "look") return close();
+      views.settings.section("look");
+      open("settings");
+    },
     update(next) { state = next; skew = next.now - Date.now(); draw(); },
     open, close, unread,
     toggle(id) { if (!shut && tab === id) close(); else open(id); },
     get tab() { return shut ? null : tab; },
     setSeals(line) { seals = line; if (tab === "log") draw(); },
-    destroy() { root.replaceChildren(); root.classList.remove("open"); shut = true; },
+    destroy() { views.settings.destroy(); root.replaceChildren(); root.classList.remove("open"); shut = true; },
   };
 }
 
@@ -542,46 +551,97 @@ export function gamesForm(prefix) {
 
 // ---------- settings ----------
 
-function settingsView(send, now, look) {
-  let dirty = false, shown = "";
+/** One choice of how the table looks: a button for each, drawn as it will be. */
+function pick(k, label) {
+  const row = el("div"), node = el("fieldset", { class: `pick ${k}` }, el("legend", {}, label), row);
+  const words = k === "deck" || k === "unit";
+  return () => {
+    node.hidden = !CHOICES[k].length;
+    const list = CHOICES[k].filter(([v]) => v !== "orig" || swatch(k, v)); // no Original for a design without colours of its own
+    const chosen = list.some(([v]) => v === cfg[k]) ? cfg[k] : list[0]?.[0];
+    if (row.children.length !== list.length || [...row.children].some((b, i) => b.value !== list[i][0]))
+      row.replaceChildren(...list.map(([v, name]) => el("button", { type: "button", value: v, onclick: () => setLook(k, v), ...(!words && { title: name, "aria-label": name }) }, words && name)));
+    for (const b of row.children) {
+      b.setAttribute("aria-pressed", String(b.value === chosen));
+      if (k === "felt" || k === "back") b.style.background = swatch(k, b.value);
+      if (k === "pat") b.innerHTML = backOf(b.value);
+      if (k === "face") b.replaceChildren(FACES.find((f) => f.id === b.value).draw("Kh", cfg.deck));
+      if (k === "cloth") { const o = clothOf(314, 200, b.value, true); b.innerHTML = o.svg; b.style.background = `radial-gradient(${o.hi}, ${o.felt})`; }
+    }
+    return node;
+  };
+}
+
+function settingsView(send, now) {
   const title = el("input", { type: "text", maxlength: 40, required: true, autocomplete: "off" });
   const small = el("input", CHIPS), big = el("input", CHIPS), every = el("input", { ...CHIPS, maxlength: 3 });
   const games = gamesForm("set-");
   const twice = el("input", { type: "checkbox" });
+  const everyField = field("Hands before the game changes", every);
+  /** A form of the host's. parts: its fields. keys: what it shows of state.table. fill(t), tidy(), and read(s): what to send, or what is wrong as text. */
+  function hostForm(parts, keys, { fill, tidy, read }) {
+    let dirty = false, shown = "";
+    const error = el("p", { class: "error", role: "alert" }), save = el("button", { class: "btn white wide", disabled: true }, "Save");
+    const still = () => { tidy(); save.disabled = !dirty; };
+    const node = el("form", { oninput: () => { dirty = true; error.textContent = ""; still(); } }, parts, error, save, el("p", { class: "note" }, "Changes start with the next hand."));
+    node.onsubmit = async (e) => {
+      e.preventDefault();
+      const s = now(), fields = read(s);
+      if (typeof fields === "string") return void (error.textContent = fields);
+      save.disabled = true;
+      try {
+        await send("settings", fields);
+        dirty = false;
+        toast(s.hand && !s.hand.done ? "Saved. It starts with the next hand." : "Saved.");
+      } catch (err) {
+        error.textContent = why(err);
+      }
+      still();
+    };
+    return {
+      node,
+      update(t) {
+        const key = JSON.stringify(keys.map((k) => t[k]));
+        if (dirty || key === shown) return;
+        shown = key;
+        fill(t);
+        still();
+      },
+    };
+  }
+  const form = hostForm([field("Table name", title), el("div", { class: "two" }, field("Small blind", small), field("Big blind", big)),
+    games.node, everyField, el("label", { class: "check" }, twice, "Ask to run it twice when players are all in")],
+  ["title", "stakes", "games", "rotate_every", "run_twice", "choice", "bomb"], {
+    fill(t) {
+      title.value = t.title;
+      small.value = num(t.stakes.small_blind);
+      big.value = num(t.stakes.big_blind);
+      every.value = t.rotate_every;
+      twice.checked = t.run_twice !== "off";
+      games.set(t.games, t.choice, t.bomb);
+    },
+    tidy() { games.tidy(); everyField.hidden = games.games.length < 2 || games.choice !== "off"; },
+    read(s) {
+      const sb = whole(small.value), bb = whole(big.value), n = whole(every.value);
+      if (!(sb > 0) || !(bb >= sb)) return "The small blind cannot be bigger than the big blind.";
+      if (games.wrong) return games.wrong;
+      if (!(n >= 1 && n <= 100)) return "The game can change every 1 to 100 hands.";
+      const order = [...s.table.games.filter((g) => games.games.includes(g)), ...games.games.filter((g) => !s.table.games.includes(g))];
+      return { title: title.value.trim(), games: order, rotate_every: n, run_twice: twice.checked ? "ask" : "off", choice: games.choice, bomb: games.bomb,
+        roll: "off", // ponytail: the roll is not in the browser yet
+        stakes: { ...s.table.stakes, small_blind: sb, big_blind: bb } };
+    },
+  });
   const secs = (n) => n >= 60 && n % 60 === 0 ? `${n / 60} min` : `${n} seconds`;
   const act = menu([[15, "15 seconds"], [30, "30 seconds"], [60, "1 min"], [null, "No limit"]], secs);
   const bank = menu([[0, "None"], [30, "30 seconds"], [60, "1 min"], [120, "2 min"]], secs);
   const refill = menu([[10, "10 hands"], [20, "20 hands"], [50, "50 hands"]], (n) => `${n} hands`);
   const bankField = field("Time bank", bank.node), refillField = field("Full again after", refill.node);
-  const everyField = field("Hands before the game changes", every);
-  const error = el("p", { class: "error", role: "alert" }), save = el("button", { class: "btn white wide", disabled: true }, "Save");
-  const form = el("form", { oninput: () => { dirty = true; error.textContent = ""; tidy(); } }, field("Table name", title),
-    el("div", { class: "two" }, field("Small blind", small), field("Big blind", big)),
-    games.node, everyField, el("label", { class: "check" }, twice, "Ask to run it twice when players are all in"),
-    field("Time to act", act.node), el("div", { class: "two" }, bankField, refillField), error, save, el("p", { class: "note" }, "Changes start with the next hand."));
-  const tidy = () => {
-    games.tidy(); everyField.hidden = games.games.length < 2 || games.choice !== "off";
-    bankField.hidden = act.value === null; refillField.hidden = act.value === null || !bank.value; save.disabled = !dirty;
-  };
-  form.onsubmit = async (e) => {
-    e.preventDefault();
-    const s = now(), sb = whole(small.value), bb = whole(big.value), n = whole(every.value);
-    if (!(sb > 0) || !(bb >= sb)) return void (error.textContent = "The small blind cannot be bigger than the big blind.");
-    if (games.wrong) return void (error.textContent = games.wrong);
-    if (!(n >= 1 && n <= 100)) return void (error.textContent = "The game can change every 1 to 100 hands.");
-    save.disabled = true;
-    const name = title.value.trim();
-    const order = [...s.table.games.filter((g) => games.games.includes(g)), ...games.games.filter((g) => !s.table.games.includes(g))];
-    try {
-      await send("settings", { title: name, games: order, rotate_every: n, run_twice: twice.checked ? "ask" : "off", choice: games.choice, bomb: games.bomb, act_seconds: act.value, bank_seconds: bank.value, bank_hands: refill.value, roll: "off", // ponytail: the roll is not in the browser yet
-        stakes: { ...s.table.stakes, small_blind: sb, big_blind: bb } });
-      dirty = false;
-      toast(s.hand && !s.hand.done ? "Saved. It starts with the next hand." : "Saved.");
-    } catch (err) {
-      error.textContent = why(err);
-    }
-    tidy();
-  };
+  const clocks = hostForm([field("Time to act", act.node), el("div", { class: "two" }, bankField, refillField)], ["act_seconds", "bank_seconds", "bank_hands"], {
+    fill(t) { act.value = t.act_seconds; bank.value = t.bank_seconds; refill.value = t.bank_hands; },
+    tidy() { bankField.hidden = act.value === null; refillField.hidden = act.value === null || !bank.value; },
+    read: () => ({ act_seconds: act.value, bank_seconds: bank.value, bank_hands: refill.value }),
+  });
   const cmd = (type, fields) => (e) => run(send(type, typeof fields === "function" ? fields() : fields), e.currentTarget);
   const play = button("", (e) => cmd(now().table.status === "playing" ? "pause" : "start")(e), "btn wide");
   const lock = button("", cmd("lock", () => ({ locked: !now().table.locked })), "btn wide");
@@ -591,11 +651,40 @@ function settingsView(send, now, look) {
   // Everyone who says yes puts in the same amount, the cards go face up and the best hand wins it.
   const flips = [1, 2, 3].map((_, i) => button("", (e) => cmd("flip_start", { amount: flipSizes(now())[i] })(e), "btn")), noFlip = button("Cancel the flip", cmd("flip_cancel"), "btn wide");
   const flipRow = el("div", {}, el("h3", {}, "Start a flip"), el("div", { class: "three" }, flips), noFlip, el("p", { class: "note" }, "Everyone who joins puts in the same amount. No betting, best hand wins."));
-  const host = el("div", {}, el("h3", {}, "Table"), play, lock, form);
+  const host = el("div", {}, el("h3", {}, "Table"), play, lock, form.node);
   const lockNote = el("p", { class: "note" });
   lock.after(lockNote);
+  const vol = el("input", { type: "range", class: "vol", min: 0, max: 1, step: .05, oninput: (e) => setLook("vol", +e.target.value), onchange: () => snd.call() });
+  const sound = el("input", { type: "checkbox", onchange: (e) => setLook("mute", !e.target.checked) });
+  const pace = el("div", {}, el("h3", {}, "Time"), clocks.node);
+  const amounts = pick("unit", "Amounts");
+  const looks = [["cloth", "Felt"], ["felt", "Felt colour"], ["pat", "Card back"], ["back", "Back colour"], ["face", "Cards"], ["deck", "Suit colours"]].map(([k, label]) => pick(k, label));
+  const parts = {
+    table: ["Table", el("section", {}, el("h3", {}, "You"), sit, move, leave, amounts(), flipRow, host)],
+    pace: ["Time, sound", el("section", {}, pace, el("h3", {}, "Sound"), el("label", { class: "check" }, sound, "Sound on"), field("Volume", vol))],
+    look: ["Appearance", el("section", {}, looks.map((draw) => draw()))],
+  };
+  let part = "table";
+  const heads = Object.entries(parts).map(([id, [label, node]]) => {
+    Object.assign(node, { id: `set-${id}` }).setAttribute("role", "tabpanel");
+    return el("button", { type: "button", role: "tab", "aria-controls": `set-${id}`, onclick: () => show(id) }, label);
+  });
+  function paint() {
+    amounts();
+    sound.checked = !cfg.mute;
+    vol.value = cfg.vol;
+    if (part === "look") for (const draw of looks) draw();
+  }
+  function show(id) {
+    part = id;
+    Object.keys(parts).forEach((k, i) => { heads[i].setAttribute("aria-selected", String(k === id)); parts[k][1].hidden = k !== id; });
+    paint();
+  }
+  show(part);
   return {
-    node: el("div", {}, el("h3", {}, "You"), sit, button("Look and sound", look, "btn wide"), move, leave, flipRow, host),
+    node: el("div", {}, el("div", { class: "sections", role: "tablist", "aria-label": "Settings" }, heads), Object.values(parts).map(([, node]) => node)),
+    section(id) { if (id) show(id); return part; },
+    destroy: onLook(paint),
     update(s) {
       const can = (c) => s.you.can.includes(c), me = myself(s);
       sit.hidden = !can("sit_out");
@@ -609,22 +698,10 @@ function settingsView(send, now, look) {
       flipRow.hidden = !can("flip_start");
       noFlip.hidden = !on;
       flips.forEach((b, i) => { b.hidden = !!on; text(b, num(flipSizes(s)[i])); });
-      form.hidden = !can("settings");
-      host.hidden = play.hidden && lock.hidden && form.hidden;
-      const t = s.table, key = JSON.stringify([t.title, t.stakes, t.games, t.rotate_every, t.run_twice, t.choice, t.bomb, t.act_seconds, t.bank_seconds, t.bank_hands]);
-      if (!dirty && key !== shown) {
-        shown = key;
-        title.value = t.title;
-        small.value = num(t.stakes.small_blind);
-        big.value = num(t.stakes.big_blind);
-        every.value = t.rotate_every;
-        twice.checked = t.run_twice !== "off";
-        games.set(t.games, t.choice, t.bomb);
-        act.value = t.act_seconds;
-        bank.value = t.bank_seconds;
-        refill.value = t.bank_hands;
-        tidy();
-      }
+      form.node.hidden = pace.hidden = !can("settings");
+      host.hidden = play.hidden && lock.hidden && form.node.hidden;
+      form.update(s.table);
+      clocks.update(s.table);
     },
   };
 }

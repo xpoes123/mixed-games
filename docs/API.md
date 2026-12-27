@@ -2,16 +2,20 @@
 
 What the browser sends and gets. Card, legal and hand shapes come from docs/ENGINE.md; everything needed for a UI is repeated here.
 Games open now: `nlhe` No Limit Hold'em, `plo` Pot Limit Omaha, `plo5` 5-Card Pot Limit Omaha, `plo6` 6-Card Pot Limit Omaha (exactly two from
-the hand and three from the board, as in `plo`), and three split pot games with five cards each: `drawmaha` Drawmaha, `omahabac` Omahabac, `omahajack` Omahajack.
+the hand and three from the board, as in `plo`), and five split pot games with five cards each: `drawmaha` Drawmaha, `omahabac` Omahabac,
+`omahajack` Omahajack, `drawmabacc` Drawmabacc, `drawmajack` Drawmajack.
 The API does not change when the others arrive; `complete` is already in it.
 
-**Split pot games.** Half of every pot goes to the best Omaha hand, half to the best second hand; an odd chip to the Omaha half. `hand.wins[].half` is `"omaha"`, or
-`"draw"`, `"bacc"`, `"blackjack"` for the second. One player can win both, and then has two wins. Run twice, each run pays both halves of its half.
-- `drawmaha`: the second hand is the best ordinary poker hand made of your own five cards. After the flop betting there is one draw, see `act`.
-- `omahabac`, `omahajack`: the second hand is the three cards that your best Omaha hand on that board does not use. Cards speak: if several pairs make that Omaha
-  hand, the one that leaves the best second hand counts. `hand.wins[].hand` is its value as text, `"9"`. Baccarat: ten and faces 0, ace 1, last digit of the sum, 9 is
-  best. Blackjack: ace 11 or 1, faces 10, highest up to 21 wins, over is bust. If all who can win a pot are bust, its Omaha winner gets the whole pot, as `"omaha"`.
+**Split pot games.** Every pot is split in equal parts: one for the best Omaha hand, the others as below. Odd chips go one each to the first parts. `hand.wins[].half` says
+which part, whether there are two or three: `"omaha"`, `"draw"`, `"bacc"`, `"blackjack"`, in this order. One player can win several, and then has a win for each. Run twice, each
+run splits its half of the pot like this.
+- `drawmaha`: `omaha` and `draw`, the best ordinary poker hand made of your own five cards. After the flop betting there is one draw, see `act`.
+- `omahabac`, `omahajack`: `omaha` and `bacc` or `blackjack`, the three cards that your best Omaha hand on that board does not use. Cards speak: if several pairs make that Omaha
+  hand, the one that leaves the best three cards counts. `hand.wins[].hand` is its value as text, `"9"`. Baccarat: ten and faces 0, ace 1, last digit of the sum, 9 is
+  best. Blackjack: ace 11 or 1, faces 10, highest up to 21 wins, over is bust. If all who can win a pot are bust, its Omaha winner gets that part too, in the
+  same win as `"omaha"`, and there is no `"blackjack"` win.
   The values are not in the state. Work them out for cards that are open, and for your own.
+- `drawmabacc`, `drawmajack`: played like `drawmaha`, but in three parts: `omaha`, `draw` and `bacc` or `blackjack`, all with the five cards held after the draw.
 
 ## Basics
 - JSON both ways, one message or body at most 4096 bytes. **Unknown fields are refused**, and types are strict: `"40"` is not `40`.
@@ -140,7 +144,7 @@ An action counts if the server read it before `timer.bank_deadline`, even if it 
 
 `amount` is the **total** bet for the street, not the chips added. "Raise to 120" sends 120. It is left out of all others. Errors: `stale` (the turn has moved on: ignore it, a new state is there or on its way), `not_your_turn`, `illegal`.
 
-**The draw in Drawmaha.** `hand.street` is `"draw"`, there is no betting on it, and `hand.to_act` says whose draw it is. Everybody still in draws once, from the left of
+**The draw in Drawmaha, Drawmabacc and Drawmajack.** `hand.street` is `"draw"`, there is no betting on it, and `hand.to_act` says whose draw it is. Everybody still in draws once, from the left of
 the button, also who is all in; the new cards come before the next player decides. `cards` are positions in your own `cards`; new cards are at the end.
 - One card may be taken open (`open: true`). Then it is dealt face up, last in that player's `cards` for everybody, and the same player is to act again with
   `legal.draw_keep`. Keep: it stays in the hand, and open until the hand is over or folded. Refuse: another one comes face down and is final. Two or more cards always come face down.
@@ -264,7 +268,7 @@ betting. Any time, also while paused or before the first hand.
   flop, all five board cards, `done` at once. Best hand wins, ties and split pots as always. With fewer the table log says "The flip is off" and play goes on.
 - The button, the blinds and the count of hands per game do not move. `hand.button` may name another seat for a flip, if the button's player is not in it.
 - `state.flip.game`, later `hand.game`: the game of the hand before; with dealer's choice the last one chosen; before the first hand the table's game. Rotation and choice go
-  on as if there had been no flip. A Drawmaha flip has no draw: the five cards dealt count for both halves.
+  on as if there had been no flip. A flip has no draw: in the Drawmaha games the five cards dealt count for every part.
 - Errors: `flip_open` (one is waiting or open), `flip_too_big` (fewer than two connected players have that many chips).
 
 **`flip_cancel`** (host, co-host) `{"id": 37, "type": "flip_cancel"}`: until it is dealt. Error `no_flip`.
@@ -362,7 +366,7 @@ If your connection is slow, states in between are skipped. For animation and sou
 | `shown` | cards shown by choice after the hand: `{"0": [{"card", "deck", "i", "salt"}]}`, keyed by seat as a string, sorted, not in hand order |
 | `rabbit` | `null`, or `{"by": <person id>, "cards": [{"card", "deck", "i", "salt"}]}`: the missing board cards in the order they would have come, each with its seal to check against `hand.seals`. Never part of `hand.board` or the result, so draw them apart. `null` again once the next hand is dealt |
 | `choosing` | `null`, or while the table waits for a choice `{"seat": 0, "deadline": 1798334250595, "games": ["nlhe", "plo"], "bomb": 50, "yours": true}`: who gets the button and picks the game. `bomb`: chips each for a bomb pot, `null` when the host has them off. Everybody gets the same but `yours` |
-| `next_hand_at` | when the next hand is dealt, or `null`, also while somebody is choosing the game |
+| `next_hand_at` | when the next hand is dealt, or `null`, also while somebody is choosing the game. 6 seconds after the hand, 11 more after a roll, and 2 more for each line over three that a split pot needs: a line is a part of a run, `draw` counts once for both runs, and nothing is added when one player wins everything. So up to 10 seconds in `drawmabacc` and `drawmajack` run twice |
 | `history` | the last 10 hands: `hand` as the public saw it, plus `shown` and `rabbit` (both as above), without `seals` and `log`. Oldest first |
 | `chat` | last 50: `{"at", "person", "name", "text"}` |
 | `log` | last 60 table events, ready to show: `{"at", "text"}` |

@@ -13,9 +13,9 @@ from check_table import Browser, Sim, sync_playwright  # noqa: E402
 
 from poker.games import READY  # noqa: E402
 
-SIDES = {"drawmaha", "omahabac", "omahajack"}
-BASE = {"folded", "showdown", "side pot", "twice"}
-WANT = {g: BASE | ({"kept", "refused", "stood pat"} if g == "drawmaha" else {"all bust"} if g == "omahajack" else set()) for g in READY}
+SIDES = {"drawmaha", "omahabac", "omahajack", "drawmabacc", "drawmajack"}
+BASE = {"folded", "showdown", "side pot", "twice", "bomb"}
+WANT = {g: BASE | ({"kept", "refused", "stood pat"} if g.startswith("drawma") else set()) | ({"all bust"} if g.endswith("jack") else set()) for g in READY}
 
 
 def step(s, r, wild):
@@ -52,6 +52,7 @@ def kinds(h):
     out |= {"side pot"} if any(w["pot"] for w in wins) else set()
     out |= {"twice"} if h.get("boards") else set()
     out |= {"kept" if e["keep"] else "refused" for e in log if e["type"] == "draw_keep"} | ({"stood pat"} if {"type": "draw", "seat": h["button"], "count": 0} in log else set())
+    out |= {"bomb"} if h.get("bomb") else set()
     if h["game"] == "omahajack" and "show" in types and any(not any(w["pot"] == p and w["half"] == "blackjack" for w in wins) for p in {w["pot"] for w in wins}):
         out.add("all bust")
     return out
@@ -94,15 +95,25 @@ def one(job):
             whole = g.locator("#review").inner_text()
             need(not any(x in whole for x in ("undefined", "NaN", "[object")), f"{kind}: odd words")
             g.screenshot(path=f"{out}/{game}-{size}-{kind.replace(' ', '-')}.png")
+            if replay and size == "iphone":
+                g.locator(".rv-share").scroll_into_view_if_needed()
+                g.screenshot(path=f"{out}/{game}-{size}-{kind.replace(' ', '-')}-low.png")
             g.keyboard.press("Escape")
             g.wait_for_timeout(40)
             if g.locator("#review:not([hidden])").count(): g.locator("#review .icon[aria-label=Close]").click()
             return replay
-        replays, late, now = 0, False, 1e6
+        replays, shown, late, now = 0, 0, False, 1e6
         while n < 200 and not WANT[game] <= seen or n < 8:
             n, late = n + 1, n % 3 == 2  # every third hand is seen only when it is over
-            many = r.choice([2, 3, 6 if game != "drawmaha" else 5])
+            many = r.choice([2, 3, 6 if not game.startswith("drawma") else 5])
             s = Sim(many, game, [r.choice([300, 700, 2000]) for _ in range(many)], run_twice="ask", now=now)
+            if n % 4 == 1 and s.t.hand:  # a bomb pot
+                while s.t.hand: s.act("fold")
+                s.t.command(s.t.host, {"type": "settings", "choice": "hand", "bomb": 3}, s.now)
+                s.next()
+                s.t.command(s.t.choosing["person"], {"type": "choose_game", "game": game, "bomb": True}, s.now)
+                s.t.tick(s.now)
+                if s.t.next_at and not s.t.hand: s.next()
             wild, k = r.choice([.02, .1, .5]), 0
             if not late: give(s, True)
             while step(s, r, wild) and k < 300:
@@ -117,6 +128,7 @@ def one(job):
                 g.screenshot(path=f"{out}/{game}-{size}-table-{sorted(new)[0].replace(' ', '-')}.png")
             for kind in new or ({"plain"} if n % 4 == 0 else ()):
                 replays += review(state, kind)
+                shown += not late
             if s.t.next_at:  # somebody can play on, so the page goes on
                 s.next()
                 need(give(s, True)["hand"], "no next hand")
@@ -124,6 +136,7 @@ def one(job):
         need(WANT[game] <= seen, f"never came: {WANT[game] - seen}")
         bad += ["page error: " + e for e in p.errs]
         p.b.close()
+    need(replays >= shown, f"only {replays} of {shown} can be replayed")
     return f"{game} {size}: {n} hands, {replays} replays, {', '.join(sorted(seen))}", sorted(set(bad))
 
 

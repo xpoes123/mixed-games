@@ -3,17 +3,11 @@
 :root {
   --room: #0b0c0e; --felt: #0f5a3c; --felt-hi: #1a7a53; --surface: #1b1d21; --surface-2: #2a2d33;
   --text: #fff; --muted: #a4a9b2; --accent: #d3202c; --on-accent: #fff;
-  --card-face: #fff; --card-back: #a81c26; --card-back-2: #d9606a;
+  --card-face: #fff;
   --s: #0d0e10; --h: #d3141f; --d: #0f55c8; --c: #0a7a34;
   --font: Overpass, "Helvetica Neue", Arial, sans-serif;
   color-scheme: dark;
 }
-[data-felt=ink] { --felt: #123c78; --felt-hi: #1d559f; }
-[data-felt=wine] { --felt: #6d1722; --felt-hi: #8f2632; }
-[data-felt=slate] { --felt: #2c2f34; --felt-hi: #43474e; }
-[data-back=ink] { --card-back: #27477f; --card-back-2: #4269ab; }
-[data-back=moss] { --card-back: #3c6a3a; --card-back-2: #5c8d57; }
-[data-back=night] { --card-back: #2a2c2f; --card-back-2: #4d5156; }
 [data-deck="2"] { --d: var(--h); --c: var(--s); }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -157,6 +151,24 @@ nav [aria-expanded=true] { color: #fff; background: var(--surface); }
 .notice:not(:has(button)) { width: auto; padding: 10px 16px; }
 .notice:nth-child(n+3) { display: none; }
 #table { grid-area: 3 / 1; position: relative; min-height: 0; min-width: 0; }
+/* settings: three sections, and a row of buttons per choice */
+.sections { position: sticky; top: -16px; z-index: 2; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; border-radius: 10px; background: #0f1012; }
+.view .sections > button { margin: 0; }
+.sections button { min-height: 40px; border-radius: 7px; font-weight: 650; font-size: 14px; color: var(--muted); }
+.sections [aria-selected=true] { background: var(--surface-2); color: #fff; }
+.pick { border: 0; padding: 0; margin: 0; min-width: 0; }
+.pick div { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+.pick button { min-height: 44px; border-radius: 8px; background: var(--surface-2); font-weight: 650; box-shadow: inset 0 0 0 1px #ffffff24; }
+.pick [aria-pressed=true] { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px #fff; }
+.pick.cloth div, .pick.pat div { grid: auto-flow / repeat(4, 1fr); gap: 10px; }
+.pick svg { display: block; width: 100%; height: 100%; }
+.pick.cloth button { aspect-ratio: 314 / 200; min-height: 0; border-radius: 99px; overflow: hidden; }
+.pick.pat button, .pick.face button { aspect-ratio: 5 / 7; min-height: 0; background: #fff; border-radius: 6px; overflow: hidden; }
+.pick.pat div { gap: 10px 22px; padding: 0 8px; }
+.pick:is(.felt, .back) div { display: flex; flex-wrap: wrap; gap: 8px; }
+.pick:is(.felt, .back) button { width: 38px; min-height: 38px; }
+.vol { width: 100%; height: 44px; accent-color: #fff; margin: 0; }
+
 /* the question to the button, over the action bar */
 .question { max-width: 640px; margin: 0 auto; display: grid; gap: 10px; padding: 12px; background: var(--surface); border-radius: 12px; }
 .question p { display: flex; justify-content: space-between; font-weight: 700; }
@@ -166,6 +178,15 @@ nav [aria-expanded=true] { color: #fff; background: var(--surface); }
 .question div button { height: 44px; padding: 0 11px; border-radius: 8px; background: var(--surface-2); font-weight: 650; white-space: nowrap; }
 .question div [aria-pressed=true] { background: #fff; color: #0d0e10; }
 .question .deal { min-height: 50px; background: var(--accent); font-size: 17px; }
+@media (max-width: 899px) { /* many games on a phone: two full rows, then bomb and Deal side by side, so it hides no more of the table */
+  .question.many { grid-template-columns: auto minmax(0, 1fr); gap: 8px 6px; padding: 10px; }
+  .question.many > :is(p, div:first-of-type), .question.many > [hidden] + .deal { grid-column: 1 / -1; }
+  .question.many div { padding: 0; gap: 4px; }
+  .question.many div span { display: none; }
+  .question.many div button { flex: 1 0 auto; min-width: 44px; padding: 0 2px; font-size: 13px; letter-spacing: -.01em; }
+  .question.many div:last-of-type button { padding: 0 11px; }
+  .question.many .deal { min-height: 44px; }
+}
 #review { position: relative; grid-area: 2 / 1 / 4 / 2; z-index: 42; background: var(--room); min-height: 0; overflow: auto; }
 .missing { display: grid; place-items: center; height: 100%; color: var(--muted); padding: 20px; text-align: center; }
 
@@ -180,8 +201,8 @@ nav [aria-expanded=true] { color: #fff; background: var(--surface); }
 .tabs .dot { position: absolute; right: 1px; top: 9px; width: 7px; height: 7px; margin: 0; } /* takes no width, or three of them would push the row apart */
 .turn { margin: 10px 14px 0; }
 .view { flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }
-.view > * + *, .view > div > * + *, .card > * + *, .view form > * + * { margin-top: 12px; }
-.view > h3:not(:first-child), .view > div > h3 { margin-top: 24px; }
+.view > * + *, .view > div > * + *, .view section > :not(h3) + *, .view section > div > :not(h3) + *, .card > * + *, .view form > * + * { margin-top: 12px; }
+.view > h3:not(:first-child), .view > div > h3, .view section > :is(h3:not(:first-child), div) { margin-top: 24px; }
 .view h3 + *, .view :is(.pair, .two, .trio, .field) > * { margin-top: 0; }
 .view > h3[hidden]:first-child ~ h3:nth-of-type(2) { margin-top: 0; }
 .rows:empty { display: none; }
