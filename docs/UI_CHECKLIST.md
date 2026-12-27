@@ -33,3 +33,4 @@ Safari, Firefox, a real phone, sound (listen to it), and how motion feels.
 - Run `tools/check_clock.py`: seconds to act, the time bank, how it refills, and the settings sections.
 - Run `tools/check_zoom.py`: a phone can never get stuck zoomed in.
 - Keep the full output of a check, not only its last line: a problem that shows up once is lost otherwise.
+- Before a release that changes the table: `tools/check_engines.py firefox` and `webkit`, and look at the pictures.
