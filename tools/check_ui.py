@@ -106,7 +106,7 @@ def play(a):
         g.click("#raise"); g.wait_for_timeout(500); need(ev("P[0].stack==0||!!G.over"), "one press does not go all in")
         ev("cfg.speed=3"); g.wait_for_function("inn().length<2||!!G.over", timeout=20000); ev("cfg.speed=1"); g.wait_for_function("!$('#rabbit').hidden", timeout=20000); g.screenshot(path=f"{out}/{name}-everyone-folded.png")
         n = ev("board.length"); want = ev("deck.slice(-(5-board.length)).reverse()"); g.click("#rabbit"); g.wait_for_timeout(900)
-        need(ev("bEl.map(c=>c.c)")[n:] == want, "rabbit cards are not the next cards of the deck"); g.screenshot(path=f"{out}/{name}-rabbit.png"); need(ev("$('#made').textContent.startsWith('You would have had')"), "rabbit hunt does not say what you would have had")
+        need(ev("bEl.map(c=>c.c)")[n:] == want, "rabbit cards are not the next cards of the deck"); made = ev("$('#made').textContent"); need(made.startswith("You would have had"), f"rabbit hunt does not say what you would have had: {made!r} " + str(ev("[G.rab,G.over,board.length,bEl.length]"))); g.screenshot(path=f"{out}/{name}-rabbit.png")
         try: g.wait_for_function("G.pre===1", timeout=4000)
         except Exception: bad.append("rabbit hunt makes the pause between hands longer")
         for key, sel in (("s", "#dlg"), ("?", "#keys")):

@@ -44,8 +44,17 @@ def one(job):
                 g.wait_for_timeout(150)
             g.keyboard.press("1"); wait("$('#msg').textContent.includes('Not enough')"); wait("!G.flip&&P[0].cards.length")
         elif what == "choice":
-            wait(MINE); ev("cfg.choice='on';btn=5;P.forEach(p=>p.i);0"); ev("bot=()=>['fold'];turn(['fold'])"); wait("!$('#choose').hidden"); g.wait_for_timeout(500); shot("0pick"); g.keyboard.press("4"); wait("half&&half.name=='Omahabac'&&P[0].cards.length==5"); assert ev("btn") == 0
-            wait("G.over&&G.paid||!!turn"); ev("turn&&turn([call()?'fold':'call'])"); wait("btn==1&&G.many&&$('#msg').textContent.includes('picks the game')"); shot("1bot"); wait("btn==1&&!G.many&&P[0].cards.length==nc&&nc==({nlh:2,plo6:6}[picked]||5)"); said = "I picked Omahabac, the next button picked " + ev("picked")
+            wait(MINE); g.keyboard.press("s"); g.click(".sw[data-k=choice] [data-v=on]"); g.click(".sw[data-k=modes] [data-v=nlh]"); g.wait_for_timeout(400); shot("0host"); assert ev("cfg.modes.join()") == "plo6,drawmaha,omahabac,omahajack"; assert not g.locator(".sw[data-k=game]").is_visible(); g.click("#done")
+            ev("btn=5;window.log=[];0"); ev("bot=p=>{log.push([p.i,board.length]);return['call']};turn(['fold'])"); wait("!$('#choose').hidden"); g.wait_for_timeout(500); assert ev("[...document.querySelectorAll('#choose [data-g]')].map(b=>b.dataset.g)") == ["plo6", "drawmaha", "omahabac", "omahajack"]
+            q = ev("(()=>{const r=$('#choose').getBoundingClientRect();return[r.left,r.right,r.bottom,Math.max(...[...$('#choose').querySelectorAll('button')].map(b=>b.getBoundingClientRect().right))]})()"); assert q[0] >= 0 and q[1] <= w and q[2] <= h + 1 and q[3] <= q[1] - 6, q
+            g.keyboard.press("3"); g.keyboard.press("b"); shot("1pick"); ev("log.length=0"); g.keyboard.press("Enter"); wait("half&&half.name=='Omahabac'&&P[0].cards.length==5"); assert ev("btn") == 0 and ev("G.bomb") == 100
+            wait("board.length==3"); shot("2flop"); assert ev("P.every(p=>p.put==100)") and ev("pot") == 600, ev("P.map(p=>p.put)"); wait("log.length"); assert ev("log[0]") == [1, 3], "the first to act is not left of the button, on the flop"
+            for _ in range(5):
+                wait("G.over&&G.paid||!!turn")
+                if ev("!!G.over"): break
+                ev("turn(['call'])"); g.wait_for_timeout(150)
+            wait("G.over&&G.paid"); assert ev("P.reduce((s,p)=>s+p.stack,0)") == 12000, "chips"
+            wait("btn==1&&G.many&&$('#msg').textContent.includes('picks the game')"); wait("btn==1&&!G.many&&P[0].cards.length==nc"); assert ev("picked") != "nlh"; said = "bomb pot of 600 in Omahabac, then " + ev("$('#game').textContent")
         else:
             wait(MINE); g.keyboard.press("Shift+O"); assert ev("!!P[0].live&&!!turn"), "sitting out folded a live hand"; g.wait_for_timeout(300); ev("turn(['fold'])"); n = ev("window.hands||0"); g.wait_for_timeout(500); g.keyboard.press("n")
             wait(f"(window.hands||0)>{n}&&G.on"); g.wait_for_timeout(300); shot("0away"); assert ev("P[0].cards.length==0&&!P[0].put"), "dealt in while away"; g.keyboard.press("n")
