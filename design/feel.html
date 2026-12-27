@@ -510,9 +510,9 @@ function fill(e,n){const L=[];let r=n;for(const k of KS){const v=k[0];let c=0;wh
   if(!e.a){e.a=document.createElement('div');e.a.className='amt';e.append(e.a)}e.n=n;e.a.textContent=fmt(n)}
 // Wide piles grow away from the plate beside them, and the amount stays on the open side.
 function lean(c,i){c.classList.toggle('left',i>3);}
-function units(){P.forEach(p=>{p.st.rid=(p.st.rid||0)+1;p.st.v=p.stack;p.st.textContent=fmt(p.stack)});potN.rid=(potN.rid||0)+1;potN.v=pot;potN.textContent=fmt(pot);document.querySelectorAll('.chips').forEach(e=>{if(e.a&&e.n!=null)e.a.textContent=fmt(e.n)});
+function units(){P.forEach(p=>{p.st.rid=(p.st.rid||0)+1;p.st.v=p.stack;p.st.textContent=p.eq||fmt(p.stack)});potN.rid=(potN.rid||0)+1;potN.v=pot;potN.textContent=fmt(pot);document.querySelectorAll('.chips').forEach(e=>{if(e.a&&e.n!=null)e.a.textContent=fmt(e.n)});
   if(turn){const c=call();$('#call span').textContent=c?(c==P[0].stack?'All in ':'Call ')+fmt(c):'Check';if(canRaise()){const v=val;val=0;setVal(v)}}else adv()}
-function money(p){roll(p.st,p.stack)}
+function money(p){if(p.eq)p.st.v=p.stack;else roll(p.st,p.stack)}
 function setPot(){roll(potN,pot);$('#pot').style.visibility=pot?'visible':'hidden'}
 function speak(p,t){p.nm.textContent=t;p.nm.classList.add('say');clearTimeout(p.tm);if(t!='Fold'&&t!='All in')p.tm=setTimeout(()=>quiet(p),1700/spd())}
 function quiet(p){clearTimeout(p.tm);p.nm.textContent=p.n;p.nm.classList.remove('say')}
@@ -650,24 +650,35 @@ function slideIn(c,x,y,r,dx,dy,spin=0){put(c,x+dx,y+dy,r+spin);if(calm||AUTO)ret
 // hole cards slide out from the middle side of each seat
 function dealTo(c,x,y,r){const a=g.cx-x,b=g.board-y,d=Math.hypot(a,b)||1,far=g.big?96:64;return slideIn(c,x,y,r,a/d*far,b/d*far,a<0?-34:34)}
 function turnUp(c){c.classList.add('up');if(!calm&&!AUTO)c.firstChild.animate([{scale:1},{scale:1.09,offset:.4},{scale:1}],{duration:340,easing:'ease-out'})}
-async function street(n){await sweep();G.cur=0;adv();const allin=can().length<2&&inn().length>1;if(allin&&!G.shown){G.shown=1;await show(inn());await sleep(500)}
+async function street(n){await sweep();G.cur=0;adv();const allin=can().length<2&&inn().length>1;if(allin&&!G.shown){G.shown=1;await show(inn());odds();await sleep(500)}
   const at=board.length,cs=Array.from({length:n},()=>deck.pop());board.push(...cs);
   await sleep(allin&&n==1?(at==4?2200:1500):500);
   // the flop is laid down as one stack, turned over, then spread; turn and river just slide in and turn over
   const L=cs.map((cd,k)=>{const c=mkCard(g.bw);face(c,cd);bEl.push(c);slideIn(c,bx(at),g.board,0,g.bw*.7,0);return c});
   await sleep(200);snd.flip();L.forEach(turnUp);
   if(n>1){await sleep(190);L.forEach((c,k)=>k&&mv(c,bx(k),g.board,{ms:460}));await sleep(200)}
-  await sleep(300);hint()}
+  await sleep(300);hint();if(allin)odds()}
+/* all in with the hands face up: each player's share of the pot, shown where the stack was. Worked out from the open cards only: every
+   possible ending from the flop on, before it a large sample. dead: cards already used by the other run. */
+async function odds(bd=board,dead=[]){const L=inn(),q=G,id=q.oid=(q.oid||0)+1;if(L.length<2||AUTO)return;bd=bd.slice();
+  const out=new Set([...L.flatMap(p=>p.cards),...bd,...dead]),rest=[...Array(52).keys()].filter(c=>!out.has(c)),w=L.map(()=>0),need=5-bd.length;let n=0,t=performance.now(),used=0;
+  const play=ex=>{const b=bd.concat(ex),k=L.map(p=>best(p.cards,b).k),m=Math.max(...k),e=k.filter(x=>x==m).length;k.forEach((x,i)=>{if(x==m)w[i]+=1/e});n++};
+  const breathe=async()=>{const d=performance.now()-t;if(d>10){used+=d;await new Promise(f=>setTimeout(f));t=performance.now()}}; // never holds up a frame
+  if(!need)play([]);else if(need==1)for(const c of rest)play([c]);
+  else if(need==2)for(let i=0;i<rest.length;i++)for(let j=i+1;j<rest.length;j++){play([rest[i],rest[j]]);await breathe()}
+  else while(used<600&&n<6000){for(let i=0;i<need;i++){const j=i+Math.floor(Math.random()*(rest.length-i));[rest[i],rest[j]]=[rest[j],rest[i]]}play(rest.slice(0,need));await breathe()}
+  if(G!=q||q.oid!=id||q.paid)return;
+  L.forEach((p,i)=>{const x=w[i]/n*100;p.eq=x&&x<1?'<1%':x>99&&x<100?'>99%':Math.round(x)+'%';quiet(p);p.st.rid=(p.st.rid||0)+1;p.st.textContent=p.eq})}
 /* run it twice: everybody still in must say yes, then the rest of the board is dealt two times from the same deck, for half the pot each */
 const RUN=n=>{const f=G.ask;if(f){G.ask=0;$('#once').hidden=$('#two').hidden=true;f(n==2)}};$('#once').onclick=()=>RUN(1);$('#two').onclick=()=>RUN(2);
-async function askTwice(){G.asked=1;await sweep();G.cur=0;adv();if(!G.shown){G.shown=1;await show(inn());await sleep(500)}
-  const bots=inn().filter(p=>p.i).every(()=>Math.random()<.85);let yes=true;
+async function askTwice(){G.asked=1;await sweep();G.cur=0;adv();if(!G.shown){G.shown=1;await show(inn());odds();await sleep(500)}
+  const bots=inn().filter(p=>p.i).every(()=>window.agree||Math.random()<.85);let yes=true;
   if(P[0].live&&!AUTO){note('Run it twice?',0);$('#live').textContent='Run it twice?';$('#once').hidden=$('#two').hidden=false;snd.turn();yes=await new Promise(res=>{G.ask=res;setTimeout(()=>RUN(1),1e4)})}else await sleep(900);
   G.two=yes&&bots;note(G.two?'Running it twice':'Running it once',1500);await sleep(700)}
 async function runTwice(){const base=board.slice();G.boards=[];words();bEl.forEach((c,i)=>{c.k=i;c.run=0;const[x,y,,z]=bpos(c);mv(c,x,y,{s:z})});await sleep(500);
   for(const run of[1,2]){const bd=base.slice();G.boards.push(bd);
     while(bd.length<5){const n=bd.length?1:3,L=Array.from({length:n},(_,j)=>{const c=mkCard(g.bw);c.k=bd.length+j;c.run=run;face(c,deck.pop());bEl.push(c);const[x,y,,z]=bpos(c);put(c,x+30,y,0,z);mv(c,x,y,{s:z,ms:300});return c});bd.push(...L.map(c=>c.c));
-      await sleep(220);snd.flip();L.forEach(turnUp);hint();await sleep(bd.length==5?1100:800)}}
+      await sleep(220);snd.flip();L.forEach(turnUp);hint();odds(bd,run==2?G.boards[0]:[]);await sleep(bd.length==5?1100:800)}}
   board=G.boards[0]}
 async function show(L){for(const p of L){if(p.i&&p.ce[0]&&!p.ce[0].open){p.ce.forEach((c,i)=>{face(c,p.cards[i]);c.open=1;if(nc==2)c.style.zIndex=25;c.classList.add('up');const[x,y,r,s]=oppCard(p,i,1);mv(c,x,y,{r,s,ms:380,ease:SNAP})});snd.flip(p.el.x);await sleep(420)}}}
 /* rabbit hunt: after everybody folds, the board cards that would have come, in the order they would really have been dealt */
@@ -698,11 +709,12 @@ async function hand(){pre=null;$('#skip').hidden=$('#rabbit').hidden=true;board=
   const paid=[...won.values()].reduce((a,b)=>a+b,0);if(paid<total){const f=[...won.keys()][0];won.set(f,won.get(f)+total-paid)}
   const v=res[0].v;
   for(const[n,{v,w}]of res.entries()){const main=[...w.entries()].sort((a,b)=>b[1]-a[1])[0][0],who=main.i?main.n+' wins ':'You win ',hand=v?', '+say(v.get(main)).toLowerCase():'';
-    if(v){const use=v.get(main).use;await sleep(260);all.forEach((c,i)=>{if(G.two){const[x,y,,z]=bpos(c);mv(c,x,y,{s:z,ms:200})}});
+    if(v){const use=v.get(main).use;await sleep(260);if(G.two)odds(runs[n]);all.forEach((c,i)=>{if(G.two){const[x,y,,z]=bpos(c);mv(c,x,y,{s:z,ms:200})}});
       for(const c of[...all,...L.flatMap(p=>p.ce)]){const other=G.two&&c.run&&c.run!=n+1,on=use.includes(c.c)&&!other;c.classList.toggle('dim',!on);if(on&&all.includes(c)&&!G.two)mv(c,c.x,c.y-9,{ms:380,ease:SNAP})}}
     await sleep(v?420:120);const many=w.size>1&&v&&[...w.keys()].every(p=>v.get(p).k==v.get(main).k);
     note((G.two?(n?'Second: ':'First: '):'')+(many?'split pot'+hand:who+fmt(w.get(main))+hand).replace(/^./,c=>G.two?c:c.toUpperCase()),0);$('#live').textContent=$('#msg').textContent;if(G.two&&!n)await sleep(2300)}
   $('#pot').style.visibility='hidden';const mine=won.has(P[0]);if(mine)buzz([20,50,20,50,40]);
+  G.paid=1;P.forEach(p=>{if(p.eq){p.eq=null;p.st.v=p.stack;p.st.textContent=fmt(p.stack)}});
   for(const[p,a]of won){p.stack+=a;slide(mkChips(a,g.cx,g.pot),...g.seats[p.i],560);
     setTimeout(()=>{quiet(p);p.el.classList.add('win');money(p);if(!AUTO&&!calm)p.el.querySelector('.plate').animate([{scale:1},{scale:1.1},{scale:1}],{duration:380,easing:EASE})},330/spd())}
   G.over=1;$('#skip').hidden=false;pot=0;$('#rabbit').hidden=!!v||board.length>4;await sleep(v?4200:3000);$('#rabbit').hidden=true;$('#made').textContent='';$('#msg').classList.remove('on');
