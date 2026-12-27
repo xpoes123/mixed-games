@@ -15,7 +15,7 @@ footer button{flex:1;padding:0 8px;font-size:15px;max-width:330px}#hand{backgrou
 <footer><button id="hand">Play a hand</button></footer>
 <script src="sounds/clips.js"></script>
 <script>
-const NAMES={turn:['Flip','a card turned or laid down'],muck:['Fold','cards pushed away'],knock:['Check','a knock on the table'],turnnote:['Your turn','one soft note'],call:['Call','a few chips'],bet:['Bet','a small stack'],big:['Big bet','a tall stack'],allin:['All in','the whole stack'],alert:['Time low','8 seconds left'],tick:['Last seconds','a clock ticking']};
+const NAMES={turn:['Flip','a card turned or laid down'],muck:['Fold','cards pushed away'],knock:['Check','a knock on the table'],turnnote:['Your turn','a light tap and a low, soft tone'],call:['Call','a few chips'],bet:['Bet','a small stack'],big:['Big bet','a tall stack'],allin:['All in','the whole stack'],alert:['Time low','8 seconds left'],tick:['Last seconds','a clock ticking']};
 const bufs={},last={};let ac;
 function ctx(){if(!ac)ac=new AudioContext();if(ac.state!='running')ac.resume();return ac}
 async function get(b){return bufs[b]??=await ctx().decodeAudioData(Uint8Array.from(atob(b),c=>c.charCodeAt(0)).buffer)}
