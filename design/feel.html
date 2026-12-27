@@ -408,13 +408,19 @@ async function round(first,cur){G.cur=cur;G.inc=BB;G.min=cur+BB;G.n=0;const acte
     else{speak(p,'Check');snd.knock(p.el.x,p.i?.5:1);if(!p.i)buzz([14,70,14])}
     acted.set(p,G.cur);adv();await sleep(350)}}
 function hint(){if(!P[0].live)return;const b=P[0].cards.length?best(P[0].cards.concat(board)):null;const[a,c]=P[0].cards;$('#made').textContent=b?say(b):a>>2==c>>2?'Pair of '+pl(a>>2).toLowerCase():''}
-// a card is set down where it belongs, never flown across the table
-function setDown(c,x,y,r=0){put(c,x,y,r);if(!calm&&!AUTO)c.firstChild.animate([{opacity:0,translate:'0 -9px',scale:1.05},{opacity:1,offset:.45},{opacity:1,translate:'0 0',scale:1}],{duration:190,easing:'cubic-bezier(.2,.8,.3,1)'})}
+// a short, quick slide into place that slows as felt would slow it; (dx,dy) is how far away it starts
+function slideIn(c,x,y,r,dx,dy,spin=0){put(c,x+dx,y+dy,r+spin);if(calm||AUTO)return put(c,x,y,r);
+  c.firstChild.animate([{opacity:0},{opacity:1}],{duration:90/pace()});return mv(c,x,y,{r,ms:360,ease:'cubic-bezier(.15,.8,.25,1)'})}
+// hole cards slide out from the middle side of each seat
+function dealTo(c,x,y,r){const a=g.cx-x,b=g.board-y,d=Math.hypot(a,b)||1,far=g.big?96:64;return slideIn(c,x,y,r,a/d*far,b/d*far,a<0?-34:34)}
 function turnUp(c){c.classList.add('up');if(!calm&&!AUTO)c.firstChild.animate([{scale:1},{scale:1.09,offset:.4},{scale:1}],{duration:340,easing:'ease-out'})}
 async function street(n){await sweep();G.cur=0;adv();const allin=can().length<2&&inn().length>1;if(allin&&!G.shown){G.shown=1;await show(inn());await sleep(500)}
   const at=board.length,cs=Array.from({length:n},()=>deck.pop());board.push(...cs);
   await sleep(allin&&n==1?(at==4?2200:1500):500);
-  await Promise.all(cs.map(async(cd,k)=>{await sleep(k*110);const c=mkCard(g.bw);face(c,cd);bEl.push(c);setDown(c,bx(at+k),g.board);await sleep(150);turnUp(c);if(k==0)snd.flip()}));
+  // the flop is laid down as one stack, turned over, then spread; turn and river just slide in and turn over
+  const L=cs.map((cd,k)=>{const c=mkCard(g.bw);face(c,cd);bEl.push(c);slideIn(c,bx(at),g.board,0,g.bw*.7,0);return c});
+  await sleep(200);snd.flip();L.forEach(turnUp);
+  if(n>1){await sleep(190);L.forEach((c,k)=>k&&mv(c,bx(k),g.board,{ms:460}));await sleep(200)}
   await sleep(300);hint()}
 async function show(L){for(const p of L){if(p.i&&p.ce[0]&&!p.ce[0].open){p.ce.forEach((c,i)=>{face(c,p.cards[i]);c.open=1;c.style.zIndex=25;c.classList.add('up');mv(c,...oppCard(p,i,1).slice(0,2),{r:i?4:-4,s:1.24,ms:380,ease:SNAP})});snd.flip(p.el.x);await sleep(420)}}}
 /* ---------- one hand ---------- */
@@ -423,8 +429,8 @@ async function hand(){pre=null;$('#skip').hidden=true;board=[];bEl=[];pot=0;G={p
   btn=(btn+1)%6;dealer(1);await sleep(1900);
   wager(P[(btn+1)%6],BB/2);wager(P[(btn+2)%6],BB);await sleep(260);
   for(let k=0;k<2;k++)for(let j=1;j<=6;j++){const p=P[(btn+j)%6],c=mkCard(p.i?g.sw:g.hw,p.i?'':'mine');p.ce.push(c);
-    p.i?setDown(c,...oppCard(p,k).slice(0,2),k?7:-7):(face(c,p.cards[k]),setDown(c,hx(k),g.hero,k?4:-4));await sleep(70)}
-  await sleep(230);const me=P[0].ce;snd.flip();for(const c of me){turnUp(c);await sleep(110)}grab(me);hint();G.on=1;
+    p.i?dealTo(c,...oppCard(p,k).slice(0,2),k?7:-7):(face(c,p.cards[k]),dealTo(c,hx(k),g.hero,k?4:-4));await sleep(75)}
+  await sleep(230);const me=P[0].ce;snd.flip();for(const c of me){turnUp(c);await sleep(70)}grab(me);hint();G.on=1;
   await round(btn+3,BB);G.pre=0;
   for(const n of[3,1,1]){if(inn().length<2)break;await street(n);if(can().length>1)await round(btn+1,0)}
   G.over=1;adv();await sweep();
