@@ -286,6 +286,17 @@ def test_a_restart_and_what_is_not_kept(tmp_path):
     assert log and not any(x in e for e, in log for x in ids)
 
 
+def test_tables_left_before_a_restart_make_room_after_it(tmp_path):
+    clock = Clock(turn=.1, bank=0, alone=1.5, runout=.01, ask=.1)
+    with site(tmp_path / "p.db", max_practice=2, clock=clock, away_after=.02, bot_pace=.01) as s:
+        gone = [practice(s, n) for n in ("Ann", "Ben")]
+        for p in gone:
+            p.close()
+        wait_for(lambda: all(r.table.asleep and not r.table.hand for r in s.server._practice()), 10)
+    with site(tmp_path / "p.db", max_practice=2, clock=clock, away_after=.02, bot_pace=.01) as s:
+        assert len(s.server._practice()) == 2 and not hasattr(practice(s, "Cat"), "error")
+
+
 @pytest.mark.parametrize("game", ["nlhe", "plo6"])
 def test_bots_play_like_friends(game):
     """Few hands are all in, even with six cards and somebody who never folds; most are bet at."""

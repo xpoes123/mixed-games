@@ -1593,6 +1593,7 @@ class Table:
         state = {k: getattr(self, k) for k in self._SAVED}
         state["people"] = [asdict(p) for p in self.people.values()]
         state["online"] = sorted(self.online)
+        state["away"] = self.host_away_since
         state["dealt"] = [[seat, pid, self.names[seat]] for seat, pid in self.dealt.items()]
         return state, self.hand.dump() if self.hand else None
 
@@ -1617,7 +1618,8 @@ class Table:
         t.deadline = t.deadline and max(t.deadline, now + RESTART_GRACE)
         # Nobody is connected, but most were a moment ago. The server takes away those who do not come back.
         t.online = {pid for pid in state["online"] if pid in t.people and t.people[pid].token}
-        t.host_away_since = None if t.host in t.online else now
+        # A practice table left long ago must not look like one in use, or a restart would leave no room for new ones.
+        t.host_away_since = None if t.host in t.online else t.practice and state.get("away") or now
         if t.flip and t.flip["deadline"] is not None:
             t.flip = {**t.flip, "deadline": max(t.flip["deadline"], now + RESTART_GRACE)}
         if t.offer:
