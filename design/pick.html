@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pick the table sounds</title>
+<style>
+@font-face{font-family:Archivo;src:url(fonts/archivo.woff2) format("woff2");font-weight:100 900;font-stretch:62% 125%}
+*{box-sizing:border-box}body{margin:0;background:#0b0c0e;color:#fff;font:500 16px/1.4 Archivo,Arial,sans-serif;-webkit-tap-highlight-color:transparent}
+main{max-width:680px;margin:0 auto;padding:28px 16px 120px}h1{font-size:28px;letter-spacing:-.02em;margin:0 0 6px}p{margin:0 0 20px;color:#a4a9b2}
+section{padding:16px 0;border-top:1px solid #ffffff1c}h2{font-size:18px;margin:0 0 10px}h2 small{font-weight:500;font-size:14px;color:#a4a9b2;margin-left:8px}
+.o{display:flex;flex-wrap:wrap;gap:8px}button{font:650 16px Archivo,Arial,sans-serif;color:#fff;border:0;border-radius:8px;background:#22252a;min-width:52px;height:52px;padding:0 16px;cursor:pointer;touch-action:manipulation}
+button:active{transform:scale(.96)}button[aria-pressed=true]{background:#fff;color:#0d0e10}:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.none[aria-pressed=true]{background:#d3202c;color:#fff}
+footer{position:fixed;inset:auto 0 0;background:#0b0c0ef2;border-top:1px solid #ffffff24;padding:12px 16px calc(12px + env(safe-area-inset-bottom));display:flex;gap:8px;justify-content:center}
+footer button{flex:1;max-width:330px}#hand{background:#0f5a3c}#copy{background:#d3202c}
+</style></head><body><main><h1>Pick the table sounds</h1><p>Tap to hear one. The last one you tap is your pick, and the table uses it. All are real recordings.</p><div id="list"></div></main>
+<footer><button id="hand">Play a hand</button><button id="copy">Copy my picks</button></footer>
+<script src="sounds/takes.js"></script>
+<script>
+const NAMES={deal:['Deal','a card sliding out to a player'],turn:['Flip','a card turned or laid down'],muck:['Fold','cards pushed away'],knock:['Check','a knock on the table'],chip:['One chip','bet slider and your turn'],call:['Call','a few chips'],bet:['Bet','a small stack'],big:['All in','a big shove'],rake:['Win','pulling in the pot'],shuffle:['Shuffle','between hands']};
+const picks=JSON.parse(localStorage.getItem('picks')||'{}'),bad=JSON.parse(localStorage.getItem('badsounds')||'{}'),bufs={},last={};let ac;
+const L=i=>String.fromCharCode(65+i),cur=k=>TAKES[k].find(o=>o.id==picks[k])||TAKES[k][0];
+function ctx(){if(!ac)ac=new AudioContext();if(ac.state!='running')ac.resume();return ac}
+async function get(b){return bufs[b]??=await ctx().decodeAudioData(Uint8Array.from(atob(b),c=>c.charCodeAt(0)).buffer)}
+async function play(o,at=0,vol=1){const c=ctx(),n=last[o.id]=((last[o.id]??-1)+1)%o.clips.length,b=await get(o.clips[n]),s=c.createBufferSource(),g=c.createGain();s.buffer=b;g.gain.value=vol;s.connect(g).connect(c.destination);s.start(c.currentTime+at);window.count=(window.count||0)+1}
+const save=()=>{localStorage.setItem('picks',JSON.stringify(picks));localStorage.setItem('badsounds',JSON.stringify(bad))};
+function draw(){document.querySelector('#list').replaceChildren(...Object.entries(NAMES).map(([k,[n,d]])=>{const s=document.createElement('section'),h=document.createElement('h2'),o=document.createElement('div');h.textContent=n;const m=document.createElement('small');m.textContent=d;h.append(m);o.className='o';
+  TAKES[k].forEach((t,i)=>{const b=document.createElement('button');b.textContent=L(i);b.setAttribute('aria-label',n+' option '+L(i));b.setAttribute('aria-pressed',!bad[k]&&cur(k)==t);b.onclick=()=>{picks[k]=t.id;delete bad[k];save();play(t);[...o.children].forEach(x=>x.setAttribute('aria-pressed',x==b))};o.append(b)});
+  const x=document.createElement('button');x.textContent='None are good';x.className='none';x.setAttribute('aria-pressed',!!bad[k]);x.onclick=()=>{bad[k]=1;save();[...o.children].forEach(y=>y.setAttribute('aria-pressed',y==x))};o.append(x);s.append(h,o);return s}))}
+document.querySelector('#hand').onclick=async()=>{const seq=[['shuffle',0],...Array.from({length:12},(_,i)=>['deal',2.6+i*.135]),['turn',4.7],['turn',4.83],['call',6],['knock',7.2],['turn',8.4],['turn',8.75],['bet',10],['muck',11.2],['call',12.4],['turn',13.6],['big',15],['call',16.6],['turn',18],['rake',19.4]];
+  await Promise.all(Object.keys(NAMES).flatMap(k=>cur(k).clips.map(get)));for(const[k,t]of seq)play(cur(k),t)};
+document.querySelector('#copy').onclick=async e=>{const t='Table sounds: '+Object.keys(NAMES).map(k=>NAMES[k][0]+' '+(bad[k]?'none':L(TAKES[k].indexOf(cur(k))))).join(', ');try{await navigator.clipboard.writeText(t);e.target.textContent='Copied, paste it to Claude'}catch{e.target.replaceWith(Object.assign(document.createElement('input'),{value:t,readOnly:true,style:'flex:1;min-width:0;font:16px Arial;border-radius:8px;padding:0 12px'}))}setTimeout(()=>e.target.textContent='Copy my picks',2500)};
+draw();
+</script></body></html>
