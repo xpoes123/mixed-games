@@ -86,17 +86,28 @@ Fixed limit has min == max. Draw rounds send `"discard": {"max": 5}`; `cards` ar
 
 ## Joining
 none -> pending -> member, or declined. Host sees name and requested stack, may edit the stack, then approves.
-- Same cookie reconnects straight to its seat. New device or cleared browser requests again, and the host can approve it as
-  `replaces` an existing person, which revokes the old cookie.
+- Same cookie reconnects straight to its seat. Otherwise see Taking your seat back.
 - One pending request per cookie, capped per table. Declined people wait before asking again.
 - Someone approved mid-hand is dealt in on the next hand. Host leaving passes host to the longest-seated player.
 - A request may carry a short note, and the host sees whether that cookie has played here before, so they know who is asking.
 - Names are unique per table, with lookalike letters treated as equal, so nobody can pose as someone already seated.
 - Declined twice blocks that cookie at that table. The host can lock the table to new requests.
-- `replaces` takes effect only between hands, so a wrong approval never exposes cards in play. Refused while the old device is connected.
 - The host may name a co-host, who can approve and decline and nothing else. Nobody is ever approved automatically.
 - Host away 5 minutes with no co-host: play continues, the longest-seated player may pause and resume, requests wait.
-- The host gets a one-time recovery code when creating the table (shown once, stored hashed) to regain it from another browser.
+
+### Taking your seat back
+Must take seconds. All three routes keep seat, chips, cards and host role, and sign out the old device.
+1. **Still have the old device:** "Move to another device" shows a QR code and link. 256-bit secret in the URL fragment (never
+   sent in a request line), stored hashed, works once, for 2 minutes. No approval; works mid-hand.
+2. **Lost cookies or phone:** "I was already playing", then your name and your PIN. Each player sets a 6 digit PIN when
+   asking for a seat (required for the host, optional for others). No approval; works mid-hand.
+   PIN is stored with scrypt and a per-person salt. 5 wrong tries lock that PIN until the host clears it; also limited per IP.
+   Wrong name, wrong PIN, no PIN and locked all give the same answer in the same time.
+3. **No PIN:** the request goes to the host as "Maya wants their seat back", one tap to approve (`approve` with `replaces`).
+   If the old device is connected it is asked "Is this you?" and can refuse; no answer in 30s lets the host's approval stand.
+   Takes effect between hands, so a wrong approval never exposes live cards.
+The table sees "Maya moved to a new device" in the log, so a takeover is never silent. Never list player names to someone
+who is not a member.
 
 ## Play rules
 - 8-game order: 2-7 Triple Draw, Limit Hold'em, Omaha 8, Razz, Stud, Stud 8, No Limit Hold'em, PLO. Host may choose a subset.
