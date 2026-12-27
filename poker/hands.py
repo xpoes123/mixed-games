@@ -16,6 +16,22 @@ class OwnHighHand(StandardHighHand):
         return super().from_game(hole_cards)
 
 
+# The lines of the 3x3 board, as places in the order the cards are dealt: corners 0 1 / 2 3, edges top 4, left 5, right 6, bottom 7, centre 8.
+LINES = ((0, 4, 1), (5, 8, 6), (2, 7, 3), (0, 5, 2), (4, 8, 7), (1, 6, 3), (0, 8, 3), (1, 8, 2))
+
+
+class LineHand(StandardHighHand):
+    """Two of your cards and the three of one row, column or diagonal."""
+
+    @classmethod
+    def from_game(cls, hole_cards, board_cards=()):
+        hole, board = Card.clean(hole_cards), Card.clean(board_cards)
+        lines = [tuple(board[i] for i in line) for line in LINES if max(line) < len(board)]
+        if not lines:
+            raise ValueError("no line")
+        return max(cls(pair + line) for line in lines for pair in combinations(hole, 2))
+
+
 @total_ordering
 class _LeftHand:
     """What the three cards are worth that the best Omaha hand leaves over. Cards speak: if several pairs make that Omaha hand,

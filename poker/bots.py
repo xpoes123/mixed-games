@@ -2,8 +2,12 @@
 so a bot cannot use anything that its seat is not shown. Used by server.py for practice tables and by tools/bots.py."""
 import random
 from bisect import bisect
+from collections import Counter
+from itertools import combinations
 
 from pokerkit import OmahaHoldemHand, StandardHighHand
+
+from poker.hands import LineHand
 
 NAMES = ["Ada", "Bruno", "Cleo", "Dmitri", "Esme", "Felix"]
 RANKS = "23456789TJQKA"
@@ -13,6 +17,8 @@ BEATS = {(2, 3): (.25, .71, .95, .98, .99, 1, 1, 1, 1), (2, 4): (.16, .55, .85, 
          (4, 3): (.10, .46, .83, .94, .97, .99, .99, 1, 1), (4, 4): (.04, .30, .66, .83, .90, .95, .98, 1, 1), (4, 5): (.01, .16, .48, .70, .80, .89, .96, 1, 1),
          (5, 3): (.05, .37, .76, .91, .96, .98, .99, 1, 1), (5, 4): (.02, .22, .56, .77, .86, .93, .97, 1, 1), (5, 5): (0, .10, .37, .61, .74, .86, .95, .99, 1),
          (6, 3): (.02, .30, .68, .86, .93, .96, .98, 1, 1), (6, 4): (.01, .15, .47, .70, .81, .90, .96, 1, 1), (6, 5): (0, .05, .27, .50, .65, .80, .93, .99, 1)}
+LINE = {8: (.01, .19, .53, .78, .9, .95, .98, 1, 1), 9: (0, .09, .36, .65, .81, .9, .96, 1, 1)}  # the same on the square of Tic Tac Tomaha
+CORNERS = {0: .06, 1: .39, 2: .78, 3: .95, 6: 1}  # any two corners are in a line: by how many pairs two own cards make with them
 OWN = dict(zip(MADE, (.15, .5, .8, .9, .96, .97, .99, 1, 1)))  # the five cards themselves, against others who drew too
 
 
@@ -32,19 +38,25 @@ def _starts(n: int) -> list[float]:
 STARTS = {n: _starts(n) for n in (2, 4, 5, 6)}
 
 
+def _pairs(ranks: list[str]) -> int:
+    return sum(n * (n - 1) // 2 for n in Counter(ranks).values())
+
+
 def strength(game: str, hole: list[str], board: list[str]) -> float:
     """0 to 1: about how many random hands this one beats. Plausible, not good poker."""
     if len(board) < 3:
         return bisect(STARTS[len(hole)], _start(hole)) / 500
     ranks, suits = [c[0] for c in hole], [c[1] for c in hole]
-    omaha = game != "nlhe"
-    label = (OmahaHoldemHand if omaha else StandardHighHand).from_game("".join(hole), "".join(board)).entry.label.value
-    score = BEATS[len(hole), len(board)][MADE.index(label)]
+    omaha, line = game != "nlhe", game == "tictac"
+    if line and len(board) < 8:
+        return max(CORNERS[_pairs([*own, *two])] for own in combinations(ranks, 2) for two in combinations((c[0] for c in board), 2))
+    label = (LineHand if line else OmahaHoldemHand if omaha else StandardHighHand).from_game("".join(hole), "".join(board)).entry.label.value
+    score = (LINE[len(board)] if line else BEATS[len(hole), len(board)])[MADE.index(label)]
     if label == "One pair":
         score += .1 if max((c[0] for c in board), key=RANKS.index) in ranks else -.08
     if not omaha and len(board) == 5 and StandardHighHand.from_game("", "".join(board)).entry.label.value == label:
         score *= .45  # everybody has it
-    if len(board) < 5 and any(sum(c[1] == s for c in board) == 2 and suits.count(s) >= 2 for s in "cdhs"):
+    if not line and len(board) < 5 and any(sum(c[1] == s for c in board) == 2 and suits.count(s) >= 2 for s in "cdhs"):
         score = max(score, .6)  # may still be a flush
     if game.startswith("drawma"):  # a part of the pot is for the five cards themselves
         score = (score + OWN[StandardHighHand("".join(hole)).entry.label.value]) / 2
@@ -163,5 +175,5 @@ def delay(state: dict, rng: random.Random) -> float:
         watching = all(p["sitting_out"] or not p["stack"] for p in people)
     if watching:
         wait /= 3
-    opening = hand and hand["bomb"] and hand["street"] == "flop" and hand["log"][-1]["type"] == "street"
+    opening = hand and hand["bomb"] and hand["street"] in ("flop", "corners") and hand["log"][-1]["type"] == "street"
     return wait + 3 if opening else wait  # as Clock.bomb: the page shows the antes, the deal and the flop first

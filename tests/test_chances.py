@@ -9,11 +9,11 @@ from itertools import combinations
 import pytest
 
 from poker.engine import CARDS, Hand
-from poker.games import Stakes
+from poker.games import BOARD, Stakes
 from test_review import STATIC, node
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
-PARTS = {"nlhe": None, "plo": None, "plo5": None, "plo6": None, "drawmaha": ["omaha", "draw"], "omahabac": ["omaha", "bacc"], "omahajack": ["omaha", "blackjack"],
+PARTS = {"nlhe": None, "plo": None, "plo5": None, "plo6": None, "tictac": ["line"], "drawmaha": ["omaha", "draw"], "omahabac": ["omaha", "bacc"], "omahajack": ["omaha", "blackjack"],
          "drawmabacc": ["omaha", "draw", "bacc"], "drawmajack": ["omaha", "draw", "blackjack"]}
 SPOTS = int(os.environ.get("SPOTS", 2))  # for each game and street
 BIG = Stakes(small_blind=500, big_blind=1000)  # so that odd chips do not show
@@ -61,7 +61,7 @@ def endings(hand, few=None, rng=None):
     """The same hand with other cards on top of the deck. What is swapped away was closed: in the deck, folded or thrown away."""
     view, base = hand.view(None), hand.dump()
     seen = set(re.findall(r'"card": "(\w\w)"', json.dumps(view)))
-    closed, places = [c for c in CARDS if c not in seen], hand.left[:5 - len(view["board"])]
+    closed, places = [c for c in CARDS if c not in seen], hand.left[:BOARD[hand.game] - len(view["board"])]
     for end in [rng.sample(closed, len(places)) for _ in range(few)] if few else combinations(closed, len(places)):
         dump = copy.deepcopy(base)
         cards = dump["decks"][0]["cards"]
@@ -88,7 +88,7 @@ def played(hands, seats):
     return [won[s] / n for s in seats]
 
 
-@pytest.mark.parametrize("game", PARTS)
+@pytest.mark.parametrize("game", [g for g in PARTS if g != "tictac"])
 def test_every_ending_as_the_engine_pays_it(game):
     rng, spots, want = random.Random(game), [], []
     for street in ("flop", "turn"):
@@ -103,6 +103,17 @@ def test_every_ending_as_the_engine_pays_it(game):
         far = max(abs(a - b) for a, b in zip(got, w, strict=True))
         print(f"{game}: {100 * far:.4f} points")
         assert far < .0005
+
+
+def test_the_square():
+    """Tic Tac Tomaha: with only the centre to come every ending counts, with the edges to come as well it is a large sample."""
+    rng = random.Random("square")
+    for street, some in (("edges", None), ("edges", None), ("edges", None), ("corners", int(os.environ.get("PLAYOUTS", 700)))):
+        hand = all_in("tictac", street, rng)
+        spot, seats = open_cards(hand.view(None))
+        assert len(spot[2]) == (8 if street == "edges" else 4)
+        got, want = js([spot])[0], played(endings(hand, some, rng) if some else endings(hand), seats)
+        assert sum(got) == pytest.approx(1) and max(abs(a - b) for a, b in zip(got, want, strict=True)) < (.09 if some else .0005)
 
 
 @pytest.mark.parametrize("game", ["omahabac", "drawmajack"])
@@ -121,7 +132,7 @@ def test_before_the_flop(game):
 def test_the_next_cards_change_nothing(game):
     """Hands with the same open cards and other cards to come are the same to every viewer, and so are the numbers."""
     rng = random.Random(game + "x")
-    hand = all_in(game, "flop", rng)
+    hand = all_in(game, "corners" if game == "tictac" else "flop", rng)
     others = list(endings(hand, 6, rng))
     assert all(public(o) == public(hand) for o in others)
     assert len({json.dumps(x) for x in js([open_cards(o.view(None))[0] for o in others])}) == 1

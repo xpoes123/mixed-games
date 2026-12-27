@@ -51,6 +51,10 @@ export function omahaValue(hole, board) {
   return top;
 }
 
+/** Tic Tac Tomaha: the lines of the square, as places in dealing order (poker/hands.py). Two from the hand and one whole line, or -1. */
+export const LINES = [[0, 4, 1], [5, 8, 6], [2, 7, 3], [0, 5, 2], [4, 8, 7], [1, 6, 3], [0, 8, 3], [1, 8, 2]];
+export const lineValue = (hole, board) => Math.max(-1, ...LINES.filter((l) => l.every((i) => i < board.length)).map((l) => omahaValue(hole, l.map((i) => board[i]))));
+
 const ONE = ["two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "jack", "queen", "king", "ace"];
 const many = (r) => ONE[r] === "six" ? "sixes" : ONE[r] + "s";
 const cap = (t) => t[0].toUpperCase() + t.slice(1);
@@ -62,8 +66,9 @@ export function words(v) {
     `${lead(a)} high flush`, `${cap(many(a))} full of ${many(b)}`, `Four ${many(a)}`, a === 12 ? "Royal flush" : `${lead(a)} high straight flush`][v >> 20];
 }
 
-/** What a hand is called, on any street. */
-export function strength(hole, board) {
+/** What a hand is called, on any street. `lines`: the board is the square of nine. */
+export function strength(hole, board, lines) {
+  if (lines && board.length) { const v = lineValue(hole, board); return v < 0 ? "No line yet" : words(v); }
   if (board.length >= 3) return words(hole.length > 2 ? omahaValue(hole, board) : value([...hole, ...board]));
   const r = hole.map((c) => RANKS.indexOf(c[0])).sort((x, y) => y - x);
   const suits = Object.values(Object.groupBy(hole, (c) => c[1])).filter((g) => g.length > 1).length;

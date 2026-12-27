@@ -1,5 +1,5 @@
 [
-{"why": "other version", "file": "nlhe-side-pot", "edits": [["set", ["v"], 6]], "error": "hand: only versions 1 to 5 can be read", "at": null},
+{"why": "other version", "file": "nlhe-side-pot", "edits": [["set", ["v"], 7]], "error": "hand: only versions 1 to 6 can be read", "at": null},
 {"why": "unknown field", "file": "nlhe-side-pot", "edits": [["set", ["code"], "Zk3v9QeXw0aB_c1D"]], "error": "hand: unknown field", "at": null},
 {"why": "a salt on a card", "file": "nlhe-side-pot", "edits": [["set", ["actions", 3, "salt"], "00"]], "error": "deal: unknown field", "at": 4},
 {"why": "prototype key", "file": "nlhe-side-pot", "edits": [["set", ["__proto__"], {"polluted": true}]], "error": "hand: unknown field", "at": null},
@@ -66,5 +66,8 @@
 {"why": "the next player draws before the cards came", "file": "drawmaha-open-cards", "edits": [["cut", ["actions", 20]]], "error": "seat 2 must be dealt cards first", "at": 21},
 {"why": "an open card dealt face down", "file": "drawmaha-open-cards", "edits": [["cut", ["actions", 17, "up"]], ["set", ["actions", 17, "down"], ["??"]]], "error": "seat 1 is due 0 down and 1 up", "at": 18},
 {"why": "a high half in Omahabac", "file": "omahabac-split", "edits": [["set", ["actions", 15, "half"], "high"]], "error": "the halves of this game are omaha and bacc", "at": 16},
-{"why": "the wrong bacc value", "file": "omahabac-split", "edits": [["set", ["actions", 16, "hand"], "8"]], "error": "seat 1 has 9, not 8", "at": 17, "python_only": true}
+{"why": "the wrong bacc value", "file": "omahabac-split", "edits": [["set", ["actions", 16, "hand"], "8"]], "error": "seat 1 has 9, not 8", "at": 17, "python_only": true},
+{"why": "a line hand in version 5", "file": "tictac-lines", "edits": [["set", ["v"], 5]], "error": "game.hands: must be one of high, omaha_high, low8, omaha_low8, low_a5, low27, badugi, own_high, bacc_left, blackjack_left", "at": null},
+{"why": "three edge cards", "file": "tictac-lines", "edits": [["cut", ["actions", 12, "cards", 3]]], "error": "4 board cards are due", "at": 13},
+{"why": "a hand that is on no line", "file": "tictac-lines", "edits": [["set", ["actions", 21, "hand"], "Full house"]], "error": "seat 1 has Four of a kind, not Full house", "at": 22, "python_only": true}
 ]

@@ -11,7 +11,7 @@ import pytest
 
 from poker import engine
 from poker.engine import CARDS, Hand, IllegalAction
-from poker.games import GAMES, ORDER, READY, SEATS, Stakes
+from poker.games import BOARD, GAMES, ORDER, READY, SEATS, Stakes
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
 OFF = {"fold": False, "check": False, "call": None, "raise": None, "draw": None, "draw_keep": False}
@@ -293,9 +293,9 @@ def test_hidden_card_is_exactly_down_and_public_view_matches():
     assert h.view(1)["log"] == h.view(None)["log"]
 
 
-@pytest.mark.parametrize("game, cards, most", [("nlhe", 2, 21), ("plo", 4, 10), ("plo5", 5, 8), ("plo6", 6, 7)])
+@pytest.mark.parametrize("game, cards, most", [("nlhe", 2, 21), ("plo", 4, 10), ("plo5", 5, 8), ("plo6", 6, 7), ("tictac", 4, 8)])
 def test_the_deck_is_enough_for_a_full_table_and_two_boards(game, cards, most, monkeypatch):
-    assert SEATS[game] == most and most * cards + 10 <= 52 < (most + 1) * cards + 10
+    assert SEATS[game] == most and most * cards + 2 * BOARD[game] <= 52 < (most + 1) * cards + 2 * BOARD[game]
     monkeypatch.setattr(engine, "MAX_SEATS", 99)
     h = Hand.new("h", game, [(i, 5) for i in range(most)], 0, Stakes(), ask_runs=True)
     while h.to_act is not None:
@@ -305,7 +305,7 @@ def test_the_deck_is_enough_for_a_full_table_and_two_boards(game, cards, most, m
         h.deal_next()
     v = h.view(None)
     faces = [c["card"] for x in [*v["boards"], *(p["cards"] for p in v["players"])] for c in x]
-    assert len(faces) == len(set(faces)) == most * cards + 10 and len(v["seals"]) == 1  # never a second deck
+    assert len(faces) == len(set(faces)) == most * cards + 2 * BOARD[game] and len(v["seals"]) == 1  # never a second deck
     assert sum(h.stacks().values()) == 5 * most
     with pytest.raises(ValueError, match="bad seats"):
         Hand.new("h", game, [(i, 5) for i in range(most + 1)], 0, Stakes())
@@ -362,7 +362,7 @@ def test_dump_is_plain_json_and_resumes():
     assert all(twin.view(s) == h.view(s) for s in (None, 1, 2, 3))
 
 
-@pytest.mark.parametrize("game", [g for g in ORDER if g not in ("nlhe", "plo", "plo5", "plo6", "drawmaha", "omahabac", "omahajack", "drawmabacc", "drawmajack")])
+@pytest.mark.parametrize("game", [g for g in ORDER if g not in ("nlhe", "plo", "plo5", "plo6", "tictac", "drawmaha", "omahabac", "omahajack", "drawmabacc", "drawmajack")])
 def test_untested_games_refuse_to_start(game):
     assert game not in READY and game in GAMES
     with pytest.raises(ValueError, match="game not ready"):

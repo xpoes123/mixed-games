@@ -1,6 +1,6 @@
 // Win chances in an all in: each player's average share of the pot, over the boards that can still come.
 // It is given only cards that lie open on the table, never a state. So it cannot know, or give away, what comes next.
-import { best, masks, worth } from "./review-worker.js";
+import { LINES, best, masks, worth } from "./review-worker.js";
 
 const MANY = 20000, TIME = 900; // boards to try when there are too many for all; milliseconds of work at most, on a slow phone
 const LEFT = { bacc: worth.bacc_left, blackjack: worth.blackjack_left };
@@ -30,11 +30,11 @@ function player(cards, parts) {
 const THREES = [];
 for (let i = 0; i < 5; i++) for (let j = i + 1; j < 5; j++) for (let k = j + 1; k < 5; k++) THREES.push([i, j, k]);
 
-/** `parts`: as in wins[].half, for a pot that is not split nothing. `dead`: open cards that cannot come any more. Cards are "Ah".
+/** `parts`: as in wins[].half, for a pot that is not split nothing, and ["line"] for the square of Tic Tac Tomaha. `dead`: open cards that cannot come any more. Cards are "Ah".
  *  Returns a share from 0 to 1 for each hand, or null once `wanted()` is false. Every board is counted when at most two cards are to come. */
 export async function chances(parts, hands, board, dead, wanted = () => true) {
   const games = parts || ["high"], start = board.map(id), out = new Set([...hands.flat(), ...board, ...dead].map(id));
-  const deck = DECK.filter((c) => !out.has(c)), need = 5 - board.length, sum = hands.map(() => 0);
+  const deck = DECK.filter((c) => !out.has(c)), lines = games[0] === "line", need = (lines ? 9 : 5) - board.length, sum = hands.map(() => 0);
   const players = hands.map((h) => player(h, games)), got = hands.map(() => games.map(() => 0));
   // The same open cards give the same numbers on every screen.
   let seed = [...hands.flat(), ...board, ...dead].reduce((n, c) => Math.imul(n ^ id(c) + 1, 16777619), -2128831035);
@@ -44,7 +44,7 @@ export async function chances(parts, hands, board, dead, wanted = () => true) {
   let n = 0, used = 0, t = performance.now();
   for (const many = all ? all.length : MANY; n < many && used < TIME;) {
     const b = start.concat(all ? swap(all, n) : Array.from({ length: need }, (_, i) => swap(deck, i)));
-    const threes = hands[0].length > 2 && THREES.map((x) => { const m = [0, 0, 0, 0]; for (const i of x) m[b[i] & 3] |= 1 << (b[i] >> 2); return m; });
+    const threes = hands[0].length > 2 && (lines ? LINES : THREES).map((x) => { const m = [0, 0, 0, 0]; for (const i of x) m[b[i] & 3] |= 1 << (b[i] >> 2); return m; });
     players.forEach((play, i) => play(b, got[i], threes));
     let first = 1; // what nobody has a hand for goes to the first part
     for (let k = games.length - 1; k >= 0; k--) {

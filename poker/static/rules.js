@@ -1,0 +1,37 @@
+// The rules of every game, in the words of the table. Each game the table can deal needs an entry: tests/test_rules.py.
+import { dialog, el, gameName } from "./panel.js";
+
+const HOLDEM = "Bet, three cards on the board, bet, a fourth, bet, a fifth, bet.";
+const POT = "The most you can bet is the size of the pot.";
+const TWO = "Your hand is exactly two of your own cards and three from the board.";
+const FIVE = ["You get five cards.", HOLDEM, "Your best Omaha hand wins half the pot. It uses exactly two of your cards and three from the board."];
+const DRAW = ["You get five cards.", "Bet, three cards on the board, bet.",
+  "Then the draw, in turn from the left of the button: throw away as many as you like and get new ones.",
+  "If you draw one card you may take it face up. Keep it, or turn it down for a last one face down.",
+  "Bet, a fourth card on the board, bet, a fifth, bet."];
+const BACC = ["Add up the three cards. Aces count 1, tens and pictures 0. Only the last digit counts: 7 + 8 + K is 15, so 5.", "9 is the best."];
+const JACK = ["Add up the three cards. Aces count 1 or 11, pictures 10.", "21 is the best. Over 21 is bust.", "If everybody is bust, the best Omaha hand wins this part too."];
+
+const RULES = {
+  nlhe: ["You get two cards.", HOLDEM, "Best five of the seven cards win.", "You can bet everything at any time."],
+  plo: ["You get four cards.", HOLDEM, TWO, POT],
+  plo5: ["Omaha with five cards.", HOLDEM, TWO, POT],
+  plo6: ["Omaha with six cards.", HOLDEM, TWO, POT],
+  tictac: ["You get four cards. The board is a square of nine.", "Bet, the four corners, bet, the four edges, bet, the centre, bet.",
+    "Your hand is exactly two of your own cards and the three cards of one line: a row, a column or a diagonal.", POT],
+  drawmaha: [...DRAW, "Half the pot goes to the best Omaha hand: exactly two of your cards and three from the board.", "The other half goes to the best five cards in hand, without the board.", POT],
+  omahabac: [...FIVE, "Your other three cards play baccarat for the other half.", ...BACC, POT],
+  omahajack: [...FIVE, "Your other three cards play blackjack for the other half.", ...JACK, POT],
+  drawmabacc: [...DRAW, "The pot is split in three.", "One part for the best Omaha hand: exactly two of your cards and three from the board.", "One part for the best five cards in hand, without the board.",
+    "One part for baccarat, with the three cards your Omaha hand does not use.", ...BACC, POT],
+  drawmajack: [...DRAW, "The pot is split in three.", "One part for the best Omaha hand: exactly two of your cards and three from the board.", "One part for the best five cards in hand, without the board.",
+    "One part for blackjack, with the three cards your Omaha hand does not use.", ...JACK, POT],
+};
+const BOMB = ["Everybody puts in the same amount. There are no blinds.", "Nobody bets before the first board cards. Then the hand goes on as usual."];
+
+/** All of `games` in one list, one of them open. */
+export function showRules(games, open, bomb) {
+  const item = (title, lines, on) => el("details", { name: "rules", open: on }, el("summary", {}, title), el("ul", {}, lines.map((x) => el("li", {}, x))));
+  const d = dialog("Rules", el("div", { class: "rules" }, games.filter((g) => RULES[g]).map((g) => item(gameName(g), RULES[g], g === open)), bomb && item("Bomb pot", BOMB, false)));
+  d.querySelector("[open]")?.scrollIntoView({ block: "nearest" });
+}

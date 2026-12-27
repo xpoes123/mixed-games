@@ -1,4 +1,4 @@
-# Hand files, versions 1 to 4
+# Hand files, versions 1 to 6
 
 One JSON format for a finished hand of any of our games: written by the reviewer, read back by the reviewer, by `python -m poker.handfile`
 or by anyone else. Shape: `docs/hand.schema.json`. Code: `poker/static/handfile.js` (browser) and `poker/handfile.py` (command line, full rules).
@@ -20,10 +20,11 @@ Every field below is required unless marked optional. **Unknown fields are refus
 `draw`, and four more names for `half`. Writers use `3` for every hand of such a game, run twice or not. All of version 2 is in it.
 **Version 4 adds bomb pots**: one field, `bomb`. Writers use `4` for every bomb pot, whatever the game, unless it needs version 5. All of version 3 is in it.
 **Version 5 adds games with three parts**, Drawmabacc and Drawmajack: `hands` may have three entries. Writers use `5` for every hand of such a game, bomb pot or not. All of version 4 is in it.
+**Version 6 adds Tic Tac Tomaha**: the hand type `line_high`, and up to nine cards in the boards of a `gap`. Writers use `6` for every hand of such a game, bomb pot or not. All of version 5 is in it.
 
 | Field | |
 |---|---|
-| `v` | `1`, `2` if the hand was run twice, `3` for the games of version 3, `4` for a bomb pot, `5` for the games of version 5 |
+| `v` | `1`, `2` if the hand was run twice, `3` for the games of version 3, `4` for a bomb pot, `5` for the games of version 5, `6` for those of version 6 |
 | `bomb` | from version 4, only in a bomb pot: the ante in chips. Written after `stakes` |
 | `id` | optional. Hand id, up to 40 of `A-Z a-z 0-9 _ -` |
 | `at` | optional. When it was played, epoch ms |
@@ -46,10 +47,10 @@ Never in a file: salts, seals, deck positions, table codes, person ids. There is
 ```
 | Field | |
 |---|---|
-| `key` | `td27 lhe o8 razz stud stud8 nlhe plo plo5 plo6 drawmaha omahabac omahajack drawmabacc drawmajack`, or a new one. For a key we know, all rules must be exactly ours |
+| `key` | `td27 lhe o8 razz stud stud8 nlhe plo plo5 plo6 tictac drawmaha omahabac omahajack drawmabacc drawmajack`, or a new one. For a key we know, all rules must be exactly ours |
 | `limit`, `cap` | `no`, `pot` or `fixed`. `cap`: bets and raises per street in a fixed game, `null` for none |
 | `forced` | `blinds` or `bring_in` (with antes) |
-| `hands` | what wins: one entry, or two for a split pot, high first; from version 5 up to three. `high`, `omaha_high` and `omaha_low8` (exactly two hole cards), `low8`, `low_a5`, `low27`, `badugi`. Version 3: `own_high` (your own five cards), `bacc_left` and `blackjack_left` (what the three cards are worth that the Omaha hand does not use) |
+| `hands` | what wins: one entry, or two for a split pot, high first; from version 5 up to three. `high`, `omaha_high` and `omaha_low8` (exactly two hole cards), `low8`, `low_a5`, `low27`, `badugi`. Version 3: `own_high` (your own five cards), `bacc_left` and `blackjack_left` (what the three cards are worth that the Omaha hand does not use) Version 6: `line_high`: exactly two hole cards and the three of one row, column or diagonal of a square board of nine |
 | `opens` | who acts first on the first street, and on later ones: `position low_card high_card high_hand low_hand` |
 | `streets` | `deal`: cards to each player, `d` down then `u` up. `board`: community cards. `draw`: players may discard first. `bet`: `small` or `big`. Version 3: `none`, on a street with only a draw: no betting, and each player is dealt the new cards before the next one draws |
 
@@ -142,7 +143,7 @@ python -m poker.handfile check FILE     every hand: ok, or the action number and
 python -m poker.handfile phh FILE       the first hand as PHH
 ```
 `compile_hand(obj) -> Compiled(hand, steps)`, `loads(text) -> (hands, errors)`, `dump_hand(engine_hand, seat=None, names=None, shown=None, anonymous=False) -> obj`, `dumps(hand | hands)`, `to_phh(hand)`.
-PHH knows only our games without `plo5`, `plo6`, `drawmaha`, `omahabac`, `omahajack`, `drawmabacc` and `drawmajack` and complete hands (none run twice), gives all odd chips of a pot to one winner, and refuses a few limit hands with a raise after a short all-in.
+PHH knows only our games without `plo5`, `plo6`, `tictac`, `drawmaha`, `omahabac`, `omahajack`, `drawmabacc` and `drawmajack` and complete hands (none run twice), gives all odd chips of a pot to one winner, and refuses a few limit hands with a raise after a short all-in.
 The steps equal the JavaScript ones. On top it replays the hand through PokerKit and refuses what the shape and the chip counts cannot show: acting out of
 turn, a raise that is too small or not allowed, wrong blinds, a check nobody could make, a loser winning, a wrong split.
 It checks fixed-limit games with a cap of 4 only.
@@ -216,12 +217,18 @@ Then the shows, three streets with their boards, and one `win` per pot.
 {"type":"win","pot":0,"half":"omaha","seat":1,"amount":29,"hand":"Two pair"}, {"type":"win","pot":0,"half":"draw","seat":2,"amount":15,"hand":"Three of a kind"}
 ```
 
+**Tic Tac Tomaha** (`tictac-lines.json`): the nine board cards lie in a square, in the order they are dealt: corners top left, top right, bottom left, bottom right; edges top, left, right, bottom; centre.
+```json
+{"type":"street","name":"corners"}, {"type":"board","cards":["Ks","7d","7h","2c"]}, {"type":"street","name":"edges"}, {"type":"board","cards":["Kd","9s","3h","7c"]},
+{"type":"street","name":"centre"}, {"type":"board","cards":["Jd"]}, {"type":"win","pot":0,"half":null,"seat":1,"amount":40,"hand":"Four of a kind"}
+```
+
 ## Adding a game or an action
 Files already saved must keep loading, unchanged, for good.
 - **A new game** that fits the words above (Big O, badugi, 2-7 single draw, no-limit stud) needs a new `key` and its rules. No new version: files carry
   their rules, so the current reader replays it at once. Add it to `GAMES` in both readers, with a fixture. Never change the rules of a key that is in use:
   a house variant is a new key (`plo5`, `lhe_cap5`).
-- **A new word** (an action, field, hand type, opening rule: a kill pot, a straddle) makes the version `6`, as running it twice made `2`, the split pot games `3`, bomb pots `4` and three parts `5`. Old readers then refuse the file with a clear message
+- **A new word** (an action, field, hand type, opening rule: a kill pot, a straddle) makes the version `7`, as running it twice made `2`, the split pot games `3`, bomb pots `4`, three parts `5` and the square of nine cards `6`. Old readers then refuse the file with a clear message
   instead of replaying it wrongly. New readers keep reading the older ones by filling in what they meant.
 - An action's meaning, above all what `amount` means, never changes. If it has to, it gets a new name.
 - Both readers, the schema, this page and one good and one broken fixture change in the same commit.

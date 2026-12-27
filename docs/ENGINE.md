@@ -2,17 +2,22 @@
 
 `from poker.games import GAMES, ORDER, Stakes` and `from poker.engine import Hand, IllegalAction`
 
-- `ORDER` = `["td27", "lhe", "o8", "razz", "stud", "stud8", "nlhe", "plo", "plo5", "plo6", "drawmaha", "omahabac", "omahajack", "drawmabacc", "drawmajack"]`. `GAMES[key]["name"]` is the display name.
-- **Only `READY` = `["nlhe", "plo", "plo5", "plo6", "drawmaha", "omahabac", "omahajack", "drawmabacc", "drawmajack"]` can be played now.** Any other key raises `ValueError("game not ready")`, so offer `READY`, not
+- `ORDER` = `["td27", "lhe", "o8", "razz", "stud", "stud8", "nlhe", "plo", "plo5", "plo6", "tictac", "drawmaha", "omahabac", "omahajack", "drawmabacc", "drawmajack"]`. `GAMES[key]["name"]` is the display name.
+- **Only `READY` = `["nlhe", "plo", "plo5", "plo6", "tictac", "drawmaha", "omahabac", "omahajack", "drawmabacc", "drawmajack"]` can be played now.** Any other key raises `ValueError("game not ready")`, so offer `READY`, not
   `ORDER`. Everything below about limit, stud and draw games is the planned shape, coded but not tested.
 - `Stakes(small_bet=20, ante=4, bring_in=5, small_blind=5, big_blind=10)`. Whole chips.
   Limit games bet `small_bet` early and twice that late; their blinds are `small_bet // 2` and `small_bet`.
   Stud games use `ante` and `bring_in`. NLHE and PLO use `small_blind` and `big_blind`.
   `Stakes(**dict)` and `dataclasses.asdict(stakes)` convert. Bad values raise `ValueError` with a fixed message.
 - `Hand.new(...)` needs 2 to 6 distinct seats, every stack at least 1, button on one of the seats. Otherwise `ValueError`.
-  `games.SEATS[key]` is how many players one deck serves with two whole boards, nothing burned: `(52 - 10) // cards each`, so `nlhe` 21, `plo` 10,
-  `plo5`, `omahabac` and `omahajack` 8, `plo6` 7. `drawmaha`, `drawmabacc` and `drawmajack` 6, because discards have to come back. More are refused too, whatever the table allows.
+  `games.SEATS[key]` is how many players one deck serves with two whole boards, nothing burned: `(52 - 2 * BOARD[key]) // cards each`, so `nlhe` 21, `plo` 10,
+  `plo5`, `omahabac` and `omahajack` 8, `plo6` 7, `tictac` 8. `drawmaha`, `drawmabacc` and `drawmajack` 6, because discards have to come back. More are refused too, whatever the table allows.
   **A new hand can already be `done`** (blinds or antes put everyone all in). Check `done` after `new`, not only after `act`.
+
+## Tic Tac Tomaha
+- Nine board cards on the streets `corners`, `edges` and `centre`. `hands.LINES` has the eight lines of the square as places in dealing order; the page has the same list in `table.js` and
+  `review-worker.js`. `hands.LineHand` is a PokerKit hand type like any other, so pots, showing, flips and rolls need nothing special.
+- `games.ONCE`: the table does not ask to run these games twice, because a phone has no room for a second square. The engine could.
 
 ## Run it twice
 `Hand.new(..., ask_runs=True)` stops the hand when everybody is all in, two or more hands are live (and shown) and board cards are due.

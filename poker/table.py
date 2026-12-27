@@ -13,7 +13,7 @@ from typing import Annotated, Literal
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationError
 
 from poker.engine import Hand, IllegalAction
-from poker.games import BOARD, GAMES, READY, SEATS as GAME_SEATS, Stakes
+from poker.games import BOARD, GAMES, ONCE, READY, SEATS as GAME_SEATS, Stakes
 
 SEATS = 6
 MAX_CHIPS = 10_000_000
@@ -31,7 +31,7 @@ RESTART_GRACE = 10
 MOVE_SECONDS = 120
 ASK_SECONDS = 30
 READ = 2.1  # after the end of a hand has been shown, before the next deal. Of it .3 is for the way to the browser and its timers
-RUNOUT = {"flop": 1.39, "turn": 2.0, "river": 2.7}  # how long the browser takes over each when nobody can bet any more
+RUNOUT = {"flop": 1.39, "turn": 2.0, "river": 2.7, "corners": 1.28, "edges": 2.28, "centre": 2.7}  # how long the browser takes over each when nobody can bet any more
 PIN_TRIES = 5
 PIN_LOCK = 3600
 
@@ -1277,7 +1277,7 @@ class Table:
         self.names = {p.seat: p.name for p in players}
         self.hand_id = secrets.token_hex(8)
         self.hand = Hand.new(self.hand_id, game, [(p.seat, p.stack) for p in players], button, Stakes(**self.stakes),
-                             self.run_twice == "ask" and not flip, flip, bomb)
+                             self.run_twice == "ask" and not flip and game not in ONCE, flip, bomb)
         self.hand_number += 1
         self.logged = self.told = 0
         self._record(now, "deal", number=self.hand_number, hand=self.hand_id, game=game, flip=flip, bomb=bomb,

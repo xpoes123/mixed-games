@@ -419,8 +419,8 @@ class Hand:
 
     @property
     def last_call(self) -> bool:
-        """Somebody faces a bet on the river and nobody acts after them: a call or a fold ends the hand."""
-        return self.to_act is not None and self.rules["streets"][self.street][0] == "river" == self.rules["streets"][-1][0] \
+        """Somebody faces a bet on the last board card and nobody acts after them: a call or a fold ends the hand."""
+        return self.to_act is not None and self.street == len(self.rules["streets"]) - 1 and BOARD[self.game] > 0 \
             and bool(self.legal()["call"]) and len(self.state.actor_indices) == 1
 
     def open_hands(self) -> None:

@@ -1,13 +1,13 @@
 # Status
 
 ## Now
-- Real tables run at poker.djiang.xyz: nine games, dealer's choice, bomb pots, flips, run it twice, roll for it, win chances, ledger, rebuys, time bank, felts and card backs.
+- Real tables run at poker.djiang.xyz: ten games, dealer's choice, bomb pots, flips, run it twice, roll for it, win chances, ledger, rebuys, time bank, felts and card backs.
 - Play with bots from the start page: one person, three bots, nothing kept.
 - Updates: `tools/release.sh` on main, push main and the tag, `deploy/deploy.sh` on the server (deploy/README.md). On a game night: deploy/GAMENIGHT.md.
 - `design/feel.html` is the prototype. New ideas may start there, but nobody plays on it.
 
 ## Next
-1. Tic Tac Tomaha, then Oma-Limbo and Oma-Guts (branch `games`).
+1. Tables for up to eight, with games shown or greyed out by the number of people (branch `seats`).
 2. Real phones and real Safari: only the Firefox and WebKit engines were tested.
 3. To decide: a file anybody can download with every card of the night, opened after the game (docs/SPEC.md says folded cards stay private).
 4. A rules card for each game, and a button that picks one.

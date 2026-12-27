@@ -13,7 +13,7 @@ from pokerkit import OmahaHoldemHand, StandardHighHand
 
 from poker.engine import CARDS, Hand
 from poker.handfile import HANDS_3
-from poker.hands import describe, hand_type
+from poker.hands import LineHand, describe, hand_type
 from poker.table import Clock, Refused
 from test_table import NOW, host, make, person
 
@@ -235,7 +235,7 @@ def test_recorded_hands_match_the_table(seed, monkeypatch):
 @pytest.mark.parametrize("seed", range(1, 13))
 def test_split_games_and_hands_run_twice(seed, monkeypatch):
     """Every hand seen from start to end replays in full: draws, open cards, both boards, the halves."""
-    states, truth = play(seed, monkeypatch, 24, games=["drawmaha", "omahabac", "omahajack", "drawmabacc", "drawmajack", "plo5", "nlhe"], rotate_every=1, run_twice="ask")
+    states, truth = play(seed, monkeypatch, 24, games=["drawmaha", "omahabac", "omahajack", "drawmabacc", "drawmajack", "plo5", "tictac", "nlhe"], rotate_every=1, run_twice="ask")
     got = node(CHECK % {"static": STATIC}, {"states": states, "truth": truth, "seed": seed})
     assert not got["count"], got["bad"]
     out, whole = got["out"], [h for h in truth.values() if not h["void"]]
@@ -261,7 +261,7 @@ console.log(JSON.stringify(s.sorted().filter((i) => i.hand && i.hand.complete).m
 
 @pytest.mark.parametrize("seed", range(1, 7))
 def test_bomb_pots(seed, monkeypatch):
-    states, truth = play(seed, monkeypatch, 20, games=["nlhe", "drawmaha", "omahajack", "drawmajack"], choice="hand", bomb=3, run_twice="ask")
+    states, truth = play(seed, monkeypatch, 20, games=["nlhe", "drawmaha", "omahajack", "tictac", "drawmajack"], choice="hand", bomb=3, run_twice="ask")
     got = node(CHECK % {"static": STATIC}, {"states": states, "truth": truth, "seed": seed})
     assert not got["count"], got["bad"]
     assert any(s["hand"] and s["hand"]["bomb"] for s in states)
@@ -285,6 +285,26 @@ import { readFileSync } from "node:fs";
 console.log(JSON.stringify(JSON.parse(readFileSync(0, "utf8")).map(([n, h, b]) => W.sideHand(n, h, b))));
 """ % STATIC, cases)
     assert got == [c[3] for c in cases] and "Bust" in got
+
+
+def test_lines_match_the_server():
+    """Tic Tac Tomaha: what the replay and the win chances call a hand, with four, eight and nine cards out."""
+    rng, cases = random.Random(6), []
+    for n in range(300):
+        deal = rng.sample(CARDS, 13)
+        hole, board = deal[:4], deal[4:4 + (4, 8, 9)[n % 3]]
+        try:
+            want = LineHand.from_game("".join(hole), "".join(board)).entry.label.value
+        except ValueError:
+            want = None
+        cases.append([hole, board, want])
+    got = node("""
+import * as W from "%s/review-worker.js";
+import { readFileSync } from "node:fs";
+console.log(JSON.stringify(JSON.parse(readFileSync(0, "utf8")).map(([h, b]) => [W.lineValue(h, b) >> 20, W.strength(h, b, true)])));
+""" % STATIC, cases)
+    labels = ["High card", "One pair", "Two pair", "Three of a kind", "Straight", "Flush", "Full house", "Four of a kind", "Straight flush"]
+    assert all((v, said) == (-1, "No line yet") if c[2] is None else labels[v] == c[2] for c, (v, said) in zip(cases, got, strict=True))
 
 
 def test_storage_never_holds_the_table_code():

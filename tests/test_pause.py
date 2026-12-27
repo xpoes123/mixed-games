@@ -4,13 +4,13 @@ import random
 import pytest
 
 from poker import table as mod
-from poker.games import READY
+from poker.games import ONCE, READY
 from test_choice import choose
 from test_flip_roll import answer, due, facing_a_bet, flip, offer, reload, send, view
 from test_table import NOW, host, make, move, person
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
-ONE = {"nlhe", "plo", "plo5", "plo6"}  # the pot is not split
+ONE = {"nlhe", "plo", "plo5", "plo6", "tictac"}  # the pot is not split
 
 
 def play(game, street=None, answers=None, fold=False, players=3):
@@ -54,10 +54,12 @@ def test_the_quick_ones_stay_quick(game):
 
 @pytest.mark.parametrize("game", READY)
 def test_what_has_more_to_show_gets_more(game):
-    waits = [wait(*play(game, s)) for s in ("preflop", "turn")]
+    waits = [wait(*play(game, s)) for s in ("preflop", "edges" if game == "tictac" else "turn")]
     assert 6 < waits[1] and waits[0] < 18
     if game in ONE:
         assert waits[0] > waits[1] + 2
+    if game in ONCE:
+        return
     # Each street of two runs is sent alone, and shown while the server waits for the next. Only the last one is left at the end.
     assert wait(*play(game, "flop", answers=True)) < 15
 

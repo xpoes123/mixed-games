@@ -1,4 +1,4 @@
-"""The JSON hand format, versions 1 to 5: docs/HANDS.md.
+"""The JSON hand format, versions 1 to 6: docs/HANDS.md.
 
 Reads and checks files, and writes them from an engine hand. The first part does the same checks, in the same order and with the
 same messages, as poker/static/handfile.js; change both together. The last part replays the hand through PokerKit.
@@ -20,14 +20,16 @@ from poker.engine import AUTOMATIONS, LIMITS as STRUCTURES, Hand, _State
 from poker.games import CAP, GAMES as ENGINE_GAMES
 from poker.hands import describe, halves, hand_type
 
-VERSION = 1  # what is written, unless the hand needs a newer word. 2: a board run twice. 3: draws in turn, open cards, HANDS_3. 4: bomb pots. 5: three parts
-VERSIONS = (1, 2, 3, 4, 5)
+VERSION = 1  # what is written, unless the hand needs a newer word. 2: a board run twice. 3: draws in turn, open cards, HANDS_3. 4: bomb pots. 5: three parts. 6: HANDS_6
+VERSIONS = (1, 2, 3, 4, 5, 6)
 LIMITS = {"bytes": 4194304, "hands": 500, "actions": 500, "seats": 10, "chips": 10**12, "name": 40}
 
 # Hand type names in a file -> PokerKit classes.
 HANDS = {"high": "StandardHighHand", "omaha_high": "OmahaHoldemHand", "low8": "EightOrBetterLowHand",
          "omaha_low8": "OmahaEightOrBetterLowHand", "low_a5": "RegularLowHand", "low27": "StandardLowHand", "badugi": "BadugiHand"}
 HANDS_3 = {"own_high": "OwnHighHand", "bacc_left": "BaccHand", "blackjack_left": "BlackjackHand"}  # new in version 3
+HANDS_6 = {"line_high": "LineHand"}  # new in version 6
+TYPES = HANDS | HANDS_3 | HANDS_6
 HALVES = ["high", "low", "omaha", "draw", "bacc", "blackjack"]  # the first two are all that versions 1 and 2 know
 OPENS = ["position", "low_card", "high_card", "high_hand", "low_hand"]
 STAKES = ["ante", "small_blind", "big_blind", "bring_in", "small_bet", "big_bet"]
@@ -40,7 +42,7 @@ FIELDS = {
     "win": ["pot", "half", "seat", "amount", "hand"], "gap": ["board", "hands", "wins"],
 }
 GAMES = {key: {"key": key, "name": g["name"], "limit": g["limit"], "cap": CAP if g["limit"] == "fixed" else None,
-               "forced": g["forced"], "hands": [next(k for k, v in (HANDS | HANDS_3).items() if v == h) for h in g["hands"]],
+               "forced": g["forced"], "hands": [next(k for k, v in TYPES.items() if v == h) for h in g["hands"]],
                "opens": [o.lower() for o in g["opens"]],
                "streets": [{"name": name, "deal": deal, "board": board, "draw": draw, "bet": bet}
                            for name, deal, board, draw, bet in g["streets"]]}
@@ -122,7 +124,7 @@ def _cards(x, path, low, high, unknown):
 
 
 def _types(g):
-    return [hand_type((HANDS | HANDS_3)[h]) for h in g["hands"]]
+    return [hand_type(TYPES[h]) for h in g["hands"]]
 
 
 def _new_words(g):
@@ -138,7 +140,7 @@ def _read_game(o, v=3):
         "limit": _one_of(o["limit"], "game.limit", ["no", "pot", "fixed"]),
         "cap": None if o["cap"] is None else _int(o["cap"], "game.cap", 1, 100),
         "forced": _one_of(o["forced"], "game.forced", ["blinds", "bring_in"]),
-        "hands": [_one_of(h, "game.hands", list(HANDS | (HANDS_3 if v > 2 else {}))) for h in _list(o["hands"], "game.hands", 1, 3 if v > 4 else 2)],
+        "hands": [_one_of(h, "game.hands", list(TYPES if v > 5 else HANDS | HANDS_3 if v > 2 else HANDS)) for h in _list(o["hands"], "game.hands", 1, 3 if v > 4 else 2)],
         "opens": [_one_of(h, "game.opens", OPENS) for h in _list(o["opens"], "game.opens", 2, 2)],
         "streets": [],
     }
@@ -200,8 +202,9 @@ def _read_action(o, v=3):
     if kind == "win":
         return {"type": kind, **_read_win(o, v=v)}
     if kind == "gap":
-        a = {"type": kind, "board": _cards(o["board"], "board", 0, 5, False),
-             **({"board2": _cards(o["board2"], "board2", 0, 5, False)} if "board2" in o else {}), "hands": [], "wins": []}
+        most = 9 if v > 5 else 5
+        a = {"type": kind, "board": _cards(o["board"], "board", 0, most, False),
+             **({"board2": _cards(o["board2"], "board2", 0, most, False)} if "board2" in o else {}), "hands": [], "wins": []}
         for h in _list(o["hands"], "hands", 0, LIMITS["seats"]):
             _fields(h, "hands", ["seat", "cards", "folded", "shown"])
             a["hands"].append({"seat": _int(h["seat"], "seat", 0, 9), "cards": _cards(h["cards"], "cards", 0, 7, True),
@@ -242,7 +245,7 @@ def _read(o) -> dict:
     """Shape only. Gives a clean copy with the fields in the documented order."""
     _fields(o, "hand", ["v", "game", "stakes", "button", "me", "seats", "complete", "actions", "results"], ["id", "at", "bomb"])
     if type(o["v"]) is not int or o["v"] not in VERSIONS:
-        fail("hand: only versions 1 to 5 can be read")
+        fail("hand: only versions 1 to 6 can be read")
     if "bomb" in o and o["v"] < 4:
         fail("hand: unknown field")
     h = {"v": o["v"]}
@@ -982,7 +985,7 @@ def loads(text: str) -> tuple[list[dict], list[dict]]:
         if type(data) is dict and "hands" in data:
             _fields(data, "file", ["v", "hands"])
             if type(data["v"]) is not int or data["v"] not in VERSIONS:
-                fail("file: only versions 1 to 5 can be read")
+                fail("file: only versions 1 to 6 can be read")
             todo = _list(data["hands"], "hands", 1, LIMITS["hands"])
     except HandError as e:
         return file(e.message)
@@ -1047,7 +1050,7 @@ def dump_hand(hand: Hand, seat: int | None = None, names: dict[int, str] | None 
     cards = {p["seat"]: [c.get("card", "??") for c in p["cards"]] for p in view["players"]}
     boards = [[c["card"] for c in board] for board in view.get("boards", [view["board"]])]
     h = {
-        "v": 5 if len(rules["hands"]) > 2 else 4 if hand.bomb else 3 if _new_words(rules) else len(boards), "id": hand.id, "game": rules,
+        "v": 6 if any(k in HANDS_6 for k in rules["hands"]) else 5 if len(rules["hands"]) > 2 else 4 if hand.bomb else 3 if _new_words(rules) else len(boards), "id": hand.id, "game": rules,
         "stakes": {"ante": hand.flip or 0 if blinds else stakes["ante"], "small_blind": (small // 2 if fixed else sb) if blinds else 0,
                    "big_blind": (small if fixed else stakes["big_blind"]) if blinds else 0,
                    "bring_in": 0 if blinds else stakes["bring_in"], "small_bet": small if fixed else 0,

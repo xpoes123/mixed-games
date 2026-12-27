@@ -67,7 +67,7 @@ def test_random_bomb_pots(game):
         assert log[len(ring) + 1]["type"] == ("street" if game in DRAWS or len(behind) > 1 else "show"), "no betting before the flop"
         if len(behind) > 1:
             view = hand.view(None)
-            assert (view["street"], len(view["board"]), hand.to_act) == ("flop", 3, behind[0]) and view["pot"] == sum(min(bomb, x) for x in start.values())
+            assert (view["street"], len(view["board"]), hand.to_act) == (("corners", 4) if game == "tictac" else ("flop", 3)) + (behind[0],) and view["pot"] == sum(min(bomb, x) for x in start.values())
             assert hand.legal()["check"] and hand.legal()["raise"]["min"] == min(10, start[behind[0]] - bomb)
         else:
             tally["all in from the ante"] += 1
@@ -98,7 +98,7 @@ def test_random_bomb_pots(game):
 
         me = rng.choice([None, *seats])
         obj = hf.dump_hand(hand, me)
-        assert (obj["v"], obj["bomb"]) == (5 if len(SPLIT.get(game, "")) == 2 else 4, bomb) and fits(obj, SCHEMA, SCHEMA) and hf.loads(hf.dumps(obj)) == ([obj], [])
+        assert (obj["v"], obj["bomb"]) == (6 if game == "tictac" else 5 if len(SPLIT.get(game, "")) == 2 else 4, bomb) and fits(obj, SCHEMA, SCHEMA) and hf.loads(hf.dumps(obj)) == ([obj], [])
         assert hf.compile_hand(obj).steps[-1]["stacks"] == hand.stacks()
         to_js.append((record(hand, start, me) | {"bomb": bomb}, obj))
     assert all(tally[k] for k in ("all in from the ante", "side pots", "twice", "fold", "short", "everybody")) and bool(tally["draw"]) == (game in DRAWS), tally

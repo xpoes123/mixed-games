@@ -6,6 +6,7 @@ import pytest
 
 from poker import table as mod
 from poker.engine import Hand, seal
+from poker.games import BOARD
 from poker.table import Clock, Table
 from test_privacy_hands import CARD, strings
 from test_privacy_traces import files
@@ -32,7 +33,7 @@ def salts(x):
 
 @pytest.mark.parametrize("game", ["nlhe", "plo", "plo5", "plo6"])
 @pytest.mark.parametrize("street, missing", [("preflop", 5), ("flop", 2), ("turn", 1), ("river", 0)])
-def test_the_cards_that_would_really_have_come(game, street, missing):
+def test_the_cards_that_would_really_have_come(game, street, missing, most=5):
     """The same deck is dealt again with nobody folding: the board must be the real one plus the rabbit cards, in order."""
     for _ in range(5):
         t = make(4, games=[game])
@@ -41,7 +42,7 @@ def test_the_cards_that_would_really_have_come(game, street, missing):
         again = Hand.load(json.loads(json.dumps(t.hand.dump())))
         fold_out(t)
         last = t.history[-1]
-        assert view(t)["rabbit"] is None and len(last["board"]) == 5 - missing
+        assert view(t)["rabbit"] is None and len(last["board"]) == most - missing
         if not missing:
             assert code(ask, t, person(t, 1)) == "illegal"
             continue
@@ -54,6 +55,11 @@ def test_the_cards_that_would_really_have_come(game, street, missing):
         for c in v["rabbit"]["cards"]:
             assert set(c) == {"card", "deck", "i", "salt"}
             assert v["hand"]["seals"][c["deck"]][c["i"]] == seal(c["salt"], c["i"], c["card"])
+
+
+@pytest.mark.parametrize("street, missing", [("preflop", 9), ("corners", 5), ("edges", 1), ("centre", 0)])
+def test_the_rest_of_the_square(street, missing):
+    test_the_cards_that_would_really_have_come("tictac", street, missing, 9)
 
 
 def test_everyone_sees_the_first_ask_and_a_second_changes_nothing():
@@ -179,7 +185,7 @@ def test_tables_stored_before_there_was_a_rabbit():
 
 # --- over the wire ---
 
-@pytest.mark.parametrize("game", ["nlhe", "plo", "plo5", "plo6"])
+@pytest.mark.parametrize("game", ["nlhe", "plo", "plo5", "plo6", "tictac"])
 def test_folded_hands_and_the_rest_of_the_deck_stay_secret(tmp_path, game):
     folder = tmp_path / "data"
     with site(folder / "p.db", clock=Clock(between_hands=30)) as s:
@@ -201,7 +207,7 @@ def test_folded_hands_and_the_rest_of_the_deck_stay_secret(tmp_path, game):
             p.wait(lambda st: st["hand"]["done"])
         on_disk = b"".join(files(folder).values())
         coming = [c["salt"] for c in room.hunt]
-        assert len(coming) == 5 and not any(x.encode() in on_disk for x in deck["salts"])
+        assert len(coming) == BOARD[game] and not any(x.encode() in on_disk for x in deck["salts"])
         assert not any(x in "".join(p.got) for x in coming for p in players), "nothing before somebody asks"
         players[2].do("rabbit", hand=players[2].state["hand"]["hand"])
         for p in players:

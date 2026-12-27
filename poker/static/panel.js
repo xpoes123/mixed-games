@@ -2,16 +2,17 @@
 // Also the small pieces the shell shares: el, toast, dialogs, wording. Other people's text only ever goes in as text nodes.
 
 import { CHOICES, FACES, backOf, cfg, clothOf, onLook, setLook, swatch } from "./looks.js";
+import { showRules } from "./rules.js";
 import { snd } from "./sound.js";
 import { EMOTES, isEmote } from "./talk.js";
 
 export const num = (n) => Number(n).toLocaleString("en-US");
 const signed = (n) => (n > 0 ? "+" : n < 0 ? "\u2212" : "") + num(Math.abs(n));
 const clock = (at) => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-export const GAMES = { nlhe: "No Limit Hold'em", plo: "Pot Limit Omaha", plo5: "5-Card Pot Limit Omaha", plo6: "6-Card Pot Limit Omaha",
+export const GAMES = { nlhe: "No Limit Hold'em", plo: "Pot Limit Omaha", plo5: "5-Card Pot Limit Omaha", plo6: "6-Card Pot Limit Omaha", tictac: "Tic Tac Tomaha",
   drawmaha: "Drawmaha", omahabac: "Omahabac", omahajack: "Omahajack", drawmabacc: "Drawmabacc", drawmajack: "Drawmajack" };
 const NOT_YET = []; // games the table cannot play yet
-const SHORT = { nlhe: "Hold'em", plo: "PLO", plo5: "PLO5", plo6: "PLO6" };
+const SHORT = { nlhe: "Hold'em", plo: "PLO", plo5: "PLO5", plo6: "PLO6", tictac: "Tic Tac" };
 export const shortName = (id) => SHORT[id] || gameName(id);
 export const gameName = (id) => GAMES[id] || id;
 const CHIPS_SAY = "Type a number of chips, up to 10,000,000.";
@@ -218,7 +219,8 @@ export function askPick(send, now) {
     if (pick) bomb.replaceChildren(choice("No bomb", !pick.bomb, { bomb: false }), choice(`Bomb ${num(Math.max(1, Math.round(t.bomb * t.stakes.big_blind)))}`, pick.bomb, { bomb: true }));
   }
   draw();
-  dialog("Your game", el("div", { class: "ahead" }, el("p", {}, "Dealt when you get the button. Change it any time before that. Nobody sees it until then."), row, bomb, every));
+  dialog("Your game", el("div", { class: "ahead" }, el("p", {}, "Dealt when you get the button. Change it any time before that. Nobody sees it until then."), row, bomb, every,
+    button("Rules", () => showRules(t.games, pick?.game || t.game, t.bomb > 0), "btn wide")));
 }
 export const canPick = (s) => s.table.choice !== "off" && s.you.can.includes("pick_game") && !s.choosing?.yours && (s.table.games.length > 1 || s.table.bomb > 0);
 
@@ -572,7 +574,8 @@ export function gamesForm(prefix, big) {
   const chip = (input, label, title) => el("label", { title }, input, el("span", {}, label));
   const form = {
     node: el("div", { class: "games" },
-      el("fieldset", {}, legend, el("div", { class: "picks" }, boxes.map(([id, box]) => chip(box, shortName(id), gameName(id))))),
+      el("fieldset", {}, legend, el("div", { class: "picks" }, boxes.map(([id, box]) => chip(box, shortName(id), gameName(id)))),
+        button("Rules", () => showRules(boxes.map(([id]) => id), "", true), "link")),
       el("fieldset", {}, el("legend", {}, "Dealer's choice"), el("div", { class: "seg" }, radios.map((r, i) => chip(r, CHOICE[i][1]))), note), bombField),
     get games() { return boxes.filter(([, box]) => box.checked).map(([id]) => id); },
     get choice() { return radios.find((r) => r.checked).value; },

@@ -1,5 +1,6 @@
 // Dealer's choice: whoever gets the button picks the mode, and bomb or no bomb when the host allows it. The others read who is choosing, then what it became.
 import { button, el, gameName, num, run, shortName } from "./panel.js";
+import { showRules } from "./rules.js";
 import { snd } from "./sound.js";
 
 const READ = 2500; // the result of the hand before stays readable this long
@@ -15,14 +16,14 @@ export function mountChoose(table, { send, now }) {
   const modes = el("div", { role: "group", "aria-label": "Mode" }), bombs = el("div", { role: "group", "aria-label": "Bomb pot" });
   const deal = button("Deal", () => run(send("choose_game", { game, ...(bomb && { bomb }), ...(every.checked && { always: true }) }), deal, "", { forbidden: "Somebody else is choosing now.", illegal: "That mode cannot be dealt now. Pick another." }), "btn deal");
   deal.append(el("kbd", {}, "\u21b5"));
-  root.replaceChildren(el("p", {}, el("b", {}, el("i", {}, "Your button. "), "Pick the game"), el("label", { class: "check", title: "Deal this whenever you get the button. The game's name at the top changes it." }, every, "Every time"), left), modes, bombs, deal);
+  root.replaceChildren(el("p", {}, el("b", {}, el("i", {}, "Your button. "), "Pick the game"), button("Rules", () => showRules(state.choosing.games, game, !!state.choosing.bomb), "link"), el("label", { class: "check", title: "Deal this whenever you get the button. The game's name at the top changes it." }, every, "Every time"), left), modes, bombs, deal);
 
   const choice = (label, key, on, pick) => el("button", { type: "button", "aria-pressed": String(on), onclick: pick }, label, key && el("kbd", {}, key));
   function draw() {
     const c = state.choosing;
     root.classList.toggle("many", c.games.length > 4);
     modes.hidden = c.games.length < 2;
-    modes.replaceChildren(el("span", {}, "Mode"), ...c.games.map((id, i) => Object.assign(choice(shortName(id), String(i + 1), id === game, () => { game = id; draw(); }), { title: gameName(id) })));
+    modes.replaceChildren(el("span", {}, "Mode"), ...c.games.map((id, i) => Object.assign(choice(shortName(id), i < 9 && String(i + 1), id === game, () => { game = id; draw(); }), { title: gameName(id) })));
     bombs.hidden = !c.bomb;
     if (c.bomb) bombs.replaceChildren(el("span", {}, "Bomb"), choice("No bomb", "", !bomb, () => { bomb = false; draw(); }), choice(`Bomb ${num(c.bomb)}`, "B", bomb, () => { bomb = true; draw(); }));
   }

@@ -7,6 +7,7 @@ import time
 import pytest
 
 from poker import table as table_mod
+from poker.games import BOARD
 from poker.table import Clock
 from test_server_helpers import act, actor, site, table, wait_for
 
@@ -139,8 +140,8 @@ class Referee:
             if rabbit:
                 assert hand["done"] and set(rabbit) == {"by", "cards"} and rabbit["by"] == self.hunted[hid]
                 assert all(set(c) == ALLOWED_KEYS["card"] and self.secret[hid][c["salt"]] == c["card"] for c in rabbit["cards"])
-                assert after is None or board + [c["card"] for c in rabbit["cards"]] == after[:5]
-                assert len(board) + len(rabbit["cards"]) == 5
+                assert after is None or board + [c["card"] for c in rabbit["cards"]] == after[:BOARD[hand["game"]]]
+                assert len(board) + len(rabbit["cards"]) == BOARD[hand["game"]]
                 ok |= {c["card"] for c in rabbit["cards"]}
             live = [held[s["seat"]] for s in hand["players"] if not s["folded"]]
             assert not set(board) & set().union(*live, *(held.values() if after is not None else [])), "a hole card on the board"
@@ -241,7 +242,7 @@ def play_hand(ref, players, mood, rng, draw=None):
         assert reply.get("ok"), reply
 
 
-@pytest.mark.parametrize("game, seed", [*((g, s) for g in ("nlhe", "plo") for s in range(4)), ("plo5", 2), ("plo6", 3), ("omahabac", 1), ("omahajack", 2)])
+@pytest.mark.parametrize("game, seed", [*((g, s) for g in ("nlhe", "plo") for s in range(4)), ("plo5", 2), ("plo6", 3), ("omahabac", 1), ("omahajack", 2), ("tictac", 1), ("tictac", 3)])
 def test_full_hands_never_leak_a_card(tmp_path, monkeypatch, game, seed):
     ref = Referee()
     ref.watch(monkeypatch)
@@ -262,7 +263,7 @@ def test_full_hands_never_leak_a_card(tmp_path, monkeypatch, game, seed):
                 assert own["cards"], "your own cards must still be there to show"
                 ref.shown[done["hand"]].setdefault(p.state["you"]["seat"], set()).add(own["cards"][1]["salt"])
                 assert p.send("show", cards=[1]).get("ok")
-            if len(done["board"]) < 5 and number % 2 == 0:
+            if len(done["board"]) < BOARD[game] and number % 2 == 0:
                 ref.hunted[done["hand"]] = players[-1].id
                 assert players[-1].send("rabbit", hand=done["hand"]).get("ok")
             for p in players[0].state["people"]:

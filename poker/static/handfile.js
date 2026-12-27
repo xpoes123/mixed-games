@@ -1,12 +1,13 @@
-// The JSON hand format, versions 1 to 5: docs/HANDS.md. Same checks and same messages as poker/handfile.py.
+// The JSON hand format, versions 1 to 6: docs/HANDS.md. Same checks and same messages as poker/handfile.py.
 // Imported text is untrusted: everything returned is rebuilt field by field, and unknown fields are refused.
-export const VERSION = 1; // what is written, unless the hand needs a newer word. 2: a board run twice. 3: draws in turn, open cards, HANDS_3. 4: bomb pots. 5: three parts
-const VERSIONS = [1, 2, 3, 4, 5];
+export const VERSION = 1; // what is written, unless the hand needs a newer word. 2: a board run twice. 3: draws in turn, open cards, HANDS_3. 4: bomb pots. 5: three parts. 6: HANDS_6
+const VERSIONS = [1, 2, 3, 4, 5, 6];
 export const LIMITS = { bytes: 4194304, hands: 500, actions: 500, seats: 10, chips: 1000000000000, name: 40 };
 
 const LIMIT_TYPES = ["no", "pot", "fixed"], FORCED = ["blinds", "bring_in"];
 const HANDS = ["high", "omaha_high", "low8", "omaha_low8", "low_a5", "low27", "badugi"];
 const HANDS_3 = ["own_high", "bacc_left", "blackjack_left"]; // new in version 3
+const HANDS_6 = ["line_high"]; // new in version 6
 const HALVES = ["high", "low", "omaha", "draw", "bacc", "blackjack"]; // the first two are all that versions 1 and 2 know
 const OPENS = ["position", "low_card", "high_card", "high_hand", "low_hand"];
 const STAKES = ["ante", "small_blind", "big_blind", "bring_in", "small_bet", "big_bet"];
@@ -27,6 +28,7 @@ const stud = () => [street("3rd street", "ddu", 0, false, "small"), street("4th 
 const triple = () => [street("before the draw", "ddddd", 0, false, "small"), street("first draw", "", 0, true, "small"),
   street("second draw", "", 0, true, "big"), street("third draw", "", 0, true, "big")];
 const drawFlop = () => flop("ddddd").toSpliced(2, 0, street("draw", "", 0, true, "none"));
+const square = () => [street("preflop", "dddd", 0, false, "small"), street("corners", "", 4, false, "small"), street("edges", "", 4, false, "big"), street("centre", "", 1, false, "big")];
 const rules = (key, name, limit, forced, hands, opens, streets) =>
   ({ key, name, limit, cap: limit === "fixed" ? 4 : null, forced, hands, opens, streets });
 const POSITION = ["position", "position"];
@@ -42,6 +44,7 @@ export const GAMES = new Map([
   rules("plo", "Pot Limit Omaha", "pot", "blinds", ["omaha_high"], POSITION, flop("dddd")),
   rules("plo5", "5-Card Pot Limit Omaha", "pot", "blinds", ["omaha_high"], POSITION, flop("ddddd")),
   rules("plo6", "6-Card Pot Limit Omaha", "pot", "blinds", ["omaha_high"], POSITION, flop("dddddd")),
+  rules("tictac", "Tic Tac Tomaha", "pot", "blinds", ["line_high"], POSITION, square()),
   rules("drawmaha", "Drawmaha", "pot", "blinds", ["omaha_high", "own_high"], POSITION, drawFlop()),
   rules("omahabac", "Omahabac", "pot", "blinds", ["omaha_high", "bacc_left"], POSITION, flop("ddddd")),
   rules("omahajack", "Omahajack", "pot", "blinds", ["omaha_high", "blackjack_left"], POSITION, flop("ddddd")),
@@ -116,7 +119,7 @@ function readGame(o, v) {
     limit: oneOf(o.limit, "game.limit", LIMIT_TYPES),
     cap: o.cap === null ? null : int(o.cap, "game.cap", 1, 100),
     forced: oneOf(o.forced, "game.forced", FORCED),
-    hands: list(o.hands, "game.hands", 1, v > 4 ? 3 : 2).map((h) => oneOf(h, "game.hands", v > 2 ? [...HANDS, ...HANDS_3] : HANDS)),
+    hands: list(o.hands, "game.hands", 1, v > 4 ? 3 : 2).map((h) => oneOf(h, "game.hands", [...HANDS, ...(v > 2 ? HANDS_3 : []), ...(v > 5 ? HANDS_6 : [])])),
     opens: list(o.opens, "game.opens", 2, 2).map((h) => oneOf(h, "game.opens", OPENS)),
     streets: list(o.streets, "game.streets", 1, 10).map((s, i) => {
       const path = `game.streets[${i}]`;
@@ -172,7 +175,7 @@ function readAction(o, v) {
   if (type === "win") return { type, ...readWin(o, v) };
   if (type === "gap") {
     return {
-      type, board: cards(o.board, "board", 0, 5, false), ...(Object.hasOwn(o, "board2") ? { board2: cards(o.board2, "board2", 0, 5, false) } : {}),
+      type, board: cards(o.board, "board", 0, v > 5 ? 9 : 5, false), ...(Object.hasOwn(o, "board2") ? { board2: cards(o.board2, "board2", 0, v > 5 ? 9 : 5, false) } : {}),
       hands: list(o.hands, "hands", 0, LIMITS.seats).map((h) => {
         fields(h, "hands", ["seat", "cards", "folded", "shown"]);
         return { seat: int(h.seat, "seat", 0, 9), cards: cards(h.cards, "cards", 0, 7, true),
@@ -207,7 +210,7 @@ function numbered(i, run) {
 /** Shape only. Gives a clean copy with the fields in the documented order. */
 function read(o) {
   fields(o, "hand", ["v", "game", "stakes", "button", "me", "seats", "complete", "actions", "results"], ["id", "at", "bomb"]);
-  if (!VERSIONS.includes(o.v)) fail("hand: only versions 1 to 5 can be read");
+  if (!VERSIONS.includes(o.v)) fail("hand: only versions 1 to 6 can be read");
   if (Object.hasOwn(o, "bomb") && o.v < 4) fail("hand: unknown field");
   const h = { v: o.v };
   if (Object.hasOwn(o, "id")) h.id = matches(o.id, "id", /^[A-Za-z0-9_-]{1,40}$/, "must be 1 to 40 letters, digits, - or _");
@@ -710,7 +713,7 @@ export function parse(source) {
     all = [data];
     if (data !== null && typeof data === "object" && !Array.isArray(data) && Object.hasOwn(data, "hands")) {
       fields(data, "file", ["v", "hands"]);
-      if (!VERSIONS.includes(data.v)) fail("file: only versions 1 to 5 can be read");
+      if (!VERSIONS.includes(data.v)) fail("file: only versions 1 to 6 can be read");
       all = list(data.hands, "hands", 1, LIMITS.hands);
     }
   } catch (e) {
@@ -789,7 +792,7 @@ export function fromRecord(rec) {
   const people = [...rec.players].sort((a, b) => a.seat - b.seat);
   const flip = rec.kind === "flip" ? (rec.log || []).find((e) => e.type === "ante")?.amount ?? 0 : 0; // the ante is all that a player has in it
   const boards = rec.boards ? rec.boards.map(faces) : [faces(rec.board)];
-  const hand = { v: game.hands.length > 2 ? 5 : rec.bomb ? 4 : newWords(game) ? 3 : boards.length };
+  const hand = { v: game.hands.some((h) => HANDS_6.includes(h)) ? 6 : game.hands.length > 2 ? 5 : rec.bomb ? 4 : newWords(game) ? 3 : boards.length };
   if (rec.id !== undefined && rec.id !== null) hand.id = rec.id;
   if (rec.at !== undefined && rec.at !== null) hand.at = rec.at;
   Object.assign(hand, {

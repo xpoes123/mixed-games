@@ -15,7 +15,7 @@ from poker.games import Stakes
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
 PLAYOUTS, CHUNKS = int(os.environ.get("PLAYOUTS", 1500)), 23  # 23 shares no factor with the seed pattern
-HOLE = {"nlhe": 2, "plo": 4, "plo5": 5, "plo6": 6}
+HOLE = {"nlhe": 2, "plo": 4, "plo5": 5, "plo6": 6, "tictac": 4}
 SEED = int(os.environ.get("SEED", 0))
 
 
@@ -33,7 +33,15 @@ def rank5(cards):
     return kind, order
 
 
+def lines(b):
+    """The rows, columns and diagonals of the square, from the nine board cards in dealing order."""
+    square = [[b[0], b[4], b[1]], [b[5], b[8], b[6]], [b[2], b[7], b[3]]]
+    return [*square, *map(list, zip(*square)), [square[i][i] for i in range(3)], [square[i][2 - i] for i in range(3)]]
+
+
 def best(game, hole, board):
+    if game == "tictac":
+        return max(rank5(list(a) + b) for a in itertools.combinations(hole, 2) for b in lines(board))
     if game == "nlhe":
         return max(rank5(c) for c in itertools.combinations(hole + board, 5))
     return max(rank5(a + b) for a in itertools.combinations(hole, 2) for b in itertools.combinations(board, 3))
@@ -175,7 +183,7 @@ def choose(legal, rng, fold, push):
 
 def playout(seed):
     rng = random.Random(seed)
-    game, n = list(HOLE)[seed % len(HOLE)], 2 + seed // len(HOLE) % 5  # test_split_games.py has the others
+    game, n = list(HOLE)[seed % len(HOLE)], 2 + seed // len(HOLE) % 5  # 6 players at most. test_split_games.py has the others
     seats = rng.sample(range(1, 10), n)
     sizes = rng.choice([[1000], [3, 8, 14, 60], [40, 100, 101, 350], [7, 200, 1000]])
     start = {s: rng.choice(sizes) + rng.randint(0, 2) for s in seats}
@@ -197,7 +205,7 @@ def playout(seed):
     ring = sorted(seats, key=lambda s: (s <= button, s))
     size = HOLE[game]
     hole = {s: dealt[i:n * size:n] for i, s in enumerate(ring)}
-    runout = dealt[n * size:n * size + 5]
+    runout = dealt[n * size:n * size + (9 if game == "tictac" else 5)]
     fork, twin, folded, swap = rng.randint(0, 8), None, set(), rng.randint(0, 8)
     fold, push = rng.choice([.1, .4, .9]), rng.choice([0, 1, 1, 3])
     while True:
@@ -248,7 +256,7 @@ def playout(seed):
         return "all-in"
     first, on_river = None, False
     for e in view["log"]:
-        on_river |= e.get("name") == "river"
+        on_river |= e.get("name") in ("river", "centre")
         if on_river and e["type"] == "bet" or on_river and e["type"] == "raise":
             first = ring.index(e["seat"])
     order = ring[first or 0:] + ring[:first or 0]

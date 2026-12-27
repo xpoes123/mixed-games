@@ -60,6 +60,9 @@ GAMES = {
              "opens": ["POSITION", "POSITION"], "streets": _flop_streets("ddddd")},
     "plo6": {"name": "6-Card Pot Limit Omaha", "limit": "pot", "forced": "blinds", "hands": ["OmahaHoldemHand"],
              "opens": ["POSITION", "POSITION"], "streets": _flop_streets("dddddd")},
+    # Nine board cards in a square: the corners, then the edges, then the centre. Two of your own and the three of one line. hands.LINES says where each lies.
+    "tictac": {"name": "Tic Tac Tomaha", "limit": "pot", "forced": "blinds", "hands": ["LineHand"], "opens": ["POSITION", "POSITION"],
+               "streets": [("preflop", "dddd", 0, False, "small"), ("corners", "", 4, False, "small"), ("edges", "", 4, False, "big"), ("centre", "", 1, False, "big")]},
     # Split pots, a part for each entry of `hands`: half for the best Omaha hand, half for the five cards you hold after the draw (also called Sviten Special), or for
     # what the three cards are worth that your best Omaha hand does not use.
     "drawmaha": {"name": "Drawmaha", "limit": "pot", "forced": "blinds", "hands": ["OmahaHoldemHand", "OwnHighHand"],
@@ -78,4 +81,5 @@ BOARD = {game: sum(street[2] for street in rules["streets"]) for game, rules in 
 # How many players one deck serves in a flop game: everyone's cards and two whole boards, for running it twice. No card is burned.
 SEATS = {game: (52 - 2 * BOARD[game]) // len(rules["streets"][0][1]) for game, rules in GAMES.items() if BOARD[game]}
 SEATS |= dict.fromkeys(("drawmaha", "drawmabacc", "drawmajack"), 6)  # the draw may use up the deck, then discards come back. Six leave enough of them for everyone
-READY = ["nlhe", "plo", "plo5", "plo6", "drawmaha", "omahabac", "omahajack", "drawmabacc", "drawmajack"]  # tested. Hand refuses to start any other game; add one here when it has its own tests
+ONCE = {"tictac"}  # never run twice at a table: a phone has no room for a second square
+READY = ["nlhe", "plo", "plo5", "plo6", "tictac", "drawmaha", "omahabac", "omahajack", "drawmabacc", "drawmajack"]  # tested. Hand refuses to start any other game; add one here when it has its own tests

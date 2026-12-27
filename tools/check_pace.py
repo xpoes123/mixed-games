@@ -11,7 +11,7 @@ from concurrent.futures import ProcessPoolExecutor
 from check_table import Browser, Sim
 from playwright.sync_api import sync_playwright
 
-from poker.games import READY
+from poker.games import GAMES, ONCE, READY
 
 ENDS = ("fold", "showdown", "river all in", "turn all in", "flop all in", "pre all in", "asked once", "twice", "flip", "roll")
 DRAWS = ("drawmaha", "drawmabacc", "drawmajack")
@@ -29,7 +29,8 @@ def move(s, push):
 
 def ending(game, end, seed):
     """(sim, the state before the last step, the state of the ending) for person 0, who has folded before if somebody can be spared."""
-    twice, street = "ask" if end in ("asked once", "twice") else "off", {"river all in": "river", "turn all in": "turn", "flop all in": "flop"}.get(end, "preflop")
+    names = [name for name, *_, bet in GAMES[game]["streets"] if bet != "none"]
+    twice, street, last = "ask" if end in ("asked once", "twice") else "off", names[{"river all in": 3, "turn all in": 2, "flop all in": 1}.get(end, 0)], names[-1]
     while True:
         seed += 1
         s = Sim(3, game, stacks=[200] * 3 if "all in" in end or twice == "ask" else [2000] * 3, run_twice=twice, roll="ask" if end.startswith("roll") else "off", now=1_000_000.0 + seed)
@@ -48,12 +49,12 @@ def ending(game, end, seed):
                 for i in list(t.asked): t.command(i, {"type": "run_twice", "yes": end == "twice"}, s.now)
             elif h.waiting == "deal":
                 s.now = t.next_event(s.now); t.tick(s.now)
-            elif h.view(None)["street"] == "river" and end.startswith("roll") and h.legal().get("call") and t.view_for(t._actor().id, s.now)["legal"].get("roll"):
+            elif h.view(None)["street"] == last and end.startswith("roll") and h.legal().get("call") and t.view_for(t._actor().id, s.now)["legal"].get("roll"):
                 t.command(t._actor().id, {"type": "roll_offer", "turn_id": t.turn_id, "call": 50}, s.now); before = s.view()
                 for i in list(t.offer["answers"]): t.command(i, {"type": "roll_answer", "yes": True, "turn_id": t.turn_id}, s.now)
             elif end == "fold" and h.legal()["call"]: s.act("fold")
             elif s.t._actor().id == s.ids[0] and h.legal()["call"] and not end.startswith("roll"): s.act("fold")  # sees every hand open
-            else: move(s, end not in ("fold", "showdown") and (h.view(None)["street"] == ("river" if end.startswith("roll") else street)))
+            else: move(s, end not in ("fold", "showdown") and (h.view(None)["street"] == (last if end.startswith("roll") else street)))
         s.view(); after = s.view(); log = after["hand"]["log"][len(before["hand"]["log"]):]
         streets = sum(e["type"] == "street" for e in log)
         if end.startswith("roll") and not after["hand"].get("roll") or "all in" in end and end != "river all in" and not streets and game not in DRAWS: continue
@@ -80,7 +81,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--games", default=",".join(READY)); ap.add_argument("--ends", default=",".join(ENDS)); ap.add_argument("--workers", type=int, default=3)
     a = ap.parse_args(); bad = 0
-    jobs = [(g, e, random.randrange(10**6)) for g in a.games.split(",") for e in a.ends.split(",")]
+    jobs = [(g, e, random.randrange(10**6)) for g in a.games.split(",") for e in a.ends.split(",") if g not in ONCE or e not in ("asked once", "twice")]
     print(f"{'':26}page s  given s  left to read it")
     with ProcessPoolExecutor(a.workers) as ex:
         for game, end, took, given, wins, errs in ex.map(one, jobs):

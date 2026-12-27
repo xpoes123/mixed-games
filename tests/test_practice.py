@@ -111,7 +111,7 @@ def test_bots_play_everything_from_their_own_view_only(tmp_path, monkeypatch):
                 games[h["game"]] += 1
             if t.hand_number > 12 * (flips + 1) and not p.state["flip"]:
                 flips += "ok" in p.send("flip_start", amount=20)
-            return t.hand_number >= 60 and len(games) == 9 and {"run_twice", "rebuy", "roll_answer"} <= {raw["type"] for raw, _ in sent}
+            return t.hand_number >= 60 and len(games) == len(READY) and {"run_twice", "rebuy", "roll_answer"} <= {raw["type"] for raw, _ in sent} and any(raw.get("action") == "draw_keep" for raw, _ in sent)
         play(p, done, 100)
         assert p.state["table"]["status"] == "playing" and sum(x["net"] for x in p.state["ledger"]) == 0
     did = Counter(raw["type"] + (":" + raw["action"] if "action" in raw else "") for raw, _ in sent)
@@ -150,11 +150,11 @@ def test_a_slow_first_connection_loses_nothing(tmp_path):
 def test_other_cards_change_nothing():
     """The second half: the same seat with other cards in every place it cannot see thinks, and takes time, exactly the same."""
     assert {n.name for x in ast.walk(ast.parse(Path(bots.__file__).read_text())) if isinstance(x, ast.Import) for n in x.names} \
-        | {x.module for x in ast.walk(ast.parse(Path(bots.__file__).read_text())) if isinstance(x, ast.ImportFrom)} == {"random", "bisect", "pokerkit"}
+        | {x.module for x in ast.walk(ast.parse(Path(bots.__file__).read_text())) if isinstance(x, ast.ImportFrom)} == {"random", "bisect", "collections", "itertools", "pokerkit", "poker.hands"}
     checked = 0
     for seed in range(60):
         rng = random.Random(seed)
-        t = table(choice="off", games=[READY[seed % 9]])
+        t = table(choice="off", games=[READY[seed % len(READY)]])
         t.tick(1001.0)
         for _ in range(rng.randint(0, 14)):
             if not t.hand or not t._actor():

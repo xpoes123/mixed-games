@@ -11,11 +11,11 @@ from poker import engine
 from poker.engine import CARDS, Hand, IllegalAction
 from poker.games import SEATS, Stakes
 from test_engine import OFF, play, player
-from test_engine_playouts import check_views, choose, rank5
+from test_engine_playouts import best, check_views, choose, rank5
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
-PLAYOUTS, CHUNKS = int(os.environ.get("PLAYOUTS", 1300)), 13  # 13 shares no factor with the 6 games
-HOLE = {"nlhe": 2, "lhe": 2, "plo": 4, "o8": 4, "plo5": 5, "plo6": 6}
+PLAYOUTS, CHUNKS = int(os.environ.get("PLAYOUTS", 1300)), 13  # 13 shares no factor with the 7 games
+HOLE = {"nlhe": 2, "lhe": 2, "plo": 4, "o8": 4, "plo5": 5, "plo6": 6, "tictac": 4}
 
 
 @pytest.fixture(autouse=True)
@@ -57,6 +57,8 @@ def won(hand):
 # ---- the rules again
 
 def high(game, hole, board):
+    if game == "tictac":
+        return best(game, hole, board)
     if HOLE[game] == 2:
         return max(rank5(c) for c in itertools.combinations(hole + board, 5))
     return max(rank5(a + b) for a in itertools.combinations(hole, 2) for b in itertools.combinations(board, 3))
@@ -115,8 +117,8 @@ def settle(game, ring, paid, folded, hole, two_boards):
 
 def playout(seed):
     rng = random.Random(seed)
-    game = list(HOLE)[seed % 6]
-    n = 2 + seed // 6 % (min(9, SEATS[game]) - 1)
+    game = list(HOLE)[seed % 7]
+    n = 2 + seed // 7 % (min(9, SEATS[game]) - 1)
     seats = rng.sample(range(1, 10), n)
     sizes = rng.choice([[1000], [3, 8, 14, 60], [40, 100, 101, 350], [7, 200, 1000]])
     start = {s: rng.choice(sizes) + rng.randint(0, 2) for s in seats}
@@ -149,9 +151,11 @@ def playout(seed):
     assert not any(p["bet"] for p in view["players"]) and sum(p["stack"] for p in view["players"]) + view["pot"] == sum(start.values())
     paid = {p["seat"]: start[p["seat"]] - p["stack"] for p in view["players"]}  # the uncalled bet is back already
     assert sorted(paid.values())[-1] == sorted(paid.values())[-2]
+    streets = [4, 4, 1] if game == "tictac" else [3, 1, 1]
+    most = sum(streets)
     known = [c["card"] for c in view["board"]]
     k, deck = len(known), dealt[n * size:]
-    assert known == deck[:k] and k < 5
+    assert known == deck[:k] and k < most
     check_views(hand, secret, hole, known)
     again = Hand.load(json.loads(json.dumps(secret)))
     assert again.dump() == secret and again.waiting == "runs"
@@ -165,8 +169,8 @@ def playout(seed):
         return "once"
 
     hand.choose_runs(2)
-    want = [deck[:5], deck[:k] + deck[5:10 - k]]
-    steps, twin = [3] * (k == 0) + [1] * (5 - max(k, 3)), None
+    want = [deck[:most], deck[:k] + deck[most:2 * most - k]]
+    steps, twin = [x for i, x in enumerate(streets) if sum(streets[:i]) >= k], None
     for step, due in enumerate(steps + steps):
         if step:
             assert hand.waiting == "deal" and hand.to_act is None and not hand.view(None)["wins"]

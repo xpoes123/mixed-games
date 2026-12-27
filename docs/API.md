@@ -2,9 +2,13 @@
 
 What the browser sends and gets. Card, legal and hand shapes come from docs/ENGINE.md; everything needed for a UI is repeated here.
 Games open now: `nlhe` No Limit Hold'em, `plo` Pot Limit Omaha, `plo5` 5-Card Pot Limit Omaha, `plo6` 6-Card Pot Limit Omaha (exactly two from
-the hand and three from the board, as in `plo`), and five split pot games with five cards each: `drawmaha` Drawmaha, `omahabac` Omahabac,
+the hand and three from the board, as in `plo`), `tictac` Tic Tac Tomaha, and five split pot games with five cards each: `drawmaha` Drawmaha, `omahabac` Omahabac,
 `omahajack` Omahajack, `drawmabacc` Drawmabacc, `drawmajack` Drawmajack.
 The API does not change when the others arrive; `complete` is already in it.
+
+**Tic Tac Tomaha.** Four cards each, pot limit, nine board cards that lie in a square. The streets are `"preflop"`, `"corners"` (4 board cards), `"edges"` (4) and `"centre"` (1), with a
+betting round after each. `hand.board` is in dealing order: top left, top right, bottom left, bottom right; top, left, right, bottom; centre. A hand is exactly two of the player's cards and the
+three of one row, column or diagonal, so there is none before the edges are out. It is never run twice: `run_twice` is not asked.
 
 **Split pot games.** Every pot is split in equal parts: one for the best Omaha hand, the others as below. Odd chips go one each to the first parts. `hand.wins[].half` says
 which part, whether there are two or three: `"omaha"`, `"draw"`, `"bacc"`, `"blackjack"`, in this order. One player can win several, and then has a win for each. Run twice, each
