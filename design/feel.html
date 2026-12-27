@@ -187,15 +187,17 @@ function audio(){if(ac){if(ac.state!='running')ac.resume();return}
 addEventListener('pointerdown',audio,true);addEventListener('keydown',audio,true);
 function clip(k,vol=1,x=null,at=0){window.played?.push(k);if(!ac||ac.state!='running'||document.hidden||AUTO||!buf[k])return;
   const L=buf[k];let i=Math.floor(Math.random()*L.length);if(L.length>1&&i==last[k])i=(i+1)%L.length;last[k]=i;if(!L[i])return; // never the same take twice running
-  const s=ac.createBufferSource(),v=ac.createGain(),p=ac.createStereoPanner();s.buffer=L[i];s.playbackRate.value=.97+Math.random()*.06;v.gain.value=vol*(.9+Math.random()*.15);
-  p.pan.value=x==null?0:Math.max(-.6,Math.min(.6,(x/stage.clientWidth-.5)*1.1));s.connect(v).connect(p).connect(master);s.start(ac.currentTime+at)}
+  const s=ac.createBufferSource(),v=ac.createGain(),p=ac.createStereoPanner(),f=ac.createBiquadFilter(),hard=Math.random();
+  s.buffer=L[i];s.playbackRate.value=.95+Math.random()*.1;v.gain.value=vol*(.78+hard*.27);f.type='lowpass';f.Q.value=.3;f.frequency.value=6500+hard*9500; // each landing is a bit harder or softer: louder and brighter together
+  p.pan.value=x==null?0:Math.max(-.6,Math.min(.6,(x/stage.clientWidth-.5)*1.1));s.connect(f).connect(v).connect(p).connect(master);s.start(ac.currentTime+at)}
+const LAND=()=>.147/pace(); // seconds from leaving a hand to touching the felt, measured
 const snd={
   tick(){const t=performance.now();if(t-(this.t||0)>45){this.t=t;clip('chip',.45)}},
   detent(){clip('chip',.75)},
   flip(x){clip('turn',1,x)}, fold(x){clip('muck',1,x)}, knock(x){clip('knock',1,x)},
-  call(x){clip('call',1,x)},
-  bet(x,size){clip(size>1?'big':'bet',1,x)},
-  sweep(n){for(let i=0;i<Math.min(4,n);i++)clip('call',.55,null,i*.06)},
+  call(x){clip('call',1,x,LAND())},
+  bet(x,size){clip(size>1?'big':'bet',1,x,LAND())},
+  sweep(n){for(let i=0;i<Math.min(4,n);i++)clip('call',.55,null,LAND()+i*.035/pace())},
   turn(){clip('chip',1);clip('chip',1,null,.13)}, // two chips tapped down in front of you
   late(){clip('chip',1);clip('chip',1,null,.13);clip('chip',1,null,.26)},
   shuffle(x){clip('shuffle',1,x)},
