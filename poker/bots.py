@@ -1,0 +1,164 @@
+"""What a bot thinks: a state as one seat is sent it goes in, a command comes out. Knows nothing of tables, hands, sockets or clocks,
+so a bot cannot use anything that its seat is not shown. Used by server.py for practice tables and by tools/bots.py."""
+import random
+from bisect import bisect
+
+from pokerkit import OmahaHoldemHand, StandardHighHand
+
+NAMES = ["Ada", "Bruno", "Cleo", "Dmitri", "Esme", "Felix"]
+RANKS = "23456789TJQKA"
+MADE = ("High card", "One pair", "Two pair", "Three of a kind", "Straight", "Flush", "Full house", "Four of a kind", "Straight flush")
+# How many random hands each of these beats, by own cards and board cards: two pair is a lot in Hold'em and little with six cards.
+BEATS = {(2, 3): (.25, .71, .95, .98, .99, 1, 1, 1, 1), (2, 4): (.16, .55, .85, .94, .97, .99, .99, 1, 1), (2, 5): (.09, .40, .73, .87, .92, .96, .99, 1, 1),
+         (4, 3): (.10, .46, .83, .94, .97, .99, .99, 1, 1), (4, 4): (.04, .30, .66, .83, .90, .95, .98, 1, 1), (4, 5): (.01, .16, .48, .70, .80, .89, .96, 1, 1),
+         (5, 3): (.05, .37, .76, .91, .96, .98, .99, 1, 1), (5, 4): (.02, .22, .56, .77, .86, .93, .97, 1, 1), (5, 5): (0, .10, .37, .61, .74, .86, .95, .99, 1),
+         (6, 3): (.02, .30, .68, .86, .93, .96, .98, 1, 1), (6, 4): (.01, .15, .47, .70, .81, .90, .96, 1, 1), (6, 5): (0, .05, .27, .50, .65, .80, .93, .99, 1)}
+OWN = dict(zip(MADE, (.15, .5, .8, .9, .96, .97, .99, 1, 1)))  # the five cards themselves, against others who drew too
+
+
+def _start(hole: list[str]) -> float:
+    """Points for the cards before the flop."""
+    ranks = sorted((RANKS.index(c[0]) for c in hole), reverse=True)
+    suits, pairs = [c[1] for c in hole], [r for r in set(ranks) if ranks.count(r) > 1]
+    near = sum(a - b in (1, 2) for a, b in zip(ranks, ranks[1:]))
+    return sum(ranks) / len(ranks) + (max(pairs) / 2 + 4 if pairs else 0) + near * 4 / len(ranks) + (len(set(suits)) < len(suits))
+
+
+def _starts(n: int) -> list[float]:
+    rng, deck = random.Random(n), [r + s for r in RANKS for s in "cdhs"]
+    return sorted(_start(rng.sample(deck, n)) for _ in range(500))
+
+
+STARTS = {n: _starts(n) for n in (2, 4, 5, 6)}
+
+
+def strength(game: str, hole: list[str], board: list[str]) -> float:
+    """0 to 1: about how many random hands this one beats. Plausible, not good poker."""
+    if len(board) < 3:
+        return bisect(STARTS[len(hole)], _start(hole)) / 500
+    ranks, suits = [c[0] for c in hole], [c[1] for c in hole]
+    omaha = game != "nlhe"
+    label = (OmahaHoldemHand if omaha else StandardHighHand).from_game("".join(hole), "".join(board)).entry.label.value
+    score = BEATS[len(hole), len(board)][MADE.index(label)]
+    if label == "One pair":
+        score += .1 if max((c[0] for c in board), key=RANKS.index) in ranks else -.08
+    if not omaha and len(board) == 5 and StandardHighHand.from_game("", "".join(board)).entry.label.value == label:
+        score *= .45  # everybody has it
+    if len(board) < 5 and any(sum(c[1] == s for c in board) == 2 and suits.count(s) >= 2 for s in "cdhs"):
+        score = max(score, .6)  # may still be a flush
+    if game.startswith("drawma"):  # a part of the pot is for the five cards themselves
+        score = (score + OWN[StandardHighHand("".join(hole)).entry.label.value]) / 2
+    return min(1, score)
+
+
+def draw(cards: list[str], rng: random.Random) -> dict:
+    """Keep four of a suit, else pairs and aces; a single new card is mostly taken open."""
+    label = StandardHighHand("".join(cards)).entry.label.value
+    suits, ranks = [c[1] for c in cards], [c[0] for c in cards]
+    if label in ("Straight", "Flush", "Full house", "Straight flush"):
+        away = []
+    elif four := next((s for s in suits if suits.count(s) == 4), None):
+        away = [i for i, s in enumerate(suits) if s != four]
+    else:
+        away = [i for i, r in enumerate(ranks) if ranks.count(r) == 1 and (r != "A" or label != "High card")]
+    return {"action": "draw", "cards": away} | ({"open": True} if len(away) == 1 and rng.random() < .8 else {})
+
+
+def decide(state: dict, rng: random.Random) -> dict:
+    """The fields of an `act` message, taken from what `legal` allows."""
+    hand, legal, seat = state["hand"], state["legal"], state["you"]["seat"]
+    me = next(p for p in hand["players"] if p["seat"] == seat)
+    if legal["draw"]:
+        return draw([c["card"] for c in me["cards"]], rng)
+    if legal["draw_keep"]:  # the open card is the last one
+        return {"action": "draw_keep", "keep": me["cards"][-1]["card"][0] in [c["card"][0] for c in me["cards"][:-1]] or rng.random() < .4}
+    s = strength(hand["game"], [c["card"] for c in me["cards"]], [c["card"] for c in hand["board"]]) + rng.gauss(0, .06)
+    call, raise_, pot, big = legal["call"] or 0, legal["raise"], max(1, hand["pot"]), state["table"]["stakes"]["big_blind"]
+    streets = [i for i, e in enumerate(hand["log"]) if e["type"] == "street"]
+    raises = sum(e["type"] in ("bet", "raise", "complete") for e in hand["log"][streets[-1]:])  # on this street
+    short = me["stack"] <= 20 * big
+    want = (.76, .9, .95)[min(raises, 2)]  # few raise a raise, and hardly anybody raises that
+    if raise_ and (rng.random() < (.75 if raises < 2 else .4) if s > want else raises == 0 and rng.random() < .05):
+        # A third of the pot to all of it. Most of a stack only with a hand for it, or when there is not much left.
+        amount = me["bet"] + call + int((pot + call) * rng.choice([.33, .5, .66, 1, 1]))
+        amount = min(raise_["max"], max(raise_["min"], amount))
+        most = amount - me["bet"] > me["stack"] / 3
+        if most and short and s > .75:
+            amount = raise_["max"]
+        if not most or s > (.75 if short else .86):
+            return {"action": raise_["kind"], "amount": amount}
+    if legal["check"]:
+        return {"action": "check"}
+    if legal["call"] is None:
+        return {"action": "fold"}
+    need = .3 if call <= big and not hand["board"] else .4 + .6 * call / (pot + call) + .1 * max(0, raises - 1)
+    if call > me["stack"] / 3 and not short:
+        need = max(need, .78)
+    return {"action": "call" if s > need else "fold"}
+
+
+def asked(state: dict) -> tuple | None:
+    """What this seat has to answer now, and a mark that changes with every new question."""
+    hand, you = state["hand"], state["you"]
+    me = next((p for p in state["people"] if p["id"] == you["id"]), None)
+    if state.get("legal"):
+        return "act", state["turn_id"]
+    if (q := state["run_twice"]) and q.get("yours", 0) is None:
+        return "run_twice", state["turn_id"]
+    if (q := state["roll"]) and you["seat"] in q["asked"] and q["yours"] is None:
+        return "roll", state["turn_id"]
+    if (q := state["flip"]) and you["id"] in q["eligible"] and q["yours"] is None:
+        return "flip", q["deadline"]
+    if (q := state["choosing"]) and q["yours"]:
+        return "choose", q["deadline"]
+    last = hand and (hand["hand"], hand["turn"])
+    if me and not me["stack"] and (not hand or hand["done"]) and all(r["person"] != you["id"] for r in state["rebuys"]):
+        return "rebuy", last
+    if me and me["sitting_out"] and me["stack"]:
+        return "sit_in", last
+    return None
+
+
+def reply(state: dict, rng: random.Random) -> dict:
+    """The command for what is asked."""
+    what, _ = asked(state)
+    turn = {"turn_id": state["turn_id"]}
+    if what == "act":
+        if state["legal"].get("roll") and rng.random() < .15:
+            return {"type": "roll_offer", **turn, "call": rng.choice([25, 50, 75])}
+        return {"type": "act", **turn, **decide(state, rng)}
+    if what == "run_twice":
+        return {"type": "run_twice", **turn, "yes": rng.random() < .85}
+    if what == "roll":
+        return {"type": "roll_answer", **turn, "yes": rng.random() < .7}
+    if what == "flip":
+        return {"type": "flip_join", "yes": rng.random() < .8}
+    if what == "choose":
+        q = state["choosing"]
+        return {"type": "choose_game", "game": rng.choice(q["games"]), **({"bomb": True} if q["bomb"] and rng.random() < .25 else {})}
+    return {"type": "rebuy", "amount": 100 * state["table"]["stakes"]["big_blind"]} if what == "rebuy" else {"type": "sit_in"}
+
+
+def safe(state: dict) -> dict:
+    """For when thinking went wrong: stand pat, check or fold."""
+    legal = state["legal"]
+    move = {"action": "draw", "cards": []} if legal["draw"] else {"action": "draw_keep", "keep": True} if legal["draw_keep"] \
+        else {"action": "check" if legal["check"] else "fold"}
+    return {"type": "act", "turn_id": state["turn_id"], **move}
+
+
+def delay(state: dict, rng: random.Random) -> float:
+    """Seconds a person would take. Only what everybody can see changes it, so it says nothing about the cards.
+    Three times faster when no person is left in the hand."""
+    wait, hand, legal = rng.triangular(.8, 3, 1.4), state["hand"], state.get("legal")
+    if legal and legal["call"]:
+        me = next(p for p in hand["players"] if p["seat"] == state["you"]["seat"])
+        if legal["call"] >= me["stack"] / 3 or legal["call"] >= hand["pot"] / 2 and legal["call"] >= 10 * state["table"]["stakes"]["big_blind"]:
+            wait += rng.uniform(.8, 3)
+    people = [p for p in state["people"] if not p.get("bot")]
+    if hand and not hand["done"]:
+        inside = {p["person"] for p in hand["players"] if not p["folded"]}
+        watching = not any(p["id"] in inside for p in people)
+    else:
+        watching = all(p["sitting_out"] or not p["stack"] for p in people)
+    return wait / 3 if watching else wait

@@ -100,6 +100,8 @@ dialog.broad { max-width: 900px; }
 #gate section > form { margin-top: 20px; display: grid; gap: 14px; }
 #gate section > h1 + p { margin-top: 8px; font-size: 16px; color: #d5d8dd; }
 #gate section > .note { margin-top: 18px; }
+.start { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#bots-error:empty { display: none; }
 #say-title:focus { outline: 0; }
 #say-do { display: grid; gap: 8px; margin-top: 22px !important; }
 #say-do:empty { display: none; }

@@ -191,7 +191,11 @@ export function askRebuy(send, state) {
   });
 }
 
+/** Away from a practice table, which closes with it, to the start page. */
+export const leavePractice = (send) => send("leave").catch(() => {}).finally(() => { location.href = "/"; });
+
 export function askLeave(send, state) {
+  if (state.table.practice) return leavePractice(send); // nothing to lose there
   const me = myself(state), alone = state.people.filter((p) => !p.left).length < 2;
   const live = state.hand && !state.hand.done && state.hand.players.some((p) => p.person === me.id && !p.folded);
   ask({
@@ -322,9 +326,9 @@ export function mountPanel(root, { send, code }) {
 function playersView(send, code, now) {
   const waiting = el("div", { class: "rows" }), people = el("div", { class: "rows" });
   const head = el("h3", {}, "Asking for a seat"), count = el("h3");
-  const link = button("Copy link", () => copyLink(code), "btn wide");
+  const link = button("Copy link", () => copyLink(code), "btn wide"), friends = button("New table with friends", () => leavePractice(send), "btn wide");
   const note = el("p", { class: "note" }, "Friends open the link and ask for a seat. Nobody sits down until the host approves.");
-  const node = el("div", {}, head, waiting, count, people, link, note);
+  const node = el("div", {}, head, waiting, count, people, link, note, friends);
 
   function request(first) {
     const name = el("b"), about = el("p", { class: "note" }), info = el("p", { class: "note" });
@@ -402,10 +406,10 @@ function playersView(send, code, now) {
         p = next;
         const s = now(), self = p.id === s.you.id, locked = (s.pin_locked || []).includes(p.id);
         text(name, p.name);
-        text(tags, [self && "You", p.id === s.table.host && "Host", p.id === s.table.cohost && "Co-host", p.left && "Left",
+        text(tags, [self && "You", p.bot && "Bot", p.id === s.table.host && "Host", p.id === s.table.cohost && "Co-host", p.left && "Left",
           !p.left && !p.connected && "Offline", p.sitting_out && "Sitting out", locked && "PIN locked"].filter(Boolean).join(", "));
         text(stack, num(p.stack));
-        const can = s.you.can.includes("set_stack") && !p.left;
+        const can = s.you.can.includes("set_stack") && !p.left && !s.table.practice;
         more.hidden = !can;
         more.setAttribute("aria-label", `Manage ${p.name}`);
         if (!can) tools.hidden = true;
@@ -421,7 +425,9 @@ function playersView(send, code, now) {
       const requests = s.requests || [];
       head.hidden = !requests.length;
       keyed(waiting, requests, (r) => r.id, request);
-      text(count, `${s.people.length} of 6 seats taken`);
+      text(count, s.table.practice ? "Players" : `${s.people.length} of 6 seats taken`);
+      link.hidden = note.hidden = !!s.table.practice;
+      friends.hidden = !s.table.practice;
       keyed(people, s.people, (p) => p.id, person);
     },
   };
@@ -613,7 +619,8 @@ function settingsView(send, now) {
       },
     };
   }
-  const form = hostForm([field("Table name", title), el("div", { class: "two" }, field("Small blind", small), field("Big blind", big)),
+  const nameField = field("Table name", title);
+  const form = hostForm([nameField, el("div", { class: "two" }, field("Small blind", small), field("Big blind", big)),
     games.node, everyField, el("label", { class: "check" }, twice, "Ask to run it twice when players are all in")],
   ["title", "stakes", "games", "rotate_every", "run_twice", "choice", "bomb"], {
     fill(t) {
@@ -697,7 +704,9 @@ function settingsView(send, now) {
       text(sit, me?.sitting_out ? "Deal me in" : "Sit out next hand");
       play.hidden = !can("start") || s.table.status === "waiting" && !can("settings");
       text(play, { waiting: "Start the game", playing: "Pause after this hand", paused: "Resume" }[s.table.status]);
-      lock.hidden = lockNote.hidden = !can("lock");
+      move.hidden = !can("move");
+      nameField.hidden = !!s.table.practice;
+      lock.hidden = lockNote.hidden = !can("lock") || !!s.table.practice;
       text(lock, s.table.locked ? "Unlock the table" : "Lock the table");
       text(lockNote, s.table.locked ? "Locked. Nobody new can ask for a seat." : "Open. Anyone with the link can ask for a seat.");
       const on = s.flip || s.flip_next;

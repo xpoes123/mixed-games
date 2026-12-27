@@ -57,6 +57,18 @@ A pending person has no WebSocket, so polling is the only way to hear of the dec
 - `stakes`: any key left out takes the value above. NLHE and PLO use only the two blinds. `small_blind` may not exceed `big_blind`.
   `small_bet` at least 2 and above `bring_in`, even if unused.
 
+### `POST /api/practice`
+`{"name": "Maya"}` or `{}` (then "Guest") -> `{"code": "..."}` and the cookie, as for a new table. The caller is host in seat 0, without a PIN, with three bots that run in the
+server. It starts when the caller first connects, however long that takes: the first state has `choosing.yours`, with 20 seconds from then. All games, dealer's choice every hand, bomb pots of 5 big blinds, 5/10, 1,000 chips each, run twice and rolls on.
+- `state.table.practice` is `true`, and `people[].bot` is `true` for the bots. Both fields are absent at other tables and for people.
+- Nobody else gets in: `request` always answers `closed`, also after `lock` with `false`. So offer no link. `transfer` and `cohost` to a bot give `invalid`. All else works as at any table;
+  a kicked bot does not come back.
+- Bots choose games and bombs, draw, answer run twice, flips and rolls, sometimes offer a roll, and rebuy 100 big blinds by themselves. They take 0.8 to 3 seconds, up to 6 for a
+  big call, and a third of that once the person has folded or is not in the hand.
+- A browser has one practice table: a new one closes the old one (its sockets get 4001). When the person has been away for 60 seconds the hand is played out and no more are dealt; it goes on
+  by itself when they are back (`table.status` is `paused` until then). After 30 minutes away it is gone. It survives a restart.
+- Errors: `invalid`, `slow_down`, and `busy` when bots are playing at 12 tables already.
+
 ### `POST /api/t/{code}/request`
 `{"name": "Leo", "stack": 1000, "note": "Sam's brother", "pin": "246802"}` -> `{"status": "pending", "title": "Friday", "host": "Maya"}`
 - `stack` is optional: left out, it is the table's starting stack, which is what the creator sat down with. The answer does not say how
@@ -412,7 +424,7 @@ There is no message for these, on purpose. Keep the choice in the page, and when
 | `too_big` | 413 | body over 4096 bytes |
 | `slow_down` | 429 or socket | too many tries; wait a few seconds |
 | `server` | 500 or socket | our bug; nothing was changed |
-| `busy` | 503 | too many tables |
+| `busy` | 503 | too many tables, or practice tables |
 | `unknown_type` `forbidden` | socket | no such message; not allowed for you |
 | `stale` `not_your_turn` `illegal` `too_late` | socket | see `act`, `run_twice`, `roll_offer`, `choose_game`, `show` and `rabbit` |
 | `rebuy_open` `no_rebuy` `too_many_chips` | socket | see `rebuy` and `rebuy_answer` |
@@ -420,7 +432,7 @@ There is no message for these, on purpose. Keep the choice in the page, and when
 | `no_request` `no_person` `name_taken` `seat_taken` `table_full` `need_players` `too_many_players` | socket | see Host |
 
 ## Limits
-Per IP: create 10, then 10 an hour. Request 10, then 2 a minute. `pin` and `move` together 10, then 1 a minute. Status 60, then 5 a
+Per IP: create 10, then 10 an hour. Practice 6, then 1 a minute. Request 10, then 2 a minute. `pin` and `move` together 10, then 1 a minute. Status 60, then 5 a
 second. New sockets 30, then 1 a second, 30 open. Per person: 20 messages, then 5 a second; chat 5, then 1 every 2 seconds; pings 40, then 5 a second, counted apart.
 A table nobody has touched for 48 hours is deleted.
 

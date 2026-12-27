@@ -1,5 +1,5 @@
 // Which screen to show, the socket, the top bar, the notices above the table, and the shell's keys.
-import { connect, createTable, post, status } from "./net.js";
+import { connect, createTable, practice, post, status } from "./net.js";
 import { mountChoose } from "./choose.js";
 import { mountTalk } from "./talk.js";
 import { makeClock, makeSync } from "./sync.js";
@@ -84,6 +84,7 @@ function ended(why) {
   const { state, leaving } = room, me = state?.people.find((p) => p.id === state.you.id);
   const row = state?.ledger?.find((r) => r.person === state.you.id);
   closeRoom();
+  if (state?.table.practice && (leaving || why.why === "gone")) return leaving ? void (location.href = "/") : tell("The practice table is closed", "You left it a while ago, or opened another one.", NEW);
   if (why.title) info = why;
   if (why.why === "tabs") return tell("Open in too many tabs", "This table is open in more than 4 tabs. This one was closed.", ["Use this tab", enter]);
   if (leaving) {
@@ -140,6 +141,20 @@ submit("create", async (f) => {
     stakes: { small_blind: small, big_blind: big } });
   location.href = `/t/${made.code}`;
 });
+/** One tap, no form: a table of your own with bots. */
+async function playBots() {
+  const btn = $("bots"), error = $("bots-error");
+  btn.disabled = true;
+  error.textContent = "";
+  try {
+    location.href = `/t/${(await practice($("create").elements.name.value.trim())).code}`;
+  } catch (e) {
+    error.textContent = { invalid: NAME, busy: "All the practice tables are taken. Try again in a few minutes.", slow_down: "That was a lot of tables. Try again in a few minutes." }[e.message] || why(e);
+    btn.disabled = false;
+  }
+}
+$("bots").onclick = playBots;
+addEventListener("pageshow", () => { $("bots").disabled = false; }); // back from the table
 submit("ask", async (f) => {
   const stack = whole(f.stack);
   if (f.stack && !(stack > 0 && stack <= MOST)) return "Type a number of chips, or leave it empty.";
@@ -271,7 +286,8 @@ function drawTop(s) {
   name.textContent = flip ? `Flip for ${num(flip)}` : say(id);
   stakes.textContent = flip ? "" : `${num(t.stakes.small_blind)}/${num(t.stakes.big_blind)}`;
   const soon = t.game !== id, next = soon ? t.game : t.choice === "off" && t.games.length > 1 && t.next_game !== t.game && t.next_game;
-  more.textContent = next ? `${say(next)} ${!soon && t.hands_left > 1 ? `in ${t.hands_left} hands` : "next hand"}` : t.title;
+  more.textContent = next ? `${say(next)} ${!soon && t.hands_left > 1 ? `in ${t.hands_left} hands` : "next hand"}` : t.practice ? "Practice" : t.title;
+  $("nav-link").hidden = !!t.practice;
   const wants = (s.requests || []).filter((r) => !r.replaces).length;
   const chips = room.chips = Math.min(openRebuys(s).length, room.sync.behind() ? room.chips : Infinity); // a new one tells who lost
   dot("players", wants);
@@ -333,13 +349,13 @@ function noticesFor(s) {
     else add("broke", "You are out of chips. Ask the host for more.");
   }
 
-  const ready = s.people.filter((p) => !p.left && !p.sitting_out && p.stack > 0).length, copy = ["Copy link", () => copyLink(code)];
+  const ready = s.people.filter((p) => !p.left && !p.sitting_out && p.stack > 0).length, copy = !s.table.practice && ["Copy link", () => copyLink(code)];
   if (s.table.status === "waiting") {
     if (!can("settings")) { /* the felt says who we are waiting for */ }
     else if (ready < 2) out.length || add("alone", "Send friends the link. Starting needs 2 players.", ["Copy link", () => copyLink(code), "white"]);
     else add("start", `${ready} players are ready.`, copy, ["Start", go("start"), "white"]);
   } else if (s.table.status === "paused" && can("start")) add("paused", s.hand && !s.hand.done ? "Pausing after this hand." : "The game is paused.", ["Resume", go("start"), "white"]);
-  else if (s.table.status === "playing" && ready < 2 && (!s.hand || s.hand.done)) add("few", "Dealing needs 2 players with chips.", copy);
+  else if (s.table.status === "playing" && !s.table.practice && ready < 2 && (!s.hand || s.hand.done)) add("few", "Dealing needs 2 players with chips.", copy);
   return out;
 }
 
@@ -413,7 +429,7 @@ function showKeys() {
 }
 
 const PLAIN = { p: () => room.panel.toggle("players"), l: () => room.panel.toggle("ledger"), t: () => room.panel.open("chat"), s: () => room.panel.toggle("settings"), q: () => room.talk.open(),
-  e: () => room.panel.toggle("log"), v: () => room.panel.look(), h: () => toggleReview(), i: () => copyLink(code), "?": showKeys };
+  e: () => room.panel.toggle("log"), v: () => room.panel.look(), h: () => toggleReview(), i: () => room.state?.table.practice || copyLink(code), "?": showKeys };
 const press = (role) => $("notices").querySelector(`[data-role=${role}]`)?.click();
 const can = (c) => room.state?.you.can.includes(c);
 const SHIFT = {

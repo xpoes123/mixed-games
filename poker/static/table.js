@@ -3,6 +3,7 @@
 // (sweep, flop, show, win) sit in a queue, and a newer state runs whatever is left of it before drawing itself.
 import {snd} from './sound.js';
 import {FACES, backOf, cfg, clothOf, nextLook, onLook, setLook} from './looks.js';
+import {shortName} from './panel.js';
 
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const PACE = 1.4 ** .6, TURN = 30e3, EARLY = 350;
@@ -150,7 +151,7 @@ const node = svg => { const e = document.createElement('template'); e.innerHTML 
 export const art = {back: () => node(backOf(cfg.pat, true)), chip: n => node(chipSvg(chipsFor(n, 1), false)[0])};
 
 const HTML = `
-<div class="stage"><div class="felt"><div class="cloth"></div></div>
+<div class="stage"><div class="felt"><div class="cloth"></div></div><div class="mark at" aria-hidden="true"><span></span></div><div class="mark at" aria-hidden="true"><span></span></div>
   <div class="pot at"></div><div class="msg at"><span></span></div><div class="dealer at">D</div></div>
 <div class="made"></div>
 <div class="pills"><button class="join" hidden><span></span><kbd>1</kbd></button><button class="pass" hidden>Not this one<kbd>2</kbd></button><button class="dr" hidden><span></span><kbd>C</kbd></button><button class="dn" hidden>Face down<kbd>D</kbd></button><button class="keep" hidden>Keep it<kbd>1</kbd></button><button class="swap" hidden>Swap, face down<kbd>2</kbd></button><button class="once" hidden>Run it once<kbd>1</kbd></button><button class="twice" hidden>Run it twice<kbd>2</kbd></button><button class="show" hidden>Show cards</button><button class="rabbit" hidden>Rabbit hunt<kbd>R</kbd></button><button class="sit" hidden><span></span><kbd>⇧O</kbd></button></div>
@@ -199,13 +200,20 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   /* ---------- places. Slot 0 is always the viewer, at the bottom ---------- */
   const P = Array.from({length: 6}, (_, seat) => {
     const e = document.createElement('div'); e.className = 'seat at empty';
-    e.innerHTML = '<div class="ring"></div><div class="plate"><div class="n"></div><div class="st"></div></div><div class="tag"></div>';
+    e.innerHTML = '<div class="ring"></div><div class="plate"><div class="n"></div><div class="st"></div></div><div class="tag"></div><div class="drew"></div>';
     stage.append(e);
-    return {seat, i: seat, el: e, st: e.querySelector('.st'), nm: e.querySelector('.n'), ring: e.querySelector('.ring'), tag: e.querySelector('.tag'), name: '', stack: 0, bet: 0, ce: [], chips: null};
+    return {seat, i: seat, el: e, st: e.querySelector('.st'), nm: e.querySelector('.n'), ring: e.querySelector('.ring'), tag: e.querySelector('.tag'), dw: e.querySelector('.drew'), name: '', stack: 0, bet: 0, ce: [], chips: null};
   });
   let bEl = [], rEl = [], pot = 0, // rEl: the board cards of a rabbit hunt, after the real ones
      g = geo();
   const me = () => P[S.you.seat];
+  /* The name of the game is printed on the cloth, where no card, bet or word ever lies: above the pot on a phone, on both sides of the board on a big screen.
+     A new game comes up in white for a moment. */
+  const marks = [...root.querySelectorAll('.mark')];
+  function print() {
+    const t = shortName((H || S.table).game), was = marks[0].textContent; if (t == was) return;
+    for (const m of marks) { m.firstChild.textContent = t; if (was) m.firstChild.animate([{color: '#fff0', scale: calm ? 1 : .9}, {color: '#fff', scale: calm ? 1 : 1.15, offset: .1}, {color: '#fff', scale: calm ? 1 : 1.15, offset: .75}, {}], {duration: 3600, easing: 'ease-out'}); }
+  }
   function geo() {
     // Too low for what lies on it, as with a notice open: the table gets smaller as a whole, so nothing runs into anything else.
     const big = root.clientWidth >= 900; root.classList.toggle('large', big);
@@ -215,18 +223,19 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     if (!big) { // a phone: an upright oval with little on it. Rows are set from the top, and spare height is shared out between them
       const tw = Math.min(w - 84, full * .6), h = Math.min(full, tw * 2 + 20), y0 = (full - h) / 2, e = h - 532, L = cx - tw / 2, R = cx + tw / 2;
       const up = y0 + 150 + .2 * e, low = y0 + 348 + (e < 0 ? .42 : .68) * e, hero = y0 + h - 26, board = y0 + 250 + .42 * e, hw = Math.min(74, 66 + e * (e < 0 ? .5 : .1)), bw = Math.min(50, (tw - 60) / 5);
-      o = {h: full, hw, bw, sw: 26, seats: [[cx, hero], [L, low], [L, up], [cx, y0 + 44], [R, up], [R, low]], board, pot: board - bw * .7 - 17, msg: board + bw * .7 + 18, hero: hero - 14 - hw * .7, felt: [L, y0 + 24, tw, h - 56]};
+      o = {h: full, hw, bw, sw: 26, seats: [[cx, hero], [L, low], [L, up], [cx, y0 + 44], [R, up], [R, low]], board, pot: board - bw * .7 - 17, msg: board + bw * .7 + 18, marks: [[cx, y0 + 130 + (e < 0 ? .16 : .2) * e]], hero: hero - 14 - hw * .7, felt: [L, y0 + 24, tw, h - 56]};
     } else { // beside the open panel the table may use more of the width, and gets rounder rather than too low for what is on it
       const tw = Math.min(Math.max(w * .7, Math.min(w - 150, 860)), 1000, full * 2.1), h = Math.min(full * .96, Math.max(tw * .6, 530)), oy = (full - h) / 2, hw = Math.min(88, h * .148), bw = Math.min(74, h * .124), board = oy + h * .42;
       const seats = [[.5, .94], [.05, .62], [.2, .13], [.5, .08], [.8, .13], [.95, .62]].map(([a, b]) => [cx + (a - .5) * tw * 1.02, oy + b * h]);
-      o = {h, hw, bw, sw: 38, seats, board, pot: board - bw * .7 - 25, msg: board + bw * .7 + 26, hero: oy + h * .94 - 19 - hw * .7, felt: [cx - tw / 2, oy + h * .055, tw, h * .86]};
+      const out = (bw * 2.5 + 22 + tw * .43) / 2;
+      o = {h, hw, bw, sw: 38, marks: [[cx - out, oy + h * .39], [cx + out, oy + h * .39]], seats, board, pot: board - bw * .7 - 25, msg: board + bw * .7 + 26, hero: oy + h * .94 - 19 - hw * .7, felt: [cx - tw / 2, oy + h * .055, tw, h * .86]};
     }
     Object.assign(o, {w, big, cx, notice: !!root.previousElementSibling?.offsetHeight, top: box.top / zoom()});
     // Bets sit just in front of each plate, on its open side.
     o.bets = o.seats.map(([x, y], i) => {
       const d = Math.sign(cx - x);
-      if (!big) return i == 0 ? [x - 17, Math.min(o.hero - o.hw * .7 - 22, o.seats[1][1] - 22)] : i == 3 ? [x - 17, y + 35] : [x + d * 52, y];
-      return i == 0 ? [x, o.hero - o.hw * .7 - 30] : i == 3 ? [x, y + 56] : i == 1 || i == 5 ? [x + d * 92, y + 2] : [x + d * 26, y + 56];
+      if (!big) return i == 0 ? [x - 17, Math.min(o.hero - o.hw * .7 - 22, o.seats[1][1] - 22)] : i == 3 ? [x - 17, y + 42] : [x + d * 52, y];
+      return i == 0 ? [x, o.hero - o.hw * .7 - 34] : i == 3 ? [x, y + 56] : i == 1 || i == 5 ? [x + d * 92, y + 2] : [x + d * 26, y + 56];
     });
     return o;
   }
@@ -272,21 +281,21 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   const offered = h => h && !h.done && h.log.findLast(e => e.type == 'draw_open' || e.type == 'draw_keep')?.type == 'draw_open' ? h.to_act : null;
   function spotOf(p, i) {
     const c = p.ce[i], n = p.ce.length;
-    if (c.offer && p.i) { const [x, y] = g.bets[p.i], d = Math.sign(g.cx - x); return [g.big ? p.i == 3 ? g.cx - 118 : x : x + d * 12, g.big && p.i == 3 ? g.seats[3][1] : g.big ? y : y - 10, 0, g.bw / g.sw * .92]; }
+    if (c.offer && p.i) { const [x, y] = g.bets[p.i], d = Math.sign(g.cx - x); return [g.big ? p.i == 3 ? g.cx - 118 : x : x + d * 3, g.big && p.i == 3 ? g.seats[3][1] : g.big ? y : y - 8, 0, g.bw / g.sw * (g.big ? .92 : .79)]; }
     if (c.offer) return [g.cx + g.hw * 1.5 + (g.big ? 22 : 12), g.hero - (g.big ? 20 : 12), 8, 1];
-    const at = [...spot(p, i, n, c.open)]; if (c.sel) at[1] -= g.big ? 30 : 24; else if (c.pub && p.i && !c.open) at[1] -= g.big ? 15 : 11; return at;
+    const at = [...spot(p, i, n, c.open)]; if (c.sel) at[1] -= H?.street == 'draw' ? g.big ? 30 : 24 : g.big ? 8 : 11; /* before the draw your bet may lie right above */ else if (c.pub && p.i && !c.open) at[1] -= g.big ? 15 : 11; return at;
   }
   const refan = p => p.ce.forEach((c, i) => { const [x, y, r, s] = spotOf(p, i); if (!c.at || [x, y, r, s].some((v, k) => Math.abs(v - c.at[k]) > .01)) mv(c, x, y, {r, s, ms: 260}); });
   const buttonAt = i => {
     const n = holding(); if (!i && n > 2) return [g.cx + g.hw * (.28 * (n - 1) + .5) + 24, g.seats[0][1]];
     const [x, y] = g.seats[i], d = Math.sign(g.cx - x), low = i == 1 || i == 5;
-    return i % 3 == 0 ? [x + (g.big ? i ? 88 : 94 : 52), y + (g.big && i ? 18 : 0)] : !g.big ? [x + d * (low || g.h > 520 ? 27 : 4), y + 33] : low ? [x + d * 28, y + 47] : [x + d * 88, y + 18];
+    return i % 3 == 0 ? [x + (g.big ? i ? 88 : 94 : 52), y + (g.big && i ? 18 : 0)] : !g.big ? [x + d * (low || g.h > 520 ? 27 : 24), y + 33] : low ? [x + d * 28, y + 47] : [x + d * 88, y + 18];
   };
   const pan = p => g.seats[p.i][0] / g.w;
   function layout() {
     g = geo();
     Object.assign($('.felt').style, {left: g.felt[0] + 'px', top: g.felt[1] + 'px', width: g.felt[2] + 'px', height: g.felt[3] + 'px'});
-    recloth();
+    recloth(); marks.forEach((m, i) => { m.hidden = !g.marks[i]; if (g.marks[i]) put(m, ...g.marks[i]); });
     msg.style.maxWidth = g.big ? '' : Math.min(200, g.felt[2] - 110) + 'px';
     words();
     for (const p of P) {
@@ -379,10 +388,12 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     potEl.classList.toggle('off', !pot);
   }
   function idleText(t) { potParts = 'text'; pot = 0; const l = document.createElement('small'); l.textContent = t; potEl.replaceChildren(l); potEl.classList.remove('off', 'many', 'parts'); }
+  // How many cards they drew, until the hand ends. Not while the open card still waits for an answer.
+  const drew = (p, L) => { p.dw.textContent = !L?.length ? '' : L.some(Boolean) ? 'Drew ' + L.join(', ') : 'Stood pat'; };
   function rest(p) { clearTimeout(p.tm); p.tm = 0; const t = p.word || p.name; p.nm.textContent = t; p.nm.classList.toggle('say', !!p.word); }
   function speak(p, t, stay) { rest(p); if (!g.big && t.length > 11) t = t.split(' ')[0]; /* a small plate; the chips say how much */ if (stay) p.word = t; p.nm.textContent = t; p.nm.classList.add('say'); if (!stay) p.tm = setTimeout(() => rest(p), 1700); }
   let msgBase = '', outcomeText = '';
-  function note(t, ms = 1300) { msg.firstChild.textContent = t; msg.classList.add('on'); clearTimeout(msg.t); msg.t = setTimeout(baseNote, ms); }
+  function note(t, ms = 1300) { msg.hint = false; msg.firstChild.textContent = t; msg.classList.add('on'); clearTimeout(msg.t); msg.t = setTimeout(baseNote, ms); }
   function baseNote() { clearTimeout(msg.t); msg.t = 0; if (msgBase) msg.firstChild.textContent = msgBase; msg.classList.toggle('on', !!msgBase); }
   // What the line under the board says when nothing else is up: a question, else who won.
   const under = () => question() || outcomeText;
@@ -498,7 +509,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     }, 110]); };
     if (e.type == 'draw') {
       Q.push([() => {
-        speak(p, e.count ? 'Draws ' + e.count : 'Stands pat'); if (!e.count) return sound(() => snd.knock(pan(p), p.i ? .5 : 1));
+        speak(p, e.count ? 'Draws ' + e.count : 'Stands pat'); if (!e.open) drew(p, [e.count]); if (!e.count) return sound(() => snd.knock(pan(p), p.i ? .5 : 1));
         let L = p.i ? p.ce.slice(0, e.count) : p.ce.filter(c => have.length ? !have.includes(c.code) : c.sel); if (L.length != e.count) L = p.ce.slice(0, e.count);
         toss(L); sound(() => snd.fold(pan(p), .5));
       }, e.count ? 420 : 500]);
@@ -508,7 +519,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
         [() => { p.ce.forEach(c => { if (c.offer) turnUp(c); }); sound(() => snd.flip(pan(p))); }, 350]);
     } else {
       Q.push([() => {
-        const c = p.ce.find(c => c.offer); speak(p, e.keep ? 'Keeps it' : 'Swaps it'); if (!c) return;
+        const c = p.ce.find(c => c.offer); speak(p, e.keep ? 'Keeps it' : 'Swaps it'); drew(p, [1]); if (!c) return;
         c.offer = false; c.style.zIndex = p.i ? '' : 29 + p.ce.length; if (e.keep) refan(p); else toss([c]);
       }, 350]);
       if (!e.keep) deal(1);
@@ -531,7 +542,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     Q.push([() => { grab(me()); hint(); }]);
   }
   function clearHand(still) {
-    for (const p of P) { still ? p.ce.forEach(drop) : mucked(p); p.ce = []; drop(p.chips); p.chips = null; p.bet = 0; p.word = ''; rest(p); p.el.classList.remove('win', 'out'); }
+    for (const p of P) { still ? p.ce.forEach(drop) : mucked(p); p.ce = []; drop(p.chips); p.chips = null; p.bet = 0; p.word = ''; rest(p); drew(p); p.el.classList.remove('win', 'out'); }
     noOdds(); faded = two = false; words(); [...bEl, ...rEl].forEach(c => still ? drop(c) : retire(c, fade(c, 220))); bEl = []; rEl = [];
     msgBase = outcomeText = ''; baseNote(); $('.made').textContent = ''; setPot([], true);
   }
@@ -539,7 +550,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     const paid = new Map(); log.forEach(e => { if (['blind', 'ante', 'bring_in'].includes(e.type)) paid.set(e.seat, (paid.get(e.seat) || 0) + e.amount); });
     const won = h.done ? result(h)?.won : null; // a flip arrives finished
     return [[() => clearHand(), 250],
-      [() => { seats(false); h.players.forEach(hp => { const p = P[hp.seat]; p.stack = hp.stack + (paid.get(hp.seat) || 0) - (won?.get(hp.seat) || 0); money(p); }); H = h; root.classList.toggle('split', !!SPLIT[h.game]); if (h.kind == 'flip') return P.forEach(p => { if (p.name && !h.players.some(x => x.seat == p.seat)) { p.word = 'Not in'; rest(p); p.el.classList.add('out'); } }); btnSeat = h.button; btn.hidden = false; const at = buttonAt(P[h.button].i); btn.at ? mv(btn, ...at, {ms: 600}) : put(btn, ...at); }, 400],
+      [() => { seats(false); h.players.forEach(hp => { const p = P[hp.seat]; p.stack = hp.stack + (paid.get(hp.seat) || 0) - (won?.get(hp.seat) || 0); money(p); }); H = h; print(); root.classList.toggle('split', !!SPLIT[h.game]); if (h.kind == 'flip') return P.forEach(p => { if (p.name && !h.players.some(x => x.seat == p.seat)) { p.word = 'Not in'; rest(p); p.el.classList.add('out'); } }); btnSeat = h.button; btn.hidden = false; const at = buttonAt(P[h.button].i); btn.at ? mv(btn, ...at, {ms: 600}) : put(btn, ...at); }, 400],
       ...steps(h, log, true)];
   }
   function reveal(p, L) {
@@ -701,8 +712,8 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     }
   }
   function draw(still) {
-    H = S.hand; still ||= document.hidden;
-    if (still) { [...leaving].forEach(drop); stage.getAnimations({subtree: true}).forEach(a => { if (!a.effect?.target?.closest('.ring,.tag')) a.cancel(); }); }
+    H = S.hand; still ||= document.hidden; print(); if (msg.hint && !markable()) { msg.hint = false; baseNote(); }
+    if (still) { [...leaving].forEach(drop); stage.getAnimations({subtree: true}).forEach(a => { if (!a.effect?.target?.closest('.ring,.tag,.mark')) a.cancel(); }); }
     seats(true);
     const r = H?.done ? result(H) : null;
     for (const p of P) {
@@ -715,7 +726,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
       const bet = hp && !H.done ? hp.bet : 0;
       if (p.bet != bet || !!p.chips != !!bet) { drop(p.chips); p.chips = bet ? mkChips(bet, ...g.bets[p.i]) : null; p.bet = bet; }
       if (p.chips) { if (still) p.chips.a.style.visibility = ''; lean(p.chips, p.i); place(p.chips, ...g.bets[p.i]); }
-      cards(p, hp, still);
+      drew(p, offered(H) == p.seat ? [] : hp?.drew); cards(p, hp, still);
     }
     two = !!H?.boards; words(); root.classList.toggle('split', !!SPLIT[H?.game]);
     const base = two ? H.log.filter(e => e.type == 'street' && !e.run).reduce((n, e) => n + (STREET[e.name] || 0), 0) : 0;
@@ -733,7 +744,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     const idle = !over ? '' : S.table.status == 'paused' ? 'Paused' : S.table.status == 'waiting' ? ready < 2 ? 'Waiting for players' : S.you.can.includes('start') ? 'Start when everyone is here' : 'Waiting for the host to start' : ready < 2 && !S.next_hand_at ? 'Waiting for players' : '';
     if (idle && !H?.board.length) idleText(idle); else setPot(over ? [] : H.pots.length ? H.pots.map(x => x.amount) : [], still);
     if (H && !flipped()) btnSeat = H.button; btn.hidden = !H || btnSeat == null; if (!btn.hidden) place(btn, ...buttonAt(P[btnSeat].i));
-    hint(); if (!rush) { ring(); controls(); }
+    hint(); if (!rush) { ring(); controls(); hintMark(); }
   }
   function cards(p, hp, still) {
     const mine = !p.i, shown = H?.done && S.shown[p.seat];
@@ -751,7 +762,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     fit(p, L);
     const all = L.every(Boolean);
     p.ce.forEach((c, i) => {
-      const open = !mine && all; c.offer = off && i == L.length - 1; c.pub = !mine && !all && !!L[i] || c.offer; if (!S.legal?.draw) c.sel = false;
+      const open = !mine && all; c.offer = off && i == L.length - 1; c.pub = !mine && !all && !!L[i] || c.offer; if (!mine || !markable()) c.sel = false;
       if (open && !c.open && !still && !news) return;
       if (L[i]) { if (c.code != L[i] || !c.classList.contains('up')) { face(c, L[i]); upNow(c); } }
       else if (c.code) { c.code = null; c.classList.remove('up', 'flat'); }
@@ -786,12 +797,19 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   }, 200);
   /* Drawmaha's draw: tap the cards that go, then draw. One card may come face up: everybody sees it, and you keep it or swap it for one face down */
   const picking = () => !!turn?.legal.draw, deciding = () => !!turn?.legal.draw_keep;
+  // From the flop on the cards can be marked before it is your turn to draw. Only this page knows: nothing is sent until you press Draw.
+  const markable = () => { const m = H && !H.done && SPLIT[H.game]?.includes('draw') && H.board.length > 2 && H.players.find(x => x.seat == S.you.seat && x.person == S.you.id); return !!m && !m.folded && !m.drew.length && !faded; };
+  let hinted = false;
+  function hintMark() { if (hinted || queue || picking() || msg.t || !markable()) return; hinted = true; note(g.big ? 'Click a card to mark it for the draw' : 'Tap a card to mark it for the draw', 2600); msg.hint = true; }
   function drawBtns() {
     const n = picking() ? me().ce.filter(c => c.sel).length : 0, open = n == 1 && turn?.legal.draw?.open;
     $('.dr').hidden = !picking(); $('.dn').hidden = !open; $('.keep').hidden = $('.swap').hidden = !deciding();
     $('.dr span').textContent = n ? 'Draw ' + n + (open ? ' face up' : '') : 'Stand pat';
   }
-  function pickCard(i) { const c = me().ce[i]; if (!picking() || !c) return; c.sel = !c.sel; buzz(6); refan(me()); drawBtns(); }
+  function pick(c) {
+    if (!c || !markable()) return; c.sel = !c.sel; buzz(6); refan(me()); if (picking()) return drawBtns();
+    const n = me().ce.filter(c => c.sel).length, t = n ? `Marked ${n} for the draw` : 'No cards marked'; hinted = true; note(t); live(t);
+  }
   function drawIt(open) {
     if (!picking() || !open && $('.dn').hidden) return;
     const have = codes(mine().cards), cards = me().ce.filter(c => c.sel).map(c => have.indexOf(c.code)), up = !!open && cards.length == 1 && L().draw.open;
@@ -883,7 +901,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   }
   function ask(silent) {
     turn = {hand: H.hand, turn: H.turn, legal: S.legal}; const draws = picking() || deciding(); mode(draws ? 'wait' : 'act');
-    if (draws) { msgBase = under(); baseNote(); drawBtns(); }
+    if (draws) { msgBase = under(); baseNote(); drawBtns(); refan(me()); }
     callText(); const can = !!L().raise; B.raise.classList.toggle('none', !can); $('.size').classList.toggle('none', !can); ($('.size').inert = !can);
     if (can) { sizing(); setVal(presets()[0][1]); }
     t0 = performance.now(); if (!silent && told != keyOf(S)) { snd.turn(); buzz([12, 60, 12]); } told = keyOf(S); // once for each turn
@@ -958,7 +976,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   const step = n => canRaise() && setVal(val + n * bigBlind, 'drag'), up = e => step(e.shiftKey ? 5 : 1), down = e => step(e.shiftKey ? -5 : -1);
   const KEYS = {f: () => turn ? act('fold') : plan('fold'), c: () => turn ? act('call') : plan('call'), y: () => turn ? early() && aimed('any') : plan('any'), r: () => $('.rabbit').hidden ? canRaise() && B.raise.click() : $('.rabbit').click(),
     enter: exact, m: mute, g: e => cycle(...e.shiftKey ? ['felt', 'Felt colour'] : ['cloth', 'Felt']), b: () => cycle('pat', 'Card back'), d: () => picking() ? drawIt(false) : cycle('deck', 'Suit colours'), u: () => cycle('unit', 'Amounts'), x: () => FACES.length && cycle('face', 'Cards'), arrowup: up, arrowright: up, arrowdown: down, arrowleft: down};
-  for (const i of [1, 2, 3, 4, 5]) KEYS[i] = () => !$('.join').hidden ? i < 3 && join(i == 1) : picking() ? pickCard(i - 1) : deciding() ? i < 3 && keepIt(i == 1) : !$('.twice').hidden ? i < 3 && answer(i == 2) : canRaise() && root.querySelectorAll('.p')[i - 1]?.click();
+  for (const i of [1, 2, 3, 4, 5]) KEYS[i] = () => !$('.join').hidden ? i < 3 && join(i == 1) : picking() ? pick(me().ce[i - 1]) : deciding() ? i < 3 && keepIt(i == 1) : !$('.twice').hidden ? i < 3 && answer(i == 2) : turn ? canRaise() && root.querySelectorAll('.p')[i - 1]?.click() : pick(me().ce[i - 1]);
   on(window, 'keydown', e => {
     if (!S || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.('input,textarea,select,[contenteditable]')) return;
     const k = e.key.toLowerCase(), f = KEYS[k]; if (!f || (e.repeat || e.shiftKey && k != 'g') && !k.startsWith('arrow')) return;
@@ -978,17 +996,17 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
       el.addEventListener('pointerdown', e => {
         if (!p.ce.includes(el) || faded) return; el.setPointerCapture(e.pointerId);
         const at = p.ce.map(c => { const m = new DOMMatrix(getComputedStyle(c).transform); return [m.e, m.f]; });
-        held = {x: e.clientX, y: e.clientY, at, els: p.ce}; hist = [[e.timeStamp, e.clientX, e.clientY]]; p.ce.forEach((c, i) => { const s = spotOf(p, i); c.held = true; put(c, ...at[i], s[2], s[3] * 1.04); });
+        held = {t: e.timeStamp, x: e.clientX, y: e.clientY, at, els: p.ce}; hist = [[e.timeStamp, e.clientX, e.clientY]]; p.ce.forEach((c, i) => { const s = spotOf(p, i); c.held = true; put(c, ...at[i], s[2], s[3] * 1.04); });
       });
       el.addEventListener('pointermove', e => {
         if (!held || off()) return; const z = zoom(), dx = (e.clientX - held.x) / z, dy = (e.clientY - held.y) / z; hist.push([e.timeStamp, e.clientX, e.clientY]); if (hist.length > 6) hist.shift();
         p.ce.forEach((c, i) => { const s = spotOf(p, i); put(c, held.at[i][0] + dx, held.at[i][1] + dy, s[2] + dx * .05, s[3] * 1.04); });
       });
       const up = e => {
-        if (!held) return; const a = hist[0], b = hist[hist.length - 1], z = zoom(), vy = (b[2] - a[2]) / z / Math.max(8, b[0] - a[0]) * 1000, end = (b[2] - held.y) / z + vy * .18, moved = Math.hypot(b[1] - held.x, b[2] - held.y), gone = off();
+        if (!held) return; const a = hist[0], b = hist[hist.length - 1], z = zoom(), vy = (b[2] - a[2]) / z / Math.max(8, b[0] - a[0]) * 1000, end = (b[2] - held.y) / z + vy * .18, moved = Math.hypot(b[1] - held.x, b[2] - held.y), gone = off(), quick = e.timeStamp - held.t < 500;
         held.els.forEach(c => c.held = false); held = null; if (gone) return;
-        if (picking()) { if (moved < 10 && e.type == 'pointerup') { el.sel = !el.sel; buzz(6); drawBtns(); } }
-        else if (end < -g.h * .24 && turn && !deciding()) { if (!free()) return act('fold'); note('Checking is free'); }
+        if (moved < 10 && e.type == 'pointerup' && (picking() || quick)) pick(el); // a long hold is a look, not a mark
+        else if (!picking() && end < -g.h * .24 && turn && !deciding()) { if (!free()) return act('fold'); note('Checking is free'); }
         p.ce.forEach((c, i) => { const s = spotOf(p, i); mv(c, s[0], s[1], {r: s[2], s: s[3], ms: picking() ? 260 : 560, ease: SNAP}); });
       };
       el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);

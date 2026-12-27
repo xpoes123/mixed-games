@@ -12,6 +12,7 @@ import ipaddress
 import json
 import logging
 import os
+import random
 import re
 import secrets
 import signal
@@ -29,9 +30,11 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
 
+from poker import bots
+from poker.games import READY
 from poker.store import GameLog, Store
-from poker.table import (Clock, MoveTakeover, NewTable, PinTakeover, Refused, SeatRequest, Table, digest, hash_pin,
-                         parse)
+from poker.table import (Clock, MoveTakeover, NewPractice, NewTable, PinTakeover, Refused, SeatRequest, Table, digest, hash_pin,
+                         parse, same_name)
 
 log = logging.getLogger("poker")
 STATIC = Path(__file__).parent / "static"
@@ -51,10 +54,12 @@ HEADERS = {
     "X-Robots-Tag": "noindex, nofollow",
 }
 # burst, then this many per second. Everything is per IP except message, chat and ping, which are per person.
-LIMITS = {"status": (60, 5), "create": (10, 1 / 360), "request": (10, 1 / 30), "takeover": (10, 1 / 60),
+LIMITS = {"status": (60, 5), "create": (10, 1 / 360), "practice": (6, 1 / 60), "request": (10, 1 / 30), "takeover": (10, 1 / 60),
           "connect": (30, 1), "message": (20, 5), "chat": (5, 0.5), "ping": (40, 5)}
 KEYS, KEY_SECONDS = 64, 120  # answers remembered per person, for commands sent again
 MAX_REPLIES = 100  # waiting for one slow socket
+PRACTICE = {"title": "Practice", "stack": 1000, "pin": "000000", "games": READY, "choice": "hand", "bomb": 5,
+            "stakes": {"small_blind": 5, "big_blind": 10}}  # the PIN is asked for by NewTable, and then not used
 
 
 @dataclass(frozen=True)
@@ -66,6 +71,9 @@ class Config:
     clock: Clock = Clock()
     limits: dict = field(default_factory=lambda: LIMITS)
     max_tables: int = 200
+    max_practice: int = 12  # practice tables where somebody plays; as many again may wait for their person to come back
+    practice_seconds: float = 1800  # then such a table is gone
+    bot_pace: float = 1  # tests are in a hurry
     max_sockets: int = 500
     max_sockets_ip: int = 30
     max_tabs: int = 4  # sockets per person; the oldest is dropped
@@ -154,6 +162,7 @@ class Room:
         self.answers: dict[str, OrderedDict[str, tuple[float, dict]]] = {}
         self.stored_seq = 0  # the game log may take events up to here
         self.logging = False
+        self.bots: dict[str, tuple[tuple, asyncio.TimerHandle]] = {}  # bot -> what it was asked last, and when it answers
 
     @asynccontextmanager
     async def turn(self):
@@ -180,6 +189,7 @@ class Server:
         self.rooms: dict[str, Room] = {}  # by SHA-256 of the table code; the code itself is never kept
         self.ips: Counter[str] = Counter()
         self.tasks: set[asyncio.Task] = set()
+        self.rng = random.Random()  # for the bots' whims
         self.scrypt_slots = asyncio.Semaphore(2)
         self.cookie = "id" if config.insecure_cookies else "__Host-id"
         self.store: Store | None = None
@@ -209,9 +219,11 @@ class Server:
                 _log_error("load table", e)
             if key in self.rooms:
                 for pid in room.table.online:
-                    self._leaves(room, pid)
+                    if pid not in room.table.bots:
+                        self._leaves(room, pid)
                 self._log(room)
                 self._set_timer(room)
+                self._wake_bots(room, now)
 
     def _last_logged(self, log_id: str) -> int:
         try:
@@ -222,9 +234,7 @@ class Server:
 
     async def stop(self) -> None:
         for room in self.rooms.values():
-            for timer in (room.timer, *room.leaving.values()):
-                if timer:
-                    timer.cancel()
+            _cancel_timers(room)
         while self.tasks:  # what was read is still carried out, stored and logged
             await asyncio.wait(self.tasks)
         for thread in (self.disk, self.log_disk):
@@ -332,6 +342,7 @@ class Server:
         room.sent = {pid: last if by_person.get(pid) else ("", last[1]) for pid, last in room.sent.items()
                      if pid in room.table.people}
         self._set_timer(room)
+        self._wake_bots(room, now)
 
     def _set_timer(self, room: Room) -> None:
         if room.timer:
@@ -366,6 +377,80 @@ class Server:
                 room.active = active  # a table playing on by itself still expires
             self._tell(room, now)
 
+    # --- bots at practice tables. They answer from the state their seat would be sent, and from nothing else ---
+
+    def _bot_state(self, room: Room, pid: str, now: float) -> dict:
+        return json.loads(json.dumps(room.table.view_for(pid, now)))
+
+    def _wake_bots(self, room: Room, now: float) -> None:
+        """Lets every bot that has something new to answer do so after a moment."""
+        if room.key not in self.rooms:
+            return
+        for pid in room.table.bots:
+            try:
+                p = room.table.people.get(pid)
+                state = self._bot_state(room, pid, now) if p and p.token else None
+                question = state and bots.asked(state)
+                if not question or question == room.bots.get(pid, (None,))[0]:
+                    continue
+                wait = bots.delay(state, self.rng) * self.config.bot_pace
+                if pid in room.bots:
+                    room.bots[pid][1].cancel()
+                room.bots[pid] = question, asyncio.get_running_loop().call_later(
+                    wait, lambda pid=pid, question=question: self._spawn("bot", self._bot(room, pid, question)))
+            except Exception as e:  # its turn clock runs out instead
+                _log_error("bot", e)
+
+    async def _bot(self, room: Room, pid: str, question: tuple) -> None:
+        async with room.turn() as now:
+            p = room.table.people.get(pid)
+            if room.key not in self.rooms or not p or not p.token or bots.asked(state := self._bot_state(room, pid, now)) != question:
+                return
+            for think in (lambda: bots.reply(state, self.rng), lambda: bots.safe(state)):
+                try:
+                    room.table.command(pid, think(), now)
+                    break
+                except Exception as e:
+                    _log_error("bot", e)
+                    if not isinstance(e, Refused):
+                        await self._undo(room, now)
+                if question[0] != "act":
+                    return  # the table goes on without an answer
+            else:
+                return
+            try:
+                await self._save(room, now)
+            except Exception as e:
+                _log_error("bot", e)
+                room.bots.pop(pid)  # nothing happened, so it is asked again
+            self._tell(room, now)
+
+    def _practice(self) -> list[Room]:
+        return [r for r in self.rooms.values() if r.table.practice]
+
+    async def practice(self, request: Request) -> JSONResponse:
+        """A table with bots for one person. The one they had before is closed."""
+        self.check_origin(request)
+        self.limit("practice", request)
+        m = parse(NewPractice, await read_json(request))
+        token, cookie = self.identity(request)
+        rooms, now = self._practice(), time.time()
+        mine = [r for r in rooms if r.table.person(token)]
+        idle = sorted((r for r in rooms if r not in mine and not r.table.hand and _away(r, now) > self.config.clock.alone),
+                      key=lambda r: r.table.host_away_since)  # their bots have stopped
+        if len(rooms) - len(mine) - len(idle) >= self.config.max_practice:
+            raise Refused("busy")
+        code = secrets.token_urlsafe(12)
+        names = self.rng.sample([n for n in bots.NAMES if not same_name(n, m.name)], 3)
+        room = Room(digest(code), Table.create(parse(NewTable, {**PRACTICE, "name": m.name}), None, token, self.config.clock, now, names), now)
+        self.rooms[room.key] = room  # nothing was awaited since the count, so two at once cannot both be the last one
+        for old in mine + idle[:max(0, len(idle) + 1 - self.config.max_practice)]:
+            async with old.turn():
+                if old.key in self.rooms:
+                    await self._drop(old)
+        await self._save(room, now)
+        return self.answer({"code": code}, cookie)
+
     def _leaves(self, room: Room, pid: str) -> None:
         """Their last socket is gone. A phone that changes network is back in a second or two, so tell nobody yet."""
         if timer := room.leaving.pop(pid, None):
@@ -382,9 +467,7 @@ class Server:
 
     async def _drop(self, room: Room) -> None:
         self.rooms.pop(room.key, None)
-        for timer in (room.timer, *room.leaving.values()):
-            if timer:
-                timer.cancel()
+        _cancel_timers(room)
         for s in room.socks:
             s.kill(4001)
         room.socks = []
@@ -397,22 +480,27 @@ class Server:
     async def janitor(self) -> None:
         while True:
             await asyncio.sleep(60)
-            for room in list(self.rooms.values()):
-                try:
-                    async with room.turn() as now:
-                        if room.active < now - self.config.idle_seconds and room.key in self.rooms:
-                            room.table.close(now, "idle")
-                            await self._drop(room)
-                except Exception as e:
-                    _log_error("janitor", e)
+            await self.sweep()
+
+    async def sweep(self) -> None:
+        for room in list(self.rooms.values()):
+            try:
+                async with room.turn() as now:
+                    if room.key in self.rooms and (room.active < now - self.config.idle_seconds
+                                                   or room.table.practice and _away(room, now) > self.config.practice_seconds):
+                        room.table.close(now, "idle")
+                        await self._drop(room)
+            except Exception as e:
+                _log_error("janitor", e)
 
     # --- for whoever runs the server ---
 
     async def health(self) -> dict:
         """Counts only. The answer goes through the disk's thread, so a stuck disk shows as no answer."""
         await self._on_disk(time.time)
-        return {"ok": self.disk_ok, "boot": self.boot, "tables": len(self.rooms),
-                "hands": sum(r.table.hand is not None for r in self.rooms.values()), "sockets": self.ips.total(),
+        practice = self._practice()
+        return {"ok": self.disk_ok, "boot": self.boot, "tables": len(self.rooms) - len(practice), "practice": len(practice),
+                "hands": sum(r.table.hand is not None for r in self.rooms.values() if not r.table.practice), "sockets": self.ips.total(),
                 "skipped": self.skipped, "voided": self.voided}
 
     def backup(self) -> None:
@@ -487,7 +575,7 @@ class Server:
         self.limit("create", request)
         m = parse(NewTable, await read_json(request))
         pin = await self.new_pin(m.pin)
-        if len(self.rooms) >= self.config.max_tables:
+        if len(self.rooms) - len(self._practice()) >= self.config.max_tables:
             raise Refused("busy")
         token, cookie = self.identity(request)
         code, now = secrets.token_urlsafe(12), time.time()
@@ -701,6 +789,18 @@ class Server:
 
 # --- plumbing -------------------------------------------------------------------------------
 
+def _cancel_timers(room: Room) -> None:
+    for timer in (room.timer, *room.leaving.values(), *(timer for _, timer in room.bots.values())):
+        if timer:
+            timer.cancel()
+
+
+def _away(room: Room, now: float) -> float:
+    """Seconds since the host was last connected."""
+    since = room.table.host_away_since
+    return 0 if since is None else now - since
+
+
 def _log_error(where: str, e: BaseException) -> None:
     """Type and place only. Messages and tracebacks can carry cards, names or codes."""
     tb = e.__traceback__
@@ -810,6 +910,10 @@ def create_app(config: Config) -> Harden:
     @app.post("/api/tables")
     async def create(request: Request):
         return await app.state.server.create(request)
+
+    @app.post("/api/practice")
+    async def practice(request: Request):
+        return await app.state.server.practice(request)
 
     @app.get("/api/t/{code}")
     async def status(request: Request, code: str):

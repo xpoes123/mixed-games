@@ -158,6 +158,10 @@ class NewTable(Msg):
     bomb: Bomb = 0
 
 
+class NewPractice(Msg):
+    name: Name = "Guest"
+
+
 class SeatRequest(Msg):
     name: Name
     stack: Stack | None = None  # the table's starting stack
@@ -405,6 +409,7 @@ class Clock:
     runout: float = 1.5  # between streets while it runs twice
     flip: float = 15  # to say yes to a flip
     choose: float = 20  # dealer's choice, from the end of the hand before
+    alone: float = 60  # after this long without the person, no more hands are dealt at a practice table
 
 
 class Table:
@@ -464,6 +469,9 @@ class Table:
         self.seq = 0
         self.events: list[dict] = []
         self.logged = 0  # lines of hand.log already in there
+        self.practice = False  # one person and bots; nobody else can get in. Nothing of it goes to the game log
+        self.bots: list[str] = []  # who of the people are bots. Not a field of Person, which older versions could not read
+        self.asleep = False  # paused because the person is away, and only until they are back
         self.online: set[str] = set()  # who is connected
         # Memory only, never saved: players' own cards for the short time after a hand in which they may show them.
         self.own: dict[str, dict] = {}
@@ -472,8 +480,10 @@ class Table:
         self.hunt: list[dict] = []
 
     @classmethod
-    def create(cls, m: NewTable, pin: list[str], token: str, clock: Clock, now: float) -> "Table":
+    def create(cls, m: NewTable, pin: list[str] | None, token: str, clock: Clock, now: float, bots: list[str] = ()) -> "Table":
+        """`bots`: names. With any it is a practice table, and starts by itself when the person connects."""
         t = cls(clock)
+        t.practice = bool(bots)
         t.title, t.stakes, t.games, t.rotate_every = m.title, m.stakes, m.games, m.rotate_every
         t.run_twice, t.roll, t.choice, t.bomb = m.run_twice, m.roll, m.choice, m.bomb
         for key in m.model_fields_set & {"act_seconds", "bank_seconds", "bank_hands"}:
@@ -484,6 +494,10 @@ class Table:
         t.host_away_since = now
         t._record(now, "create", **t._settings(), starting_stack=t.starting_stack)
         t._record_join(p, now, by=p.id, resumes=None)
+        if bots:
+            for seat, name in enumerate(bots, 1):
+                t.bots.append(t._seat(digest(secrets.token_hex(32)), name, seat, m.stack, None).id)
+            t.online = set(t.bots)
         return t
 
     # --- who is asking ---
@@ -519,7 +533,7 @@ class Table:
             return  # a double click
         if self._refused(token, now):
             raise Refused("declined")
-        if self.locked or len(self.requests) >= MAX_PENDING:
+        if self.practice or self.locked or len(self.requests) >= MAX_PENDING:
             raise Refused("closed")
         rid = secrets.token_hex(8)
         # replaces: the seat the host said this person may take back. ask_until: when the old
@@ -537,7 +551,7 @@ class Table:
         """Longest-seated connected player, once the host has been away long enough and named no co-host."""
         if self.cohost or self.host_away_since is None or now < self.host_away_since + HOST_AWAY:
             return None
-        here = [p for p in self.people.values() if p.token and p.id != self.host and p.id in self.online]
+        here = [p for p in self.people.values() if p.token and p.id != self.host and p.id in self.online and p.id not in self.bots]
         return min(here, key=lambda p: p.joined).id if here else None
 
     # --- taking a seat back ---
@@ -864,7 +878,7 @@ class Table:
         if p.rebuy:
             raise Refused("rebuy_open")
         self._check_room(p, m.amount)
-        p.rebuy = {"amount": m.amount, "at": now, "approved": p.id == self.host}
+        p.rebuy = {"amount": m.amount, "at": now, "approved": p.id == self.host or p.id in self.bots}
         self._record(now, "rebuy", person=p.id, amount=m.amount)
         if not self.hand:
             self._land_rebuy(p, now)
@@ -921,10 +935,10 @@ class Table:
             self._apply_settings(now)
 
     def _do_transfer(self, p: Person, m: Target, now: float) -> None:
-        self._make_host(self._target(m.person), now, by=p.id)
+        self._make_host(self._no_bot(self._target(m.person)), now, by=p.id)
 
     def _do_cohost(self, p: Person, m: CoHost, now: float) -> None:
-        target = self._target(m.person) if m.person is not None else None
+        target = self._no_bot(self._target(m.person)) if m.person is not None else None
         if target is p:
             raise Refused("invalid")
         self.cohost = target.id if target else None
@@ -945,6 +959,11 @@ class Table:
         p = self.people.get(person_id)
         if not p or not p.token:
             raise Refused("no_person")
+        return p
+
+    def _no_bot(self, p: Person) -> Person:
+        if p.id in self.bots:
+            raise Refused("invalid")
         return p
 
     def _seat(self, token: str, name: str, seat: int, stack: int, pin: list[str] | None) -> Person:
@@ -1018,7 +1037,7 @@ class Table:
         if not in_hand:
             self._close_line(p, now)
             del self.people[p.id]
-        left = [q for q in self.people.values() if q.token]
+        left = [q for q in self.people.values() if q.token and q.id not in self.bots]
         if p.id == self.host and left:
             self._make_host(min(left, key=lambda q: q.joined), now)
         if in_hand and left:
@@ -1043,7 +1062,7 @@ class Table:
 
     @property
     def closed(self) -> bool:
-        return not any(p.token for p in self.people.values())
+        return not any(p.token and p.id not in self.bots for p in self.people.values())
 
     def set_online(self, person_id: str, here: bool, now: float) -> bool:
         """True if it changed something that must be stored."""
@@ -1052,6 +1071,10 @@ class Table:
         (self.online.add if here else self.online.discard)(person_id)
         if person_id == self.host:
             self.host_away_since = None if here else now
+            if here and self.practice and (self.asleep or self.status == "waiting"):
+                self.asleep = False
+                self._do_start(self.people[person_id], Empty(), now)
+                return True
         for r in self.requests.values():
             if here and r["replaces"] == person_id and r["ask_until"] is None:
                 r["ask_until"] = now + ASK_SECONDS
@@ -1354,10 +1377,17 @@ class Table:
             times += [r["ask_until"] for r in self.requests.values() if r["replaces"]]
         if self.host_away_since is not None and self.host_away_since + HOST_AWAY > now:
             times.append(self.host_away_since + HOST_AWAY)
+        times.append(self._sleep_at())
         return min((t for t in times if t is not None), default=None)
+
+    def _sleep_at(self) -> float | None:
+        """When a practice table stops dealing because its person is away. The hand that runs is finished."""
+        return self.host_away_since + self.clock.alone if self.practice and self.status == "playing" and self.host_away_since is not None else None
 
     def tick(self, now: float) -> None:
         """Do whatever is due. Safe to call at any time, any number of times."""
+        if (at := self._sleep_at()) is not None and now >= at:
+            self.asleep, self.status, self.next_at, self.choosing = True, "paused", None, None
         if self.offer:
             if now >= self.offer["deadline"]:
                 self._roll_off(now)
@@ -1397,6 +1427,8 @@ class Table:
     # Every field is named where it is recorded; nothing is copied from a view or a dump ---
 
     def _record(self, now: float, event: str, **fields) -> None:
+        if self.practice:
+            return
         self.seq += 1
         self.events = [*self.events, {"seq": self.seq, "at": _ms(now), "event": event, **fields}][-MAX_EVENTS:]
 
@@ -1459,6 +1491,7 @@ class Table:
                 "act_seconds": self.act_seconds, "bank_seconds": self.bank_seconds, "bank_hands": self.bank_hands, "bomb": self.bomb, "game": self.games[self.game_index],
                 # With dealer's choice nobody knows what comes next, or when.
                 "next_game": self.games[(self.game_index + 1) % len(self.games)] if self.choice == "off" else None,
+                **({"practice": True} if self.practice else {}),
                 "hands_left": self.rotate_every - self.hands_in_game if self.choice == "off" else None,
             },
             "you": {
@@ -1471,6 +1504,7 @@ class Table:
             "people": [
                 {"id": p.id, "name": p.name, "seat": p.seat, "stack": chips[p.seat] if self._in_hand(p) else p.stack,
                  "sitting_out": p.sitting_out, "connected": p.id in self.online, "left": p.token is None,
+                 **({"bot": True} if p.id in self.bots else {}),
                  "bank": int(p.bank + 0.001)}  # before the turn that is running; its own part is in the timer
                 for p in sorted(self.people.values(), key=lambda p: p.seat)],
             # p.stack does not change until the hand is over, so chips already bet are still in it.
@@ -1544,7 +1578,7 @@ class Table:
               "history", "hand_id", "deadline", "next_at", "gone",
               "starting_stack", "hand_number", "log_id", "seq", "events", "run_twice", "asked", "flip", "roll",
               "offer", "offered", "choice", "choosing", "chooser", "orbit",
-              "act_seconds", "bank_seconds", "bank_hands", "bomb", "bombing")
+              "act_seconds", "bank_seconds", "bank_hands", "bomb", "bombing", "practice", "bots", "asleep")
 
     def dump(self) -> tuple[dict, dict | None]:
         state = {k: getattr(self, k) for k in self._SAVED}
@@ -1562,7 +1596,7 @@ class Table:
                  "offer": None, "offered": None, "choice": t.choice,
                  "choosing": None, "chooser": None, "orbit": None,
                  "act_seconds": t.act_seconds, "bank_seconds": t.bank_seconds, "bank_hands": t.bank_hands,
-                 "bomb": 0, "bombing": False, **state}
+                 "bomb": 0, "bombing": False, "practice": False, "bots": [], "asleep": False, **state}
         for k in cls._SAVED:
             setattr(t, k, state[k])
         t.people = {p["id"]: Person(**p) for p in state["people"]}

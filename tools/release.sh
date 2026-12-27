@@ -14,7 +14,7 @@ python=$([[ -x .venv/bin/python ]] && echo "$PWD/.venv/bin/python" || echo "$roo
 "${PLAYWRIGHT:?set PLAYWRIGHT to a Python that has playwright}" -c 'import playwright'
 # One after the other: the browser tests time out when the machine is busy with the unit tests.
 nice "$python" -m pytest -q -n 4
-nice "$PLAYWRIGHT" tools/e2e.py
+"$PLAYWRIGHT" tools/e2e.py  # not nice: next to other work on the machine the pages would starve
 nice "$python" tools/survive.py restart --rounds 4
 [[ -z $(git status --porcelain) && $(git rev-parse HEAD) == "$commit" ]] || { echo "The files changed during the tests."; exit 1; }
 tag=release-$(date -u +%Y%m%d-%H%M%S)

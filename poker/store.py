@@ -30,6 +30,7 @@ def backup_tables(db: sqlite3.Connection, path: str) -> None:
         db.backup(copy)
         copy.execute("""UPDATE tables SET hand='{"void": true}', state=json_set(state, '$.mixes', json('{}'), '$.mixes_shown', json('[]'))
                         WHERE hand IS NOT NULL""")
+        copy.execute("DELETE FROM tables WHERE json_extract(state, '$.practice')")  # nobody needs those back
         copy.commit()
         copy.execute("VACUUM")
         Path(part).unlink(missing_ok=True)

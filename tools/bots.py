@@ -15,82 +15,14 @@ import re
 import signal
 import sys
 import time
+from pathlib import Path
 
 import httpx
-from pokerkit import OmahaHoldemHand, StandardHighHand
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed, InvalidStatus, WebSocketException
 
-NAMES = ["Ada", "Bruno", "Cleo", "Dmitri", "Esme", "Felix"]
-RANKS = "23456789TJQKA"
-MADE = {"High card": .12, "One pair": .42, "Two pair": .68, "Three of a kind": .8, "Straight": .88, "Flush": .92,
-        "Full house": .97, "Four of a kind": 1, "Straight flush": 1}
-
-
-def strength(game: str, hole: list[str], board: list[str]) -> float:
-    """0 to 1, roughly how good the hand is. Plausible, not good poker."""
-    ranks = sorted((RANKS.index(c[0]) for c in hole), reverse=True)
-    suits = [c[1] for c in hole]
-    if len(board) < 3:
-        score = sum(ranks[:2]) / 24 * .55
-        if len(set(ranks)) < len(ranks):
-            score += .3
-        if max(map(suits.count, suits)) >= 2:
-            score += .06
-        return min(1, score + (.05 if ranks[0] - ranks[1] <= 2 else 0))
-    omaha = game != "nlhe"
-    kind = OmahaHoldemHand if omaha else StandardHighHand
-    label = kind.from_game("".join(hole), "".join(board)).entry.label.value
-    score = MADE[label]
-    if label == "One pair" and ranks[0] < max(RANKS.index(c[0]) for c in board):
-        score -= .1
-    counts = [board.count(c) for c in board]
-    if not omaha and len(board) == 5 and counts:
-        if StandardHighHand.from_game("", "".join(board)).entry.label.value == label:
-            score *= .45  # everybody has it
-    if len(board) < 5 and any(sum(c[1] == s for c in board) == 2 and suits.count(s) >= 2 for s in "cdhs"):
-        score += .15
-    if game.startswith("drawma") and len(hole) == 5:  # half the pot is for the five cards themselves
-        score = (score + MADE[StandardHighHand("".join(hole)).entry.label.value]) / 2
-    return min(1, score)
-
-
-def draw(cards: list[str], rng: random.Random) -> dict:
-    """Keep four of a suit, else pairs and aces; a single new card is mostly taken open."""
-    label = StandardHighHand("".join(cards)).entry.label.value
-    suits, ranks = [c[1] for c in cards], [c[0] for c in cards]
-    if label in ("Straight", "Flush", "Full house", "Straight flush"):
-        away = []
-    elif four := next((s for s in suits if suits.count(s) == 4), None):
-        away = [i for i, s in enumerate(suits) if s != four]
-    else:
-        away = [i for i, r in enumerate(ranks) if ranks.count(r) == 1 and (r != "A" or label != "High card")]
-    return {"action": "draw", "cards": away} | ({"open": True} if len(away) == 1 and rng.random() < .8 else {})
-
-
-def decide(state: dict, rng: random.Random) -> dict:
-    """The fields of an `act` message, taken from what `legal` allows."""
-    hand, legal, seat = state["hand"], state["legal"], state["you"]["seat"]
-    me = next(p for p in hand["players"] if p["seat"] == seat)
-    if legal["draw"]:
-        return draw([c["card"] for c in me["cards"]], rng)
-    if legal["draw_keep"]:  # the open card is the last one
-        return {"action": "draw_keep", "keep": me["cards"][-1]["card"][0] in [c["card"][0] for c in me["cards"][:-1]] or rng.random() < .4}
-    s = strength(hand["game"], [c["card"] for c in me["cards"]], [c["card"] for c in hand["board"]])
-    s += rng.gauss(0, .09)
-    call, raise_, pot = legal["call"], legal["raise"], max(1, hand["pot"])
-    if raise_ and (s > .72 or rng.random() < .07):
-        lo, hi = raise_["min"], raise_["max"]
-        if s > .9 and rng.random() < .3 or rng.random() < .02:
-            amount = hi  # all in, or the pot in PLO
-        else:
-            amount = me["bet"] + (call or 0) + int((pot + (call or 0)) * rng.choice([.5, .66, 1]))
-        return {"action": raise_["kind"], "amount": min(hi, max(lo, amount))}
-    if legal["check"]:
-        return {"action": "check"}
-    if call is not None and s > .22 + .75 * call / (pot + call) * (1.25 if call > pot / 2 else 1):
-        return {"action": "call"}
-    return {"action": "fold"}
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from poker.bots import NAMES, asked, decide, reply  # noqa: E402
 
 
 class Bot:
@@ -107,8 +39,7 @@ class Bot:
         self.ids, self.waiting = 0, {}
         self.jobs: set[asyncio.Task] = set()
         self.seen_turn = self.last_shown = None
-        self.asked_rebuy = 0.0
-        self.answered: dict[str, str] = {}
+        self.answered = None  # the last question that was not a turn
         self.friends: set[str] = set()  # names of the other bots, so the host can tell them from people
         self.acts: list[float] = []  # seconds from sending an act to the state it caused
         self.pending_act = None
@@ -176,7 +107,7 @@ class Bot:
                 f.cancel()
             self.waiting.clear()
             self._stop_jobs()
-            self.seen_turn = None
+            self.seen_turn = self.answered = None
             if not self.rejoin or (self.ws and self.ws.close_code in (4001, 4002)):
                 return "signed out"
             await asyncio.sleep(1 + self.rng.random() * 2)
@@ -220,46 +151,26 @@ class Bot:
             job.cancel()
 
     def _play(self, m: dict) -> None:
-        hand, me = m["hand"], next((p for p in m["people"] if p["id"] == m["you"]["id"]), None)
+        hand = m["hand"]
         if self.host:
             self._spawn(self._run_table(m))
         if hand and m.get("legal") and (hand["hand"], hand["turn"]) != self.seen_turn:
             self.seen_turn = hand["hand"], hand["turn"]
             self._spawn(self._act(m))
-        if (q := m.get("run_twice")) and m["you"]["seat"] in q["seats"] and q.get("yours") is None:
-            self._once("run_twice", m["turn_id"] or hand["hand"], "run_twice", yes=self.rng.random() < .6)
-        if (q := m.get("flip")) and m["you"]["id"] in q.get("eligible", []):
-            self._once("flip", json.dumps(q["eligible"]), "flip_join", yes=self.rng.random() < .8)
-        if (q := m.get("choosing")) and q.get("yours"):
-            self._once("choose", str(q["deadline"]), "choose_game", game=self.rng.choice(q["games"]))
+        if (question := asked(m)) and question[0] != "act" and question != self.answered:
+            self.answered, answer = question, reply(m, self.rng)
+            if answer["type"] == "rebuy":
+                answer["amount"] = self.stack
+            self._spawn(self._after(min(4, self.rng.uniform(*self.pace)), **answer))
         if hand and hand["done"] and self.last_shown != hand["hand"]:
             self.last_shown = hand["hand"]
             mine = next((p for p in hand["players"] if p["seat"] == m["you"]["seat"]), None)
             if mine and mine["cards"] and not mine["shown"] and self.rng.random() < .1:
                 self._spawn(self.send("show", cards=[0, 1]))
-        if me and me["stack"] == 0 and (not hand or hand["done"]) and "rebuy" in m["you"]["can"] \
-                and time.monotonic() - self.asked_rebuy > 10:
-            self.asked_rebuy = time.monotonic()
-            self._spawn(self._after(self.rng.uniform(*self.pace) / 2, "rebuy", amount=self.stack))
-        elif me and me["sitting_out"] and me["stack"] and not m.get("legal") and "sit_in" not in self.kinds:
-            self.kinds["sit_in"] = 1
-            self._spawn(self._sit_in())
-
-    def _once(self, what: str, key: str, type: str, **fields) -> None:
-        """Answer a question once, after a moment."""
-        if self.answered.get(what) != key:
-            self.answered[what] = key
-            self._spawn(self._after(min(4, self.rng.uniform(*self.pace)), type, **fields))
 
     async def _after(self, wait: float, type: str, **fields) -> None:
         await asyncio.sleep(wait)
         await self.send(type, **fields)
-
-    async def _sit_in(self) -> None:
-        try:
-            await self._after(self.rng.uniform(*self.pace), "sit_in")
-        finally:
-            self.kinds.pop("sit_in", None)
 
     async def _act(self, m: dict) -> None:
         hand = m["hand"]

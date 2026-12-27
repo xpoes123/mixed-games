@@ -390,7 +390,7 @@ async def play(w: World) -> str:
         first = not any(e["type"] in ("raise", "bet") for e in p.state["hand"]["log"])
         return "raise" if first and p.state["hand"]["street"] == "turn" else "call"
     try:
-        n = await w.play(people, 5, choose)
+        n = await w.play(people, 5, choose, 95)  # 60 s on a quiet machine
         used = await asyncio.wait_for(queued, 1)
     finally:
         queued.cancel()
@@ -677,7 +677,13 @@ async def main(a) -> int:
             async with async_playwright() as pw:
                 browser = await pw.chromium.launch(headless=not a.headed)
                 try:
-                    good = await asyncio.gather(*(run_step(browser, base, s, i) for i, s in enumerate(a.steps or STEPS)))
+                    steps, room, long = a.steps or list(STEPS), asyncio.Semaphore(4), ("split", "headsup", "play")
+
+                    async def step(i: int, name: str) -> bool:  # all at once is too much for a busy machine
+                        async with room:
+                            return await run_step(browser, base, name, i)
+                    # the long ones first, so nobody waits for them at the end
+                    good = await asyncio.gather(*(step(steps.index(s), s) for s in sorted(steps, key=lambda s: s not in long)))
                 finally:
                     await browser.close()
             if a.keep:

@@ -1,0 +1,312 @@
+"""Practice tables: one person and three bots, over real sockets."""
+import ast
+import asyncio
+import json
+import random
+import re
+import sqlite3
+import time
+from collections import Counter
+from pathlib import Path
+
+import pytest
+
+from poker import bots
+from poker import server as srv
+from poker.engine import Hand
+from poker.games import READY
+from poker.table import Clock, NewTable, Table, digest, parse
+from test_privacy_hands import Referee
+from test_server_helpers import FREE, Player, site, wait_for
+
+pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
+QUICK = Clock(between_hands=.05, ask=5, runout=.02, choose=5, flip=2, roll=.05)
+HUMAN = random.Random(1)
+
+
+def practice(s, name=None, cookie=None):
+    p = Player(s, name or "Guest", cookie)
+    r = p.http("POST", "/api/practice", {"name": name} if name else {})
+    if r.status_code == 200:
+        p.code = r.json()["code"]
+        assert set(r.json()) == {"code"}
+        p.open()
+    else:
+        p.error = r.status_code, r.json()["error"]
+    return p
+
+
+def answer(p, rng=HUMAN):
+    """The person's own next move, if there is one. Plays like a bot, but through the socket."""
+    state = p.state
+    if bots.asked(state):
+        p.send(**bots.reply(state, rng))
+
+
+def play(p, until, seconds=60):
+    end = time.time() + seconds
+    while not until():
+        assert time.time() < end, "too slow"
+        answer(p)
+        time.sleep(.002)
+
+
+def spy(monkeypatch):
+    """Every command that a bot sends, and what the table said."""
+    sent, real = [], Table.command
+    def command(self, pid, raw, now):
+        if pid not in self.bots:
+            return real(self, pid, raw, now)
+        try:
+            out = real(self, pid, raw, now)
+        except Exception as e:
+            sent.append((raw, getattr(e, "code", type(e).__name__)))
+            raise
+        sent.append((raw, None))
+        return out
+    monkeypatch.setattr(Table, "command", command)
+    return sent
+
+
+def test_the_table_and_who_gets_in(tmp_path):
+    with site(tmp_path / "p.db", bot_pace=.1) as s:
+        p = practice(s)
+        t, people = p.state["table"], p.state["people"]
+        assert t["practice"] is True and t["status"] == "playing" and t["host"] == p.id and p.state["you"]["seat"] == 0 and not p.state["you"]["has_pin"]
+        assert (sorted(t["games"]), t["choice"], t["bomb"], t["run_twice"], t["roll"]) == (sorted(READY), "hand", 5, "ask", "ask")
+        assert t["stakes"]["small_blind"] == 5 and t["stakes"]["big_blind"] == 10
+        assert [(x["name"] == "Guest", x.get("bot"), x["stack"], x["connected"]) for x in people] == [(True, None, 1000, True)] + [(False, True, 1000, True)] * 3
+        assert len({x["name"] for x in people}) == 4 and p.state["choosing"]["yours"]  # the first choice is the person's
+        stranger = Player(s, "Zed")
+        assert stranger.ask(p.code).json() == {"error": "closed"}
+        p.do("lock", locked=False)
+        assert stranger.ask(p.code).status_code == 403 and stranger.status(p.code).json()["status"] == "none" and not p.state["requests"]
+        bot = people[1]["id"]
+        assert p.send("transfer", person=bot)["error"] == p.send("cohost", person=bot)["error"] == "invalid"
+        assert practice(s, "Ada").state["people"][0]["name"] == "Ada"  # and no bot of that name
+        assert practice(s, "a\nb").error == (400, "invalid")
+        real = Player(s, "Maya").create().open()
+        assert "practice" not in real.state["table"] and all("bot" not in x for x in real.state["people"])
+        p.ws.send(json.dumps({"id": 0, "type": "leave"}))
+        wait_for(lambda: p.closed)
+        assert p.status().status_code == 404 and s.server._practice() != []
+
+
+def test_bots_play_everything_from_their_own_view_only(tmp_path, monkeypatch):
+    """The hard rule, first half: all that ever goes into a bot's head is checked like a message to its seat."""
+    ref, sent, heads, real = Referee(), spy(monkeypatch), [], bots.asked
+    ref.watch(monkeypatch)
+    def asked(state):
+        heads.append(json.dumps(state))
+        return real(state)
+    monkeypatch.setattr(srv.bots, "asked", asked)
+    with site(tmp_path / "p.db", clock=QUICK, bot_pace=.004) as s:
+        p = practice(s)
+        p.do("settings", bomb=20)  # big pots, so that there are questions to answer
+        t = s.room(p.code).table
+        games, flips = Counter(), 0
+        def done():
+            nonlocal flips
+            for h in p.state["history"]:
+                games[h["game"]] += 1
+            if t.hand_number > 12 * (flips + 1) and not p.state["flip"]:
+                flips += "ok" in p.send("flip_start", amount=20)
+            return t.hand_number >= 60 and len(games) == 9 and {"run_twice", "rebuy", "roll_answer"} <= {raw["type"] for raw, _ in sent}
+        play(p, done, 100)
+        assert p.state["table"]["status"] == "playing" and sum(x["net"] for x in p.state["ledger"]) == 0
+    did = Counter(raw["type"] + (":" + raw["action"] if "action" in raw else "") for raw, _ in sent)
+    assert {"act:fold", "act:check", "act:call", "act:draw", "act:draw_keep", "run_twice", "flip_join", "choose_game", "rebuy"} <= set(did), did
+    assert {"roll_offer", "roll_answer"} & set(did), did
+    assert any(raw.get("bomb") for raw, _ in sent) and not {why for _, why in sent} - {None, "table_full"}
+    states = [m for m in map(json.loads, dict.fromkeys(heads)) if any(x["id"] == m["you"]["id"] and x.get("bot") for x in m["people"])]
+    assert len(states) > 500
+    for m in HUMAN.sample(states, 500):  # each is compared with every card of every hand
+        ref.hunted.update({m["hand"]["hand"]: (m["rabbit"] or {}).get("by")} if m["hand"] else {})
+        ref.check_frame(json.dumps(m), m["you"]["seat"])
+
+
+def table(seed=0, **over):
+    m = parse(NewTable, {**srv.PRACTICE, "name": "Guest", **over})
+    t = Table.create(m, None, digest("x"), Clock(), 1000.0, ["Ada", "Bruno", "Cleo"])
+    t.set_online(t.host, True, 1000.0)
+    return t
+
+
+def test_a_slow_first_connection_loses_nothing(tmp_path):
+    with site(tmp_path / "p.db", clock=Clock(turn=.1, bank=0, choose=.6, alone=60), away_after=.01, bot_pace=.01) as s:
+        p = Player(s, "Guest")
+        p.code = p.http("POST", "/api/practice", {}).json()["code"]
+        time.sleep(1)  # longer than the time to choose
+        t = s.room(p.code).table
+        assert t.status == "waiting" and not t.hand and not t.log
+        p.open()
+        q = p.state["choosing"]
+        assert q["yours"] and p.state["table"]["status"] == "playing" and 400 < q["deadline"] - p.state["now"] <= 600
+        p.do("choose_game", game="plo6", bomb=True)
+        p.wait(lambda st: st["hand"])
+        assert p.state["hand"]["game"] == "plo6" and p.state["hand"]["bomb"] == 50
+
+
+def test_other_cards_change_nothing():
+    """The second half: the same seat with other cards in every place it cannot see thinks, and takes time, exactly the same."""
+    assert {n.name for x in ast.walk(ast.parse(Path(bots.__file__).read_text())) if isinstance(x, ast.Import) for n in x.names} \
+        | {x.module for x in ast.walk(ast.parse(Path(bots.__file__).read_text())) if isinstance(x, ast.ImportFrom)} == {"random", "bisect", "pokerkit"}
+    checked = 0
+    for seed in range(60):
+        rng = random.Random(seed)
+        t = table(choice="off", games=[READY[seed % 9]])
+        t.tick(1001.0)
+        for _ in range(rng.randint(0, 14)):
+            if not t.hand or not t._actor():
+                break
+            state = t.view_for(t._actor().id, 1001.0)
+            t.command(t._actor().id, bots.reply(state, rng), 1001.0)
+        for pid in t.bots:
+            if not t.hand:
+                break
+            state = json.loads(json.dumps(t.view_for(pid, 1001.0)))
+            seen = set(re.findall(r'"([2-9TJQKA][cdhs])"', json.dumps(state)))
+            dump = json.loads(json.dumps(t.hand.dump()))
+            deck = dump["decks"][-1]
+            hidden = [i for i, c in enumerate(deck["cards"]) if c not in seen]
+            if len(dump["decks"]) > 1 or not bots.asked(state):
+                continue
+            cards = [deck["cards"][i] for i in hidden]
+            for i, c in zip(hidden, rng.sample(cards, len(cards))):
+                deck["cards"][i] = c
+            other, t.hand = t.hand, Hand.load(dump)
+            again = json.loads(json.dumps(t.view_for(pid, 1001.0)))
+            t.hand = other
+            for think in (bots.reply, bots.delay):
+                assert think(state, random.Random(seed)) == think(again, random.Random(seed))
+            checked += 1
+    assert checked > 20
+
+
+def test_pace():
+    t = table(choice="off", games=["nlhe"])
+    rng, waits = random.Random(0), []
+    while t._actor().id not in t.bots:
+        t.command(t._actor().id, {"type": "act", "turn_id": t.turn_id, "action": "call"}, 1000.0)
+    state = t.view_for(t._actor().id, 1000.0)
+    waits = [bots.delay(state, rng) for _ in range(500)]
+    assert .8 <= min(waits) and max(waits) <= 3 and len(set(waits)) == 500
+    big = json.loads(json.dumps(state))
+    big["legal"]["call"] = 900
+    assert max(bots.delay(big, rng) for _ in range(500)) > 4
+    gone = json.loads(json.dumps(state))
+    next(p for p in gone["hand"]["players"] if p["person"] == t.host)["folded"] = True
+    assert max(bots.delay(gone, rng) for _ in range(500)) <= 1
+
+
+@pytest.mark.parametrize("where", ["decide", "reply"])
+def test_a_bot_that_breaks_checks_or_folds(tmp_path, monkeypatch, caplog, where):
+    def broken(state, rng):
+        raise ValueError("Ah Kd " + json.dumps(state["you"]))
+    monkeypatch.setattr(bots, where, broken)
+    sent = spy(monkeypatch)
+    with site(tmp_path / "p.db", clock=QUICK, bot_pace=.01) as s:
+        p = practice(s)
+        p.do("settings", choice="off", games=["nlhe", "drawmaha"], rotate_every=1)
+        def go():
+            if q := p.state.get("legal"):
+                p.send("act", turn_id=p.state["turn_id"], **({"action": "draw", "cards": []} if q["draw"] else {"action": "check" if q["check"] else "call"}))
+            return s.room(p.code).table.hand_number >= 6
+        wait_for(go, 30)
+        assert not any(x["sitting_out"] for x in p.state["people"])  # nobody waited for the clock
+    assert {r["action"] for r, _ in sent if r["type"] == "act"} <= {"check", "fold", "draw"} and sent
+    assert "bot failed: ValueError" in caplog.text and p.code not in caplog.text
+    assert not re.search(r"\b[2-9TJQKA][cdhs]\b", caplog.text) and p.id not in caplog.text
+
+
+def test_limits(tmp_path):
+    with site(tmp_path / "p.db", max_practice=3, max_tables=1, clock=Clock(turn=.1, bank=0, alone=.2, runout=.01, ask=.1), away_after=.02, bot_pace=.01) as s:
+        a, b, c = (practice(s, n) for n in ("Ann", "Ben", "Cat"))
+        assert practice(s, "Dan").error == (503, "busy")
+        real = Player(s, "Maya").create()  # practice does not take the place of a real table
+        assert s.http.get("/healthz").json() | {"boot": 0, "sockets": 0} == {
+            "ok": True, "boot": 0, "tables": 1, "practice": 3, "hands": 0, "sockets": 0, "skipped": 0, "voided": 0}
+        again = practice(s, "Ann", a.cookie)  # the same browser: its old table is closed
+        wait_for(lambda: a.closed == 4001)
+        assert a.status().status_code == 404 and again.state["table"]["practice"] and len(s.server._practice()) == 3
+        for p in (again, b, c):
+            p.close()
+        wait_for(lambda: all(r.table.asleep and not r.table.hand for r in s.server._practice()))
+        more = [practice(s, n) for n in ("Eve", "Fay", "Gus")]  # those who are away make room, the longest away first
+        assert not any(hasattr(p, "error") for p in more) and 3 < len(s.server._practice()) <= 6
+        assert practice(s, "Hal").error == (503, "busy") and real.status().status_code == 200
+    with site(tmp_path / "q.db", limits={**FREE, "practice": (2, .0001)}) as s:
+        assert [getattr(practice(s), "error", None) for _ in range(3)] == [None, None, (429, "slow_down")]
+
+
+def test_bots_wait_for_the_person_and_then_give_up(tmp_path):
+    clock = Clock(turn=.2, bank=0, between_hands=.05, choose=.1, alone=.5, runout=.02, ask=.1)
+    with site(tmp_path / "p.db", clock=clock, bot_pace=.01, away_after=.02, practice_seconds=1.5) as s:
+        p = practice(s)
+        p.do("settings", act_seconds=5, bank_seconds=0)
+        t = s.room(p.code).table
+        play(p, lambda: t.hand_number >= 3)
+        p.close()
+        wait_for(lambda: t.asleep and not t.hand, 40)  # their turns run out, on every street
+        number = t.hand_number
+        time.sleep(.4)
+        assert t.hand_number == number and t.status == "paused"
+        p.open()
+        assert p.state["table"]["status"] == "playing"
+        play(p, lambda: t.hand_number >= number + 3)
+        p.do("pause")
+        p.close()
+        wait_for(lambda: p.id not in t.online)
+        p.open()
+        assert p.state["table"]["status"] == "paused"  # what the person paused stays paused
+        p.close()
+        time.sleep(1.7)
+        asyncio.run_coroutine_threadsafe(s.server.sweep(), s.uvicorn.servers[0].get_loop()).result(5)  # the janitor comes once a minute
+        assert p.status().status_code == 404 and not s.server.rooms
+
+
+def test_a_restart_and_what_is_not_kept(tmp_path):
+    with site(tmp_path / "p.db", clock=QUICK, bot_pace=.01) as s:
+        p = practice(s)
+        real = Player(s, "Maya").create()
+        play(p, lambda: s.room(p.code).table.hand_number >= 3 and s.room(p.code).table.hand)
+        ids = [x["id"] for x in p.state["people"]]
+    with site(tmp_path / "p.db", clock=QUICK, bot_pace=.01) as s:
+        t = s.room(p.code).table
+        number = t.hand_number
+        p.site = s
+        p.open()
+        assert [x["id"] for x in p.state["people"]] == ids and all(x["connected"] for x in p.state["people"])
+        play(p, lambda: t.hand_number >= number + 4)
+        s.server.store.backup(str(tmp_path / "backup.db"))
+        assert real.code
+    kept = sqlite3.connect(tmp_path / "backup.db").execute("SELECT key FROM tables").fetchall()
+    assert kept == [(digest(real.code),)]
+    log = sqlite3.connect(tmp_path / "gamelog.db").execute("SELECT event FROM events").fetchall()
+    assert log and not any(x in e for e, in log for x in ids)
+
+
+@pytest.mark.parametrize("game", ["nlhe", "plo6"])
+def test_bots_play_like_friends(game):
+    """Few hands are all in, even with six cards and somebody who never folds; most are bet at."""
+    t, now, rng, all_in, bets = table(choice="off", games=[game], bomb=0, run_twice="off", roll="off"), 1000.0, random.Random(3), 0, 0
+    while t.hand or t.hand_number < 150:
+        if not t.hand:
+            for p in t.people.values():
+                p.stack = 1000
+            t._schedule(now)
+            now = t.next_at
+            t.tick(now)
+        p = t._actor()
+        state = t.view_for(p.id, now)
+        m = bots.reply(state, rng)
+        if p.id == t.host:
+            m = {"type": "act", "turn_id": state["turn_id"], "action": "check" if state["legal"]["check"] else "call"}
+        t.command(p.id, m, now)
+        if not t.hand:
+            won = Counter()
+            for w in t.history[-1]["wins"]:
+                won[w["seat"]] += w["amount"]
+            all_in += any(p.stack == won[p.seat] for p in t.people.values())
+            bets += any(e["type"] in ("bet", "raise") for e in t.history[-1]["log"])
+    assert all_in <= 15 and bets > 75, (all_in, bets)

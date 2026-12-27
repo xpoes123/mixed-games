@@ -70,13 +70,16 @@ class Referee:
             return run
 
         monkeypatch.setattr(table_mod.Hand, "new", spy)
-        for name in ("act", "choose_runs", "deal_next"):
+        for name in ("act", "choose_runs", "deal_next", "open_hands"):
             monkeypatch.setattr(table_mod.Hand, name, after(getattr(table_mod.Hand, name)))
 
     def look(self, hand):
         self.secret[hand.id] = {salt: card for d in hand.decks for salt, card in zip(d["salts"], d["cards"], strict=True)}
         self.held[hand.id][hand.turn] = {seat: {c for c, _ in hand.held[i]} for i, seat in enumerate(hand.seats)}
         self.board[hand.id][hand.turn] = {repr(c) for run in range(hand.runs or 1) for c in hand.state.get_board_cards(run)}
+        for i in hand.opened:  # by a roll that everybody agreed to; a fold does not take that back
+            cards = {c for c, _ in hand.held[i]}
+            self.shown[hand.id][hand.seats[i]] = {salt for salt, card in self.secret[hand.id].items() if card in cards}
         if hand.offer:
             i, card = hand.offer
             self.held[hand.id][hand.turn][hand.seats[i]].add(card)
@@ -108,7 +111,7 @@ class Referee:
                 assert c["card"] in held[s["seat"]]
                 if not own and c["card"] in seen and not s["shown"]:
                     assert c is s["cards"][-1] and s["seat"] in standing, "an open card is the last one, and gone after a fold"
-                elif not own:
+                elif not own and not ("roll" in hand and c["salt"] in self.shown[hid].get(s["seat"], ())):
                     assert hand["done"] or hand["to_act"] is None, "an opponent's card before the hand ended or everyone was all in"
                     assert s["seat"] in standing and len(standing) > 1, "a folded or uncontested hand was sent"
                     assert s["shown"] and not s["mucked"]
@@ -162,7 +165,7 @@ class Referee:
                 assert all(set(e) <= ALLOWED_KEYS["log"] or set(e) == {"type", "seat", "card"} and e["type"] == "draw_open"
                            and set(e["card"]) == ALLOWED_KEYS["card"] for e in hand.get("log", []))
                 assert all(w["hand"] is None or not re.search(rf"\b{CARD.pattern}\b", w["hand"]) for w in hand["wins"])
-        assert all(set(p) == ALLOWED_KEYS["person"] for p in m["people"])
+        assert all(set(p) - {"bot"} == ALLOWED_KEYS["person"] for p in m["people"])
         assert all(set(x) == ALLOWED_KEYS["line"] for x in m["ledger"]) and sum(x["net"] for x in m["ledger"]) == 0
         assert all(set(r) == ALLOWED_KEYS["rebuy"] for r in m["rebuys"])
         ok = self.entitled(m, me)
