@@ -3,7 +3,7 @@ import { connect, createTable, practice, post, status } from "./net.js";
 import { mountChoose } from "./choose.js";
 import { mountTalk } from "./talk.js";
 import { makeClock, makeSync } from "./sync.js";
-import { askGiveSeat, askLeave, askMove, askRebuy, copyLink, dialog, el, flipSizes, gameName, gamesForm, hush, icon, mountPanel, MOST, NAME, num, openRebuys, run, toast,
+import { askGiveSeat, askLeave, askMove, askPick, askRebuy, canPick, copyLink, dialog, el, flipSizes, gameName, gamesForm, hush, icon, mountPanel, MOST, NAME, num, openRebuys, run, toast,
   shortName, leftToBuy, usualStack, whole, why } from "./panel.js";
 
 const $ = (id) => document.getElementById(id);
@@ -305,14 +305,20 @@ for (const [id, label, key, pic, onclick] of NAV)
 try { $("nav-chat").classList.toggle("new", !localStorage.getItem("poker.talk")); } catch { /* storage blocked */ }
 const dot = (id, on) => { $(`nav-${id}`).lastChild.hidden = !on; };
 
+$("game").onclick = () => { if (room?.state && canPick(room.state)) askPick(room.send, () => room.state); };
+
 function drawTop(s) {
   const [name, stakes, more] = $("game").children, t = s.table, id = s.hand ? s.hand.game : t.game; // the result on the table belongs to the hand before
-  const say = innerWidth < 900 ? shortName : gameName;
+  const say = innerWidth < 900 || canPick(s) ? shortName : gameName;
   const flip = s.hand?.kind === "flip" && s.hand.log.find((e) => e.type === "ante")?.amount;
   name.textContent = flip ? `Flip for ${num(flip)}` : say(id);
   stakes.textContent = flip ? "" : `${num(t.stakes.small_blind)}/${num(t.stakes.big_blind)}`;
   const soon = t.game !== id, next = soon ? t.game : t.choice === "off" && t.games.length > 1 && t.next_game !== t.game && t.next_game;
   more.textContent = next ? `${say(next)} ${!soon && t.hands_left > 1 ? `in ${t.hands_left} hands` : "next hand"}` : t.practice ? "Practice" : t.title;
+  const picks = canPick(s), mine = s.you.pick;
+  if (picks && !next) more.textContent = mine ? `${mine.always ? "Always" : "Next"}: ${shortName(mine.game)}${mine.bomb ? ", bomb" : ""}` : "Pick your game";
+  $("game").disabled = !picks;
+  $("game").title = picks ? "Pick your game for when you get the button (N)" : "";
   $("nav-link").hidden = !!t.practice;
   const wants = (s.requests || []).filter((r) => !r.replaces).length;
   const chips = openRebuys(s).length;
@@ -435,7 +441,7 @@ async function checkSeals(s) {
 const KEYS = [
   ["Your action", [["F", "Fold"], ["C", "Check or call"], ["R", "Bet or raise, rabbit hunt after a hand"], ["Y", "Call any, before your turn"], ["1 to 5", "Bet sizes"], ["\u2190 \u2192", "Change the size"], ["Enter", "Type an exact size"], ["O", "Roll for it, on the last call"], ["1 2", "Answer when the table asks"], ["Swipe", "Flick your cards up to fold"], ["Tap", "Double-tap the felt to check"]]],
   ["Table", [["P", "Players"], ["L", "Ledger"], ["T", "Chat"], ["Q", "Emotes, then 1 to 8"], ["S", "Settings"], ["E", "Log"], ["V", "Appearance"], ["H", "Hand history"], ["I", "Copy the link"], ["Esc", "Close"], ["?", "This list"]]],
-  ["Dealer's choice", [["1 to 9", "Pick the game"], ["B", "Bomb or no bomb"], ["Enter", "Deal"]]],
+  ["Dealer's choice", [["N", "Pick your game ahead of time"], ["1 to 9", "Pick the game"], ["B", "Bomb or no bomb"], ["Enter", "Deal"]]],
   ["You", [["Shift O", "Sit out, or back in"], ["Shift B", "Rebuy"], ["Shift M", "Move to another device"], ["Shift X", "Leave"]]],
   ["Look and sound", [["M", "Sound on or off"], ["G B X", "Felt, card back, card style"], ["Shift G", "Felt colour"], ["D", "Two or four suit colours"], ["U", "Chips or big blinds"]]],
   ["Host", [["Shift A", "Approve the first request"], ["Shift D", "Decline it"], ["Shift F", "Start a flip"], ["Shift S", "Start, pause or resume"]]],
@@ -447,7 +453,7 @@ function showKeys() {
 }
 
 const PLAIN = { p: () => room.panel.toggle("players"), l: () => room.panel.toggle("ledger"), t: () => room.panel.open("chat"), s: () => room.panel.toggle("settings"), q: () => room.talk.open(),
-  e: () => room.panel.toggle("log"), v: () => room.panel.look(), h: () => toggleReview(), i: () => room.state?.table.practice || copyLink(code), "?": showKeys };
+  e: () => room.panel.toggle("log"), v: () => room.panel.look(), h: () => toggleReview(), i: () => room.state?.table.practice || copyLink(code), n: () => $("game").click(), "?": showKeys };
 const press = (role) => $("notices").querySelector(`[data-role=${role}]`)?.click();
 const can = (c) => room.state?.you.can.includes(c);
 const SHIFT = {

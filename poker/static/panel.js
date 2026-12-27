@@ -199,6 +199,29 @@ export function askRebuy(send, state) {
 /** Away from a practice table, which closes with it, to the start page. */
 export const leavePractice = (send) => send("leave").catch(() => {}).finally(() => { location.href = "/"; });
 
+/** Dealer's choice, ahead of time: every press counts at once, so there is nothing to save. */
+export function askPick(send, now) {
+  const row = el("div"), bomb = el("div"), t = now().table;
+  const always = el("input", { type: "checkbox", onchange: () => set({ always: always.checked })() }), every = el("label", { class: "check" }, always, "Every time I get the button");
+  let pick = now().you.pick;
+  const set = (change) => async (e) => {
+    const next = change && { game: t.games[0], bomb: false, always: false, ...pick, ...change };
+    if (await run(send("pick_game", next || {}), e?.currentTarget)) pick = next;
+    draw();
+  };
+  const choice = (label, on, change, title) => el("button", { type: "button", "aria-pressed": String(on), onclick: set(change), title }, label);
+  function draw() {
+    row.replaceChildren(choice("Ask me", !pick, null), ...t.games.map((game) => choice(shortName(game), pick?.game === game, { game }, gameName(game))));
+    bomb.hidden = !t.bomb || !pick;
+    every.hidden = !pick;
+    always.checked = !!pick?.always;
+    if (pick) bomb.replaceChildren(choice("No bomb", !pick.bomb, { bomb: false }), choice(`Bomb ${num(Math.max(1, Math.round(t.bomb * t.stakes.big_blind)))}`, pick.bomb, { bomb: true }));
+  }
+  draw();
+  dialog("Your game", el("div", { class: "ahead" }, el("p", {}, "Dealt when you get the button. Change it any time before that. Nobody sees it until then."), row, bomb, every));
+}
+export const canPick = (s) => s.table.choice !== "off" && s.you.can.includes("pick_game") && !s.choosing?.yours && (s.table.games.length > 1 || s.table.bomb > 0);
+
 export function askLeave(send, state) {
   if (state.table.practice) return leavePractice(send); // nothing to lose there
   const me = myself(state), alone = state.people.filter((p) => !p.left).length < 2;
@@ -679,6 +702,7 @@ function settingsView(send, now) {
   const lock = button("", cmd("lock", () => ({ locked: !now().table.locked })), "btn wide");
   const sit = button("", (e) => cmd(myself(now()).sitting_out ? "sit_in" : "sit_out")(e), "btn wide");
   const move = button("Move to another device", () => askMove(send, now), "btn wide");
+  const ahead = button("Pick your game", () => askPick(send, now), "btn wide");
   const leave = button("Leave table", () => askLeave(send, now()), "btn wide redtext");
   // Everyone who says yes puts in the same amount, the cards go face up and the best hand wins it.
   const flips = [1, 2, 3].map((_, i) => button("", (e) => cmd("flip_start", { amount: flipSizes(now())[i] })(e), "btn")), noFlip = button("Cancel the flip", cmd("flip_cancel"), "btn wide");
@@ -693,7 +717,7 @@ function settingsView(send, now) {
   const amounts = pick("unit", "Amounts");
   const looks = [["cloth", "Felt"], ["felt", "Felt colour"], ["pat", "Card back"], ["back", "Back colour"], ["face", "Cards"], ["deck", "Suit colours"]].map(([k, label]) => pick(k, label));
   const parts = {
-    table: ["Table", el("section", {}, el("h3", {}, "You"), sit, move, leave, amounts(), el("label", { class: "check" }, talk, "Messages and emotes at the seats"), flipRow, host)],
+    table: ["Table", el("section", {}, el("h3", {}, "You"), ahead, sit, move, leave, amounts(), el("label", { class: "check" }, talk, "Messages and emotes at the seats"), flipRow, host)],
     pace: ["Time, sound", el("section", {}, pace, el("h3", {}, "Sound"), el("label", { class: "check" }, sound, "Sound on"), field("Volume", vol))],
     look: ["Appearance", el("section", {}, looks.map((draw) => draw()))],
   };
@@ -721,6 +745,7 @@ function settingsView(send, now) {
     destroy: onLook(paint),
     update(s) {
       const can = (c) => s.you.can.includes(c), me = myself(s);
+      ahead.hidden = !canPick(s);
       sit.hidden = !can("sit_out");
       text(sit, me?.sitting_out ? "Deal me in" : "Sit out next hand");
       play.hidden = !can("start") || s.table.status === "waiting" && !can("settings");

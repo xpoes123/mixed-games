@@ -290,3 +290,50 @@ def test_every_ready_game_can_be_chosen_and_the_log_adds_up():
         balanced(t)
     lines, wrong = replay(t.events)
     assert not wrong and lines == view(t, now=now)["ledger"]
+
+
+@pytest.mark.parametrize("always", [False, True])
+def test_a_game_picked_ahead_is_dealt_without_asking(always):
+    t = table(bomb=5)
+    host(t, "start")
+    first = chooser(t)
+    send(t, first, "choose_game", NOW, game="plo")
+    due(t)
+    nxt = t._next_button(t._ready())
+    other = next(p for p in t.people.values() if p is not nxt)
+    send(t, nxt, "pick_game", NOW, game="nlhe")
+    send(t, nxt, "pick_game", NOW, game="plo5", bomb=True, always=always)  # changed
+    assert view(t, nxt)["you"]["pick"] == {"game": "plo5", "bomb": True, "always": always} and view(t, other)["you"]["pick"] is None
+    fold_out(t)
+    assert not t.choosing and "plo5" not in str({k: v for k, v in view(t, other).items() if k != "table"})
+    due(t, t._deal_at())
+    assert (t.hand.game, t.hand.bomb, t.people[t.dealt[t.button]]) == ("plo5", 50, nxt)
+    assert nxt.pick == ({"game": "plo5", "bomb": True, "always": True} if always else None) and "chose" in t.log[-1]["text"]
+
+
+def test_taking_the_pick_back_asks_again_and_a_pick_answers_the_question():
+    t = table()
+    host(t, "start")
+    p = chooser(t)
+    send(t, p, "pick_game", NOW, game="plo")
+    due(t)
+    assert t.hand.game == "plo" and t.people[t.dealt[t.button]] is p
+    nxt = t._next_button(t._ready())
+    send(t, nxt, "pick_game", NOW, game="nlhe")
+    fold_out(t)
+    send(t, nxt, "pick_game", NOW)
+    assert chooser(t) is nxt and p.pick is None
+    send(t, nxt, "choose_game", NOW, game="nlhe", always=True)
+    assert reload(t).people[nxt.id].pick == {"game": "nlhe", "bomb": False, "always": True}
+
+
+def test_picks_that_cannot_be():
+    t = table()
+    p = t.people[t.host]
+    assert code(send, t, p, "pick_game", NOW, game="plo", bomb=True) == "illegal"  # no bombs here
+    assert code(send, t, p, "pick_game", NOW, game="omahajack") == "illegal"
+    assert code(send, t, p, "pick_game", NOW, bomb=True) == "illegal"
+    send(t, p, "pick_game", NOW, game="plo")
+    host(t, "settings", games=["nlhe", "plo5"])  # taken off the list later
+    host(t, "start")
+    assert chooser(t)

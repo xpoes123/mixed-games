@@ -209,7 +209,9 @@ number from 5 to 95. Draw the button when `legal.roll` is true. `hand` is option
 - It holds up nothing but the deal. Who leaves, sits out or goes broke while choosing passes it on to the next player, with a new 20 seconds. Who is choosing keeps it, and gets the
   button, even if somebody sits down before them. While the table is paused or a flip is offered `choosing` is `null`; afterwards it is asked anew, unless it was already made.
 - The choice is final. The table log says "Maya chose Pot Limit Omaha", or "Maya did not choose, so Pot Limit Omaha goes on". `table.game` is the chosen game at once.
-- Errors: `stale` (nobody is choosing now), `forbidden` (somebody else is), `illegal` (not in `choosing.games`, or a bomb while `choosing.bomb` is `null`).
+**`pick_game`** `{"id": 39, "type": "pick_game", "game": "plo", "bomb": false, "always": false}`: the same ahead of time, by anybody, whenever they like. Without `game` it is taken back. Whoever gets the button with a pick is not asked: it is used at the deal, and until then it can change. Only its owner sees it, as `you.pick`. It counts once, or with `always` every time. `choose_game` takes `always` too and then leaves such a pick; without it, an old pick is gone. A pick that cannot be dealt now is skipped and the question comes. Error `illegal`.
+
+- Errors of `choose_game`: `stale` (nobody is choosing now), `forbidden` (somebody else is), `illegal` (not in `choosing.games`, or a bomb while `choosing.bomb` is `null`).
 
 **`flip_join`** `{"id": 35, "type": "flip_join", "yes": true}`: your answer while `state.flip` is there. It can be changed until the flip closes. Errors: `no_flip`,
 `forbidden` (you are not in `flip.eligible`), `table_full` (the deck has no cards for one more in this game; not possible with six seats).
@@ -315,7 +317,7 @@ If your connection is slow, states in between are skipped. For animation and sou
            "stakes": {"small_bet": 20, "ante": 4, "bring_in": 5, "small_blind": 5, "big_blind": 10},
            "games": ["nlhe"], "rotate_every": 6, "run_twice": "ask", "roll": "ask", "choice": "off",
            "act_seconds": 30, "bank_seconds": 60, "bank_hands": 20, "bomb": 0, "game": "nlhe", "next_game": "nlhe", "hands_left": 6},
- "you": {"id": "9c40d0b4f9c16bb9", "seat": 0, "sitting_out": false, "has_pin": true, "limit": null,
+ "you": {"id": "9c40d0b4f9c16bb9", "seat": 0, "sitting_out": false, "has_pin": true, "limit": null, "pick": null,
          "can": ["act", "roll_offer", "roll_answer", "run_twice", "choose_game", "flip_join", "flip_start", "flip_cancel", "sit_out", "sit_in", "leave", "show", "rabbit", "chat", "move", "move_answer", "rebuy", "rebuy_cancel", "approve", "decline",
                  "rebuy_answer", "start", "pause", "kick", "set_stack", "settings", "transfer", "cohost", "lock", "unlock_pin"],
          "move_request": null},

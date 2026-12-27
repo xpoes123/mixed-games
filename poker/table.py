@@ -208,9 +208,16 @@ class RollAnswer(Msg):
     yes: bool
 
 
+class PickGame(Msg):
+    game: Literal[tuple(READY)] | None = None  # None: ask me when I get the button
+    bomb: bool = False
+    always: bool = False  # not only the next time
+
+
 class ChooseGame(Msg):
     game: Literal[tuple(READY)]
     bomb: bool = False
+    always: bool = False  # also a pick for every time after this
 
 
 class FlipStart(Msg):
@@ -301,6 +308,7 @@ COMMANDS: dict[str, tuple[str, type[Msg]]] = {
     "roll_answer": ("member", RollAnswer),
     "run_twice": ("member", RunTwiceAnswer),
     "choose_game": ("member", ChooseGame),
+    "pick_game": ("member", PickGame),
     "flip_join": ("member", FlipJoin),
     "flip_start": ("approve", FlipStart),
     "flip_cancel": ("approve", Empty),
@@ -389,6 +397,7 @@ class Person:
     new_stack: int | None = None  # waits for the hand to end
     bought_in: int | None = None  # chips brought minus chips taken away; stack - bought_in is won or lost at play
     rebuy: dict | None = None  # {"amount", "at", "approved"}; once approved it waits for the hand to end
+    pick: dict | None = None  # {"game", "bomb", "always"}: chosen ahead for when they get the button. Only they see it before the deal
     limit: int | None = None  # `bought_in` may grow to this without asking again
     timed_out: bool = False  # sitting out because the clock ran out, not by choice
     dropped: bool = False  # and it ran out while they were disconnected: they sit in again when they are back
@@ -728,7 +737,16 @@ class Table:
             raise Refused("illegal")
         self.game_index = self.games.index(m.game)
         self.bombing = m.bomb
+        p.pick = {"game": m.game, "bomb": m.bomb, "always": True} if m.always else None
         self._chosen(now, "player")
+
+    def _do_pick_game(self, p: Person, m: PickGame, now: float) -> None:
+        if self.choice == "off" or m.game and m.game not in self.games or m.bomb and not (self.bomb and m.game):
+            raise Refused("illegal")
+        p.pick = {"game": m.game, "bomb": m.bomb, "always": m.always} if m.game else None
+        if self.choosing and self.choosing["person"] == p.id:
+            self.choosing = None
+        self._ask_choice(now)
 
     def _do_flip_start(self, p: Person, m: FlipStart, now: float) -> None:
         if self.flip:
@@ -1154,9 +1172,10 @@ class Table:
     def _next_button(self, players: list[Person]) -> Person:
         return next((p for p in players if p.seat > self.button), players[0])
 
-    def _ask_choice(self, now: float) -> None:
+    def _ask_choice(self, now: float, dealing: bool = False) -> None:
         """Dealer's choice: ask whoever gets the button, or stop asking when it is not the time. Who is asked stays asked, also when
-        somebody sits down before them, until they leave or sit out: then it goes to the next one."""
+        somebody sits down before them, until they leave or sit out: then it goes to the next one. Who has picked a game ahead is
+        not asked, and may change it until the deal, which uses it."""
         players = self._ready()
         if self.choice == "off" or self.chooser or self.status != "playing" or self.hand or self.flip or len(players) < 2 \
                 or len(self._choices()) < (1 if self.bomb else 2):
@@ -1168,6 +1187,14 @@ class Table:
         # Once around: the button gets to, or over, the seat of the last choice.
         if self.choice == "orbit" and self.orbit is not None and (self.orbit - self.button - 1) % SEATS > (p.seat - self.button - 1) % SEATS:
             self.choosing = None
+            return
+        if p.pick and p.pick["game"] in self._choices():
+            self.choosing = None
+            if dealing:
+                self.game_index, self.bombing = self.games.index(p.pick["game"]), p.pick["bomb"] and bool(self.bomb)
+                p.pick = p.pick if p.pick["always"] else None
+                self.choosing = {"person": p.id, "deadline": now}
+                self._chosen(now, "ahead")
             return
         start = max(now, self.next_at - self.clock.between_hands if self.next_at else 0)  # after a roll has been shown
         self.choosing = {"person": p.id, "deadline": start + self.clock.choose}
@@ -1184,7 +1211,7 @@ class Table:
         game = self.games[self.game_index]
         self._record(now, "choice", person=p.id, game=game, bomb=self.bombing, by=by)
         name = GAMES[game]["name"] + (", bomb pot" if self.bombing else "")
-        self._say(now, f"{p.name} chose {name}" if by == "player" else f"{p.name} did not choose, so {name} goes on")
+        self._say(now, f"{p.name} chose {name}" if by != "clock" and by != "away" else f"{p.name} did not choose, so {name} goes on")
 
     def _flippers(self) -> list[str]:
         """Who may say yes: here, connected, and with the chips. Sitting out does not matter."""
@@ -1231,7 +1258,7 @@ class Table:
 
     def _deal(self, now: float) -> None:
         self.next_at = now
-        self._ask_choice(now)
+        self._ask_choice(now, dealing=True)
         if self.choosing:
             return
         self.next_at = None
@@ -1531,7 +1558,7 @@ class Table:
                 "hands_left": self.rotate_every - self.hands_in_game if self.choice == "off" else None,
             },
             "you": {
-                "id": me.id, "seat": me.seat, "sitting_out": me.sitting_out, "has_pin": me.pin is not None, "limit": me.limit,
+                "id": me.id, "seat": me.seat, "sitting_out": me.sitting_out, "has_pin": me.pin is not None, "limit": me.limit, "pick": me.pick,
                 "can": [kind for kind, (need, _) in COMMANDS.items() if self._allowed(me, need, now)],
                 "move_request": next(
                     ({"request": r["id"], "until": _ms(r["ask_until"])} for r in self.requests.values()

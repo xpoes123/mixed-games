@@ -138,7 +138,10 @@ dialog.broad { max-width: 900px; }
 /* the room */
 #room { height: 100dvh; display: grid; grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr) auto; }
 #top { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 52px; padding: 4px 8px 4px 16px; }
-#game { min-width: 0; line-height: 1.25; }
+#game { min-width: 0; line-height: 1.25; text-align: left; color: inherit; padding: 0; min-height: 44px; }
+/* with dealer's choice it is a button, and looks like one */
+#game:not(:disabled) { position: relative; padding: 2px 30px 2px 12px; margin-left: -6px; border-radius: 8px; background: var(--surface); }
+#game:not(:disabled)::after { content: ""; position: absolute; right: 13px; top: 50%; width: 7px; height: 7px; margin-top: -6px; border: solid #c6cad1; border-width: 0 2px 2px 0; transform: rotate(45deg); }
 #game b { font-weight: 700; }
 #game span { color: var(--muted); margin-left: 8px; }
 #game small { margin-left: 14px; }
@@ -194,9 +197,19 @@ nav [aria-expanded=true] { color: #fff; background: var(--surface); }
 .pick:is(.felt, .back) button { width: 38px; min-height: 38px; }
 .vol { width: 100%; height: 44px; accent-color: #fff; margin: 0; }
 
+/* the game you want when you get the button */
+.ahead { display: grid; gap: 14px; }
+.ahead div { display: flex; flex-wrap: wrap; gap: 6px; }
+.ahead button { height: 44px; padding: 0 12px; border-radius: 8px; background: var(--surface-2); font-weight: 650; }
+.ahead [aria-pressed=true] { background: #fff; color: #0d0e10; }
+
 /* the question to the button, over the action bar */
 .question { max-width: 640px; margin: 0 auto; display: grid; gap: 10px; padding: 12px; background: var(--surface); border-radius: 12px; }
-.question p { display: flex; justify-content: space-between; font-weight: 700; }
+.question p { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-weight: 700; }
+.question p b { flex: 1; }
+.question p i { font-style: normal; }
+.question p .check { font-size: 14px; font-weight: 600; margin: 0; min-height: 0; }
+@media (max-width: 379px) { .question p i { display: none; } }
 .question .left { color: var(--muted); }
 .question div { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding-left: 52px; }
 .question div span { width: 46px; margin-left: -52px; font-weight: 600; color: var(--muted); }

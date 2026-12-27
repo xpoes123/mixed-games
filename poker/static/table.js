@@ -477,7 +477,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
           bets.clear();
           Q.push([() => {}, 340], [() => { sweep(); sound(() => snd.bet(0, true)); }, 340], [() => {
             setPot(h.pots.length > 1 ? h.pots.map(x => x.amount) : [pot]); if (rush) return;
-            thud(); if (!calm && !document.hidden) potEl.animate([{scale: 1}, {scale: 1.35, offset: .3}, {scale: 1}], {duration: 420, easing: 'ease-out'});
+            thud(); if (!calm && !document.hidden) potEl.querySelectorAll('span').forEach(v => v.animate([{scale: 1}, {scale: 1.3, offset: .3}, {scale: 1}], {duration: 420, easing: 'ease-out'})); // the number, not potEl: its place on the table would grow too
           }, 420]);
         } else Q.push([() => blinds.forEach(f => f()), 260]);
         deal(Q, h);

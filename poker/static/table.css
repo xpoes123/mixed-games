@@ -73,6 +73,7 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   .chips.left .amt{left:auto;right:calc(var(--half) + 7px)}
   .chips.ghost{opacity:.55}.chips.ghost .amt{pointer-events:auto;cursor:pointer}
   .pot{z-index:14;width:220px;margin:-14px 0 0 -110px;text-align:center;font-size:21px;font-weight:700;letter-spacing:-.01em;white-space:nowrap}
+  .pot span{display:inline-block}
   .pot small{font-size:14px;font-weight:600;color:#ffffffb8;margin-right:6px;letter-spacing:0;line-height:inherit}
   .pot.many{font-size:18px}.pot.many small:not(:first-child){margin-left:12px}
   .pot.parts{display:flex;justify-content:center;align-items:baseline;transition:none}.pot.parts :is(small,span){transition:opacity .3s}&:not(.large) .pot.parts{display:grid;grid-template-rows:13px 18px;grid-auto-flow:column;gap:0 14px;margin-top:-20px;font-size:15px;line-height:18px}&:not(.large) .pot.parts small{font-size:11px;line-height:13px;margin:0}
