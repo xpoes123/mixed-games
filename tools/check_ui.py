@@ -91,8 +91,7 @@ def play(a):
         need(ev("!P[0].live"), "flicking the cards up does not fold"); g.mouse.move(3, h / 2); g.wait_for_timeout(300)
         st = "P[0].ce.map(c=>[c.classList.contains('up'),+getComputedStyle(c).opacity,Math.abs(c.y-g.hero)<2])"
         need(all(u and o < .5 and y for u, o, y in ev(st)) and len(ev(st)) == 2, "folded cards are not in place, face up and faded"); g.screenshot(path=f"{out}/{name}-folded.png")
-        g.keyboard.down("z"); g.wait_for_timeout(330); need(all(o > .95 for _, o, _ in ev(st)), "holding Z does not show the folded cards"); g.keyboard.up("z")
-        q = box("#peek"); g.mouse.move(q[0], q[1]); g.wait_for_timeout(330); need(all(o > .95 for _, o, _ in ev(st)), "hovering does not show the folded cards"); g.mouse.move(3, h / 2)
+        q = box(".card.laid"); g.mouse.move(q[0], q[1]); g.wait_for_timeout(330); need(all(o < .5 for _, o, _ in ev(st)), "hovering changes the folded cards"); g.mouse.move(3, h / 2)
         g.click("#skip"); g.wait_for_function("G.pre===1&&P[0].live", timeout=30000)
         need(ev("document.querySelectorAll('.card:not(.at)').length==0&&P.flatMap(p=>p.ce).length+bEl.length+[...document.querySelectorAll('.card')].filter(c=>c.gone).length>=document.querySelectorAll('.card').length"), "cards left over from the last hand")
         fresh(); need(ev("getComputedStyle($('#adv')).display=='none'||!$('#adv').offsetHeight"), "early buttons show during my turn")

@@ -13,7 +13,7 @@ Each with blinds, usual bets, huge bets at every seat and a showdown, the dealer
 
 **Play**, on a phone, a laptop and a 1080p screen, with a real pointer and keys:
 - The slider and the cards follow the finger. The raise button shows the slider's amount. On phones Raise opens the sizes and Back closes them.
-- Flicking folds. Folded cards stay in place, face up and faded; hover and Z show them clearly.
+- Flicking folds. Folded cards stay in place, face up and faded, and do not react to the mouse.
 - One press goes all in. Rabbit hunt shows the next cards of the deck. No cards are left over in the next hand.
 - Settings and the keys list fit the window. No errors in the console.
 
