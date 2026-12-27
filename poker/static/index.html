@@ -21,9 +21,9 @@
         <label class="field"><span>Table name</span><input name="title" required maxlength="40" autocomplete="off"></label>
         <div id="create-games"></div>
         <div class="three">
-          <label class="field"><span>Starting chips</span><input name="stack" required inputmode="numeric" autocomplete="off" maxlength="10" value="1,000"></label>
-          <label class="field"><span>Small blind</span><input name="small" required inputmode="numeric" autocomplete="off" maxlength="10" value="5"></label>
-          <label class="field"><span>Big blind</span><input name="big" required inputmode="numeric" autocomplete="off" maxlength="10" value="10"></label>
+          <label class="field"><span>Starting chips</span><input name="stack" required inputmode="decimal" autocomplete="off" maxlength="10" value="1,000"></label>
+          <label class="field"><span>Small blind</span><input name="small" required inputmode="decimal" autocomplete="off" maxlength="10" value="5"></label>
+          <label class="field"><span>Big blind</span><input name="big" required inputmode="decimal" autocomplete="off" maxlength="10" value="10"></label>
         </div>
         <label class="field"><span>6-digit PIN</span><input name="pin" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" title="6 digits" autocomplete="off"><small>Pick any 6 digits. With your name, they get your seat back on another device.</small></label>
         <p class="error" role="alert"></p>
@@ -35,8 +35,8 @@
       <p id="ask-host"></p>
       <form id="ask">
         <label class="field"><span>Your name</span><input name="name" required maxlength="20" autocomplete="nickname"></label>
-        <label class="field"><span>Chips to start with <i>optional</i></span><input name="stack" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="Table's usual stack"><small>Leave it empty for the usual stack. The host can change it.</small></label>
-        <label class="field"><span>Stop loss <i>optional</i></span><input name="limit" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="No limit set"><small>The most chips you will buy in all. The host agrees once, then rebuys up to it need no asking.</small></label>
+        <label class="field"><span>Chips to start with <i>optional</i></span><input name="stack" inputmode="decimal" autocomplete="off" maxlength="10" placeholder="Table's usual stack"><small>Leave it empty for the usual stack. The host can change it.</small></label>
+        <label class="field"><span>Stop loss <i>optional</i></span><input name="limit" inputmode="decimal" autocomplete="off" maxlength="10" placeholder="No limit set"><small>The most chips you will buy in all. The host agrees once, then rebuys up to it need no asking.</small></label>
         <label class="field"><span>Note to the host <i>optional</i></span><input name="note" maxlength="140" autocomplete="off"></label>
         <label class="field"><span>6-digit PIN <i>optional</i></span><input name="pin" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" title="6 digits" autocomplete="off"><small>With your name, it gets your seat back on another device.</small></label>
         <p class="error" role="alert"></p>

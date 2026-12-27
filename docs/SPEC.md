@@ -57,6 +57,9 @@ WebSocket `/api/t/{code}/ws`. Client sends `{id, type, ...}`, gets `{re: id, ok}
 - Host and co-host: `flip_start {amount}`, `flip_cancel`
 - Player: `rebuy {amount}`, `rebuy_cancel`. Host and co-host: `rebuy_answer {person, ok, amount?}`
 - Host: `approve {request, stack, seat, replaces?}`, `decline {request}`, `kick`, `set_stack`, `start`, `pause`, `settings`, `transfer`
+- A table with cents: the host types blinds, chips or a bomb size with a point, like 0.10. It keeps whole numbers of hundredths, for good. Nothing uses
+  floats for money. Whole amounts show no decimals, all others two: 20, 0.20, 1,234.75. Somebody asking for a seat is not told which kind it is: a
+  request says in which unit it is meant, and the server brings it into the table's, rounding down where there are no cents.
 - `action` is one of `fold check call bet raise complete draw draw_keep`. `amount` is the TOTAL bet for the street, integer chips.
 - Server pushes one message type, `state`: a complete snapshot for that person with a rising `version`. No deltas.
   One projection function means one place a card could leak, and one place to test.

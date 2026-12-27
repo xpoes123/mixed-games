@@ -302,6 +302,8 @@ td:last-child { font-weight: 750; }
   #game { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #game span { margin-left: 6px; }
   #game small { display: block; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #game.cents b { display: block; overflow: hidden; text-overflow: ellipsis; } /* 0.25/0.50 does not fit beside the name of the game */
+  #game.cents span { margin: 0; } #game.cents small { display: inline; margin-left: 6px; }
   #top { padding-left: 12px; }
   nav button { padding: 0; }
   nav span, #nav-keys, #nav-ledger { display: none; }
@@ -327,7 +329,7 @@ td:last-child { font-weight: 750; }
   .grip { display: none; }
   @keyframes side { from { translate: 100% 0; } }
 }
-@media (max-width: 374px) { #game { font-size: 14px; } }
+@media (max-width: 374px) { #game { font-size: 14px; } #game.cents span, #game.cents small { font-size: 12px; } #game.cents:not(:disabled) { padding-right: 24px; } .notice, .notice .btn { font-size: 13px; } .notice .btn { padding: 0 8px; } }
 @media (max-width: 460px) {
   .notice.long { flex-wrap: wrap; padding: 10px; }
   .notice.long p { flex: 1 0 100%; }

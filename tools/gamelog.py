@@ -4,6 +4,8 @@
   python tools/gamelog.py /var/lib/poker/gamelog.db <table>            everything that happened there
   python tools/gamelog.py /var/lib/poker/gamelog.db <table> --ledger   who won and lost what, worked out from the log alone
 
+A table with cents keeps every amount in hundredths. The list of events says so and shows them as they are kept; the ledger shows them as 12.50.
+
 Safe while the server runs. A copy of the file is safe to keep: `sqlite3 gamelog.db ".backup copy.db"`.
 """
 import argparse
@@ -83,6 +85,12 @@ def replay(events):
              "net": p["stack"] - p["bought_in"], "left": p["left"]} for p in lines], wrong
 
 
+def amount(n, cents, plus=False):
+    """12.50 for 1250 at a table with cents. Whole numbers only, no floats."""
+    text = f"{abs(n) // 100:,}.{abs(n) % 100:02}" if cents else str(abs(n))
+    return ("-" if n < 0 else "+" if plus else "") + text
+
+
 def when(e):
     return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(e["at"] / 1000))
 
@@ -103,11 +111,14 @@ def main():
         return
     events = tables[a.table]
     lines, wrong = replay(events)
+    cents = any(e.get("cents") for e in events if e["event"] in ("create", "snapshot"))
     if a.ledger:
         print(f"{'name':20} {'bought in':>12} {'stack':>12} {'net':>12}")
         for x in lines:
-            print(f"{x['name']:20} {x['bought_in']:12} {x['stack']:12} {x['net']:+12}{'  left' if x['left'] else ''}")
+            print(f"{x['name']:20} {amount(x['bought_in'], cents):>12} {amount(x['stack'], cents):>12} {amount(x['net'], cents, True):>12}{'  left' if x['left'] else ''}")
     else:
+        if cents:
+            print("Amounts are in hundredths: 1250 is 12.50.")
         names = {}
         for e in events:
             for p in [e, *e.get("people", []), *e.get("gone", [])]:

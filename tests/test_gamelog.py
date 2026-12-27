@@ -22,7 +22,7 @@ from gamelog import read, replay  # noqa: E402
 # Written out on purpose: a new field in the log must be added here, and so be looked at, before the suite passes.
 SETTINGS = {"title", "stakes", "games", "rotate_every", "run_twice", "roll", "choice", "act_seconds", "bank_seconds", "bank_hands", "bomb"}
 FIELDS = {
-    "create": SETTINGS | {"starting_stack"}, "snapshot": SETTINGS | {"host", "people", "gone"}, "settings": SETTINGS | {"by"},
+    "create": SETTINGS | {"starting_stack", "cents"}, "snapshot": SETTINGS | {"host", "people", "gone", "cents"}, "settings": SETTINGS | {"by"},
     "settings_now": SETTINGS, "restored": {"number"}, "close": {"why"},
     "request": {"request", "name", "stack", "limit"}, "decline": {"request", "by"},
     "join": {"person", "name", "seat", "stack", "bought_in", "limit", "by", "resumes"}, "leave": {"person"}, "kick": {"person", "by"},

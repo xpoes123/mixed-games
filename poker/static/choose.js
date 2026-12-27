@@ -1,5 +1,6 @@
 // Dealer's choice: whoever gets the button picks the mode, and bomb or no bomb when the host allows it. The others read who is choosing, then what it became.
-import { button, el, gameName, num, run, shortName } from "./panel.js";
+import { button, el, gameName, run, shortName } from "./panel.js";
+import { num } from "./money.js";
 import { showRules } from "./rules.js";
 import { snd } from "./sound.js";
 

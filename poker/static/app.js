@@ -3,9 +3,10 @@ import { connect, createTable, practice, post, status } from "./net.js";
 import { mountChoose } from "./choose.js";
 import { mountTalk } from "./talk.js";
 import { showRules } from "./rules.js";
+import { amount, hasCents, num, setCents, signed } from "./money.js";
 import { makeClock, makeSync } from "./sync.js";
-import { askGiveSeat, askLeave, askMove, askPick, askRebuy, canPick, copyLink, dialog, el, flipSizes, gameName, gamesForm, hush, icon, mountPanel, MOST, NAME, num, openRebuys, run, toast,
-  shortName, leftToBuy, usualStack, whole, why } from "./panel.js";
+import { askGiveSeat, askLeave, askMove, askPick, askRebuy, canPick, copyLink, dialog, el, flipSizes, gameName, gamesForm, hush, icon, mountPanel, MOST, NAME, openRebuys, run, toast,
+  shortName, leftToBuy, usualStack, why } from "./panel.js";
 
 const $ = (id) => document.getElementById(id);
 const code = location.pathname.startsWith("/t/") ? location.pathname.slice(3) : null;
@@ -92,7 +93,7 @@ function ended(why) {
     const mine = state?.hand && !state.hand.done && state.hand.players.find((p) => p.person === state.you.id);
     const left = mine ? me?.stack : row?.stack ?? me?.stack, net = row && left - row.bought_in; // chips bet in this hand are gone
     const words = !me ? "" : mine?.all_in ? "You were all in. The ledger at the table shows your result when the hand ends."
-      : `You left with ${num(left)} chips.${row ? ` Net ${net > 0 ? "+" : ""}${num(net)}.` : ""}`;
+      : `You left with ${num(left)} chips.${row ? ` Net ${signed(net)}.` : ""}`;
     return tell("You left the table", words, ...(why.why === "gone" ? [NEW] : [ASK, NEW]));
   }
   if (why.why === "gone") return tell("The table is closed", "Everyone has left, or nobody played for 2 days.", NEW);
@@ -131,15 +132,24 @@ function submit(id, work) {
 }
 
 const games = gamesForm("new-", $("create").elements.big);
+/** A point in any amount makes it a table with cents. From here on this page reads and writes all of them so. */
+function typedCents(f) {
+  const on = [f.stack, f.small, f.big, games.typed].some(hasCents);
+  setCents(on);
+  return on;
+}
+let ownStack = false; // the starting chips were typed. Until then a table with cents starts with 100 big blinds
+$("create").elements.stack.addEventListener("input", () => { ownStack = true; });
 $("create-games").replaceWith(games.node);
 submit("create", async (f) => {
-  const stack = whole(f.stack), small = whole(f.small), big = whole(f.big);
-  if (!(stack > 0 && stack <= MOST)) return "Type how many chips everyone starts with, up to 10,000,000.";
+  const cents = typedCents(f), stack = amount(f.stack), small = amount(f.small), big = amount(f.big);
+  if (!(stack > 0 && stack <= MOST)) return `Type how many chips everyone starts with, up to ${num(MOST)}.`;
+  if (cents && Number.isNaN(small + big)) return "Type the blinds like 0.10 and 0.20.";
   if (big > MOST) return "That big blind is too big.";
   if (!(small > 0 && big >= small)) return "The small blind cannot be bigger than the big blind.";
   if (games.wrong) return games.wrong;
   const made = await createTable({ title: f.title, name: f.name, stack, pin: f.pin, roll: "off", choice: games.choice, bomb: games.bomb || 0, games: games.games,
-    stakes: { small_blind: small, big_blind: big } });
+    stakes: { small_blind: small, big_blind: big }, ...(cents && { cents }) });
   location.href = `/t/${made.code}`;
 });
 /** One tap, no form: a table of your own with bots. */
@@ -157,11 +167,12 @@ async function playBots() {
 $("bots").onclick = playBots;
 addEventListener("pageshow", () => { $("bots").disabled = false; }); // back from the table
 submit("ask", async (f) => {
-  const stack = whole(f.stack);
+  // Nobody here is told whether the table has cents, so the amounts go as what they are and the server brings them into the table's unit.
+  const cents = hasCents(f.stack) || hasCents(f.limit), stack = amount(f.stack, cents);
   if (f.stack && !(stack > 0 && stack <= MOST)) return "Type a number of chips, or leave it empty.";
-  const limit = whole(f.limit);
+  const limit = amount(f.limit, cents);
   if (f.limit && !(limit >= (stack || 1) && limit <= MOST)) return "The stop loss is all the chips you may buy, so it cannot be less than what you start with.";
-  await post(code, "request", { name: f.name, ...(f.stack && { stack }), ...(f.limit && { limit }), ...(f.note && { note: f.note }), ...(f.pin && { pin: f.pin }) });
+  await post(code, "request", { name: f.name, ...(f.stack && { stack }), ...(f.limit && { limit }), ...(cents && { cents }), ...(f.note && { note: f.note }), ...(f.pin && { pin: f.pin }) });
   await refresh();
 });
 submit("pin", async (f) => {
@@ -180,14 +191,18 @@ for (const i of document.querySelectorAll("input[name=pin]")) i.addEventListener
 /** The felt beside the form shows the table as it is being typed. */
 function preview() {
   const create = !$("s-create").hidden, form = create ? $("create") : !$("s-ask").hidden ? $("ask") : null;
-  const f = form ? Object.fromEntries(new FormData(form)) : {};
+  const f = form ? Object.fromEntries(new FormData(form)) : {}, stack = $("create").elements.stack;
+  if (create) {
+    const cents = typedCents(ownStack ? f : { ...f, stack: "" }), start = cents ? num(100 * amount(f.big) || 0) : "1,000";
+    if (!ownStack && start !== "0") f.stack = stack.value = start;
+  } else setCents(hasCents(f.stack));
   games.tidy();
   const what = games.choice !== "off" ? "Dealer's choice" : games.games.length === 1 ? gameName(games.games[0]) : games.games.map(shortName).join(", ");
   $("print").firstChild.textContent = create ? f.title : info.title;
   $("print").lastChild.textContent = create ? `${what} ${f.small}/${f.big}` : "";
   $("plate").hidden = !form;
   $("plate").firstChild.textContent = f.name || "You";
-  $("plate").lastChild.textContent = f.stack && !Number.isNaN(whole(f.stack)) ? num(whole(f.stack)) : create ? "0" : "Usual stack";
+  $("plate").lastChild.textContent = f.stack && !Number.isNaN(amount(f.stack)) ? num(amount(f.stack)) : create ? "0" : "Usual stack";
 }
 
 // ---------- the table ----------
@@ -257,6 +272,7 @@ addEventListener("pagehide", () => { if (room) record(); });
 
 function onState(state) {
   room.state = state;
+  setCents(state.table.cents);
   for (const [name, part] of [["table", room.table], ["choose", room.choose], ["talk", room.talk]])
     try { if (part === room.table) room.sync.state(state); else part.update(state); } catch (e) { broke(name, e); }
   room.kept.push(state);
@@ -320,6 +336,7 @@ function drawTop(s) {
   const picks = canPick(s), mine = s.you.pick;
   if (picks && !next) more.textContent = mine ? `${mine.always ? "Always" : "Next"}: ${shortName(mine.game)}${mine.bomb ? ", bomb" : ""}` : "Pick your game";
   $("game").disabled = false;
+  $("game").classList.toggle("cents", Boolean(t.cents));
   $("game").title = picks ? "Pick your game for when you get the button (N)" : "Rules (W)";
   $("nav-link").hidden = !!t.practice;
   const wants = (s.requests || []).filter((r) => !r.replaces).length;

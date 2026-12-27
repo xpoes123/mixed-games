@@ -158,6 +158,7 @@ class NewTable(Msg):
     bank_seconds: BankSeconds = 60
     bank_hands: BankHands = 20
     bomb: Bomb = 0
+    cents: bool = False  # every amount at this table is in hundredths. Never changes after
 
 
 class NewPractice(Msg):
@@ -170,6 +171,7 @@ class SeatRequest(Msg):
     limit: Stack | None = None  # the most they want to bring in all: with the seat the host approves every rebuy up to it
     note: _text(140) | None = None
     pin: Pin | None = None
+    cents: bool = False  # stack and limit are in hundredths of a chip, else in chips: who asks is not told which kind of table it is
 
 
 class PinTakeover(Msg):
@@ -444,6 +446,7 @@ class Table:
         self.locked = False
         self.status = "waiting"  # waiting | playing | paused
         self.title = ""
+        self.cents = False  # True: every amount in here is in hundredths. Only the page makes text of it
         self.stakes: dict = {}
         self.games: list[str] = []
         self.rotate_every = 1
@@ -503,7 +506,7 @@ class Table:
         """`bots`: names. With any it is a practice table, and starts by itself when the person connects."""
         t = cls(clock)
         t.practice = bool(bots)
-        t.title, t.stakes, t.games, t.rotate_every = m.title, m.stakes, m.games, m.rotate_every
+        t.title, t.cents, t.stakes, t.games, t.rotate_every = m.title, m.cents, m.stakes, m.games, m.rotate_every
         t.run_twice, t.roll, t.choice, t.bomb = m.run_twice, m.roll, m.choice, m.bomb
         for key in m.model_fields_set & {"act_seconds", "bank_seconds", "bank_hands"}:
             setattr(t, key, getattr(m, key))
@@ -511,7 +514,7 @@ class Table:
         p = t._seat(token, m.name, 0, m.stack, pin)
         t.host = p.id
         t.host_away_since = now
-        t._record(now, "create", **t._settings(), starting_stack=t.starting_stack)
+        t._record(now, "create", **t._settings(), cents=t.cents, starting_stack=t.starting_stack)
         t._record_join(p, now, by=p.id, resumes=None)
         if bots:
             for seat, name in enumerate(bots, 1):
@@ -554,12 +557,18 @@ class Table:
             raise Refused("declined")
         if self.practice or self.locked or len(self.requests) >= MAX_PENDING:
             raise Refused("closed")
-        rid = secrets.token_hex(8)
+        rid, stack, limit = secrets.token_hex(8), self._asked_for(m.stack, m.cents) or self.starting_stack, self._asked_for(m.limit, m.cents)
         # replaces: the seat the host said this person may take back. ask_until: when the old
         # device's time to object runs out, None while it has not been connected.
-        self.requests[rid] = {"id": rid, "token": token, "name": m.name, "stack": m.stack or self.starting_stack, "limit": m.limit, "note": m.note, "pin": pin,
+        self.requests[rid] = {"id": rid, "token": token, "name": m.name, "stack": stack, "limit": limit, "note": m.note, "pin": pin,
                               "at": now, "replaces": None, "ask_until": None, "refused": False}
-        self._record(now, "request", request=rid, name=m.name, stack=m.stack or self.starting_stack, limit=m.limit)
+        self._record(now, "request", request=rid, name=m.name, stack=stack, limit=limit)
+
+    def _asked_for(self, amount: int | None, cents: bool) -> int | None:
+        """What a stranger typed, in this table's unit. Never refused: that would tell them which kind of table it is. The host sees the result."""
+        if amount is None or cents == self.cents:
+            return amount
+        return min(MAX_CHIPS, amount * 100) if self.cents else max(1, amount // 100)
 
     def _allowed(self, p: Person, need: str, now: float) -> bool:
         return (need == "member" or p.id == self.host
@@ -756,7 +765,7 @@ class Table:
         self.flip = {"amount": m.amount, "by": p.id, "deadline": None, "answers": {}}
         self.next_at = None
         self._record(now, "flip", amount=m.amount, by=p.id)
-        self._say(now, f"{p.name} offers a flip for {m.amount} each")
+        self._say(now, f"{p.name} offers a flip for ¤ each", m.amount)
 
     def _do_flip_join(self, p: Person, m: FlipJoin, now: float) -> None:
         if not self.flip or self.flip["deadline"] is None:
@@ -877,7 +886,7 @@ class Table:
         new.limit = limit if limit and limit > new.stack else None
         # Only under the name they asked for, or an approver could try old names on a newcomer and learn who they were.
         self._record_join(new, now, by=p.id, resumes=self._resume_line(new) if same_name(name, r["name"]) else None)
-        self._say(now, f"{new.name} joined with {new.stack}")
+        self._say(now, f"{new.name} joined with ¤", new.stack)
 
     def _do_decline(self, p: Person, m: RequestId, now: float) -> None:
         r = self.requests.pop(m.request, None)
@@ -902,7 +911,7 @@ class Table:
             target.new_stack = m.stack
         else:
             self._set_chips(target, m.stack, now, "set_stack")
-        self._say(now, f"Host set {target.name}'s stack to {m.stack}")
+        self._say(now, f"Host set {target.name}'s stack to ¤", m.stack)
 
     def _do_rebuy(self, p: Person, m: Rebuy, now: float) -> None:
         if p.rebuy:
@@ -1025,7 +1034,7 @@ class Table:
         # The hand or the host may have added chips since it was approved.
         amount, p.rebuy = max(0, min(p.rebuy["amount"], MAX_CHIPS - p.stack)), None
         self._set_chips(p, p.stack + amount, now, "rebuy")
-        self._say(now, f"{p.name} rebought {amount}" if amount else f"{p.name} is at the chip limit, so the rebuy was dropped")
+        self._say(now, f"{p.name} rebought ¤" if amount else f"{p.name} is at the chip limit, so the rebuy was dropped", amount)
 
     def _close_line(self, p: Person, now: float) -> None:
         self._record(now, "out", person=p.id, name=p.name, stack=p.stack, bought_in=p.bought_in)
@@ -1483,8 +1492,12 @@ class Table:
         if self.next_at is not None and now >= self._deal_at() and not self.choosing:
             self._deal(now)
 
-    def _say(self, now: float, text: str) -> None:
-        self.log = [*self.log, {"at": _ms(now), "text": text}][-MAX_LOG:]
+    def _say(self, now: float, text: str, *amounts: int) -> None:
+        """¤ stands for the next of `amounts`; no name can hold one. With cents the page puts them in."""
+        if not self.cents:
+            for amount in amounts:
+                text = text.replace("¤", str(amount), 1)
+        self.log = [*self.log, {"at": _ms(now), "text": text, **({"amounts": list(amounts)} if self.cents and amounts else {})}][-MAX_LOG:]
 
     # --- the game log: enough to settle any question about chips, and never a card, a hand's name, a seal or chat.
     # Every field is named where it is recorded; nothing is copied from a view or a dump ---
@@ -1522,7 +1535,7 @@ class Table:
 
     def _record_snapshot(self, now: float) -> None:
         """For tables from before there was a log: it starts from here."""
-        self._record(now, "snapshot", **self._settings(), host=self.host,
+        self._record(now, "snapshot", **self._settings(), cents=self.cents, host=self.host,
                      people=[{"person": p.id, "name": p.name, "seat": p.seat, "stack": p.stack, "bought_in": p.bought_in,
                               "left": p.token is None} for p in self.people.values()],
                      gone=[{"person": g["person"], "name": g["name"], "stack": g["stack"], "bought_in": g["bought_in"]}
@@ -1554,7 +1567,7 @@ class Table:
                 "act_seconds": self.act_seconds, "bank_seconds": self.bank_seconds, "bank_hands": self.bank_hands, "bomb": self.bomb, "game": self.games[self.game_index],
                 # With dealer's choice nobody knows what comes next, or when.
                 "next_game": self.games[(self.game_index + 1) % len(self.games)] if self.choice == "off" else None,
-                **({"practice": True} if self.practice else {}),
+                **({"practice": True} if self.practice else {}), **({"cents": True} if self.cents else {}),
                 "hands_left": self.rotate_every - self.hands_in_game if self.choice == "off" else None,
             },
             "you": {
@@ -1644,7 +1657,7 @@ class Table:
               "history", "hand_id", "deadline", "next_at", "own_until", "gone",
               "starting_stack", "hand_number", "log_id", "seq", "events", "run_twice", "asked", "flip", "roll",
               "offer", "offered", "choice", "choosing", "chooser", "orbit",
-              "act_seconds", "bank_seconds", "bank_hands", "bomb", "bombing", "practice", "bots", "asleep")
+              "act_seconds", "bank_seconds", "bank_hands", "bomb", "bombing", "practice", "bots", "asleep", "cents")
 
     def dump(self) -> tuple[dict, dict | None]:
         state = {k: getattr(self, k) for k in self._SAVED}
@@ -1663,7 +1676,7 @@ class Table:
                  "offer": None, "offered": None, "choice": t.choice,
                  "choosing": None, "chooser": None, "orbit": None, "own_until": None,
                  "act_seconds": t.act_seconds, "bank_seconds": t.bank_seconds, "bank_hands": t.bank_hands,
-                 "bomb": 0, "bombing": False, "practice": False, "bots": [], "asleep": False, **state}
+                 "bomb": 0, "bombing": False, "practice": False, "bots": [], "asleep": False, "cents": False, **state}
         for k in cls._SAVED:
             setattr(t, k, state[k])
         t.people = {p["id"]: Person(**p) for p in state["people"]}

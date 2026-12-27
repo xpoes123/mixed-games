@@ -60,6 +60,9 @@ A pending person has no WebSocket, so polling is the only way to hear of the dec
 - `bank_seconds`: the most a time bank holds, 0 (none) or 5 to 300. Default 60. `bank_hands`: hands that fill an empty one, 2 to 200. Default 20.
 - `stakes`: any key left out takes the value above. NLHE and PLO use only the two blinds. `small_blind` may not exceed `big_blind`.
   `small_bet` at least 2 and above `bring_in`, even if unused.
+- `cents`: `true` makes a table with cents. Then every amount of that table, sent or received, now and later, is a whole number of
+  hundredths: 0.10/0.20 is `10` and `20`, and the most is 100,000.00. `state.table.cents` is then `true`, else absent. It cannot be changed: `settings` refuses it.
+  Only the page makes text of amounts and amounts of text (`static/money.js`).
 
 ### `POST /api/practice`
 `{"name": "Maya"}` or `{}` (then "Guest") -> `{"code": "..."}` and the cookie, as for a new table. The caller is host in seat 0, without a PIN, with three bots that run in the
@@ -77,6 +80,7 @@ server. It starts when the caller first connects, however long that takes: the f
 `{"name": "Leo", "stack": 1000, "note": "Sam's brother", "pin": "246802"}` -> `{"status": "pending", "title": "Friday", "host": "Maya"}`
 - `stack` is optional: left out, it is the table's starting stack, which is what the creator sat down with. The answer does not say how
   much that is; the page may only say "the usual stack". The host sees the number and can change it.
+- `cents`: `true` when `stack` and `limit` are hundredths. The server brings them into the table's unit; the answer never tells which that is.
 - `note` (up to 140) and `pin` are optional. Without a PIN, a lost cookie can only be fixed by the host.
 - Asking twice is harmless; the first request stands.
 - A name already in use is **not** reported here, because that would tell a stranger who is playing. The host sorts it out.
@@ -390,7 +394,7 @@ If your connection is slow, states in between are skipped. For animation and sou
 | `next_hand_at` | when the next hand is dealt, or `null`, also while somebody is choosing the game. At least 6 seconds after the hand: a fold, a plain showdown and an all in on the river take no more. Otherwise as long as the page needs to show the end, and 2.1 seconds to look at it: board cards that came at once, a flip, several parts or runs, a roll. That is 9 to 15 seconds for an all in, 13 to 18 for a flip, 17 to 22 for a roll. Worked out from the public view of the hand; a rabbit hunt does not change it |
 | `history` | the last 10 hands: `hand` as the public saw it, plus `shown` and `rabbit` (both as above), without `seals` and `log`. Oldest first |
 | `chat` | last 50: `{"at", "person", "name", "text"}` |
-| `log` | last 60 table events, ready to show: `{"at", "text"}` |
+| `log` | last 60 table events, ready to show: `{"at", "text"}`. At a table with cents a line that names amounts has a `¤` for each, and `amounts`, the numbers to put there in order |
 | `requests` | **host and co-host only**: `{"id", "name", "note", "stack", "limit", "at", "played_before", "same_name_as", "replaces", "refused"}`. `played_before`: this browser was seated here once. `same_name_as`: the seated person whose name this is or looks like |
 | `pin_locked` | **host only**: ids of people whose PIN is locked after 5 wrong tries |
 

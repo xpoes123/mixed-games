@@ -1,7 +1,7 @@
 # Status
 
 ## Now
-- Real tables run at poker.djiang.xyz: ten games, dealer's choice, bomb pots, flips, run it twice, roll for it, win chances, ledger, rebuys, time bank, felts and card backs.
+- Real tables run at poker.djiang.xyz: ten games, dealer's choice, bomb pots, flips, run it twice, roll for it, win chances, ledger, rebuys, cents, time bank, felts and card backs.
 - Play with bots from the start page: one person, three bots, nothing kept.
 - Updates: `tools/release.sh` on main, push main and the tag, `deploy/deploy.sh` on the server (deploy/README.md). On a game night: deploy/GAMENIGHT.md.
 - `design/feel.html` is the prototype. New ideas may start there, but nobody plays on it.

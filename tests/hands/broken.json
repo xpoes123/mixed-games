@@ -1,5 +1,8 @@
 [
-{"why": "other version", "file": "nlhe-side-pot", "edits": [["set", ["v"], 7]], "error": "hand: only versions 1 to 6 can be read", "at": null},
+{"why": "other version", "file": "nlhe-side-pot", "edits": [["set", ["v"], 9]], "error": "hand: only versions 1 to 8 can be read", "at": null},
+{"why": "cents before version 8", "file": "nlhe-side-pot", "edits": [["set", ["cents"], true]], "error": "hand: unknown field", "at": null},
+{"why": "cents that are none", "file": "nlhe-cents", "edits": [["set", ["cents"], false]], "error": "cents: must be true or left out", "at": null},
+{"why": "an amount with a point", "file": "nlhe-cents", "edits": [["set", ["stakes", "small_blind"], 0.1]], "error": "stakes.small_blind: must be a whole number from 0 to 1000000000000", "at": null},
 {"why": "unknown field", "file": "nlhe-side-pot", "edits": [["set", ["code"], "Zk3v9QeXw0aB_c1D"]], "error": "hand: unknown field", "at": null},
 {"why": "a salt on a card", "file": "nlhe-side-pot", "edits": [["set", ["actions", 3, "salt"], "00"]], "error": "deal: unknown field", "at": 4},
 {"why": "prototype key", "file": "nlhe-side-pot", "edits": [["set", ["__proto__"], {"polluted": true}]], "error": "hand: unknown field", "at": null},

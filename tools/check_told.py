@@ -52,7 +52,7 @@ def right(p, s, tab, need, when):
         need(got == [f"{x['stack']:,}" for x in v["people"]], f"{when}: Players says {got}")
     if tab == "ledger":
         got = ev("[...document.querySelectorAll('#view-ledger tbody tr')].map(e=>e.children[2].textContent)")
-        need(got == [f"{x['stack']:,}" for x in v["ledger"]], f"{when}: Ledger says {got}")
+        need(got == [f"{x['stack']:,}" for x in sorted(v["ledger"], key=lambda x: -x["net"])], f"{when}: Ledger says {got}")
 
 
 def told(a):

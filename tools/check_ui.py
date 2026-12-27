@@ -6,9 +6,9 @@ from concurrent.futures import ProcessPoolExecutor
 from playwright.sync_api import sync_playwright
 
 ROOT = pathlib.Path(__file__).parents[1]
-SIZES = {"iphone": (390, 664), "small-phone": (360, 640), "iphone-se": (375, 553), "big-phone": (430, 760), "phone-app": (390, 844), "phone-sideways": (844, 390),
+SIZES = {"tiny": (320, 568), "iphone": (390, 664), "small-phone": (360, 640), "iphone-se": (375, 553), "big-phone": (430, 760), "phone-app": (390, 844), "phone-sideways": (844, 390),
          "tablet": (768, 1024), "laptop": (1280, 720), "macbook": (1440, 900), "desktop": (1920, 1080), "tall-window": (1100, 1300), "4k": (2560, 1440)}
-PHONES = {"iphone", "small-phone", "iphone-se", "big-phone", "phone-app"}
+PHONES = {"tiny", "iphone", "small-phone", "iphone-se", "big-phone", "phone-app"}
 
 SETUP = """([unit,style,game])=>{cfg.game=game;setGame();cfg.unit=unit;cfg.face=style;applyCfg();refaces();layout();
   P.forEach(p=>{p.live=1;p.stack=p.i%2?12650:1975;p.ce.forEach(c=>c.remove());p.ce=[...Array(nc).keys()].map(i=>{const c=mkCard(p.i?g.sw:g.hw,p.i?'':'mine');if(!p.i){face(c,nc>2?[50,47,33,32,21,2][i]:i?33:50);c.classList.add('up','flat')}return c})});
@@ -126,11 +126,11 @@ def run(job):
 
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(); ap.add_argument("url", nargs="?", default=(ROOT / "design/feel.html").as_uri()); ap.add_argument("--out", default=str(pathlib.Path.home() / "data/mixed-games/shots/check")); ap.add_argument("--only")
+    ap = argparse.ArgumentParser(); ap.add_argument("url", nargs="?", default=(ROOT / "design/feel.html").as_uri()); ap.add_argument("--out", default=str(pathlib.Path.home() / "data/mixed-games/shots/check")); ap.add_argument("--only"); ap.add_argument("--workers", type=int, default=6)
     o = ap.parse_args(); pathlib.Path(o.out).mkdir(parents=True, exist_ok=True); t = time.time()
     jobs = [(play, (n, o.url, o.out)) for n in ("iphone", "laptop", "desktop")] * (o.only != "layout") + [(layout, (n, o.url, o.out)) for n in SIZES] * (o.only != "play")
     fails = 0
-    with ProcessPoolExecutor(6) as ex:
+    with ProcessPoolExecutor(o.workers) as ex:
         for name, bad, errs in ex.map(run, jobs):
             bad = bad + ["page error: " + e for e in errs]; fails += len(bad)
             print(("FAIL " if bad else "ok   ") + name); [print("       " + x) for x in bad[:9]]; len(bad) > 9 and print(f"       and {len(bad) - 9} more")

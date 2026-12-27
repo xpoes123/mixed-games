@@ -3,6 +3,7 @@
 // (sweep, flop, show, win) sit in a queue, and a newer state runs whatever is left of it before drawing itself.
 import {snd} from './sound.js';
 import {FACES, backOf, cfg, clothOf, nextLook, onLook, setLook} from './looks.js';
+import {amount, keys, num} from './money.js';
 import {shortName} from './panel.js';
 import {chances, refused} from './chances.js';
 
@@ -14,7 +15,7 @@ const buzz = p => { if (navigator.vibrate && navigator.userActivation?.hasBeenAc
 
 /* ---------- amounts, in chips or in big blinds ---------- */
 let bigBlind = 1;
-const fmt = n => cfg.unit == 'bb' ? (Math.round(n / bigBlind * 10) / 10).toLocaleString('en-US') + ' BB' : Math.round(n).toLocaleString('en-US');
+const fmt = n => cfg.unit == 'bb' ? (Math.round(n / bigBlind * 10) / 10).toLocaleString('en-US') + ' BB' : num(n);
 
 /* ---------- motion: springs as linear() easings, always starting from what is on screen ---------- */
 function spring(z) {
@@ -696,7 +697,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     const won = new Map(); h.wins.forEach(w => won.set(w.seat, (won.get(w.seat) || 0) + w.amount));
     if (!won.size) return null;
     const runs = SPLIT[h.game] && h.wins.some(w => w.half && w.hand) ? splits(h) : h.boards ? [1, 2].map(n => ({...outcome(h, h.wins.filter(w => w.run == n), h.boards[n - 1], n), run: n})) : [outcome(h, h.wins, h.board)];
-    return {won, runs, ...runs.at(-1), won};
+    return {won, runs, ...runs.at(-1), won, lit: runs.findLast(x => x.use)}; // lit: a last part that is all bust lights nothing
   }
   // A split pot, part by part, on each board. The five you hold do not use the board, so they are said once. Whoever wins everything gets one line.
   function splits(h) {
@@ -850,7 +851,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     };
     lay(bEl, two ? [...row(H.boards[0].slice(0, base), 0), ...row(H.boards[0], 1, base), ...row(H.boards[1], 2, base)] : row(H?.board || [], 0));
     lay(rEl, H?.done && S.rabbit ? codes(S.rabbit.cards).map((code, i) => ({code, k: bEl.length + i, run: 0})) : [], 'rab');
-    bEl.forEach(c => { c.high = !two && !square && !r?.split && !!r?.use?.has(id(c.code)); }); light(r); [...bEl, ...rEl].forEach(c => place(c, ...bpos(c)));
+    bEl.forEach(c => { c.high = !two && !square && !r?.split && !!r?.use?.has(id(c.code)); }); light(r?.lit); [...bEl, ...rEl].forEach(c => place(c, ...bpos(c)));
     H && !H.done ? odds() : noOdds();
     outcomeText = r?.text || ''; msgBase = under(); if (!msg.t) baseNote();
     const ready = S.people.filter(x => x.stack && !x.sitting_out).length, over = !H || H.done;
@@ -1014,7 +1015,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     const verb = {bet: 'Bet', complete: 'Complete'}[kind] || 'Raise', t = closed() ? verb : v >= whole() ? 'All in ' + fmt(v) : verb + (kind == 'bet' ? ' ' : ' to ') + fmt(v);
     label(B.raise, B.raise.children[0], t, 12); $('.amount').textContent = fmt(v);
     root.querySelectorAll('.p').forEach(b => b.classList.toggle('on', +b.dataset.v == v));
-    track.setAttribute('aria-valuemin', min); track.setAttribute('aria-valuemax', max); track.setAttribute('aria-valuenow', v);
+    track.setAttribute('aria-valuemin', min); track.setAttribute('aria-valuemax', max); track.setAttribute('aria-valuenow', v); track.setAttribute('aria-valuetext', fmt(v));
     if (why) { if (!ghost) { ghost = mkChips(v, ...g.bets[0], true); ghost.a.onclick = exact; } fill(ghost, v); if (me().chips) me().chips.style.opacity = 0; }
   }
   function sizing() {
@@ -1112,9 +1113,9 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   function offer() { if (!turn || !mixing()) return; const {key, hand} = turn, call = cut; endTurn(); mode('wait'); deliver(key, 'roll_offer', {hand, turn_id: key, call}); }
   $('.rollit').onclick = () => mix(true); $('.back').onclick = () => mix(false); $('.throw').onclick = offer;
   const MIX = {enter: offer, escape: () => mix(false), o: () => mix(false), arrowright: e => cutTo(cut + (e.shiftKey ? 1 : 5)), arrowleft: e => cutTo(cut - (e.shiftKey ? 1 : 5))}; MIX.arrowup = MIX.arrowright; MIX.arrowdown = MIX.arrowleft;
-  function exact() { if (!canRaise()) return; toggle('.type'); const i = $('.exact'); i.value = cfg.unit == 'bb' ? val / bigBlind : val; i.focus(); i.select(); }
+  function exact() { if (!canRaise()) return; toggle('.type'); const i = $('.exact'); i.inputMode = cfg.unit == 'bb' ? 'decimal' : keys(); i.value = cfg.unit == 'bb' ? val / bigBlind : num(val); i.focus(); i.select(); }
   $('.amount').onclick = exact;
-  on($('.type form'), 'submit', e => { e.preventDefault(); $('.type').close(); $('.exact').blur(); const t = $('.exact').value, v = Math.round(cfg.unit == 'bb' ? parseFloat(t.replace(',', '.')) * bigBlind : parseFloat(t.replace(/[^\d]/g, ''))); if (canRaise() && v) setVal(v, 'set'); });
+  on($('.type form'), 'submit', e => { e.preventDefault(); $('.type').close(); $('.exact').blur(); const t = $('.exact').value, v = cfg.unit == 'bb' ? Math.round(parseFloat(t.replace(',', '.')) * bigBlind) : amount(t); if (canRaise() && v) setVal(v, 'set'); else if (t && !v) note('That is not an amount', 1800); });
 
   /* every action has a key */
   const cycle = (k, what) => note(`${what}: ${nextLook(k)}`);

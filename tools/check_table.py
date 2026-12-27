@@ -1,5 +1,5 @@
 """Front-end checks for the real table: the page itself, header and panel included, with a table running in this process behind its socket.
-  ~/code/games/games/venv/bin/python tools/check_table.py [--out DIR] [--only layout|play|live|runs|extras|split|draw|felt|fits|rolls|fronts|square] [--size NAME] [--workers N]
+  ~/code/games/games/venv/bin/python tools/check_table.py [--out DIR] [--only layout|play|live|runs|extras|split|draw|felt|fits|rolls|fronts|square|cents] [--size NAME] [--workers N]
 Run after every change to how the table looks or responds, get 0 problems, then LOOK at the pictures. Same sizes and rules as
 tools/check_ui.py, which checks the prototype; docs/UI_CHECKLIST.md says what and why."""
 import argparse
@@ -36,12 +36,12 @@ NAMES = ["Maya", "Leo", "Priya", "Sam", "Noor", "Bartholomew Longname"]
 class Sim:
     """A real table with everybody seated. Seat i is person i."""
 
-    def __init__(self, n=6, game="nlhe", stacks=None, blinds=(10, 20), run_twice="off", now=1_000_000.0, roll="off"):
+    def __init__(self, n=6, game="nlhe", stacks=None, blinds=(10, 20), run_twice="off", now=1_000_000.0, roll="off", cents=False):
         self.now, self.version, stacks = now, 0, stacks or [2000] * n
-        first = parse(NewTable, {"title": "Friday", "name": NAMES[0], "stack": stacks[0], "pin": "123456", "stakes": {"small_blind": blinds[0], "big_blind": blinds[1]}, "run_twice": run_twice, "roll": roll, "games": [game]})
+        first = parse(NewTable, {"title": "Friday", "name": NAMES[0], "stack": stacks[0], "pin": "123456", "stakes": {"small_blind": blinds[0], "big_blind": blinds[1]}, "run_twice": run_twice, "roll": roll, "games": [game], "cents": cents})
         t = self.t = Table.create(first, ["00", "x"], digest("0"), Clock(), self.now)
         for i in range(1, n):
-            t.request(digest(str(i)), parse(SeatRequest, {"name": NAMES[i], "stack": stacks[i]}), None, self.now)
+            t.request(digest(str(i)), parse(SeatRequest, {"name": NAMES[i], "stack": stacks[i], "cents": cents}), None, self.now)
             t.command(t.host, {"type": "approve", "request": list(t.requests)[-1], "seat": i}, self.now)
         self.ids = [t.person(digest(str(i))).id for i in range(n)]
         for p in self.ids:
@@ -140,7 +140,7 @@ class Browser:
 
 # What is on screen is what the state says.
 SAME = r"""S=>{const E=[],root=document.querySelector('#table'),q=s=>[...root.querySelectorAll(s)],h=S.hand,me=S.you.seat,slot=s=>(s-me+6)%6,live=h&&!h.done,BB=S.table.stakes.big_blind;
-  const fmt=n=>JSON.parse(localStorage.getItem('poker-table')).unit=='bb'?(Math.round(n/BB*10)/10).toLocaleString('en-US')+' BB':n.toLocaleString('en-US');
+  const fmt=n=>JSON.parse(localStorage.getItem('poker-table')).unit=='bb'?(Math.round(n/BB*10)/10).toLocaleString('en-US')+' BB':S.table.cents?Math.floor(n/100).toLocaleString('en-US')+(n%100?'.'+String(n%100).padStart(2,'0'):''):n.toLocaleString('en-US');
   const ok=(n,a,b)=>{a=JSON.stringify(a);b=JSON.stringify(b);if(a!==b)E.push('wrong '+n+': '+a+' instead of '+b)};
   const lg=h&&!h.done&&h.log.filter(e=>/^draw_/.test(e.type)).pop(),offer=lg?.type=='draw_open'?h.to_act:null;
   for(const p of S.people){const e=root.querySelector(`.seat[data-slot="${slot(p.seat)}"]`);ok('stack',e.querySelector('.st').textContent,fmt(p.stack));const hp=h?.players.find(x=>x.seat==p.seat),own=h?.done&&p.seat!=S.you.seat&&hp&&!hp.folded&&hp.cards.length&&hp.cards.every(c=>c.card)&&h.wins.some(w=>w.hand);/* then its hand stands there */if(own)ok('hand named',!!e.querySelector('.drew').textContent,true);else ok('cards drawn',e.querySelector('.drew').textContent,(L=>!L?.length||offer===p.seat?'':L[0]?'Drew '+L[0]:'Stood pat')(h?.players.find(x=>x.seat==p.seat)?.drew));ok('active plate',e.classList.contains('act'),(S.timer??S.roll)?.seat===p.seat)}
@@ -240,15 +240,41 @@ def scenes(game):
     yield "rabbit hunt", s
 
 
+def cent_scenes(game):
+    """The same moments at a table with cents, and amounts as wide as they get."""
+    s = Sim(game=game, cents=True, blinds=(10, 20))
+    yield "blinds", s
+    s = Sim(game=game, stacks=[123475] * 6, blinds=(25, 50), cents=True)
+    [s.passive() for _ in range(6)], [s.act("check") for _ in range(6)]
+    s.act("bet", amount=135), s.act("raise", amount=405), s.act("call"), s.act("call"), s.act("call")
+    yield "usual bets", s
+    s = Sim(game=game, stacks=[246955] * 6, blinds=(600, 1235), cents=True)
+    [s.passive() for _ in range(6)], [s.act("check") for _ in range(12)]
+    s.act("bet", amount=min(6172, s.t.hand.legal()["raise"]["max"])), [s.act("call") for _ in range(4)]
+    yield "huge bets", s
+    s = Sim(game=game, stacks=[9876543] * 6, blinds=(50000, 123475), cents=True)
+    [s.passive() for _ in range(6)], [s.act("check") for _ in range(12)]
+    s.act("bet", amount=min(612345, s.t.hand.legal()["raise"]["max"])), [s.act("call") for _ in range(4)]
+    yield "enormous bets", s
+    s = Sim(game=game, stacks=[1975] * 6, blinds=(1, 2), cents=True)
+    [s.passive() for _ in range(24)]
+    yield "showdown", s
+    s = Sim(game=game, stacks=[123475, 70035, 30015, 260007, 150001, 100009], blinds=(10, 20), cents=True)
+    while s.t.hand:
+        k = s.t.hand.legal()["raise"]
+        s.act(k["kind"], amount=k["max"]) if k and random.random() < .8 else s.passive()
+    yield "side pots won", s
+
+
 def layout(a):
-    name, out, panel, square = a
+    name, out, panel, square, *cents = a
     bad, shots = set(), {"usual bets", "enormous bets", "showdown", "side pots won", "rabbit hunt"}
     with sync_playwright() as pw:
         for unit in ("chips", "bb"):
             p = Browser(pw, name, unit, panel)
             for game, cards in (("tictac", 4),) if square else (("nlhe", 2), ("plo", 4), ("plo", 6), ("plo", 5), ("plo", 3)):
                 if unit == "bb" and cards not in (2, 6) and not square: continue
-                for label, s in scenes(game):
+                for label, s in (cent_scenes if cents else scenes)(game):
                     if cards in (3, 5) and label != "side pots won": continue
                     for v in range(12 if label == "side pots won" and not square else 6):
                         state = grow(s.view(v % 6), cards)
@@ -258,11 +284,11 @@ def layout(a):
                         found = p.g.evaluate(MEASURE, state) + p.g.evaluate(SAME, state)
                         bad |= {f"{label}{' twice' * (v > 5)}, {cards} cards, {unit}: {x}" for x in found}
                         if v % 6 == 1 and unit == "chips" and label in shots or found and unit == "chips":
-                            p.g.screenshot(path=f"{out}/{name}{'-panel' if panel else ''}-{'tictac' if square else cards}-{label.replace(' ', '-')}{'-twice' * (v > 5)}{'-BAD' if found else ''}.png")
+                            p.g.screenshot(path=f"{out}/{name}{'-panel' if panel else ''}{'-cents' if cents else ''}-{'tictac' if square else cards}-{label.replace(' ', '-')}{'-twice' * (v > 5)}{'-BAD' if found else ''}.png")
             errs = p.errs
             p.b.close()
             bad |= {"page error: " + e for e in errs}
-    return f"layout {name}{' tictac' * square}{' with the panel' if panel else ''}", sorted(bad)
+    return f"layout {name}{' tictac' * square}{' with cents' if cents else ''}{' with the panel' if panel else ''}", sorted(bad)
 
 
 def play(a):
@@ -1038,6 +1064,74 @@ def felt(a):
     return f"felt {name}", bad
 
 
+def money(a):
+    """A table with cents from the first page on: what is typed, what is sent, and every place that says an amount."""
+    name, out = a
+    bad = []
+    def need(ok, what): ok or bad.append(what)
+    with sync_playwright() as pw:
+        p = Browser(pw, name, status="none", seated=False)
+        g, ev = p.g, p.g.evaluate
+        shot = lambda label: g.screenshot(path=f"{out}/{name}-cents-{label}.png")
+        made = []
+        def create(route):
+            made.append(json.loads(route.request.post_data)); route.fulfill(status=429, json={"error": "slow_down"})
+        g.route("**/api/tables", create)
+        g.goto("http://table.test/"); g.wait_for_selector("#create")
+        g.fill("#create [name=name]", "Maya"); g.fill("#create [name=pin]", "123456")
+        need(g.input_value("#create [name=stack]") == "1,000", "a new table does not start with 1,000")
+        g.fill("#create [name=small]", "0.10"); g.fill("#create [name=big]", "0.20")
+        need(g.input_value("#create [name=stack]") == "20", "0.10/0.20 does not start with 20 but " + g.input_value("#create [name=stack]")); shot("create")
+        g.click("#create .btn.white"); g.wait_for_timeout(200)
+        need(made and made[-1]["stakes"] == {"small_blind": 10, "big_blind": 20} and made[-1]["stack"] == 2000 and made[-1].get("cents") is True, f"0.10 and 0.20 send {made[-1:]}")
+        g.fill("#create [name=stack]", "12.5"); g.fill("#create [name=small]", ".25"); g.fill("#create [name=big]", ".5"); g.click("#create .btn.white"); g.wait_for_timeout(200)
+        need(made[-1]["stack"] == 1250 and made[-1]["stakes"] == {"small_blind": 25, "big_blind": 50}, f"12.5, .25 and .5 send {made[-1:]}")
+        g.fill("#create [name=stack]", "1,000"); g.fill("#create [name=small]", "5"); g.fill("#create [name=big]", "10"); g.click("#create .btn.white"); g.wait_for_timeout(200)
+        need(made[-1]["stack"] == 1000 and made[-1]["stakes"]["big_blind"] == 10 and "cents" not in made[-1], f"whole blinds send {made[-1:]}")
+        n = len(made); g.fill("#create [name=small]", "0.125"); g.click("#create .btn.white"); g.wait_for_timeout(200); need(len(made) == n, "0.125 is taken for an amount")
+        p.b.close()
+
+        p = Browser(pw, name)
+        g, ev, phone = p.g, p.g.evaluate, name in PHONES
+        shot = lambda label: g.screenshot(path=f"{out}/{name}-cents-{label}.png")
+        text = lambda q: ev("q=>document.querySelector(q)?.textContent||''", q)
+        s = p.sim = Sim(stacks=[123475, 5020, 2000, 99999, 1234, 40050], blinds=(25, 50), cents=True)
+        while s.t._actor().id != s.ids[0]: s.passive()
+        p.still(s.view()); g.wait_for_timeout(450); shot("my-turn")
+        need("0.25/0.50" in text("#game"), "the top bar says " + text("#game")); need(text(".a.call span") == "Call 0.50", "the call button says " + text(".a.call span"))
+        if phone: g.click(".a.raise"); g.wait_for_timeout(120)
+        for typed, want, sent in (("2.35", "2.35", 235), ("7", "7", 700), ("1,000.5", "1,000.50", 100050), ("3.555", "1,000.50", 100050)):
+            g.click(".amount"); g.fill(".exact", typed); g.click("dialog.type .big"); g.wait_for_timeout(80)
+            need(text(".amount") == want, f"{typed} as an exact amount shows {text('.amount')}")
+        g.click(".amount"); need(g.input_value(".exact") == "1,000.50" and ev("document.querySelector('.exact').inputMode") == "decimal", "the exact amount opens with " + g.input_value(".exact")); g.fill(".exact", "2.35"); g.click("dialog.type .big"); g.wait_for_timeout(100); shot("sizing")
+        shown = ev("[...document.querySelectorAll('.p')].map(b=>+b.dataset.v)"); need(all(v % 1 == 0 for v in shown), f"bet sizes are not whole hundredths: {shown}")
+        g.click(".a.raise"); g.wait_for_timeout(100); need(p.sent[-1].get("amount") == 235, f"a raise to 2.35 sends {p.sent[-1:]}")
+        while s.t.hand: s.act("fold")
+        p.push(); g.wait_for_timeout(2600)
+        for key, label in (("l", "ledger"), ("e", "log"), ("s", "settings"), ("p", "players")):
+            g.keyboard.press(key); g.wait_for_timeout(450); shot(label)
+            wide = ev("()=>{const v=document.querySelector('.view:not([hidden])');return v.scrollWidth>v.clientWidth+1}"); need(not wide, f"{label} is wider than its panel")
+            if label == "ledger":
+                rows = ev("[...document.querySelectorAll('#view-ledger tbody tr')].map(r=>[...r.children].map(c=>c.textContent))"); v = s.view()["ledger"]
+                want = [[x["name"], f"{x['bought_in'] / 100:,.2f}".removesuffix(".00"), f"{x['stack'] / 100:,.2f}".removesuffix(".00")] for x in sorted(v, key=lambda x: -x["net"])]
+                need(sorted(r[:3] for r in rows) == sorted(want), f"the ledger says {rows}")
+                g.click("#view-ledger button:has-text('Settle up')"); g.wait_for_timeout(200); shot("settle"); t = text("dialog[open] ul"); need(re.search(r"pays \w+0\.\d\d", t), "settle up says " + t); g.click("dialog[open] .btn:has-text('Close')")
+                g.click("#view-ledger button:has-text('Rebuy')"); g.wait_for_timeout(150); need(g.input_value("dialog[open] input") == "50", "a rebuy starts at " + g.input_value("dialog[open] input")); g.fill("dialog[open] input", "10.25"); shot("rebuy")
+                g.click("dialog[open] .btn.white"); g.wait_for_timeout(150); need(p.sent[-1].get("amount") == 1025, f"a rebuy of 10.25 sends {p.sent[-1:]}")
+            if label == "log": t = text("#view-log .log"); need("joined with 50.20" in t and "rebought 10.25" in t and "\u00a4" not in t, "the log says " + t[-300:])
+            if label == "settings":
+                flips = ev("[...document.querySelectorAll('.three .btn')].map(b=>b.textContent).filter(t=>/\\d/.test(t))"); need(flips == ["2.50", "12.50", "25"], f"flips of {flips}")
+                blinds = ev("[...document.querySelectorAll('#set-table input[inputmode=decimal]')].map(i=>i.value)"); need(blinds[:2] == ["0.25", "0.50"], f"the settings show blinds of {blinds}")
+            g.keyboard.press("Escape"); g.wait_for_timeout(300)
+        g.keyboard.press("h"); g.wait_for_timeout(500); shot("hands")
+        if phone: g.click("#review li button"); g.wait_for_timeout(300); shot("hand")
+        t = text("#review"); need("0.25/0.50" in t, "the hand history has no blinds with cents: " + t[:200]); need(not re.search(r"\d\.\d(?!\d)", t), "a single decimal in the history")
+        g.keyboard.press("Escape"); g.wait_for_timeout(200)
+        bad += ["page error: " + e for e in p.errs]
+        p.b.close()
+    return f"money {name}", bad
+
+
 CONTRAST = r"""async()=>{const{setLook,CHOICES,cfg}=await import('/static/looks.js'),was=[cfg.cloth,cfg.felt],out=[],c=document.createElement('canvas').getContext('2d',{willReadFrequently:true}),e=document.querySelector('.mark span');
   const lum=s=>{c.fillStyle=s;c.fillRect(0,0,1,1);const[r,g,b]=[...c.getImageData(0,0,1,1).data].map(v=>(v/=255)<=.04045?v/12.92:((v+.055)/1.055)**2.4);return .2126*r+.7152*g+.0722*b};
   for(const[a]of CHOICES.cloth)for(const[b]of CHOICES.felt){setLook('cloth',a);setLook('felt',b);const h=lum(getComputedStyle(document.documentElement).getPropertyValue('--felt-hi').trim());out.push([a,b,(lum(getComputedStyle(e).color)+.05)/(h+.05)])}
@@ -1109,6 +1203,7 @@ if __name__ == "__main__":
     jobs = [(live, (n, o.out, game)) for n in ("iphone", "laptop") for game in ("nlhe", "plo", "tictac", *PARTS)] * (o.only in (None, "live")) + [j for j in jobs if o.only != "live"]
     jobs = [(runs, (n, o.out, game)) for n in ("iphone", "small-phone", "laptop") for game in ("nlhe", "plo", *PARTS) if game in ("nlhe", "plo") or n != "small-phone"] * (o.only in (None, "runs")) + [(shares, (n, o.out, w)) for n, *w in (("laptop", "flip", "drawmabacc"), ("iphone", "flip", "omahabac"), ("laptop", "preflop", "omahajack"), ("laptop", "flop", "drawmajack"), ("iphone", "flip", "tictac"), ("laptop", "preflop", "tictac"), ("iphone", "flop", "omahabac"))] * (o.only in (None, "runs")) + [(extras, (n, o.out, w)) for n in ("iphone", "small-phone", "laptop", "phone-sideways") for w in ("flip", "away", "broke", "talk")] * (o.only in (None, "extras")) + [(split, (n, o.out, w)) for n in ("iphone", "small-phone", "laptop") for w in PARTS] * (o.only in (None, "split")) + [(draws, (n, o.out, w)) for n in ("iphone", "small-phone", "laptop") for w in ("drawmaha", "drawmabacc")] * (o.only in (None, "draw")) + [(felt, (n, o.out, "")) for n in ("small-phone", "laptop")] * (o.only in (None, "felt")) + [(fits, (n, o.out, "")) for n in (*sorted(PHONES), "phone-sideways", "tablet", "laptop")] * (o.only in (None, "fits")) + [j for j in jobs if o.only not in ("runs", "extras", "split", "draw", "felt", "fits")]
     jobs = [(rolls, (n, o.out, w)) for n in ("iphone-se", "iphone", "small-phone", "laptop") for w in ("nlhe", "plo6", "tictac", "drawmabacc")] * (o.only in (None, "rolls")) + [(watchers, ("iphone", o.out, w)) for w in ("nlhe", "drawmabacc")] * (o.only in (None, "rolls")) + [(fronts, (n, o.out, w)) for n in ("laptop", "desktop", "tablet") for w in ("plo5", "plo6", *PARTS)] * (o.only in (None, "fronts")) + [(square, (n, o.out, "")) for n in ("iphone", "small-phone", "laptop", "macbook")] * (o.only in (None, "square")) + [j for j in jobs if o.only not in ("rolls", "fronts", "square")]
+    jobs = [j for j in jobs if o.only != "cents"] + ([(layout, (n, o.out, panel, square, "cents")) for square in (False, True) for n in SIZES for panel in (False, True) if not panel or SIZES[n][0] >= 1200] + [(money, (n, o.out)) for n in (*sorted(PHONES), "laptop", "desktop")]) * (o.only in (None, "cents"))
     if o.size: jobs = [j for j in jobs if j[1][0] == o.size]
     total = 0
     with ProcessPoolExecutor(o.workers) as ex:

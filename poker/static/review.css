@@ -59,6 +59,7 @@
   box-shadow: 0 0 0 1px #0009, 0 0 0 9px #17181b, 0 0 0 10px #35383e, inset 0 4px 18px #0009; }
 .rv-pot { position: absolute; left: 0; right: 0; top: 30.500%; text-align: center; font-size: 18px; font-weight: 700; }
 .rv-pot small { font-size: 13px; font-weight: 600; color: #ffffffb8; }
+@media (max-width: 899px) { .rv-table:not(.square, :has(.two)) .rv-pot { top: 56.500%; } } /* below the board: above it the bets from both sides reach the middle */
 .rv-board { position: absolute; left: 50%; top: 47%; translate: -50% -50%; display: flex; gap: 4px; }
 .rv-board .rv-card { --w: var(--bw); }
 .rv-board.two { display: grid; grid-template-columns: repeat(5, auto); top: 51%; --bw: 30px; }

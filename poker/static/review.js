@@ -1,6 +1,7 @@
 // Hand history: records hands from the states this browser gets, replays them, and counts your numbers.
 // Hands are kept in this browser only. Nothing here talks to the server.
 import { GAMES, LIMITS, anonymize, fromRecord, parse, steps, stringify } from "./handfile.js";
+import { num, signed } from "./money.js";
 import { equity, sideHand, strength } from "./review-worker.js";
 
 const KEEP = 200; // hands per table
@@ -57,7 +58,7 @@ export function capture(hand, state, shown = {}, rabbit = null) {
   // Only from your own view: what everybody gets of a shown hand is sorted.
   if (log.length && me && hasDraw(hand.game) && me.cards.every((c) => "visible" in c) && me.cards.length === full && known(names(me.cards)) === full) held[log.filter((e) => e.type === "draw" && e.seat === me.seat).length] = names(me.cards);
   return {
-    id: hand.hand, at: state.now, game: hand.game, ...(hand.kind ? { kind: hand.kind } : {}), ...(hand.bomb ? { bomb: hand.bomb } : {}), held: Array.from(held, (x) => x || null), button: hand.button, stakes, sure: !hand.done, vague,
+    id: hand.hand, at: state.now, game: hand.game, ...(hand.kind ? { kind: hand.kind } : {}), ...(hand.bomb ? { bomb: hand.bomb } : {}), ...(state.table.cents ? { cents: true } : {}), held: Array.from(held, (x) => x || null), button: hand.button, stakes, sure: !hand.done, vague,
     me: me?.seat ?? null,
     players: hand.players.map((p) => ({
       seat: p.seat, name: p.name, start: start[p.seat] ?? null, end: hand.done ? p.stack : null,
@@ -113,10 +114,10 @@ const PLAYED = ["call", "bet", "raise", "complete"];
 
 /** hand: a checked hand, or null to use what the record knows. */
 export function facts(hand, rec) {
-  const { me } = hand || rec;
+  const { me } = hand || rec, cents = Boolean((hand || rec).cents);
   const about = (wins, stakes) => {
     const pot = sum(wins.map((w) => w.amount));
-    return { me, wins, pot, showdown: wins.some((w) => w.hand), won: sum(wins.filter((w) => w.seat === me).map((w) => w.amount)),
+    return { me, wins, pot, cents, showdown: wins.some((w) => w.hand), won: sum(wins.filter((w) => w.seat === me).map((w) => w.amount)),
       big: pot >= BIG * (stakes.big_blind || stakes.small_bet) };
   };
   if (!hand) {
@@ -149,7 +150,7 @@ export function stats(all) {
   for (const f of mine) if (f.net !== null) line.push(line.at(-1) + f.net);
   return { hands: mine.length, partial: mine.length - whole.length, noNet: mine.filter((f) => f.net === null).length,
     vpip: count(whole.filter((f) => !f.quiet), "vpip"), pfr: count(whole.filter((f) => !f.quiet), "pfr"), showdown: count(flops, "atShowdown"), won: count(downs, "won"),
-    biggest: Math.max(0, ...mine.map((f) => f.won)), net: line.at(-1), line };
+    biggest: Math.max(0, ...mine.map((f) => f.won)), net: line.at(-1), line, cents: mine.some((f) => f.cents) }; // one table, so all of them or none
 }
 
 /** What a call costs and can win at a step where someone has to act. Chips of others beyond your stack are not yours to win. */
@@ -161,8 +162,7 @@ export function odds(s) {
 
 // ---- words
 
-const num = (n) => n.toLocaleString("en-US");
-const signed = (n) => (n > 0 ? `+${num(n)}` : n < 0 ? `\u2212${num(-n)}` : "0");
+// Every amount is written as its own hand counts: `cents` is true where they are hundredths. A file can hold hands of both kinds.
 const listed = (xs) => (xs.length < 3 ? xs.join(" and ") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 const lower = (t) => t[0].toLowerCase() + t.slice(1);
 const cap = (t) => t[0].toUpperCase() + t.slice(1);
@@ -194,14 +194,14 @@ export function result(f, you = true) {
     if (f.folded) return !f.foldedOn ? "Folded" : f.foldedOn === "preflop" ? "Folded before the flop" : `Folded on the ${f.foldedOn}`;
     return `${who} won${seats.length === 1 && best ? ` with ${best}` : ""}`;
   }
-  return `${who} won ${num(f.pot)}${seats.length === 1 && best ? ` with ${best}` : ""}`;
+  return `${who} won ${num(f.pot, f.cents)}${seats.length === 1 && best ? ` with ${best}` : ""}`;
 }
 
 const RUN = { 1: "first", 2: "second" };
 /** What happened in one step. who(seat) gives a name, or null for you. */
 function sentence(s, hand, who) {
   const name = who(s.seat), say = (you, they, more = "") => `${name === null ? `You ${you}` : `${name} ${they}`}${more}${s.all_in ? ", all in" : ""}`;
-  const a = hand.actions[s.n - 1], n = s.amount === null ? "" : ` ${num(s.amount)}`;
+  const a = hand.actions[s.n - 1], n = s.amount === null ? "" : ` ${num(s.amount, Boolean(hand.cents))}`;
   switch (s.type) {
     case "fold": return say("fold", "folds");
     case "check": return say("check", "checks");
@@ -216,7 +216,7 @@ function sentence(s, hand, who) {
       return a.keep ? say("keep", "keeps", ` the ${card}`) : say("refuse", "refuses", ` the ${card}`);
     }
     case "run_twice": return "The rest of the board comes twice";
-    case "return": return `${num(s.amount)} not called, back to ${name ?? "you"}`;
+    case "return": return `${num(s.amount, Boolean(hand.cents))} not called, back to ${name ?? "you"}`;
     case "show": return say("show", "shows");
     case "muck": return say("muck", "mucks");
     case "win": return say("win", "wins", `${n}${a.hand ? ` with ${using(a)}` : ""}${a.run ? ` on the ${RUN[a.run]} board` : ""}`);
@@ -241,20 +241,20 @@ function gather(wins, hand) {
   return out;
 }
 
-const titleOf = ({ game, stakes, bomb }) => `${game.name} ${stakes.big_blind ? `${stakes.small_blind}/${stakes.big_blind}` : stakes.small_bet}${bomb ? `, bomb pot ${num(bomb)}` : ""}`;
+const titleOf = ({ game, stakes, bomb, cents = false }) => `${game.name} ${stakes.big_blind ? `${num(stakes.small_blind, cents)}/${num(stakes.big_blind, cents)}` : num(stakes.small_bet, cents)}${bomb ? `, bomb pot ${num(bomb, cents)}` : ""}`;
 
 /** Plain text for a chat. The only cards in it are the exporter's own, shown cards and the board. */
 export function asText(hand) {
   const f = facts(hand), who = (seat) => seatOf(hand.seats, seat)?.name ?? "";
   const lines = [titleOf(hand),
-    hand.seats.map((s) => `${s.name} ${num(s.stack)}${s.seat === hand.button ? " (button)" : ""}`).join(", ")];
+    hand.seats.map((s) => `${s.name} ${num(s.stack, f.cents)}${s.seat === hand.button ? " (button)" : ""}`).join(", ")];
   if (f.cards.length && known(f.cards) === f.cards.length) lines.push(`${who(f.me)} has ${f.cards.join(" ")}`);
   let title = "Blinds", row = [];
   const next = (t) => { if (row.length || !["Blinds", "Showdown", "Preflop"].includes(title)) lines.push(row.length ? `${title}: ${row.join(", ")}` : title); title = t; row = []; };
   for (const s of f.states) {
     const a = hand.actions[s.n - 1];
     if (s.type === "street") next(cap(s.street));
-    else if (s.type === "board") title += `${a.run ? `, ${RUN[a.run]} board,` : ""} ${a.cards.join(" ")} (pot ${num(s.pot)})`;
+    else if (s.type === "board") title += `${a.run ? `, ${RUN[a.run]} board,` : ""} ${a.cards.join(" ")} (pot ${num(s.pot, f.cents)})`;
     else if (s.type === "show" || s.type === "muck") {
       if (title !== "Showdown" && title !== "Result") next("Showdown");
       row.push(s.type === "muck" ? sentence(s, hand, who) : `${who(s.seat)} shows ${a.cards.join(" ")}`);
@@ -746,8 +746,8 @@ export function mountReview(root, { code, art: drawings }) {
       if (v.rabbit.length) line("Would have come", cardRow(v.rabbit));
       line("Result", result(f, v.own));
       if (f.wins.some((w) => w.half || w.run)) for (const w of f.wins) line(seatOf(f.players, w.seat).name,
-        [num(w.amount), w.half && cap(HALF[w.half] || w.half), w.hand, w.run && (w.run > 1 ? "second board" : "first board")].filter(Boolean).join(", "));
-      if (f.wins.length) line("Pot", num(f.pot));
+        [num(w.amount, f.cents), w.half && cap(HALF[w.half] || w.half), w.hand, w.run && (w.run > 1 ? "second board" : "first board")].filter(Boolean).join(", "));
+      if (f.wins.length) line("Pot", num(f.pot, f.cents));
       pane.append(el("div", "rv-scroll", null, el("p", "note", f.void ? "The table stopped this hand and gave every bet back."
         : v.broken || v.rec?.log.length ? "This hand cannot be replayed step by step. This is how it ended." : "This browser was not connected during the hand, so only the end is known."), lines));
       return;
@@ -797,8 +797,8 @@ export function mountReview(root, { code, art: drawings }) {
     const next = hand.actions[i + 1]?.type, choice = { draw: "to draw", draw_keep: "to keep the open card or refuse it" }[next];
     const o = odds(s), actor = s.to_act === null ? null : who(s.to_act);
     parts.price.textContent = s.to_act === null ? "" : choice ? `${actor === null ? "Your turn" : `${actor} is`} ${choice}` : actor === null
-      ? o ? `${num(o.call)} to call, to win ${num(o.win)}. A call breaks even if you win ${percent(o.need)} of the time.` : "Your turn, nothing to call."
-      : `${actor} to act${o ? `, ${num(o.call)} to call` : ""}`;
+      ? o ? `${num(o.call, f.cents)} to call, to win ${num(o.win, f.cents)}. A call breaks even if you win ${percent(o.need)} of the time.` : "Your turn, nothing to call."
+      : `${actor} to act${o ? `, ${num(o.call, f.cents)} to call` : ""}`;
     parts.count.textContent = `${n + 1} of ${seen.length}`;
     parts.prev.disabled = n === 0;
     parts.next.disabled = last;
@@ -818,13 +818,13 @@ export function mountReview(root, { code, art: drawings }) {
     const square = isSquare(hand.game), places = square ? SQUARE : [0, 1, 2, 3, 4], slot = (b) => places.map((i) => (b[i] ? cardEl(b[i]) : el("span", "rv-slot")));
     const board = el("div", `rv-board${square ? " square" : ""}${rows.length > 1 ? " two" : ""}`, null, ...(square ? rows.map((b) => el("div", "", null, ...slot(b))) : rows.flatMap(slot)));
     const over = s.type === "win" || last && f.wins.length > 0;
-    const pot = el("div", "rv-pot", null, ...(over ? [] : [el("small", "", "Pot"), ` ${num(s.pot)}`]));
+    const pot = el("div", "rv-pot", null, ...(over ? [] : [el("small", "", "Pot"), ` ${num(s.pot, f.cents)}`]));
     const seats = hand.seats.map(({ seat, name }) => {
       const out = s.folded.includes(seat) || s.mucked.includes(seat), mine = seat === hand.me, won = over ? s.won[seat] : 0;
       const cards = s.cards[seat].filter((c) => c.up || mine || !out).map((c) => (c.up || mine ? c.card || "??" : "??"));
-      const plate = el("div", "rv-plate", null, el("span", "n", own && mine ? "You" : name), el("span", "st", num(s.stacks[seat])));
+      const plate = el("div", "rv-plate", null, el("span", "n", own && mine ? "You" : name), el("span", "st", num(s.stacks[seat], f.cents)));
       if (seat === hand.button) plate.append(el("span", "rv-dealer", "D"));
-      const bet = won ? el("div", "rv-bet won", `+${num(won)}`) : s.bets[seat] ? el("div", "rv-bet", null, chips(s.bets[seat]), el("span", "", num(s.bets[seat])))
+      const bet = won ? el("div", "rv-bet won", `+${num(won, f.cents)}`) : s.bets[seat] ? el("div", "rv-bet", null, chips(s.bets[seat]), el("span", "", num(s.bets[seat], f.cents)))
         : !over && s.street === "draw" && s.drew[seat].length ? el("div", "rv-bet", s.drew[seat][0] ? `Drew ${s.drew[seat][0]}` : "Stood pat") : null;
       return el("div", `rv-seat p${place(seat)}${mine ? " me" : ""}${out ? " out" : ""}${s.to_act === seat ? " act" : ""}${won ? " win" : ""}`, null,
         cardRow(cards, `${cards.length > 2 ? "many " : ""}${cards.length > 4 ? (cards.length > 5 ? "more six " : "more ") : ""}${cards.some((c) => c !== "??") ? "open" : ""}`), plate, ...(bet ? [bet] : []));
@@ -911,25 +911,25 @@ export function mountReview(root, { code, art: drawings }) {
     const s = stats(store.sorted().map((x) => look(x).f)), share = ([a, b]) => (b ? percent(a / b) : "None yet"), of = ([a, b]) => (b ? `${a} of ${b}` : "");
     const dl = el("dl", "rv-numbers");
     for (const [label, value, more, what] of [
-      ["Hands", num(s.hands), "", "Hands you were dealt at this table."],
+      ["Hands", num(s.hands, false), "", "Hands you were dealt at this table."],
       ["VPIP", share(s.vpip), of(s.vpip), "You put chips in before the flop by choice. Blinds alone do not count."],
       ["PFR", share(s.pfr), of(s.pfr), "You raised before the flop."],
       ["Went to showdown", share(s.showdown), of(s.showdown), "You saw a flop and stayed until hands were shown."],
       ["Won at showdown", share(s.won), of(s.won), "You got there and won at least part of the pot."],
-      ["Biggest pot won", num(s.biggest), "", "The most you collected in one hand, your own chips included."],
+      ["Biggest pot won", num(s.biggest, s.cents), "", "The most you collected in one hand, your own chips included."],
     ]) dl.append(el("div", "", null, el("dt", "", label), el("dd", "", null, el("b", "", value), el("span", "", more)), el("dd", "what", what)));
-    const net = el("div", "rv-chart", null, el("h2", "", null, "Net chips ", el("b", "", signed(s.net))), el("p", "note", "Won and lost in hands. Chips you bought do not count."));
-    if (s.line.length > 2) net.append(chart(s.line));
+    const net = el("div", "rv-chart", null, el("h2", "", null, "Net chips ", el("b", "", signed(s.net, s.cents))), el("p", "note", "Won and lost in hands. Chips you bought do not count."));
+    if (s.line.length > 2) net.append(chart(s.line, s.cents));
     const notes = [];
     if (s.partial) notes.push(`${s.partial === 1 ? "1 hand was" : `${s.partial} hands were`} not seen from start to end and ${s.partial === 1 ? "is" : "are"} left out of the percentages.`);
     if (s.noNet) notes.push(`${s.noNet === 1 ? "1 of them has" : `${s.noNet} of them have`} no known result in chips, so net chips can be off by that much.`);
     numbers.replaceChildren(net, dl, ...notes.map((t) => el("p", "note", t)));
   }
 
-  function chart(line) {
+  function chart(line, cents) {
     const W = 600, H = 150, low = Math.min(...line), high = Math.max(...line), y = (v) => 8 + (H - 16) * (high - v) / (high - low || 1), x = (i) => W * i / (line.length - 1);
-    const mark = svg("line", { y1: 0, y2: H, class: "mark", visibility: "hidden", "vector-effect": "non-scaling-stroke" }), tip = el("p", "rv-tip", `Best ${signed(high)}, worst ${signed(low)}`);
-    const pic = svg("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", role: "img", "aria-label": `Net chips over ${line.length - 1} hands, now ${signed(line.at(-1))}` },
+    const mark = svg("line", { y1: 0, y2: H, class: "mark", visibility: "hidden", "vector-effect": "non-scaling-stroke" }), tip = el("p", "rv-tip", `Best ${signed(high, cents)}, worst ${signed(low, cents)}`);
+    const pic = svg("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", role: "img", "aria-label": `Net chips over ${line.length - 1} hands, now ${signed(line.at(-1), cents)}` },
       svg("line", { x1: 0, x2: W, y1: y(0), y2: y(0), class: "zero", "vector-effect": "non-scaling-stroke" }),
       svg("polyline", { points: line.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" "), "vector-effect": "non-scaling-stroke" }), mark);
     pic.addEventListener("pointermove", (e) => {
@@ -937,7 +937,7 @@ export function mountReview(root, { code, art: drawings }) {
       mark.setAttribute("x1", x(i));
       mark.setAttribute("x2", x(i));
       mark.setAttribute("visibility", "visible");
-      tip.textContent = i ? `After hand ${i}: ${signed(line[i])}` : "Start";
+      tip.textContent = i ? `After hand ${i}: ${signed(line[i], cents)}` : "Start";
     });
     return el("div", "", null, pic, tip);
   }

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Mixed games hand file, versions 1 to 6",
+  "title": "Mixed games hand file, versions 1 to 8",
   "description": "Shape only. What the fields mean and the rules between them: docs/HANDS.md.",
   "anyOf": [{"$ref": "#/$defs/hand"}, {"$ref": "#/$defs/session"}],
   "$defs": {
@@ -8,14 +8,14 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["v", "hands"],
-      "properties": {"v": {"enum": [1, 2, 3, 4, 5, 6]}, "hands": {"type": "array", "items": {"$ref": "#/$defs/hand"}, "minItems": 1, "maxItems": 500}}
+      "properties": {"v": {"enum": [1, 2, 3, 4, 5, 6, 8]}, "hands": {"type": "array", "items": {"$ref": "#/$defs/hand"}, "minItems": 1, "maxItems": 500}}
     },
     "hand": {
       "type": "object",
       "additionalProperties": false,
       "required": ["v", "game", "stakes", "button", "me", "seats", "complete", "actions", "results"],
       "properties": {
-        "v": {"enum": [1, 2, 3, 4, 5, 6]},
+        "v": {"enum": [1, 2, 3, 4, 5, 6, 8]},
         "id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,40}$"},
         "at": {"type": "integer", "minimum": 0, "maximum": 8640000000000000},
         "game": {"$ref": "#/$defs/game"},
@@ -33,6 +33,7 @@
           }
         },
         "bomb": {"description": "version 4", "$ref": "#/$defs/amount"},
+        "cents": {"description": "version 8: every amount is in hundredths", "const": true},
         "button": {"$ref": "#/$defs/seat"},
         "me": {"anyOf": [{"$ref": "#/$defs/seat"}, {"type": "null"}]},
         "seats": {

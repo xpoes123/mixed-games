@@ -1,4 +1,4 @@
-# Hand files, versions 1 to 6
+# Hand files, versions 1 to 8
 
 One JSON format for a finished hand of any of our games: written by the reviewer, read back by the reviewer, by `python -m poker.handfile`
 or by anyone else. Shape: `docs/hand.schema.json`. Code: `poker/static/handfile.js` (browser) and `poker/handfile.py` (command line, full rules).
@@ -21,11 +21,14 @@ Every field below is required unless marked optional. **Unknown fields are refus
 **Version 4 adds bomb pots**: one field, `bomb`. Writers use `4` for every bomb pot, whatever the game, unless it needs version 5. All of version 3 is in it.
 **Version 5 adds games with three parts**, Drawmabacc and Drawmajack: `hands` may have three entries. Writers use `5` for every hand of such a game, bomb pot or not. All of version 4 is in it.
 **Version 6 adds Tic Tac Tomaha**: the hand type `line_high`, and up to nine cards in the boards of a `gap`. Writers use `6` for every hand of such a game, bomb pot or not. All of version 5 is in it.
+**Version 7** is kept for games with a discard and cannot be read yet.
+**Version 8 adds cents**: one field, `"cents": true`. Every amount in such a file, whatever its field, is a whole number of hundredths: `1250` is 12.50. Writers use `8` for every hand of a table with cents. Without the field amounts are chips, as in all older files. All of version 6 is in it.
 
 | Field | |
 |---|---|
-| `v` | `1`, `2` if the hand was run twice, `3` for the games of version 3, `4` for a bomb pot, `5` for the games of version 5, `6` for those of version 6 |
+| `v` | `1`, `2` if the hand was run twice, `3` for the games of version 3, `4` for a bomb pot, `5` for the games of version 5, `6` for those of version 6, `8` at a table with cents |
 | `bomb` | from version 4, only in a bomb pot: the ante in chips. Written after `stakes` |
+| `cents` | from version 8, `true` or left out: amounts are hundredths. Written before `button` |
 | `id` | optional. Hand id, up to 40 of `A-Z a-z 0-9 _ -` |
 | `at` | optional. When it was played, epoch ms |
 | `game` | the rules, below |
@@ -142,8 +145,8 @@ discards too. A hand by itself holds only what `me` could see, so opponents' uns
 python -m poker.handfile check FILE     every hand: ok, or the action number and the reason. Exit code 1 if any is broken
 python -m poker.handfile phh FILE       the first hand as PHH
 ```
-`compile_hand(obj) -> Compiled(hand, steps)`, `loads(text) -> (hands, errors)`, `dump_hand(engine_hand, seat=None, names=None, shown=None, anonymous=False) -> obj`, `dumps(hand | hands)`, `to_phh(hand)`.
-PHH knows only our games without `plo5`, `plo6`, `tictac`, `drawmaha`, `omahabac`, `omahajack`, `drawmabacc` and `drawmajack` and complete hands (none run twice), gives all odd chips of a pot to one winner, and refuses a few limit hands with a raise after a short all-in.
+`compile_hand(obj) -> Compiled(hand, steps)`, `loads(text) -> (hands, errors)`, `dump_hand(engine_hand, seat=None, names=None, shown=None, anonymous=False, cents=False) -> obj`, `dumps(hand | hands)`, `to_phh(hand)`.
+PHH amounts are those of the file, so hundredths for a hand with cents. PHH knows only our games without `plo5`, `plo6`, `tictac`, `drawmaha`, `omahabac`, `omahajack`, `drawmabacc` and `drawmajack` and complete hands (none run twice), gives all odd chips of a pot to one winner, and refuses a few limit hands with a raise after a short all-in.
 The steps equal the JavaScript ones. On top it replays the hand through PokerKit and refuses what the shape and the chip counts cannot show: acting out of
 turn, a raise that is too small or not allowed, wrong blinds, a check nobody could make, a loser winning, a wrong split.
 It checks fixed-limit games with a cap of 4 only.
@@ -158,7 +161,7 @@ so in a game with one it is a variant: key `drawmaha_flip`, the rules of `drawma
 for the `deal`s. An ante nobody could match goes back with `return` before the second street. `stakes` keeps the table's blinds, because `big_blind` is still the smallest bet, and
 its `ante` must be 0. Only in games with blinds and a board. It cannot be written as PHH.
 
-`fromRecord` takes `bomb` from `hand.bomb`.
+`fromRecord` takes `bomb` from `hand.bomb`, and `cents` from `state.table.cents`.
 
 ## Imported files are not trusted
 At most 4 MB, 500 hands, 500 actions a hand, 10 seats, 10^12 chips, 40 characters in a name. Names are plain text: no control characters, no
@@ -228,7 +231,7 @@ Files already saved must keep loading, unchanged, for good.
 - **A new game** that fits the words above (Big O, badugi, 2-7 single draw, no-limit stud) needs a new `key` and its rules. No new version: files carry
   their rules, so the current reader replays it at once. Add it to `GAMES` in both readers, with a fixture. Never change the rules of a key that is in use:
   a house variant is a new key (`plo5`, `lhe_cap5`).
-- **A new word** (an action, field, hand type, opening rule: a kill pot, a straddle) makes the version `7`, as running it twice made `2`, the split pot games `3`, bomb pots `4`, three parts `5` and the square of nine cards `6`. Old readers then refuse the file with a clear message
+- **A new word** (an action, field, hand type, opening rule: a kill pot, a straddle) makes the version `9`, as running it twice made `2`, the split pot games `3`, bomb pots `4`, three parts `5` and the square of nine cards `6` and cents `8`. Old readers then refuse the file with a clear message
   instead of replaying it wrongly. New readers keep reading the older ones by filling in what they meant.
 - An action's meaning, above all what `amount` means, never changes. If it has to, it gets a new name.
 - Both readers, the schema, this page and one good and one broken fixture change in the same commit.

@@ -1,7 +1,7 @@
-// The JSON hand format, versions 1 to 6: docs/HANDS.md. Same checks and same messages as poker/handfile.py.
+// The JSON hand format, versions 1 to 8: docs/HANDS.md. Same checks and same messages as poker/handfile.py.
 // Imported text is untrusted: everything returned is rebuilt field by field, and unknown fields are refused.
-export const VERSION = 1; // what is written, unless the hand needs a newer word. 2: a board run twice. 3: draws in turn, open cards, HANDS_3. 4: bomb pots. 5: three parts. 6: HANDS_6
-const VERSIONS = [1, 2, 3, 4, 5, 6];
+export const VERSION = 1; // what is written, unless the hand needs a newer word. 2: a board run twice. 3: draws in turn, open cards, HANDS_3. 4: bomb pots. 5: three parts. 6: HANDS_6. 8: cents (7 is for games with a discard)
+const VERSIONS = [1, 2, 3, 4, 5, 6, 8];
 export const LIMITS = { bytes: 4194304, hands: 500, actions: 500, seats: 10, chips: 1000000000000, name: 40 };
 
 const LIMIT_TYPES = ["no", "pot", "fixed"], FORCED = ["blinds", "bring_in"];
@@ -209,9 +209,9 @@ function numbered(i, run) {
 
 /** Shape only. Gives a clean copy with the fields in the documented order. */
 function read(o) {
-  fields(o, "hand", ["v", "game", "stakes", "button", "me", "seats", "complete", "actions", "results"], ["id", "at", "bomb"]);
-  if (!VERSIONS.includes(o.v)) fail("hand: only versions 1 to 6 can be read");
-  if (Object.hasOwn(o, "bomb") && o.v < 4) fail("hand: unknown field");
+  fields(o, "hand", ["v", "game", "stakes", "button", "me", "seats", "complete", "actions", "results"], ["id", "at", "bomb", "cents"]);
+  if (!VERSIONS.includes(o.v)) fail("hand: only versions 1 to 8 can be read");
+  if (Object.hasOwn(o, "bomb") && o.v < 4 || Object.hasOwn(o, "cents") && o.v < 8) fail("hand: unknown field");
   const h = { v: o.v };
   if (Object.hasOwn(o, "id")) h.id = matches(o.id, "id", /^[A-Za-z0-9_-]{1,40}$/, "must be 1 to 40 letters, digits, - or _");
   if (Object.hasOwn(o, "at")) h.at = int(o.at, "at", 0, 8640000000000000);
@@ -223,6 +223,7 @@ function read(o) {
       fail("bomb: only in a game with blinds and a board, and without another ante");
     }
   }
+  if (Object.hasOwn(o, "cents")) h.cents = bool(o.cents, "cents") || fail("cents: must be true or left out"); // only written when it is so
   h.button = int(o.button, "button", 0, 9);
   h.me = o.me === null ? null : int(o.me, "me", 0, 9);
   h.seats = list(o.seats, "seats", 2, LIMITS.seats).map((s, i) => {
@@ -713,7 +714,7 @@ export function parse(source) {
     all = [data];
     if (data !== null && typeof data === "object" && !Array.isArray(data) && Object.hasOwn(data, "hands")) {
       fields(data, "file", ["v", "hands"]);
-      if (!VERSIONS.includes(data.v)) fail("file: only versions 1 to 6 can be read");
+      if (!VERSIONS.includes(data.v)) fail("file: only versions 1 to 8 can be read");
       all = list(data.hands, "hands", 1, LIMITS.hands);
     }
   } catch (e) {
@@ -792,11 +793,11 @@ export function fromRecord(rec) {
   const people = [...rec.players].sort((a, b) => a.seat - b.seat);
   const flip = rec.kind === "flip" ? (rec.log || []).find((e) => e.type === "ante")?.amount ?? 0 : 0; // the ante is all that a player has in it
   const boards = rec.boards ? rec.boards.map(faces) : [faces(rec.board)];
-  const hand = { v: game.hands.some((h) => HANDS_6.includes(h)) ? 6 : game.hands.length > 2 ? 5 : rec.bomb ? 4 : newWords(game) ? 3 : boards.length };
+  const hand = { v: rec.cents ? 8 : game.hands.some((h) => HANDS_6.includes(h)) ? 6 : game.hands.length > 2 ? 5 : rec.bomb ? 4 : newWords(game) ? 3 : boards.length };
   if (rec.id !== undefined && rec.id !== null) hand.id = rec.id;
   if (rec.at !== undefined && rec.at !== null) hand.at = rec.at;
   Object.assign(hand, {
-    game, stakes: { ...stakesFor(game, rec.stakes), ...(flip ? { ante: flip } : {}) }, ...(rec.bomb ? { bomb: rec.bomb } : {}), button: rec.button, me,
+    game, stakes: { ...stakesFor(game, rec.stakes), ...(flip ? { ante: flip } : {}) }, ...(rec.bomb ? { bomb: rec.bomb } : {}), ...(rec.cents ? { cents: true } : {}), button: rec.button, me,
     seats: people.map((p) => ({ seat: p.seat, name: p.name, stack: flip || (p.stack_start ?? p.start) })), complete, actions: [],
     results: people.map((p) => ({ seat: p.seat, stack: 0 })),
   });

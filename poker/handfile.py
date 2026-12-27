@@ -1,4 +1,4 @@
-"""The JSON hand format, versions 1 to 6: docs/HANDS.md.
+"""The JSON hand format, versions 1 to 8: docs/HANDS.md.
 
 Reads and checks files, and writes them from an engine hand. The first part does the same checks, in the same order and with the
 same messages, as poker/static/handfile.js; change both together. The last part replays the hand through PokerKit.
@@ -20,8 +20,8 @@ from poker.engine import AUTOMATIONS, LIMITS as STRUCTURES, Hand, _State
 from poker.games import CAP, GAMES as ENGINE_GAMES
 from poker.hands import describe, halves, hand_type
 
-VERSION = 1  # what is written, unless the hand needs a newer word. 2: a board run twice. 3: draws in turn, open cards, HANDS_3. 4: bomb pots. 5: three parts. 6: HANDS_6
-VERSIONS = (1, 2, 3, 4, 5, 6)
+VERSION = 1  # what is written, unless the hand needs a newer word. 2: a board run twice. 3: draws in turn, open cards, HANDS_3. 4: bomb pots. 5: three parts. 6: HANDS_6. 8: cents (7 is for games with a discard)
+VERSIONS = (1, 2, 3, 4, 5, 6, 8)
 LIMITS = {"bytes": 4194304, "hands": 500, "actions": 500, "seats": 10, "chips": 10**12, "name": 40}
 
 # Hand type names in a file -> PokerKit classes.
@@ -243,10 +243,10 @@ def _numbered(i, run, *args):
 
 def _read(o) -> dict:
     """Shape only. Gives a clean copy with the fields in the documented order."""
-    _fields(o, "hand", ["v", "game", "stakes", "button", "me", "seats", "complete", "actions", "results"], ["id", "at", "bomb"])
+    _fields(o, "hand", ["v", "game", "stakes", "button", "me", "seats", "complete", "actions", "results"], ["id", "at", "bomb", "cents"])
     if type(o["v"]) is not int or o["v"] not in VERSIONS:
-        fail("hand: only versions 1 to 6 can be read")
-    if "bomb" in o and o["v"] < 4:
+        fail("hand: only versions 1 to 8 can be read")
+    if "bomb" in o and o["v"] < 4 or "cents" in o and o["v"] < 8:
         fail("hand: unknown field")
     h = {"v": o["v"]}
     if "id" in o:
@@ -259,6 +259,8 @@ def _read(o) -> dict:
         h["bomb"] = _int(o["bomb"], "bomb", 1, LIMITS["chips"])
         if h["game"]["forced"] != "blinds" or h["stakes"]["ante"] or not any(s["board"] for s in h["game"]["streets"][1:]):
             fail("bomb: only in a game with blinds and a board, and without another ante")
+    if "cents" in o:  # only written when it is so
+        h["cents"] = _bool(o["cents"], "cents") or fail("cents: must be true or left out")
     h["button"] = _int(o["button"], "button", 0, 9)
     h["me"] = None if o["me"] is None else _int(o["me"], "me", 0, 9)
     h["seats"] = []
@@ -985,7 +987,7 @@ def loads(text: str) -> tuple[list[dict], list[dict]]:
         if type(data) is dict and "hands" in data:
             _fields(data, "file", ["v", "hands"])
             if type(data["v"]) is not int or data["v"] not in VERSIONS:
-                fail("file: only versions 1 to 6 can be read")
+                fail("file: only versions 1 to 8 can be read")
             todo = _list(data["hands"], "hands", 1, LIMITS["hands"])
     except HandError as e:
         return file(e.message)
@@ -1035,8 +1037,9 @@ def dumps(hands: dict | list[dict]) -> str:
 
 
 def dump_hand(hand: Hand, seat: int | None = None, names: dict[int, str] | None = None,
-              shown: dict[int, list[str]] | None = None, anonymous: bool = False) -> dict:
-    """A finished engine hand as `seat` saw it (None: as the public did). Built from view(), so it holds nothing that seat may not see."""
+              shown: dict[int, list[str]] | None = None, anonymous: bool = False, cents: bool = False) -> dict:
+    """A finished engine hand as `seat` saw it (None: as the public did). Built from view(), so it holds nothing that seat may not see.
+    `cents`: the hand counted in hundredths."""
     if not hand.done:
         raise ValueError("the hand is not over")
     view, rules, stakes = hand.view(seat), GAMES[hand.game], asdict(hand.stakes)
@@ -1050,12 +1053,12 @@ def dump_hand(hand: Hand, seat: int | None = None, names: dict[int, str] | None 
     cards = {p["seat"]: [c.get("card", "??") for c in p["cards"]] for p in view["players"]}
     boards = [[c["card"] for c in board] for board in view.get("boards", [view["board"]])]
     h = {
-        "v": 6 if any(k in HANDS_6 for k in rules["hands"]) else 5 if len(rules["hands"]) > 2 else 4 if hand.bomb else 3 if _new_words(rules) else len(boards), "id": hand.id, "game": rules,
+        "v": 8 if cents else 6 if any(k in HANDS_6 for k in rules["hands"]) else 5 if len(rules["hands"]) > 2 else 4 if hand.bomb else 3 if _new_words(rules) else len(boards), "id": hand.id, "game": rules,
         "stakes": {"ante": hand.flip or 0 if blinds else stakes["ante"], "small_blind": (small // 2 if fixed else sb) if blinds else 0,
                    "big_blind": (small if fixed else stakes["big_blind"]) if blinds else 0,
                    "bring_in": 0 if blinds else stakes["bring_in"], "small_bet": small if fixed else 0,
                    "big_bet": 2 * small if fixed else 0},
-        **({"bomb": hand.bomb} if hand.bomb else {}),
+        **({"bomb": hand.bomb} if hand.bomb else {}), **({"cents": True} if cents else {}),
         "button": hand.button, "me": seat,
         "seats": [{"seat": s, "name": (names or {}).get(s, f"Seat {s}"), "stack": stack} for s, stack in sorted(start.items())],
         "complete": True, "actions": [], "results": [{"seat": s, "stack": stack} for s, stack in sorted(ends.items())],
