@@ -1,6 +1,11 @@
 [
-{"why": "other version", "file": "nlhe-side-pot", "edits": [["set", ["v"], 9]], "error": "hand: only versions 1 to 8 can be read", "at": null},
+{"why": "other version", "file": "nlhe-side-pot", "edits": [["set", ["v"], 10]], "error": "hand: only versions 1 to 9 can be read", "at": null},
 {"why": "cents before version 8", "file": "nlhe-side-pot", "edits": [["set", ["cents"], true]], "error": "hand: unknown field", "at": null},
+{"why": "a straddle before version 9", "file": "nlhe-straddle", "edits": [["set", ["v"], 8]], "error": "unknown type", "at": 3},
+{"why": "a straddle of another size", "file": "nlhe-straddle", "edits": [["set", ["actions", 2, "amount"], 30]], "error": "a straddle is twice the big blind, 20", "at": 3},
+{"why": "a straddle from another seat", "file": "nlhe-straddle", "edits": [["set", ["actions", 2, "seat"], 4]], "error": "only seat 3, left of the big blind, can straddle", "at": 3},
+{"why": "two straddles", "file": "nlhe-straddle", "edits": [["put", ["actions", 3], {"type": "straddle", "seat": 3, "amount": 20}]], "error": "there can be no straddle here", "at": 4},
+{"why": "a small raise over a straddle", "file": "nlhe-straddle", "python_only": true, "edits": [["set", ["actions", 11, "amount"], 39], ["set", ["actions", 12, "amount"], 19], ["set", ["actions", 28, "amount"], 103], ["set", ["results", 2, "stack"], 1064], ["set", ["results", 3, "stack"], 961]], "error": "a raise must be to 40 up to 1000, not 39", "at": 12},
 {"why": "cents that are none", "file": "nlhe-cents", "edits": [["set", ["cents"], false]], "error": "cents: must be true or left out", "at": null},
 {"why": "an amount with a point", "file": "nlhe-cents", "edits": [["set", ["stakes", "small_blind"], 0.1]], "error": "stakes.small_blind: must be a whole number from 0 to 1000000000000", "at": null},
 {"why": "unknown field", "file": "nlhe-side-pot", "edits": [["set", ["code"], "Zk3v9QeXw0aB_c1D"]], "error": "hand: unknown field", "at": null},

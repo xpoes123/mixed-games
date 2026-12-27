@@ -81,5 +81,11 @@ BOARD = {game: sum(street[2] for street in rules["streets"]) for game, rules in 
 # How many players one deck serves in a flop game: everyone's cards and two whole boards, for running it twice. No card is burned.
 SEATS = {game: (52 - 2 * BOARD[game]) // len(rules["streets"][0][1]) for game, rules in GAMES.items() if BOARD[game]}
 SEATS |= dict.fromkeys(("drawmaha", "drawmabacc", "drawmajack"), 6)  # the draw may use up the deck, then discards come back. Six leave enough of them for everyone
+
+
+def can_straddle(game: str) -> bool:
+    return GAMES[game]["forced"] == "blinds" and GAMES[game]["limit"] != "fixed"
+
+
 ONCE = {"tictac"}  # never run twice at a table: a phone has no room for a second square
 READY = ["nlhe", "plo", "plo5", "plo6", "tictac", "drawmaha", "omahabac", "omahajack", "drawmabacc", "drawmajack"]  # tested. Hand refuses to start any other game; add one here when it has its own tests

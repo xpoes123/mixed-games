@@ -116,13 +116,16 @@ Streets with a draw are left out, so in the Drawmaha games the five cards dealt 
 `Hand.new(..., bomb=50)`: everyone antes 50, or their whole stack. No blinds; the first street only deals, so the first decision is on the flop, left of the button. `stakes.big_blind`
 is still the smallest bet. `view()["bomb"]` is the amount, `null` in every other hand. Not together with `flip`, and only in games with a board: `ValueError("bad bomb")`.
 
+`Hand.new(..., straddle=True)`: the player left of the big blind also posts twice the big blind, logged as `straddle`, and acts last on the first street. The first raise is to twice the straddle or more; later streets
+have the usual smallest bet. With 3 players or more, more chips than the straddle, blinds and no fixed limit, no `flip` or `bomb`: else `ValueError("bad straddle")`.
+
 `hand.last_call`: true when the player to act faces a bet on the river and nobody acts after them, so a call or a fold ends the hand. Only then `open_hands()` turns
 every hand still in face up for good: `view()` gives their cards to everyone, also if they then fold or muck. `opened_cards()` lists those the showdown did not show.
 
 ## dump() / load(d)
 SECRET: holds every card. `{"v": 1, "id", "game", "seats": [[seat, stack]], "button", "stakes": {...},
-"ask_runs": false, "flip": null, "bomb": null, "decks": [{"cards": [52], "salts": [52 hex], "order": [52 ints]}], "actions": [[seat, action, amount, cards]]}`, with the `flag` as a fifth item if there was one.
-`actions` also holds `[null, "runs", 1 or 2, null]` , `[null, "deal", null, null]` and `[null, "open", null, null]`. Dumps without `ask_runs`, `flip` or `bomb` load as false and null.
+"ask_runs": false, "flip": null, "bomb": null, "straddle": false, "decks": [{"cards": [52], "salts": [52 hex], "order": [52 ints]}], "actions": [[seat, action, amount, cards]]}`, with the `flag` as a fifth item if there was one.
+`actions` also holds `[null, "runs", 1 or 2, null]` , `[null, "deal", null, null]` and `[null, "open", null, null]`. Dumps without `ask_runs`, `flip`, `bomb` or `straddle` load as false and null.
 `load` replays the actions, so a dump must not outlive a rules change: finish live hands before deploying one.
 When `done`, store `view(None)` as history and delete the dump. `view(None)` holds no salt or card beyond what was shown.
 Engine exceptions never carry cards. `RuntimeError("engine: ...")` means a bug: reload the hand from the last stored dump.

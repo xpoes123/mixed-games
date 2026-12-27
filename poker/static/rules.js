@@ -29,9 +29,12 @@ const RULES = {
 };
 const BOMB = ["Everybody puts in the same amount. There are no blinds.", "Nobody bets before the first board cards. Then the hand goes on as usual."];
 
+const STRADDLE = ["The player left of the big blind may put in twice the big blind before the cards are dealt.", "They act last before the flop. The first raise is to at least twice the straddle.",
+  "Say so ahead: Settings, Straddle when I can.", "Not with two players, and not in a bomb pot."];
+
 /** All of `games` in one list, one of them open. */
-export function showRules(games, open, bomb) {
+export function showRules(games, open, bomb, straddle = false) {
   const item = (title, lines, on) => el("details", { name: "rules", open: on }, el("summary", {}, title), el("ul", {}, lines.map((x) => el("li", {}, x))));
-  const d = dialog("Rules", el("div", { class: "rules" }, games.filter((g) => RULES[g]).map((g) => item(gameName(g), RULES[g], g === open)), bomb && item("Bomb pot", BOMB, false)));
+  const d = dialog("Rules", el("div", { class: "rules" }, games.filter((g) => RULES[g]).map((g) => item(gameName(g), RULES[g], g === open)), bomb && item("Bomb pot", BOMB, false), straddle && item("Straddle", STRADDLE, false)));
   d.querySelector("[open]")?.scrollIntoView({ block: "nearest" });
 }

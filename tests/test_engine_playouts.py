@@ -77,7 +77,7 @@ def paid_from_log(log, ring):
             street = dict.fromkeys(ring, 0)
         elif e["type"] == "ante":
             paid[e["seat"]] += e["amount"]
-        elif e["type"] in ("blind", "call"):
+        elif e["type"] in ("blind", "straddle", "call"):
             paid[e["seat"]] += e["amount"]
             street[e["seat"]] += e["amount"]
         elif e["type"] in ("bet", "raise"):
@@ -136,12 +136,12 @@ def check_hidden_cards_change_nothing(hand, viewer, hole, board, folded, rng):
     assert a == b
 
 
-def check_legal(hand, view, game):
+def check_legal(hand, view, game, blind):
     seat, legal = hand.to_act, hand.legal()
     bets = {p["seat"]: p["bet"] for p in view["players"]}
     me = next(p for p in view["players"] if p["seat"] == seat)
     others = [p for p in view["players"] if p["seat"] != seat and not p["folded"]]
-    top = max([*bets.values(), 10 if view["street"] == "preflop" else 0])
+    top = max([*bets.values(), blind if view["street"] == "preflop" else 0])
     owed = min(top - me["bet"], me["stack"])
     if not any(p["stack"] for p in others):
         owed = min(owed, max(p["bet"] for p in others) - me["bet"])
@@ -151,7 +151,7 @@ def check_legal(hand, view, game):
         stack = me["bet"] + me["stack"]
         pot = top + view["pot"] + top - me["bet"]
         assert r["kind"] == ("raise" if top else "bet")
-        assert r["min"] == stack or r["min"] >= top + 10
+        assert r["min"] == stack or r["min"] >= top + (blind if view["street"] == "preflop" else 10)
         assert r["pot"] == min(stack, max(pot, r["min"]))
         assert r["max"] == (stack if game == "nlhe" else r["pot"])
     before = hand.dump()
@@ -188,7 +188,8 @@ def playout(seed):
     sizes = rng.choice([[1000], [3, 8, 14, 60], [40, 100, 101, 350], [7, 200, 1000]])
     start = {s: rng.choice(sizes) + rng.randint(0, 2) for s in seats}
     button = rng.choice(seats)
-    hand = Hand.new("h", game, list(start.items()), button, Stakes())
+    straddle = seed % 3 == 0 and n > 2 and start[sorted(seats, key=lambda s: (s <= button, s))[2]] > 20
+    hand = Hand.new("h", game, list(start.items()), button, Stakes(), straddle=straddle)
     if rng.random() < .25:  # paired-up decks so ties and odd chips are common: board makes the hand
         d = hand.dump()
         deck, size = d["decks"][0], HOLE[game]
@@ -221,7 +222,7 @@ def playout(seed):
         if hand.done:
             break
         assert all(p["shown"] is False for p in view["players"]) and len(folded) < n - 1
-        check_legal(hand, view, game)
+        check_legal(hand, view, game, 20 if straddle else 10)
         if hand.turn == fork:
             twin = Hand.load(json.loads(json.dumps(hand.dump())))
         seat = hand.to_act

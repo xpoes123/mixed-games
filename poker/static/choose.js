@@ -17,7 +17,7 @@ export function mountChoose(table, { send, now }) {
   const modes = el("div", { role: "group", "aria-label": "Mode" }), bombs = el("div", { role: "group", "aria-label": "Bomb pot" });
   const deal = button("Deal", () => run(send("choose_game", { game, ...(bomb && { bomb }), ...(every.checked && { always: true }) }), deal, "", { forbidden: "Somebody else is choosing now.", illegal: "That mode cannot be dealt now. Pick another." }), "btn deal");
   deal.append(el("kbd", {}, "\u21b5"));
-  root.replaceChildren(el("p", {}, el("b", {}, el("i", {}, "Your button. "), "Pick the game"), button("Rules", () => showRules(state.choosing.games, game, !!state.choosing.bomb), "link"), el("label", { class: "check", title: "Deal this whenever you get the button. The game's name at the top changes it." }, every, "Every time"), left), modes, bombs, deal);
+  root.replaceChildren(el("p", {}, el("b", {}, el("i", {}, "Your button. "), "Pick the game"), button("Rules", () => showRules(state.choosing.games, game, !!state.choosing.bomb, state.table.straddle), "link"), el("label", { class: "check", title: "Deal this whenever you get the button. The game's name at the top changes it." }, every, "Every time"), left), modes, bombs, deal);
 
   const choice = (label, key, on, pick) => el("button", { type: "button", "aria-pressed": String(on), onclick: pick }, label, key && el("kbd", {}, key));
   function draw() {

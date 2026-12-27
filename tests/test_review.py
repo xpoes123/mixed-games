@@ -114,6 +114,8 @@ def play(seed, monkeypatch, hands=45, **options):
     monkeypatch.setattr(Hand, "new", lambda *a: dealt.append(new(*a)) or dealt[-1])
     t = make(rng.choice([2, 3, 6]), Clock(between_hands=6), **{"games": ["nlhe", "plo"], "rotate_every": 4, **options})
     me, now, states, truth, cancelled = person(t, 1), NOW, [], {}, False
+    for p in t.people.values():
+        p.straddle = True  # counts only at a table that allows it
 
     def snap():
         nonlocal now
@@ -257,6 +259,16 @@ console.log(JSON.stringify(s.sorted().filter((i) => i.hand && i.hand.complete).m
 """ % STATIC, late)
     drew = [(i, cards) for i, cards in got if any(e["type"] == "draw" and e["seat"] == truth[i]["seat"] for e in truth[i].get("log", []))]
     assert drew and all(sorted(cards) == sorted(truth[i]["last"]) for i, cards in drew)
+
+
+@pytest.mark.parametrize("seed", range(1, 7))
+def test_straddles(seed, monkeypatch):
+    states, truth = play(seed, monkeypatch, straddle=True)
+    got = node(CHECK % {"static": STATIC}, {"states": states, "truth": truth, "seed": seed})
+    assert not got["count"], got["bad"]
+    whole = [h for h in truth.values() if not h["void"]]
+    assert got["out"]["full"]["complete"] >= sum(bool(h["turns"]) for h in whole)
+    assert any(e["type"] == "straddle" for h in whole for e in h["log"]) or max(len(h["start"]) for h in truth.values()) == 2
 
 
 @pytest.mark.parametrize("seed", range(1, 7))

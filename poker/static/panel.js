@@ -217,7 +217,7 @@ export function askPick(send, now) {
   }
   draw();
   dialog("Your game", el("div", { class: "ahead" }, el("p", {}, "Dealt when you get the button. Change it any time before that. Nobody sees it until then."), row, bomb, every,
-    button("Rules", () => showRules(t.games, pick?.game || t.game, t.bomb > 0), "btn wide")));
+    button("Rules", () => showRules(t.games, pick?.game || t.game, t.bomb > 0, t.straddle), "btn wide")));
 }
 export const canPick = (s) => s.table.choice !== "off" && s.you.can.includes("pick_game") && !s.choosing?.yours && (s.table.games.length > 1 || s.table.bomb > 0);
 
@@ -655,7 +655,7 @@ function settingsView(send, now) {
   const title = el("input", { type: "text", maxlength: 40, required: true, autocomplete: "off" });
   const small = el("input", CHIPS), big = el("input", CHIPS), every = el("input", { ...CHIPS, inputmode: "numeric", maxlength: 3 });
   const games = gamesForm("set-", big);
-  const twice = el("input", { type: "checkbox" }), roll = el("input", { type: "checkbox" });
+  const twice = el("input", { type: "checkbox" }), roll = el("input", { type: "checkbox" }), straddle = el("input", { type: "checkbox" });
   const everyField = field("Hands before the game changes", every);
   /** A form of the host's. parts: its fields. keys: what it shows of state.table. fill(t), tidy(), and read(s): what to send, or what is wrong as text. */
   function hostForm(parts, keys, { fill, tidy, read }) {
@@ -691,8 +691,9 @@ function settingsView(send, now) {
   const nameField = field("Table name", title);
   const form = hostForm([nameField, el("div", { class: "two" }, field("Small blind", small), field("Big blind", big)),
     games.node, everyField, el("label", { class: "check" }, twice, "Ask to run it twice when players are all in"),
-    el("label", { class: "check" }, roll, "Let a player roll for the last call, if everyone agrees")],
-  ["title", "stakes", "games", "rotate_every", "run_twice", "roll", "choice", "bomb"], {
+    el("label", { class: "check" }, roll, "Let a player roll for the last call, if everyone agrees"),
+    el("label", { class: "check" }, straddle, "Allow straddles")],
+  ["title", "stakes", "games", "rotate_every", "run_twice", "roll", "choice", "bomb", "straddle"], {
     fill(t) {
       title.value = t.title;
       small.inputMode = big.inputMode = keys();
@@ -701,6 +702,7 @@ function settingsView(send, now) {
       every.value = t.rotate_every;
       twice.checked = t.run_twice !== "off";
       roll.checked = t.roll !== "off";
+      straddle.checked = !!t.straddle;
       games.set(t.games, t.choice, t.bomb);
     },
     tidy() { games.tidy(); everyField.hidden = games.games.length < 2 || games.choice !== "off"; },
@@ -713,7 +715,7 @@ function settingsView(send, now) {
       if (!(n >= 1 && n <= 100)) return "The game can change every 1 to 100 hands.";
       const order = [...s.table.games.filter((g) => games.games.includes(g)), ...games.games.filter((g) => !s.table.games.includes(g))];
       return { title: title.value.trim(), games: order, rotate_every: n, run_twice: twice.checked ? "ask" : "off", choice: games.choice, bomb: games.choice === "off" ? games.bomb || 0 : games.bomb,
-        roll: roll.checked ? "ask" : "off",
+        roll: roll.checked ? "ask" : "off", straddle: straddle.checked,
         stakes: { ...s.table.stakes, small_blind: sb, big_blind: bb } };
     },
   });
@@ -742,12 +744,14 @@ function settingsView(send, now) {
   lock.after(lockNote);
   const vol = el("input", { type: "range", class: "vol", min: 0, max: 1, step: .05, oninput: (e) => setLook("vol", +e.target.value), onchange: () => snd.call() });
   const sound = el("input", { type: "checkbox", onchange: (e) => setLook("mute", !e.target.checked) });
+  const under = el("input", { type: "checkbox", onchange: async () => { await run(send("straddle", { on: under.checked }), under); under.checked = now().you.straddle; } });
+  const underRow = el("label", { class: "check", title: "Twice the big blind when you are left of it. You act last before the flop." }, under, "Straddle when I can");
   const talk = el("input", { type: "checkbox", onchange: (e) => setLook("talk", e.target.checked) });
   const pace = el("div", {}, el("h3", {}, "Time"), clocks.node);
   const amounts = pick("unit", "Amounts");
   const looks = [["cloth", "Felt"], ["felt", "Felt colour"], ["pat", "Card back"], ["back", "Back colour"], ["face", "Cards"], ["deck", "Suit colours"]].map(([k, label]) => pick(k, label));
   const parts = {
-    table: ["Table", el("section", {}, el("h3", {}, "You"), ahead, sit, move, leave, amounts(), el("label", { class: "check" }, talk, "Messages and emotes at the seats"), flipRow, host)],
+    table: ["Table", el("section", {}, el("h3", {}, "You"), ahead, underRow, sit, move, leave, amounts(), el("label", { class: "check" }, talk, "Messages and emotes at the seats"), flipRow, host)],
     pace: ["Time, sound", el("section", {}, pace, el("h3", {}, "Sound"), el("label", { class: "check" }, sound, "Sound on"), field("Volume", vol))],
     look: ["Appearance", el("section", {}, looks.map((draw) => draw()))],
   };
@@ -776,6 +780,8 @@ function settingsView(send, now) {
     update(s) {
       const can = (c) => s.you.can.includes(c), me = myself(s);
       ahead.hidden = !canPick(s);
+      underRow.hidden = !s.table.straddle || !can("straddle");
+      under.checked = s.you.straddle;
       sit.hidden = !can("sit_out");
       text(sit, me?.sitting_out ? "Deal me in" : "Sit out next hand");
       play.hidden = !can("start") || s.table.status === "waiting" && !can("settings");

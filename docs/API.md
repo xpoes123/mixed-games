@@ -48,7 +48,7 @@ A pending person has no WebSocket, so polling is the only way to hear of the dec
 ### `POST /api/tables`
 ```json
 {"title": "Friday", "name": "Maya", "stack": 1000, "pin": "135790", "games": ["nlhe", "plo"], "rotate_every": 6, "run_twice": "ask", "roll": "ask", "choice": "off",
- "act_seconds": 30, "bank_seconds": 60, "bank_hands": 20, "bomb": 0,
+ "act_seconds": 30, "bank_seconds": 60, "bank_hands": 20, "bomb": 0, "straddle": false,
  "stakes": {"small_bet": 20, "ante": 4, "bring_in": 5, "small_blind": 5, "big_blind": 10}}
 ```
 -> `{"code": "Zk3v9QeXw0aB_c1D"}` and the cookie. The caller is host, in seat 0. Then go to `/t/{code}`.
@@ -219,6 +219,11 @@ number from 5 to 95. Draw the button when `legal.roll` is true. `hand` is option
 - The choice is final. The table log says "Maya chose Pot Limit Omaha", or "Maya did not choose, so Pot Limit Omaha goes on". `table.game` is the chosen game at once.
 **`pick_game`** `{"id": 39, "type": "pick_game", "game": "plo", "bomb": false, "always": false}`: the same ahead of time, by anybody, whenever they like. Without `game` it is taken back. Whoever gets the button with a pick is not asked: it is used at the deal, and until then it can change. Only its owner sees it, as `you.pick`. It counts once, or with `always` every time. `choose_game` takes `always` too and then leaves such a pick; without it, an old pick is gone. A pick that cannot be dealt now is skipped and the question comes. Error `illegal`.
 
+
+**`straddle`** `{"id": 40, "type": "straddle", "on": true}`: straddle whenever I can, until taken back. By anybody at any time, so the deal never waits for it; it counts from the next deal. `illegal` while the host
+has `straddle` off (taking it back always works). `you.straddle` is your own answer; nobody else is told before the deal. At the deal it is used if three or more are dealt in, the hand is no bomb pot or
+flip, and the player left of the big blind (with three: the button) has said so, is connected and has more than twice the big blind. The log then has `{"type": "straddle", "seat": 4, "amount": 20}` after the blinds.
+
 - Errors of `choose_game`: `stale` (nobody is choosing now), `forbidden` (somebody else is), `illegal` (not in `choosing.games`, or a bomb while `choosing.bomb` is `null`).
 
 **`flip_join`** `{"id": 35, "type": "flip_join", "yes": true}`: your answer while `state.flip` is there. It can be changed until the flip closes. Errors: `no_flip`,
@@ -303,7 +308,7 @@ betting. Any time, also while paused or before the first hand.
 In the ledger it changes `bought_in`, not `net`. If a rebuy is waiting too, the stack is set first and the rebuy added.
 **`settings`** `{"id": 27, "type": "settings", "stakes": {"small_blind": 10, "big_blind": 20}}`: any of `title`, `stakes`, `games`,
 `rotate_every`, `run_twice` and `roll` (both `"ask"` or `"off"`), `choice` (`"off"`, `"hand"` or `"orbit"`), `act_seconds`, `bank_seconds`,
-`bank_hands`, `bomb` (0 for none, or up to 200 big blinds, also a fraction: 7.5 at 5/10 is 75 chips; only used with `choice` on). Here `"act_seconds": null` means no limit; to leave it as it is, do not send it.
+`bank_hands`, `bomb` (0 for none, or up to 200 big blinds, also a fraction: 7.5 at 5/10 is 75 chips; only used with `choice` on), `straddle` (`true` or `false`). Here `"act_seconds": null` means no limit; to leave it as it is, do not send it.
 Error `too_many_players`: more people are seated than one of the `games` has cards for (`plo5` 8, `plo6` 7), so it cannot happen with six seats. Applied when the hand ends. `stakes` is replaced whole; keys left out go back to the defaults.
 **`transfer`** `{"id": 28, "type": "transfer", "person": "c96fe4c7b93eb33c"}`: they become host at once.
 **`cohost`** `{"id": 29, "type": "cohost", "person": "c96fe4c7b93eb33c"}`, or `null` for nobody. A co-host may `approve`, `decline` and `rebuy_answer` only.
@@ -324,8 +329,8 @@ If your connection is slow, states in between are skipped. For animation and sou
  "table": {"title": "Friday", "status": "playing", "locked": false, "host": "9c40d0b4f9c16bb9", "cohost": null,
            "stakes": {"small_bet": 20, "ante": 4, "bring_in": 5, "small_blind": 5, "big_blind": 10},
            "games": ["nlhe"], "rotate_every": 6, "run_twice": "ask", "roll": "ask", "choice": "off",
-           "act_seconds": 30, "bank_seconds": 60, "bank_hands": 20, "bomb": 0, "game": "nlhe", "next_game": "nlhe", "hands_left": 6},
- "you": {"id": "9c40d0b4f9c16bb9", "seat": 0, "sitting_out": false, "has_pin": true, "limit": null, "pick": null,
+           "act_seconds": 30, "bank_seconds": 60, "bank_hands": 20, "bomb": 0, "straddle": false, "game": "nlhe", "next_game": "nlhe", "hands_left": 6},
+ "you": {"id": "9c40d0b4f9c16bb9", "seat": 0, "sitting_out": false, "has_pin": true, "limit": null, "pick": null, "straddle": false,
          "can": ["act", "roll_offer", "roll_answer", "run_twice", "choose_game", "flip_join", "flip_start", "flip_cancel", "sit_out", "sit_in", "leave", "show", "rabbit", "chat", "move", "move_answer", "rebuy", "rebuy_cancel", "approve", "decline",
                  "rebuy_answer", "start", "pause", "kick", "set_stack", "settings", "transfer", "cohost", "lock", "unlock_pin"],
          "move_request": null},

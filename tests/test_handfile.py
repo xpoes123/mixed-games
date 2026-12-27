@@ -92,7 +92,9 @@ def random_hand(seed):
     r = random.Random(seed)
     seats = sorted(r.sample(range(6), r.randint(2, 6)))
     start = {s: r.choice([r.randint(1, 30), r.randint(20, 300), 1000]) for s in seats}
-    d = Hand.new(f"h{seed}", READY[seed % len(READY)], list(start.items()), r.choice(seats), Stakes()).dump()
+    d = Hand.new(f"h{seed}", READY[seed % len(READY)], list(start.items()), (button := r.choice(seats)), Stakes()).dump()
+    left = sorted(seats, key=lambda s: (s <= button, s))[2:3]
+    d["straddle"] = seed % 4 == 1 and any(start[s] > 20 for s in left)
     hand = stacked(d, r)
     while not hand.done:
         if draw(hand, r):

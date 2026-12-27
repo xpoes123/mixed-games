@@ -102,7 +102,7 @@ def told(a):
         elif what == "frozen":
             g.wait_for_timeout(700); p.ws.close(); g.wait_for_timeout(11000)  # nothing more comes: the table finishes with what it has
         elif what == "next":
-            g.wait_for_timeout(700); cut = ev("performance.now()"); s.next(); p.push(); g.wait_for_timeout(6000)
+            g.wait_for_timeout(700); cut = ev("performance.now()"); s.next(); p.push(); g.wait_for_timeout(12000)  # telling an all in takes about ten seconds
         else: g.wait_for_timeout(24000 if what.startswith("roll") else 11000)
         right(p, s, tab, need, "at the end")
         if what in ("rollcall", "rollfold", "once", "twice", "parts", "fold", "next"):

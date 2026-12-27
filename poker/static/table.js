@@ -495,7 +495,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
       if (e.type == 'street' && e.name == 'draw') collect();
       else if (e.type.startsWith('draw')) drawn(Q, h, p, e);
       else if (e.type == 'reshuffle') Q.push([() => note('The deck ran out. Folded cards go back in', 2200)]);
-      else if (['blind', 'ante', 'bring_in'].includes(e.type)) { add(); const to = bets.get(e.seat); if (flip || h.bomb) Q.push([() => { wager(p, to); sound(() => snd.call(pan(p), .6)); }, 140]); else blinds.push(() => wager(p, to)); }
+      else if (['blind', 'straddle', 'ante', 'bring_in'].includes(e.type)) { add(); const to = bets.get(e.seat); if (flip || h.bomb) Q.push([() => { wager(p, to); sound(() => snd.call(pan(p), .6)); }, 140]); else blinds.push(() => { wager(p, to); if (e.type == 'straddle') speak(p, 'Straddle'); }); }
       else if (e.type == 'street' && !(e.name in STREET)) {
         if (!fresh) { collect(); continue; }
         if (h.bomb) { // everybody's chips land in the middle as one pile, before the cards
@@ -555,7 +555,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     const end = h.log.findLastIndex(e => e.seat == seat && ['call', 'fold'].includes(e.type)), pick = h.log[end];
     for (const e of h.log.slice(0, end)) {
       if (e.type == 'street') { if (e.name in STREET || e.name == 'draw') bets.clear(); }
-      else if (['blind', 'ante', 'bring_in', 'call'].includes(e.type)) add(e.seat, e.amount);
+      else if (['blind', 'straddle', 'ante', 'bring_in', 'call'].includes(e.type)) add(e.seat, e.amount);
       else if (['bet', 'raise', 'complete'].includes(e.type)) add(e.seat, e.amount - (bets.get(e.seat) || 0));
       else if (e.type == 'fold') out.add(e.seat);
     }
@@ -648,7 +648,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     msgBase = outcomeText = ''; baseNote(); $('.made').textContent = ''; setPot([], true);
   }
   function newHand(h, log) {
-    const paid = new Map(); log.forEach(e => { if (['blind', 'ante', 'bring_in'].includes(e.type)) paid.set(e.seat, (paid.get(e.seat) || 0) + e.amount); });
+    const paid = new Map(); log.forEach(e => { if (['blind', 'straddle', 'ante', 'bring_in'].includes(e.type)) paid.set(e.seat, (paid.get(e.seat) || 0) + e.amount); });
     const won = h.done ? result(h)?.won : null; // a flip arrives finished
     return [[() => clearHand(), 250],
       [() => { seats(false); h.players.forEach(hp => { const p = P[hp.seat]; p.stack = hp.stack + (paid.get(hp.seat) || 0) - (won?.get(hp.seat) || 0); money(p); }); H = h; shape(); print(); root.classList.toggle('split', !!SPLIT[h.game]); if (h.kind == 'flip') return P.forEach(p => { if (p.name && !h.players.some(x => x.seat == p.seat)) { p.word = 'Not in'; rest(p); p.el.classList.add('out'); } }); btnSeat = h.button; btn.hidden = false; const at = buttonAt(P[h.button].i); btn.at ? mv(btn, ...at, {ms: 600}) : put(btn, ...at); }, 400],
@@ -995,7 +995,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   const canRaise = () => !!(turn && L().raise);
   const unit = () => { const bb = bigBlind; return [5000, 1000, 500, 100, 25, 5].find(u => u <= bb / 2) || 1; };
   function presets() {
-    const {min, max, pot: full} = lim(), bb = bigBlind, u = unit(), c = cur(H), all = max >= whole();
+    const {min, max, pot: full} = lim(), bb = H.log.find(e => e.type == 'straddle')?.amount || bigBlind, u = unit(), c = cur(H), all = max >= whole();
     const round = v => Math.round(v / u) * u, pt = f => round(c + f * (H.pot + (L().call || 0))), top = all ? ['All in', max] : ['Pot', max];
     const list = min == max ? [top] : H.street == 'preflop' && c <= bb ? [['Min', min], ['2.5x', round(2.5 * bb)], ['3x', 3 * bb], ...(all ? [['4x', 4 * bb]] : []), top]
       : [['Min', min], ['Half', pt(.5)], ['3/4', pt(.75)], ...(all ? [['Pot', full ?? pt(1)]] : []), top];

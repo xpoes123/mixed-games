@@ -160,6 +160,8 @@ who is not a member.
   `secrets` and plays the result, in one stored step: no backing out, no second roll. One offer per turn, no raises. The next deal waits until the page has shown it (`next_hand_at` in API.md). Host setting `roll`: `ask` or `off`.
 - Bomb pots, host setting `bomb`: 0, or 1 to 50 big blinds. With dealer's choice the chooser also says bomb or no bomb, for that one hand. Everyone dealt in antes that much, or all
   they have with side pots as usual; no blinds, no betting before the flop, then normal betting from the left of the button. One board. The Drawmaha games draw and running it twice as always.
+- Straddle, host setting `straddle`, off or on. The player left of the big blind puts in twice as much before the cards and acts last before the flop. Said ahead with one switch, "Straddle when I can", so it never holds
+  up the deal, and seen by nobody else until then. Not with two players, in a bomb pot or a flip, while disconnected, or without chips left after it. The first raise is to at least twice the straddle.
 - Dealer's choice, host setting `choice`: `off`, `hand` or `orbit`. Before every hand, or once per round of the button, the player who gets the button picks one of the
   table's games. 20 seconds, counted from the end of the hand before; no choice, or away: the last game goes on. The game stays until the next choice. It holds up only
   the deal. Who leaves or sits out while choosing passes it on. A flip neither uses up a choice nor moves the button. Everybody sees who is choosing and what came of it.

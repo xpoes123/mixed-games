@@ -1,4 +1,4 @@
-"""The JSON hand format, versions 1 to 8: docs/HANDS.md.
+"""The JSON hand format, versions 1 to 9: docs/HANDS.md.
 
 Reads and checks files, and writes them from an engine hand. The first part does the same checks, in the same order and with the
 same messages, as poker/static/handfile.js; change both together. The last part replays the hand through PokerKit.
@@ -20,8 +20,8 @@ from poker.engine import AUTOMATIONS, LIMITS as STRUCTURES, Hand, _State
 from poker.games import CAP, GAMES as ENGINE_GAMES
 from poker.hands import describe, halves, hand_type
 
-VERSION = 1  # what is written, unless the hand needs a newer word. 2: a board run twice. 3: draws in turn, open cards, HANDS_3. 4: bomb pots. 5: three parts. 6: HANDS_6. 8: cents (7 is for games with a discard)
-VERSIONS = (1, 2, 3, 4, 5, 6, 8)
+VERSION = 1  # what is written, unless the hand needs a newer word. 2: a board run twice. 3: draws in turn, open cards, HANDS_3. 4: bomb pots. 5: three parts. 6: HANDS_6. 8: cents (7 is for games with a discard). 9: straddles
+VERSIONS = (1, 2, 3, 4, 5, 6, 8, 9)
 LIMITS = {"bytes": 4194304, "hands": 500, "actions": 500, "seats": 10, "chips": 10**12, "name": 40}
 
 # Hand type names in a file -> PokerKit classes.
@@ -35,7 +35,7 @@ OPENS = ["position", "low_card", "high_card", "high_hand", "low_hand"]
 STAKES = ["ante", "small_blind", "big_blind", "bring_in", "small_bet", "big_bet"]
 DECISIONS = ["fold", "check", "call", "bet", "raise", "complete", "bring_in", "draw", "draw_keep"]
 FIELDS = {
-    "ante": ["seat", "amount"], "blind": ["seat", "amount"], "bring_in": ["seat", "amount"], "street": ["name"],
+    "ante": ["seat", "amount"], "blind": ["seat", "amount"], "straddle": ["seat", "amount"], "bring_in": ["seat", "amount"], "street": ["name"],
     "deal": ["seat", "down", "up"], "board": ["cards"], "fold": ["seat"], "check": ["seat"], "call": ["seat", "amount"],
     "bet": ["seat", "amount"], "raise": ["seat", "amount"], "complete": ["seat", "amount"], "draw": ["seat", "cards"], "draw_keep": ["seat", "keep"],
     "reshuffle": [], "run_twice": [], "return": ["seat", "amount"], "show": ["seat", "cards"], "muck": ["seat"],
@@ -191,7 +191,7 @@ def _read_action(o, v=3):
     if type(o) is not dict:
         fail("must be an object")
     kind = o.get("type")
-    if type(kind) is not str or kind not in FIELDS or kind == "run_twice" and v < 2 or kind == "draw_keep" and v < 3:
+    if type(kind) is not str or kind not in FIELDS or kind == "run_twice" and v < 2 or kind == "draw_keep" and v < 3 or kind == "straddle" and v < 9:
         fail("unknown type")
     run = ["run"] if v > 1 else []
     if kind == "deal":
@@ -245,7 +245,7 @@ def _read(o) -> dict:
     """Shape only. Gives a clean copy with the fields in the documented order."""
     _fields(o, "hand", ["v", "game", "stakes", "button", "me", "seats", "complete", "actions", "results"], ["id", "at", "bomb", "cents"])
     if type(o["v"]) is not int or o["v"] not in VERSIONS:
-        fail("hand: only versions 1 to 8 can be read")
+        fail("hand: only versions 1 to 9 can be read")
     if "bomb" in o and o["v"] < 4 or "cents" in o and o["v"] < 8:
         fail("hand: unknown field")
     h = {"v": o["v"]}
@@ -312,6 +312,7 @@ class _Table:
         self.players = [_Player(s["seat"], s["stack"], cards=[], drew=[]) for s in hand["seats"]]
         self.ring = sorted(self.players, key=lambda p: (p.seat <= hand["button"], p.seat))  # left of the button first
         self.street = -1
+        self.straddle = 0  # what was put in
         self.board = []
         self.board2 = None  # the second board, once it runs twice
         self.run = None  # 1 or 2, the board being dealt
@@ -364,7 +365,7 @@ class _Table:
         """Chips the player must add to call, as the engine counts it."""
         stakes = self.hand["stakes"]
         # A short blind still costs the others a full one.
-        floor = 0 if self.street else stakes["big_blind"] if self.hand["game"]["forced"] == "blinds" else stakes["bring_in"]
+        floor = 0 if self.street else self.straddle or stakes["big_blind"] if self.hand["game"]["forced"] == "blinds" else stakes["bring_in"]
         others = [q for q in self.live if q is not p]
         amount = min(p.stack, max(max(q.bet for q in self.players), floor) - p.bet)
         if any(q.stack for q in others):
@@ -450,6 +451,19 @@ class _Table:
         self.pay(p, a["amount"], a["type"] == "blind")
 
     on_blind = on_ante
+
+    def on_straddle(self, a, p):
+        g, big = self.hand["game"], self.hand["stakes"]["big_blind"]
+        if self.street >= 0:
+            fail("straddle must come before the first street")
+        if "bomb" in self.hand or g["forced"] != "blinds" or g["limit"] == "fixed" or len(self.ring) < 3 or self.straddle:
+            fail("there can be no straddle here")
+        if p is not self.ring[2]:
+            fail(f"only seat {self.ring[2].seat}, left of the big blind, can straddle")
+        if a["amount"] != 2 * big:
+            fail(f"a straddle is twice the big blind, {2 * big}")
+        self.pay(p, a["amount"])
+        self.straddle = a["amount"]
 
     def on_street(self, a, _):
         streets = self.hand["game"]["streets"]
@@ -748,7 +762,7 @@ class _Table:
         pots = self.layers(lambda p: p.put - p.bet) if self.pots is None else [p for p in self.pots if p["amount"]]
         return {
             "n": n, "type": a["type"], "seat": seat, "amount": amount,
-            "all_in": a["type"] in ("ante", "blind", *DECISIONS) and amount is not None and not self.player(seat).stack,
+            "all_in": a["type"] in ("ante", "blind", "straddle", *DECISIONS) and amount is not None and not self.player(seat).stack,
             "street": None if self.street < 0 else self.hand["game"]["streets"][self.street]["name"], "board": list(self.board),
             **({"boards": [list(self.board), list(self.board2)]} if self.board2 is not None else {}),
             "pot": 0 if self.done else sum(p.put - p.won for p in players),
@@ -787,17 +801,18 @@ class _Rules:
         self.stacks = {s["seat"]: s["stack"] for s in hand["seats"]}
         bomb = hand.get("bomb")
         n, blinds = len(self.seats), g["forced"] == "blinds" and not bomb
+        straddle = next((a["amount"] for a in hand["actions"] if a["type"] == "straddle"), 0) if n > 2 and blinds else 0
         sizes = {"none": 1, "small": stakes["small_bet"] or stakes["big_blind"], "big": stakes["big_bet"] or stakes["big_blind"]}
         self.types = _types(g)
         self.state = _State(
             tuple(a for a in AUTOMATIONS if a != Automation.HOLE_CARDS_SHOWING_OR_MUCKING), Deck.STANDARD, tuple(self.types),
             tuple(Street(False, tuple(c == "u" for c in s["deal"]), s["board"], s["draw"], Opening[g["opens"][i > 0].upper()],
-                         sizes[s["bet"]], None) for i, s in enumerate(g["streets"])),
-            STRUCTURES[g["limit"]], True, (bomb or stakes["ante"],) * n, (stakes["small_blind"], stakes["big_blind"]) if blinds else (0, 0),
+                         2 * stakes["big_blind"] if straddle and not i else sizes[s["bet"]], None) for i, s in enumerate(g["streets"])),
+            STRUCTURES[g["limit"]], True, (bomb or stakes["ante"],) * n, (stakes["small_blind"], stakes["big_blind"], *[straddle] * bool(straddle)) if blinds else (0, 0),
             stakes["bring_in"], tuple(self.stacks[s] for s in self.seats), n, mode=Mode.TOURNAMENT, full_blind_or_straddle_status=True)
         self.state.quiet = {i for i, street in enumerate(g["streets"]) if street["bet"] == "none"} | ({0} if bomb else set())
         self.opening, self.offer = False, None  # a card is offered to the player, not dealt, until it is kept
-        self.posts = [(kind, self.seats[op.player_index], op.amount) for op in self.state.operations
+        self.posts = [("straddle" if straddle and kind == "blind" and op.player_index == 2 else kind, self.seats[op.player_index], op.amount) for op in self.state.operations
                       for kind, cls in (("ante", ops.AntePosting), ("blind", ops.BlindOrStraddlePosting)) if isinstance(op, cls)]
         self.shown = {}
         self.boards = {1: [], 2: []}
@@ -820,7 +835,7 @@ class _Rules:
 
     def apply(self, a):
         s, kind = self.state, a["type"]
-        if kind in ("ante", "blind"):
+        if kind in ("ante", "blind", "straddle"):
             if not self.posts or self.posts[0] != (kind, a["seat"], a["amount"]):
                 fail("the next post is " + "{0} {2} from seat {1}".format(*self.posts[0]) if self.posts else "all posts are in")
             self.posts.pop(0)
@@ -987,7 +1002,7 @@ def loads(text: str) -> tuple[list[dict], list[dict]]:
         if type(data) is dict and "hands" in data:
             _fields(data, "file", ["v", "hands"])
             if type(data["v"]) is not int or data["v"] not in VERSIONS:
-                fail("file: only versions 1 to 8 can be read")
+                fail("file: only versions 1 to 9 can be read")
             todo = _list(data["hands"], "hands", 1, LIMITS["hands"])
     except HandError as e:
         return file(e.message)
@@ -1053,7 +1068,7 @@ def dump_hand(hand: Hand, seat: int | None = None, names: dict[int, str] | None 
     cards = {p["seat"]: [c.get("card", "??") for c in p["cards"]] for p in view["players"]}
     boards = [[c["card"] for c in board] for board in view.get("boards", [view["board"]])]
     h = {
-        "v": 8 if cents else 6 if any(k in HANDS_6 for k in rules["hands"]) else 5 if len(rules["hands"]) > 2 else 4 if hand.bomb else 3 if _new_words(rules) else len(boards), "id": hand.id, "game": rules,
+        "v": 9 if hand.straddle else 8 if cents else 6 if any(k in HANDS_6 for k in rules["hands"]) else 5 if len(rules["hands"]) > 2 else 4 if hand.bomb else 3 if _new_words(rules) else len(boards), "id": hand.id, "game": rules,
         "stakes": {"ante": hand.flip or 0 if blinds else stakes["ante"], "small_blind": (small // 2 if fixed else sb) if blinds else 0,
                    "big_blind": (small if fixed else stakes["big_blind"]) if blinds else 0,
                    "bring_in": 0 if blinds else stakes["bring_in"], "small_bet": small if fixed else 0,
@@ -1145,7 +1160,8 @@ def to_phh(hand: dict) -> str:
         if line and not over:
             actions.append(line)
         actions += [f"p{i + 1} cc" for i in skipped]
-    rules = {"blinds_or_straddles": [stakes["small_blind"], stakes["big_blind"]] + [0] * (len(ring) - 2)} \
+    posts = [stakes["small_blind"], stakes["big_blind"], *(a["amount"] for a in hand["actions"] if a["type"] == "straddle")]
+    rules = {"blinds_or_straddles": posts + [0] * (len(ring) - len(posts))} \
         if g["forced"] == "blinds" else {"bring_in": stakes["bring_in"]}
     rules |= {"small_bet": stakes["small_bet"], "big_bet": stakes["big_bet"]} if g["limit"] == "fixed" else {"min_bet": stakes["big_blind"]}
     history = HandHistory(

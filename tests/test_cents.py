@@ -184,7 +184,7 @@ def test_hand_files_say_that_they_count_in_hundredths():
         hand, start, me = random_hand(seed)
         obj = hf.dump_hand(hand, me, cents=True)
         bare = hf.dump_hand(hand, me)
-        assert obj["v"] == 8 and obj["cents"] is True and "cents" not in bare and bare["v"] < 7
+        assert obj["v"] == (9 if hand.straddle else 8) and obj["cents"] is True and "cents" not in bare and bare["v"] != 8
         assert {**obj, "v": bare["v"]} == {**bare, "cents": True}
         text = hf.dumps(obj)
         assert hf.loads(text) == ([obj], []) and hf.anonymize(obj)["cents"] is True

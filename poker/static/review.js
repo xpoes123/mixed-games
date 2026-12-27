@@ -209,6 +209,7 @@ function sentence(s, hand, who) {
     case "bet": return say("bet", "bets", n);
     case "raise": return say("raise", "raises", ` to${n}`);
     case "complete": return say("complete", "completes", ` to${n}`);
+    case "straddle": return say("straddle", "straddles", n);
     case "ante": case "blind": case "bring_in": return say("post", "posts", n);
     case "draw": return a.cards.length ? say("draw", "draws", ` ${a.cards.length}${a.open ? ", face up" : ""}`) : say("stand pat", "stands pat");
     case "draw_keep": { // the card was dealt right before
@@ -285,7 +286,7 @@ export function forFile(hand, { hideCards, hideNames }) {
 
 /** Which steps of a hand to stop on: every decision and every visible change, with the blinds and the deal as one. */
 export function stops(states) {
-  const lead = states.findIndex((s) => !["ante", "blind", "street", "deal"].includes(s.type)), out = [Math.max(0, lead - 1)];
+  const lead = states.findIndex((s) => !["ante", "blind", "straddle", "street", "deal"].includes(s.type)), out = [Math.max(0, lead - 1)];
   let drawing = false;
   for (let i = Math.max(lead, 1); i < states.length; i++) {
     const { type, to_act: act } = states[i], next = states[i + 1]?.type;

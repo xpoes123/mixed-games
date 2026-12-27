@@ -1,5 +1,5 @@
 """Front-end checks for the real table: the page itself, header and panel included, with a table running in this process behind its socket.
-  ~/code/games/games/venv/bin/python tools/check_table.py [--out DIR] [--only layout|play|live|runs|extras|split|draw|felt|fits|rolls|fronts|square|cents] [--size NAME] [--workers N]
+  ~/code/games/games/venv/bin/python tools/check_table.py [--out DIR] [--only layout|play|live|runs|extras|split|draw|felt|fits|rolls|fronts|square|cents|straddles] [--size NAME] [--workers N]
 Run after every change to how the table looks or responds, get 0 problems, then LOOK at the pictures. Same sizes and rules as
 tools/check_ui.py, which checks the prototype; docs/UI_CHECKLIST.md says what and why."""
 import argparse
@@ -36,9 +36,9 @@ NAMES = ["Maya", "Leo", "Priya", "Sam", "Noor", "Bartholomew Longname"]
 class Sim:
     """A real table with everybody seated. Seat i is person i."""
 
-    def __init__(self, n=6, game="nlhe", stacks=None, blinds=(10, 20), run_twice="off", now=1_000_000.0, roll="off", cents=False):
+    def __init__(self, n=6, game="nlhe", stacks=None, blinds=(10, 20), run_twice="off", now=1_000_000.0, roll="off", cents=False, straddle=False):
         self.now, self.version, stacks = now, 0, stacks or [2000] * n
-        first = parse(NewTable, {"title": "Friday", "name": NAMES[0], "stack": stacks[0], "pin": "123456", "stakes": {"small_blind": blinds[0], "big_blind": blinds[1]}, "run_twice": run_twice, "roll": roll, "games": [game], "cents": cents})
+        first = parse(NewTable, {"title": "Friday", "name": NAMES[0], "stack": stacks[0], "pin": "123456", "stakes": {"small_blind": blinds[0], "big_blind": blinds[1]}, "run_twice": run_twice, "roll": roll, "games": [game], "cents": cents, "straddle": straddle})
         t = self.t = Table.create(first, ["00", "x"], digest("0"), Clock(), self.now)
         for i in range(1, n):
             t.request(digest(str(i)), parse(SeatRequest, {"name": NAMES[i], "stack": stacks[i], "cents": cents}), None, self.now)
@@ -46,6 +46,8 @@ class Sim:
         self.ids = [t.person(digest(str(i))).id for i in range(n)]
         for p in self.ids:
             t.set_online(p, True, self.now)
+        for p in self.ids if straddle else ():
+            t.command(p, {"type": "straddle", "on": True}, self.now)
         t.command(t.host, {"type": "start"}, self.now)
 
     def act(self, action, **f):
@@ -1132,6 +1134,49 @@ def money(a):
     return f"money {name}", bad
 
 
+def straddles(a):
+    """The switch, the host's box, the first bets over a straddle, and the hand read again afterwards."""
+    name, out = a
+    bad = []
+    def need(ok, what): ok or bad.append(what)
+    with sync_playwright() as pw:
+        p = Browser(pw, name)
+        g, ev, phone = p.g, p.g.evaluate, name in PHONES
+        shot = lambda label: g.screenshot(path=f"{out}/{name}-straddle-{label}.png")
+        box = lambda words: g.locator(f"label.check:has-text('{words}')")
+        def settings(): g.keyboard.press("s"); g.wait_for_timeout(450)
+        s = p.sim = Sim(); p.still(s.view()); settings()
+        need(not box("Straddle when I can").is_visible(), "the switch is there while the host has straddles off")
+        box("Allow straddles").click(); shot("host"); g.click("#set-table form .btn.white"); g.wait_for_timeout(200)
+        need(p.sent[-1].get("straddle") is True, f"the host's box sends {p.sent[-1:]}"); g.keyboard.press("Escape"); g.wait_for_timeout(300)
+        s = p.sim = Sim(straddle=True); s.version = 100; s.t.command(s.ids[0], {"type": "straddle", "on": False}, s.now); p.still(s.view()); settings()
+        need(box("Straddle when I can").is_visible() and not box("Straddle when I can").locator("input").is_checked(), "no switch, or on although it is off")
+        box("Straddle when I can").click(); g.wait_for_timeout(200)
+        need(p.sent[-1].get("type") == "straddle" and p.sent[-1].get("on") is True, f"the switch sends {p.sent[-1:]}")
+        p.still(s.view()); need(box("Straddle when I can").locator("input").is_checked(), "the switch does not stay on"); box("Straddle when I can").scroll_into_view_if_needed(); g.wait_for_timeout(200); shot("switch"); g.keyboard.press("Escape"); g.wait_for_timeout(300)
+        for cents in (False, True):
+            s = p.sim = Sim(straddle=True, cents=cents, blinds=(25, 50) if cents else (10, 20), stacks=[123475] * 6 if cents else None); s.version = 300 if cents else 200; big = 50 if cents else 20
+            while s.t._actor().id != s.ids[0]: s.passive()
+            v = s.view(); p.still(v); g.wait_for_timeout(450); shot("cents" if cents else "my-turn")
+            bad += [f"{'cents ' * cents}{x}" for x in ev(MEASURE, v) + ev(SAME, v)]
+            if phone: g.click(".a.raise"); g.wait_for_timeout(150)
+            got = ev("[...document.querySelectorAll('.p')].map(b=>[b.firstChild.textContent,+b.dataset.v])"); need(got[:4] == [["Min", 4 * big], ["2.5x", 5 * big], ["3x", 6 * big], ["4x", 8 * big]], f"bet sizes over a straddle: {got}")
+            shot("sizes")
+            while s.t.hand: s.act("fold")
+        # dealt while looking: the chips go in, and the plate says what they are
+        s.next(); p.push(); seen = []
+        for _ in range(40): seen += ev("[...document.querySelectorAll('.seat .n')].map(e=>e.textContent)"); g.wait_for_timeout(50)
+        need("Straddle" in seen, "no plate says Straddle"); g.wait_for_timeout(3000); v = s.view(); p.still(v); bad += ev(SAME, v)
+        while s.t.hand: s.act("fold")
+        p.push(); g.wait_for_timeout(2600); g.keyboard.press("h"); g.wait_for_timeout(500)
+        if phone: g.click("#review li button"); g.wait_for_timeout(300)
+        need(" straddles 1" in g.locator("#review").inner_text(), "the hand read again does not say who straddled"); shot("again"); g.keyboard.press("Escape"); g.wait_for_timeout(300)
+        g.keyboard.press("w"); g.wait_for_timeout(300); g.click("dialog[open] summary:has-text('Straddle')"); g.wait_for_timeout(200); shot("rules")
+        bad += ["page error: " + e for e in p.errs]
+        p.b.close()
+    return f"straddles {name}", bad
+
+
 CONTRAST = r"""async()=>{const{setLook,CHOICES,cfg}=await import('/static/looks.js'),was=[cfg.cloth,cfg.felt],out=[],c=document.createElement('canvas').getContext('2d',{willReadFrequently:true}),e=document.querySelector('.mark span');
   const lum=s=>{c.fillStyle=s;c.fillRect(0,0,1,1);const[r,g,b]=[...c.getImageData(0,0,1,1).data].map(v=>(v/=255)<=.04045?v/12.92:((v+.055)/1.055)**2.4);return .2126*r+.7152*g+.0722*b};
   for(const[a]of CHOICES.cloth)for(const[b]of CHOICES.felt){setLook('cloth',a);setLook('felt',b);const h=lum(getComputedStyle(document.documentElement).getPropertyValue('--felt-hi').trim());out.push([a,b,(lum(getComputedStyle(e).color)+.05)/(h+.05)])}
@@ -1204,6 +1249,7 @@ if __name__ == "__main__":
     jobs = [(runs, (n, o.out, game)) for n in ("iphone", "small-phone", "laptop") for game in ("nlhe", "plo", *PARTS) if game in ("nlhe", "plo") or n != "small-phone"] * (o.only in (None, "runs")) + [(shares, (n, o.out, w)) for n, *w in (("laptop", "flip", "drawmabacc"), ("iphone", "flip", "omahabac"), ("laptop", "preflop", "omahajack"), ("laptop", "flop", "drawmajack"), ("iphone", "flip", "tictac"), ("laptop", "preflop", "tictac"), ("iphone", "flop", "omahabac"))] * (o.only in (None, "runs")) + [(extras, (n, o.out, w)) for n in ("iphone", "small-phone", "laptop", "phone-sideways") for w in ("flip", "away", "broke", "talk")] * (o.only in (None, "extras")) + [(split, (n, o.out, w)) for n in ("iphone", "small-phone", "laptop") for w in PARTS] * (o.only in (None, "split")) + [(draws, (n, o.out, w)) for n in ("iphone", "small-phone", "laptop") for w in ("drawmaha", "drawmabacc")] * (o.only in (None, "draw")) + [(felt, (n, o.out, "")) for n in ("small-phone", "laptop")] * (o.only in (None, "felt")) + [(fits, (n, o.out, "")) for n in (*sorted(PHONES), "phone-sideways", "tablet", "laptop")] * (o.only in (None, "fits")) + [j for j in jobs if o.only not in ("runs", "extras", "split", "draw", "felt", "fits")]
     jobs = [(rolls, (n, o.out, w)) for n in ("iphone-se", "iphone", "small-phone", "laptop") for w in ("nlhe", "plo6", "tictac", "drawmabacc")] * (o.only in (None, "rolls")) + [(watchers, ("iphone", o.out, w)) for w in ("nlhe", "drawmabacc")] * (o.only in (None, "rolls")) + [(fronts, (n, o.out, w)) for n in ("laptop", "desktop", "tablet") for w in ("plo5", "plo6", *PARTS)] * (o.only in (None, "fronts")) + [(square, (n, o.out, "")) for n in ("iphone", "small-phone", "laptop", "macbook")] * (o.only in (None, "square")) + [j for j in jobs if o.only not in ("rolls", "fronts", "square")]
     jobs = [j for j in jobs if o.only != "cents"] + ([(layout, (n, o.out, panel, square, "cents")) for square in (False, True) for n in SIZES for panel in (False, True) if not panel or SIZES[n][0] >= 1200] + [(money, (n, o.out)) for n in (*sorted(PHONES), "laptop", "desktop")]) * (o.only in (None, "cents"))
+    jobs = [j for j in jobs if o.only != "straddles"] + [(straddles, (n, o.out)) for n in ("tiny", "iphone", "phone-app", "laptop", "desktop")] * (o.only in (None, "straddles"))
     if o.size: jobs = [j for j in jobs if j[1][0] == o.size]
     total = 0
     with ProcessPoolExecutor(o.workers) as ex:

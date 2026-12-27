@@ -11,7 +11,7 @@ from dataclasses import asdict
 from pokerkit import Automation, BettingStructure, Card, Deck, Mode, Opening, RankOrder, State, Street
 from pokerkit import state as ops
 
-from poker.games import BOARD, CAP, GAMES, READY, SEATS, Stakes
+from poker.games import BOARD, CAP, GAMES, READY, SEATS, Stakes, can_straddle
 from poker.hands import RANKS, describe, halves, hand_type
 
 # PokerKit's warnings can contain cards, and Python prints warnings to stderr.
@@ -199,15 +199,16 @@ def seal(salt: str, i: int, card: str) -> str:
 class Hand:
     @classmethod
     def new(cls, hand_id: str, game: str, seats: list[tuple[int, int]], button: int, stakes: Stakes,
-            ask_runs: bool = False, flip: int | None = None, bomb: int | None = None) -> "Hand":
+            ask_runs: bool = False, flip: int | None = None, bomb: int | None = None, straddle: bool = False) -> "Hand":
         """`flip`: everyone puts in exactly this much before the deal, and there is nothing to decide.
-        `bomb`: everyone antes this much, or all they have. No blinds, and the betting starts on the flop."""
-        return cls(hand_id, game, seats, button, stakes, [_new_deck()], ask_runs, flip, bomb)
+        `bomb`: everyone antes this much, or all they have. No blinds, and the betting starts on the flop.
+        `straddle`: the player left of the big blind puts in twice as much before the deal, and acts last on the first street."""
+        return cls(hand_id, game, seats, button, stakes, [_new_deck()], ask_runs, flip, bomb, straddle)
 
     @classmethod
     def load(cls, d: dict) -> "Hand":
         hand = cls(d["id"], d["game"], d["seats"], d["button"], Stakes(**d["stakes"]), d["decks"], d.get("ask_runs", False),
-                   d.get("flip"), d.get("bomb"))
+                   d.get("flip"), d.get("bomb"), d.get("straddle", False))
         for seat, action, amount, cards, *flag in d["actions"]:
             if action == "runs":
                 hand.choose_runs(amount)
@@ -221,11 +222,11 @@ class Hand:
 
     def dump(self) -> dict:
         return {"v": 1, "id": self.id, "game": self.game, "seats": [list(s) for s in self.start], "button": self.button,
-                "stakes": asdict(self.stakes), "ask_runs": self.ask_runs, "flip": self.flip, "bomb": self.bomb,
+                "stakes": asdict(self.stakes), "ask_runs": self.ask_runs, "flip": self.flip, "bomb": self.bomb, "straddle": self.straddle,
                 "decks": [{k: list(v) for k, v in d.items()} for d in self.decks],
                 "actions": [list(a) for a in self.actions]}
 
-    def __init__(self, hand_id, game, seats, button, stakes, decks, ask_runs, flip=None, bomb=None):
+    def __init__(self, hand_id, game, seats, button, stakes, decks, ask_runs, flip=None, bomb=None, straddle=False):
         """Use new() or load()."""
         numbers = [s for s, _ in seats]
         if game not in GAMES:
@@ -243,11 +244,14 @@ class Hand:
         self.id, self.game, self.button, self.stakes = hand_id, game, button, stakes
         self.start = [tuple(s) for s in seats]
         self.rules = GAMES[game]
+        self.straddle = straddle
         if flip:  # nothing to decide, so no draw either: the cards dealt count
             self.rules = {**self.rules, "streets": [s for s in self.rules["streets"] if not s[3]]}
         ring = sorted(self.start, key=lambda s: (s[0] <= button, s[0]))  # left of the button first, the button last
         self.seats = [s for s, _ in ring]
         n = len(ring)
+        if straddle and (n < 3 or flip or bomb or not can_straddle(game) or ring[2][1] <= 2 * stakes.big_blind):
+            raise ValueError("bad straddle")
 
         self.decks = list(decks)
         self._use_deck(0, CARDS)
@@ -272,11 +276,13 @@ class Hand:
 
         fixed, bring_in = self.rules["limit"] == "fixed", self.rules["forced"] == "bring_in"
         blinds = (stakes.small_bet // 2, stakes.small_bet) if fixed else (stakes.small_blind, stakes.big_blind)
+        if straddle:
+            blinds = (*blinds, 2 * blinds[1])
         opens = [Opening[name] for name in self.rules["opens"]]
         self.state = _State(
             AUTOMATIONS, Deck.STANDARD, tuple(map(hand_type, self.rules["hands"])),
             tuple(Street(False, tuple(c == "u" for c in hole), board, draw, opens[i > 0],
-                         blinds[1] * (2 if bet == "big" and fixed else 1), None)
+                         blinds[1] * (2 if bet == "big" and fixed or straddle and not i else 1), None)  # the first raise over a straddle is at least another one
                   for i, (_, hole, board, draw, bet) in enumerate(self.rules["streets"])),
             LIMITS[self.rules["limit"]], True, (flip or bomb or (stakes.ante if bring_in else 0),) * n, (0, 0) if bring_in or bomb else blinds,
             stakes.bring_in if bring_in else 0, tuple(stack - aside for (_, stack), aside in zip(ring, self.aside)), n,
@@ -362,7 +368,7 @@ class Hand:
             if isinstance(op, ops.AntePosting):
                 self.log.append({"type": "ante", "seat": self.seats[i], "amount": op.amount})
             elif isinstance(op, ops.BlindOrStraddlePosting):
-                self.log.append({"type": "blind", "seat": self.seats[i], "amount": op.amount})
+                self.log.append({"type": "straddle" if self.straddle and i == 2 else "blind", "seat": self.seats[i], "amount": op.amount})
             elif isinstance(op, ops.HoleDealing):
                 self.held[i] += [[repr(c), up] for c, up in zip(op.cards, op.statuses)]
             elif isinstance(op, ops.StandingPatOrDiscarding):
