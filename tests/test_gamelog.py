@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "tools"))
 from gamelog import read, replay  # noqa: E402
 
 # Written out on purpose: a new field in the log must be added here, and so be looked at, before the suite passes.
-SETTINGS = {"title", "stakes", "games", "rotate_every", "run_twice", "roll", "choice", "act_seconds", "bank_seconds", "bank_hands", "bomb", "straddle"}
+SETTINGS = {"title", "stakes", "games", "rotate_every", "run_twice", "roll", "choice", "act_seconds", "bank_seconds", "bank_hands", "bomb", "straddle", "bounty", "side", "side_amount"}
 FIELDS = {
     "create": SETTINGS | {"starting_stack", "cents"}, "snapshot": SETTINGS | {"host", "people", "gone", "cents"}, "settings": SETTINGS | {"by"},
     "settings_now": SETTINGS, "restored": {"number"}, "close": {"why"},
@@ -37,6 +37,7 @@ FIELDS = {
     "deal": {"number", "hand", "game", "flip", "bomb", "straddle", "button", "stakes", "players"}, "street": {"number", "name", "run"}, "runs": {"number", "count"},
     "act": {"number", "seat", "person", "action", "amount", "count", "by"},
     "end": {"number", "hand", "pots", "wins", "players"}, "void": {"number", "hand"},
+    "round": {"kind", "amount", "people"}, "round_off": {"kind"}, "side": {"kind", "number", "person", "each", "missing", "moves"},
 }
 INNER = {"players": [{"seat", "person", "name", "stack"}, {"seat", "person", "start", "paid", "won", "refund", "end"}],
          "wins": [{"run", "pot", "half", "seat", "amount"}], "people": [{"person", "name", "seat", "stack", "bought_in", "left"}],
@@ -48,7 +49,8 @@ def check_fields(events):
     for e in events:
         assert set(e) == FIELDS[e["event"]] | {"seq", "at", "event"}, e["event"]
         for key, shapes in INNER.items():
-            assert all(set(x) in shapes for x in e.get(key, []))
+            assert all(set(x) in shapes for x in e.get(key, []) if e["event"] != "round")
+        assert all(set(x) == {"from", "to", "amount"} for x in e.get("moves", []))
 
 
 def recorded(source):
@@ -136,7 +138,8 @@ def test_ledger_from_the_log_alone(seed):
     """Everything that moves chips, at random. After each step the log must tell the same ledger as the state."""
     rng = random.Random(seed)
     print("seed", seed)
-    t, now, events, new = make(3, Clock(turn=30, bank=5, between_hands=6), games=["nlhe", "plo"], rotate_every=3, run_twice="ask"), NOW, [], 3
+    t, now, events, new = make(3, Clock(turn=30, bank=5, between_hands=6), games=["nlhe", "plo"], rotate_every=3, run_twice="ask",
+                             bounty=15, side=("off", "stand", "squid")[seed % 3], side_amount=(0, 40, 25)[seed % 3]), NOW, [], 3
     host(t, "start")
     for _ in range(500):
         now += 1

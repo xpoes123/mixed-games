@@ -322,7 +322,7 @@ for (const [id, label, key, pic, onclick] of NAV)
 try { $("nav-chat").classList.toggle("new", !localStorage.getItem("poker.talk")); } catch { /* storage blocked */ }
 const dot = (id, on) => { $(`nav-${id}`).lastChild.hidden = !on; };
 
-const rules = () => { const s = room?.state; if (s) showRules(s.table.games, s.hand ? s.hand.game : s.table.game, s.table.bomb > 0 || s.hand?.bomb, s.table.straddle); };
+const rules = () => { const s = room?.state; if (s) showRules(s.table.games, s.hand ? s.hand.game : s.table.game, s.table.bomb > 0 || s.hand?.bomb, s.table.straddle, s.table); };
 $("game").onclick = () => { if (room?.state && canPick(room.state)) askPick(room.send, () => room.state); else rules(); };
 
 function drawTop(s) {

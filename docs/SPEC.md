@@ -90,7 +90,7 @@ Fixed limit has min == max. Draw rounds send `"draw": {"max": 5, "open": true}`;
     others) stay in memory, never on disk, until the next deal. If someone who was dealt in asks, everyone sees them, marked apart from the
     board. Nobody asks: nobody ever gets them. Never while the hand is running, and never a folded or mucked card.
 13. Run it twice: nobody learns who said no, or who has answered; only once or twice. A card of either run is sent when its street is dealt, never before.
-14. The game log (below) never holds a card, a hand's name, a seal, a salt, chat, a note, a cookie, a PIN or a table code. Every field in it is
+14. The game log (below) never holds a card, a hand's name (only that a bounty was paid, which says seven-deuce was shown), a seal, a salt, chat, a note, a cookie, a PIN or a table code. Every field in it is
     named where it is recorded; nothing is copied from a view or a dump.
 15. Remembered answers belong to the cookie that asked. Nobody else gets them by repeating the key, not even the seat's new device.
 16. The roll: hands are opened only when every player still in the hand has said yes, all at once and in the same stored step as the roll and its result. An offer that
@@ -162,6 +162,14 @@ who is not a member.
   they have with side pots as usual; no blinds, no betting before the flop, then normal betting from the left of the button. One board. The Drawmaha games draw and running it twice as always.
 - Straddle, host setting `straddle`, off or on. The player left of the big blind puts in twice as much before the cards and acts last before the flop. Said ahead with one switch, "Straddle when I can", so it never holds
   up the deal, and seen by nobody else until then. Not with two players, in a bomb pot or a flip, while disconnected, or without chips left after it. The first raise is to at least twice the straddle.
+- Side games, host settings, each off or an amount. Seated people see them on arrival, when they change and in the rules. Visitors do not (privacy rule 3). Flips never count.
+  - 7-2 bounty, `bounty`: in hold'em, who wins a whole pot, main or side, with seven-deuce gets it from everyone else dealt in. A shared pot pays nothing. The cards must be seen: after a fold only the winner is told, and has until the
+    next deal to show both.
+  - Stand-up, `side` `stand`: everybody dealt in starts standing, any share of a pot sits you down, the last one standing pays each other player in the round. If the last ones sit down in the same hand nobody pays.
+  - Squid, `side` `squid`: every pot won whole is a squid, run twice and won once each is shared. The only one without pays each other player the amount for each of their squids.
+  - Rounds need three players. Who joins later waits for the next one. Sitting out, away or broke, you keep your place, and pay if you are the last. Who leaves or is kicked is out: they pay and get nothing, and if that
+    leaves one the round is over without payment. A round keeps the amount it began with.
+  - Chips move between hands, never more than a player has; the table says what was missing and it is not owed. Short payments are split in proportion.
 - Dealer's choice, host setting `choice`: `off`, `hand` or `orbit`. Before every hand, or once per round of the button, the player who gets the button picks one of the
   table's games. 20 seconds, counted from the end of the hand before; no choice, or away: the last game goes on. The game stays until the next choice. It holds up only
   the deal. Who leaves or sits out while choosing passes it on. A flip neither uses up a choice nor moves the button. Everybody sees who is choosing and what came of it.
@@ -198,6 +206,7 @@ So that chips can always be accounted for, whatever happens to a table. `gamelog
   and whether they, the clock or their being away decided. Per hand: number, game, blinds, button, seats, names,
   starting stacks, every action with its amount and whether the player, the clock, a roll or their leaving did it, pots, refunds, whether it ran twice, who won how
   much (per run and pot), ending stacks, cancelled hands. Server starts.
+- Side games: when a round starts, who paid whom, and what was missing. A bounty tells that seven-deuce was shown; that is the only word about cards in it.
 - Never kept: see privacy rule 14. So, unlike the main database with its live decks, this file may be backed up.
 - Tables have a random id in it that has nothing to do with the table code. Names are in it.
 - Kept after the table closes, until the owner of the server deletes the file. Nothing deletes it by itself.

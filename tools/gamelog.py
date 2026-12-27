@@ -66,6 +66,11 @@ def replay(events):
             hand.append({"type": "street"})
         elif kind == "act" and hand is not None:
             hand.append({"type": e["action"], "seat": e["seat"], "amount": e["amount"]})
+        elif kind == "side":
+            for m in e["moves"]:
+                people[m["from"]]["stack"] -= m["amount"]
+                people[m["to"]]["stack"] += m["amount"]
+                check(people[m["from"]]["stack"] >= 0 <= m["amount"], "a side game took more chips than there were")
         elif kind == "void":
             hand = None
         elif kind == "end":

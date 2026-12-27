@@ -3,7 +3,7 @@
 // (sweep, flop, show, win) sit in a queue, and a newer state runs whatever is left of it before drawing itself.
 import {snd} from './sound.js';
 import {FACES, backOf, cfg, clothOf, nextLook, onLook, setLook} from './looks.js';
-import {amount, keys, num} from './money.js';
+import {SEVEN_DEUCE, amount, keys, num, payLine, sidesLine} from './money.js';
 import {shortName} from './panel.js';
 import {chances, refused} from './chances.js';
 
@@ -211,9 +211,9 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   /* ---------- places. Slot 0 is always the viewer, at the bottom ---------- */
   const P = Array.from({length: 6}, (_, seat) => {
     const e = document.createElement('div'); e.className = 'seat at empty';
-    e.innerHTML = '<div class="ring"></div><div class="plate"><div class="n"></div><div class="st"></div></div><div class="tag"></div><div class="drew"></div>';
+    e.innerHTML = '<div class="ring"></div><div class="plate"><div class="n"></div><div class="st"></div></div><div class="tag"></div><div class="drew"></div><div class="side"></div>';
     stage.append(e);
-    return {seat, i: seat, el: e, st: e.querySelector('.st'), nm: e.querySelector('.n'), ring: e.querySelector('.ring'), tag: e.querySelector('.tag'), dw: e.querySelector('.drew'), name: '', stack: 0, bet: 0, ce: [], chips: null};
+    return {seat, i: seat, el: e, st: e.querySelector('.st'), nm: e.querySelector('.n'), ring: e.querySelector('.ring'), tag: e.querySelector('.tag'), dw: e.querySelector('.drew'), sd: e.querySelector('.side'), name: '', stack: 0, bet: 0, ce: [], chips: null};
   });
   const slots = SQUARE.map(() => { const e = document.createElement('div'); e.className = 'slot at'; stage.append(e); return e; }); // where the square's cards will lie
   let square = false, bEl = [], rEl = [], pot = 0, // square: the board is one. rEl: the board cards of a rabbit hunt, after the real ones
@@ -816,7 +816,8 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
       p.i = (p.seat - S.you.seat + 6) % 6; place(p.el, ...g.seats[p.i]); p.el.dataset.slot = p.i;
       const who = S.people.find(x => x.seat == p.seat);
       p.el.classList.toggle('empty', !who);
-      if (!who) { p.name = p.word = p.tag.textContent = p.nm.textContent = p.st.textContent = ''; p.st.v = null; p.stack = 0; p.el.classList.remove('out'); p.nm.classList.remove('say'); continue; }
+      if (!who) { p.name = p.word = p.tag.textContent = p.nm.textContent = p.st.textContent = ''; sided(p); p.st.v = null; p.stack = 0; p.el.classList.remove('out'); p.nm.classList.remove('say'); continue; }
+      sided(p, who);
       const name = p.i ? who.name : 'You'; if (name != p.name) { p.name = name; if (!p.tm) rest(p); }
       if (stacks) p.stack = who.stack;
       const hp = S.hand && S.hand.players.some(x => x.seat == p.seat && x.person == who.id), playing = hp && !S.hand.done;
@@ -825,6 +826,19 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
       p.tag.textContent = showing ? '' : who.left ? 'Left' : !who.stack && !playing ? 'No chips' : who.sitting_out ? 'Sitting out' : !who.connected && p.i ? 'Away' : S.hand && !S.hand.done && !hp ? 'Next hand' : '';
     }
   }
+  // Who still stands, or how many squids they have. Nothing for the others.
+  const STANDS = '<svg viewBox="0 0 10 14" aria-hidden="true"><circle cx="5" cy="2.6" r="2.1"/><path d="M2.2 6h5.600v4H6.700v4H3.300v-4H2.200z"/></svg>';
+  const SQUID = '<svg viewBox="0 0 12 14" aria-hidden="true"><path d="M6 .3C3 2.300 1.900 5 2.200 8.600h7.600C10.100 5 9 2.300 6 .3z"/><path d="M3.200 8.500v2.300q0 1.700-1.600 1.900M6 8.500v5M8.800 8.500v2.300q0 1.700 1.600 1.900" fill="none" stroke="currentColor" stroke-width="1.300" stroke-linecap="round"/><path d="M4.500 5.600v1.300M7.500 5.600v1.300" stroke="#0d0e10" stroke-width="1.300" stroke-linecap="round"/></svg>';
+  function sided(p, who) {
+    const r = who && S.round, won = r?.people.find(x => x.person == who.id)?.won, key = won == null ? '' : r.kind == 'stand' ? won ? '' : 'stand' : won || '';
+    if (p.sd.key === key) return; p.sd.key = key;
+    p.sd.innerHTML = !key ? '' : key == 'stand' ? STANDS : SQUID + key; p.sd.title = !key ? '' : key == 'stand' ? 'Still standing' : key == 1 ? '1 squid' : key + ' squids';
+  }
+  // The payments of side games, after the hand they came from.
+  const paysSteps = L => L.map((x, i) => [() => {
+    msgBase = payLine(x, S.you.id); baseNote(); live(msgBase);
+    for (const {from, to, amount} of x.moves) if (amount) { const a = P[from], b = P[to]; a.stack = Math.max(0, a.stack - amount); b.stack += amount; money(a); money(b); if (!rush) slide(mkChips(amount, ...g.seats[a.i]), ...g.seats[b.i], 560); }
+  }, i < L.length - 1 ? 2600 : 600]);
   function draw(still) {
     H = S.hand; still ||= document.hidden; shape(); print(); hush(false); if (msg.hint && !markable()) { msg.hint = false; baseNote(); }
     if (still) { [...leaving].forEach(drop); stage.getAnimations({subtree: true}).forEach(a => { if (!a.effect?.target?.closest('.ring,.tag,.mark')) a.cancel(); }); }
@@ -853,7 +867,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     lay(rEl, H?.done && S.rabbit ? codes(S.rabbit.cards).map((code, i) => ({code, k: bEl.length + i, run: 0})) : [], 'rab');
     bEl.forEach(c => { c.high = !two && !square && !r?.split && !!r?.use?.has(id(c.code)); }); light(r?.lit); [...bEl, ...rEl].forEach(c => place(c, ...bpos(c)));
     H && !H.done ? odds() : noOdds();
-    outcomeText = r?.text || ''; msgBase = under(); if (!msg.t) baseNote();
+    outcomeText = S.pays?.length ? payLine(S.pays.at(-1), S.you.id) : r?.text || ''; if (S.you.bounty) outcomeText += `. Show ${SEVEN_DEUCE} to get ${fmt(S.you.bounty)} from each`; msgBase = under(); if (!msg.t) baseNote();
     const ready = S.people.filter(x => x.stack && !x.sitting_out).length, over = !H || H.done;
     const idle = !over ? '' : S.table.status == 'paused' ? 'Paused' : S.table.status == 'waiting' ? ready < 2 ? 'Waiting for players' : S.you.can.includes('start') ? 'Start when everyone is here' : 'Waiting for the host to start' : ready < 2 && !S.next_hand_at ? 'Waiting for players' : '';
     if (idle && !H?.board.length) idleText(idle); else setPot(over ? [] : H.pots.length ? H.pots.map(x => x.amount) : [], still);
@@ -1205,6 +1219,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     asking();
     const own = h?.done && !invited() && h.players.find(x => x.seat == S.you.seat && x.person == S.you.id);
     $('.show').hidden = !(own && !queue && !own.shown && !S.shown[S.you.seat] && own.cards.length && own.cards.every(c => 'visible' in c) && S.you.can.includes('show'));
+    $('.show').textContent = S.you.bounty ? `Show ${SEVEN_DEUCE}` : 'Show cards';
     $('.rabbit').hidden = !(own && !queue && !S.rabbit && h.board.length < full(h.game) && S.you.can.includes('rabbit'));
     // Out of the hand, or away: one button to go, one to come back.
     $('.sit').hidden = live || invited() || !S.you.can.includes(away ? 'sit_in' : 'sit_out') || !away && (!h || !(m || !queue) || !S.people.find(x => x.id == S.you.id)?.stack);
@@ -1216,6 +1231,8 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   $('.sit').onclick = () => tell(S.you.sitting_out ? 'sit_in' : 'sit_out', {});
 
   /* ---------- states ---------- */
+  let sidesTold = ''; // what the side games cost: said on arrival and when the host changes it
+  function saySides() { const t = sidesLine(S.table); if (H && H.done && sidesTold || t == sidesTold) return; note(t || 'Side games off', 4500); sidesTold = t; }
   let quiet = false; // drawing the very first state: no turn note for it
   function update(state, {fresh = false} = {}) {
     const was = S, a = was?.hand, b = state.hand, same = a && b && a.hand == b.hand;
@@ -1233,6 +1250,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
       if (same && b.log.length == a.log.length && b.turn == a.turn && b.done == a.done) { // chat, people, a shown hand
         S = state; if (queue) return controls();
         if (state.rabbit && !was.rabbit && b?.done) { run([...hunt(), last()]); return controls(); }
+        if (state.pays?.length > (was.pays?.length || 0)) { run([...paysSteps(state.pays.slice(was.pays.length)), last()]); return controls(); }
         for (const s in state.shown) if (+s != state.you.seat && was.shown[s]?.length != state.shown[s].length) snd.flip(pan(P[s]));
         return draw();
       }
@@ -1242,16 +1260,17 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
         flush(); S = state; H = b; if (!S.run_twice) { msgBase = ''; if (!msg.t) baseNote(); }
         const t = S.timer; if (clock && clock.key != (t && timerKey(t))) stopClock();
         const todo = acts ? steps(b, b.log.slice(a.log.length)) : newHand(b, b.log);
+        if (b.done && state.pays?.length) todo.push([() => {}, 1500], ...paysSteps(state.pays));
         // The result must be readable before the next deal.
         const need = todo.reduce((sum, [, gap = 0]) => sum + gap, 0), k = b.done && S.next_hand_at ? Math.max(.15, Math.min(1, (S.next_hand_at - serverNow() - 1800) / need)) : 1;
-        run([...todo, last()], k);
+        run([...todo, last()], k); saySides();
         if (queue) controls();
         return;
       }
     }
     clearTimeout(timer); queue = null; S = state; H = b;
     if (!same || was?.you.seat != state.you.seat) clearHand(true);
-    quiet = !was; draw(true); quiet = false;
+    quiet = !was; draw(true); quiet = false; saySides();
     if (b?.done && b.roll && S.next_hand_at) note(rollWord(b.roll), 2600); // the page came back during or after the roll
   }
   function stopClock() { if (!clock) return; clearInterval(tickT); clock.p.el.classList.remove('act', 'bank'); clock.anim?.cancel(); if (clock.said) rest(clock.p); clock = null; }

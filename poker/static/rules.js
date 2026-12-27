@@ -1,4 +1,5 @@
 // The rules of every game, in the words of the table. Each game the table can deal needs an entry: tests/test_rules.py.
+import { num } from "./money.js";
 import { dialog, el, gameName } from "./panel.js";
 
 const HOLDEM = "Bet, three cards on the board, bet, a fourth, bet, a fifth, bet.";
@@ -32,9 +33,18 @@ const BOMB = ["Everybody puts in the same amount. There are no blinds.", "Nobody
 const STRADDLE = ["The player left of the big blind may put in twice the big blind before the cards are dealt.", "They act last before the flop. The first raise is to at least twice the straddle.",
   "Say so ahead: Settings, Straddle when I can.", "Not with two players, and not in a bomb pot."];
 
+const SIDES = {
+  "bounty": ["7-2 bounty", ["In hold'em, whoever wins a whole pot with a seven and a deuce gets this from everybody else who was dealt in.", "The two cards must be seen. If everybody folded, press Show cards before the next deal.", "Not in a flip."]],
+  "stand": ["Stand-up", ["Everybody dealt in starts standing. Win a pot, or a share of one, and you sit down.", "The last one standing pays this to each other player. Then a new round starts."]],
+  "squid": ["Squid", ["Every pot you win alone is a squid. A shared pot is none.", "When only one player has no squid, they pay everybody this much for each squid. Then a new round starts."]],
+};
+const ROUND = ["Three players or more. Who comes later waits for the next round. Sitting out, you stay in it.", "If you leave the table you pay nothing and get nothing.", "You never pay more than you have in front of you.", "Flips do not count."];
+
 /** All of `games` in one list, one of them open. */
-export function showRules(games, open, bomb, straddle = false) {
+export function showRules(games, open, bomb, straddle = false, table = {}) {
   const item = (title, lines, on) => el("details", { name: "rules", open: on }, el("summary", {}, title), el("ul", {}, lines.map((x) => el("li", {}, x))));
-  const d = dialog("Rules", el("div", { class: "rules" }, games.filter((g) => RULES[g]).map((g) => item(gameName(g), RULES[g], g === open)), bomb && item("Bomb pot", BOMB, false), straddle && item("Straddle", STRADDLE, false)));
+  const side = (id, n) => n && item(SIDES[id][0] + (n > 0 && n !== true ? `, ${num(n)}` : ""), [...SIDES[id][1], ...(id === "bounty" ? ROUND.slice(2, 3) : ROUND)], false);
+  const d = dialog("Rules", el("div", { class: "rules" }, games.filter((g) => RULES[g]).map((g) => item(gameName(g), RULES[g], g === open)), bomb && item("Bomb pot", BOMB, false), straddle && item("Straddle", STRADDLE, false),
+    side("bounty", table.bounty), side("stand", table.side === "stand" && table.side_amount || table.all), side("squid", table.side === "squid" && table.side_amount || table.all)));
   d.querySelector("[open]")?.scrollIntoView({ block: "nearest" });
 }

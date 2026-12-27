@@ -34,6 +34,10 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   /* cards drawn: under the plate, away from the dealer button and the bet; beside it at the top and at your own place, where there is no room below */
   .drew{position:absolute;top:calc(100% - 3px);left:4px;z-index:2;padding:0 6px;border-radius:4px;background:#0d0e10;color:#d5d8dd;box-shadow:0 0 0 1px #ffffff26;font-size:12px;font-weight:650;line-height:17px;white-space:nowrap}
   .seat:is([data-slot="4"],[data-slot="5"]) .drew{left:auto;right:4px}.seat:is([data-slot="0"],[data-slot="3"]) .drew{top:calc(50% - 8px);left:auto;right:calc(100% + 7px)}
+  /* side games: standing, or squids. In the other corner at the foot of the plate */
+  .side{position:absolute;bottom:-14px;right:4px;z-index:2;display:flex;align-items:center;gap:3px;padding:0 4px;height:16px;border-radius:4px;background:#0d0e10;color:#d5d8dd;box-shadow:0 0 0 1px #ffffff26;font-size:11px;font-weight:700}
+  .side:empty{display:none}.side svg{height:11px;fill:currentColor}.seat:is([data-slot="4"],[data-slot="5"]) .side{right:auto;left:4px}.seat[data-slot="3"] .side{bottom:-13px}
+  &.large .side{bottom:-10px}&.large .seat:is([data-slot="2"],[data-slot="3"]) .side{right:auto;left:4px;bottom:-10px}&.large .seat[data-slot="4"] .side{left:auto;right:4px} /* away from the bets */
   .drew:empty{display:none}.drew.best{background:#f5c542;color:#17130a;box-shadow:none}
   /* Cards shown by the two top corners may go below their plate, so on a big screen their label is beside it, away from the dealer button. */
   &.large .seat:is([data-slot="2"],[data-slot="4"]) .drew{top:calc(50% - 8px);left:auto;right:calc(100% + 7px)}&.large .seat[data-slot="4"] .drew{right:auto;left:calc(100% + 7px)}

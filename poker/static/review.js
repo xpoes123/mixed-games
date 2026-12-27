@@ -1,7 +1,7 @@
 // Hand history: records hands from the states this browser gets, replays them, and counts your numbers.
 // Hands are kept in this browser only. Nothing here talks to the server.
 import { GAMES, LIMITS, anonymize, fromRecord, parse, steps, stringify } from "./handfile.js";
-import { num, signed } from "./money.js";
+import { num, payLine, signed } from "./money.js";
 import { equity, sideHand, strength } from "./review-worker.js";
 
 const KEEP = 200; // hands per table
@@ -40,7 +40,7 @@ const hasDraw = (game) => Boolean(GAMES.get(game)?.streets.some((s) => s.draw));
 const known = (cards) => cards.filter((c) => c !== "??").length;
 
 /** One hand as it stands in one state. Hands from `state.history` have no log, so they give the result only. */
-export function capture(hand, state, shown = {}, rabbit = null) {
+export function capture(hand, state, shown = {}, rabbit = null, pays = []) {
   const rules = GAMES.get(hand.game), me = hand.players.find((p) => p.person === state.you.id);
   const log = hand.log || [], start = log.length ? starts(hand) : {}, stakes = { ...state.table.stakes };
   let vague = false;
@@ -67,6 +67,7 @@ export function capture(hand, state, shown = {}, rabbit = null) {
     board: names(hand.board), boards: hand.boards?.map(names) || null, log: log.map((e) => ({ ...e })), wins: hand.wins.map((w) => ({ ...w })),
     extra: Object.fromEntries(Object.entries(shown).map(([seat, cards]) => [seat, names(cards)])),
     rabbit: rabbit ? names(rabbit.cards) : [], // cards that would have come: never part of the board
+    pays, // of side games: not part of the hand, so not in its file
     done: hand.done, complete: hand.done && log.length > 0,
   };
 }
@@ -81,7 +82,7 @@ export function merge(a, b) {
   return {
     ...a, at: Math.min(a.at, b.at), stakes: a.sure || !b.sure ? a.stakes : b.stakes, sure: a.sure || b.sure, me: a.me ?? b.me,
     board: longer(a.board, b.board), boards: a.boards && b.boards ? a.boards.map((x, i) => longer(x, b.boards[i])) : a.boards || b.boards || null, log: longer(a.log, b.log), wins: longer(a.wins, b.wins), extra,
-    held: Array.from({ length: Math.max(a.held?.length || 0, b.held?.length || 0) }, (_, i) => late.held?.[i] || old.held?.[i] || null), rabbit: longer(a.rabbit || [], b.rabbit || []),
+    held: Array.from({ length: Math.max(a.held?.length || 0, b.held?.length || 0) }, (_, i) => late.held?.[i] || old.held?.[i] || null), rabbit: longer(a.rabbit || [], b.rabbit || []), pays: longer(a.pays || [], b.pays || []),
     done: a.done || b.done, complete: a.complete || b.complete,
     players: a.players.map((p) => {
       const q = b.players.find((x) => x.seat === p.seat) || p;
@@ -110,6 +111,7 @@ export function compile(rec) {
 
 const sum = (xs) => xs.reduce((a, b) => a + b, 0);
 const seatOf = (list, seat) => list.find((x) => x.seat === seat);
+const payText = (p, v) => payLine(p, v.own && p.seat === v.f.me ? p.person : null, v.f.cents);
 const PLAYED = ["call", "bet", "raise", "complete"];
 
 /** hand: a checked hand, or null to use what the record knows. */
@@ -353,10 +355,10 @@ export class Store {
     if (id === "skip") { this.skip = new Set(JSON.parse(text || "[]")); return; }
     if (text === null) { this.items.delete(id); return; }
     try {
-      const { rec, hand, rabbit = [] } = JSON.parse(text), mine = this.items.get(id);
+      const { rec, hand, rabbit = [], pays = [] } = JSON.parse(text), mine = this.items.get(id);
       if (hand) facts(hand); // throws when it is not a sound hand
       else if (!rec.players || !rec.log) return;
-      if (hand) this.items.set(id, { id, hand, rabbit });
+      if (hand) this.items.set(id, { id, hand, rabbit, pays });
       else if (!mine?.hand) this.items.set(id, { id, rec: mine ? merge(mine.rec, rec) : rec });
     } catch { /* not ours, or from an older version */ }
   }
@@ -371,7 +373,7 @@ export class Store {
 
   put(item) {
     this.items.set(item.id, item);
-    this.write(this.key + item.id, JSON.stringify(item.hand ? { hand: item.hand, rabbit: item.rabbit } : { rec: item.rec }));
+    this.write(this.key + item.id, JSON.stringify(item.hand ? { hand: item.hand, rabbit: item.rabbit, pays: item.pays } : { rec: item.rec }));
   }
 
   write(key, text) {
@@ -417,7 +419,7 @@ export class Store {
     const { hand, history } = state;
     this.live = hand && !hand.done ? hand.hand : null;
     if (hand) {
-      const rec = capture(hand, state, hand.done ? state.shown : {}, hand.done ? state.rabbit : null);
+      const rec = capture(hand, state, hand.done ? state.shown : {}, hand.done ? state.rabbit : null, hand.done ? state.pays : []);
       if (!hand.done) rec.prev = history.at(-1)?.hand ?? null;
       this.absorb(rec);
     }
@@ -425,7 +427,7 @@ export class Store {
     history.forEach((h, i) => {
       const old = this.items.get(h.hand);
       // Hands that were missed go right after the one before them.
-      if (!old?.hand) this.absorb({ ...capture(h, state, h.shown, h.rabbit), at: before === null ? state.now - history.length + i : before + 1 });
+      if (!old?.hand) this.absorb({ ...capture(h, state, h.shown, h.rabbit, h.pays), at: before === null ? state.now - history.length + i : before + 1 });
       const item = this.items.get(h.hand);
       if (item) before = (item.hand || item.rec).at;
     });
@@ -433,7 +435,7 @@ export class Store {
       if (!rec || id === hand?.hand) continue;
       if (rec.done) {
         const sound = compile(rec);
-        if (sound) this.put({ id, hand: sound, rabbit: rec.rabbit || [] });
+        if (sound) this.put({ id, hand: sound, rabbit: rec.rabbit || [], pays: rec.pays || [] });
       } else if (!rec.void && rec.prev !== undefined && !history.some((h) => h.hand === id)
         && (rec.prev === null ? history.length < 10 : history.some((h) => h.hand === rec.prev))) {
         this.put({ id, rec: { ...rec, void: true } }); // the hand before it is listed and it is not: it was cancelled
@@ -550,7 +552,7 @@ export function mountReview(root, { code, art: drawings }) {
   function look(item) {
     const source = item.hand || item.rec, old = cache.get(item.id);
     if (old?.source === source) return old;
-    const hand = item.hand || compile(item.rec), view = { id: item.id, at: source.at, source, hand, f: facts(hand, item.rec), rec: item.rec, own: !item.foreign, rabbit: item.rabbit || item.rec?.rabbit || [] };
+    const hand = item.hand || compile(item.rec), view = { id: item.id, at: source.at, source, hand, f: facts(hand, item.rec), rec: item.rec, own: !item.foreign, rabbit: item.rabbit || item.rec?.rabbit || [], pays: item.pays || item.rec?.pays || [] };
     cache.set(item.id, view);
     return view;
   }
@@ -746,6 +748,7 @@ export function mountReview(root, { code, art: drawings }) {
       for (const p of f.players) if (p.seat !== f.me && known(p.cards)) line(p.name, cardRow(p.cards));
       if (v.rabbit.length) line("Would have come", cardRow(v.rabbit));
       line("Result", result(f, v.own));
+      for (const p of v.pays) line("Side game", payText(p, v));
       if (f.wins.some((w) => w.half || w.run)) for (const w of f.wins) line(seatOf(f.players, w.seat).name,
         [num(w.amount, f.cents), w.half && cap(HALF[w.half] || w.half), w.hand, w.run && (w.run > 1 ? "second board" : "first board")].filter(Boolean).join(", "));
       if (f.wins.length) line("Pot", num(f.pot, f.cents));
@@ -759,6 +762,7 @@ export function mountReview(root, { code, art: drawings }) {
     const draw = seen.findIndex((i) => f.states[i].street === "draw"), second = seen.findIndex((i) => hand.actions[i].run === 2);
     const table = el("div", "rv-table"), caption = el("p", "rv-say"), price = el("p", "rv-price");
     const rabbit = el("div", "rv-rabbit", null, el("span", "", "Would have come"), cardRow(v.rabbit));
+    const sides = el("p", "rv-price", v.pays.map((p) => payText(p, v)).join(". "));
     caption.setAttribute("aria-live", "polite");
     const jumps = [["Start", () => 0], ...(f.states.some((s) => s.type === "board" || s.type === "gap" && s.board.length)
       ? isSquare(hand.game) ? [["Corners", () => street(4)], ["Edges", () => street(8)], ["Centre", () => street(9)], ...(second < 0 ? [] : [["2nd", () => second]])] : [["Flop", () => street(3)], ...(draw < 0 ? [] : [["Draw", () => draw]]), ["Turn", () => street(4)], ["River", () => street(5)], ...(second < 0 ? [] : [["2nd", () => second]])] : []), ["End", end]].map(([label, n]) => {
@@ -772,11 +776,11 @@ export function mountReview(root, { code, art: drawings }) {
     const review = el("table", "rv-review"), note = el("p", "note");
     const copy = button("btn small", "Copy hand as text", async () => said(copy, await toClipboard(asText(hand), box) ? "Copied" : "Copying is blocked"));
     const mine = f.cards.length && known(f.cards) === f.cards.length;
-    pane.append(el("div", "rv-scroll", null, table, el("div", "rv-now", null, caption, price, rabbit), review, note,
+    pane.append(el("div", "rv-scroll", null, table, el("div", "rv-now", null, caption, price, rabbit, sides), review, note,
       el("div", "rv-share", null, copy, button("btn small", "Export", () => openExport([v])),
         el("p", "note", mine ? `The text includes ${v.own ? "your cards" : "the saved player's cards"}, ${f.cards.join(" ")}, and every card that was shown.` : "The text includes every card that was shown."))),
       el("div", "rv-controls", null, el("div", "rv-jumps", null, ...jumps.map(([b]) => b)), el("div", "rv-steps", null, prev, count, next)));
-    parts = { table, rabbit, caption, price, jumps, prev, next, count, review, note };
+    parts = { table, rabbit, sides, caption, price, jumps, prev, next, count, review, note };
     drawReview();
     show(Math.min(at, seen.length - 1));
   }
@@ -805,6 +809,7 @@ export function mountReview(root, { code, art: drawings }) {
     parts.next.disabled = last;
     parts.jumps.forEach(([b, to], k) => b.setAttribute("aria-pressed", k === parts.jumps.findLastIndex(([, t]) => t() >= 0 && t() <= n) && (to() === n || k > 0 || n < Math.max(1, ...parts.jumps.slice(1).map(([, t]) => t())))));
     parts.rabbit.hidden = !last || !view.rabbit.length;
+    parts.sides.hidden = !last || !view.pays.length;
     drawTable(s, last);
     const again = hand.actions.slice(0, i + 1).some((a) => a.run === 2);
     parts.review.querySelectorAll("tr[data-board]").forEach((tr) => tr.classList.toggle("now", tr.dataset.street === s.street && Number(tr.dataset.run) === (again ? 2 : 1)));

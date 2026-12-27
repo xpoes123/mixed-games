@@ -14,7 +14,7 @@ from test_server_helpers import act, actor, site, table, wait_for
 CARD = re.compile(r"[2-9TJQKA][cdhs]")
 HEX32, HEX64 = re.compile(r"[0-9a-f]{32}"), re.compile(r"[0-9a-f]{64}")
 ALLOWED_KEYS = {
-    "state": {"boot", "turn_id", "flip", "flip_next", "rabbit", "run_twice", "roll", "choosing", "rebuy_wait", "ledger", "rebuys", "type", "version", "now", "table", "you", "people", "hand", "legal", "timer", "shown", "next_hand_at", "chat",
+    "state": {"boot", "turn_id", "flip", "flip_next", "rabbit", "run_twice", "roll", "choosing", "rebuy_wait", "ledger", "rebuys", "type", "version", "now", "table", "you", "people", "hand", "legal", "timer", "shown", "next_hand_at", "chat", "pays", "round",
               "history", "log", "requests", "pin_locked"},
     "hand": {"hand", "game", "name", "button", "turn", "to_act", "done", "street", "pot", "pots", "board", "boards", "players", "wins",
              "seals", "log", "kind", "roll", "bomb"},
@@ -23,6 +23,7 @@ ALLOWED_KEYS = {
     "log": {"type", "seat", "amount", "count", "name", "deck", "run", "pot", "half", "open", "keep"},
     "win": {"pot", "half", "seat", "amount", "hand"},
     "card": {"card", "deck", "i", "salt"},
+    "pay": {"kind", "seat", "person", "name", "each", "missing", "moves"},
     "line": {"person", "name", "bought_in", "stack", "net", "left"},
     "rebuy": {"person", "name", "amount", "at", "approved", "limit"},
 }
@@ -110,9 +111,10 @@ class Referee:
                 assert set(c) == ALLOWED_KEYS["card"] or own and set(c) == ALLOWED_KEYS["card"] | {"visible"}
                 assert self.secret[hid][c["salt"]] == c["card"]
                 assert c["card"] in held[s["seat"]]
-                if not own and c["card"] in seen and not s["shown"]:
+                rolled = "roll" in hand and c["salt"] in self.shown[hid].get(s["seat"], ())  # everybody agreed to open these, also the one the roll folds
+                if not own and c["card"] in seen and not s["shown"] and not rolled:
                     assert c is s["cards"][-1] and s["seat"] in standing, "an open card is the last one, and gone after a fold"
-                elif not own and not ("roll" in hand and c["salt"] in self.shown[hid].get(s["seat"], ())):
+                elif not own and not rolled:
                     assert hand["done"] or hand["to_act"] is None, "an opponent's card before the hand ended or everyone was all in"
                     assert s["seat"] in standing and len(standing) > 1, "a folded or uncontested hand was sent"
                     assert s["shown"] and not s["mucked"]
@@ -160,12 +162,15 @@ class Referee:
         assert set(m) <= ALLOWED_KEYS["state"]
         for hand in [m["hand"], *m["history"]]:
             if hand:
-                assert set(hand) <= ALLOWED_KEYS["hand"] | ({"shown", "rabbit"} if hand is not m["hand"] else set())
+                assert set(hand) <= ALLOWED_KEYS["hand"] | ({"shown", "rabbit", "pays"} if hand is not m["hand"] else set())
                 assert all(set(s) == ALLOWED_KEYS["player"] for s in hand["players"])
                 assert all(set(w) - {"run"} == ALLOWED_KEYS["win"] and ("run" in w) == ("boards" in hand) for w in hand["wins"])
                 assert all(set(e) <= ALLOWED_KEYS["log"] or set(e) == {"type", "seat", "card"} and e["type"] == "draw_open"
                            and set(e["card"]) == ALLOWED_KEYS["card"] for e in hand.get("log", []))
                 assert all(w["hand"] is None or not re.search(rf"\b{CARD.pattern}\b", w["hand"]) for w in hand["wins"])
+        for pay in [*m["pays"], *(x for h in m["history"] for x in h["pays"])]:
+            assert set(pay) == ALLOWED_KEYS["pay"] and all(set(x) == {"from", "to", "amount"} for x in pay["moves"])
+        assert m["round"] is None or set(m["round"]) == {"kind", "amount", "people"} and all(set(x) == {"person", "won"} for x in m["round"]["people"])
         assert all(set(p) - {"bot"} == ALLOWED_KEYS["person"] for p in m["people"])
         assert all(set(x) == ALLOWED_KEYS["line"] for x in m["ledger"]) and sum(x["net"] for x in m["ledger"]) == 0
         assert all(set(r) == ALLOWED_KEYS["rebuy"] for r in m["rebuys"])
@@ -249,7 +254,7 @@ def test_full_hands_never_leak_a_card(tmp_path, monkeypatch, game, seed):
     rng = random.Random(seed)  # choices only; cards are really random
     n = [2, 3, 5, 6][seed]
     with site(tmp_path / "p.db", clock=Clock(turn=30, bank=30, between_hands=0.5, runout=0.05)) as s:
-        players = table(s, n, games=[game], run_twice="ask")
+        players = table(s, n, games=[game], run_twice="ask", bounty=7, side="stand" if seed % 2 else "squid", side_amount=5)
         endings = set()
         players[0].do("start")
         for number in range(12):

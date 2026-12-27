@@ -217,7 +217,7 @@ export function askPick(send, now) {
   }
   draw();
   dialog("Your game", el("div", { class: "ahead" }, el("p", {}, "Dealt when you get the button. Change it any time before that. Nobody sees it until then."), row, bomb, every,
-    button("Rules", () => showRules(t.games, pick?.game || t.game, t.bomb > 0, t.straddle), "btn wide")));
+    button("Rules", () => showRules(t.games, pick?.game || t.game, t.bomb > 0, t.straddle, t), "btn wide")));
 }
 export const canPick = (s) => s.table.choice !== "off" && s.you.can.includes("pick_game") && !s.choosing?.yours && (s.table.games.length > 1 || s.table.bomb > 0);
 
@@ -596,7 +596,7 @@ export function gamesForm(prefix, big) {
   const form = {
     node: el("div", { class: "games" },
       el("fieldset", {}, legend, el("div", { class: "picks" }, boxes.map(([id, box]) => chip(box, shortName(id), gameName(id)))),
-        button("Rules", () => showRules(boxes.map(([id]) => id), "", true), "link")),
+        button("Rules", () => showRules(boxes.map(([id]) => id), "", true, true, { bounty: true, all: true }), "link")),
       el("fieldset", {}, el("legend", {}, "Dealer's choice"), el("div", { class: "seg" }, radios.map((r, i) => chip(r, CHOICE[i][1]))), note), bombField),
     get games() { return boxes.filter(([, box]) => box.checked).map(([id]) => id); },
     get choice() { return radios.find((r) => r.checked).value; },
@@ -656,6 +656,9 @@ function settingsView(send, now) {
   const small = el("input", CHIPS), big = el("input", CHIPS), every = el("input", { ...CHIPS, inputmode: "numeric", maxlength: 3 });
   const games = gamesForm("set-", big);
   const twice = el("input", { type: "checkbox" }), roll = el("input", { type: "checkbox" }), straddle = el("input", { type: "checkbox" });
+  const bounty = el("input", { ...CHIPS, required: false, placeholder: "Off" }), cost = el("input", { ...CHIPS, required: false });
+  const sides = [["off", "Off"], ["stand", "Stand-up"], ["squid", "Squid"]].map(([id, label]) => [el("input", { type: "radio", name: "set-side", value: id }), label]);
+  const side = () => sides.find(([r]) => r.checked)?.[0].value || "off", costField = field("", cost);
   const everyField = field("Hands before the game changes", every);
   /** A form of the host's. parts: its fields. keys: what it shows of state.table. fill(t), tidy(), and read(s): what to send, or what is wrong as text. */
   function hostForm(parts, keys, { fill, tidy, read }) {
@@ -692,8 +695,10 @@ function settingsView(send, now) {
   const form = hostForm([nameField, el("div", { class: "two" }, field("Small blind", small), field("Big blind", big)),
     games.node, everyField, el("label", { class: "check" }, twice, "Ask to run it twice when players are all in"),
     el("label", { class: "check" }, roll, "Let a player roll for the last call, if everyone agrees"),
-    el("label", { class: "check" }, straddle, "Allow straddles")],
-  ["title", "stakes", "games", "rotate_every", "run_twice", "roll", "choice", "bomb", "straddle"], {
+    el("label", { class: "check" }, straddle, "Allow straddles"),
+    field("7-2 bounty", bounty, "From each player, to whoever wins a hold'em pot with seven-deuce."),
+    el("fieldset", {}, el("legend", {}, "Side game"), el("div", { class: "seg" }, sides.map(([r, label]) => el("label", {}, r, el("span", {}, label))))), costField],
+  ["title", "stakes", "games", "rotate_every", "run_twice", "roll", "choice", "bomb", "straddle", "bounty", "side", "side_amount"], {
     fill(t) {
       title.value = t.title;
       small.inputMode = big.inputMode = keys();
@@ -703,19 +708,30 @@ function settingsView(send, now) {
       twice.checked = t.run_twice !== "off";
       roll.checked = t.roll !== "off";
       straddle.checked = !!t.straddle;
+      bounty.inputMode = cost.inputMode = keys();
+      bounty.value = t.bounty ? num(t.bounty) : "";
+      cost.value = t.side_amount ? num(t.side_amount) : "";
+      for (const [r] of sides) r.checked = r.value === t.side;
       games.set(t.games, t.choice, t.bomb);
     },
-    tidy() { games.tidy(); everyField.hidden = games.games.length < 2 || games.choice !== "off"; },
+    tidy() {
+      costField.hidden = side() === "off";
+      text(costField.firstChild, side() === "squid" ? "Per squid, from the one without" : "To each player, from the last one standing");
+      games.tidy(); everyField.hidden = games.games.length < 2 || games.choice !== "off";
+    },
     read(s) {
       const sb = amount(small.value), bb = amount(big.value), n = whole(every.value);
-      if (!s.table.cents && [small.value, big.value, games.typed].some(hasCents)) return "This table plays without cents. Open a new table and type the blinds with cents.";
+      if (!s.table.cents && [small.value, big.value, games.typed, bounty.value, cost.value].some(hasCents)) return "This table plays without cents. Open a new table and type the blinds with cents.";
       if (Number.isNaN(sb + bb)) return chipsSay();
       if (!(sb > 0) || !(bb >= sb)) return "The small blind cannot be bigger than the big blind.";
+      const from7 = bounty.value.trim() ? amount(bounty.value) : 0, each = cost.value.trim() ? amount(cost.value) : 0;
+      if (Number.isNaN(from7 + each)) return chipsSay();
+      if (side() !== "off" && !each) return "Type how many chips the side game costs.";
       if (games.wrong) return games.wrong;
       if (!(n >= 1 && n <= 100)) return "The game can change every 1 to 100 hands.";
       const order = [...s.table.games.filter((g) => games.games.includes(g)), ...games.games.filter((g) => !s.table.games.includes(g))];
       return { title: title.value.trim(), games: order, rotate_every: n, run_twice: twice.checked ? "ask" : "off", choice: games.choice, bomb: games.choice === "off" ? games.bomb || 0 : games.bomb,
-        roll: roll.checked ? "ask" : "off", straddle: straddle.checked,
+        roll: roll.checked ? "ask" : "off", straddle: straddle.checked, bounty: from7, side: side(), side_amount: each,
         stakes: { ...s.table.stakes, small_blind: sb, big_blind: bb } };
     },
   });

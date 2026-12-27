@@ -1,5 +1,5 @@
 """Front-end checks for the real table: the page itself, header and panel included, with a table running in this process behind its socket.
-  ~/code/games/games/venv/bin/python tools/check_table.py [--out DIR] [--only layout|play|live|runs|extras|split|draw|felt|fits|rolls|fronts|square|cents|straddles] [--size NAME] [--workers N]
+  ~/code/games/games/venv/bin/python tools/check_table.py [--out DIR] [--only layout|play|live|runs|extras|split|draw|felt|fits|rolls|fronts|square|cents|straddles|sides] [--size NAME] [--workers N]
 Run after every change to how the table looks or responds, get 0 problems, then LOOK at the pictures. Same sizes and rules as
 tools/check_ui.py, which checks the prototype; docs/UI_CHECKLIST.md says what and why."""
 import argparse
@@ -36,9 +36,9 @@ NAMES = ["Maya", "Leo", "Priya", "Sam", "Noor", "Bartholomew Longname"]
 class Sim:
     """A real table with everybody seated. Seat i is person i."""
 
-    def __init__(self, n=6, game="nlhe", stacks=None, blinds=(10, 20), run_twice="off", now=1_000_000.0, roll="off", cents=False, straddle=False):
+    def __init__(self, n=6, game="nlhe", stacks=None, blinds=(10, 20), run_twice="off", now=1_000_000.0, roll="off", cents=False, straddle=False, sides=None):
         self.now, self.version, stacks = now, 0, stacks or [2000] * n
-        first = parse(NewTable, {"title": "Friday", "name": NAMES[0], "stack": stacks[0], "pin": "123456", "stakes": {"small_blind": blinds[0], "big_blind": blinds[1]}, "run_twice": run_twice, "roll": roll, "games": [game], "cents": cents, "straddle": straddle})
+        first = parse(NewTable, {"title": "Friday", "name": NAMES[0], "stack": stacks[0], "pin": "123456", "stakes": {"small_blind": blinds[0], "big_blind": blinds[1]}, "run_twice": run_twice, "roll": roll, "games": [game], "cents": cents, "straddle": straddle, **(sides or {})})
         t = self.t = Table.create(first, ["00", "x"], digest("0"), Clock(), self.now)
         for i in range(1, n):
             t.request(digest(str(i)), parse(SeatRequest, {"name": NAMES[i], "stack": stacks[i], "cents": cents}), None, self.now)
@@ -1177,6 +1177,68 @@ def straddles(a):
     return f"straddles {name}", bad
 
 
+def sides(a):
+    """The side games: the host's form, the marks, a bounty shown after a fold, who pays for a round, the rules, and the hand read again."""
+    name, out, cents = a
+    bad, cost = [], (dict(bounty=250, side_amount=1050) if cents else dict(bounty=50, side_amount=100))
+    def need(ok, what): ok or bad.append(what)
+    label = "sides-cents" if cents else "sides"
+    with sync_playwright() as pw:
+        p = Browser(pw, name)
+        g, ev, phone = p.g, p.g.evaluate, name in PHONES
+        shot = lambda what: g.screenshot(path=f"{out}/{name}-{label}-{what}.png")
+        text = lambda q: ev("q=>(document.querySelector(q)?.textContent||'').replaceAll('\u2060','')", q)
+        marks = lambda: ev("[...document.querySelectorAll('.side')].map(e=>e.title)")
+        kw = dict(cents=cents, blinds=(25, 50) if cents else (10, 20), stacks=[123475] * 6 if cents else None)
+        # The form of the host.
+        s = p.sim = Sim(**kw); p.still(s.view()); need(not any(marks()), f"marks without a side game: {marks()}")
+        g.keyboard.press("s"); g.wait_for_timeout(450); g.locator("label:has-text('Squid')").click()
+        g.click("#set-table form .btn.white"); g.wait_for_timeout(150); need("side game costs" in g.locator("#set-table").inner_text(), "a side game without an amount is sent")
+        g.get_by_label("7-2 bounty").fill("2.5" if cents else "50"); g.get_by_label("Per squid").fill("10.5" if cents else "100"); g.get_by_label("Per squid").scroll_into_view_if_needed(); shot("host")
+        g.click("#set-table form .btn.white"); g.wait_for_timeout(200); need({k: p.sent[-1].get(k) for k in ("bounty", "side", "side_amount")} == {**cost, "side": "squid"}, f"the form sends {p.sent[-1:]}")
+        g.keyboard.press("Escape"); g.wait_for_timeout(300)
+        for n, kind in enumerate(("stand", "squid"), 1):
+            s = p.sim = Sim(**kw, sides={**cost, "side": kind}); s.version = 1000 * n
+            people = s.t.round["people"]
+            for i, won in enumerate((0, 1, 12, 0, 2, 3)): people[s.ids[i]] = won
+            while s.t._actor().id != s.ids[0]: s.passive()
+            v = s.view(); p.still(v); g.wait_for_timeout(500); told = text(".msg"); need("7-2 bounty" in told and ("Stand-up" if kind == "stand" else "Squid") in told, "on arrival the table says " + told); shot(kind)
+            need(sorted(x for x in marks() if x) == (["Still standing"] * 2 if kind == "stand" else ["1 squid", "12 squids", "2 squids", "3 squids"]), f"{kind} marks: {marks()}")
+            bad += [f"{kind}: {x}" for x in ev(MEASURE, v) + ev(SAME, v)]
+            hit = ev("""()=>{const R=e=>e.getBoundingClientRect(),on=(a,b)=>Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1,bad=[];
+              for(const m of document.querySelectorAll('.side'))if(m.innerHTML){const r=R(m);if(r.left<0||r.right>innerWidth)bad.push('a mark leaves the screen');
+                for(const x of document.querySelectorAll('.card,.chips .amt,.chips .pile,.dealer,.st,.pot span,.a,.made'))if(x.offsetParent&&x.textContent+x.innerHTML&&getComputedStyle(x).visibility!='hidden'&&on(r,R(x)))bad.push('a mark over '+(x.className||x.tagName))}return [...new Set(bad)]}""")
+            bad += [f"{kind}: {x}" for x in hit]
+            # Four of six have won; now one of the last two does.
+            for i in range(6): people[s.ids[i]] = 0 if i in (0, 3) else 2
+            seat = s.t.people[s.ids[3]].seat
+            while s.t.hand: s.act("fold") if s.t._actor().id != s.ids[3] else s.passive()
+            p.push(); g.wait_for_timeout(5200)
+            lines = s.t.history[-1]["pays"]; need(len(lines) == 1 and lines[0]["person"] == s.ids[0], f"{kind}: the round did not end")
+            told = text(".msg"); need(told.startswith("You are the last one standing: pay" if kind == "stand" else "You have no squid: pay"), f"{kind}: the table says {told}"); shot(kind + "-paid")
+            v = s.view(); bad += [f"{kind} paid: {x}" for x in ev(SAME, v)]; need(not any(marks()), f"marks after the round: {marks()}")
+            box = ev("()=>{const r=document.querySelector('.msg span').getBoundingClientRect();return[r.left,r.right,innerWidth]}"); need(box[0] >= 0 and box[1] <= box[2], f"{kind}: the line leaves the screen {box}")
+        # A bounty nobody saw.
+        s.next(); s.t.owed = None
+        while s.t.hand: s.act("fold") if s.t._actor().id != s.ids[0] else s.passive()
+        s.t.owed = {"person": s.ids[0], "amount": cost["bounty"]}; p.push(); g.wait_for_timeout(4200)
+        need(s.t.people[s.ids[0]].seat in {w["seat"] for w in s.t.history[-1]["wins"]}, "the fold did not leave the pot to you")
+        need("Show 7-2" in text(".show") and g.locator(".show").is_visible(), "no button to show the seven-deuce: " + text(".show")); shot("offer")
+        bad += [f"offer: {x}" for x in ev(MEASURE, s.view())]
+        g.click(".show"); g.wait_for_timeout(200); need(p.sent[-1].get("type") == "show" and p.sent[-1].get("cards") == [0, 1], f"the button sends {p.sent[-1:]}")
+        need(len(s.t.history[-1]["pays"]) == 1, "showing pays nothing"); g.wait_for_timeout(1500)
+        need(text(".msg").startswith("You win with 7-2"), "after showing the table says " + text(".msg")); shot("bounty"); bad += [f"bounty: {x}" for x in ev(SAME, s.view())]
+        g.keyboard.press("h"); g.wait_for_timeout(500); shot("hands")
+        if phone: g.click("#review li button", timeout=3000); g.wait_for_timeout(300)
+        g.locator("#review button:has-text('End')").first.click(); g.wait_for_timeout(200)
+        need("You win with 7-2" in g.locator("#review").inner_text().replace("\u2060", ""), "the hand read again says nothing of the bounty"); shot("again"); g.keyboard.press("Escape"); g.wait_for_timeout(300)
+        g.keyboard.press("w"); g.wait_for_timeout(300); g.click("dialog[open] summary:has-text('Squid')"); g.wait_for_timeout(200); shot("rules")
+        need(("Squid, 10.50" if cents else "Squid, 100") in g.locator("dialog[open]").inner_text(), "the rules do not say what it costs")
+        bad += ["page error: " + e for e in p.errs]
+        p.b.close()
+    return f"{label} {name}", bad
+
+
 CONTRAST = r"""async()=>{const{setLook,CHOICES,cfg}=await import('/static/looks.js'),was=[cfg.cloth,cfg.felt],out=[],c=document.createElement('canvas').getContext('2d',{willReadFrequently:true}),e=document.querySelector('.mark span');
   const lum=s=>{c.fillStyle=s;c.fillRect(0,0,1,1);const[r,g,b]=[...c.getImageData(0,0,1,1).data].map(v=>(v/=255)<=.04045?v/12.92:((v+.055)/1.055)**2.4);return .2126*r+.7152*g+.0722*b};
   for(const[a]of CHOICES.cloth)for(const[b]of CHOICES.felt){setLook('cloth',a);setLook('felt',b);const h=lum(getComputedStyle(document.documentElement).getPropertyValue('--felt-hi').trim());out.push([a,b,(lum(getComputedStyle(e).color)+.05)/(h+.05)])}
@@ -1250,6 +1312,7 @@ if __name__ == "__main__":
     jobs = [(rolls, (n, o.out, w)) for n in ("iphone-se", "iphone", "small-phone", "laptop") for w in ("nlhe", "plo6", "tictac", "drawmabacc")] * (o.only in (None, "rolls")) + [(watchers, ("iphone", o.out, w)) for w in ("nlhe", "drawmabacc")] * (o.only in (None, "rolls")) + [(fronts, (n, o.out, w)) for n in ("laptop", "desktop", "tablet") for w in ("plo5", "plo6", *PARTS)] * (o.only in (None, "fronts")) + [(square, (n, o.out, "")) for n in ("iphone", "small-phone", "laptop", "macbook")] * (o.only in (None, "square")) + [j for j in jobs if o.only not in ("rolls", "fronts", "square")]
     jobs = [j for j in jobs if o.only != "cents"] + ([(layout, (n, o.out, panel, square, "cents")) for square in (False, True) for n in SIZES for panel in (False, True) if not panel or SIZES[n][0] >= 1200] + [(money, (n, o.out)) for n in (*sorted(PHONES), "laptop", "desktop")]) * (o.only in (None, "cents"))
     jobs = [j for j in jobs if o.only != "straddles"] + [(straddles, (n, o.out)) for n in ("tiny", "iphone", "phone-app", "laptop", "desktop")] * (o.only in (None, "straddles"))
+    jobs = [j for j in jobs if o.only != "sides"] + [(sides, (n, o.out, c)) for n in ("tiny", "iphone", "phone-app", "laptop", "desktop") for c in (False, True)] * (o.only in (None, "sides"))
     if o.size: jobs = [j for j in jobs if j[1][0] == o.size]
     total = 0
     with ProcessPoolExecutor(o.workers) as ex:
