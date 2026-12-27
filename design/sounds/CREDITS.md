@@ -1,6 +1,7 @@
 Mixed by `mix.py` from the free Sonniss GDC Game Audio Bundles. Licence: royalty-free in any project, no credit needed; not for resale as sounds, and not for training AI. The original files are not kept in this repo.
-- Chips, shuffle: Timothy McHugh, "Playing Cards & Betting Chips" (2016)
-- Card flip, fold: Epic Stock Media, "Board Game" (2026)
+- Chips: Timothy McHugh, "Playing Cards & Betting Chips" (2016)
+- Fold: CB Sound Design, "Board Games" (2023)
+- Card flip: Epic Stock Media, "Board Game" (2026)
 - All in: Soundopolis, "Percussion 01" (2015), and 344 Audio, "Conspiracy Theory" (2020)
 - Time low: Scoba Sounds, "Scoba UI Essentials" (2020). Clock: InspectorJ, "Essentials 02 Clocks" (2023)
 - Knock and the soft weight under the chips: UberDuo, "Game Night Audio Props" (2024), and 344 Audio, "Ultimate Chess SFX" (2023)

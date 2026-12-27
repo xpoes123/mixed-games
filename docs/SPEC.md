@@ -116,5 +116,5 @@ who is not a member.
 - Before your turn: Check / fold, Check, Call any. Once someone bets they read Fold, Call 40, Call any. Call 40 clears if the
   price changes. None of them ever puts a whole stack in without asking. Held in the browser and sent only when the turn
   comes, after a random delay of about 1 to 3 seconds, so others cannot tell.
-- Every action has a key. Sounds are layered from studio recordings (design/sounds/mix.py), never synthesized. No dealing sound.
+- Every action has a key. Sounds are layered from studio recordings (design/sounds/mix.py), never synthesized. A sound means "look here": your turn, time running low, bets, new board cards. Other players' folds, checks and calls are quiet. No sounds for dealing, collecting the pot or interface taps.
 - Kick or leave mid-hand folds first. Stack changes wait for the hand to end.

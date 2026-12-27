@@ -65,13 +65,18 @@ header b{font-weight:700}header span{color:var(--muted);margin-left:8px}
 .card .r{position:absolute;left:8%;top:2%;font-size:calc(var(--w)*.66);line-height:1;font-weight:700;font-stretch:72%;letter-spacing:-.045em}
 .card svg{position:absolute;fill:currentColor}
 .card .s1{right:8%;bottom:6%;width:50%}
-.card.dim .f{filter:brightness(.55)}
+.card.flat{perspective:none}.card.flat .in{transform:none;transform-style:flat;transition:none}.card.flat .f{transform:none;backface-visibility:visible;-webkit-backface-visibility:visible}.card.flat .b{display:none}
+.card .f:after{content:"";position:absolute;inset:0;border-radius:inherit;background:#000;opacity:0;transition:opacity .2s}.card.dim .f:after{opacity:.45}
 .card.mine{z-index:30;cursor:grab;touch-action:none}
 .chips{z-index:15;width:0;height:0}
-.disc,#knob{background:radial-gradient(circle,var(--k) 0 38%,#fff 39% 43%,#0000 44%),repeating-conic-gradient(from -11deg,#fff 0 22deg,var(--k) 0 60deg)}
-.disc{position:absolute;width:26px;height:26px;left:-13px;border-radius:50%;box-shadow:0 0 0 .5px #0008,0 2.500px 0 color-mix(in srgb,var(--k),#000 45%),0 4px 7px #0006}
-.amt{position:absolute;left:19px;top:-10px;font-weight:700;font-size:15px;white-space:nowrap;text-shadow:0 1px 2px #000b,0 0 6px #0006}
+#knob{background:radial-gradient(circle,var(--k) 0 38%,#fff 39% 43%,#0000 44%),repeating-conic-gradient(from -11deg,#fff 0 22deg,var(--k) 0 60deg)}
+.chips{--z:1}.pile{position:absolute;left:0;top:0;transform:translate(-50%,-36px) scale(var(--z));transform-origin:50% 36px}.pile svg{display:block;overflow:visible}
+.amt{position:absolute;left:calc(var(--half)*var(--z) + 7px);top:-13px;font-weight:700;font-size:15px;white-space:nowrap;text-shadow:0 1px 2px #000b,0 0 6px #0006}
+.chips.side .pile{left:calc((var(--half) - 15px)*var(--z)*var(--d))}.chips.side .amt{margin:0 calc((var(--half) - 15px)*var(--z))}
+.chips.left .amt{left:auto;right:calc(var(--half)*var(--z) + 7px)}
+.chips.under .amt{left:0;right:auto;top:7px;transform:translateX(-50%)}
 .chips.ghost{opacity:.55}
+@media (max-width:899px){.chips{--z:.82}.amt{font-size:14px}}
 #pot{z-index:14;width:220px;margin:-14px 0 0 -110px;text-align:center;font-size:21px;font-weight:700;letter-spacing:-.01em}
 #pot small{font-size:14px;font-weight:600;color:#ffffffb8;margin-right:6px;letter-spacing:0}
 #msg{z-index:26;width:320px;margin:-12px 0 0 -160px;text-align:center;font-weight:700;font-size:16px;opacity:0;transition:opacity .2s;pointer-events:none}
@@ -175,8 +180,8 @@ function think(p,a){const c=G.cur-p.bet,big=c>tot()*.35||c>p.stack*.25;
 function applyCfg(){for(const k of['felt','back','deck'])document.documentElement.dataset[k]=cfg[k];
   document.querySelectorAll('.sw').forEach(g=>g.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v==cfg[g.dataset.k])));
   $('#vol').value=cfg.vol;if(master)master.gain.value=cfg.mute?0:cfg.vol*1.3;$('#mute').setAttribute('aria-pressed',!!cfg.mute);$('#mute path').setAttribute('d',cfg.mute?'M4 9v6h4l5 4V5L8 9zM17 9l5 6M22 9l-5 6':'M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.500 8.500 0 0 1 0 12');localStorage.setItem('feel2',JSON.stringify(cfg))}
-document.querySelectorAll('.sw button').forEach(b=>b.onclick=()=>{cfg[b.parentNode.dataset.k]=b.dataset.v;applyCfg();snd.detent()});
-$('#vol').oninput=e=>{cfg.vol=+e.target.value;cfg.mute=0;applyCfg();snd.tick()};
+document.querySelectorAll('.sw button').forEach(b=>b.onclick=()=>{cfg[b.parentNode.dataset.k]=b.dataset.v;applyCfg();});
+$('#vol').oninput=e=>{cfg.vol=+e.target.value;cfg.mute=0;applyCfg()};$('#vol').onchange=()=>snd.call();
 $('#menu').onclick=()=>$('#dlg').showModal();$('#done').onclick=()=>$('#dlg').close();
 document.querySelectorAll('dialog').forEach(d=>d.onclick=e=>{if(e.target==d)d.close()});
 /* ---------- sound: studio recordings, layered and balanced by sounds/mix.py, several takes each, placed where they happen on the table ---------- */
@@ -192,22 +197,18 @@ function clip(k,vol=1,x=null,at=0){window.played?.push(k);if(!ac||ac.state!='run
   p.pan.value=x==null?0:Math.max(-.6,Math.min(.6,(x/stage.clientWidth-.5)*1.1));s.connect(f).connect(v).connect(p).connect(master);s.start(ac.currentTime+at)}
 const LAND=()=>.147/pace(); // seconds from leaving a hand to touching the felt, measured
 const snd={
-  tick(){const t=performance.now();if(t-(this.t||0)>45){this.t=t;clip('chip',.45)}},
-  detent(){clip('chip',.75)},
-  flip(x){clip('turn',1,x)}, fold(x){clip('muck',1,x)}, knock(x){clip('knock',1,x)},
-  call(x){clip('call',1,x,LAND())},
+  // The rule: a sound means "look here". Other people's folds, checks and calls are quiet; nothing you tap in the interface makes a sound.
+  flip(x){clip('turn',1,x)}, fold(x,v=1){clip('muck',v,x,.2/pace())}, knock(x,v=1){clip('knock',v,x)},
+  call(x,v=1){clip('call',v,x,LAND())},
   bet(x,size){clip(size>1?'big':'bet',1,x,LAND())},
-  sweep(n){for(let i=0;i<Math.min(4,n);i++)clip('call',.55,null,LAND()+i*.035/pace())},
-  turn(){clip('chip',1);clip('chip',1,null,.13)}, // two chips tapped down in front of you
-  late(){clip('alert',1)}, tick1(n){clip('tick',.6+n*.12)}, allin(x){clip('allin',1,x)},
-  shuffle(x){clip('shuffle',1,x)},
-  win(x,big){clip('rake',big?1:.8,x)}
+  turn(){clip('turnnote',1)},
+  late(){clip('alert',1)}, tick1(n){clip('tick',.6+n*.12)}, allin(x){clip('allin',1,x)}
 };
 const buzz=p=>{if(!AUTO&&navigator.vibrate&&navigator.userActivation?.hasBeenActive)navigator.vibrate(p)};
 /* ---------- motion: springs as linear() easings, always starting from what is on screen ---------- */
 function spring(z){const w=z>=1?9:6.4/z,wd=w*Math.sqrt(Math.max(1e-6,1-z*z)),p=[];
   for(let i=0;i<=40;i++){const t=i/40;p.push((z>=1?1-Math.exp(-w*t)*(1+w*t):1-Math.exp(-z*w*t)*(Math.cos(wd*t)+z*w/wd*Math.sin(wd*t))).toFixed(4))}p[40]=1;return`linear(${p})`}
-const EASE=spring(1),SNAP=spring(.72),SLIDE='cubic-bezier(.14,.72,.24,1)'; // a card thrown across felt: quick off the hand, slowed by friction
+const EASE=spring(1),SNAP=spring(.72);
 function mv(el,x,y,{r=0,s=1,ms=460,delay=0,ease=EASE}={}){
   const from=getComputedStyle(el).transform,to=`translate(${x}px,${y}px) rotate(${r}deg) scale(${s})`;
   el.getAnimations().forEach(a=>{if(!(a instanceof CSSTransition))a.cancel()});el.style.transform=to;el.x=x;el.y=y;
@@ -225,7 +226,8 @@ const R='23456789TJQKA',S='shdc',SUIT={
  c:'M12 2a4.700 4.700 0 0 0-4.100 7A4.700 4.700 0 1 0 11 16.600c-.1 2.400-.9 4.400-2.400 5.400h6.800c-1.500-1-2.300-3-2.400-5.400A4.700 4.700 0 1 0 16.100 9 4.700 4.700 0 0 0 12 2z'};
 function face(el,c){const s=S[c%4];el.querySelector('.f').innerHTML=`<span class="r">${R[c>>2]=='T'?'10':R[c>>2]}</span><svg class="s1" viewBox="0 0 24 24"><path d="${SUIT[s]}"/></svg>`;
   el.querySelector('.f').style.color=`var(--${s})`;el.c=c}
-function mkCard(w,cls=''){const e=document.createElement('div');e.className='card at '+cls;e.style.setProperty('--w',w+'px');e.innerHTML='<div class="in"><div class="b"></div><div class="f"></div></div>';stage.append(e);return e}
+function mkCard(w,cls=''){const e=document.createElement('div');e.className='card at '+cls;e.style.setProperty('--w',w+'px');e.innerHTML='<div class="in"><div class="b"></div><div class="f"></div></div>';e.firstChild.addEventListener('transitionend',v=>{if(v.target==e.firstChild&&e.classList.contains('up'))e.classList.add('flat')}); // once face up it is a plain picture: no 3D layer left to tear
+  stage.append(e);return e}
 /* ---------- hand values ---------- */
 function v5(a){const r=a.map(c=>c>>2).sort((x,y)=>y-x),n={};r.forEach(x=>n[x]=(n[x]||0)+1);
   const g=Object.entries(n).map(([k,v])=>[v,+k]).sort((x,y)=>y[0]-x[0]||y[1]-x[1]),fl=a.every(c=>c%4==a[0]%4);
@@ -246,40 +248,62 @@ let board=[],bEl=[],pot=0,btn=Math.floor(Math.random()*6),deck=[],G={};
 const potN=document.createElement('span');$('#pot').innerHTML='<small>Pot</small>';$('#pot').append(potN);
 function geo(){const w=stage.clientWidth,h=stage.clientHeight,big=w>=900;const cx=w/2;
   const tw=big?Math.min(w*.78,1120):w-44,x=f=>cx+(f-.5)*(big?tw*1.02:w);
-  const seats=big?[[.5,.94],[.05,.62],[.2,.13],[.5,.08],[.8,.13],[.95,.62]]:[[.5,.955],[.155,.62],[.155,.255],[.5,.085],[.845,.255],[.845,.62]];
+  const seats=big?[[.5,.94],[.05,.62],[.2,.13],[.5,.08],[.8,.13],[.95,.62]]:[[.5,.955],[.155,.655],[.155,.255],[.5,.085],[.845,.255],[.845,.655]];
   const hw=big?Math.min(104,h*.17):Math.min(82,h*.145),bw=big?Math.min(84,h*.14):Math.min(56,(w-76)/5.300);
-  const board=h*(big?.43:.435);
+  const board=h*(big?.43:.46);
   return{w,h,big,cx,hw,bw,sw:big?46:34,seats:seats.map(([a,b])=>[x(a),b*h]),board,pot:board-bw*.7-(big?30:24),msg:board+bw*.7+(big?26:22),
-    hero:h*(big?.94:.955)-(big?29:25)-hw*.7+(big?6:4),felt:[cx-tw/2,h*.055,tw,h*(big?.86:.875)],
-    bets:big?[[.5,.655],[.19,.585],[.27,.29],[.61,.13],[.73,.29],[.81,.585]].map(([a,b])=>[x(a)-14,b*h]):[[.47,.645],[.3,.555],[.27,.335],[.47,.175],[.65,.335],[.63,.555]].map(([a,b])=>[a*w,b*h])}}
-let g=geo();
+    hero:h*(big?.94:.955)-(big?29:25)-hw*.7+(big?6:4),felt:[cx-tw/2,h*.055,tw,h*(big?.86:.875)]}}
+// Bets sit just in front of each plate, always the same distance away. Phones are narrow, so there the lower side seats bet below their plate.
+function spots(g){const W=g.big?66:52,H=g.big?29:25,tall=g.big?46:36;
+  return g.seats.map(([x,y],i)=>{const d=Math.sign(g.cx-x);
+    if(i==0)return[x-(g.big?0:14),g.hero-g.hw*.7-(g.big?40:30)];if(i==3)return[x-(g.big?0:22),y+H+tall];
+    return(i==1||i==5)==g.big?[x+d*(W+(g.big?30:19)),y+(g.big?8:13)]:[x+(g.big?d*26:-d*12),y+H+tall]})}
+let g=geo();g.bets=spots(g);
 const bx=i=>g.cx+(i-2)*(g.bw+(g.big?9:5));
 const hx=i=>g.cx+(i?1:-1)*g.hw*.47;
 function oppCard(p,i,open){const[x,y]=g.seats[p.i],up=p.i==3||g.big;return open?[x+(i?1:-1)*g.sw*.62,y-(g.big?66:57),i?4:-4,1.24]:[x+(i?1:-1)*g.sw*.3,y-(g.big?40:33),i?7:-7,1]}
-function layout(){g=geo();g.bets[0][1]=Math.min(g.bets[0][1],g.hero-g.hw*.7-(g.big?46:42));const f=$('#felt');f.style.cssText=`left:${g.felt[0]}px;top:${g.felt[1]}px;width:${g.felt[2]}px;height:${g.felt[3]}px`;
+function layout(){g=geo();g.bets=spots(g);const f=$('#felt');f.style.cssText=`left:${g.felt[0]}px;top:${g.felt[1]}px;width:${g.felt[2]}px;height:${g.felt[3]}px`;
   put($('#pot'),g.cx,g.pot);put($('#msg'),g.cx,g.msg);put($('#made'),g.cx,g.hero-g.hw*.7-13);
-  P.forEach(p=>{put(p.el,...g.seats[p.i]);if(p.chips)put(p.chips,...g.bets[p.i]);
+  P.forEach(p=>{put(p.el,...g.seats[p.i]);if(p.chips){lean(p.chips,p.i);put(p.chips,...g.bets[p.i])}
     p.ce.forEach((c,i)=>{c.style.setProperty('--w',(p.i?g.sw:g.hw)+'px');if(!c.gone)p.i?put(c,...oppCard(p,i,c.open)):put(c,hx(i),g.hero,i?4:-4)})});
   bEl.forEach((c,i)=>{c.style.setProperty('--w',g.bw+'px');put(c,bx(i),g.board)});dealer(0)}
-function dealer(anim){const[x,y]=g.seats[btn],dx=btn==0||btn>3||btn==3?1:-1,o=g.big?80:0;
-  const at=btn==0?[x+(g.big?86:70),y]:g.big?[x-Math.sign(x-g.cx||-1)*88,y+18]:btn==3?[x+68,y+6]:[x+(btn>3?-1:1)*46,y+31];anim?mv($('#btn'),...at,{ms:600}):put($('#btn'),...at)}
-const KS=[[1000,'#7a3fa0'],[500,'#7a3fa0'],[100,'#23272b'],[25,'#2b7a4b'],[5,'#b5322e']];
+function dealer(anim){const[x,y]=g.seats[btn];
+  const d=Math.sign(g.cx-x),low=btn==1||btn==5,at=btn==0?[x+(g.big?86:70),y]:btn==3?[x+(g.big?88:68),y+(g.big?18:6)]:!g.big?[x+d*39,low?y+39:y-39]:low?[x+d*28,y+47]:[x+d*88,y+18];anim?mv($('#btn'),...at,{ms:600}):put($('#btn'),...at)}
+/* chips: drawn at the angle you would see them sitting at a table */
+const KS=[[1000,'#d08a12'],[500,'#6b3fa6'],[100,'#1d2025'],[25,'#1c6fb5'],[5,'#b8222b']];
+function chipSvg(L){const rx=15,ry=6.6,t=4.7,cols=[];for(let i=0;i<L.length;i+=5)cols.push(L.slice(i,i+5));
+  const at=(a,q=1)=>[(rx*q*Math.sin(a)).toFixed(2),(ry*q*Math.cos(a)).toFixed(2)],gapx=31,w=cols.length*gapx,h=48;let o='';
+  cols.forEach((C,c)=>{const cx=(c-(cols.length-1)/2)*gapx,by=c%2?-3:0;
+    o+=`<ellipse cx="${cx+1.5}" cy="${by+2.5}" rx="${rx+3.5}" ry="${ry+2.6}" fill="url(#csh)"/>`;
+    C.forEach((k,i)=>{const y=by-i*t,x=cx+[0,.7,-.5,.4,-.7][(i+c*2)%5],rot=(i*1.9+c)%(Math.PI/3),side=`M${-rx} ${-t}A${rx} ${ry} 0 0 0 ${rx} ${-t}V0A${rx} ${ry} 0 0 1 ${-rx} 0Z`;
+      o+=`<g transform="translate(${x} ${y})"><path d="${side}" fill="${k}"/>`;
+      for(let n=0;n<6;n++){const m=rot+n*Math.PI/3-Math.PI,e=Math.min(Math.PI/2,m+.2),f=Math.max(-Math.PI/2,m-.2);if(f<e){const[a1,b1]=at(f),[a2,b2]=at(e);o+=`<path d="M${a1} ${b1-t}A${rx} ${ry} 0 0 0 ${a2} ${b2-t}V${b2}A${rx} ${ry} 0 0 1 ${a1} ${b1}Z" fill="#f4f1ea"/>`}}
+      o+=`<path d="${side}" fill="url(#csd)"/>`;
+      if(i==C.length-1){o+=`<ellipse cy="${-t}" rx="${rx}" ry="${ry}" fill="${k}"/>`;
+        for(let n=0;n<6;n++){const m=rot+n*Math.PI/3-Math.PI,P=[at(m-.2),at(m,1.01),at(m+.2),at(m+.2,.76),at(m-.2,.76)];o+=`<path d="M${P.map(q=>q[0]+' '+(q[1]-t).toFixed(2)).join('L')}Z" fill="#f4f1ea"/>`}
+        o+=`<ellipse cy="${-t}" rx="${rx*.66}" ry="${ry*.66}" fill="#f4f1ea"/><ellipse cy="${-t}" rx="${rx*.57}" ry="${ry*.57}" fill="${k}"/><ellipse cy="${-t}" rx="${rx}" ry="${ry}" fill="url(#cst)"/><path d="M${-rx} ${-t}A${rx} ${ry} 0 0 0 ${rx} ${-t}" fill="none" stroke="#fff" stroke-opacity=".38" stroke-width=".6"/>`}
+      else o+=`<path d="M${-rx} ${-t}A${rx} ${ry} 0 0 0 ${rx} ${-t}" fill="none" stroke="#000" stroke-opacity=".45" stroke-width=".7"/>`;
+      o+='</g>'})});
+  return[`<svg viewBox="${-w/2-6} ${-h+12} ${w+12} ${h}" width="${w+12}" height="${h}">${o}</svg>`,w]}
+document.body.insertAdjacentHTML('beforeend','<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="csd"><stop offset="0" stop-opacity=".55"/><stop offset=".28" stop-opacity=".08"/><stop offset=".45" stop-color="#fff" stop-opacity=".16"/><stop offset=".7" stop-opacity=".12"/><stop offset="1" stop-opacity=".6"/></linearGradient><linearGradient id="cst" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".26"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-opacity=".22"/></linearGradient><radialGradient id="csh"><stop offset=".55" stop-opacity=".5"/><stop offset="1" stop-opacity="0"/></radialGradient></defs></svg>');
 function mkChips(n,x,y,ghost){const e=document.createElement('div');e.className='chips at'+(ghost?' ghost':'');stage.append(e);fill(e,n);put(e,x,y);return e}
-function fill(e,n){const L=[];let r=n;for(const[v,k]of KS)while(r>=v&&L.length<8){L.push(k);r-=v}if(!L.length)L.push(KS[4][1]);
-  const sig=L.join();if(e.sig!=sig){e.sig=sig;e.querySelectorAll('.disc').forEach(d=>d.remove());L.forEach((k,i)=>{const d=document.createElement('div');d.className='disc';d.style.cssText=`--k:${k};top:${-10-i*4}px`;e.append(d)})}
-  if(!e.a){e.a=document.createElement('div');e.a.className='amt';e.append(e.a)}e.a.textContent=n.toLocaleString();e.append(e.a)}
+function fill(e,n){const L=[];let r=n;for(const[v,k]of KS){let c=0;while(r>=v&&c<5&&L.length<(g.big?15:10)){L.push(k);r-=v;c++}}if(!L.length)L.push(KS[4][1]);
+  const sig=L.join();if(e.sig!=sig){e.sig=sig;const[svg,w]=chipSvg(L);e.pile?.remove();e.pile=document.createElement('div');e.pile.className='pile';e.pile.innerHTML=svg;e.prepend(e.pile);e.style.setProperty('--half',w/2+'px')}
+  if(!e.a){e.a=document.createElement('div');e.a.className='amt';e.append(e.a)}e.a.textContent=n.toLocaleString()}
+// Wide piles grow away from the plate beside them, and the amount stays on the open side.
+function lean(c,i){c.classList.toggle('left',i>3);const low=i==1||i==5;c.classList.toggle('side',i%3!=0&&low==g.big);c.classList.toggle('under',i%3!=0&&!g.big);c.style.setProperty('--d',i>3?-1:1)}
 function money(p){roll(p.st,p.stack)}
 function setPot(){roll(potN,pot);$('#pot').style.visibility=pot?'visible':'hidden'}
 function speak(p,t){p.nm.textContent=t;p.nm.classList.add('say');clearTimeout(p.tm);if(t!='Fold'&&t!='All in')p.tm=setTimeout(()=>quiet(p),1700/spd())}
 function quiet(p){clearTimeout(p.tm);p.nm.textContent=p.n;p.nm.classList.remove('say')}
 const inn=()=>P.filter(p=>p.live),can=()=>P.filter(p=>p.live&&p.stack>0);
 function wager(p,to){const d=Math.min(to-p.bet,p.stack);p.stack-=d;p.bet+=d;p.put+=d;money(p);if(d<=0)return 0;
-  const c=mkChips(p.bet,...g.seats[p.i]),old=p.chips;p.chips=c;const all=!p.stack&&!AUTO;
+  const c=mkChips(p.bet,...g.seats[p.i]),old=p.chips;p.chips=c;lean(c,p.i);const all=!p.stack&&!AUTO;
   if(all){snd.allin(p.el.x);setTimeout(()=>{if(!calm)stage.animate([0,5,-3,2,-1,0].map(y=>({transform:`translateY(${y}px)`})),{duration:300,easing:'ease-out'});buzz([40,30,20])},480)}
   mv(c,...g.bets[p.i],{ms:all?1370*pace():420,ease:SNAP}).then(()=>old&&old.remove());return d}
 async function sweep(){const m=P.filter(p=>p.bet);if(!m.length)return;await sleep(260);
-  m.forEach((p,i)=>{const c=p.chips;p.chips=null;pot+=p.bet;p.bet=0;mv(c,g.cx-12,g.pot,{ms:430,delay:i*35}).then(()=>c.remove())});snd.sweep(m.length);await sleep(300);setPot();await sleep(170)}
-function mucked(p){p.ce.forEach((c,i)=>{c.gone=1;c.classList.remove('up');mv(c,g.cx+(Math.random()-.5)*60,g.pot-10,{r:Math.random()*220-110,s:.45,ms:420,delay:i*30});c.animate([{opacity:1},{opacity:0}],{duration:400/pace(),delay:60,fill:'forwards'}).finished.then(()=>c.remove())});p.ce=[]}
+  m.forEach((p,i)=>{const c=p.chips;p.chips=null;pot+=p.bet;p.bet=0;mv(c,g.cx-12,g.pot,{ms:430,delay:i*35}).then(()=>c.remove())});await sleep(300);setPot();await sleep(170)}
+function mucked(p){p.ce.forEach((c,i)=>{c.gone=1;c.classList.remove('up','flat');mv(c,g.cx+(Math.random()-.5)*60,g.pot-10,{r:Math.random()*220-110,s:.45,ms:420,delay:i*30});c.animate([{opacity:1},{opacity:0}],{duration:400/pace(),delay:60,fill:'forwards'}).finished.then(()=>c.remove())});p.ce=[]}
 /* ---------- your turn ---------- */
 let turn=null,val=0,ghost=null,t0=0;
 const lim=()=>({min:G.min,max:P[0].bet+P[0].stack}),call=()=>Math.min(G.cur-P[0].bet,P[0].stack);
@@ -288,7 +312,7 @@ function presets(){const{min,max}=lim(),pt=f=>Math.round((G.cur+f*(tot()+G.cur-P
   const L=G.pre&&G.cur<=BB?[['Min',min],['2.5x',50],['3x',60],['4x',80],['All in',max]]:[['Min',min],['Half',pt(.5)],['3/4',pt(.75)],['Pot',pt(1)],['All in',max]];
   return L.map(([a,v])=>[a,Math.max(min,Math.min(max,v))])}
 const v2f=v=>{const{min,max}=lim();return max<=min?1:Math.pow((v-min)/(max-min),1/3)},f2v=f=>{const{min,max}=lim();return f>=1?max:Math.min(max,Math.round((min+(max-min)*Math.pow(f,3))/5)*5)};
-function setVal(v,why){const{min,max}=lim();v=Math.max(Math.min(min,max),Math.min(max,v));if(v!=val){if(why=='drag')snd.tick()}val=v;
+function setVal(v,why){const{min,max}=lim();v=Math.max(Math.min(min,max),Math.min(max,v));val=v;
   const f=v2f(v),w=$('#track').clientWidth-28;$('#knob').style.left=14+f*w+'px';$('#track u').style.width=f*w+'px';
   const all=v>=max;$('#raise').classList.toggle('allin',all);$('#raise span').textContent=all?'Hold: all in '+max.toLocaleString():(G.cur?'Raise to ':'Bet ')+v.toLocaleString();
   document.querySelectorAll('.p').forEach(b=>b.classList.toggle('on',+b.dataset.v==v));
@@ -298,7 +322,7 @@ function ask(){return new Promise(res=>{
   const c=call(),can=P[0].stack>c&&G.reopen(P[0]);bar.classList.remove('wait');$('#call span').textContent=c?(c==P[0].stack?'All in ':'Call ')+c.toLocaleString():'Check';
   $('#raise').style.visibility=$('#size').style.visibility=can?'':'hidden';
   if(can){const L=presets();$('#pre').innerHTML=L.map(([a,v],i)=>`<button class="p" data-v="${v}">${a}<kbd>${i+1}</kbd></button>`).join('');
-    document.querySelectorAll('.p').forEach(b=>b.onclick=()=>{setVal(+b.dataset.v,'set');snd.detent();buzz(8)});
+    document.querySelectorAll('.p').forEach(b=>b.onclick=()=>{setVal(+b.dataset.v,'set');buzz(8)});
     document.querySelectorAll('#track s').forEach(s=>s.remove());const w=$('#track').clientWidth-28;L.slice(1,4).forEach(([,v])=>{const s=document.createElement('s');s.style.left=14+v2f(v)*w+'px';$('#track').insertBefore(s,$('#knob'))});
     val=0;setVal(L[0][1])}
   t0=performance.now();snd.turn();buzz([12,60,12]);document.title='Your turn';$('#live').textContent='Your turn. '+$('#call span').textContent;
@@ -317,7 +341,7 @@ for(const id of['fold','call','raise']){const b=$('#'+id);let hold;const off=()=
   b.addEventListener('click',e=>{if(id=='raise'&&b.classList.contains('allin')){if(e.detail==0){if(b.armed){b.armed=0;act('raise')}else{b.armed=1;note('Press R again to go all in',2000);setTimeout(()=>b.armed=0,2000)}}return}act(id)})}
 /* bet track: follows the finger, clicks into presets */
 {const t=$('#track');let last=null;const go=e=>{const r=t.getBoundingClientRect(),f=Math.max(0,Math.min(1,(e.clientX-r.left-14)/(r.width-28)));let v=f2v(f),hit=null;
-    for(const[,pv]of presets())if(Math.abs(v2f(pv)-f)<.022){v=pv;hit=pv}if(hit!=null&&hit!=last){snd.detent();buzz(10)}last=hit;setVal(v,'drag')};
+    for(const[,pv]of presets())if(Math.abs(v2f(pv)-f)<.022){v=pv;hit=pv}if(hit!=null&&hit!=last){buzz(10)}last=hit;setVal(v,'drag')};
   t.addEventListener('pointerdown',e=>{if(!turn)return;t.setPointerCapture(e.pointerId);t.classList.add('drag');go(e)});
   t.addEventListener('pointermove',e=>{if(turn&&t.hasPointerCapture(e.pointerId))go(e)});
   for(const n of['pointerup','pointercancel'])t.addEventListener(n,()=>{t.classList.remove('drag');last=null});}
@@ -334,7 +358,7 @@ const KEYS={f:()=>turn?act('fold'):plan('fold'),c:()=>turn?act('call'):plan('cal
 for(const i of[1,2,3,4,5])KEYS[i]=()=>canRaise()&&document.querySelectorAll('.p')[i-1].click();
 addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey||e.altKey||e.target.tagName=='INPUT')return;const k=e.key.toLowerCase(),f=KEYS[k];if(!f||e.repeat&&!k.startsWith('arrow'))return;
   if(document.querySelector('dialog[open]')&&!'sh?gbdvm'.includes(k))return;e.preventDefault();f(e)});
-for(const[n,f]of Object.entries({Flip:()=>snd.flip(),Fold:()=>snd.fold(),Check:()=>snd.knock(),Call:()=>snd.call(),Bet:()=>snd.bet(null,1),'Big bet':()=>snd.bet(null,2),'All in':()=>snd.allin(),Win:()=>snd.win(null,1),'Your turn':()=>snd.turn(),'Time low':()=>{snd.late();for(let n=0;n<3;n++)setTimeout(()=>snd.tick1(n+2),1400+n*1e3)},Shuffle:()=>snd.shuffle()})){const b=document.createElement('button');b.type='button';b.textContent=n;b.onclick=f;$('#board').append(b)}
+for(const[n,f]of Object.entries({Flip:()=>snd.flip(),Fold:()=>snd.fold(),Check:()=>snd.knock(),Call:()=>snd.call(),Bet:()=>snd.bet(null,1),'Big bet':()=>snd.bet(null,2),'All in':()=>snd.allin(),'Your turn':()=>snd.turn(),'Time low':()=>{snd.late();for(let n=0;n<3;n++)setTimeout(()=>snd.tick1(n+2),1400+n*1e3)}})){const b=document.createElement('button');b.type='button';b.textContent=n;b.onclick=f;$('#board').append(b)}
 $('#help').onclick=()=>toggle('#keys');$('#mute').onclick=mute;$('#skip').onclick=skip;
 $('#type form').onsubmit=e=>{e.preventDefault();$('#type').close();$('#exact').blur();if(canRaise())setVal(Math.round(+$('#exact').value)||val,'set')};
 /* knock twice on the felt to check */
@@ -354,7 +378,7 @@ function adv(){const on=P[0].live&&P[0].stack>0&&!turn&&G.on&&!G.shown&&!G.over&
   const c=call();if(pre&&pre.a=='call'&&pre.c!=c){pre=null;if(c)note('The bet changed, so your choice was cleared',1800)}
   A('fold').children[1].textContent=c?'Fold':'Check / fold';A('call').children[1].textContent=c?'Call '+c.toLocaleString():'Check';
   for(const a of['fold','call','any'])A(a).setAttribute('aria-pressed',pre?.a==a)}
-function plan(a){if(!bar.classList.contains('adv'))return;pre=pre?.a==a?null:{a,c:call()};snd.detent();buzz(8);adv()}
+function plan(a){if(!bar.classList.contains('adv'))return;pre=pre?.a==a?null:{a,c:call()};buzz(8);adv()}
 document.querySelectorAll('#adv button').forEach(b=>b.onclick=()=>plan(b.dataset.a));
 /* what the plan means now that it is your turn; null = ask as usual. Never puts your whole stack in unasked */
 function planned(){const q=pre,c=call();pre=null;if(!q)return null;if(q.a=='fold')return[c?'fold':'call'];if(c&&c>=P[0].stack){note('That call is for all your chips',2200);return null}
@@ -372,30 +396,29 @@ async function round(first,cur){G.cur=cur;G.inc=BB;G.min=cur+BB;G.n=0;const acte
     let a;if(p.i==0&&!AUTO){a=planned();G.busy=1;bar.classList.remove('adv');if(a)await sleep(rnd(1100,3400));else a=await ask();G.busy=0}else{a=bot(p);await sleep(think(p,a[0]))}
     p.el.classList.remove('act');an&&an.cancel();
     const c=G.cur-p.bet;
-    if(a[0]=='fold'){p.live=0;p.el.classList.add('out');if(!p.i)$('#skip').hidden=false;speak(p,'Fold');snd.fold(p.el.x);mucked(p);if(!p.i)$('#made').textContent=''}
+    if(a[0]=='fold'){p.live=0;p.el.classList.add('out');if(!p.i)$('#skip').hidden=false;speak(p,'Fold');snd.fold(p.el.x,p.i?.5:1);mucked(p);if(!p.i)$('#made').textContent=''}
     else if(a[0]=='raise'){const t=Math.min(a[1],p.bet+p.stack),bet=!G.cur;wager(p,t);if(t-G.cur>=G.inc)G.inc=t-G.cur;G.cur=Math.max(G.cur,t);G.min=G.cur+G.inc;G.n++;speak(p,p.stack?(bet?'Bet ':'Raise ')+t.toLocaleString():'All in');if(p.stack)snd.bet(p.el.x,t>=BB*12?2:1);else await sleep(900);if(!p.i)buzz(18)}
-    else if(c>0){wager(p,G.cur);speak(p,p.stack?'Call':'All in');if(p.stack)snd.call(p.el.x);else await sleep(900)}
-    else{speak(p,'Check');snd.knock(p.el.x);if(!p.i)buzz([14,70,14])}
+    else if(c>0){wager(p,G.cur);speak(p,p.stack?'Call':'All in');if(p.stack)snd.call(p.el.x,p.i?.6:1);else await sleep(900)}
+    else{speak(p,'Check');snd.knock(p.el.x,p.i?.5:1);if(!p.i)buzz([14,70,14])}
     acted.set(p,G.cur);adv();await sleep(350)}}
 function hint(){if(!P[0].live)return;const b=P[0].cards.length?best(P[0].cards.concat(board)):null;const[a,c]=P[0].cards;$('#made').textContent=b?say(b):a>>2==c>>2?'Pair of '+pl(a>>2).toLowerCase():''}
-function throwIn(c){const[x,y]=g.seats[btn];put(c,x,y-14,(x<g.cx?-1:1)*(28+Math.random()*24),.55);if(!calm&&!AUTO)c.animate([{opacity:0},{opacity:1}],{duration:90})}
-function turnUp(c){c.classList.add('up');snd.flip(c.x);if(!calm&&!AUTO)c.firstChild.animate([{scale:1},{scale:1.09,offset:.4},{scale:1}],{duration:340,easing:'ease-out'})}
+// a card is set down where it belongs, never flown across the table
+function setDown(c,x,y,r=0){put(c,x,y,r);if(!calm&&!AUTO)c.firstChild.animate([{opacity:0,translate:'0 -9px',scale:1.05},{opacity:1,offset:.45},{opacity:1,translate:'0 0',scale:1}],{duration:190,easing:'cubic-bezier(.2,.8,.3,1)'})}
+function turnUp(c){c.classList.add('up');if(!calm&&!AUTO)c.firstChild.animate([{scale:1},{scale:1.09,offset:.4},{scale:1}],{duration:340,easing:'ease-out'})}
 async function street(n){await sweep();G.cur=0;adv();const allin=can().length<2&&inn().length>1;if(allin&&!G.shown){G.shown=1;await show(inn());await sleep(500)}
   const at=board.length,cs=Array.from({length:n},()=>deck.pop());board.push(...cs);
   await sleep(allin&&n==1?(at==4?2200:1500):500);
-  // the player on the button deals: each card slides out from them and turns over as it arrives
-  await Promise.all(cs.map(async(cd,k)=>{await sleep(k*130);const c=mkCard(g.bw);face(c,cd);bEl.push(c);c.style.zIndex=12+k;throwIn(c);
-    mv(c,bx(at+k),g.board,{ms:560,ease:SLIDE});await sleep(210);turnUp(c)}));
+  await Promise.all(cs.map(async(cd,k)=>{await sleep(k*110);const c=mkCard(g.bw);face(c,cd);bEl.push(c);setDown(c,bx(at+k),g.board);await sleep(150);turnUp(c);if(k==0)snd.flip()}));
   await sleep(300);hint()}
 async function show(L){for(const p of L){if(p.i&&p.ce[0]&&!p.ce[0].open){p.ce.forEach((c,i)=>{face(c,p.cards[i]);c.open=1;c.style.zIndex=25;c.classList.add('up');mv(c,...oppCard(p,i,1).slice(0,2),{r:i?4:-4,s:1.24,ms:380,ease:SNAP})});snd.flip(p.el.x);await sleep(420)}}}
 /* ---------- one hand ---------- */
 async function hand(){pre=null;$('#skip').hidden=true;board=[];bEl=[];pot=0;G={pre:1};setPot();$('#made').textContent='';deck=shuffle([...Array(52).keys()]);
   adv();P.forEach(p=>{if(p.stack<BB*10){p.stack=START;speak(p,'Rebuys')}p.live=1;p.bet=p.put=0;p.cards=[deck.pop(),deck.pop()];p.ce=[];p.el.classList.remove('out','win');if(p.nm.textContent!='Rebuys')quiet(p);money(p)});
-  btn=(btn+1)%6;dealer(1);snd.shuffle(g.seats[btn][0]);await sleep(1900);
-  wager(P[(btn+1)%6],BB/2);wager(P[(btn+2)%6],BB);snd.call(P[(btn+1)%6].el.x);await sleep(260);
-  for(let k=0;k<2;k++)for(let j=1;j<=6;j++){const p=P[(btn+j)%6],c=mkCard(p.i?g.sw:g.hw,p.i?'':'mine');p.ce.push(c);throwIn(c);
-    p.i?mv(c,...oppCard(p,k).slice(0,2),{r:k?7:-7,ms:500,ease:SLIDE}):(face(c,p.cards[k]),mv(c,hx(k),g.hero,{r:k?4:-4,ms:560,ease:SLIDE}));await sleep(135)}
-  await sleep(230);const me=P[0].ce;for(const c of me){turnUp(c);await sleep(110)}grab(me);hint();G.on=1;
+  btn=(btn+1)%6;dealer(1);await sleep(1900);
+  wager(P[(btn+1)%6],BB/2);wager(P[(btn+2)%6],BB);await sleep(260);
+  for(let k=0;k<2;k++)for(let j=1;j<=6;j++){const p=P[(btn+j)%6],c=mkCard(p.i?g.sw:g.hw,p.i?'':'mine');p.ce.push(c);
+    p.i?setDown(c,...oppCard(p,k).slice(0,2),k?7:-7):(face(c,p.cards[k]),setDown(c,hx(k),g.hero,k?4:-4));await sleep(70)}
+  await sleep(230);const me=P[0].ce;snd.flip();for(const c of me){turnUp(c);await sleep(110)}grab(me);hint();G.on=1;
   await round(btn+3,BB);G.pre=0;
   for(const n of[3,1,1]){if(inn().length<2)break;await street(n);if(can().length>1)await round(btn+1,0)}
   G.over=1;adv();await sweep();
@@ -412,11 +435,11 @@ async function hand(){pre=null;$('#skip').hidden=true;board=[];bEl=[];pot=0;G={p
   await sleep(v?420:120);
   const many=won.size>1&&v&&[...won.keys()].every(p=>v.get(p).k==v.get(main).k);
   note(many?'Split pot, '+say(v.get(main)).toLowerCase():(main.i?main.n+' wins ':'You win ')+won.get(main).toLocaleString()+(v?', '+say(v.get(main)).toLowerCase():''),0);$('#live').textContent=$('#msg').textContent;
-  $('#pot').style.visibility='hidden';const mine=won.has(P[0]);snd.win(main.el.x,total>BB*20);if(mine)buzz([20,50,20,50,40]);
+  $('#pot').style.visibility='hidden';const mine=won.has(P[0]);if(mine)buzz([20,50,20,50,40]);
   let q=0;for(const[p,a]of won){p.stack+=a;const n=Math.min(6,2+Math.floor(a/250));for(let i=0;i<n;i++){const c=mkChips(Math.ceil(a/n),g.cx-12,g.pot);c.a.remove();mv(c,g.seats[p.i][0]+(Math.random()-.5)*36,g.seats[p.i][1],{ms:560,delay:q++*55}).then(()=>c.remove())}
     setTimeout(()=>{quiet(p);p.el.classList.add('win');money(p);if(!AUTO&&!calm)p.el.querySelector('.plate').animate([{scale:1},{scale:1.1},{scale:1}],{duration:380,easing:EASE})},330/spd())}
   G.over=1;$('#skip').hidden=false;pot=0;await sleep(v?4200:2200);$('#msg').classList.remove('on');
-  P.forEach(p=>mucked(p));bEl.forEach((c,i)=>{mv(c,g.seats[btn][0],g.seats[btn][1]-14,{r:20,s:.5,ms:420,delay:i*22});c.animate([{opacity:1},{opacity:1,offset:.6},{opacity:0}],{duration:360/pace(),delay:i*22/pace(),fill:'forwards'}).finished.then(()=>c.remove(),()=>c.remove())});snd.fold();await sleep(420);bEl=[];
+  P.forEach(p=>mucked(p));bEl.forEach((c,i)=>c.animate([{opacity:1},{opacity:0}],{duration:220,fill:'forwards'}).finished.then(()=>c.remove(),()=>c.remove()));await sleep(420);bEl=[];
   document.querySelectorAll('.chips').forEach(c=>c.remove());hurry=1;await sleep(500);window.hands=(window.hands||0)+1}
 applyCfg();layout();P.forEach(p=>{p.st.v=p.stack;p.st.textContent=p.stack.toLocaleString()});
 new ResizeObserver(layout).observe(stage);

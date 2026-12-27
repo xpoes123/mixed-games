@@ -15,12 +15,12 @@ footer button{flex:1;padding:0 8px;font-size:15px;max-width:330px}#hand{backgrou
 <footer><button id="hand">Play a hand</button></footer>
 <script src="sounds/clips.js"></script>
 <script>
-const NAMES={turn:['Flip','a card turned or laid down'],muck:['Fold','cards pushed away'],knock:['Check','a knock on the table'],chip:['One chip','bet slider and your turn'],call:['Call','a few chips'],bet:['Bet','a small stack'],big:['Big bet','a tall stack'],allin:['All in','the whole stack'],alert:['Time low','8 seconds left'],tick:['Last seconds','a clock ticking'],rake:['Win','pulling in the pot'],shuffle:['Shuffle','between hands']};
+const NAMES={turn:['Flip','a card turned or laid down'],muck:['Fold','cards pushed away'],knock:['Check','a knock on the table'],turnnote:['Your turn','one soft note'],call:['Call','a few chips'],bet:['Bet','a small stack'],big:['Big bet','a tall stack'],allin:['All in','the whole stack'],alert:['Time low','8 seconds left'],tick:['Last seconds','a clock ticking']};
 const bufs={},last={};let ac;
 function ctx(){if(!ac)ac=new AudioContext();if(ac.state!='running')ac.resume();return ac}
 async function get(b){return bufs[b]??=await ctx().decodeAudioData(Uint8Array.from(atob(b),c=>c.charCodeAt(0)).buffer)}
 async function play(k,at=0){const c=ctx(),n=last[k]=((last[k]??-1)+1)%CLIPS[k].length,b=await get(CLIPS[k][n]),s=c.createBufferSource(),g=c.createGain();s.buffer=b;g.gain.value=1.2;s.connect(g).connect(c.destination);s.start(c.currentTime+at);window.count=(window.count||0)+1}
 document.querySelector('#list').append(...Object.entries(NAMES).map(([k,[n,d]])=>{const b=document.createElement('button'),m=document.createElement('small');b.textContent=n;m.textContent=d;b.append(m);b.onclick=()=>play(k);return b}));
-document.querySelector('#hand').onclick=async()=>{const seq=[['shuffle',0],['call',2.4],['muck',3.4],['call',4.3],['knock',5.4],['turn',6.6],['turn',6.75],['turn',6.9],['bet',8.4],['muck',9.6],['call',10.6],['turn',12],['allin',13.2],['call',15],['turn',16.4],['rake',17.8]];
+document.querySelector('#hand').onclick=async()=>{const seq=[['call',2.4],['muck',3.4],['call',4.3],['knock',5.4],['turn',6.6],['turn',6.75],['turn',6.9],['bet',8.4],['muck',9.6],['call',10.6],['turn',12],['allin',13.2],['call',15],['turn',16.4]];
   await Promise.all(Object.keys(NAMES).flatMap(k=>CLIPS[k].map(get)));for(const[k,t]of seq)play(k,t)};
 </script></body></html>
