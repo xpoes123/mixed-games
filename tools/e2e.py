@@ -233,6 +233,11 @@ class Player:
             if phone and legal["raise"]["min"] < legal["raise"]["max"]:
                 await raise_.click()  # on a phone the first press opens the sizes
             sizes = bar.locator(".pre button")
+            await self.page.wait_for_timeout(250)
+            off = await self.page.evaluate("""() => { const go = document.querySelector('.bar .go').getBoundingClientRect();
+                return [...document.querySelectorAll('.bar .pre button, .bar .track, .bar .size input')].map(e => [e.textContent || e.className || e.tagName, e.getBoundingClientRect()])
+                    .filter(([, r]) => r.width && (r.left < 0 || r.right > innerWidth || r.top < go.top - 140 || r.bottom > go.top + 1)).map(([n, r]) => `${n} at ${Math.round(r.left)},${Math.round(r.top)}`); }""")
+            assert not off, f"{self.name}: raise sizes not right above the buttons: {off}"
             await (sizes.last if choice == "allin" else sizes.nth(1)).click()
             if choice == "allin" and legal["raise"]["max"] >= self.me()["stack"]:
                 await expect(raise_).to_contain_text("All in")
@@ -530,7 +535,7 @@ async def headsup(w: World) -> str:
         seen.append(button)
         await asyncio.gather(*(p.until("the next hand", lambda s: s["hand"] and s["hand"]["hand"] != h["hand"], 20) for p in people))
     assert seen[0] != seen[1], "the button did not move"
-    play = asyncio.gather(*(allin(p) for p in people))
+    play = asyncio.gather(allin(a, "call"), allin(b))  # the phone raises, so its sizes are looked at
     await asyncio.gather(*(p.until("the question", lambda s: s["run_twice"], 40) for p in people))
     await play
     await b.page.reload()
@@ -579,9 +584,9 @@ async def split(w: World) -> str:
     return "one hand each of " + ", ".join(said)
 
 
-async def allin(p: Player) -> None:
+async def allin(p: Player, choice: str = "allin") -> None:
     while p.state["hand"]["to_act"] is not None and not p.state["run_twice"]:
-        await p.act("allin")
+        await p.act(choice)
         await asyncio.sleep(.05)
 
 

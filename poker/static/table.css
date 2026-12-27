@@ -71,7 +71,7 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   .made{height:20px;margin-top:4px;padding:0 12px;text-align:center;font-size:14px;line-height:20px;font-weight:600;color:#ffffffd0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.made.past{opacity:.6}
   &.split .made span{display:inline-block}&.split:not(.large) .made{height:36px;line-height:18px;white-space:normal;text-wrap:balance} /* two or three hands to read: two lines on a phone, also while there is little to say */
 
-  .bar{padding:8px 12px calc(12px + env(safe-area-inset-bottom));width:100%;max-width:620px;margin:0 auto;display:grid;gap:8px}
+  .bar{position:relative;padding:8px 12px calc(12px + env(safe-area-inset-bottom));width:100%;max-width:620px;margin:0 auto;display:grid;gap:8px}
   .size,.go{display:grid;gap:8px;transition:opacity .16s}
   .bar.wait .size{opacity:0;pointer-events:none}
   .none{visibility:hidden}
