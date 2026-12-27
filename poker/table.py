@@ -99,6 +99,12 @@ def _distinct(items: list) -> list:
     return items
 
 
+def _off_or_five(seconds: int) -> int:
+    if 0 < seconds < 5:
+        raise ValueError
+    return seconds
+
+
 def _stakes(raw: dict) -> dict:
     try:
         stakes = asdict(Stakes(**raw))
@@ -120,6 +126,10 @@ RotateEvery = Annotated[int, Field(ge=1, le=100)]
 RunTwice = Literal["ask", "off"]
 Roll = Literal["ask", "off"]
 Choice = Literal["off", "hand", "orbit"]
+ActSeconds = Annotated[int, Field(ge=5, le=600)] | None  # None: no limit
+BankSeconds = Annotated[int, Field(ge=0, le=300), AfterValidator(_off_or_five)]
+BankHands = Annotated[int, Field(ge=2, le=200)]
+Bomb = Annotated[int, Field(ge=0, le=50)]  # big blinds
 Positions = Annotated[list[Annotated[int, Field(ge=0, le=6)]], Field(max_length=7), AfterValidator(_distinct)]
 
 
@@ -142,6 +152,10 @@ class NewTable(Msg):
     run_twice: RunTwice = "ask"
     roll: Roll = "ask"
     choice: Choice = "off"
+    act_seconds: ActSeconds = 30
+    bank_seconds: BankSeconds = 60
+    bank_hands: BankHands = 20
+    bomb: Bomb = 0
 
 
 class SeatRequest(Msg):
@@ -189,6 +203,7 @@ class RollAnswer(Msg):
 
 class ChooseGame(Msg):
     game: Literal[tuple(READY)]
+    bomb: bool = False
 
 
 class FlipStart(Msg):
@@ -263,6 +278,10 @@ class Settings(Msg):
     run_twice: RunTwice | None = None
     roll: Roll | None = None
     choice: Choice | None = None
+    act_seconds: ActSeconds = None  # null is a value here, unlike in the others: see _do_settings
+    bank_seconds: BankSeconds | None = None
+    bank_hands: BankHands | None = None
+    bomb: Bomb | None = None
 
 
 # Who may send what. `command` is the only way in, and refuses any type missing from here.
@@ -377,9 +396,9 @@ class Person:
 
 @dataclass(frozen=True)
 class Clock:
-    turn: float = 30
+    turn: float = 30  # this and the bank: only for tables that do not say, they have settings of their own
     bank: float = 60
-    bank_refill: float = 5  # per hand
+    away: float = 30  # to act without a time limit, for someone who is not there
     between_hands: float = 6
     ask: float = 10  # to answer "run it twice?" or an offered roll
     roll: float = 11  # what browsers need to show a roll, on top of the time between hands
@@ -412,6 +431,11 @@ class Table:
         self.choosing: dict | None = None  # {"person", "deadline"} while the table waits for a choice
         self.chooser: str | None = None  # the choice for the next deal is settled, and this person gets the button
         self.orbit: int | None = None  # the seat the last choice was made from
+        self.bomb = 0  # big blinds everyone antes in a bomb pot, 0: there are none
+        self.bombing = False  # the chooser wants the next hand to be one
+        self.act_seconds: float | None = clock.turn  # None: no limit
+        self.bank_seconds: float = clock.bank
+        self.bank_hands = 20  # dealt hands that fill an empty bank
         self.starting_stack = 1000
         self.new_settings: dict = {}
         self.game_index = 0
@@ -432,7 +456,7 @@ class Table:
         self.offer: dict | None = None
         self.offered: str | None = None  # the turn in which a roll was last offered
         self.rolled: dict | None = None  # the roll that ended the hand. It lives on in the history
-        self.deadline = 0.0
+        self.deadline: float | None = 0.0  # None: no limit, and the player to act is there
         self.next_at: float | None = None
         self.hand_number = 0
         # The game log: what happened, without any card. Waits here, saved with the table, until it is in the log's own file.
@@ -451,7 +475,9 @@ class Table:
     def create(cls, m: NewTable, pin: list[str], token: str, clock: Clock, now: float) -> "Table":
         t = cls(clock)
         t.title, t.stakes, t.games, t.rotate_every = m.title, m.stakes, m.games, m.rotate_every
-        t.run_twice, t.roll, t.choice = m.run_twice, m.roll, m.choice
+        t.run_twice, t.roll, t.choice, t.bomb = m.run_twice, m.roll, m.choice, m.bomb
+        for key in m.model_fields_set & {"act_seconds", "bank_seconds", "bank_hands"}:
+            setattr(t, key, getattr(m, key))
         t.starting_stack = m.stack
         p = t._seat(token, m.name, 0, m.stack, pin)
         t.host = p.id
@@ -609,8 +635,12 @@ class Table:
         self._acted(p, now)
 
     def _acted(self, p: Person, now: float) -> None:
-        p.bank = max(0.0, p.bank - max(0.0, now - self.deadline))
+        self._use_bank(p, now)
         self._advance(now, moved=True)
+
+    def _use_bank(self, p: Person, now: float) -> None:
+        if self.act_seconds is not None:
+            p.bank = max(0.0, p.bank - max(0.0, now - self.deadline))
 
     def _may_roll(self) -> bool:
         """The player to act may let a public roll decide: the last decision of the hand, and not asked before this turn."""
@@ -625,7 +655,7 @@ class Table:
         if not self._may_roll():
             raise Refused("illegal")
         self.offered = self._turn
-        self.offer = {"person": p.id, "call": m.call, "deadline": now + self.clock.ask, "left": self.deadline - now,
+        self.offer = {"person": p.id, "call": m.call, "deadline": now + self.clock.ask, "left": None if self.deadline is None else self.deadline - now,
                       "answers": {pid: None for pid in self._still_in() if pid != p.id}}
         self._record(now, "roll_offer", number=self.hand_number, person=p.id, call=m.call)
         self._say(now, f"{p.name} offers a roll: {m.call}% call, {100 - m.call}% fold")
@@ -656,7 +686,8 @@ class Table:
     def _close_offer(self, now: float) -> dict:
         """The turn clock goes on where it stood."""
         offer, self.offer = self.offer, None
-        self.deadline = now + offer["left"]
+        self.deadline = None if offer["left"] is None else now + offer["left"]
+        self.watch(now)
         return offer
 
     def _roll_off(self, now: float) -> None:
@@ -669,9 +700,10 @@ class Table:
             raise Refused("stale")
         if p.id != self.choosing["person"]:
             raise Refused("forbidden")
-        if m.game not in self.games:
+        if m.game not in self._choices() or m.bomb and not self.bomb:
             raise Refused("illegal")
         self.game_index = self.games.index(m.game)
+        self.bombing = m.bomb
         self._chosen(now, "player")
 
     def _do_flip_start(self, p: Person, m: FlipStart, now: float) -> None:
@@ -689,6 +721,9 @@ class Table:
             raise Refused("no_flip")
         if p.id not in self._flippers():
             raise Refused("forbidden")
+        others = sum(self.flip["answers"].get(pid, False) for pid in self._flippers() if pid != p.id)
+        if m.yes and others >= GAME_SEATS.get(self._flip_game(), SEATS):
+            raise Refused("table_full")
         self.flip = {**self.flip, "answers": {**self.flip["answers"], p.id: m.yes}}
         self._record(now, "flip_join", person=p.id, yes=m.yes)
 
@@ -880,7 +915,7 @@ class Table:
     def _do_settings(self, p: Person, m: Settings, now: float) -> None:
         if m.games and len(self.people) > _seats(m.games):
             raise Refused("too_many_players")
-        self.new_settings.update({k: v for k, v in m.model_dump().items() if v is not None})
+        self.new_settings.update({k: v for k, v in m.model_dump(exclude_unset=True).items() if v is not None or k == "act_seconds"})
         self._record(now, "settings", **m.model_dump(), by=p.id)
         if not self.hand:
             self._apply_settings(now)
@@ -914,7 +949,7 @@ class Table:
 
     def _seat(self, token: str, name: str, seat: int, stack: int, pin: list[str] | None) -> Person:
         self.joins += 1
-        p = Person(secrets.token_hex(8), token, name, seat, stack, self.joins, self.clock.bank, pin)
+        p = Person(secrets.token_hex(8), token, name, seat, stack, self.joins, self.bank_seconds, pin)
         self.people[p.id] = p
         self._remember(token)
         return p
@@ -941,7 +976,8 @@ class Table:
 
     def _close_line(self, p: Person, now: float) -> None:
         self._record(now, "out", person=p.id, name=p.name, stack=p.stack, bought_in=p.bought_in)
-        self.gone.append({"person": p.id, "name": p.name, "bought_in": p.bought_in, "stack": p.stack, "token": p.was})
+        self.gone.append({"person": p.id, "name": p.name, "bought_in": p.bought_in, "stack": p.stack, "token": p.was,
+                          "bank": p.bank})
         if len(self.gone) > MAX_GONE:
             a, b = self.gone[:2]
             self.gone[:2] = [{"person": "earlier", "name": "Earlier players", "token": None,
@@ -954,6 +990,7 @@ class Table:
             if old["token"] == p.token and same_name(old["name"], p.name):
                 self.gone.remove(old)
                 p.bought_in += old["bought_in"] - old["stack"]
+                p.bank = min(p.bank, old.get("bank", p.bank))
                 return old["person"]
         return None
 
@@ -976,6 +1013,8 @@ class Table:
             self.cohost = None
         if self.offer and p.id in (self.offer["person"], *self.offer["answers"]):
             self._roll_off(now)
+        if in_hand and self._actor() is p:
+            self._use_bank(p, now)
         if not in_hand:
             self._close_line(p, now)
             del self.people[p.id]
@@ -1016,6 +1055,7 @@ class Table:
         for r in self.requests.values():
             if here and r["replaces"] == person_id and r["ask_until"] is None:
                 r["ask_until"] = now + ASK_SECONDS
+        self.watch(now)
         p = self.people[person_id]
         if not here or not p.dropped:
             return False
@@ -1051,6 +1091,14 @@ class Table:
         if self.status == "playing" and not self.hand and not self.flip and self.next_at is None and len(self._ready()) >= 2:
             self.next_at = max(now + self.clock.between_hands, self.own_until or 0)
         self._ask_choice(now)
+        self.watch(now)
+
+    def _choices(self) -> list[str]:
+        """The table's games with enough cards for those who would be dealt in."""
+        return [g for g in self.games if len(self._ready()) <= GAME_SEATS.get(g, SEATS)]
+
+    def _bomb_size(self) -> int | None:
+        return self.bomb * self.stakes["big_blind"] or None
 
     def _next_button(self, players: list[Person]) -> Person:
         return next((p for p in players if p.seat > self.button), players[0])
@@ -1059,7 +1107,8 @@ class Table:
         """Dealer's choice: ask whoever gets the button, or stop asking when it is not the time. Who is asked stays asked, also when
         somebody sits down before them, until they leave or sit out: then it goes to the next one."""
         players = self._ready()
-        if self.choice == "off" or self.chooser or self.status != "playing" or self.hand or self.flip or len(players) < 2 or len(self.games) < 2:
+        if self.choice == "off" or self.chooser or self.status != "playing" or self.hand or self.flip or len(players) < 2 \
+                or len(self._choices()) < (1 if self.bomb else 2):
             self.choosing = None
             return
         if self.choosing and any(p.id == self.choosing["person"] for p in players):
@@ -1082,8 +1131,8 @@ class Table:
         p, self.choosing = self.people[self.choosing["person"]], None
         self.chooser, self.orbit = p.id, p.seat
         game = self.games[self.game_index]
-        self._record(now, "choice", person=p.id, game=game, by=by)
-        name = GAMES[game]["name"]
+        self._record(now, "choice", person=p.id, game=game, bomb=self.bombing, by=by)
+        name = GAMES[game]["name"] + (", bomb pot" if self.bombing else "")
         self._say(now, f"{p.name} chose {name}" if by == "player" else f"{p.name} did not choose, so {name} goes on")
 
     def _flippers(self) -> list[str]:
@@ -1114,7 +1163,12 @@ class Table:
         amount, self.flip = self.flip["amount"], None
         # The button stays where it is for the next hand. If nobody sits there now, the last one before it stands in.
         button = max((p.seat for p in players if p.seat <= self.button), default=players[-1].seat)
-        self._begin(now, players, "nlhe", button, amount)
+        self._begin(now, players, self._flip_game(), button, amount)
+
+    def _flip_game(self) -> str:
+        """The game of the hand before, or the one chosen since. A flip changes neither the rotation nor the choice."""
+        last = self.history[-1]["game"] if self.history else None
+        return last if self.choice == "off" and last in self.games else self.games[self.game_index]
 
     def _flip_off(self, now: float, by: str | None = None) -> None:
         self.flip = None
@@ -1134,20 +1188,21 @@ class Table:
         if len(players) < 2:
             return
         self.button = next((p for p in players if p.id == self.chooser), self._next_button(players)).seat
-        self.chooser = None
-        self._begin(now, players, self.games[self.game_index], self.button)
+        bomb, self.chooser, self.bombing = self._bomb_size() if self.bombing else None, None, False
+        self._begin(now, players, self.games[self.game_index], self.button, bomb=bomb)
 
-    def _begin(self, now: float, players: list[Person], game: str, button: int, flip: int | None = None) -> None:
+    def _begin(self, now: float, players: list[Person], game: str, button: int, flip: int | None = None,
+               bomb: int | None = None) -> None:
         self.own, self.own_until, self.hunt = {}, None, []
         self.rolled = None
         self.dealt = {p.seat: p.id for p in players}
         self.names = {p.seat: p.name for p in players}
         self.hand_id = secrets.token_hex(8)
         self.hand = Hand.new(self.hand_id, game, [(p.seat, p.stack) for p in players], button, Stakes(**self.stakes),
-                             self.run_twice == "ask" and not flip, flip)
+                             self.run_twice == "ask" and not flip, flip, bomb)
         self.hand_number += 1
         self.logged = 0
-        self._record(now, "deal", number=self.hand_number, hand=self.hand_id, game=game, flip=flip,
+        self._record(now, "deal", number=self.hand_number, hand=self.hand_id, game=game, flip=flip, bomb=bomb,
                      button=button, stakes=self.stakes,
                      players=[{"seat": p.seat, "person": p.id, "name": p.name, "stack": p.stack} for p in players])
         self._record_actions(now, "table")
@@ -1175,7 +1230,16 @@ class Table:
         if self.hand.done:
             self._finish(now)
         elif moved:
-            self.deadline = now + self.clock.turn
+            self.deadline = None if self.act_seconds is None else now + self.act_seconds
+            self.watch(now)
+
+    def watch(self, now: float) -> None:
+        """Without a time limit only someone who is not there has a deadline, or they would hold up the table."""
+        if self.act_seconds is None and not self.offer and (p := self._actor()):
+            if p.id in self.online and not p.sitting_out:
+                self.deadline = None
+            elif self.deadline is None:
+                self.deadline = now + self.clock.away
 
     def _run_out(self, now: float, count: int) -> None:
         self.asked = None
@@ -1218,11 +1282,11 @@ class Table:
         if self.hands_in_game >= self.rotate_every:
             self.hands_in_game = 0
             self.game_index = (self.game_index + 1) % len(self.games)
-        self._between(now, refill=not hand.flip)
+        self._between(now, dealt=not hand.flip)
         self._schedule(now)
 
-    def _between(self, now: float, refill: bool = True) -> None:
-        """Everything that was waiting for the hand to end."""
+    def _between(self, now: float, dealt: bool = False) -> None:
+        """Everything that was waiting for the hand to end. `dealt`: it counts for the time banks of those who were there for it."""
         for p in list(self.people.values()):
             if not p.token:
                 self._close_line(p, now)
@@ -1232,23 +1296,27 @@ class Table:
                 self._set_chips(p, p.new_stack, now, "set_stack")
                 p.new_stack = None
             self._land_rebuy(p, now)
-            if refill:
-                p.bank = min(self.clock.bank, p.bank + self.clock.bank_refill)
+            if dealt and self.dealt.get(p.seat) == p.id and p.id in self.online and not p.sitting_out:
+                p.bank = min(self.bank_seconds, p.bank + self.bank_seconds / self.bank_hands)
         self._apply_settings(now)
         self._approved_moves(now)
 
     def _settings(self) -> dict:
         return {"title": self.title, "stakes": self.stakes, "games": self.games, "rotate_every": self.rotate_every,
-                "run_twice": self.run_twice, "roll": self.roll, "choice": self.choice}
+                "run_twice": self.run_twice, "roll": self.roll, "choice": self.choice,
+                "act_seconds": self.act_seconds, "bank_seconds": self.bank_seconds, "bank_hands": self.bank_hands, "bomb": self.bomb}
 
     def _apply_settings(self, now: float) -> None:
         new, self.new_settings = self.new_settings, {}
         current = self.games[self.game_index]
         if new.get("choice", self.choice) != self.choice:
             self.choosing = self.chooser = self.orbit = None
-        for key in ("title", "stakes", "games", "rotate_every", "run_twice", "roll", "choice"):
+            self.bombing = False
+        for key in ("title", "stakes", "games", "rotate_every", "run_twice", "roll", "choice", "act_seconds", "bank_seconds", "bank_hands", "bomb"):
             if key in new:
                 setattr(self, key, new[key])
+        for p in self.people.values():
+            p.bank = min(p.bank, self.bank_seconds)
         if current in self.games:
             self.game_index = self.games.index(current)
         else:
@@ -1267,11 +1335,13 @@ class Table:
 
     # --- time ---
 
-    def _turn_ends(self) -> float:
+    def _turn_ends(self) -> float | None:
         if self.offer:
             return self.offer["deadline"]
         actor = self._actor()
-        return self.deadline + (actor.bank if actor else 0)
+        if self.deadline is None or not actor or self.act_seconds is None:
+            return self.deadline
+        return self.deadline + actor.bank
 
     def next_event(self, now: float) -> float | None:
         times = [None if self.choosing else self.next_at, self._choice_due(), self.own_until, self._flip_due()]
@@ -1295,9 +1365,10 @@ class Table:
                 self.hand.deal_next()
                 self._record_actions(now, "table")
             self._advance(now, moved=True)
-        elif self.hand and now >= self._turn_ends():
+        elif self.hand and (ends := self._turn_ends()) is not None and now >= ends:
             p = self._actor()
-            p.bank = 0
+            if self.act_seconds is not None:
+                p.bank = 0
             if not p.sitting_out:
                 p.timed_out, p.dropped = True, p.id not in self.online
             p.sitting_out = True
@@ -1381,7 +1452,8 @@ class Table:
             "table": {
                 "title": self.title, "status": self.status, "locked": self.locked,
                 "host": self.host, "cohost": self.cohost, "stakes": self.stakes, "games": self.games,
-                "rotate_every": self.rotate_every, "run_twice": self.run_twice, "roll": self.roll, "choice": self.choice, "game": self.games[self.game_index],
+                "rotate_every": self.rotate_every, "run_twice": self.run_twice, "roll": self.roll, "choice": self.choice,
+                "act_seconds": self.act_seconds, "bank_seconds": self.bank_seconds, "bank_hands": self.bank_hands, "bomb": self.bomb, "game": self.games[self.game_index],
                 # With dealer's choice nobody knows what comes next, or when.
                 "next_game": self.games[(self.game_index + 1) % len(self.games)] if self.choice == "off" else None,
                 "hands_left": self.rotate_every - self.hands_in_game if self.choice == "off" else None,
@@ -1395,7 +1467,8 @@ class Table:
             },
             "people": [
                 {"id": p.id, "name": p.name, "seat": p.seat, "stack": chips[p.seat] if self._in_hand(p) else p.stack,
-                 "sitting_out": p.sitting_out, "connected": p.id in self.online, "left": p.token is None}
+                 "sitting_out": p.sitting_out, "connected": p.id in self.online, "left": p.token is None,
+                 "bank": int(p.bank + 0.001)}  # before the turn that is running; its own part is in the timer
                 for p in sorted(self.people.values(), key=lambda p: p.seat)],
             # p.stack does not change until the hand is over, so chips already bet are still in it.
             "ledger": [_line(p.id, p.name, p.bought_in, p.stack, p.token is None)
@@ -1409,7 +1482,7 @@ class Table:
             "shown": self.history[-1]["shown"] if self.history and not self.hand else {},
             "rabbit": self.history[-1].get("rabbit") if self.history and not self.hand else None,
             # Never who has answered, or how: only that the question is open, and your own answer.
-            "flip": {"amount": self.flip["amount"], "deadline": _ms(self.flip["deadline"]),
+            "flip": {"amount": self.flip["amount"], "game": self._flip_game(), "deadline": _ms(self.flip["deadline"]),
                      "in": [pid for pid in self._flippers() if self.flip["answers"].get(pid)],
                      "yours": self.flip["answers"].get(me.id), "eligible": self._flippers()}
                     if self.flip and self.flip["deadline"] is not None else None,
@@ -1420,10 +1493,10 @@ class Table:
             "roll": self.offer and {"seat": self.people[self.offer["person"]].seat, "call": self.offer["call"],
                                     "deadline": _ms(self.offer["deadline"]), "yours": self.offer["answers"].get(me.id),
                                     "asked": sorted(self.people[pid].seat for pid in self.offer["answers"])},
-            "timer": None if self.offer else actor and {"seat": actor.seat, "deadline": _ms(self.deadline),
-                                "bank_deadline": _ms(self._turn_ends())},
+            "timer": None if self.offer else actor and {"seat": actor.seat, "deadline": self.deadline and _ms(self.deadline),
+                                "bank_deadline": self.deadline and _ms(self._turn_ends())},
             "choosing": self.choosing and {"seat": self.people[self.choosing["person"]].seat, "deadline": _ms(self.choosing["deadline"]),
-                                           "games": self.games, "yours": self.choosing["person"] == me.id},
+                                           "games": self._choices(), "bomb": self._bomb_size(), "yours": self.choosing["person"] == me.id},
             "next_hand_at": None if self.choosing else self.next_at and _ms(self.next_at),
             "chat": self.chat,
             "log": self.log,
@@ -1446,7 +1519,7 @@ class Table:
     def _hand_view(self, hand: Hand, seat: int | None) -> dict:
         v = hand.view(seat)
         return {
-            **{k: v[k] for k in ("hand", "game", "name", "kind", "button", "turn", "to_act", "done", "street", "pot") if k in v},
+            **{k: v[k] for k in ("hand", "game", "name", "kind", "bomb", "button", "turn", "to_act", "done", "street", "pot") if k in v},
             "board": [_card(c, own=False) for c in v["board"]],
             **({"boards": [[_card(c, own=False) for c in b] for b in v["boards"]]} if "boards" in v else {}),
             "pots": [{"amount": p["amount"], "seats": list(p["seats"])} for p in v["pots"]],
@@ -1467,7 +1540,8 @@ class Table:
               "rotate_every", "new_settings", "game_index", "hands_in_game", "button", "joins", "chat", "log",
               "history", "hand_id", "deadline", "next_at", "gone",
               "starting_stack", "hand_number", "log_id", "seq", "events", "run_twice", "asked", "flip", "roll",
-              "offer", "offered", "choice", "choosing", "chooser", "orbit")
+              "offer", "offered", "choice", "choosing", "chooser", "orbit",
+              "act_seconds", "bank_seconds", "bank_hands", "bomb", "bombing")
 
     def dump(self) -> tuple[dict, dict | None]:
         state = {k: getattr(self, k) for k in self._SAVED}
@@ -1483,7 +1557,9 @@ class Table:
         state = {"gone": [], "starting_stack": t.starting_stack, "hand_number": 0, "log_id": t.log_id, "seq": 0,
                  "events": [], "online": [], "run_twice": t.run_twice, "asked": None, "flip": None, "roll": t.roll,
                  "offer": None, "offered": None, "choice": t.choice,
-                 "choosing": None, "chooser": None, "orbit": None, **state}
+                 "choosing": None, "chooser": None, "orbit": None,
+                 "act_seconds": t.act_seconds, "bank_seconds": t.bank_seconds, "bank_hands": t.bank_hands,
+                 "bomb": 0, "bombing": False, **state}
         for k in cls._SAVED:
             setattr(t, k, state[k])
         t.people = {p["id"]: Person(**p) for p in state["people"]}
@@ -1492,7 +1568,7 @@ class Table:
         t.hand = Hand.load(hand) if hand else None
         t.logged = len(t.hand.log) if t.hand else 0
         # The clock kept running while we were down, but nobody could act: leave time to reconnect.
-        t.deadline = max(t.deadline, now + RESTART_GRACE)
+        t.deadline = t.deadline and max(t.deadline, now + RESTART_GRACE)
         # Nobody is connected, but most were a moment ago. The server takes away those who do not come back.
         t.online = {pid for pid in state["online"] if pid in t.people and t.people[pid].token}
         t.host_away_since = None if t.host in t.online else now

@@ -59,7 +59,7 @@ export function capture(hand, state, shown = {}, rabbit = null) {
       seat: p.seat, name: p.name, start: start[p.seat] ?? null, end: hand.done ? p.stack : null,
       folded: p.folded, shown: p.shown, mucked: p.mucked, cards: names(p.cards),
     })),
-    board: names(hand.board), log: log.map((e) => ({ ...e })), wins: hand.wins.map((w) => ({ ...w })),
+    board: names(hand.board), boards: hand.boards?.map(names) || null, log: log.map((e) => ({ ...e })), wins: hand.wins.map((w) => ({ ...w })),
     extra: Object.fromEntries(Object.entries(shown).map(([seat, cards]) => [seat, names(cards)])),
     rabbit: rabbit ? names(rabbit.cards) : [], // cards that would have come: never part of the board
     done: hand.done, complete: hand.done && log.length > 0,
@@ -72,7 +72,7 @@ export function merge(a, b) {
   for (const s in b.extra) extra[s] = longer(extra[s] || [], b.extra[s]);
   return {
     ...a, at: Math.min(a.at, b.at), stakes: a.sure || !b.sure ? a.stakes : b.stakes, sure: a.sure || b.sure, me: a.me ?? b.me,
-    board: longer(a.board, b.board), log: longer(a.log, b.log), wins: longer(a.wins, b.wins), extra, rabbit: longer(a.rabbit || [], b.rabbit || []),
+    board: longer(a.board, b.board), boards: a.boards && b.boards ? a.boards.map((x, i) => longer(x, b.boards[i])) : a.boards || b.boards || null, log: longer(a.log, b.log), wins: longer(a.wins, b.wins), extra, rabbit: longer(a.rabbit || [], b.rabbit || []),
     done: a.done || b.done, complete: a.complete || b.complete,
     players: a.players.map((p) => {
       const q = b.players.find((x) => x.seat === p.seat) || p;
@@ -160,17 +160,21 @@ const cap = (t) => t[0].toUpperCase() + t.slice(1);
 const made = (t) => (/^(Straight|Flush|Full house)/.test(t) ? `a ${lower(t)}` : lower(t));
 const percent = (x) => (x > 0 && x < .01 ? "under 1%" : x < 1 && x > .99 ? "over 99%" : `${Math.round(100 * x)}%`);
 
+const HALF = { high: "high", low: "low", omaha: "Omaha", draw: "draw", bacc: "baccarat", blackjack: "blackjack" };
+/** What a pot was won with. Baccarat and blackjack hands are numbers. */
+const using = (w) => (/^\d+$/.test(w.hand) ? `${w.hand} in ${HALF[w.half] || "the side hand"}` : made(w.hand));
+
 /** How it ended, in one line. you: hand.me is the person reading. */
 export function result(f, you = true) {
   if (f.void) return "Cancelled, bets returned";
   if (!f.done) return "The end was not seen";
-  const best = f.wins[0].hand ? made(f.wins[0].hand) : "", seats = [...new Set(f.wins.map((w) => w.seat))];
+  const best = f.wins[0]?.hand ? using(f.wins[0]) : "", seats = [...new Set(f.wins.map((w) => w.seat))];
   const who = listed(seats.map((s) => seatOf(f.players, s).name));
   if (you && f.me !== null) {
     const own = f.wins.filter((w) => w.seat === f.me), others = f.wins.filter((w) => w.seat !== f.me);
     if (own.length) {
-      const how = own[0].hand ? ` with ${made(own[0].hand)}` : "";
-      if (own.some((w) => others.some((o) => o.pot === w.pot && o.half === w.half))) return `Split${how}`;
+      const how = own[0].hand ? ` with ${using(own[0])}` : "";
+      if (own.some((w) => others.some((o) => o.pot === w.pot && o.half === w.half && o.run === w.run))) return `Split${how}`;
       return others.length ? `Won part of it${how}` : how ? `Won${how}` : "Won, all others folded";
     }
     if (f.folded) return !f.foldedOn ? "Folded" : f.foldedOn === "preflop" ? "Folded before the flop" : `Folded on the ${f.foldedOn}`;
@@ -509,7 +513,7 @@ export function mountReview(root, { code, art: drawings }) {
   function look(item) {
     const source = item.hand || item.rec, old = cache.get(item.id);
     if (old?.source === source) return old;
-    const hand = item.hand || compile(item.rec), view = { id: item.id, at: source.at, source, hand, f: facts(hand, item.rec), own: !item.foreign, rabbit: item.rabbit || item.rec?.rabbit || [] };
+    const hand = item.hand || compile(item.rec), view = { id: item.id, at: source.at, source, hand, f: facts(hand, item.rec), rec: item.rec, own: !item.foreign, rabbit: item.rabbit || item.rec?.rabbit || [] };
     cache.set(item.id, view);
     return view;
   }
@@ -672,9 +676,18 @@ export function mountReview(root, { code, art: drawings }) {
     if (focus && !wide()) parts?.next.focus();
   }
 
+  /** A hand this cannot draw still shows how it ended. */
   function drawDetail() {
     const v = list.find((x) => x.id === picked) || null;
     if (v === view && v) return;
+    try { fill(v); } catch (e) {
+      if (!v || v.broken) throw e;
+      v.broken = true;
+      view = null;
+      fill(v);
+    }
+  }
+  function fill(v) {
     const same = view && v && view.id === v.id;
     view = v;
     parts = null;
@@ -683,20 +696,24 @@ export function mountReview(root, { code, art: drawings }) {
     if (!same) at = 0;
     const back = button("rv-back", "All hands", () => { box.dataset.view = "list"; rows.get(picked)?.li.firstChild.focus(); }, icon("M15 5l-7 7 7 7"), el("span", "", "Back"));
     back.removeAttribute("aria-label");
-    const { hand, f } = v, top = el("div", "rv-top", null, back,
+    const { f } = v, hand = v.broken ? null : v.hand, top = el("div", "rv-top", null, back,
       el("h2", "", hand ? `${hand.game.name} ${hand.stakes.big_blind ? `${hand.stakes.small_blind}/${hand.stakes.big_blind}` : hand.stakes.small_bet}` : "Result only"),
       el("span", "rv-when", null, ...(v.at && (hand || v.f.void) ? [el("span", "rv-day", `${day(v.at)}, `), clock(v.at)] : [])));
     pane.append(top);
     if (!hand) {
       const lines = el("dl", "rv-facts");
       const line = (k, ...x) => lines.append(el("dt", "", k), el("dd", "", null, ...x));
-      if (f.board.length) line("Board", cardRow(f.board));
+      if (v.rec?.boards) v.rec.boards.forEach((b, i) => line(i ? "Second board" : "First board", cardRow(b)));
+      else if (f.board.length) line("Board", cardRow(f.board));
       if (f.cards.length) line("You", cardRow(f.cards));
       for (const p of f.players) if (p.seat !== f.me && known(p.cards)) line(p.name, cardRow(p.cards));
       if (v.rabbit.length) line("Would have come", cardRow(v.rabbit));
       line("Result", result(f, v.own));
+      if (f.wins.some((w) => w.half || w.run)) for (const w of f.wins) line(seatOf(f.players, w.seat).name,
+        [num(w.amount), w.half && `${cap(HALF[w.half] || w.half)} half`, w.hand, w.run && (w.run > 1 ? "second board" : "first board")].filter(Boolean).join(", "));
       if (f.wins.length) line("Pot", num(f.pot));
-      pane.append(el("div", "rv-scroll", null, el("p", "note", f.void ? "The table stopped this hand and gave every bet back." : "This browser was not connected during the hand, so only the end is known."), lines));
+      pane.append(el("div", "rv-scroll", null, el("p", "note", f.void ? "The table stopped this hand and gave every bet back."
+        : v.broken || v.rec?.log.length ? "This hand cannot be replayed step by step. This is how it ended." : "This browser was not connected during the hand, so only the end is known."), lines));
       return;
     }
     seen = stops(f.states);

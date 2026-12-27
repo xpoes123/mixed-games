@@ -31,8 +31,9 @@ class IllegalAction(Exception):
 
 
 class _State(State):
-    """PokerKit with two corrections: odd chips, and fixed-limit betting around short all-ins (not tested yet). And with draw streets
-    that have no betting (`quiet`, their numbers), on which each player gets the new cards before the next one draws.
+    """PokerKit with two corrections: odd chips, and fixed-limit betting around short all-ins (not tested yet). And with streets
+    that have no betting (`quiet`, their numbers): draws, on which each player gets the new cards before the next one draws, and the first
+    street of a bomb pot.
 
     Fixed limit: `level` is the last full wager. An all-in at least half a bet above it is a full wager and becomes the
     new level. A smaller one changes nothing but the price to call: the next raise completes it to level + one bet, it does
@@ -179,14 +180,15 @@ def seal(salt: str, i: int, card: str) -> str:
 class Hand:
     @classmethod
     def new(cls, hand_id: str, game: str, seats: list[tuple[int, int]], button: int, stakes: Stakes,
-            ask_runs: bool = False, flip: int | None = None) -> "Hand":
-        """`flip`: everyone puts in exactly this much before the deal, and there is nothing to decide."""
-        return cls(hand_id, game, seats, button, stakes, [_new_deck()], ask_runs, flip)
+            ask_runs: bool = False, flip: int | None = None, bomb: int | None = None) -> "Hand":
+        """`flip`: everyone puts in exactly this much before the deal, and there is nothing to decide.
+        `bomb`: everyone antes this much, or all they have. No blinds, and the betting starts on the flop."""
+        return cls(hand_id, game, seats, button, stakes, [_new_deck()], ask_runs, flip, bomb)
 
     @classmethod
     def load(cls, d: dict) -> "Hand":
         hand = cls(d["id"], d["game"], d["seats"], d["button"], Stakes(**d["stakes"]), d["decks"], d.get("ask_runs", False),
-                   d.get("flip"))
+                   d.get("flip"), d.get("bomb"))
         for seat, action, amount, cards, *flag in d["actions"]:
             if action == "runs":
                 hand.choose_runs(amount)
@@ -200,11 +202,11 @@ class Hand:
 
     def dump(self) -> dict:
         return {"v": 1, "id": self.id, "game": self.game, "seats": [list(s) for s in self.start], "button": self.button,
-                "stakes": asdict(self.stakes), "ask_runs": self.ask_runs, "flip": self.flip,
+                "stakes": asdict(self.stakes), "ask_runs": self.ask_runs, "flip": self.flip, "bomb": self.bomb,
                 "decks": [{k: list(v) for k, v in d.items()} for d in self.decks],
                 "actions": [list(a) for a in self.actions]}
 
-    def __init__(self, hand_id, game, seats, button, stakes, decks, ask_runs, flip=None):
+    def __init__(self, hand_id, game, seats, button, stakes, decks, ask_runs, flip=None, bomb=None):
         """Use new() or load()."""
         numbers = [s for s, _ in seats]
         if game not in GAMES:
@@ -217,9 +219,13 @@ class Hand:
             raise ValueError("bad stacks")
         if flip is not None and (type(flip) is not int or not 1 <= flip <= min(stack for _, stack in seats)):
             raise ValueError("bad flip")
+        if bomb is not None and (type(bomb) is not int or bomb < 1 or flip is not None or not BOARD[game]):
+            raise ValueError("bad bomb")
         self.id, self.game, self.button, self.stakes = hand_id, game, button, stakes
         self.start = [tuple(s) for s in seats]
         self.rules = GAMES[game]
+        if flip:  # nothing to decide, so no draw either: the cards dealt count
+            self.rules = {**self.rules, "streets": [s for s in self.rules["streets"] if not s[3]]}
         ring = sorted(self.start, key=lambda s: (s[0] <= button, s[0]))  # left of the button first, the button last
         self.seats = [s for s, _ in ring]
         n = len(ring)
@@ -230,6 +236,7 @@ class Hand:
         # A flip is a hand in which the ante is all that anybody has. The chips beside it never enter PokerKit.
         self.flip = flip
         self.aside = [0 if flip is None else stack - flip for _, stack in ring]
+        self.bomb = bomb
         self.runs = None  # how often the rest of the board is dealt, once that is decided
         self.actions = []
         self.log = []
@@ -252,11 +259,11 @@ class Hand:
             tuple(Street(False, tuple(c == "u" for c in hole), board, draw, opens[i > 0],
                          blinds[1] * (2 if bet == "big" and fixed else 1), None)
                   for i, (_, hole, board, draw, bet) in enumerate(self.rules["streets"])),
-            LIMITS[self.rules["limit"]], True, (flip or (stakes.ante if bring_in else 0),) * n, (0, 0) if bring_in else blinds,
+            LIMITS[self.rules["limit"]], True, (flip or bomb or (stakes.ante if bring_in else 0),) * n, (0, 0) if bring_in or bomb else blinds,
             stakes.bring_in if bring_in else 0, tuple(stack - aside for (_, stack), aside in zip(ring, self.aside)), n,
             mode=Mode.TOURNAMENT,  # everyone shows once a player is all in and the betting is over
             full_blind_or_straddle_status=True)  # a short big blind still costs the others a full one
-        self.state.quiet = {i for i, street in enumerate(self.rules["streets"]) if street[4] == "none"}
+        self.state.quiet = {i for i, street in enumerate(self.rules["streets"]) if street[4] == "none"} | ({0} if bomb else set())
         try:
             self._run()
         except Exception as e:  # PokerKit messages can contain cards
@@ -571,7 +578,7 @@ class Hand:
         s = self.state
         viewer = self.seats.index(seat) if seat in self.seats else None
         return {
-            "hand": self.id, "game": self.game, "name": self.rules["name"], **({"kind": "flip"} if self.flip else {}), "button": self.button, "turn": self.turn,
+            "hand": self.id, "game": self.game, "name": self.rules["name"], **({"kind": "flip"} if self.flip else {}), "bomb": self.bomb, "button": self.button, "turn": self.turn,
             "to_act": self.to_act, "done": self.done, "street": self.rules["streets"][self.street][0],
             "board": [self._face(c) for c in self._board()],
             **({"boards": [[self._face(c) for c in self._board(run)] for run in (1, 2)]} if self.runs == 2 else {}),

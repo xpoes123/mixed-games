@@ -51,7 +51,7 @@ HTTP
 WebSocket `/api/t/{code}/ws`. Client sends `{id, type, ...}`, gets `{re: id, ok}` or `{re: id, error: "<code>"}`.
 - Any command may carry `key`, so that sending it again after a lost connection does not do it twice. `ping` measures the connection. Details in docs/API.md.
 - Player: `act {turn_id, action, amount?, cards?}`, `sit_out`, `sit_in`, `leave`, `show {cards}`, `rabbit {hand}`, `chat {text}`
-- Player: `run_twice {turn_id, yes}` and `flip_join {yes}`, only while it is asked. `roll_offer {turn_id, call}` in place of `act`, `roll_answer {yes}` while it is asked. `choose_game {game}` when it is your choice
+- Player: `run_twice {turn_id, yes}` and `flip_join {yes}`, only while it is asked. `roll_offer {turn_id, call}` in place of `act`, `roll_answer {yes}` while it is asked. `choose_game {game, bomb?}` when it is your choice
 - Host and co-host: `flip_start {amount}`, `flip_cancel`
 - Player: `rebuy {amount}`, `rebuy_cancel`. Host and co-host: `rebuy_answer {person, ok, amount?}`
 - Host: `approve {request, stack, seat, replaces?}`, `decline {request}`, `kick`, `set_stack`, `start`, `pause`, `settings`, `transfer`
@@ -125,6 +125,11 @@ The table sees "Maya moved to a new device" in the log, so a takeover is never s
 who is not a member.
 
 ## Play rules
+- 8-game order: 2-7 Triple Draw, Limit Hold'em, Omaha 8, Razz, Stud, Stud 8, No Limit Hold'em, PLO. Host may choose a subset, and PLO with 5 or 6 cards.
+- Time to act: host setting `act_seconds`, 5 to 600, default 30, or no limit. Then a time bank runs: `bank_seconds`, 0 or 5 to 300, default 60. Only seconds used come off; an
+  empty one is full again after `bank_hands` hands dealt to the player, 2 to 200, default 20, in equal steps. Not while sitting out or away. Everyone sees every bank.
+  Without a limit nobody who is there is folded by time; who is disconnected or sitting out has 30 seconds.
+- On expiry: check if free, else fold; stand pat on a draw. Disconnected plays the same timer, no longer
 - 8-game order: 2-7 Triple Draw, Limit Hold'em, Omaha 8, Razz, Stud, Stud 8, No Limit Hold'em, PLO. Host may choose a subset, PLO with 5 or 6 cards, Drawmaha, Omahabac and Omahajack.
 - Split pot games: half to the best Omaha hand, half to the second hand, odd chip to the Omaha half, side pots layer by layer. Drawmaha (Sviten Special): your own five
   cards after one draw. Omahabac and Omahajack: the three cards your best Omaha hand leaves, as baccarat or blackjack; cards speak, equal values split, and if all are bust the
@@ -138,11 +143,13 @@ who is not a member.
 - Run it twice: when players are all in with board cards to come, everyone still in the hand is asked, 10 seconds. All must say yes. The rest of the board
   is dealt twice from the same deck in order: all of run 1, then all of run 2, no reshuffle. Each pot is halved, odd chip to run 1. Host setting `run_twice`: `ask` or `off`.
 - Flip: the host or co-host names an amount, 15 seconds to say yes. Nobody is in without their own yes; sitting out does not matter. Everyone in puts
-  in exactly that much, two hold'em cards each face up, no betting, one board, ties split. A real hand: sealed deck, ledger, history, game log. In a
+  in exactly that much, the game of the hand before (or the last one chosen), hands face up, no betting and no draw, one board, ties split. A real hand: sealed deck, ledger, history, game log. In a
   hand file it is a hand whose ante is everyone's whole stack. The button, blinds and rotation do not move. Works while paused.
 - The roll: on the river, facing a bet, when a call or a fold ends the hand, that player may offer a roll: 5 to 95 percent call, the rest fold. Everyone else still in the
   hand is asked, 10 seconds, and all must say yes. The turn clock stands still meanwhile. Then all those hands are opened for the whole table, the server rolls 1 to 100 with
   `secrets` and plays the result, in one stored step: no backing out, no second roll. One offer per turn, no raises. The next deal waits 11 seconds longer. Host setting `roll`: `ask` or `off`.
+- Bomb pots, host setting `bomb`: 0, or 1 to 50 big blinds. With dealer's choice the chooser also says bomb or no bomb, for that one hand. Everyone dealt in antes that much, or all
+  they have with side pots as usual; no blinds, no betting before the flop, then normal betting from the left of the button. One board. Drawmaha draws and running it twice as always.
 - Dealer's choice, host setting `choice`: `off`, `hand` or `orbit`. Before every hand, or once per round of the button, the player who gets the button picks one of the
   table's games. 20 seconds, counted from the end of the hand before; no choice, or away: the last game goes on. The game stays until the next choice. It holds up only
   the deal. Who leaves or sits out while choosing passes it on. A flip neither uses up a choice nor moves the button. Everybody sees who is choosing and what came of it.
@@ -164,7 +171,7 @@ who is not a member.
 So that chips can always be accounted for, whatever happens to a table. `gamelog.db`, next to the main database, mode 0600.
 - Kept, with server times: table settings and every change to them, requests for a seat, joining, leaving, kicks, moving to another device (only that
   it happened, and how), roles, buy-ins, rebuys, `set_stack`, all with who did it. Flips and who said yes. Rolls: who offered,
-  the percent, the number and what was played, or that it was declined. Dealer's choices: who, which game,
+  the percent, the number and what was played, or that it was declined. Dealer's choices: who, which game, bomb or not,
   and whether they, the clock or their being away decided. Per hand: number, game, blinds, button, seats, names,
   starting stacks, every action with its amount and whether the player, the clock, a roll or their leaving did it, pots, refunds, whether it ran twice, who won how
   much (per run and pot), ending stacks, cancelled hands. Server starts.

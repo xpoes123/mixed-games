@@ -33,9 +33,9 @@ def one(job):
             assert m["pick"] == ("call" if m["roll"] <= 61 else "fold"); wait("G.over"); assert ev("!!P[0].live") == (m["pick"] == "call"), "the pick was not played"; said = str(m)
         elif what == "flip":
             wait(MINE); g.keyboard.press("Shift+F"); ev("bot=()=>['fold'];0"); g.wait_for_timeout(300); g.keyboard.press("f") if ev("call()>0") else g.keyboard.press("c")
-            wait("G.flip&&!$('#in').hidden"); g.wait_for_timeout(500); shot("0ask"); g.keyboard.press("1"); wait("G.flip&&P[0].cards.length==2"); before = ev("P.map(p=>p.stack+p.bet).reduce((a,b)=>a+b,0)")
-            assert ev("nc") == 2; wait("inn().every(p=>p.eq)"); g.wait_for_timeout(300); shot("1cards"); wait("G.paid"); g.wait_for_timeout(700); shot("2won")
-            assert ev("P.reduce((a,p)=>a+p.stack,0)") == before, "chips changed"; said = g.locator("#msg").text_content(); wait("!G.flip"); assert ev("nc") == (6 if game == "plo6" else 2)
+            wait("G.flip&&!$('#in').hidden"); g.wait_for_timeout(500); shot("0ask"); g.keyboard.press("1"); n = {"nlh": 2, "plo6": 6}.get(game, 5); wait(f"G.flip&&P[0].cards.length=={n}"); before = ev("P.map(p=>p.stack+p.bet).reduce((a,b)=>a+b,0)")
+            assert ev("nc") == n and ev("$('#game').textContent.includes('flip for')"); wait("inn().every(p=>p.eq)"); g.wait_for_timeout(300); shot("1cards"); wait("G.paid"); g.wait_for_timeout(700); shot("2won")
+            assert ev("P.reduce((a,p)=>a+p.stack,0)") == before, "chips changed"; said = g.locator("#msg").text_content(); wait("!G.flip&&!G.over&&P[0].cards.length"); assert ev("[nc,game()]") == [n, game], "another game after the flip"
             # nobody but us: called off, nobody pays
             ev("window.agree=0;Math.random=()=>.9;bot=()=>['fold'];startFlip(500)"); g.wait_for_timeout(200)
             for _ in range(200):
@@ -45,7 +45,7 @@ def one(job):
             g.keyboard.press("1"); wait("$('#msg').textContent.includes('Not enough')"); wait("!G.flip&&P[0].cards.length")
         elif what == "choice":
             wait(MINE); g.keyboard.press("s"); g.click(".sw[data-k=choice] [data-v=on]"); g.click(".sw[data-k=modes] [data-v=nlh]"); g.wait_for_timeout(400); shot("0host"); assert ev("cfg.modes.join()") == "plo6,drawmaha,omahabac,omahajack"; assert not g.locator(".sw[data-k=game]").is_visible(); g.click("#done")
-            ev("btn=5;window.log=[];0"); ev("bot=p=>{log.push([p.i,board.length]);return['call']};turn(['fold'])"); wait("!$('#choose').hidden"); g.wait_for_timeout(500); assert ev("[...document.querySelectorAll('#choose [data-g]')].map(b=>b.dataset.g)") == ["plo6", "drawmaha", "omahabac", "omahajack"]
+            ev("btn=5;window.log=[];0"); ev("bot=p=>{log.push([p.i,board.length]);return['call']};turn(['fold'])"); g.wait_for_timeout(300); g.keyboard.press("n"); wait("!$('#choose').hidden"); g.wait_for_timeout(500); assert ev("[...document.querySelectorAll('#choose [data-g]')].map(b=>b.dataset.g)") == ["plo6", "drawmaha", "omahabac", "omahajack"]
             q = ev("(()=>{const r=$('#choose').getBoundingClientRect();return[r.left,r.right,r.bottom,Math.max(...[...$('#choose').querySelectorAll('button')].map(b=>b.getBoundingClientRect().right))]})()"); assert q[0] >= 0 and q[1] <= w and q[2] <= h + 1 and q[3] <= q[1] - 6, q
             g.keyboard.press("3"); g.keyboard.press("b"); shot("1pick"); ev("log.length=0"); g.keyboard.press("Enter"); wait("half&&half.name=='Omahabac'&&P[0].cards.length==5"); assert ev("btn") == 0 and ev("G.bomb") == 100
             wait("board.length==3"); shot("2flop"); assert ev("P.every(p=>p.put==100)") and ev("pot") == 600, ev("P.map(p=>p.put)"); wait("log.length"); assert ev("log[0]") == [1, 3], "the first to act is not left of the button, on the flop"
@@ -64,7 +64,7 @@ def one(job):
 
 
 if __name__ == "__main__":
-    bad = 0; jobs = [("nlh", 390, 664, "mix"), ("plo6", 390, 664, "mix"), ("omahajack", 1280, 720, "mix"), ("nlh", 1280, 720, "refuse"), ("nlh", 390, 664, "flip"), ("plo6", 1280, 720, "flip"), ("nlh", 390, 664, "away"), ("nlh", 390, 664, "choice"), ("nlh", 1280, 720, "choice")]
+    bad = 0; jobs = [("nlh", 390, 664, "mix"), ("plo6", 390, 664, "mix"), ("omahajack", 1280, 720, "mix"), ("nlh", 1280, 720, "refuse"), ("nlh", 390, 664, "flip"), ("drawmaha", 390, 664, "flip"), ("omahajack", 1280, 720, "flip"), ("plo6", 1280, 720, "flip"), ("nlh", 390, 664, "away"), ("nlh", 390, 664, "choice"), ("nlh", 1280, 720, "choice")]
     with ProcessPoolExecutor(9) as ex:
         todo = {ex.submit(one, j): j for j in jobs}
         for f in as_completed(todo):

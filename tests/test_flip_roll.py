@@ -54,7 +54,7 @@ def test_a_flip_from_start_to_end():
     assert view(t)["flip"] is None and view(t)["flip_next"] == 300
     due(t)
     ids = [person(t, i).id for i in range(4)]
-    assert view(t)["flip"] == {"amount": 300, "deadline": int((NOW + 15) * 1000), "in": [], "yours": None, "eligible": ids}
+    assert view(t)["flip"] == {"amount": 300, "game": "nlhe", "deadline": int((NOW + 15) * 1000), "in": [], "yours": None, "eligible": ids}
     send(t, person(t, 1), "flip_join", yes=True)
     send(t, person(t, 0), "flip_join", yes=True)
     send(t, person(t, 2), "flip_join", yes=True)
@@ -407,7 +407,7 @@ def test_the_time_bank_pays_only_for_the_time_before_the_offer(monkeypatch):
         assert t.offer
         answer(t, yes, NOW + 44)
         if yes:
-            assert p.bank == 20  # 15 left and 5 for the hand
+            assert p.bank == 18  # 15 left and 3 for the hand
         else:
             assert view(t, p, NOW + 44)["timer"]["bank_deadline"] == mod._ms(NOW + 59)
             due(t, NOW + 59)

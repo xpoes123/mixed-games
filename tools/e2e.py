@@ -78,6 +78,8 @@ class Leaks:
             hands = [(h, h.get("shown") or {}, True) for h in m["history"]] + ([(m["hand"], m["shown"], False)] if m["hand"] else [])
             for h, shown, past in hands:
                 public |= {c["salt"] for board in (h["board"], *(h.get("boards") or [])) for c in board}
+                opened = [e["card"] for e in h.get("log", []) if e["type"] == "draw_open"]  # Drawmaha: everybody sees it, kept or not
+                public |= {c["salt"] for c in opened}
                 for cards in shown.values():
                     public |= {c["salt"] for c in cards}
                 for p in h["players"]:
@@ -86,7 +88,7 @@ class Leaks:
                         public |= {c["salt"] for c in p["cards"] if "salt" in c}
                         if p["shown"] and not past and not any(e["type"] == "show" and e["seat"] == p["seat"] for e in h["log"]):
                             out.append(f"{who} was sent seat {p['seat']}'s cards without a showdown")
-                    elif any(c != {"down": True} for c in p["cards"]):
+                    elif any(c != {"down": True} and c not in opened for c in p["cards"]):
                         out.append(f"{who} was sent a face for seat {p['seat']}'s hidden cards")
             self._walk(m, seen)
             for salt in seen:
@@ -213,6 +215,8 @@ class Player:
         if not s or not s.get("legal"):
             return None
         key = s["hand"]["hand"], s["hand"]["turn"]
+        if s["legal"].get("draw") or s["legal"].get("draw_keep"):
+            return await self.draw(key)
         bar = self.page.locator(f"{BAR}:not(.wait)")
         end = time.monotonic() + 10
         while not await bar.is_visible():
@@ -241,6 +245,24 @@ class Player:
         await self.until("the action to count", lambda s: self._turn() != key, 5)
         return choice
 
+    async def draw(self, key) -> str:
+        """Drawmaha: one card face up and swapped on a computer, two cards on a phone."""
+        if self.state["legal"].get("draw"):
+            await expect(self.page.locator(".pills .dr")).to_be_visible(timeout=10_000)
+            await asyncio.sleep(.6)
+            n = 2 if self.view is PHONE else 1
+            for i in range(n):
+                box = sorted([await c.bounding_box() for c in await self.page.locator(".card.mine").all()], key=lambda b: b["x"])[i]
+                x, y = box["x"] + box["width"] * .3, box["y"] + box["height"] * .45
+                await (self.page.touchscreen.tap(x, y) if self.view is PHONE else self.page.mouse.click(x, y))
+                await asyncio.sleep(.35)
+            await expect(self.page.locator(".pills .dr span")).to_have_text("Draw 2" if n == 2 else "Draw 1 face up")
+            await self.page.locator(".pills .dr").click()
+        else:
+            await self.page.locator(".pills .swap").click()
+        await self.until("the draw to count", lambda s: self._turn() != key, 5)
+        return "draw"
+
     def _turn(self) -> tuple | None:
         s = self.state
         return (s["hand"]["hand"], s["hand"]["turn"]) if s.get("legal") else None
@@ -259,11 +281,11 @@ class World:
     async def person(self, name: str, view: dict = DESKTOP) -> Player:
         return await Player(self, name, view).open()
 
-    async def table(self, *names: str, stack: int = 1000, start: bool = True, views=(DESKTOP, PHONE, PHONE)) -> list[Player]:
+    async def table(self, *names: str, stack: int = 1000, start: bool = True, views=(DESKTOP, PHONE, PHONE), games=("nlhe",), **more) -> list[Player]:
         """Seat people quickly: requests through the API, then everybody opens the page. The first one hosts."""
         people = [await self.person(n, v) for n, v in zip(names, views)]
         host, *others = people
-        self.code = (await host.api("/tables", {"title": "Test", "name": host.name, "stack": stack, "pin": "135790", "games": ["nlhe"],
+        self.code = (await host.api("/tables", {"title": "Test", "name": host.name, "stack": stack, "pin": "135790", "games": list(games), **more,
                                                 "stakes": {"small_blind": 5, "big_blind": 10}}))["code"]
         await host.page.goto(f"/t/{self.code}")
         await host.until("the first state", lambda s: True)
@@ -522,6 +544,24 @@ async def headsup(w: World) -> str:
     return "blinds, order and button right in 2 hands, all in run twice after a reload"
 
 
+async def split(w: World) -> str:
+    """Two people play a hand of each split pot game to the end, a computer and a phone. Both see each half said."""
+    people = await w.table("Maya", "Leo", games=("drawmaha", "omahabac", "omahajack"), rotate_every=1)
+    said = []
+    for i, pre in enumerate(("Draw", "Bacc", "Blackjack")):
+        await asyncio.gather(*(w.play(people, 1), *(expect(p.page.locator(".msg.on")).to_contain_text(pre + ": ", timeout=45_000) for p in people)))
+        h = people[0].state["hand"]
+        assert {x["half"] for x in h["wins"]} - {"omaha", "draw", "bacc", "blackjack"} == set(), h["wins"]
+        for p in people:
+            await p.page.screenshot(path=SHOTS / f"split-{pre}-{p.name}.png")
+        said.append(h["game"])
+        if i < 2:
+            await asyncio.gather(*(p.until("the next hand", lambda s: s["hand"]["hand"] != h["hand"] and not s["hand"]["done"], 20) for p in people))
+    draws = [e for _, m in w.leaks.messages if m["hand"] for e in m["hand"]["log"] if e["type"] == "draw"]
+    assert {e["count"] for e in draws} == {1, 2}, "the draws did not happen"
+    return "one hand each of " + ", ".join(said)
+
+
 async def allin(p: Player) -> None:
     while p.state["hand"]["to_act"] is not None and not p.state["run_twice"]:
         await p.act("allin")
@@ -562,7 +602,7 @@ async def open_panel(p: Player, tab: str) -> None:
     await p.page.get_by_role("tab", name=tab).click()
 
 
-STEPS = {f.__name__: f for f in (join, play, reload, pin, move, rebuy, leave, headsup, alone)}
+STEPS = {f.__name__: f for f in (join, play, reload, pin, move, rebuy, leave, headsup, alone, split)}
 
 
 # --- running --------------------------------------------------------------------------------------

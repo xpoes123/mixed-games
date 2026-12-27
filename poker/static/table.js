@@ -91,11 +91,31 @@ function v5(a) {
 }
 function pick(a, n) { return n == 0 ? [[]] : a.length < n ? [] : [...pick(a.slice(1), n - 1).map(p => [a[0], ...p]), ...pick(a.slice(1), n)]; }
 const OMAHA = ['plo', 'plo5', 'plo6'];
+/* Split pots: half for the Omaha hand, half for a second hand. Drawmaha: the five you hold. The others: what the three cards are worth that the
+   best Omaha hand leaves over. Cards speak: if several pairs make that Omaha hand, the best second hand counts. value: below 0 is bust. */
+const face10 = c => (c >> 2) == 12 ? 11 : Math.min(10, (c >> 2) + 2);
+const SIDES = {
+  drawmaha: {pre: 'Draw'},
+  omahabac: {pre: 'Bacc', value: L => L.reduce((n, c) => n + face10(c) % 10, 0) % 10},
+  omahajack: {pre: 'Blackjack', value(L) { let n = L.reduce((n, c) => n + face10(c), 0), a = L.filter(c => face10(c) == 11).length; while (n > 21 && a--) n -= 10; return n > 21 ? -1 : n; }},
+};
+/** A player's two hands: o, the Omaha hand, and d, the second one. */
+function both(game, hole, board) {
+  const h = hole.map(id), {value} = SIDES[game], o = best(game, hole, board);
+  if (!value) return {o, d: h.length == 5 ? v5(h) : null};
+  let d = null; if (!o) return {o, d};
+  for (const pair of pick(h, 2)) {
+    const cs = pair.map(i => hole[h.indexOf(i)]); if (best(game, cs, board).k != o.k) continue;
+    const use = h.filter(c => !pair.includes(c)), k = value(use); if (!d || k > d.k) d = {k, use};
+  }
+  return {o, d};
+}
+const sideWord = (game, d) => SIDES[game].value ? d.k < 0 ? 'bust' : String(d.k) : say(d).toLowerCase();
 /** Best hand from codes. Omaha plays exactly two of your own. Null when there is nothing to name yet. */
 function best(game, hole, board) {
   const h = hole.map(id), b = board.map(id);
   if (b.length < 3 || h.length < 2) return null;
-  const all = OMAHA.includes(game) ? pick(h, 2).flatMap(x => pick(b, 3).map(y => [...x, ...y])) : game == 'nlhe' ? pick([...h, ...b], 5) : [];
+  const all = OMAHA.includes(game) || SIDES[game] ? pick(h, 2).flatMap(x => pick(b, 3).map(y => [...x, ...y])) : game == 'nlhe' ? pick([...h, ...b], 5) : [];
   return all.map(v5).reduce((m, v) => !m || v.k > m.k ? v : m, null);
 }
 const W = ['Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Jack', 'Queen', 'King', 'Ace'];
@@ -140,7 +160,8 @@ const HTML = `
 <div class="stage"><div class="felt"></div>
   <div class="pot at"></div><div class="msg at"><span></span></div><div class="dealer at">D</div></div>
 <div class="made"></div>
-<div class="pills"><button class="join" hidden><span></span><kbd>1</kbd></button><button class="pass" hidden>Not this one<kbd>2</kbd></button><button class="once" hidden>Run it once<kbd>1</kbd></button><button class="twice" hidden>Run it twice<kbd>2</kbd></button><button class="show" hidden>Show cards</button><button class="rabbit" hidden>Rabbit hunt<kbd>R</kbd></button><button class="sit" hidden><span></span><kbd>⇧O</kbd></button></div>
+<div class="pills"><button class="join" hidden><span></span><kbd>1</kbd></button><button class="pass" hidden>Not this one<kbd>2</kbd></button><button class="dr" hidden><span></span><kbd>C</kbd></button><button class="dn" hidden>Face down<kbd>D</kbd></button><button class="keep" hidden>Keep it<kbd>1</kbd></button><button class="swap" hidden>Swap, face down<kbd>2</kbd></button><button class="once" hidden>Run it once<kbd>1</kbd></button><button class="twice" hidden>Run it twice<kbd>2</kbd></button><button class="show" hidden>Show cards</button><button class="rabbit" hidden>Rabbit hunt<kbd>R</kbd></button><button class="sit" hidden><span></span><kbd>⇧O</kbd></button></div>
+<div class="choose"></div>
 <section class="bar wait" aria-label="Your action">
   <div class="size"><div class="pre"></div><div class="slide"><div class="track" role="slider" tabindex="0" aria-label="Bet size"><i></i><u></u><div class="knob"></div></div><button class="amount" aria-label="Type an exact amount"></button></div></div>
   <div class="adv" role="group" aria-label="Decide in advance"><button data-a="fold"><i></i><span></span><kbd>F</kbd></button><button data-a="call"><i></i><span></span><kbd>C</kbd></button><button data-a="any"><i></i><span>Call any</span><kbd>Y</kbd></button></div>
@@ -272,6 +293,16 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     }
     return n < 3 ? [x + k * (g.big ? 22.8 : 16), y - (g.big ? 33 : 19), k * (g.big ? 14 : 12), 1] : [...fan(i, n, x, y - (g.big ? 33 : 19), g.big ? 10 : 6.5, 5), 1];
   }
+  /* Drawmaha. offered: the seat with an open card it has yet to keep or swap. That card lies apart; one that was kept stands a little higher
+     in its owner's fan, for everybody to see. Your own picked cards stand up. */
+  const offered = h => h && !h.done && h.log.findLast(e => e.type == 'draw_open' || e.type == 'draw_keep')?.type == 'draw_open' ? h.to_act : null;
+  function spotOf(p, i) {
+    const c = p.ce[i], n = p.ce.length;
+    if (c.offer && p.i) { const [x, y] = g.bets[p.i], d = Math.sign(g.cx - x); return [g.big ? p.i == 3 ? g.cx - 118 : x : x + d * 12, g.big && p.i == 3 ? g.seats[3][1] : g.big ? y : y - 10, 0, g.bw / g.sw * .92]; }
+    if (c.offer) return [g.cx + g.hw * 1.5 + (g.big ? 22 : 12), g.hero - (g.big ? 20 : 12), 8, 1];
+    const at = [...spot(p, i, n, c.open)]; if (c.sel) at[1] -= g.big ? 30 : 24; else if (c.pub && p.i && !c.open) at[1] -= g.big ? 15 : 11; return at;
+  }
+  const refan = p => p.ce.forEach((c, i) => { const [x, y, r, s] = spotOf(p, i); if (!c.at || [x, y, r, s].some((v, k) => Math.abs(v - c.at[k]) > .01)) mv(c, x, y, {r, s, ms: 260}); });
   const buttonAt = i => {
     const n = holding(); if (!i && n > 2) return [g.cx + g.hw * (.28 * (n - 1) + .5) + 24, g.seats[0][1]];
     const [x, y] = g.seats[i], d = Math.sign(g.cx - x), low = i == 1 || i == 5;
@@ -286,7 +317,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     for (const p of P) {
       put(p.el, ...g.seats[p.i]);
       if (p.chips) { lean(p.chips, p.i); put(p.chips, ...g.bets[p.i]); }
-      p.ce.forEach((c, i) => { size(c, p.i ? g.sw : g.hw); put(c, ...spot(p, i, p.ce.length, c.open)); });
+      p.ce.forEach((c, i) => { size(c, p.i ? g.sw : g.hw); put(c, ...spotOf(p, i)); });
     }
     [...bEl, ...rEl].forEach(c => { size(c, g.bw); put(c, ...bpos(c)); });
     if (H && btnSeat != null) put(btn, ...buttonAt(P[btnSeat].i));
@@ -334,7 +365,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   let faded = false;
   function fold(still) {
     faded = true; const p = me();
-    p.ce.forEach((c, i) => { c.held = false; c.classList.remove('dim'); c.classList.add('laid'); const at = spot(p, i, p.ce.length); still ? put(c, ...at) : mv(c, at[0], at[1], {r: at[2], s: at[3], ms: 220}); });
+    p.ce.forEach((c, i) => { c.held = c.sel = false; c.classList.remove('dim'); c.classList.add('laid'); const at = spot(p, i, p.ce.length); still ? put(c, ...at) : mv(c, at[0], at[1], {r: at[2], s: at[3], ms: 220}); });
     hint();
   }
   function unfold() { if (faded) me().ce.forEach(c => c.classList.remove('laid')); faded = false; }
@@ -441,7 +472,10 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     const blinds = [];
     for (const e of log) {
       const p = who(e.seat), add = () => bets.set(e.seat, (bets.get(e.seat) || 0) + e.amount);
-      if (['blind', 'ante', 'bring_in'].includes(e.type)) { add(); const to = bets.get(e.seat); if (flip) Q.push([() => { wager(p, to); sound(() => snd.call(pan(p), .6)); }, 140]); else blinds.push(() => wager(p, to)); }
+      if (e.type == 'street' && e.name == 'draw') collect();
+      else if (e.type.startsWith('draw')) drawn(Q, h, p, e);
+      else if (e.type == 'reshuffle') Q.push([() => note('The deck ran out. Folded cards go back in', 2200)]);
+      else if (['blind', 'ante', 'bring_in'].includes(e.type)) { add(); const to = bets.get(e.seat); if (flip) Q.push([() => { wager(p, to); sound(() => snd.call(pan(p), .6)); }, 140]); else blinds.push(() => wager(p, to)); }
       else if (e.type == 'street' && !(e.name in STREET)) {
         if (!fresh) { collect(); continue; }
         Q.push([() => blinds.forEach(f => f()), 260]);
@@ -477,6 +511,34 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     return Q;
     // An all in holds the table for a moment, but only when it turns out to be one.
     function push(f) { Q.push([() => { const wait = f(); if (wait && queue && !rush) queue.unshift([() => {}, wait]); }]); }
+  }
+  /** One entry of Drawmaha's draw: cards go, new ones come, or one card face up that is kept or swapped. */
+  function drawn(Q, h, p, e) {
+    const have = codes(h.players.find(x => x.seat == p.seat)?.cards || []);
+    const toss = L => { const rest = p.ce.filter(c => !L.includes(c)); p.ce = L; mucked(p); p.ce = rest; refan(p); };
+    const get = code => { const c = mkCard(p.i ? g.sw : g.hw, (p.i ? '' : 'mine') + ' fan'); p.ce.push(c); if (!p.i) c.style.zIndex = 29 + p.ce.length; if (code) face(c, code); return c; };
+    const deal = n => { for (let k = 0; k < n; k++) Q.push([() => {
+      const c = get(p.i ? null : have.find(x => !p.ce.some(y => y.code == x))); refan(p); dealTo(c, spotOf(p, p.ce.length - 1));
+      if (c.code) setTimeout(() => { turnUp(c); if (!rush) snd.flip(); }, rush ? 0 : 150);
+    }, 110]); };
+    if (e.type == 'draw') {
+      Q.push([() => {
+        speak(p, e.count ? 'Draws ' + e.count : 'Stands pat'); if (!e.count) return sound(() => snd.knock(pan(p), p.i ? .5 : 1));
+        let L = p.i ? p.ce.slice(0, e.count) : p.ce.filter(c => have.length ? !have.includes(c.code) : c.sel); if (L.length != e.count) L = p.ce.slice(0, e.count);
+        toss(L); sound(() => snd.fold(pan(p), .5));
+      }, e.count ? 420 : 500]);
+      if (!e.open) deal(e.count);
+    } else if (e.type == 'draw_open') {
+      Q.push([() => { const c = get(e.card.card); c.offer = c.pub = true; c.style.zIndex = 40; const [x, y, r, s] = spotOf(p, p.ce.length - 1); slideIn(c, x, y, r, 60, 0, 0, s); }, 320],
+        [() => { p.ce.forEach(c => { if (c.offer) turnUp(c); }); sound(() => snd.flip(pan(p))); }, 350]);
+    } else {
+      Q.push([() => {
+        const c = p.ce.find(c => c.offer); speak(p, e.keep ? 'Keeps it' : 'Swaps it'); if (!c) return;
+        c.offer = false; c.style.zIndex = p.i ? '' : 29 + p.ce.length; if (e.keep) refan(p); else toss([c]);
+      }, 350]);
+      if (!e.keep) deal(1);
+    }
+    Q.push([() => { if (!p.i) hint(); }, 250]);
   }
   function boardCard(code, k, run, cls) { const c = mkCard(g.bw, cls); c.k = k; c.run = run; face(c, code); (cls ? rEl : bEl).push(c); return c; }
   // Your own fan is held in order, high to low.
@@ -550,8 +612,25 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   function result(h) {
     const won = new Map(); h.wins.forEach(w => won.set(w.seat, (won.get(w.seat) || 0) + w.amount));
     if (!won.size) return null;
-    const runs = h.boards ? [1, 2].map(n => ({...outcome(h, h.wins.filter(w => w.run == n), h.boards[n - 1], n), run: n})) : [outcome(h, h.wins, h.board)];
+    const runs = SIDES[h.game] && h.wins.some(w => w.half && w.hand) ? halves(h) : h.boards ? [1, 2].map(n => ({...outcome(h, h.wins.filter(w => w.run == n), h.boards[n - 1], n), run: n})) : [outcome(h, h.wins, h.board)];
     return {won, runs, ...runs.at(-1), won};
+  }
+  // A split pot, part by part: the Omaha hand and then the second one, on each board. The five of Drawmaha do not use the board, so they are said once.
+  function halves(h) {
+    const {pre, value} = SIDES[h.game], many = !!h.boards, out = [], live = h.players.filter(p => p.cards.length && !p.cards.some(c => !c.card));
+    const of = (p, n) => both(h.game, codes(p.cards), codes(many ? h.boards[n - 1] : h.board));
+    const part = (side, n) => {
+      const wins = h.wins.filter(w => (w.half != 'omaha') == side && (!n || !many || w.run == n)), at = `${side ? pre : 'Omaha'}${many && n ? n == 1 ? ', first' : ', second' : ''}: `;
+      if (!wins.length) return side && out.push({text: at + 'all bust', use: null, run: many && n || 0, split: true});
+      const won = new Map(); wins.forEach(w => won.set(w.seat, (won.get(w.seat) || 0) + w.amount));
+      const L = [...won].sort((a, b) => (b[0] == S.you.seat) - (a[0] == S.you.seat) || b[1] - a[1]), hands = new Map(live.map(p => [p.seat, of(p, n || 1)[side ? 'd' : 'o']]));
+      const same = new Set(L.map(([s]) => hands.get(s)?.k)).size == 1, word = s => { const v = hands.get(s); return !v ? '' : side && value ? ` with ${v.k}` : ', ' + say(v).toLowerCase(); };
+      const takes = ([s, a]) => (s == S.you.seat ? 'You win ' : nameOf(s) + ' wins ') + fmt(a);
+      out.push({text: at + (L.length == 1 ? takes(L[0]) + word(L[0][0]) : same ? 'split pot' + word(L[0][0]) : L.map(takes).join(', ')),
+        use: new Set(L.flatMap(([s]) => hands.get(s)?.use || [])), run: many && n || 0, split: true});
+    };
+    if (!value) { for (const n of many ? [1, 2] : [1]) part(false, n); part(true, 0); } else for (const n of many ? [1, 2] : [1]) { part(false, n); part(true, n); }
+    return out;
   }
   // Who won what on one board. n: which of the two runs.
   function outcome(h, wins, board, n) {
@@ -574,7 +653,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     }, 260]);
     for (const x of r.runs) {
       Q.push([() => { if (x.use) light(x); if (x.run) odds(x.run); }, x.use ? 420 : 0]);
-      Q.push([() => { msgBase = x.text; baseNote(); live(x.text); }, x.run == 1 ? 2300 : 0]);
+      Q.push([() => { msgBase = x.text; baseNote(); live(x.text); }, x == r.runs.at(-1) ? 0 : 2300]);
     }
     Q.push([() => {
       noOdds(); potEl.classList.add('off');
@@ -586,7 +665,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   // The winning five stay bright. On a single board they also rise a little.
   function light(r) {
     for (const c of bEl) {
-      const u = !!r?.use && r.use.has(id(c.code)) && !(c.run && c.run != r.run), up = u && !two;
+      const u = !!r?.use && r.use.has(id(c.code)) && !(c.run && r.run && c.run != r.run), up = u && !two && !r.split;
       c.classList.toggle('dim', !!r?.use && !u); if (up && !c.high) mv(c, bx(c.k), g.board - 9, {ms: 380, ease: SNAP}); c.high = up;
     }
     P.forEach(p => p.ce.forEach(c => c.classList.toggle('dim', !(faded && !p.i) && !!r?.use && !!c.code && !r.use.has(id(c.code)))));
@@ -596,6 +675,11 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     $('.made').classList.toggle('past', faded);
     const m = me(), hole = m.ce.map(c => c.code).filter(Boolean), codesOf = L => L.map(c => c.code), all = [...bEl, ...rEl];
     const after = rEl.length && all.length == 5 && all.every(c => c.classList.contains('up')), v = H && hole.length ? best(H.game, hole, codesOf(after ? all : bEl)) : null;
+    if (SIDES[H?.game]) {
+      const boards = !hole.length ? [] : after ? [all] : two ? [1, 2].map(n => bEl.filter(c => !c.run || c.run == n)) : [bEl], low = t => t.toLowerCase();
+      const both2 = boards.map(b => both(H.game, hole, codesOf(b))), seq = f => [...new Set(both2.map(f).filter(Boolean))].join(', then '), o = seq(v => v.o && low(say(v.o))), d = seq(v => v.d && sideWord(H.game, v.d));
+      $('.made').textContent = [o && 'Omaha: ' + o, d && SIDES[H.game].pre + ': ' + d].filter(Boolean).join('. '); return;
+    }
     if (two) { const t = [1, 2].map(n => best(H.game, hole, codesOf(bEl.filter(c => !c.run || c.run == n)))).filter(Boolean).map(say); $('.made').textContent = t[1] && t[1] != t[0] ? t[0] + ', then ' + t[1].toLowerCase() : t[0] || ''; return; }
     $('.made').textContent = after ? v ? 'You would have had: ' + say(v).toLowerCase() : '' : v ? say(v) : hole.length == 2 && hole[0][0] == hole[1][0] ? 'Pair of ' + pl(RANKS.indexOf(hole[0][0])).toLowerCase() : '';
   }
@@ -649,7 +733,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     };
     lay(bEl, two ? [...row(H.boards[0].slice(0, base), 0), ...row(H.boards[0], 1, base), ...row(H.boards[1], 2, base)] : row(H?.board || [], 0));
     lay(rEl, H?.done && S.rabbit ? codes(S.rabbit.cards).map((code, i) => ({code, k: bEl.length + i, run: 0})) : [], 'rab');
-    bEl.forEach(c => { c.high = !two && !!r?.use?.has(id(c.code)); }); light(r); [...bEl, ...rEl].forEach(c => place(c, ...bpos(c)));
+    bEl.forEach(c => { c.high = !two && !r?.split && !!r?.use?.has(id(c.code)); }); light(r); [...bEl, ...rEl].forEach(c => place(c, ...bpos(c)));
     H && !H.done ? odds() : noOdds();
     outcomeText = r?.text || ''; msgBase = under(); if (!msg.t) baseNote();
     const ready = S.people.filter(x => x.stack && !x.sitting_out).length, over = !H || H.done;
@@ -660,7 +744,8 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   }
   function cards(p, hp, still) {
     const mine = !p.i, shown = H?.done && S.shown[p.seat];
-    let L = !hp ? [] : shown && !mine ? codes(shown) : mine ? order(codes(hp.cards)) : codes(hp.cards);
+    const off = hp && offered(H) == p.seat, own = L => off ? [...order(L.slice(0, -1)), L.at(-1)] : order(L);
+    let L = !hp ? [] : shown && !mine ? codes(shown) : mine ? own(codes(hp.cards)) : codes(hp.cards);
     if (mine && L.includes(null)) L = []; // the server no longer sends them
     if (mine && hp?.folded && !shown && L.length) {
       if (!faded || still || p.ce.length != L.length) { fit(p, L); fold(true); }
@@ -669,15 +754,18 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     if (mine) unfold();
     if (p.ce[0]?.held && p.ce.length == L.length) return; // in your fingers right now
     const news = !still && p.ce.length != L.length;
+    if (mine && p.ce.length == L.length && p.ce.every(c => L.includes(c.code))) { p.ce.sort((a, b) => L.indexOf(a.code) - L.indexOf(b.code)); p.ce.forEach((c, i) => c.style.zIndex = 30 + i); } // new cards take their place in the fan
     fit(p, L);
+    const all = L.every(Boolean);
     p.ce.forEach((c, i) => {
-      const open = !mine && !!L[i];
-      if (L[i] && !mine && !c.open && !still && !news) return;
+      const open = !mine && all; c.offer = off && i == L.length - 1; c.pub = !mine && !all && !!L[i] || c.offer; if (!S.legal?.draw) c.sel = false;
+      if (open && !c.open && !still && !news) return;
       if (L[i]) { if (c.code != L[i] || !c.classList.contains('up')) { face(c, L[i]); upNow(c); } }
       else if (c.code) { c.code = null; c.classList.remove('up', 'flat'); }
-      c.open = open; if (!mine) c.style.zIndex = open ? 25 : ''; place(c, ...spot(p, i, L.length, open));
+      c.open = open; if (c.offer) c.style.zIndex = 40; else if (!mine) c.style.zIndex = open ? 25 : ''; still ? place(c, ...spotOf(p, i)) : 0;
     });
-    if (!mine && L.some(Boolean)) reveal(p, L);
+    if (!still) refan(p);
+    if (!mine && L.length && all) reveal(p, L);
     if (mine && L.length) grab(p);
   }
 
@@ -687,6 +775,8 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   const invited = () => !!S?.flip && S.flip.yours == null && S.flip.eligible.includes(S.you.id);
   const secs = t => Math.max(0, Math.ceil((t - serverNow()) / 1e3));
   function question() {
+    if (turn?.legal.draw) return 'Pick cards to replace';
+    if (turn?.legal.draw_keep) return 'Everybody saw it. Keep it?';
     if (S.flip) { const n = secs(S.flip.deadline); return outcomeText && n > 12 ? '' : `Flip for ${fmt(S.flip.amount)}? ${n}`; } // first who won the hand before it
     return S.run_twice ? (answering() ? 'Run it twice? ' : 'Waiting: run it twice? ') + secs(S.run_twice.deadline) : '';
   }
@@ -701,6 +791,23 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     if (!S || queue) return;
     if (S.run_twice || S.flip) { msgBase = under(); if (!msg.t) baseNote(); }
   }, 200);
+  /* Drawmaha's draw: tap the cards that go, then draw. One card may come face up: everybody sees it, and you keep it or swap it for one face down */
+  const picking = () => !!turn?.legal.draw, deciding = () => !!turn?.legal.draw_keep;
+  function drawBtns() {
+    const n = picking() ? me().ce.filter(c => c.sel).length : 0, open = n == 1 && turn?.legal.draw?.open;
+    $('.dr').hidden = !picking(); $('.dn').hidden = !open; $('.keep').hidden = $('.swap').hidden = !deciding();
+    $('.dr span').textContent = n ? 'Draw ' + n + (open ? ' face up' : '') : 'Stand pat';
+  }
+  function pickCard(i) { const c = me().ce[i]; if (!picking() || !c) return; c.sel = !c.sel; buzz(6); refan(me()); drawBtns(); }
+  function drawIt(open) {
+    if (!picking() || !open && $('.dn').hidden) return;
+    const have = codes(mine().cards), cards = me().ce.filter(c => c.sel).map(c => have.indexOf(c.code)), up = !!open && cards.length == 1 && L().draw.open;
+    if (cards.includes(-1)) return;
+    played({action: 'draw', cards, ...(up && {open: true})});
+  }
+  function keepIt(keep) { if (deciding()) played({action: 'draw_keep', keep}); }
+  function played(f) { const d = turn; endTurn(); mode('wait'); deliver(d.hand + ':' + d.turn, 'act', {hand: d.hand, turn: d.turn, ...f}); }
+  $('.dr').onclick = () => drawIt(true); $('.dn').onclick = () => drawIt(false); $('.keep').onclick = () => keepIt(true); $('.swap').onclick = () => keepIt(false);
   function join(yes) { if ($('.join').hidden) return; S.flip.yours = yes; if (yes) S.flip.in.push(S.you.id); draw(); tell('flip_join', {yes}); }
   $('.join').onclick = () => join(true); $('.pass').onclick = () => join(false);
   function answer(yes) { if ($('.twice').hidden) return; $('.once').hidden = $('.twice').hidden = true; S.run_twice.yours = yes; msgBase = under(); baseNote(); tell('run_twice', S.turn_id ? {yes, turn_id: S.turn_id} : {yes}); }
@@ -782,15 +889,16 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     list.slice(1, -1).forEach(([, v]) => { const s = document.createElement('s'); s.style.left = along(v2f(v)); track.insertBefore(s, $('.knob')); });
   }
   function ask(silent) {
-    turn = {hand: H.hand, turn: H.turn, legal: S.legal}; mode('act');
+    turn = {hand: H.hand, turn: H.turn, legal: S.legal}; const draws = picking() || deciding(); mode(draws ? 'wait' : 'act');
+    if (draws) { msgBase = under(); baseNote(); drawBtns(); }
     callText(); const can = !!L().raise; B.raise.classList.toggle('none', !can); $('.size').classList.toggle('none', !can); ($('.size').inert = !can);
     if (can) { sizing(); setVal(presets()[0][1]); }
     t0 = performance.now(); if (!silent && told != keyOf(S)) { snd.turn(); buzz([12, 60, 12]); } told = keyOf(S); // once for each turn
     if (document.title != 'Your turn') wasTitle = document.title;
-    document.title = 'Your turn'; live('Your turn. ' + B.call.children[0].textContent);
+    document.title = 'Your turn'; live(draws ? msgBase : 'Your turn. ' + B.call.children[0].textContent);
   }
   function endTurn() {
-    if (!turn) return; turn = null; unghost(); if ($('.type').open) $('.type').close();
+    if (!turn) return; const draws = picking() || deciding(); turn = null; unghost(); if (draws) { drawBtns(); msgBase = under(); if (!msg.t) baseNote(); } if ($('.type').open) $('.type').close();
     if (document.title == 'Your turn') document.title = wasTitle; if (root.contains(document.activeElement)) document.activeElement.blur();
   }
   function commit(d, a, amount) {
@@ -824,7 +932,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     if (r) commit(turn, r); else if (!same) note('The bet changed. Choose again', 1800);
   }
   function act(a) {
-    if (!turn) return; if (early() && a != 'raise') return aimed(a);
+    if (!turn) return; if (picking()) return a == 'call' && drawIt(true); if (deciding()) return; if (early() && a != 'raise') return aimed(a);
     if (a == 'fold' && free()) { B.fold.classList.remove('shake'); void B.fold.offsetWidth; B.fold.classList.add('shake'); note('Checking is free'); return; }
     if (a != 'raise' || canRaise()) commit(turn, a, val);
   }
@@ -856,8 +964,8 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   const cycle = k => { const b = [...root.querySelectorAll(`.sw[data-k=${k}] button`)], i = b.findIndex(x => x.dataset.v == cfg[k]); b[(i + 1) % b.length].click(); };
   const step = n => canRaise() && setVal(val + n * bigBlind, 'drag'), up = e => step(e.shiftKey ? 5 : 1), down = e => step(e.shiftKey ? -5 : -1);
   const KEYS = {f: () => turn ? act('fold') : plan('fold'), c: () => turn ? act('call') : plan('call'), y: () => turn ? early() && aimed('any') : plan('any'), r: () => $('.rabbit').hidden ? canRaise() && B.raise.click() : $('.rabbit').click(),
-    enter: exact, m: mute, g: () => cycle('felt'), b: e => { if (e.shiftKey) return cycle('back'); cycle('pat'); note('Card back: ' + BACKS.find(b => b.id == cfg.pat).name); }, d: () => cycle('deck'), u: () => { cycle('unit'); note(cfg.unit == 'bb' ? 'Amounts in big blinds' : 'Amounts in chips'); }, x: () => { if (!FACES.length) return; cycle('face'); note('Cards: ' + FACES.find(x => x.id == cfg.face).name); }, arrowup: up, arrowright: up, arrowdown: down, arrowleft: down};
-  for (const i of [1, 2, 3, 4, 5]) KEYS[i] = () => !$('.join').hidden ? i < 3 && join(i == 1) : !$('.twice').hidden ? i < 3 && answer(i == 2) : canRaise() && root.querySelectorAll('.p')[i - 1]?.click();
+    enter: exact, m: mute, g: () => cycle('felt'), b: e => { if (e.shiftKey) return cycle('back'); cycle('pat'); note('Card back: ' + BACKS.find(b => b.id == cfg.pat).name); }, d: () => picking() ? drawIt(false) : cycle('deck'), u: () => { cycle('unit'); note(cfg.unit == 'bb' ? 'Amounts in big blinds' : 'Amounts in chips'); }, x: () => { if (!FACES.length) return; cycle('face'); note('Cards: ' + FACES.find(x => x.id == cfg.face).name); }, arrowup: up, arrowright: up, arrowdown: down, arrowleft: down};
+  for (const i of [1, 2, 3, 4, 5]) KEYS[i] = () => !$('.join').hidden ? i < 3 && join(i == 1) : picking() ? pickCard(i - 1) : deciding() ? i < 3 && keepIt(i == 1) : !$('.twice').hidden ? i < 3 && answer(i == 2) : canRaise() && root.querySelectorAll('.p')[i - 1]?.click();
   on(window, 'keydown', e => {
     if (!S || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.('input,textarea,select,[contenteditable]')) return;
     const k = e.key.toLowerCase(), f = KEYS[k]; if (!f || (e.repeat || e.shiftKey && k != 'b') && !k.startsWith('arrow')) return;
@@ -870,24 +978,25 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   { let n = 0; on($('.felt'), 'pointerdown', () => { const t = performance.now(); if (t - n < 350 && free() && !early()) { n = 0; act('call'); } else n = t; }); }
   /* your cards are physical: drag them any time, flick them up to fold */
   function grab(p) {
-    const els = p.ce, n = els.length; if (!n || els[0].grab) return;
-    let held = null, hist = [];
-    els.forEach(el => {
-      el.grab = true;
+    p.ce.forEach(el => {
+      if (el.grab) return; el.grab = true;
+      let held = null, hist = [];
+      const off = () => p.ce != held.els || faded; // the cards have changed since
       el.addEventListener('pointerdown', e => {
-        if (p.ce != els || faded) return; el.setPointerCapture(e.pointerId);
-        const at = els.map(c => { const m = new DOMMatrix(getComputedStyle(c).transform); return [m.e, m.f]; });
-        held = {x: e.clientX, y: e.clientY, at}; hist = [[e.timeStamp, e.clientX, e.clientY]]; els.forEach((c, i) => { c.held = true; put(c, ...at[i], spot(p, i, n)[2], spot(p, i, n)[3] * 1.04); });
+        if (!p.ce.includes(el) || faded) return; el.setPointerCapture(e.pointerId);
+        const at = p.ce.map(c => { const m = new DOMMatrix(getComputedStyle(c).transform); return [m.e, m.f]; });
+        held = {x: e.clientX, y: e.clientY, at, els: p.ce}; hist = [[e.timeStamp, e.clientX, e.clientY]]; p.ce.forEach((c, i) => { const s = spotOf(p, i); c.held = true; put(c, ...at[i], s[2], s[3] * 1.04); });
       });
       el.addEventListener('pointermove', e => {
-        if (!held || p.ce != els || faded) return; const z = zoom(), dx = (e.clientX - held.x) / z, dy = (e.clientY - held.y) / z; hist.push([e.timeStamp, e.clientX, e.clientY]); if (hist.length > 6) hist.shift();
-        els.forEach((c, i) => put(c, held.at[i][0] + dx, held.at[i][1] + dy, spot(p, i, n)[2] + dx * .05, spot(p, i, n)[3] * 1.04));
+        if (!held || off()) return; const z = zoom(), dx = (e.clientX - held.x) / z, dy = (e.clientY - held.y) / z; hist.push([e.timeStamp, e.clientX, e.clientY]); if (hist.length > 6) hist.shift();
+        p.ce.forEach((c, i) => { const s = spotOf(p, i); put(c, held.at[i][0] + dx, held.at[i][1] + dy, s[2] + dx * .05, s[3] * 1.04); });
       });
-      const up = () => {
-        if (!held) return; const a = hist[0], b = hist[hist.length - 1], z = zoom(), vy = (b[2] - a[2]) / z / Math.max(8, b[0] - a[0]) * 1000, end = (b[2] - held.y) / z + vy * .18; held = null; els.forEach(c => c.held = false);
-        if (p.ce != els || faded) return;
-        if (end < -g.h * .24 && turn) { if (!free()) return act('fold'); note('Checking is free'); }
-        els.forEach((c, i) => { const s = spot(p, i, n); mv(c, s[0], s[1], {r: s[2], s: s[3], ms: 560, ease: SNAP}); });
+      const up = e => {
+        if (!held) return; const a = hist[0], b = hist[hist.length - 1], z = zoom(), vy = (b[2] - a[2]) / z / Math.max(8, b[0] - a[0]) * 1000, end = (b[2] - held.y) / z + vy * .18, moved = Math.hypot(b[1] - held.x, b[2] - held.y), gone = off();
+        held.els.forEach(c => c.held = false); held = null; if (gone) return;
+        if (picking()) { if (moved < 10 && e.type == 'pointerup') { el.sel = !el.sel; buzz(6); drawBtns(); } }
+        else if (end < -g.h * .24 && turn && !deciding()) { if (!free()) return act('fold'); note('Checking is free'); }
+        p.ce.forEach((c, i) => { const s = spotOf(p, i); mv(c, s[0], s[1], {r: s[2], s: s[3], ms: picking() ? 260 : 560, ease: SNAP}); });
       };
       el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
     });
@@ -916,7 +1025,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     const h = S.hand, m = h && !h.done && h.players.find(x => x.seat == S.you.seat && x.person == S.you.id), key = keyOf(S);
     if (turn && key != turn.hand + ':' + turn.turn) endTurn();
     const away = S.you.sitting_out, live = m && !m.folded;
-    bar.classList.toggle('none', !h && S.table.status == 'waiting' || !!S.flip || flipped() || away && !live);
+    bar.classList.toggle('none', !h && S.table.status == 'waiting' || !!S.flip || flipped() || away && !live || m && !h.done && h.street == 'draw');
     if (auto && auto.key != key) { clearTimeout(auto.t); auto = null; }
     if (!key) legalAt = null; else if (legalAt?.key != key) legalAt = {key, t: performance.now()};
     if (key != sent) sent = key ? '' : sent;
@@ -924,13 +1033,14 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     else if (key && !queue) {
       if (!turn) {
         if (!bar.classList.contains('before')) seen = null;
+        if (S.legal.draw || S.legal.draw_keep) pre = null;
         const now = pre?.t && performance.now() - pre.t < 700, a = planned(S.legal);
         if (a) {
           const d = {hand: h.hand, turn: h.turn, legal: S.legal}, wait = now ? 0 : Math.max(0, rnd(800, 3000) - (performance.now() - legalAt.t));
           mode('wait'); auto = {key, t: setTimeout(() => { auto = null; if (keyOf(S) == key) commit(d, a); }, wait)};
         } else ask(silent);
       }
-    } else if (m && !m.folded && m.stack && h.to_act != null && P[m.seat].ce.length && H == h) adv();
+    } else if (m && !m.folded && m.stack && h.street != 'draw' && h.to_act != null && P[m.seat].ce.length && H == h) adv();
     else {
       if (!key) { pre = null; label(B.call, B.call.children[0], 'Check', 10); label(B.raise, B.raise.children[0], 'Raise', 12); B.raise.classList.remove('none'); }
       mode('wait');
@@ -986,11 +1096,22 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   }
   function stopClock() { if (!clock) return; clearInterval(tickT); clock.p.el.classList.remove('act', 'bank'); clock.anim?.cancel(); if (clock.said) rest(clock.p); clock = null; }
 
+  let lit = null;
+  function highlight(seat = null, deadline = 0) {
+    const key = seat + ' ' + deadline; if (lit?.key == key) return;
+    if (lit) { lit.p.el.classList.remove('act'); lit.anim.cancel(); lit = null; }
+    if (seat == null) return;
+    const p = P[seat]; p.el.classList.add('act');
+    lit = {key, p, anim: p.ring.animate([{'--t': 1}, {'--t': 0}], {duration: Math.max(1, deadline - serverNow()), fill: 'forwards'})};
+  }
+
   const ro = new ResizeObserver(() => layout());
   on(document, 'visibilitychange', () => { if (document.hidden && queue) { flush(); draw(true); } });
   $('.knob').innerHTML = `<svg viewBox="-18 -18 36 36">${chipTop(KS[5], 18, 12)}</svg>`;
   applyCfg(); layout(); ro.observe(stage); btn.hidden = true;
   return {
+    // For choose.js: a place over the action buttons, which are away while anything is in it, and the seat that decides with its time running.
+    choose: $('.choose'), highlight,
     update, mute, busy: () => !!queue, hurry, note, settings: () => toggle('.look'),
     destroy() { bye.abort(); ro.disconnect(); clearTimeout(timer); clearInterval(tickT); clearInterval(askT); clearTimeout(auto?.t); clearTimeout(msg.t); P.forEach(p => clearTimeout(p.tm)); queue = null; endTurn(); root.replaceChildren(); root.classList.remove('ptable'); },
   };

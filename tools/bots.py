@@ -230,6 +230,8 @@ class Bot:
             self._once("run_twice", m["turn_id"] or hand["hand"], "run_twice", yes=self.rng.random() < .6)
         if (q := m.get("flip")) and m["you"]["id"] in q.get("eligible", []):
             self._once("flip", json.dumps(q["eligible"]), "flip_join", yes=self.rng.random() < .8)
+        if (q := m.get("choosing")) and q.get("yours"):
+            self._once("choose", str(q["deadline"]), "choose_game", game=self.rng.choice(q["games"]))
         if hand and hand["done"] and self.last_shown != hand["hand"]:
             self.last_shown = hand["hand"]
             mine = next((p for p in hand["players"] if p["seat"] == m["you"]["seat"]), None)

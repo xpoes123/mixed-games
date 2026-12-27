@@ -560,7 +560,8 @@ let nc=2; // hole cards each: 2 in hold'em, 6 in six-card Omaha
 if(['nlh','plo6','drawmaha','omahabac','omahajack'].includes(Q.get('game')))cfg.game=Q.get('game');
 let picked=null; // dealer's choice: what the button chose
 const GAMES={nlh:"Hold'em",plo6:'PLO6',drawmaha:'Drawmaha',omahabac:'Omahabac',omahajack:'Omahajack'},game=()=>cfg.choice=='on'&&picked||cfg.game;
-function setGame(flip){const was=nc;dm=game()=='drawmaha'&&!flip;half=!flip&&SIDES[game()]||null;nc=half?5:game()=='plo6'&&!flip?6:2;document.documentElement.classList.toggle('fan',nc>2);$('#game').textContent=flip?'Flip for '+fmt(flip):half?half.name:nc>2?'Pot Limit Omaha, 6 cards':"No Limit Hold'em";if(nc!=was&&g)layout()}
+// a flip is played in the game that was on; in Drawmaha without the draw
+function setGame(flip){const was=nc;half=SIDES[game()]||null;dm=!!half?.five&&!flip;nc=half?5:game()=='plo6'?6:2;document.documentElement.classList.toggle('fan',nc>2);$('#game').textContent=flip?`${GAMES[game()]} flip for ${fmt(flip)}`:half?half.name:nc>2?'Pot Limit Omaha, 6 cards':"No Limit Hold'em";if(nc!=was&&g)layout()}
 const NAMES=['You','Maya','Leo','Priya','Sam','Noor'],BB=20,START=2000;
 const P=NAMES.map((n,i)=>{const e=document.createElement('div');e.className='seat at';e.innerHTML=`<div class="ring"></div><div class="plate"><div class="n">${n}</div><div class="st"></div></div>`;stage.append(e);
   return{i,n,el:e,st:e.querySelector('.st'),nm:e.querySelector('.n'),stack:START,bet:0,put:0,cards:[],ce:[],chips:null}});

@@ -562,7 +562,7 @@ class Browser:
         elif st["roll"] and roll < 0.7:
             m = {"type": "roll_answer", "turn_id": st["turn_id"], "yes": rng.random() < 0.8}
         elif st["choosing"] and st["choosing"]["yours"] and roll < 0.8:
-            m = {"type": "choose_game", "game": rng.choice(st["choosing"]["games"])}
+            m = {"type": "choose_game", "game": rng.choice(st["choosing"]["games"]), "bomb": rng.random() < 0.5}
         elif st["flip"] and roll < 0.7:
             m = {"type": "flip_join", "yes": rng.random() < 0.8}
         elif roll < 0.3:
@@ -617,9 +617,10 @@ def test_chaos(tmp_path, monkeypatch, seed):
     monkeypatch.setattr(Table, "command", spy)
 
     async def run():
-        net = Net(tmp_path, monkeypatch, clock=Clock(turn=30, bank=10, between_hands=6))
+        net = Net(tmp_path, monkeypatch, clock=Clock(between_hands=6))
         people = [Browser(net, c, rng) for c in await net.seat(rng.choice([2, 4, 6]), games=["nlhe", "plo"], rotate_every=3,
-                                                                     choice=["off", "hand", "orbit"][seed % 3])]
+                                                                     choice=["off", "hand", "orbit"][seed % 3],
+                                                                     act_seconds=[30, None][seed % 2], bank_seconds=10, bank_hands=3, bomb=5)]
         for b in people:
             await b.connect()
         say(people[0].wires[0][0], id=0, type="start")

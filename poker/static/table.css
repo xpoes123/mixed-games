@@ -100,11 +100,12 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   /* after the hand these take the place of the action buttons */
   .pills{position:absolute;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:40;display:flex;justify-content:center;gap:8px;pointer-events:none}&.large .pills{bottom:18px}
   .pills button{height:60px;flex:0 1 170px;min-width:0;padding:0 6px;border-radius:9px;background:var(--surface-2);font-size:17px;font-weight:650;white-space:nowrap;pointer-events:auto}
-  .pills .join{background:#fff;color:#0d0e10}
-  &:has(.pills button:not([hidden])) .bar{visibility:hidden}
+  .pills :is(.join,.dr,.keep){background:#fff;color:#0d0e10}
+  &:has(.pills button:not([hidden]),.choose>:not([hidden])) .bar{visibility:hidden}
+  .choose{position:absolute;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:41}&.large .choose{bottom:18px}&:has(.choose>:not([hidden])) .pills{display:none}
 
   dialog{zoom:calc(var(--grow,1)/var(--zoom,1))} /* the table shrinks on small screens, its dialogs and buttons do not */
-  .made,.bar,.pills{zoom:max(1,calc(.74/var(--zoom,1)))}
+  .made,.bar,.pills,.choose{zoom:max(1,calc(.74/var(--zoom,1)))}
   dialog.type{margin:max(12px,env(safe-area-inset-top)) auto auto;border-radius:12px;max-width:min(460px,calc(100% - 24px));animation:none} /* at the top, clear of the phone's keyboard */
   dialog h2{margin:0 0 14px;font-size:20px}
   .row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 0;margin:0}

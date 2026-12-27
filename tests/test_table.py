@@ -113,7 +113,7 @@ def test_timeout_checks_when_free():
 
 
 def test_time_bank_pays_only_for_the_overrun():
-    t = make(2, Clock(turn=30, bank=60, bank_refill=5))
+    t = make(2, Clock(turn=30, bank=60))
     host(t, "start")
     p = t._actor()
     move(t, "call", NOW + 50)

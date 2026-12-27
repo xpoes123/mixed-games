@@ -402,9 +402,7 @@ def test_blackjack_values(three, value):
 @pytest.mark.parametrize("game", GAMES)
 def test_flips(game):
     h = Hand.new("h", game, [(1, 500), (2, 300), (3, 120)], 1, Stakes(), flip=100)
-    while not h.done:  # only Drawmaha has something to decide, the draw
-        h.act(h.to_act, "draw", None, [])
-    assert sum(h.stacks().values()) == 920 and sum(w["amount"] for w in h.wins) == 300 and h.view(None)["kind"] == "flip"
+    assert h.done and sum(h.stacks().values()) == 920 and sum(w["amount"] for w in h.wins) == 300 and h.view(None)["kind"] == "flip"
 
 
 def test_no_rabbit_before_the_draw():

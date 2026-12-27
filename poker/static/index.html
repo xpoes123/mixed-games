@@ -18,13 +18,7 @@
       <form id="create">
         <label class="field"><span>Your name</span><input name="name" required maxlength="20" autocomplete="nickname"></label>
         <label class="field"><span>Table name</span><input name="title" required maxlength="40" autocomplete="off"></label>
-        <fieldset><legend>Game</legend>
-          <div class="seg">
-            <label><input type="radio" name="game" value="nlhe" checked><span>Hold'em</span></label>
-            <label><input type="radio" name="game" value="plo"><span>Omaha</span></label>
-            <label><input type="radio" name="game" value="both"><span>Both</span></label>
-          </div>
-        </fieldset>
+        <div id="create-games"></div>
         <div class="three">
           <label class="field"><span>Starting chips</span><input name="stack" required inputmode="numeric" autocomplete="off" maxlength="10" value="1,000"></label>
           <label class="field"><span>Small blind</span><input name="small" required inputmode="numeric" autocomplete="off" maxlength="10" value="5"></label>

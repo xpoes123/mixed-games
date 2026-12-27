@@ -22,7 +22,7 @@ import httpx
 import backup
 from bots import NAMES, Bot
 from gamelog import read, replay
-from load import start_server
+from load import free_port, running, start_server
 
 BASE = "http://127.0.0.1:{}"
 
@@ -82,6 +82,7 @@ async def restart(a) -> None:
         server = start_server(a.port, folder)
         try:
             await asyncio.sleep(2)
+            running(server)
             tables = await seat(base, a.tables, 4, (.2, .9))
             everyone = [b for bots in tables for b in bots]
             same = moved = 0
@@ -99,7 +100,7 @@ async def restart(a) -> None:
                 for b in everyone:
                     b.on_state = lambda m, b=b: b not in first and first.update({b: (m, time.monotonic() - start)})
                 server = start_server(a.port, folder)
-                await until("all bots to be back", lambda: len(first) == len(everyone), 30)
+                await until("all bots to be back", lambda: running(server) and len(first) == len(everyone), 30)
                 h = await health(base)
                 assert h["ok"] and not h["skipped"] and not h["voided"] and h["tables"] == a.tables, h
                 for b in everyone:
@@ -208,7 +209,7 @@ if __name__ == "__main__":
     p.add_argument("what", choices=["restart", "disk"])
     p.add_argument("--rounds", type=int, default=8)
     p.add_argument("--tables", type=int, default=5)
-    p.add_argument("--port", type=int, default=7847)
+    p.add_argument("--port", type=int, default=free_port())
     p.add_argument("--data", default=tempfile.gettempdir(), help="where the throwaway databases go")
     args = p.parse_args()
     if args.what == "disk" and os.geteuid() != 0:  # its own mounts, without being root outside

@@ -1,8 +1,9 @@
 // Which screen to show, the socket, the top bar, the notices above the table, and the shell's keys.
 import { connect, createTable, post, status } from "./net.js";
+import { mountChoose } from "./choose.js";
 import { makeClock, makeSync } from "./sync.js";
-import { askGiveSeat, askLeave, askMove, askRebuy, copyLink, dialog, el, flipSizes, gameName, hush, icon, mountPanel, MOST, NAME, num, openRebuys, run, toast,
-  usualStack, whole, why } from "./panel.js";
+import { askGiveSeat, askLeave, askMove, askRebuy, copyLink, dialog, el, flipSizes, gameName, gamesForm, hush, icon, mountPanel, MOST, NAME, num, openRebuys, run, toast,
+  shortName, usualStack, whole, why } from "./panel.js";
 
 const $ = (id) => document.getElementById(id);
 const code = location.pathname.startsWith("/t/") ? location.pathname.slice(3) : null;
@@ -126,12 +127,15 @@ function submit(id, work) {
   };
 }
 
+const games = gamesForm("new-");
+$("create-games").replaceWith(games.node);
 submit("create", async (f) => {
   const stack = whole(f.stack), small = whole(f.small), big = whole(f.big);
   if (!(stack > 0 && stack <= MOST)) return "Type how many chips everyone starts with, up to 10,000,000.";
   if (big > MOST) return "That big blind is too big.";
   if (!(small > 0 && big >= small)) return "The small blind cannot be bigger than the big blind.";
-  const made = await createTable({ title: f.title, name: f.name, stack, pin: f.pin, roll: "off", choice: "off", games: f.game === "both" ? ["nlhe", "plo"] : [f.game],
+  if (games.wrong) return games.wrong;
+  const made = await createTable({ title: f.title, name: f.name, stack, pin: f.pin, roll: "off", choice: games.choice, bomb: games.bomb, games: games.games,
     stakes: { small_blind: small, big_blind: big } });
   location.href = `/t/${made.code}`;
 });
@@ -158,9 +162,10 @@ for (const i of document.querySelectorAll("input[name=pin]")) i.addEventListener
 function preview() {
   const create = !$("s-create").hidden, form = create ? $("create") : !$("s-ask").hidden ? $("ask") : null;
   const f = form ? Object.fromEntries(new FormData(form)) : {};
-  const games = { nlhe: gameName("nlhe"), plo: gameName("plo"), both: "Hold'em and Omaha" };
+  games.tidy();
+  const what = games.choice !== "off" ? "Dealer's choice" : games.games.length === 1 ? gameName(games.games[0]) : games.games.map(shortName).join(", ");
   $("print").firstChild.textContent = create ? f.title : info.title;
-  $("print").lastChild.textContent = create ? `${games[f.game]} ${f.small}/${f.big}` : "";
+  $("print").lastChild.textContent = create ? `${what} ${f.small}/${f.big}` : "";
   $("plate").hidden = !form;
   $("plate").firstChild.textContent = f.name || "You";
   $("plate").lastChild.textContent = f.stack && !Number.isNaN(whole(f.stack)) ? num(whole(f.stack)) : create ? "0" : "Usual stack";
@@ -199,6 +204,7 @@ async function enter() {
   const clock = makeClock();
   r.sync = makeSync({ send });
   r.table = r.sync.table = mount(table.mountTable, $("table"), { send: r.sync.send, now: clock.now, idle: r.sync.idle }, "The table did not load. Reload the page.");
+  r.choose = mountChoose(r.table, { send, now: clock.now });
   r.review = mount(review.mountReview, $("review"), { code, art: table.art }, "Hand history is not available yet.");
   r.conn = connect(code, { onState, onClosed: ended, onOnline, clock });
 }
@@ -208,7 +214,7 @@ function closeRoom() {
   clearTimeout(room.away);
   room.conn.close();
   room.sync.stop();
-  for (const part of [room.table, room.review, room.panel]) try { part.destroy(); } catch (e) { broke("close", e); }
+  for (const part of [room.choose, room.table, room.review, room.panel]) try { part.destroy(); } catch (e) { broke("close", e); }
   $("review").hidden = true;
   $("notices").replaceChildren();
   room = null;
@@ -226,7 +232,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) room
 function onState(state) {
   const old = room.state;
   room.state = state;
-  for (const [name, part] of [["table", room.table], ["panel", room.panel], ["review", room.review]])
+  for (const [name, part] of [["table", room.table], ["choose", room.choose], ["panel", room.panel], ["review", room.review]])
     try { if (part === room.table) room.sync.state(state); else part.update(state); } catch (e) { broke(name, e); }
   drawTop(state);
   drawNotices(state);
@@ -252,17 +258,18 @@ const dot = (id, on) => { $(`nav-${id}`).lastChild.hidden = !on; };
 
 function drawTop(s) {
   const [name, stakes, more] = $("game").children, t = s.table, id = s.hand && !s.hand.done ? s.hand.game : t.game;
+  const say = innerWidth < 900 ? shortName : gameName;
   const flip = s.hand?.kind === "flip" && s.hand.log.find((e) => e.type === "ante")?.amount;
-  name.textContent = flip ? `Flip for ${num(flip)}` : gameName(id);
+  name.textContent = flip ? `Flip for ${num(flip)}` : say(id);
   stakes.textContent = flip ? "" : `${num(t.stakes.small_blind)}/${num(t.stakes.big_blind)}`;
-  const next = t.games.length > 1 && t.next_game && t.next_game !== t.game;
-  more.textContent = next ? `${gameName(t.next_game)} ${t.hands_left > 1 ? `in ${t.hands_left} hands` : "next hand"}` : t.title;
+  const next = t.choice === "off" && t.games.length > 1 && t.next_game && t.next_game !== t.game;
+  more.textContent = next ? `${say(t.next_game)} ${t.hands_left > 1 ? `in ${t.hands_left} hands` : "next hand"}` : t.title;
   const wants = (s.requests || []).filter((r) => !r.replaces).length;
   const chips = openRebuys(s).length;
   dot("players", wants);
   dot("ledger", chips);
   dot("chat", room.panel.unread());
-  document.title = (wants + chips ? `(${wants + chips}) ` : s.legal ? "Your turn: " : "") + t.title;
+  document.title = (wants + chips ? `(${wants + chips}) ` : s.legal ? "Your turn: " : s.choosing?.yours ? "Pick the game: " : "") + t.title;
 }
 
 $("panel").addEventListener("panel", () => {
@@ -377,6 +384,7 @@ async function checkSeals(s) {
 const KEYS = [
   ["Your action", [["F", "Fold"], ["C", "Check or call"], ["R", "Bet or raise, rabbit hunt after a hand"], ["Y", "Call any, before your turn"], ["1 to 5", "Bet sizes"], ["\u2190 \u2192", "Change the size"], ["Enter", "Type an exact size"], ["1 2", "Answer when the table asks"], ["Swipe", "Flick your cards up to fold"], ["Tap", "Double-tap the felt to check"]]],
   ["Table", [["P", "Players"], ["L", "Ledger"], ["T", "Chat"], ["S", "Settings"], ["E", "Log"], ["V", "Look and sound"], ["H", "Hand history"], ["I", "Copy the link"], ["Esc", "Close"], ["?", "This list"]]],
+  ["Dealer's choice", [["1 to 7", "Pick the game"], ["B", "Bomb or no bomb"], ["Enter", "Deal"]]],
   ["You", [["Shift O", "Sit out, or back in"], ["Shift B", "Rebuy"], ["Shift M", "Move to another device"], ["Shift X", "Leave"]]],
   ["Look and sound", [["M", "Sound on or off"], ["G B X", "Felt, card back, card style"], ["D", "Two or four suit colours"], ["U", "Chips or big blinds"]]],
   ["Host", [["Shift A", "Approve the first request"], ["Shift D", "Decline it"], ["Shift F", "Start a flip"], ["Shift S", "Start, pause or resume"]]],
@@ -416,6 +424,7 @@ addEventListener("keydown", (e) => {
     return;
   }
   if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!e.shiftKey && !e.repeat && $("review").hidden && room.choose.key(e)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
   const key = e.key.toLowerCase(), fn = key === "?" ? showKeys : e.shiftKey ? SHIFT[key] : PLAIN[key];
   if (!fn || !room.state) return;
   e.preventDefault();

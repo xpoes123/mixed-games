@@ -287,6 +287,7 @@ class Server:
         old, room.table = room.table, self._load(state, hand, now)
         room.table.online, room.table.host_away_since = old.online, old.host_away_since
         room.table.deadline = state["deadline"]
+        room.table.watch(now)  # who is connected is not from the store
 
     def _log(self, room: Room) -> None:
         if room.table.events and not room.logging:

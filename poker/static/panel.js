@@ -4,7 +4,11 @@
 export const num = (n) => Number(n).toLocaleString("en-US");
 const signed = (n) => (n > 0 ? "+" : n < 0 ? "\u2212" : "") + num(Math.abs(n));
 const clock = (at) => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-export const GAMES = { nlhe: "No Limit Hold'em", plo: "Pot Limit Omaha", plo5: "5-Card Pot Limit Omaha", plo6: "6-Card Pot Limit Omaha" };
+export const GAMES = { nlhe: "No Limit Hold'em", plo: "Pot Limit Omaha", plo5: "5-Card Pot Limit Omaha", plo6: "6-Card Pot Limit Omaha",
+  drawmaha: "Drawmaha", omahabac: "Omahabac", omahajack: "Omahajack" };
+const NOT_YET = []; // games the table cannot play yet
+const SHORT = { nlhe: "Hold'em", plo: "PLO", plo5: "PLO5", plo6: "PLO6" };
+export const shortName = (id) => SHORT[id] || gameName(id);
 export const gameName = (id) => GAMES[id] || id;
 const CHIPS_SAY = "Type a number of chips, up to 10,000,000.";
 const CHIPS = { type: "text", inputmode: "numeric", autocomplete: "off", maxlength: 10, required: true };
@@ -41,11 +45,25 @@ export function el(tag, props = {}, ...kids) {
   return node;
 }
 const text = (node, s) => { if (node.textContent !== s) node.textContent = s; };
-const button = (label, onclick, cls = "btn") => el("button", { type: "button", class: cls, onclick }, label);
+export const button = (label, onclick, cls = "btn") => el("button", { type: "button", class: cls, onclick }, label);
 const field = (label, input, hint) => el("label", { class: "field" }, el("span", {}, label), input, hint && el("small", {}, hint));
 
 /** Whole number from what somebody typed: "1,500" is 1500. NaN when it is not one. */
 export const whole = (s) => { const t = String(s).replace(/[,\s]/g, ""); return /^\d+$/.test(t) ? Number(t) : NaN; };
+
+/** A native menu for a number or null, from [value, label] pairs. A value that is not on it gets a line of its own, so saving never changes it. */
+function menu(options, other) {
+  const node = el("select"), fill = (list) => node.replaceChildren(...list.map(([v, label]) => el("option", { value: JSON.stringify(v) }, label)));
+  fill(options);
+  return {
+    node,
+    get value() { return JSON.parse(node.value); },
+    set value(v) {
+      fill(options.some(([o]) => o === v) ? options : [...options, [v, other(v)]]);
+      node.value = JSON.stringify(v);
+    },
+  };
+}
 
 /** Keeps one node per key, so typing and focus survive the many states that change nothing here. make(item) -> {node, set(item)} */
 function keyed(root, items, key, make) {
@@ -260,7 +278,7 @@ export function mountPanel(root, { send, code, look = () => {} }) {
       ledger: openRebuys(state).length > 0,
     };
     for (const [id] of TABS) tabs[id].lastChild.hidden = !dot[id];
-    back.hidden = !state.legal;
+    back.hidden = !state.legal && !state.choosing?.yours;
     if (!shut) views[tab].update(state, seals);
   }
   const unread = () => state ? state.chat.filter((c) => c.at > (seenChat ?? 0) && c.person !== state.you.id).length : 0;
@@ -485,33 +503,77 @@ function chatView(send) {
   };
 }
 
+// ---------- which games, and who picks them: on the page for a new table and in the settings ----------
+
+const CHOICE = [["off", "Off"], ["hand", "Every hand"], ["orbit", "Once around"]];
+export function gamesForm(prefix) {
+  const boxes = Object.keys(GAMES).filter((id) => !NOT_YET.includes(id)).map((id) => [id, el("input", { type: "checkbox", name: "games", value: id })]);
+  const radios = CHOICE.map(([id]) => el("input", { type: "radio", name: `${prefix}choice`, value: id }));
+  const legend = el("legend", {}, "Games"), note = el("small");
+  const bomb = menu([[0, "Off"], [2, "2 big blinds"], [5, "5 big blinds"], [10, "10 big blinds"]], (n) => n === 1 ? "1 big blind" : `${n} big blinds`);
+  const bombField = field("Bomb pots", bomb.node, "The button may ask for one. Everybody puts this in, and betting starts on the flop.");
+  const chip = (input, label, title) => el("label", { title }, input, el("span", {}, label));
+  const form = {
+    node: el("div", { class: "games" },
+      el("fieldset", {}, legend, el("div", { class: "picks" }, boxes.map(([id, box]) => chip(box, shortName(id), gameName(id))))),
+      el("fieldset", {}, el("legend", {}, "Dealer's choice"), el("div", { class: "seg" }, radios.map((r, i) => chip(r, CHOICE[i][1]))), note), bombField),
+    get games() { return boxes.filter(([, box]) => box.checked).map(([id]) => id); },
+    get choice() { return radios.find((r) => r.checked).value; },
+    get bomb() { return bomb.value; },
+    set(games, choice, size = 0) {
+      bomb.value = size;
+      for (const [id, box] of boxes) box.checked = games.includes(id);
+      for (const r of radios) r.checked = r.value === choice;
+      form.tidy();
+    },
+    /** What is wrong with it, or nothing. */
+    get wrong() { return !form.games.length ? "Pick at least one game." : form.choice !== "off" && form.games.length < 2 && !form.bomb ? "Dealer's choice needs at least 2 games to pick from, or bomb pots." : ""; },
+    tidy() {
+      const { choice } = form;
+      text(legend, choice === "off" ? "Games" : "Games to pick from");
+      text(note, { off: "", hand: "Whoever gets the button picks the game for that hand.", orbit: "The button picks a game, and it stays until the button has gone once around." }[choice]);
+      note.hidden = !note.textContent;
+      bombField.hidden = choice === "off";
+    },
+  };
+  form.set(["nlhe"], "off");
+  return form;
+}
+
 // ---------- settings ----------
 
 function settingsView(send, now, look) {
   let dirty = false, shown = "";
   const title = el("input", { type: "text", maxlength: 40, required: true, autocomplete: "off" });
   const small = el("input", CHIPS), big = el("input", CHIPS), every = el("input", { ...CHIPS, maxlength: 3 });
-  const games = Object.entries(GAMES).map(([id, name]) => [id, el("input", { type: "checkbox" }), name]);
+  const games = gamesForm("set-");
   const twice = el("input", { type: "checkbox" });
+  const secs = (n) => n >= 60 && n % 60 === 0 ? `${n / 60} min` : `${n} seconds`;
+  const act = menu([[15, "15 seconds"], [30, "30 seconds"], [60, "1 min"], [null, "No limit"]], secs);
+  const bank = menu([[0, "None"], [30, "30 seconds"], [60, "1 min"], [120, "2 min"]], secs);
+  const refill = menu([[10, "10 hands"], [20, "20 hands"], [50, "50 hands"]], (n) => `${n} hands`);
+  const bankField = field("Time bank", bank.node), refillField = field("Full again after", refill.node);
   const everyField = field("Hands before the game changes", every);
   const error = el("p", { class: "error", role: "alert" }), save = el("button", { class: "btn white wide", disabled: true }, "Save");
   const form = el("form", { oninput: () => { dirty = true; error.textContent = ""; tidy(); } }, field("Table name", title),
     el("div", { class: "two" }, field("Small blind", small), field("Big blind", big)),
-    el("fieldset", {}, el("legend", {}, "Games"), games.map(([, box, name]) => el("label", { class: "check" }, box, name))),
-    everyField, el("label", { class: "check" }, twice, "Ask to run it twice when players are all in"), error, save, el("p", { class: "note" }, "Changes start with the next hand."));
-  const picked = () => games.filter(([, box]) => box.checked).map(([id]) => id);
-  const tidy = () => { everyField.hidden = picked().length < 2; save.disabled = !dirty; };
+    games.node, everyField, el("label", { class: "check" }, twice, "Ask to run it twice when players are all in"),
+    field("Time to act", act.node), el("div", { class: "two" }, bankField, refillField), error, save, el("p", { class: "note" }, "Changes start with the next hand."));
+  const tidy = () => {
+    games.tidy(); everyField.hidden = games.games.length < 2 || games.choice !== "off";
+    bankField.hidden = act.value === null; refillField.hidden = act.value === null || !bank.value; save.disabled = !dirty;
+  };
   form.onsubmit = async (e) => {
     e.preventDefault();
     const s = now(), sb = whole(small.value), bb = whole(big.value), n = whole(every.value);
     if (!(sb > 0) || !(bb >= sb)) return void (error.textContent = "The small blind cannot be bigger than the big blind.");
-    if (!picked().length) return void (error.textContent = "Pick at least one game.");
+    if (games.wrong) return void (error.textContent = games.wrong);
     if (!(n >= 1 && n <= 100)) return void (error.textContent = "The game can change every 1 to 100 hands.");
     save.disabled = true;
     const name = title.value.trim();
-    const order = [...s.table.games.filter((g) => picked().includes(g)), ...picked().filter((g) => !s.table.games.includes(g))];
+    const order = [...s.table.games.filter((g) => games.games.includes(g)), ...games.games.filter((g) => !s.table.games.includes(g))];
     try {
-      await send("settings", { title: name, games: order, rotate_every: n, run_twice: twice.checked ? "ask" : "off", roll: "off", choice: "off", // ponytail: the last two are not in the browser yet
+      await send("settings", { title: name, games: order, rotate_every: n, run_twice: twice.checked ? "ask" : "off", choice: games.choice, bomb: games.bomb, act_seconds: act.value, bank_seconds: bank.value, bank_hands: refill.value, roll: "off", // ponytail: the roll is not in the browser yet
         stakes: { ...s.table.stakes, small_blind: sb, big_blind: bb } });
       dirty = false;
       toast(s.hand && !s.hand.done ? "Saved. It starts with the next hand." : "Saved.");
@@ -549,7 +611,7 @@ function settingsView(send, now, look) {
       flips.forEach((b, i) => { b.hidden = !!on; text(b, num(flipSizes(s)[i])); });
       form.hidden = !can("settings");
       host.hidden = play.hidden && lock.hidden && form.hidden;
-      const t = s.table, key = JSON.stringify([t.title, t.stakes, t.games, t.rotate_every, t.run_twice]);
+      const t = s.table, key = JSON.stringify([t.title, t.stakes, t.games, t.rotate_every, t.run_twice, t.choice, t.bomb, t.act_seconds, t.bank_seconds, t.bank_hands]);
       if (!dirty && key !== shown) {
         shown = key;
         title.value = t.title;
@@ -557,7 +619,10 @@ function settingsView(send, now, look) {
         big.value = num(t.stakes.big_blind);
         every.value = t.rotate_every;
         twice.checked = t.run_twice !== "off";
-        for (const [id, box] of games) box.checked = t.games.includes(id);
+        games.set(t.games, t.choice, t.bomb);
+        act.value = t.act_seconds;
+        bank.value = t.bank_seconds;
+        refill.value = t.bank_hands;
         tidy();
       }
     },

@@ -67,6 +67,8 @@ def paid_from_log(log, ring):
     for e in log:
         if e["type"] == "street" and e["name"] != "preflop":
             street = dict.fromkeys(ring, 0)
+        elif e["type"] == "ante":
+            paid[e["seat"]] += e["amount"]
         elif e["type"] in ("blind", "call"):
             paid[e["seat"]] += e["amount"]
             street[e["seat"]] += e["amount"]

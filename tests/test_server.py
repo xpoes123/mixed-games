@@ -251,7 +251,7 @@ def test_disconnect_on_your_turn_times_out_and_folds(tmp_path):
 
 def test_action_and_timer_at_the_same_instant(tmp_path):
     """Send at the very end of the turn, many times over. Exactly one of the two may count."""
-    with site(tmp_path / "p.db", clock=Clock(turn=0.12, bank=0, bank_refill=0, between_hands=0.02)) as s:
+    with site(tmp_path / "p.db", clock=Clock(turn=0.12, bank=0, between_hands=0.02)) as s:
         a, b = table(s, 2)
         a.do("start")
         outcomes = set()

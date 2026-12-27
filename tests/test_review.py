@@ -215,7 +215,7 @@ console.log(JSON.stringify([...m]));
 
 
 def test_cards_that_would_have_come_stay_apart(monkeypatch):
-    states, truth = play(9, monkeypatch, 20)
+    states, truth = play(9, monkeypatch, 60)
     rabbits = {}
     for s in states:
         h = s["hand"]

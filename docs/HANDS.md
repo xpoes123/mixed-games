@@ -1,4 +1,4 @@
-# Hand files, versions 1 to 3
+# Hand files, versions 1 to 4
 
 One JSON format for a finished hand of any of our games: written by the reviewer, read back by the reviewer, by `python -m poker.handfile`
 or by anyone else. Shape: `docs/hand.schema.json`. Code: `poker/static/handfile.js` (browser) and `poker/handfile.py` (command line, full rules).
@@ -18,10 +18,12 @@ A file is one hand object, or a session: `{"v": 1, "hands": [HAND, ...]}`. Every
 Every field below is required unless marked optional. **Unknown fields are refused.** Chips are whole numbers. Cards are `"Td"`; an unknown card is `"??"`.
 **Version 3 adds what Drawmaha, Omahabac and Omahajack need**: the hand types `own_high`, `bacc_left`, `blackjack_left`, streets without betting (`bet` `none`), `draw_keep`, `open` in
 `draw`, and four more names for `half`. Writers use `3` for every hand of such a game, run twice or not. All of version 2 is in it.
+**Version 4 adds bomb pots**: one field, `bomb`. Writers use `4` for every bomb pot, whatever the game, and for nothing else. All of version 3 is in it.
 
 | Field | |
 |---|---|
-| `v` | `1`, `2` if the hand was run twice, `3` for the games of version 3 |
+| `v` | `1`, `2` if the hand was run twice, `3` for the games of version 3, `4` for a bomb pot |
+| `bomb` | version 4, only in a bomb pot: the ante in chips. Written after `stakes` |
 | `id` | optional. Hand id, up to 40 of `A-Z a-z 0-9 _ -` |
 | `at` | optional. When it was played, epoch ms |
 | `game` | the rules, below |
@@ -143,9 +145,16 @@ turn, a raise that is too small or not allowed, wrong blinds, a check nobody cou
 It checks fixed-limit games with a cap of 4 only.
 
 ## Flips
-**A flip** needs no new words: hold'em, version 1, `stakes.ante` is the flip's amount, every `stack` in `seats` is that amount too, and `results` are what is left of
-it. The chips a player did not put in are not in the file. 
+**A flip** needs no new words: the version its game has, `stakes.ante` is the flip's amount, every `stack` in `seats` is that amount too, and `results` are what is left of
+it. The chips a player did not put in are not in the file. A Drawmaha flip has no
+draw, so it is a variant: key `drawmaha_flip`, the rules of `drawmaha` without the `draw` street. 
 **A roll** needs none either: the call or fold it picked is an ordinary one, and the hands it opened are shown cards.
+
+**A bomb pot** has `"bomb": 50`. Then every seat posts an `ante` of that much, or its whole stack; there is no `blind`; and nobody acts on the first street, which is there
+for the `deal`s. An ante nobody could match goes back with `return` before the second street. `stakes` keeps the table's blinds, because `big_blind` is still the smallest bet, and
+its `ante` must be 0. Only in games with blinds and a board. It cannot be written as PHH.
+
+`fromRecord` takes `bomb` from `hand.bomb`.
 
 ## Imported files are not trusted
 At most 4 MB, 500 hands, 500 actions a hand, 10 seats, 10^12 chips, 40 characters in a name. Names are plain text: no control characters, no
