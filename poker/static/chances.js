@@ -1,4 +1,4 @@
-// Win chances in an all in: each player's average share of the pot, over the boards that can still come.
+// The value of an all in: what each player gets on average, over the boards that can still come.
 // It is given only cards that lie open on the table, never a state. So it cannot know, or give away, what comes next.
 import { LINES, best, masks, worth } from "./review-worker.js";
 
@@ -31,8 +31,9 @@ const THREES = [];
 for (let i = 0; i < 5; i++) for (let j = i + 1; j < 5; j++) for (let k = j + 1; k < 5; k++) THREES.push([i, j, k]);
 
 /** `parts`: as in wins[].half, for a pot that is not split nothing, and ["line"] for the square of Tic Tac Tomaha. `dead`: open cards that cannot come any more. Cards are "Ah".
- *  Returns a share from 0 to 1 for each hand, or null once `wanted()` is false. Every board is counted when at most two cards are to come. */
-export async function chances(parts, hands, board, dead, wanted = () => true) {
+ *  `pots`: [{amount, who}], who: the hands that can win it. Without them one pot of 1, so shares from 0 to 1.
+ *  Returns the average for each hand, or null once `wanted()` is false. Every board is counted when at most two cards are to come. */
+export async function chances(parts, hands, board, dead, wanted = () => true, pots = [{ amount: 1, who: hands.map((_, i) => i) }]) {
   const games = parts || ["high"], start = board.map(id), out = new Set([...hands.flat(), ...board, ...dead].map(id));
   const deck = DECK.filter((c) => !out.has(c)), lines = games[0] === "line", need = (lines ? 9 : 5) - board.length, sum = hands.map(() => 0);
   const players = hands.map((h) => player(h, games)), got = hands.map(() => games.map(() => 0));
@@ -46,12 +47,14 @@ export async function chances(parts, hands, board, dead, wanted = () => true) {
     const b = start.concat(all ? swap(all, n) : Array.from({ length: need }, (_, i) => swap(deck, i)));
     const threes = hands[0].length > 2 && (lines ? LINES : THREES).map((x) => { const m = [0, 0, 0, 0]; for (const i of x) m[b[i] & 3] |= 1 << (b[i] >> 2); return m; });
     players.forEach((play, i) => play(b, got[i], threes));
-    let first = 1; // what nobody has a hand for goes to the first part
-    for (let k = games.length - 1; k >= 0; k--) {
-      let top = -1, same = 0;
-      for (const g of got) if (g[k] > top) { top = g[k]; same = 1; } else if (g[k] === top) same++;
-      if (top < 0) { first++; continue; }
-      for (let i = 0; i < got.length; i++) if (got[i][k] === top) sum[i] += (k ? 1 : first) / games.length / same;
+    for (const { amount, who } of pots) {
+      let first = 1; // what nobody has a hand for goes to the first part
+      for (let k = games.length - 1; k >= 0; k--) {
+        let top = -1, same = 0;
+        for (const i of who) if (got[i][k] > top) { top = got[i][k]; same = 1; } else if (got[i][k] === top) same++;
+        if (top < 0) { first++; continue; }
+        for (const i of who) if (got[i][k] === top) sum[i] += amount * (k ? 1 : first) / games.length / same;
+      }
     }
     n++;
     const d = performance.now() - t;

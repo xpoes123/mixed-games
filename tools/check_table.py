@@ -161,7 +161,7 @@ MEASURE = r"""S=>{const root=document.querySelector('#table'),q=(s,e=root)=>[...
   if(seen(root.querySelector('.pot')))text('pot','pot',root.querySelector('.pot'));if(root.querySelector('.msg.on'))text('result','msg',root.querySelector('.msg span'));text('hand name','made',root.querySelector('.made'));q('.mark span').forEach(e=>{const n=B.length;text('name on the felt','mark',e);if(B[n]){const r=B[n],k=(r.Y-r.y)*.22;r.y+=k;r.Y-=k}}); // capitals: the letters, not the line
  push('dealer button','btn',R(root.querySelector('.dealer')));
   q('b,span,small',document.querySelector('#game')).forEach(e=>text('title','h',e));q('nav button',document).forEach(e=>{const s=e.querySelector('svg');if(seen(s))push('top icons','h',R(s))});q('.notice',document).forEach(e=>push('notice','n',R(e)));
-  const bad=new Set(),T=2.5;for(let i=0;i<B.length;i++)for(let j=i+1;j<B.length;j++){const a=B[i],c=B[j];if(a.o==c.o)continue;const w=Math.min(a.X,c.X)-Math.max(a.x,c.x),h=Math.min(a.Y,c.Y)-Math.max(a.y,c.y);if(w>T&&h>T)bad.add(a.n+' over '+c.n+' by '+Math.round(w)+'x'+Math.round(h))}
+  const bad=new Set(),T=2.5;{const t=document.querySelector('#top').getBoundingClientRect();if(t.top>2)bad.add('the top bar is not at the top: '+Math.round(t.top))}for(let i=0;i<B.length;i++)for(let j=i+1;j<B.length;j++){const a=B[i],c=B[j];if(a.o==c.o)continue;const w=Math.min(a.X,c.X)-Math.max(a.x,c.x),h=Math.min(a.Y,c.Y)-Math.max(a.y,c.y);if(w>T&&h>T)bad.add(a.n+' over '+c.n+' by '+Math.round(w)+'x'+Math.round(h))}
   const bar=R(root.querySelector('.bar')).top,panel=document.querySelector('#panel.open'),edge=panel&&innerWidth>=900?R(panel).left:innerWidth;
   for(const a of B){if(a.x<3||a.X>(a.o=='h'?innerWidth:edge)-3||a.y<0)bad.add(a.n+' runs off the screen');if(a.Y>bar+1&&a.o!='h')bad.add(a.n+' runs into the buttons')}
   q('.card').forEach(c=>{if(!c.querySelector('.in').getClientRects().length)bad.add('a card is not drawn')});
@@ -330,22 +330,33 @@ def play(a):
     return f"play {name} {game}", bad
 
 
-def chances(game, hands, board, dead=(), few=None):
-    """Every ending, or `few` of them, by the server's own hands: each hand's share of the pot in percent. What nobody has a hand for goes to the Omaha part."""
+def chips(text): return float(re.sub(r"[^\d.]", "", text) or -1)
+
+
+def chances(game, hands, board, dead=(), few=None, pots=()):
+    """Every ending, or `few` of them, by the server's own hands: the chips each hand gets on average. pots: (amount, places of the hands in it). What nobody has a hand for goes to the Omaha part."""
     from pokerkit import OmahaHoldemHand, StandardHighHand
     used, parts = {*board, *dead, *(c for h in hands for c in h)}, PARTS.get(game, ["omaha"])
     kinds = [StandardHighHand if game == "nlhe" else LineHand if game == "tictac" else {"omaha": OmahaHoldemHand, "draw": OwnHighHand, "bacc": BaccHand, "blackjack": BlackjackHand}[k] for k in parts]
     left, won, n = [r + s for r in "23456789TJQKA" for s in "cdhs" if r + s not in used], [0] * len(hands), 0
     own = [OwnHighHand.from_game("".join(h)) for h in hands] if "draw" in parts else None
     for end in [random.sample(left, BOARD[game] - len(board)) for _ in range(few)] if few else itertools.combinations(left, BOARD[game] - len(board)):
-        b, first = "".join([*board, *end]), 1
-        for k in reversed(range(len(parts))):
-            best = own if parts[k] == "draw" else [side(kinds[k], "".join(h), b) for h in hands]
-            if not any(best): first += 1; continue
-            top = max(x for x in best if x); top = [i for i, x in enumerate(best) if x and x == top]
-            for i in top: won[i] += (1 if k else first) / len(parts) / len(top)
+        b = "".join([*board, *end]); values = [own if kind == "draw" else [side(kinds[k], "".join(h), b) for h in hands] for k, kind in enumerate(parts)]
+        for amount, who in pots:
+            first = 1
+            for k in reversed(range(len(parts))):
+                best = {i: values[k][i] for i in who if values[k][i]}
+                if not best: first += 1; continue
+                top = max(best.values()); top = [i for i, x in best.items() if x == top]
+                for i in top: won[i] += amount * (1 if k else first) / len(parts) / len(top)
         n += 1
-    return [100 * w / n for w in won]
+    return [w / n for w in won]
+
+
+def pots_of(view, part=1):
+    """The hand's pots for chances(): seats become places among the hands still in."""
+    seats = sorted(p["seat"] for p in view["hand"]["players"] if not p["folded"])
+    return [(p["amount"] * part, [seats.index(s) for s in p["seats"]]) for p in view["hand"]["pots"]]
 
 
 def side(kind, hole, board):
@@ -385,14 +396,14 @@ def runs(a):
         hands = lambda v: [[c["card"] for c in x["cards"]] for x in sorted(v["hand"]["players"], key=lambda x: x["seat"])]
         def right(want, near, when):
             got = ev(percent)
-            need(all("%" in x and abs(float(x.strip("<>%")) - w) < near for x, w in zip(got, want)), f"{when}: win chances {got}, should be {[round(w, 1) for w in want]}")
+            need(all("EV" in x and abs(chips(x) - w) < near for x, w in zip(got, want)), f"{when}: {got}, should be {[round(w, 1) for w in want]}")
         def match(v, when):  # the plates show chances, not stacks, until the pot is paid
-            bad.extend(f"{when}: {x}" for x in ev(SAME, v) + ev(MEASURE, v) if v["hand"]["done"] or "stack" not in x)
-        for v in early: p.still(v); g.wait_for_timeout(120); need("%" not in "".join(ev(percent)), "a win chance before the draw is over")
-        v = s.view(); gone = refused(v["hand"]["log"]); want = chances(game, hands(v), [c["card"] for c in v["hand"]["board"]], gone)
+            bad.extend(f"{when}: {x}" for x in ev(SAME, v) + ev(MEASURE, v) if (v["hand"]["done"] or "stack" not in x) and not re.search("over notice", x))  # out of chips: the notice may lie over the top seat
+        for v in early: p.still(v); g.wait_for_timeout(120); need("EV" not in "".join(ev(percent)), "an EV before the draw is over")
+        v = s.view(); gone = refused(v["hand"]["log"]); want = chances(game, hands(v), [c["card"] for c in v["hand"]["board"]], gone, pots=pots_of(v))
         if early: need(len(gone) > 0, "nobody refused an open card")
         p.still(before); p.sim = s; p.catch_up(); s.t.deadline = s.now + 10; p.push(); g.wait_for_timeout(4500); v = s.view()
-        right(want, 1.6, "question"); match(v, "question")
+        right(want, 1.01, "question"); match(v, "question")
         need(g.is_visible(".once") and g.is_visible(".twice") and not g.is_visible(".a.fold"), "the question has no buttons")
         need(re.match(r"Run it twice\? \d$", ev(text)), "no countdown: " + ev(text)); g.screenshot(path=f"{out}/{name}-{game}-ask.png")
         g.keyboard.press("2"); g.wait_for_timeout(150)
@@ -404,14 +415,14 @@ def runs(a):
             if card: p.catch_up(); s.now = max(s.now, s.t.next_event(s.now)); s.t.tick(s.now)
             if not s.t.hand: break
             card += 1; v = s.view(); one, two = ([c["card"] for c in x] for x in v["hand"]["boards"])
-            want = chances(game, hands(v), one, gone) if len(one) < 5 else chances(game, hands(v), two, [*gone, *one[3:]]) if 3 < len(two) < 5 else None
+            want = [a + b for a, b in zip(chances(game, hands(v), one, [*gone, *two[3:]], pots=pots_of(v, .5)), chances(game, hands(v), two, [*gone, *one[3:]], pots=pots_of(v, .5)))] if len(two) < 5 else None
             p.push(); g.wait_for_timeout(1900); match(s.view(), f"card {card}")
-            if want: right(want, 1.1, f"card {card}")
+            if want: right(want, 1.01, f"card {card}")
         need(card == 3, f"{card} cards came before the result instead of 3"); g.screenshot(path=f"{out}/{name}-{game}-two-boards.png")
         p.push(); parts, heard = PARTS.get(game), []
         if not parts:
             g.wait_for_timeout(2300); need(ev(text).startswith("First: "), "first result: " + ev(text)); g.screenshot(path=f"{out}/{name}-{game}-first.png")
-            g.wait_for_timeout(4200); need(ev(text).startswith("Second: "), "second result: " + ev(text)); g.screenshot(path=f"{out}/{name}-{game}-second.png")
+            g.wait_for_function(f"()=>{text}.startsWith('Second: ')", timeout=5000); g.wait_for_timeout(1200); need(ev(text).startswith("Second: "), "the second result goes too soon: " + ev(text)); g.screenshot(path=f"{out}/{name}-{game}-second.png"); g.wait_for_timeout(3000)
         else:  # Omaha and the side hand on each board, the five you hold once. One line if somebody wins it all
             wins = s.view()["hand"]["wins"]
             for _ in range(130 if len(parts) > 2 else 110):
@@ -423,7 +434,7 @@ def runs(a):
                     head = k.capitalize() + {0: "", 1: ", first", 2: ", second"}[run] + ": "; said = [t for t in heard if t.startswith(head)]
                     need(len(said) == 1 and ("all bust" in said[0] if not q else f"{sum(q.values()):,}" in said[0] if len(q) == 1 else True), f"{head}{said}, the server says {q}")
             g.screenshot(path=f"{out}/{name}-{game}-second.png"); g.wait_for_timeout(1500)
-        match(s.view(), "paid"); need("%" not in "".join(ev(percent)), "a win chance is left on a plate")
+        match(s.view(), "paid"); need("EV" not in "".join(ev(percent)), "an EV is left on a plate")
         bad += ["page error: " + e for e in p.errs]
         p.b.close()
     return f"run it twice {name} {game}", bad
@@ -452,7 +463,7 @@ def extras(a):
             need([i for i, x in enumerate(names()) if x == "In"] == [0, 1, 3], f"who is in: {names()}"); shot("1-in"); where = ev("(()=>{const r=document.querySelector('.dealer').getBoundingClientRect();return[r.x,r.y]})()")
             for i in (4, 5): s.t.command(s.ids[i], {"type": "flip_join", "yes": False}, s.now)
             while not s.t.hand_id or s.view()["hand"].get("kind") != "flip": p.catch_up(); s.now = max(s.now, s.t.next_event(s.now)); s.t.tick(s.now)
-            p.push(); g.wait_for_timeout(1500); [ev("[...document.querySelectorAll('.st')].some(e=>e.textContent.includes('%'))") or g.wait_for_timeout(100) for _ in range(40)]; need(ev("document.querySelector('#game').textContent").startswith("Flip for 500"), "the title does not say Flip"); need(ev("[...document.querySelectorAll('.st')].filter(e=>e.textContent.includes('%')).length") == 3, "no win chances in the flip"); shot("2-cards")
+            p.push(); g.wait_for_timeout(1500); [ev("[...document.querySelectorAll('.st')].some(e=>e.textContent.includes('EV'))") or g.wait_for_timeout(100) for _ in range(40)]; need(ev("document.querySelector('#game').textContent").startswith("Flip for 500"), "the title does not say Flip"); need(ev("[...document.querySelectorAll('.st')].filter(e=>e.textContent.includes('%')).length") == 3, "no win chances in the flip"); shot("2-cards")
             [re.search("win|split", msg().lower()) or g.wait_for_timeout(250) for _ in range(48)]  # nobody hurries a flip: about 11 s in all
             need("win" in msg().lower() or "split" in msg().lower(), "no result: " + msg()); g.wait_for_timeout(2500); need([i for i, x in enumerate(names()) if x == "Not in"] == [2, 4, 5], f"who is not in: {names()}"); settled("won"); shot("3-won")
             need(not g.is_visible(".a.call"), "action buttons during a flip"); now = ev("(()=>{const r=document.querySelector('.dealer').getBoundingClientRect();return[r.x,r.y]})()"); need(max(abs(a - b) for a, b in zip(now, where)) < 1, f"the dealer button moved for a flip: {where} {now}")
@@ -719,20 +730,20 @@ def shares(a):
                 else: s.act(k["raise"]["kind"], amount=k["raise"]["max"]) if k["raise"] else s.passive()
         v = s.view(); h = v["hand"]; need(h["game"] == game, "another game"); board = [c["card"] for c in h["board"]]
         hands = {q["seat"]: [c["card"] for c in v["shown"].get(str(q["seat"]), q["cards"])] for q in h["players"] if not q["folded"]}
-        p.still(before); g.wait_for_timeout(800); need("%" not in ev("[...document.querySelectorAll('.st')].map(e=>e.textContent).join()"), "a win chance before anybody is all in")
+        p.still(before); g.wait_for_timeout(800); need("EV" not in ev("[...document.querySelectorAll('.st')].map(e=>e.textContent).join()"), "an EV before anybody is all in")
         ev("""()=>{window.__t=[];let was='';setInterval(()=>{const up=[...document.querySelectorAll('.card.up')].map(e=>e.code).filter(Boolean),st=[...document.querySelectorAll('.seat:not(.empty)')].sort((a,b)=>a.dataset.slot-b.dataset.slot).map(e=>e.querySelector('.st').textContent),x=JSON.stringify([up,st]);if(x!=was)__t.push([was=x,performance.now()])},25)}""")
         s.now += 1; p.push(); g.wait_for_timeout(5000); g.screenshot(path=f"{out}/{name}-shares-{what}-{game}.png"); g.wait_for_timeout(16000)
         T = [(*json.loads(x), t) for x, t in ev("__t")]; streets = {}
         for (up, st, t), (*_, t2) in zip(T, T[1:]):
             n = sum(c in board for c in up); open_ = sum(c in up for L in hands.values() for c in L) == sum(map(len, hands.values()))
-            if any("%" in x for x in st): need(open_, "a win chance while a hand is closed"); need(all("%" in x for x in st), f"chances on some plates only: {st}"); t2 - t > 90 and streets.__setitem__(n, st)
+            if any("EV" in x for x in st): need(open_, "an EV while a hand is closed"); need(all("EV" in x for x in st), f"EV on some plates only: {st}"); t2 - t > 90 and streets.__setitem__(n, st)
         need(set(streets) >= ({0, 4, 8} if game == "tictac" else {0, 3, 4} if what != "flop" else {3, 4}), f"chances only at {sorted(streets)} board cards")
         for n, st in streets.items():
             if n >= BOARD[game]: continue
             many = BOARD[game] - n > 2  # too many ends for all: both sides try some
-            want = chances(game, [hands[i] for i in sorted(hands)], [c for c in board if c in board[:n]], refused(h["log"]), few=700 if many else None)
-            need(all(abs(float(x.strip("<>%")) - w) < (8 if many else 1.1) for x, w in zip(st, want)), f"{n} board cards: {st}, should be {[round(w, 1) for w in want]}")
-        need("%" not in ev("[...document.querySelectorAll('.st')].map(e=>e.textContent).join()"), "a win chance is left on a plate"); bad.extend(f"end: {x}" for x in ev(SAME, s.view()))
+            want = chances(game, [hands[i] for i in sorted(hands)], [c for c in board if c in board[:n]], refused(h["log"]), few=700 if many else None, pots=pots_of(v))
+            need(all(abs(chips(x) - w) < (.08 * h["pot"] if many else 1.01) for x, w in zip(st, want)), f"{n} board cards: {st}, should be {[round(w, 1) for w in want]}")
+        need("EV" not in ev("[...document.querySelectorAll('.st')].map(e=>e.textContent).join()"), "an EV is left on a plate"); bad.extend(f"end: {x}" for x in ev(SAME, s.view()))
         bad += ["page error: " + e for e in p.errs]; p.b.close()
     return f"shares {what} {game} {name}", bad
 

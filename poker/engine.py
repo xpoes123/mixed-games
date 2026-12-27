@@ -593,6 +593,18 @@ class Hand:
             return []
         return [self._face(cards[i]) for i in self.left[:missing]]
 
+    def _pots_were(self) -> list[dict]:
+        """The pots that were paid, from what everybody lost or won."""
+        won, start = dict.fromkeys(self.seats, 0), dict(self.start)
+        for w in self.wins:
+            won[w["seat"]] += w["amount"]
+        put = {n: start[n] - self.state.stacks[i] - self.aside[i] + won[n] for i, n in enumerate(self.seats)}
+        live, pots, under = [n for i, n in enumerate(self.seats) if i not in self.folded], [], 0
+        for level in sorted({put[n] for n in live} - {0}):
+            pots.append({"amount": sum(min(x, level) - min(x, under) for x in put.values()), "seats": [n for n in live if put[n] >= level]})
+            under = level
+        return pots
+
     def view(self, seat: int | None) -> dict:
         s = self.state
         viewer = self.seats.index(seat) if seat in self.seats else None
@@ -602,8 +614,8 @@ class Hand:
             "board": [self._face(c) for c in self._board()],
             **({"boards": [[self._face(c) for c in self._board(run)] for run in (1, 2)]} if self.runs == 2 else {}),
             "pot": sum(w["amount"] for w in self.wins) if self.done else s.total_pot_amount,
-            "pots": [] if self.done else [{"amount": p.amount, "seats": [self.seats[i] for i in p.player_indices]}
-                                          for p in s.pots],
+            "pots": self._pots_were() if self.done else [{"amount": p.amount, "seats": [self.seats[i] for i in p.player_indices]}
+                                                         for p in s.pots],
             "players": [{"seat": n, "stack": s.stacks[i] + self.aside[i], "bet": s.bets[i], "folded": i in self.folded,
                          "all_in": not self.done and not s.stacks[i], "shown": i in self.shown, "mucked": i in self.mucked,
                          "drew": list(self.drew[i]), "cards": self._cards_for(i, viewer)}

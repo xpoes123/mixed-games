@@ -137,7 +137,7 @@ dialog.broad { max-width: 900px; }
 
 /* the room */
 #room { height: 100dvh; display: grid; grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr) auto; }
-#top { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 52px; padding: 4px 8px 4px 16px; }
+#top { grid-area: 1 / 1 / 2 / -1; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 52px; padding: 4px 8px 4px 16px; }
 #game { min-width: 0; line-height: 1.25; text-align: left; color: inherit; padding: 0; min-height: 44px; }
 /* opens the pick with dealer's choice, else the rules */
 #game:not(:disabled) { position: relative; padding: 2px 30px 2px 12px; margin-left: -6px; border-radius: 8px; background: var(--surface); }
@@ -272,6 +272,10 @@ nav [aria-expanded=true] { color: #fff; background: var(--surface); }
 .person .tools { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 0 8px; }
 .person .tools .btn { flex: 1 0 auto; padding: 0 12px; font-size: 14px; }
 table { width: 100%; border-collapse: collapse; }
+.settle { list-style: none; margin: 0; padding: 0; }
+.settle li { display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid #ffffff14; }
+.settle li:first-child { border: 0; }
+.settle span { overflow-wrap: anywhere; min-width: 0; }
 th, td { text-align: right; padding: 9px 0 9px 8px; font-weight: 600; border-top: 1px solid #ffffff14; white-space: nowrap; }
 th:first-child { text-align: left; padding-left: 0; white-space: normal; overflow-wrap: anywhere; }
 thead th { font-size: 13px; color: var(--muted); border: 0; padding-top: 0; }

@@ -396,7 +396,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     fill(c, c.n); c.classList.toggle('left', i > 3);
   }
   const money = (p, still) => {
-    p.el.classList.toggle('rich', !p.eq && fmt(p.stack).length > 8);
+    p.el.classList.toggle('rich', (p.eq || fmt(p.stack)).length > 8);
     if (!p.eq) return roll(p.st, p.stack, still);
     p.st.rid = (p.st.rid || 0) + 1; p.st.v = p.stack; p.st.textContent = p.eq;
   };
@@ -484,7 +484,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     if (flip) runout = true; else if (h.done) { const last = log.findLastIndex(e => ['call', 'check', 'fold', 'bet', 'raise'].includes(e.type)); runout = log.slice(last + 1).some(e => e.type == 'street') && h.log.slice(h.log.findLastIndex(e => ['call', 'check', 'fold', 'bet', 'raise'].includes(e.type))).some(e => e.type == 'show'); }
     const collect = () => {
       if (![...bets.values()].some(Boolean)) return; bets.forEach((_, k) => bets.set(k, 0));
-      Q.push([() => {}, 260], [sweep, 290], [() => setPot(h.pots.length > 1 ? h.pots.map(x => x.amount) : [pot]), 200]);
+      Q.push([() => {}, 260], [sweep, 290], [() => setPot(!h.done && h.pots.length > 1 ? h.pots.map(x => x.amount) : [pot]), 200]);
     };
     let shows = 0, seen = 0;
     const blinds = [], decided = h.roll && h.log.findLast(e => e.seat == h.roll.seat && ['call', 'fold'].includes(e.type));
@@ -500,7 +500,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
         if (h.bomb) { // everybody's chips land in the middle as one pile, before the cards
           bets.clear();
           Q.push([() => {}, 340], [() => { sweep(); sound(() => snd.bet(0, true)); }, 340], [() => {
-            setPot(h.pots.length > 1 ? h.pots.map(x => x.amount) : [pot]); if (rush) return;
+            setPot(!h.done && h.pots.length > 1 ? h.pots.map(x => x.amount) : [pot]); if (rush) return;
             thud(); if (!calm && !document.hidden) potEl.querySelectorAll('span').forEach(v => v.animate([{scale: 1}, {scale: 1.3, offset: .3}, {scale: 1}], {duration: 420, easing: 'ease-out'})); // the number, not potEl: its place on the table would grow too
           }, 420]);
         } else Q.push([() => blinds.forEach(f => f()), 260]);
@@ -669,20 +669,24 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     p.ce.forEach(c => c.classList.toggle('fan', L.length > 2));
   }
 
-  /* ---------- win chances: all in with every hand face up, each player's share of the pot stands where the stack was ---------- */
-  // From the open cards only, never from the server. Every possible ending from the flop on, before it a large sample.
+  /* ---------- EV: all in with every hand face up, what each player gets back on average stands where the stack was ---------- */
+  // From the open cards and the pots only, never from the server. Every possible ending from the flop on, before it a large sample.
   let oddsKey = '';
   function noOdds() { oddsKey = ''; for (const p of P) if (p.eq) { p.eq = null; money(p, true); } }
-  async function odds(run) {
+  async function odds() {
     if (!H || !SPLIT[H.game] && !['nlhe', 'tictac', ...OMAHA].includes(H.game)) return noOdds(); // no number rather than a wrong one
-    const In = H.players.filter(hp => !hp.folded).map(hp => P[hp.seat]), of = L => L.map(c => c.code), late = bEl.some(c => c.run == 2);
+    const In = H.players.filter(hp => !hp.folded).map(hp => P[hp.seat]), of = run => bEl.filter(c => !c.run || c.run == run).map(c => c.code);
     if (In.length < 2 || !H.done && H.to_act != null || In.some(p => !p.ce.length || p.ce.some(c => !c.code || !c.classList.contains('up')))) return noOdds();
-    run ||= two ? late ? 2 : 1 : 0;
-    const board = of(bEl.filter(c => !c.run || c.run == run)), dead = [...run == 2 ? of(bEl.filter(c => c.run == 1)) : [], ...refused(H.log)], hands = In.map(p => of(p.ce)), need = full(H.game) - board.length;
-    if (!need && !In.some(p => p.eq)) return; // an ordinary showdown: nothing left to wait for
-    const key = JSON.stringify([H.hand, board, dead, hands]); if (key == oddsKey) return; oddsKey = key;
-    const w = await chances(square ? ['line'] : SPLIT[H.game], hands, board, dead, () => oddsKey == key); if (!w || oddsKey != key) return;
-    In.forEach((p, i) => { const x = w[i] * 100; p.eq = x && x < 1 ? '<1%' : x > 99 && x < 99.9999 ? '>99%' : Math.round(x) + '%'; if (p.word == 'All in') p.word = ''; rest(p); money(p); });
+    // Run twice, each board plays for half of every pot, and the cards of one cannot come on the other.
+    const gone = refused(H.log), hands = In.map(p => p.ce.map(c => c.code)), runs = two ? [1, 2] : [0], boards = runs.map(of), own = run => bEl.filter(c => c.run == run).map(c => c.code);
+    if (boards.every(b => b.length == full(H.game)) && !In.some(p => p.eq)) return; // an ordinary showdown: nothing left to wait for
+    const key = JSON.stringify([H.hand, boards, gone, hands]); if (key == oddsKey) return; oddsKey = key;
+    const pots = H.pots.map(x => ({amount: x.amount / runs.length, who: In.flatMap((p, i) => x.seats.includes(p.seat) ? [i] : [])})), sum = In.map(() => 0);
+    for (const [k, run] of runs.entries()) {
+      const w = await chances(square ? ['line'] : SPLIT[H.game], hands, boards[k], [...run ? own(3 - run) : [], ...gone], () => oddsKey == key, pots); if (!w || oddsKey != key) return;
+      w.forEach((x, i) => { sum[i] += x; });
+    }
+    In.forEach((p, i) => { p.eq = 'EV ' + fmt(sum[i]); if (p.word == 'All in') p.word = ''; rest(p); money(p); });
   }
 
   /* ---------- the end of a hand ---------- */
@@ -737,7 +741,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     const paid = r.runs.length > 1 && r.runs[0].split && r.runs.every(x => x.won || !x.use);
     if (paid) Q.push([() => parted(SPLIT[h.game].map(part => [part, h.wins.reduce((n, w) => n + (w.half == part && w.amount), 0)]).filter(([, n]) => n)), 420]);
     for (const x of r.runs) {
-      Q.push([() => { if (x.use && !x.part) light(x); if (x.run) odds(x.run); }, x.use ? 420 : 0]);
+      Q.push([() => { if (x.use && !x.part) light(x); if (x.run) odds(); }, x.use ? 420 : 0]);
       Q.push([() => { if (x.use && x.part) light(x); /* with its words: the next part lights other cards */ msgBase = x.text; baseNote(); live(x.text); if (paid) pay(x); }, x == r.runs.at(-1) ? 0 : r.runs.length > 2 ? 1700 : 2300]);
     }
     Q.push([() => {

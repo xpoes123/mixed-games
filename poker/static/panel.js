@@ -246,9 +246,32 @@ export function askGiveSeat(send, request, person) {
   });
 }
 
+/** Who pays whom, so that everybody ends at 0: [{from, to, amount}]. Never more payments than people less one. Somebody who left and came back counts once.
+ *  Equal amounts first, then the largest with the largest. ponytail: not always the fewest possible, that takes trying every group. */
+export function settle(ledger) {
+  const net = new Map();
+  for (const r of ledger) net.set(r.name, (net.get(r.name) || 0) + r.net);
+  const side = (sign) => [...net].filter(([, n]) => n * sign > 0).map(([name, n]) => ({ name, n: n * sign })), owe = side(-1), get = side(1), out = [];
+  const most = (list) => list.reduce((a, b) => (b.n > a.n ? b : a));
+  const pay = (a, b) => { const amount = Math.min(a.n, b.n); out.push({ from: a.name, to: b.name, amount }); a.n -= amount; b.n -= amount; };
+  for (const a of owe) { const b = get.find((x) => x.n === a.n); if (b) pay(a, b); }
+  for (;;) {
+    const a = owe.filter((x) => x.n), b = get.filter((x) => x.n);
+    if (!a.length || !b.length) return out;
+    pay(most(a), most(b));
+  }
+}
+const settleText = (s) => settle(s.ledger).map((p) => `${p.from} pays ${p.to} ${num(p.amount)}`);
+function showSettle(s) {
+  const lines = settle(s.ledger);
+  dialog("Settle up", lines.length ? el("ul", { class: "settle" }, lines.map((p) => el("li", {}, el("span", {}, el("b", {}, p.from), " pays ", el("b", {}, p.to)), el("b", {}, num(p.amount))))) : el("p", {}, "Nobody owes anything."),
+    el("p", { class: "note" }, s.hand ? "Up to the last hand. The one being played is not in it yet." : "Up to the last hand."), lines.length && button("Copy", () => copy(settleText(s).join("\n"), "Payments copied."), "btn wide"));
+}
+
+const byNet = (ledger) => [...ledger].sort((a, b) => b.net - a.net || a.name.localeCompare(b.name));
 const ledgerText = (s) => [`${s.table.title}, ${new Date().toLocaleDateString([], { day: "numeric", month: "short" })}`,
-  ...[...s.ledger].sort((a, b) => b.net - a.net)
-    .map((r) => `${r.name}: ${signed(r.net)} (in ${num(r.bought_in)}, ${r.left ? "left with" : "now"} ${num(r.stack)})`)].join("\n");
+  ...byNet(s.ledger)
+    .map((r) => `${r.name}: ${signed(r.net)} (in ${num(r.bought_in)}, ${r.left ? "left with" : "now"} ${num(r.stack)})`), ...settleText(s)].join("\n");
 
 // ---------- the panel ----------
 
@@ -473,7 +496,8 @@ function ledgerView(send, now) {
   const table = el("table", {}, el("thead", {}, el("tr", {}, ["Name", "Bought in", "Now", "Net"].map((h) => el("th", { scope: "col" }, h)))), body);
   const rebuy = button("Rebuy", () => askRebuy(send, now()), "btn white");
   const share = button("Copy", () => copy(ledgerText(now()), "Ledger copied."));
-  const node = el("div", {}, asks, table, none, el("div", { class: "pair" }, share, rebuy),
+  const even = button("Settle up", () => showSettle(now()), "btn wide");
+  const node = el("div", {}, asks, table, none, el("div", { class: "pair" }, share, rebuy), even,
     el("p", { class: "note" }, "Play chips. Net is chips now minus chips bought. The numbers move when a hand ends."));
   const row = () => {
     const cells = [el("th", { scope: "row" }), el("td"), el("td"), el("td")];
@@ -487,9 +511,9 @@ function ledgerView(send, now) {
     update(s) {
       keyed(asks, s.rebuys || [], (r) => r.person, () => rebuyRow(send, now));
       const has = Array.isArray(s.ledger);
-      table.hidden = share.hidden = !has;
+      table.hidden = share.hidden = even.hidden = !has;
       none.hidden = has;
-      keyed(body, s.ledger || [], (r) => r.person, row);
+      keyed(body, byNet(s.ledger || []), (r) => r.person, row);
       rebuy.hidden = !s.you.can.includes("rebuy") || (s.rebuys || []).some((r) => r.person === s.you.id);
     },
   };

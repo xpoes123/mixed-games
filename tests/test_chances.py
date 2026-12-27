@@ -184,3 +184,28 @@ def test_the_rules():
     spot = [["omaha", "draw"], [["Qh", "Qd", "3c", "4d", "6s"], ["Ks", "Kh", "3d", "4c", "5h"]], ["2c", "2d", "7h", "8s"]]
     assert one(*spot, log)[0] < one(*spot)[0]  # one queen less can come
     assert one(*spot, [*log, {"type": "reshuffle", "deck": 1}]) == one(*spot)
+
+
+@pytest.mark.parametrize("game", ["nlhe", "plo", "omahajack"])
+def test_side_pots_in_chips(game, monkeypatch):
+    """Three all in with different stacks: the page's chips are the engine's, pot by pot, and the pots told after the hand are those before it."""
+    rng, new = random.Random(game + "side"), Hand.new
+    monkeypatch.setattr(Hand, "new", lambda i, g, seats, *a, **k: new(i, g, [(s, 20000 * (s + 1)) for s, _ in seats], *a, **k))
+    hand = next(h for h in iter(lambda: all_in(game, "flop", rng), None) if len(h.view(None)["pots"]) > 1 and all(not p["folded"] for p in h.view(None)["players"]))
+    view = hand.view(None)
+    (parts, hands, board, log), seats = open_cards(view)
+    won, n = dict.fromkeys(seats, 0), 0
+    for end in endings(hand):
+        end.choose_runs(1)
+        for w in end.wins:
+            won[w["seat"]] += w["amount"]
+        n += 1
+    assert end.view(None)["pots"] == view["pots"]
+    pots = [{"amount": p["amount"], "who": [seats.index(s) for s in p["seats"]]} for p in view["pots"]]
+    got = node("""
+import { chances } from "%s/chances.js";
+import { readFileSync } from "node:fs";
+const [parts, hands, board, pots] = JSON.parse(readFileSync(0, "utf8"));
+console.log(JSON.stringify(await chances(parts, hands, board, [], () => true, pots)));
+""" % STATIC, [parts, hands, board, pots])
+    assert got == pytest.approx([won[s] / n for s in seats], abs=3)

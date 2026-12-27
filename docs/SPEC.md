@@ -145,7 +145,8 @@ who is not a member.
 - Others see someone as away after 5 seconds without a connection.
 - Run it twice: when players are all in with board cards to come, everyone still in the hand is asked, 10 seconds. All must say yes. The rest of the board
   is dealt twice from the same deck in order: all of run 1, then all of run 2, no reshuffle. Each pot is halved, odd chip to run 1. Host setting `run_twice`: `ask` or `off`.
-- Win chances: when every hand still in lies open and board cards are to come, each player's plate shows their average share of the pot, over all its parts and as if there were one pot.
+- Settle up: the ledger, sorted by net, says who pays whom so that everybody ends at 0, up to the last hand played. The page works it out from the ledger.
+- EV: when every hand still in lies open and board cards are to come, each player's plate shows the chips they get back on average, over all parts of a split pot, each side pot they are in, and both boards.
   The browser works it out (`static/chances.js`) from the open cards alone: every board from the flop on, 20,000 sampled ones before it. Cards refused in an open draw are out of the deck.
   Never from the server or the deck. In the draw games nothing is shown before the last draw: the hands are still closed, and what somebody would throw away is their own decision.
 - Flip: the host or co-host names an amount, 15 seconds to say yes. Nobody is in without their own yes; sitting out does not matter. Everyone in puts
