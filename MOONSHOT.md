@@ -25,5 +25,6 @@ Budget: 15 rounds or 3 hours.
 | 1: studio layers | 7.84 | chip sources 100+ dB clean |
 | 2: six tunings | 7.68 to 7.84 | plateau; shipped brighter with a hint of room |
 | 3: real gestures | 7.82 | David: bet too long, fold and all in weak. Scattered single hits replaced by unbroken recorded drops; time-low call and clock added |
+| 4: single clumps | not rated | David: raise sounds rhythmic. Every chip sound is now one burst; more chips means thicker, not longer |
 
 The spread is small, so the rating is a guide and not proof. David's ears are still to come.

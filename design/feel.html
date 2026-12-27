@@ -207,7 +207,7 @@ const buzz=p=>{if(!AUTO&&navigator.vibrate&&navigator.userActivation?.hasBeenAct
 /* ---------- motion: springs as linear() easings, always starting from what is on screen ---------- */
 function spring(z){const w=z>=1?9:6.4/z,wd=w*Math.sqrt(Math.max(1e-6,1-z*z)),p=[];
   for(let i=0;i<=40;i++){const t=i/40;p.push((z>=1?1-Math.exp(-w*t)*(1+w*t):1-Math.exp(-z*w*t)*(Math.cos(wd*t)+z*w/wd*Math.sin(wd*t))).toFixed(4))}p[40]=1;return`linear(${p})`}
-const EASE=spring(1),SNAP=spring(.72);
+const EASE=spring(1),SNAP=spring(.72),SLIDE='cubic-bezier(.14,.72,.24,1)'; // a card thrown across felt: quick off the hand, slowed by friction
 function mv(el,x,y,{r=0,s=1,ms=460,delay=0,ease=EASE}={}){
   const from=getComputedStyle(el).transform,to=`translate(${x}px,${y}px) rotate(${r}deg) scale(${s})`;
   el.getAnimations().forEach(a=>{if(!(a instanceof CSSTransition))a.cancel()});el.style.transform=to;el.x=x;el.y=y;
@@ -378,21 +378,24 @@ async function round(first,cur){G.cur=cur;G.inc=BB;G.min=cur+BB;G.n=0;const acte
     else{speak(p,'Check');snd.knock(p.el.x);if(!p.i)buzz([14,70,14])}
     acted.set(p,G.cur);adv();await sleep(350)}}
 function hint(){if(!P[0].live)return;const b=P[0].cards.length?best(P[0].cards.concat(board)):null;const[a,c]=P[0].cards;$('#made').textContent=b?say(b):a>>2==c>>2?'Pair of '+pl(a>>2).toLowerCase():''}
+function throwIn(c){const[x,y]=g.seats[btn];put(c,x,y-14,(x<g.cx?-1:1)*(28+Math.random()*24),.55);if(!calm&&!AUTO)c.animate([{opacity:0},{opacity:1}],{duration:90})}
+function turnUp(c){c.classList.add('up');snd.flip(c.x);if(!calm&&!AUTO)c.firstChild.animate([{scale:1},{scale:1.09,offset:.4},{scale:1}],{duration:340,easing:'ease-out'})}
 async function street(n){await sweep();G.cur=0;adv();const allin=can().length<2&&inn().length>1;if(allin&&!G.shown){G.shown=1;await show(inn());await sleep(500)}
-  const at=board.length,els=[];for(let k=0;k<n;k++){const c=mkCard(g.bw);face(c,deck.pop());board.push(c.c);bEl.push(c);els.push(c);put(c,g.cx,-60,-20,.7)}
+  const at=board.length,cs=Array.from({length:n},()=>deck.pop());board.push(...cs);
   await sleep(allin&&n==1?(at==4?2200:1500):500);
-  // the flop lands as one packet, turns, then fans out
-  els.forEach((c,k)=>{c.style.zIndex=10+k;mv(c,bx(at),g.board,{ms:430,delay:k*28})});await sleep(n>1?330:260);els.forEach(c=>c.classList.add('up'));snd.flip();await sleep(n>1?170:120);
-  if(n>1){els.forEach((c,k)=>mv(c,bx(at+k),g.board,{ms:480,ease:SNAP}))}await sleep(300);hint()}
+  // the player on the button deals: each card slides out from them and turns over as it arrives
+  await Promise.all(cs.map(async(cd,k)=>{await sleep(k*130);const c=mkCard(g.bw);face(c,cd);bEl.push(c);c.style.zIndex=12+k;throwIn(c);
+    mv(c,bx(at+k),g.board,{ms:560,ease:SLIDE});await sleep(210);turnUp(c)}));
+  await sleep(300);hint()}
 async function show(L){for(const p of L){if(p.i&&p.ce[0]&&!p.ce[0].open){p.ce.forEach((c,i)=>{face(c,p.cards[i]);c.open=1;c.style.zIndex=25;c.classList.add('up');mv(c,...oppCard(p,i,1).slice(0,2),{r:i?4:-4,s:1.24,ms:380,ease:SNAP})});snd.flip(p.el.x);await sleep(420)}}}
 /* ---------- one hand ---------- */
 async function hand(){pre=null;$('#skip').hidden=true;board=[];bEl=[];pot=0;G={pre:1};setPot();$('#made').textContent='';deck=shuffle([...Array(52).keys()]);
   adv();P.forEach(p=>{if(p.stack<BB*10){p.stack=START;speak(p,'Rebuys')}p.live=1;p.bet=p.put=0;p.cards=[deck.pop(),deck.pop()];p.ce=[];p.el.classList.remove('out','win');if(p.nm.textContent!='Rebuys')quiet(p);money(p)});
   btn=(btn+1)%6;dealer(1);snd.shuffle(g.seats[btn][0]);await sleep(1900);
   wager(P[(btn+1)%6],BB/2);wager(P[(btn+2)%6],BB);snd.call(P[(btn+1)%6].el.x);await sleep(260);
-  const o=g.seats[btn];for(let k=0;k<2;k++)for(let j=1;j<=6;j++){const p=P[(btn+j)%6],c=mkCard(p.i?g.sw:g.hw,p.i?'':'mine');p.ce.push(c);put(c,o[0],o[1]-20,0,.5);
-    p.i?mv(c,...oppCard(p,k).slice(0,2),{r:k?7:-7,ms:400}):(face(c,p.cards[k]),mv(c,hx(k),g.hero,{r:k?4:-4,ms:470,ease:SNAP}));await sleep(135)}
-  await sleep(230);const me=P[0].ce;for(const c of me){c.classList.add('up');snd.flip();await sleep(110)}grab(me);hint();G.on=1;
+  for(let k=0;k<2;k++)for(let j=1;j<=6;j++){const p=P[(btn+j)%6],c=mkCard(p.i?g.sw:g.hw,p.i?'':'mine');p.ce.push(c);throwIn(c);
+    p.i?mv(c,...oppCard(p,k).slice(0,2),{r:k?7:-7,ms:500,ease:SLIDE}):(face(c,p.cards[k]),mv(c,hx(k),g.hero,{r:k?4:-4,ms:560,ease:SLIDE}));await sleep(135)}
+  await sleep(230);const me=P[0].ce;for(const c of me){turnUp(c);await sleep(110)}grab(me);hint();G.on=1;
   await round(btn+3,BB);G.pre=0;
   for(const n of[3,1,1]){if(inn().length<2)break;await street(n);if(can().length>1)await round(btn+1,0)}
   G.over=1;adv();await sweep();
@@ -413,7 +416,7 @@ async function hand(){pre=null;$('#skip').hidden=true;board=[];bEl=[];pot=0;G={p
   let q=0;for(const[p,a]of won){p.stack+=a;const n=Math.min(6,2+Math.floor(a/250));for(let i=0;i<n;i++){const c=mkChips(Math.ceil(a/n),g.cx-12,g.pot);c.a.remove();mv(c,g.seats[p.i][0]+(Math.random()-.5)*36,g.seats[p.i][1],{ms:560,delay:q++*55}).then(()=>c.remove())}
     setTimeout(()=>{quiet(p);p.el.classList.add('win');money(p);if(!AUTO&&!calm)p.el.querySelector('.plate').animate([{scale:1},{scale:1.1},{scale:1}],{duration:380,easing:EASE})},330/spd())}
   G.over=1;$('#skip').hidden=false;pot=0;await sleep(v?4200:2200);$('#msg').classList.remove('on');
-  P.forEach(p=>mucked(p));bEl.forEach((c,i)=>mv(c,g.cx,-90,{r:20,s:.6,ms:420,delay:i*22}).then(()=>c.remove()));snd.fold();await sleep(420);bEl=[];
+  P.forEach(p=>mucked(p));bEl.forEach((c,i)=>{mv(c,g.seats[btn][0],g.seats[btn][1]-14,{r:20,s:.5,ms:420,delay:i*22});c.animate([{opacity:1},{opacity:1,offset:.6},{opacity:0}],{duration:360/pace(),delay:i*22/pace(),fill:'forwards'}).finished.then(()=>c.remove(),()=>c.remove())});snd.fold();await sleep(420);bEl=[];
   document.querySelectorAll('.chips').forEach(c=>c.remove());hurry=1;await sleep(500);window.hands=(window.hands||0)+1}
 applyCfg();layout();P.forEach(p=>{p.st.v=p.stack;p.st.textContent=p.stack.toLocaleString()});
 new ResizeObserver(layout).observe(stage);

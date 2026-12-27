@@ -67,23 +67,35 @@ def finish(x, loud, ms=None):
 def make():
     K = {}
     K["chip"] = [finish(lay([(0, clack(i, soft=6500), 1), (0, thump(), .35)]), -27, 120) for i in (0, 4, 6, 8, 3)]
-    K["call"] = [finish(lay([(0, clack(i), .8), (U(48, 66), clack(i + 3), 1), (U(120, 140), clack(i + 5, soft=6000), .4), (0, thump(), .5), (55, thump(), .45)]), -21, 300) for i in range(5)]
-    # Real, unbroken gestures: a person dropping chips has a rhythm that scattered single hits do not.
-    drop = lambda at, ms, r, soft=11000, key="chips_dropped_on_to_chips_5": filt(pitch(cut(key, at, ms, 4, .45), r), 150, soft)
-    STACK = "chips_dropped_on_to_stack_8"
-    K["bet"] = [finish(lay([(0, drop(at, ms, r, 11000, key), 1), (0, thump(), .5)], 5), -19, 250)
-                for key, at, ms, r in ((STACK, 196, 215, .84), ("chips_dropped_on_to_chips_5", 660, 170, .84), (STACK, 196, 215, .92), ("chips_dropped_on_to_chips_5", 1484, 170, .86), ("chips_dropped_on_to_chips_5", 224, 180, .9))]
-    K["big"] = [finish(lay([(0, drop(at, ms, r), 1), (0, thump(), .6), (75, thump(), .4)], 5), -17, 420) for at, ms, r in ((1200, 360, .82), (584, 300, .82), (1200, 360, .9))]
-    def allin(r):
-        """One pour of chips swelling for 480 ms, one landing with a deep hit under it, and the chips settling."""
-        pour = drop(168, 420, .8, 7000); pour *= np.linspace(.5, 1.5, len(pour))
-        return finish(lay([(0, pour, 1), (480, drop(1200, 520, r), 1.15), (480, drop(196, 215, r * .85, 9000, STACK), .8), (476, thump(r=.62), 1.2),
+    def clump(n, over, soft=10000):
+        """n chips landing as one: all inside `over` ms, bunched at the start and never evenly spaced, so no beat can be heard."""
+        t = np.r_[0, np.sort(over * U(0, 1, n - 1) ** 1.7)]; g = np.r_[1, U(.35, .85, n - 1)]
+        P = []
+        for a, v in zip(t, g):
+            k, at, ms = CLACKS[rng.integers(len(CLACKS))]; r = U(.74, .95)
+            P.append((a, filt(pitch(cut(k, at, 110 if "stack" in k else min(ms, 56), 3, .7), r), 150, soft * U(.6, 1.1)), v))
+        return lay(P, 5)
+    K["call"] = [finish(lay([(0, clump(3, 24), 1), (0, thump(), .7)], 5), -21, 190) for _ in range(5)]
+    K["bet"] = [finish(lay([(0, clump(7, 48), 1), (0, thump(), 1.1)], 5), -19, 230) for _ in range(6)]
+    K["big"] = [finish(lay([(0, clump(14, 85), 1), (0, thump(), 1.4), (22, thump(r=.7), 1.)], 5), -17, 290) for _ in range(4)]
+    def slide(n, over, soft):
+        """Chips rubbing along felt: so many tiny touches that it reads as one rustle."""
+        y = np.zeros(s(over + 90))
+        for a in U(0, over, n): x = clack(soft=soft); x = x[:s(26)] * np.linspace(1, 0, len(x[:s(26)])) ** 2; i = s(a); y[i:i + len(x)] += U(.2, 1) * x
+        return y / np.abs(y).max()
+    def allin():
+        """The whole stack slides for 480 ms, swelling, then lands as one with a deep hit under it."""
+        rub = slide(130, 470, 5200); rub *= np.interp(np.arange(len(rub)), [0, s(420), s(480), len(rub)], [.12, 1, .5, 0])
+        return finish(lay([(0, rub, .5), (478, clump(20, 110), 1.2), (476, thump(r=.62), 1.5),
                            (476, filt(pitch(cut("Low_Boom_3", 32, 520, 6, .9), 1.2), 45, 420), .7), (476, filt(pitch(cut("Timpani_Hit", 368, 480, 6, .95), .8), 60, 700), .45)], 40), -12)
-    K["allin"] = [allin(r) for r in (.8, .85, .89)]
+    K["allin"] = [allin() for _ in range(3)]
     note = lambda r: filt(pitch(cut("BALAFON", 260, 205, 6, .5), r), 200, 7000)
     K["alert"] = [finish(lay([(0, note(1.0), .85), (150, note(1.335), 1), (430, note(1.0), .85), (580, note(1.335), 1), (0, thump(), .3), (430, thump(), .3)], 60), -15)]
     K["tick"] = [finish(filt(cut("Clock_07", 48, 140), 150, 9000), -20)]
-    K["rake"] = [finish(lay([(0, drop(168, 560, r, 7500), .75), (430, drop(1200, 330, r * 1.04, 8500), .9), (430, thump(), .7)], 10), -20, 800) for r in (.8, .85, .9)]
+    def rake():
+        rub = slide(110, 430, 5600); rub *= np.interp(np.arange(len(rub)), [0, s(150), s(430), len(rub)], [.2, 1, .7, 0])
+        return finish(lay([(0, rub, .7), (400, clump(9, 70), 1), (400, thump(), 1.1)], 10), -20, 700)
+    K["rake"] = [rake() for _ in range(3)]
     K["turn"] = [finish(lay([(0, filt(pitch(cut("Flip_Toss", 84, 82, 80, .2), r), 180, 9000), .9), (78 / r, thump(r=.95), .4)]), -23, 210) for r in (.86, .92, .98, 1.04)]
     toss = lambda r, soft: filt(pitch(cut("Flip_Toss", 84, 82, 80, .3), r), 160, soft)
     K["muck"] = [finish(lay([(0, toss(r, 5200), .8), (d, toss(r * 1.07, 4600), .6), (d + 60, thump(r=1.05), .22)], 5), -25, 260) for r, d in ((.74, 52), (.78, 46), (.71, 58))]
