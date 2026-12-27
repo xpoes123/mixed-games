@@ -329,16 +329,20 @@ function ask(){return new Promise(res=>{
   const late=[setTimeout(()=>{snd.late();buzz([60,70,60,70,120]);note('8 seconds left',2200);$('#live').textContent='8 seconds left'},22e3),...[0,1,2,3,4].map(n=>setTimeout(()=>{snd.tick1(n);buzz(10+n*6)},25e3+n*1e3))],end=setTimeout(()=>turn&&turn(c?['fold']:['call']),30e3);
   turn=a=>{turn=null;late.forEach(clearTimeout);clearTimeout(end);if(ghost){ghost.remove();ghost=null}bar.classList.add('wait');document.title="No Limit Hold'em";res(a)}})}
 const free=()=>turn&&call()==0;
-function act(a){if(!turn||performance.now()-t0<320)return; // swallow a tap that was aimed at the previous screen
+/* The buttons change under your finger when your turn comes. A press in that moment means what the old button said: Check/fold, Check or Call N, Call any. */
+let pressed=0,seen=null;for(const n of['pointerdown','keydown'])addEventListener(n,()=>pressed=performance.now(),true);
+const early=()=>turn&&pressed-t0<350;
+function aimed(a){if(seen==null)return;pre={a,c:seen};const same=a!='call'||seen==call(),r=planned();if(r)turn(r);else if(!same)note('The bet changed. Choose again',1800)}
+function act(a){if(!turn)return;if(early()&&a!='raise')return aimed(a);
   if(a=='fold'&&free()){$('#fold').classList.remove('shake');void $('#fold').offsetWidth;$('#fold').classList.add('shake');note('Checking is free');return}
   turn([a,val])}
 function note(t,ms=1300){const m=$('#msg');m.firstChild.textContent=t;m.classList.add('on');clearTimeout(m.t);if(ms)m.t=setTimeout(()=>m.classList.remove('on'),ms)}
 /* press feedback on touch-down, commit on release, drag off to cancel */
 for(const id of['fold','call','raise']){const b=$('#'+id);let hold;const off=()=>{b.classList.remove('dn');if(hold){hold.cancel();hold=null}};
   b.addEventListener('pointerdown',()=>{b.classList.add('dn');buzz(6);
-    if(id=='raise'&&b.classList.contains('allin')&&turn){hold=$('#hold').animate([{transform:'scaleX(0)'},{transform:'scaleX(1)'}],{duration:480,easing:'linear'});hold.onfinish=()=>{hold=null;buzz([30,40,60]);act('raise')}}});
+    if(!early()&&id=='raise'&&b.classList.contains('allin')&&turn){hold=$('#hold').animate([{transform:'scaleX(0)'},{transform:'scaleX(1)'}],{duration:480,easing:'linear'});hold.onfinish=()=>{hold=null;buzz([30,40,60]);act('raise')}}});
   for(const e of['pointerup','pointerleave','pointercancel'])b.addEventListener(e,off);
-  b.addEventListener('click',e=>{if(id=='raise'&&b.classList.contains('allin')){if(e.detail==0){if(b.armed){b.armed=0;act('raise')}else{b.armed=1;note('Press R again to go all in',2000);setTimeout(()=>b.armed=0,2000)}}return}act(id)})}
+  b.addEventListener('click',e=>{if(id=='raise'&&e.detail&&early())return aimed('any');if(id=='raise'&&b.classList.contains('allin')){if(e.detail==0){if(b.armed){b.armed=0;act('raise')}else{b.armed=1;note('Press R again to go all in',2000);setTimeout(()=>b.armed=0,2000)}}return}act(id)})}
 /* bet track: follows the finger, clicks into presets */
 {const t=$('#track');let last=null;const go=e=>{const r=t.getBoundingClientRect(),f=Math.max(0,Math.min(1,(e.clientX-r.left-14)/(r.width-28)));let v=f2v(f),hit=null;
     for(const[,pv]of presets())if(Math.abs(v2f(pv)-f)<.022){v=pv;hit=pv}if(hit!=null&&hit!=last){buzz(10)}last=hit;setVal(v,'drag')};
@@ -375,11 +379,11 @@ function grab(els){let on=null,hist=[];els.forEach(el=>{
 /* ---------- decide before your turn ---------- */
 let pre=null;const A=q=>$(`#adv [data-a=${q}]`);
 function adv(){const on=P[0].live&&P[0].stack>0&&!turn&&G.on&&!G.shown&&!G.over&&inn().length>1&&!AUTO;bar.classList.toggle('adv',!!on);if(!on)return;
-  const c=call();if(pre&&pre.a=='call'&&pre.c!=c){pre=null;if(c)note('The bet changed, so your choice was cleared',1800)}
+  const c=seen=call();if(pre&&pre.a=='call'&&pre.c!=c){pre=null;if(c)note('The bet changed, so your choice was cleared',1800)}
   A('fold').children[1].textContent=c?'Fold':'Check / fold';A('call').children[1].textContent=c?'Call '+c.toLocaleString():'Check';
   for(const a of['fold','call','any'])A(a).setAttribute('aria-pressed',pre?.a==a)}
-function plan(a){if(!bar.classList.contains('adv'))return;pre=pre?.a==a?null:{a,c:call()};buzz(8);adv()}
-document.querySelectorAll('#adv button').forEach(b=>b.onclick=()=>plan(b.dataset.a));
+function plan(a){if(!bar.classList.contains('adv'))return;pre=pre?.a==a?null:{a,c:call(),t:performance.now()};buzz(8);adv()}
+document.querySelectorAll('#adv button').forEach(b=>{b.onpointerdown=e=>e.button||plan(b.dataset.a);b.onclick=e=>e.detail||plan(b.dataset.a)}); // on touch-down, so a press that straddles the switch still counts
 /* what the plan means now that it is your turn; null = ask as usual. Never puts your whole stack in unasked */
 function planned(){const q=pre,c=call();pre=null;if(!q)return null;if(q.a=='fold')return[c?'fold':'call'];if(c&&c>=P[0].stack){note('That call is for all your chips',2200);return null}
   return q.a=='any'||q.c==c?['call']:null}
@@ -393,7 +397,7 @@ async function round(first,cur){G.cur=cur;G.inc=BB;G.min=cur+BB;G.n=0;const acte
   let i=first;while(1){if(inn().length<2)return;const need=P.filter(p=>p.live&&p.stack>0&&(!acted.has(p)||p.bet<G.cur));if(!need.length||need.length==1&&can().length==1&&need[0].bet>=G.cur)return;
     const p=P[i%6];i++;if(!need.includes(p))continue;
     p.el.classList.add('act');const an=AUTO?null:p.el.querySelector('.ring').animate([{'--t':1},{'--t':0}],{duration:30e3,fill:'forwards'});
-    let a;if(p.i==0&&!AUTO){a=planned();G.busy=1;bar.classList.remove('adv');if(a)await sleep(rnd(1100,3400));else a=await ask();G.busy=0}else{a=bot(p);await sleep(think(p,a[0]))}
+    let a;if(p.i==0&&!AUTO){const now=pre&&performance.now()-pre.t<700;if(!bar.classList.contains('adv'))seen=null;a=planned();G.busy=1;bar.classList.remove('adv');if(a)await sleep(now?0:rnd(1100,3400));else a=await ask();G.busy=0}else{a=bot(p);await sleep(think(p,a[0]))}
     p.el.classList.remove('act');an&&an.cancel();
     const c=G.cur-p.bet;
     if(a[0]=='fold'){p.live=0;p.el.classList.add('out');if(!p.i)$('#skip').hidden=false;speak(p,'Fold');snd.fold(p.el.x,p.i?.5:1);mucked(p);if(!p.i)$('#made').textContent=''}

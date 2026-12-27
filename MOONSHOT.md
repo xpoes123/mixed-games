@@ -28,4 +28,4 @@ Budget: 15 rounds or 3 hours.
 | 4: single clumps | not rated | David: raise sounds rhythmic. Every chip sound is now one burst; more chips means thicker, not longer |
 | 5: one hit | not rated | David: bet has an ABA pattern. Found a second and third bump at 80 to 240 ms. Now `mix.py` only keeps takes with a single hit. Clicks, pot collection and shuffle removed: sound only when a person should look |
 
-The spread is small, so the rating is a guide and not proof. David's ears are still to come.
+The spread is small, so the rating is a guide and not proof. David after round 5: "sound is good now, good work". Done.
