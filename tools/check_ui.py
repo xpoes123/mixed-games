@@ -20,7 +20,7 @@ MEASURE = """([bets,open,b])=>{btn=b;
   const box=(n,o,e)=>{const r=e.getBoundingClientRect();return{n,o,x:r.left,y:r.top,X:r.right,Y:r.bottom}},text=(n,o,e)=>{const q=document.createRange();q.selectNodeContents(e);return box(n,o,q)},B=[];
   P.forEach((p,i)=>{B.push(box(p.n+' plate','p'+i,p.el.querySelector('.plate')));p.ce.forEach(c=>B.push(box(p.n+' cards','p'+i,c)));
     if(p.chips){const s=p.chips.querySelector('svg').getBoundingClientRect(),m=3*Z;B.push({n:p.n+' chips',o:'c'+i,x:s.left+m,y:s.top+m,X:s.right-m,Y:s.bottom-m*2});B.push(text(p.n+' amount','c'+i,p.chips.a))}});
-  bEl.forEach(c=>B.push(box('board','b',c)));if(!open)B.push(text('pot','pot',$('#pot')));B.push(text('hand name','p0',$('#made')));B.push(box('button','btn',$('#btn')));
+  bEl.forEach(c=>B.push(box('board','b',c)));if(!open||G.two)B.push(text('pot','pot',$('#pot')));if(G.two){$('#msg').firstChild.textContent='Second: Priya wins 12,390, queens full of tens';B.push(text('result','msg',$('#msg').firstChild))}B.push(text('hand name','p0',$('#made')));B.push(box('button','btn',$('#btn')));
   document.querySelectorAll('header b,header span,header .icon').forEach(e=>e.offsetWidth&&B.push(e.className=='icon'?box('top icons','h',e.querySelector('svg')):text('title','h',e)));
   const bad=new Set(),T=2.5;for(let i=0;i<B.length;i++)for(let j=i+1;j<B.length;j++){const a=B[i],c=B[j];if(a.o==c.o)continue;const w=Math.min(a.X,c.X)-Math.max(a.x,c.x),h=Math.min(a.Y,c.Y)-Math.max(a.y,c.y);if(w>T&&h>T)bad.add(a.n+' over '+c.n+' by '+Math.round(w)+'x'+Math.round(h))}
   const bar=$('#bar').getBoundingClientRect().top;for(const a of B){if(a.x<3||a.X>innerWidth-3||a.y<0)bad.add(a.n+' runs off the screen');if(a.Y>bar+1&&a.o!='h')bad.add(a.n+' runs into the buttons')}
@@ -50,6 +50,10 @@ def layout(a):
                     bad += [f"{game}, {label}, {unit}: {x}" for x in g.evaluate(MEASURE, [bets, 0, btn])]
                 if unit == "chips" and label != "blinds": g.screenshot(path=f"{out}/{name}-{'plo6-' * six}{label.split()[0]}.png")
             for btn in range(6): bad += [f"{game}, showdown, {unit}: {x}" for x in g.evaluate(MEASURE, [[0] * 6, 1, btn])]
+            g.evaluate("""()=>{G.two=1;bEl.forEach(c=>c.remove());bEl=[1,2].flatMap(run=>[12,34,20,46,8].map((cd,k)=>{const c=mkCard(g.bw);c.k=k;c.run=run;face(c,(cd+run)%52);c.classList.add('up','flat');return c}));layout()}""")
+            for btn in range(6): bad += [f"{game}, two runs, {unit}: {x}" for x in g.evaluate(MEASURE, [[0] * 6, 1, btn])]
+            if unit == "chips": g.evaluate("$('#msg').classList.add('on');document.getAnimations().forEach(a=>a.finish())"); g.screenshot(path=f"{out}/{name}-{'plo6-' * six}twice.png")
+            g.evaluate("G.two=0;$('#msg').classList.remove('on');bEl.forEach(c=>c.remove());bEl=[];0"); g.evaluate(SETUP, [unit, "jumbo", game]); g.evaluate(MEASURE, [[0] * 6, 1, 0])
             if unit == "bb" or six: g.screenshot(path=f"{out}/{name}-{'plo6-' * six}showdown.png")
         bad += g.evaluate(STATIC, name in PHONES)
         b.close()
@@ -107,7 +111,7 @@ def play(a):
         except Exception: bad.append("rabbit hunt makes the pause between hands longer")
         for key, sel in (("s", "#dlg"), ("?", "#keys")):
             g.keyboard.press(key); g.wait_for_timeout(350); q = box(sel)
-            need(ev("s=>document.querySelector(s).open", sel) and q[1] - q[3] / 2 >= -1 and q[1] + q[3] / 2 <= h + 1 and q[2] <= w + 1, sel + " does not fit the window"); g.screenshot(path=f"{out}/{name}-{sel[1:]}.png"); g.keyboard.press("Escape"); g.wait_for_timeout(250)
+            need(ev("s=>document.querySelector(s).open", sel) and q[1] - q[3] / 2 >= -1 and q[1] + q[3] / 2 <= h + 1 and q[2] <= w + 1, sel + " does not fit the window"); need(not ev("s=>{const d=document.querySelector(s),R=d.getBoundingClientRect();return[...d.querySelectorAll('button,input,dd')].filter(e=>e.offsetWidth&&(e.getBoundingClientRect().right>R.right-6||e.getBoundingClientRect().left<R.left+6)).map(e=>e.title||e.textContent)+''}", sel), sel + " has something cut off at the side"); g.screenshot(path=f"{out}/{name}-{sel[1:]}.png"); g.keyboard.press("Escape"); g.wait_for_timeout(250)
         b.close()
     return "play " + name, bad, errs
 
