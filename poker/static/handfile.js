@@ -1,7 +1,7 @@
-// The JSON hand format, versions 1 to 4: docs/HANDS.md. Same checks and same messages as poker/handfile.py.
+// The JSON hand format, versions 1 to 5: docs/HANDS.md. Same checks and same messages as poker/handfile.py.
 // Imported text is untrusted: everything returned is rebuilt field by field, and unknown fields are refused.
-export const VERSION = 1; // what is written, unless the hand needs a newer word. 2: a board run twice. 3: draws in turn, open cards, HANDS_3. 4: bomb pots
-const VERSIONS = [1, 2, 3, 4];
+export const VERSION = 1; // what is written, unless the hand needs a newer word. 2: a board run twice. 3: draws in turn, open cards, HANDS_3. 4: bomb pots. 5: three parts
+const VERSIONS = [1, 2, 3, 4, 5];
 export const LIMITS = { bytes: 4194304, hands: 500, actions: 500, seats: 10, chips: 1000000000000, name: 40 };
 
 const LIMIT_TYPES = ["no", "pot", "fixed"], FORCED = ["blinds", "bring_in"];
@@ -45,6 +45,8 @@ export const GAMES = new Map([
   rules("drawmaha", "Drawmaha", "pot", "blinds", ["omaha_high", "own_high"], POSITION, drawFlop()),
   rules("omahabac", "Omahabac", "pot", "blinds", ["omaha_high", "bacc_left"], POSITION, flop("ddddd")),
   rules("omahajack", "Omahajack", "pot", "blinds", ["omaha_high", "blackjack_left"], POSITION, flop("ddddd")),
+  rules("drawmabacc", "Drawmabacc", "pot", "blinds", ["omaha_high", "own_high", "bacc_left"], POSITION, drawFlop()),
+  rules("drawmajack", "Drawmajack", "pot", "blinds", ["omaha_high", "own_high", "blackjack_left"], POSITION, drawFlop()),
 ].map((g) => [g.key, g]));
 
 /** message: what is wrong. action: 1 for the first action, null when it is not about one. */
@@ -100,9 +102,9 @@ function cards(x, path, low, high, unknown) {
 }
 const matches = (x, path, pattern, what) => (typeof x === "string" && pattern.test(x) ? x : fail(`${path}: ${what}`));
 
-const secondHalf = { own_high: "draw", bacc_left: "bacc", blackjack_left: "blackjack" };
+const PART = { own_high: "draw", bacc_left: "bacc", blackjack_left: "blackjack" };
 /** What the parts of a split pot are called, in the order of the game's hands: `half` in a win. */
-export const halves = ({ hands }) => (secondHalf[hands[1]] ? ["omaha", ...hands.slice(1).map((h) => secondHalf[h])] : ["high", "low"].slice(0, hands.length));
+export const halves = ({ hands }) => (hands.length > 1 && hands.slice(1).every((h) => PART[h]) ? ["omaha", ...hands.slice(1).map((h) => PART[h])] : ["high", "low"].slice(0, hands.length));
 /** Does this game need version 3? */
 const newWords = (g) => g.hands.some((h) => HANDS_3.includes(h)) || g.streets.some((s) => s.bet === "none");
 
@@ -114,7 +116,7 @@ function readGame(o, v) {
     limit: oneOf(o.limit, "game.limit", LIMIT_TYPES),
     cap: o.cap === null ? null : int(o.cap, "game.cap", 1, 100),
     forced: oneOf(o.forced, "game.forced", FORCED),
-    hands: list(o.hands, "game.hands", 1, 2).map((h) => oneOf(h, "game.hands", v > 2 ? [...HANDS, ...HANDS_3] : HANDS)),
+    hands: list(o.hands, "game.hands", 1, v > 4 ? 3 : 2).map((h) => oneOf(h, "game.hands", v > 2 ? [...HANDS, ...HANDS_3] : HANDS)),
     opens: list(o.opens, "game.opens", 2, 2).map((h) => oneOf(h, "game.opens", OPENS)),
     streets: list(o.streets, "game.streets", 1, 10).map((s, i) => {
       const path = `game.streets[${i}]`;
@@ -205,7 +207,7 @@ function numbered(i, run) {
 /** Shape only. Gives a clean copy with the fields in the documented order. */
 function read(o) {
   fields(o, "hand", ["v", "game", "stakes", "button", "me", "seats", "complete", "actions", "results"], ["id", "at", "bomb"]);
-  if (!VERSIONS.includes(o.v)) fail("hand: only versions 1 to 4 can be read");
+  if (!VERSIONS.includes(o.v)) fail("hand: only versions 1 to 5 can be read");
   if (Object.hasOwn(o, "bomb") && o.v < 4) fail("hand: unknown field");
   const h = { v: o.v };
   if (Object.hasOwn(o, "id")) h.id = matches(o.id, "id", /^[A-Za-z0-9_-]{1,40}$/, "must be 1 to 40 letters, digits, - or _");
@@ -699,7 +701,7 @@ export function parse(source) {
     all = [data];
     if (data !== null && typeof data === "object" && !Array.isArray(data) && Object.hasOwn(data, "hands")) {
       fields(data, "file", ["v", "hands"]);
-      if (!VERSIONS.includes(data.v)) fail("file: only versions 1 to 4 can be read");
+      if (!VERSIONS.includes(data.v)) fail("file: only versions 1 to 5 can be read");
       all = list(data.hands, "hands", 1, LIMITS.hands);
     }
   } catch (e) {
@@ -778,7 +780,7 @@ export function fromRecord(rec) {
   const people = [...rec.players].sort((a, b) => a.seat - b.seat);
   const flip = rec.kind === "flip" ? (rec.log || []).find((e) => e.type === "ante")?.amount ?? 0 : 0; // the ante is all that a player has in it
   const boards = rec.boards ? rec.boards.map(faces) : [faces(rec.board)];
-  const hand = { v: rec.bomb ? 4 : newWords(game) ? 3 : boards.length };
+  const hand = { v: game.hands.length > 2 ? 5 : rec.bomb ? 4 : newWords(game) ? 3 : boards.length };
   if (rec.id !== undefined && rec.id !== null) hand.id = rec.id;
   if (rec.at !== undefined && rec.at !== null) hand.at = rec.at;
   Object.assign(hand, {
@@ -794,6 +796,8 @@ export function fromRecord(rec) {
     const all = Array.from({ length: counts.length + 1 }, (_, i) => p.held?.[i] || null);
     counts.forEach((n, i) => { if (!n) all[i + 1] ??= all[i]; });
     for (let i = counts.length; i--;) if (all[i + 1]) all[i] ??= [...all[i + 1].slice(0, all[i + 1].length - counts[i]), ...Array(counts[i]).fill("??")];
+    const n = counts.length, end = faces(p.cards);
+    if (n && all[n - 1] && end.length === all[n - 1].length && !end.includes("??")) all[n] ??= end; // the last draw was not seen, but where it led to
     return all.includes(null) ? null : all;
   };
   const last = (seat) => {
@@ -823,7 +827,10 @@ export function fromRecord(rec) {
       if (table.opening) return; // the log ends before the open card
       const [seat, due] = table.toDeal[0], from = table.player(seat).cards.length, a = { type: "deal", seat };
       let known = draws ? held(seat, passed()) : last(seat);
-      if (known && draws && passed()) known = [...Array(from).fill("??"), ...known.slice(from)]; // new cards come last
+      if (known && draws && passed()) { // what is not in the hand already is new
+        const now = table.player(seat).cards.map((c) => c.card), fresh = now.includes(null) ? known.slice(from) : known.filter((c) => !now.includes(c));
+        known = [...Array(from).fill("??"), ...(fresh.length === due.length ? fresh : [])];
+      }
       const got = [...due].map((kind, i) => (known && (kind === "u" || seat === me) ? known[from + i] ?? "??" : "??"));
       const down = got.filter((_, i) => due[i] === "d"), up = got.filter((_, i) => due[i] === "u");
       if (down.length) a.down = down;

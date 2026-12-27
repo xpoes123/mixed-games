@@ -13,7 +13,6 @@ from check_table import Browser, Sim, sync_playwright  # noqa: E402
 
 from poker.games import READY  # noqa: E402
 
-SIDES = {"drawmaha", "omahabac", "omahajack", "drawmabacc", "drawmajack"}
 BASE = {"folded", "showdown", "side pot", "twice", "bomb"}
 WANT = {g: BASE | ({"kept", "refused", "stood pat"} if g.startswith("drawma") else set()) | ({"all bust"} if g.endswith("jack") else set()) for g in READY}
 
@@ -53,7 +52,7 @@ def kinds(h):
     out |= {"twice"} if h.get("boards") else set()
     out |= {"kept" if e["keep"] else "refused" for e in log if e["type"] == "draw_keep"} | ({"stood pat"} if {"type": "draw", "seat": h["button"], "count": 0} in log else set())
     out |= {"bomb"} if h.get("bomb") else set()
-    if h["game"] == "omahajack" and "show" in types and any(not any(w["pot"] == p and w["half"] == "blackjack" for w in wins) for p in {w["pot"] for w in wins}):
+    if h["game"].endswith("jack") and "show" in types and any(not any(w["pot"] == p and w["half"] == "blackjack" for w in wins) for p in {w["pot"] for w in wins}):
         out.add("all bust")
     return out
 
@@ -79,6 +78,7 @@ def one(job):
             g.wait_for_selector("#review:not([hidden])", timeout=3000)
             g.wait_for_selector(".rv-row", timeout=3000)
             need(g.locator(".rv-row").count() >= 1, f"{kind}: the hand is not in the history")
+            need(late or "ncomplete" not in g.locator(".rv-row").first.inner_text(), f"{kind}: a hand seen from start to end is incomplete")
             g.locator(".rv-row").first.click()
             g.wait_for_timeout(60)
             text = g.locator(".rv-detail").inner_text()
@@ -98,6 +98,7 @@ def one(job):
             if replay and size == "iphone":
                 g.locator(".rv-share").scroll_into_view_if_needed()
                 g.screenshot(path=f"{out}/{game}-{size}-{kind.replace(' ', '-')}-low.png")
+                need(g.evaluate("(()=>{const e=document.querySelector('.rv-scroll');return e.scrollWidth<=e.clientWidth&&[...document.querySelectorAll('.rv-review tbody tr')].every(r=>r.offsetHeight<60)})()"), f"{kind}: the table under the hand does not fit")
             g.keyboard.press("Escape")
             g.wait_for_timeout(40)
             if g.locator("#review:not([hidden])").count(): g.locator("#review .icon[aria-label=Close]").click()
@@ -105,7 +106,7 @@ def one(job):
         replays, shown, late, now = 0, 0, False, 1e6
         while n < 200 and not WANT[game] <= seen or n < 8:
             n, late = n + 1, n % 3 == 2  # every third hand is seen only when it is over
-            many = r.choice([2, 3, 6 if not game.startswith("drawma") else 5])
+            many = r.choice([2, 3, 5 if game.startswith("drawma") else 6])
             s = Sim(many, game, [r.choice([300, 700, 2000]) for _ in range(many)], run_twice="ask", now=now)
             if n % 4 == 1 and s.t.hand:  # a bomb pot
                 while s.t.hand: s.act("fold")

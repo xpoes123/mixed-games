@@ -385,7 +385,7 @@ def runs(a):
 
 
 def extras(a):
-    """A flip and sitting out, against the real table."""
+    """A flip, sitting out and running out of chips, against the real table."""
     name, out, what = a
     bad = []
     def need(ok, what): ok or bad.append(what)
@@ -414,6 +414,27 @@ def extras(a):
             # called off
             p.sent.clear(); g.keyboard.press("Shift+F"); g.wait_for_timeout(100); s.t.command(s.ids[0], {"type": "flip_cancel"}, s.now); p.push(); g.wait_for_timeout(100); need(msg() == "The flip is off", "calling it off says: " + msg())
             g.keyboard.press("s"); g.wait_for_timeout(500); g.screenshot(path=f"{out}/{name}-flip-4-settings.png"); g.get_by_role("button", name="1,000", exact=True).click(); g.wait_for_timeout(200); need(p.sent[-1].get("amount") == 1000, "the settings do not start a flip"); g.get_by_role("button", name="Cancel the flip").click(); g.wait_for_timeout(200); need(p.sent[-1]["type"] == "flip_cancel" and not s.t.flip, "the settings do not cancel a flip")
+        elif what == "broke":
+            # Losing all your chips, or somebody else losing theirs and asking for more: no notice says so before the table does, and nothing moves meanwhile.
+            for loser, key in ((0, "#n-broke"), (1, "[id^=n-b]")):
+                while True:
+                    s = p.sim = Sim(3, stacks=[200 if i == loser else 2000 for i in range(3)], now=1_000_000.0 + 1000 * loser)  # never behind the page's clock, or it hurries
+                    while s.t.hand and s.t._actor():
+                        before = s.view(); legal = s.t.hand.legal(); mine = s.t._actor().id == s.ids[loser]
+                        s.act("raise", amount=legal["raise"]["max"]) if mine and legal["raise"] else s.passive()
+                    if not s.t.person(digest(str(loser))).stack: break
+                if loser: s.t.command(s.ids[1], {"type": "rebuy", "amount": 2000}, s.now)
+                s.t.request(digest("late"), parse(SeatRequest, {"name": "Zoe", "stack": 2000}), None, s.now)
+                p.version = getattr(p, "version", 0) + 5000; before["version"] += p.version; s.version += p.version
+                p.still(before); g.wait_for_timeout(1000)  # just after a page is back in front, sync.js replays nothing
+                ev("""key=>{window.seen=[];clearInterval(window.seer);window.seer=setInterval(()=>seen.push([!!document.querySelector(key),!!document.querySelector('[id^=n-r]'),
+                  document.querySelector('.msg.on')?.textContent||'',Math.round(document.querySelector('#table').getBoundingClientRect().height),document.querySelector('#nav-ledger i').hidden]),30)}""", key)
+                p.give(s.view()); g.wait_for_timeout(600); shot(f"{loser}-during"); g.wait_for_timeout(7000); seen = ev("(clearInterval(seer),seen)")
+                first = next((i for i, x in enumerate(seen) if x[0]), None); who = "you" if not loser else "another"
+                if first is None: need(False, f"{who} out of chips: no notice at all"); continue
+                need(first > 0 and re.search("win|split", seen[first - 1][2].lower()), f"{who} out of chips: the notice comes at {first * 30} ms, before the result ({seen[first][2]!r})")
+                need(len({x[3] for x in seen[:first]}) == 1, f"{who} out of chips: the table changes size while it tells the result: {sorted({x[3] for x in seen[:first]})}")
+                need(next(i for i, x in enumerate(seen) if x[1]) < 15, "the seat request waits for the result"); need(all(x[4] for x in seen[:first]), "the dot on Ledger gives it away"); shot(f"{loser}-after")
         else:
             while s.t._actor().id != s.ids[0]: s.passive()
             p.still(s.view()); g.wait_for_timeout(400); need(not g.is_visible(".sit"), "Sit out covers the buttons in a live hand")
@@ -592,7 +613,7 @@ if __name__ == "__main__":
     jobs = [(play, (n, o.out, game)) for n in ("iphone", "laptop", "desktop") for game in ("nlhe", "plo")] * (o.only != "layout")
     jobs += [(layout, (n, o.out, panel)) for n in SIZES for panel in (False, True) if not panel or SIZES[n][0] >= 1200] * (o.only != "play")
     jobs = [(live, (n, o.out, game)) for n in ("iphone", "laptop") for game in ("nlhe", "plo", *PARTS)] * (o.only in (None, "live")) + [j for j in jobs if o.only != "live"]
-    jobs = [(runs, (n, o.out, game)) for n in ("iphone", "small-phone", "laptop") for game in ("nlhe", "plo")] * (o.only in (None, "runs")) + [(extras, (n, o.out, w)) for n in ("iphone", "small-phone", "laptop", "phone-sideways") for w in ("flip", "away")] * (o.only in (None, "extras")) + [(split, (n, o.out, w)) for n in ("iphone", "small-phone", "laptop") for w in PARTS] * (o.only in (None, "split")) + [(draws, (n, o.out, w)) for n in ("iphone", "small-phone", "laptop") for w in ("drawmaha", "drawmabacc")] * (o.only in (None, "draw")) + [j for j in jobs if o.only not in ("runs", "extras", "split", "draw")]
+    jobs = [(runs, (n, o.out, game)) for n in ("iphone", "small-phone", "laptop") for game in ("nlhe", "plo")] * (o.only in (None, "runs")) + [(extras, (n, o.out, w)) for n in ("iphone", "small-phone", "laptop", "phone-sideways") for w in ("flip", "away", "broke")] * (o.only in (None, "extras")) + [(split, (n, o.out, w)) for n in ("iphone", "small-phone", "laptop") for w in PARTS] * (o.only in (None, "split")) + [(draws, (n, o.out, w)) for n in ("iphone", "small-phone", "laptop") for w in ("drawmaha", "drawmabacc")] * (o.only in (None, "draw")) + [j for j in jobs if o.only not in ("runs", "extras", "split", "draw")]
     if o.size: jobs = [j for j in jobs if j[1][0] == o.size]
     total = 0
     with ProcessPoolExecutor(max(6, (os.cpu_count() or 6) * 2 // 3)) as ex:

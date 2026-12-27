@@ -127,6 +127,8 @@ export function makeSync({ send, hidden = () => document.hidden, local = () => p
     },
     /** The table has played out what it had. */
     idle: () => pump(),
+    /** The newest state is not on the table yet, or not told to its end. */
+    behind: () => line.length > 0 || !!self.table.busy?.(),
     lost() { lostAt ??= local(); },
     /** Connected again; the newest state follows at once, if there is a newer one. */
     back() { if (lostAt !== null && local() - lostAt > GAP) calmTill = local() + 50; lostAt = null; },

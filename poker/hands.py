@@ -73,7 +73,7 @@ def hand_type(name: str):
 def halves(types) -> tuple[str, ...]:
     """What the parts of a split pot are called, in the order of the hand types: `half` in a win, also when there are three parts."""
     ours = {OwnHighHand: "draw", BaccHand: "bacc", BlackjackHand: "blackjack"}
-    return ("omaha", *(ours[t] for t in types[1:])) if len(types) > 1 and types[1] in ours else ("high", "low")[:len(types)]
+    return ("omaha", *(ours[t] for t in types[1:])) if len(types) > 1 and all(t in ours for t in types[1:]) else ("high", "low")[:len(types)]
 
 
 def describe(hand) -> str:

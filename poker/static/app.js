@@ -193,7 +193,7 @@ async function enter() {
   $("gate").hidden = true;
   $("room").hidden = false;
   document.title = info.title;
-  const r = room = { state: null, leaving: false, parts: [], away: 0 };
+  const r = room = { state: null, leaving: false, parts: [], away: 0, chips: 0, later: 0 };
   const send = (type, fields) => {
     if (type === "leave") r.leaving = true;
     return r.conn.send(type, fields).catch((e) => { if (e.message !== "closed") r.leaving = false; throw e; });
@@ -212,11 +212,13 @@ async function enter() {
 function closeRoom() {
   if (!room) return;
   clearTimeout(room.away);
+  clearTimeout(room.later);
   room.conn.close();
   room.sync.stop();
   for (const part of [room.choose, room.table, room.review, room.panel]) try { part.destroy(); } catch (e) { broke("close", e); }
   $("review").hidden = true;
   $("notices").replaceChildren();
+  $("notices").held = false;
   room = null;
 }
 
@@ -265,7 +267,7 @@ function drawTop(s) {
   const soon = t.game !== id, next = soon ? t.game : t.choice === "off" && t.games.length > 1 && t.next_game !== t.game && t.next_game;
   more.textContent = next ? `${say(next)} ${!soon && t.hands_left > 1 ? `in ${t.hands_left} hands` : "next hand"}` : t.title;
   const wants = (s.requests || []).filter((r) => !r.replaces).length;
-  const chips = openRebuys(s).length;
+  const chips = room.chips = Math.min(openRebuys(s).length, room.sync.behind() ? room.chips : Infinity); // a new one tells who lost
   dot("players", wants);
   dot("ledger", chips);
   dot("chat", room.panel.unread());
@@ -335,8 +337,16 @@ function noticesFor(s) {
   return out;
 }
 
+const TELLS = /^b|^few/; // out of chips, somebody asks for chips, too few with chips: they tell how the hand ended
+/** While the table tells what happened, a notice that would give the end away waits, and the row lies over the table instead of pushing it smaller. */
 function drawNotices(s) {
-  const box = $("notices"), list = noticesFor(s), old = new Map([...box.children].map((n) => [n.id, n]));
+  const box = $("notices"), old = new Map([...box.children].map((n) => [n.id, n])), behind = room.sync.behind();
+  const list = noticesFor(s).filter((n) => !behind || !TELLS.test(n.key) || old.has(`n-${n.key}`));
+  clearTimeout(room.later);
+  if (behind) room.later = setTimeout(() => { drawTop(room.state); drawNotices(room.state); }, 100);
+  if (behind && !box.held) box.room = box.offsetHeight;
+  box.held = behind;
+  box.classList.toggle("held", behind);
   const nodes = list.map((n) => {
     const shape = JSON.stringify([n.words, n.actions.map((a) => a[0])]), id = `n-${n.key}`, was = old.get(id);
     if (was?.shape === shape) return was;
@@ -351,6 +361,7 @@ function drawNotices(s) {
   const more = list.slice(1).filter((n) => n.key !== "start").length; // people waiting, not our own Start button
   box.dataset.more = more ? `${more} more` : "";
   box.classList.toggle("many", more > 0);
+  box.style.marginBottom = behind ? `${box.room - box.offsetHeight}px` : "";
 }
 
 // ---------- the sealed deck: every card we can see is checked against the hash published before the deal ----------

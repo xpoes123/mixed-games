@@ -155,7 +155,7 @@ def test_broken_files_name_the_action_and_the_reason(case):
 def test_javascript_agrees_on_every_fixture():
     texts = list(JS_FILES.values())
     answers = node("return data.map((t) => { const p = h.parse(t); return {...p, steps: p.hands.map(h.steps),"
-                   " text: h.stringify(/^{\"v\":[123],\"hands\"/.test(t) ? p.hands : p.hands[0]), anon: h.stringify(p.hands, {anonymous: true})}; });", texts)
+                   " text: h.stringify(/^{\"v\":[1-5],\"hands\"/.test(t) ? p.hands : p.hands[0]), anon: h.stringify(p.hands, {anonymous: true})}; });", texts)
     for text, js in zip(texts, answers):
         hands, errors = hf.loads(text)
         assert js["errors"] == errors == []
@@ -362,6 +362,16 @@ def test_a_flip_from_a_record():
             hand.deal_next()
         js = node("return h.fromRecord(data);", record(hand, start, 0))
         assert js == plain(hf.dump_hand(hand, 0)) and {s["stack"] for s in js["seats"]} == {50}
+
+
+def test_three_parts_of_other_kinds_are_no_crash():
+    o = json.loads(FILES["drawmabacc-three-parts"])
+    o["game"] |= {"key": "mine", "hands": ["omaha_high", "own_high", "high"]}
+    texts = [json.dumps(o)]
+    hands, errors = hf.loads(texts[0])
+    assert not hands and errors[0]["message"] == "the halves of this game are high and low"
+    if shutil.which("node"):
+        assert node("return data.map(h.parse);", texts)[0]["errors"] == errors
 
 
 def test_a_session_has_the_version_of_its_newest_hand():

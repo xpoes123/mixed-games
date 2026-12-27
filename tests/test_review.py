@@ -42,6 +42,7 @@ class Box { // localStorage with a size limit
 const open = (box) => { const s = new R.Store(box); s.open("t"); return s; };
 const runs = {
   full() { const s = open(new Box()); states.forEach((x) => s.take(x)); return s; },
+  ends() { const s = open(new Box()); states.forEach((x) => (!x.hand || x.hand.done || rnd() < .5) && s.take(x)); return s; }, // a slow page draws only the last of several states
   gaps() { const s = open(new Box()); states.forEach((x) => rnd() < .6 && s.take(x)); return s; },
   away() { const s = open(new Box()); states.forEach((x, i) => Math.floor(i / 25) %% 3 && s.take(x)); return s; },
   reload() { const box = new Box(); let s = open(box); states.forEach((x, i) => { if (i %% 7 === 3) s = open(box); s.take(x); }); return open(box); },
@@ -234,11 +235,12 @@ def test_recorded_hands_match_the_table(seed, monkeypatch):
 @pytest.mark.parametrize("seed", range(1, 13))
 def test_split_games_and_hands_run_twice(seed, monkeypatch):
     """Every hand seen from start to end replays in full: draws, open cards, both boards, the halves."""
-    states, truth = play(seed, monkeypatch, 24, games=["drawmaha", "omahabac", "omahajack", "plo5", "nlhe"], rotate_every=1, run_twice="ask")
+    states, truth = play(seed, monkeypatch, 24, games=["drawmaha", "omahabac", "omahajack", "drawmabacc", "drawmajack", "plo5", "nlhe"], rotate_every=1, run_twice="ask")
     got = node(CHECK % {"static": STATIC}, {"states": states, "truth": truth, "seed": seed})
     assert not got["count"], got["bad"]
     out, whole = got["out"], [h for h in truth.values() if not h["void"]]
     assert out["full"]["complete"] >= sum(bool(h["turns"]) for h in whole) and out["full"]["hands"] == len(truth)
+    assert out["ends"]["complete"] >= out["full"]["complete"] - sum(not h["turns"] for h in whole)
     assert out["reload"] == out["full"] == out["blocked"] == out["late"]
 
 
@@ -259,7 +261,7 @@ console.log(JSON.stringify(s.sorted().filter((i) => i.hand && i.hand.complete).m
 
 @pytest.mark.parametrize("seed", range(1, 7))
 def test_bomb_pots(seed, monkeypatch):
-    states, truth = play(seed, monkeypatch, 20, games=["nlhe", "drawmaha", "omahajack"], choice="hand", bomb=3, run_twice="ask")
+    states, truth = play(seed, monkeypatch, 20, games=["nlhe", "drawmaha", "omahajack", "drawmajack"], choice="hand", bomb=3, run_twice="ask")
     got = node(CHECK % {"static": STATIC}, {"states": states, "truth": truth, "seed": seed})
     assert not got["count"], got["bad"]
     assert any(s["hand"] and s["hand"]["bomb"] for s in states)

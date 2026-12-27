@@ -547,12 +547,25 @@ async def headsup(w: World) -> str:
 SPLIT = (("drawmaha", "Draw"), ("omahabac", "Bacc"), ("omahajack", "Blackjack"), ("drawmabacc", "Bacc"), ("drawmajack", "Blackjack"))
 
 
+async def hears(p: Player, words: str, seconds: float = 45) -> None:
+    """The table says this. A part of a pot is on screen for about a second, and expect() looks only once a second."""
+    said, end = [], time.monotonic() + seconds
+    while time.monotonic() < end:
+        for text in await p.page.locator(".msg.on").all_inner_texts():
+            if re.search(words, text):
+                return
+            if text not in said:
+                said.append(text)
+        await asyncio.sleep(.1)
+    raise AssertionError(f"{p.name} never saw {words!r}, only {said}")
+
+
 async def split(w: World) -> str:
     """Two people play a hand of each split pot game to the end, a computer and a phone. Both see each half said."""
     people = await w.table("Maya", "Leo", games=[g for g, _ in SPLIT], rotate_every=1)
     said = []
     for i, (game, pre) in enumerate(SPLIT):
-        await asyncio.gather(*(w.play(people, 1), *(expect(p.page.locator(".msg.on")).to_contain_text(re.compile(f"{pre}: |both halves: |all three: "), timeout=45_000) for p in people)))
+        await asyncio.gather(*(w.play(people, 1), *(hears(p, f"{pre}: |both halves: |all three: ") for p in people)))
         h = people[0].state["hand"]
         assert {x["half"] for x in h["wins"]} - {"omaha", "draw", "bacc", "blackjack"} == set(), h["wins"]
         for p in people:

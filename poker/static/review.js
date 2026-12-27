@@ -54,7 +54,8 @@ export function capture(hand, state, shown = {}, rabbit = null) {
   }
   // In a game with draws your cards change. Kept by how often you have drawn, for the server tells nobody what was thrown away.
   const held = [], full = sum((rules?.streets || []).map((s) => s.deal.length));
-  if (log.length && me && hasDraw(hand.game) && me.cards.length === full && known(names(me.cards)) === full) held[log.filter((e) => e.type === "draw" && e.seat === me.seat).length] = names(me.cards);
+  // Only from your own view: what everybody gets of a shown hand is sorted.
+  if (log.length && me && hasDraw(hand.game) && me.cards.every((c) => "visible" in c) && me.cards.length === full && known(names(me.cards)) === full) held[log.filter((e) => e.type === "draw" && e.seat === me.seat).length] = names(me.cards);
   return {
     id: hand.hand, at: state.now, game: hand.game, ...(hand.kind ? { kind: hand.kind } : {}), ...(hand.bomb ? { bomb: hand.bomb } : {}), held: Array.from(held, (x) => x || null), button: hand.button, stakes, sure: !hand.done, vague,
     me: me?.seat ?? null,
@@ -225,7 +226,7 @@ function sentence(s, hand, who) {
 const bust = (f, { game: { hands } }) => {
   const shown = f.wins.filter((w) => w.hand), jack = (w) => f.wins.some((x) => x.half === "blackjack" && x.pot === w.pot && x.run === w.run);
   if (!hands.includes("blackjack_left") || shown.every(jack)) return [];
-  return [`${shown.some(jack) ? "Where all are" : "All are"} over 21, ${shown.some(jack) ? "" : "so "}the ${hands.length > 2 ? "other hands take that part too" : "Omaha hand takes both halves"}`];
+  return [`${shown.some(jack) ? "Where all are" : "All are"} over 21, ${shown.some(jack) ? "" : "so "}the Omaha hand takes ${hands.length > 2 ? "that part too" : "both halves"}`];
 };
 
 /** Several pots won by one player with one hand read as one win. */
@@ -743,7 +744,7 @@ export function mountReview(root, { code, art: drawings }) {
       if (v.rabbit.length) line("Would have come", cardRow(v.rabbit));
       line("Result", result(f, v.own));
       if (f.wins.some((w) => w.half || w.run)) for (const w of f.wins) line(seatOf(f.players, w.seat).name,
-        [num(w.amount), w.half && `${cap(HALF[w.half] || w.half)} half`, w.hand, w.run && (w.run > 1 ? "second board" : "first board")].filter(Boolean).join(", "));
+        [num(w.amount), w.half && cap(HALF[w.half] || w.half), w.hand, w.run && (w.run > 1 ? "second board" : "first board")].filter(Boolean).join(", "));
       if (f.wins.length) line("Pot", num(f.pot));
       pane.append(el("div", "rv-scroll", null, el("p", "note", f.void ? "The table stopped this hand and gave every bet back."
         : v.broken || v.rec?.log.length ? "This hand cannot be replayed step by step. This is how it ended." : "This browser was not connected during the hand, so only the end is known."), lines));
@@ -785,8 +786,8 @@ export function mountReview(root, { code, art: drawings }) {
     // Steps shown together are told together.
     const from = n ? seen[n - 1] + 1 : 0, group = f.states.slice(from, i + 1);
     const wins = group.filter((x) => x.type === "win");
-    let text = [...gather(wins, hand), ...group.filter((x) => x.type !== "win")].map((x) => sentence(x, hand, who)).filter(Boolean).join(". ");
-    if (last && wins.length) text = [text, ...bust(f, hand)].join(". ");
+    let text = [...gather(wins, hand), ...group.filter((x) => x.type !== "win")].map((x) => sentence(x, hand, who)).filter(Boolean).join(wins.length > 2 ? "\n" : ". ");
+    if (last && wins.length) text = [text, ...bust(f, hand)].join(wins.length > 2 ? "\n" : ". ");
     if (s.type === "street") text = cap(s.street);
     if (s.type === "board") text = `${cap(s.street)} dealt${hand.actions[i].run ? `, ${RUN[hand.actions[i].run]} board` : ""}`;
     if (s.type === "gap") text = `The betting after this was not seen. ${result(f, own)}`;
@@ -850,6 +851,7 @@ export function mountReview(root, { code, art: drawings }) {
     }
     const head = el("tr", "", null, ...["", own ? "Your hand" : "Hand", ...sides.map((x) => label[x]), ...(versus ? ["Chance"] : [])].map((t) => el("th", t === "Chance" ? "rv-chance" : "", t)));
     const got = chances.get(id) || [];
+    parts.review.classList.toggle("parts", sides.length > 1);
     parts.review.replaceChildren(el("thead", "", null, head), el("tbody", "", null, ...rows.map((x, i) => {
       const cells = [el("th", "", x.run > 1 ? `${x.name} 2` : x.name), el("td", "", strength(x.cards, x.board))];
       for (const side of sides) cells.push(el("td", "", sideHand(side, x.cards, x.board)));
