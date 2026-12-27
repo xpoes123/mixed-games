@@ -217,11 +217,12 @@ def test_a_flip_neither_uses_nor_moves_anything():
     p, button = chooser(t), t.button
     flip(t, [0, 1, 2], now=NOW + 7)
     assert t.history[-1]["kind"] == "flip" and t.button == button and t.games[t.game_index] == "plo"
-    assert chooser(t) is p and t.choosing["deadline"] == NOW + 27
+    shown = t.own_until - 6  # what a flip takes to show, more than the usual pause
+    assert chooser(t) is p and shown > NOW + 7 and t.choosing["deadline"] == shown + 20
     choose(t, "plo5", NOW + 8)
-    flip(t, [0, 1], now=NOW + 14)  # after the choice, before the deal
+    flip(t, [0, 1], now=t.own_until)  # after the choice, before the deal
     assert not t.choosing
-    due(t, NOW + 20)
+    due(t, t.next_at)
     assert t.hand.game == "plo5" and t.button == p.seat
 
 
@@ -285,7 +286,7 @@ def test_every_ready_game_can_be_chosen_and_the_log_adds_up():
             else:  # a draw: what the clock would do
                 t._auto_act(now, leaving=False)
                 t._advance(now, moved=True)
-        now += 6
+        now = t.own_until
         balanced(t)
     lines, wrong = replay(t.events)
     assert not wrong and lines == view(t, now=now)["ledger"]

@@ -586,7 +586,7 @@ function settingsView(send, now) {
   const title = el("input", { type: "text", maxlength: 40, required: true, autocomplete: "off" });
   const small = el("input", CHIPS), big = el("input", CHIPS), every = el("input", { ...CHIPS, maxlength: 3 });
   const games = gamesForm("set-");
-  const twice = el("input", { type: "checkbox" });
+  const twice = el("input", { type: "checkbox" }), roll = el("input", { type: "checkbox" });
   const everyField = field("Hands before the game changes", every);
   /** A form of the host's. parts: its fields. keys: what it shows of state.table. fill(t), tidy(), and read(s): what to send, or what is wrong as text. */
   function hostForm(parts, keys, { fill, tidy, read }) {
@@ -621,14 +621,16 @@ function settingsView(send, now) {
   }
   const nameField = field("Table name", title);
   const form = hostForm([nameField, el("div", { class: "two" }, field("Small blind", small), field("Big blind", big)),
-    games.node, everyField, el("label", { class: "check" }, twice, "Ask to run it twice when players are all in")],
-  ["title", "stakes", "games", "rotate_every", "run_twice", "choice", "bomb"], {
+    games.node, everyField, el("label", { class: "check" }, twice, "Ask to run it twice when players are all in"),
+    el("label", { class: "check" }, roll, "Let a player roll for the last call, if everyone agrees")],
+  ["title", "stakes", "games", "rotate_every", "run_twice", "roll", "choice", "bomb"], {
     fill(t) {
       title.value = t.title;
       small.value = num(t.stakes.small_blind);
       big.value = num(t.stakes.big_blind);
       every.value = t.rotate_every;
       twice.checked = t.run_twice !== "off";
+      roll.checked = t.roll !== "off";
       games.set(t.games, t.choice, t.bomb);
     },
     tidy() { games.tidy(); everyField.hidden = games.games.length < 2 || games.choice !== "off"; },
@@ -639,7 +641,7 @@ function settingsView(send, now) {
       if (!(n >= 1 && n <= 100)) return "The game can change every 1 to 100 hands.";
       const order = [...s.table.games.filter((g) => games.games.includes(g)), ...games.games.filter((g) => !s.table.games.includes(g))];
       return { title: title.value.trim(), games: order, rotate_every: n, run_twice: twice.checked ? "ask" : "off", choice: games.choice, bomb: games.bomb,
-        roll: "off", // ponytail: the roll is not in the browser yet
+        roll: roll.checked ? "ask" : "off",
         stakes: { ...s.table.stakes, small_blind: sb, big_blind: bb } };
     },
   });

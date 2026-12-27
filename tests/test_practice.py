@@ -73,7 +73,7 @@ def test_the_table_and_who_gets_in(tmp_path):
         p = practice(s)
         t, people = p.state["table"], p.state["people"]
         assert t["practice"] is True and t["status"] == "playing" and t["host"] == p.id and p.state["you"]["seat"] == 0 and not p.state["you"]["has_pin"]
-        assert (sorted(t["games"]), t["choice"], t["bomb"], t["run_twice"], t["roll"]) == (sorted(READY), "hand", 5, "ask", "off")
+        assert (sorted(t["games"]), t["choice"], t["bomb"], t["run_twice"], t["roll"]) == (sorted(READY), "hand", 5, "ask", "ask")
         assert t["stakes"]["small_blind"] == 5 and t["stakes"]["big_blind"] == 10
         assert [(x["name"] == "Guest", x.get("bot"), x["stack"], x["connected"]) for x in people] == [(True, None, 1000, True)] + [(False, True, 1000, True)] * 3
         assert len({x["name"] for x in people}) == 4 and p.state["choosing"]["yours"]  # the first choice is the person's
@@ -94,7 +94,6 @@ def test_the_table_and_who_gets_in(tmp_path):
 
 def test_bots_play_everything_from_their_own_view_only(tmp_path, monkeypatch):
     """The hard rule, first half: all that ever goes into a bot's head is checked like a message to its seat."""
-    monkeypatch.setitem(srv.PRACTICE, "roll", "ask")  # off on the site until the page can show a roll
     ref, sent, heads, real = Referee(), spy(monkeypatch), [], bots.asked
     ref.watch(monkeypatch)
     def asked(state):
@@ -318,10 +317,10 @@ def test_no_bot_is_woken_after_the_stop(tmp_path):
         p = practice(s)
         p.do("choose_game", game="nlhe", bomb=False)
         room = s.room(p.code)
-        wait_for(lambda: room.bots or p.state["legal"])
+        wait_for(lambda: room.bots or p.state.get("legal"))
         for _ in range(2):  # until it is a bot's turn
-            if p.state.get("legal"):
-                p.send("act", turn_id=p.state["turn_id"], action="call")
+            if (st := p.state).get("legal"):  # read once: it can change in between
+                p.send("act", turn_id=st["turn_id"], action="call")
         wait_for(lambda: room.bots)
         s.server.stopping = True
         room.bots.clear()

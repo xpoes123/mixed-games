@@ -575,32 +575,3 @@ def test_random_draws_at_a_table_leak_nothing(game):
                 assert set(re.findall(r'"([2-9TJQKA][cdhs])"', v)) <= public | own
                 for deck in h.decks:
                     assert {c for c, salt in zip(deck["cards"], deck["salts"]) if salt in v} <= public | own
-
-
-@pytest.mark.parametrize("game, seconds", [("drawmabacc", 10), ("drawmajack", 10), ("omahabac", 8), ("drawmaha", 6), ("plo", 6)])
-def test_the_pause_is_longer_when_there_is_more_to_tell(game, seconds):
-    """6 seconds for three lines, 2 more for each other one: a part of a run, the draw once. One line if one player wins it all."""
-    pauses = set()
-    for _ in range(40):
-        t = make(2, games=[game], run_twice="ask")
-        host(t, "start")
-        while not t.asked:
-            legal = t.hand.legal()
-            if legal["draw"]:
-                move(t, "draw", cards=[])
-            else:
-                move(t, legal["raise"]["kind"] if legal["raise"] else "call", **({"amount": legal["raise"]["max"]} if legal["raise"] else {}))
-        for pid in list(t.asked):
-            t.command(pid, {"type": "run_twice", "yes": True}, NOW)
-        now = NOW
-        while t.hand:
-            now += 2
-            t.tick(now)
-        wins = t.history[-1]["wins"]
-        lines = len({(w["run"], w["half"]) for w in wins}) - (game in DRAWS)  # nobody has the better draw in one run only
-        one = len({w["seat"] for w in wins}) == 1
-        assert round(t.own_until - now, 6) == 6 + (0 if one else 2 * max(0, lines - 3))
-        pauses.add(round(t.own_until - now, 6))
-        if t.next_at:
-            assert t.next_at == t.own_until
-    assert max(pauses) == seconds

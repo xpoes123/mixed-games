@@ -12,7 +12,7 @@ for (let m = 1; m < 8192; m++) {
 const kind = (k, a = 0, b = 0, rest = 0) => k << 20 | a << 16 | b << 12 | rest;
 
 /** Best five of 5 to 7 cards, given one 13-bit mask per suit. A higher number is a better hand; equal is a tie. */
-function best(c, d, h, s, n) {
+export function best(c, d, h, s, n) {
   const all = c | d | h | s, extra = n - POP[all];
   if (POP[all] >= 5) {
     const f = POP[c] > 4 ? c : POP[d] > 4 ? d : POP[h] > 4 ? h : POP[s] > 4 ? s : 0;
@@ -35,7 +35,7 @@ function best(c, d, h, s, n) {
 }
 
 const id = (card) => RANKS.indexOf(card[0]) * 4 + SUITS.indexOf(card[1]);
-function masks(cards) {
+export function masks(cards) {
   const m = [0, 0, 0, 0];
   for (const c of cards) m[SUITS.indexOf(c[1])] |= 1 << RANKS.indexOf(c[0]);
   return m;
@@ -73,7 +73,7 @@ export function strength(hole, board) {
     + (suits === 2 ? ", double suited" : suits ? ", suited" : "");
 }
 
-const worth = {
+export const worth = {
   bacc_left: (ranks) => ranks.reduce((sum, r) => sum + (r < 8 ? r + 2 : r === 12 ? 1 : 0), 0) % 10,
   blackjack_left(ranks) { // -1 is bust
     const sum = ranks.reduce((n, r) => n + (r === 12 ? 1 : Math.min(10, r + 2)), 0), total = ranks.includes(12) && sum < 12 ? sum + 10 : sum;

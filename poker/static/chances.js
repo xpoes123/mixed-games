@@ -1,0 +1,71 @@
+// Win chances in an all in: each player's average share of the pot, over the boards that can still come.
+// It is given only cards that lie open on the table, never a state. So it cannot know, or give away, what comes next.
+import { best, masks, worth } from "./review-worker.js";
+
+const MANY = 20000, TIME = 900; // boards to try when there are too many for all; milliseconds of work at most, on a slow phone
+const LEFT = { bacc: worth.bacc_left, blackjack: worth.blackjack_left };
+const DECK = [...Array(52).keys()], id = (c) => "23456789TJQKA".indexOf(c[0]) * 4 + "cdhs".indexOf(c[1]);
+const rank = (c) => id(c) >> 2;
+
+/** One hand: the function fills `out` with a number for each part on a given board. More is better, below 0 is no hand (bust). */
+function player(cards, parts) {
+  if (cards.length === 2) {
+    const [c, d, h, s] = masks(cards);
+    return (b, out) => { const m = [c, d, h, s]; for (const x of b) m[x & 3] |= 1 << (x >> 2); out[0] = best(...m, 7); };
+  }
+  const pairs = [], own = parts.includes("draw") ? best(...masks(cards), 5) : 0, left = parts.findIndex((p) => LEFT[p]);
+  cards.forEach((x, i) => cards.slice(i + 1).forEach((y) =>
+    pairs.push([...masks([x, y]), left < 0 ? 0 : LEFT[parts[left]](cards.filter((c) => c !== x && c !== y).map(rank))])));
+  return (b, out, threes) => {
+    let top = -1, rest = -1;
+    for (const [c, d, h, s, value] of pairs) {
+      let v = 0;
+      for (const t of threes) v = Math.max(v, best(c | t[0], d | t[1], h | t[2], s | t[3], 5));
+      if (v > top) { top = v; rest = value; } else if (v === top && value > rest) rest = value; // cards speak: the pair that leaves most
+    }
+    parts.forEach((p, k) => { out[k] = k === 0 ? top : p === "draw" ? own : rest; });
+  };
+}
+
+const THREES = [];
+for (let i = 0; i < 5; i++) for (let j = i + 1; j < 5; j++) for (let k = j + 1; k < 5; k++) THREES.push([i, j, k]);
+
+/** `parts`: as in wins[].half, for a pot that is not split nothing. `dead`: open cards that cannot come any more. Cards are "Ah".
+ *  Returns a share from 0 to 1 for each hand, or null once `wanted()` is false. Every board is counted when at most two cards are to come. */
+export async function chances(parts, hands, board, dead, wanted = () => true) {
+  const games = parts || ["high"], start = board.map(id), out = new Set([...hands.flat(), ...board, ...dead].map(id));
+  const deck = DECK.filter((c) => !out.has(c)), need = 5 - board.length, sum = hands.map(() => 0);
+  const players = hands.map((h) => player(h, games)), got = hands.map(() => games.map(() => 0));
+  // The same open cards give the same numbers on every screen.
+  let seed = [...hands.flat(), ...board, ...dead].reduce((n, c) => Math.imul(n ^ id(c) + 1, 16777619), -2128831035);
+  const random = (n) => { seed = seed + 0x6d2b79f5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return Math.floor(((t ^ t >>> 14) >>> 0) / 2 ** 32 * n); };
+  const swap = (a, i) => { const j = i + random(a.length - i); [a[i], a[j]] = [a[j], a[i]]; return a[i]; };
+  const all = need > 2 ? null : need === 2 ? deck.flatMap((a, i) => deck.slice(i + 1).map((b) => [a, b])) : need ? deck.map((c) => [c]) : [[]];
+  let n = 0, used = 0, t = performance.now();
+  for (const many = all ? all.length : MANY; n < many && used < TIME;) {
+    const b = start.concat(all ? swap(all, n) : Array.from({ length: need }, (_, i) => swap(deck, i)));
+    const threes = hands[0].length > 2 && THREES.map((x) => { const m = [0, 0, 0, 0]; for (const i of x) m[b[i] & 3] |= 1 << (b[i] >> 2); return m; });
+    players.forEach((play, i) => play(b, got[i], threes));
+    let first = 1; // what nobody has a hand for goes to the first part
+    for (let k = games.length - 1; k >= 0; k--) {
+      let top = -1, same = 0;
+      for (const g of got) if (g[k] > top) { top = g[k]; same = 1; } else if (g[k] === top) same++;
+      if (top < 0) { first++; continue; }
+      for (let i = 0; i < got.length; i++) if (got[i][k] === top) sum[i] += (k ? 1 : first) / games.length / same;
+    }
+    n++;
+    const d = performance.now() - t;
+    if (d > 5) { used += d; await new Promise((f) => setTimeout(f)); if (!wanted()) return null; t = performance.now(); } // never holds up a frame
+  }
+  return sum.map((x) => x / n);
+}
+
+/** The cards that somebody drew face up and refused: everybody saw them, and they are out of the deck until it is shuffled again. */
+export function refused(log) {
+  let open = null, out = [];
+  for (const e of log) {
+    if (e.type === "draw_open") open = e.card.card;
+    else if (e.type === "draw_keep") { if (!e.keep) out.push(open); } else if (e.type === "reshuffle") out = [];
+  }
+  return out;
+}

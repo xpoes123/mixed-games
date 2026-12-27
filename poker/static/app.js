@@ -209,7 +209,7 @@ async function enter() {
   $("gate").hidden = true;
   $("room").hidden = false;
   document.title = info.title;
-  const r = room = { state: null, leaving: false, parts: [], away: 0, chips: 0, later: 0 };
+  const r = room = { state: null, leaving: false, parts: [], away: 0, later: 0, told: null, kept: [] };
   const send = (type, fields) => {
     if (type === "leave") r.leaving = true;
     return r.conn.send(type, fields).catch((e) => { if (e.message !== "closed") r.leaving = false; throw e; });
@@ -219,7 +219,7 @@ async function enter() {
   if (innerWidth >= 1200 && localStorage.getItem("poker.panel") === "open") r.panel.open("players");
   const clock = makeClock();
   r.sync = makeSync({ send });
-  r.table = r.sync.table = mount(table.mountTable, $("table"), { send: r.sync.send, now: clock.now, idle: r.sync.idle }, "The table did not load. Reload the page.");
+  r.table = r.sync.table = mount(table.mountTable, $("table"), { send: r.sync.send, now: clock.now, idle: () => { r.sync.idle(); if (room === r && r.state) tellRest(); } }, "The table did not load. Reload the page.");
   r.choose = mountChoose(r.table, { send, now: clock.now });
   r.talk = mountTalk($("room"), $("table"), { send, now: clock.now, chat: () => r.panel.open("chat"), read: () => { r.panel.read(); dot("chat", r.panel.unread()); } });
   r.review = mount(review.mountReview, $("review"), { code, art: table.art }, "Hand history is not available yet.");
@@ -230,6 +230,7 @@ function closeRoom() {
   if (!room) return;
   clearTimeout(room.away);
   clearTimeout(room.later);
+  record();
   room.conn.close();
   room.sync.stop();
   for (const part of [room.talk, room.choose, room.table, room.review, room.panel]) try { part.destroy(); } catch (e) { broke("close", e); }
@@ -246,15 +247,38 @@ function onOnline(on) {
   room.sync.lost();
   room.away = setTimeout(() => { $("offline").hidden = false; }, 1500); // a blip is not worth a word
 }
-document.addEventListener("visibilitychange", () => { if (!document.hidden) room?.sync.awake(); });
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) room?.sync.awake();
+  setTimeout(() => { if (room?.state) tellRest(); }); // after the table, which stops telling when it is hidden
+});
+addEventListener("pagehide", () => { if (room) record(); });
 
 function onState(state) {
   room.state = state;
-  for (const [name, part] of [["table", room.table], ["choose", room.choose], ["talk", room.talk], ["panel", room.panel], ["review", room.review]])
+  for (const [name, part] of [["table", room.table], ["choose", room.choose], ["talk", room.talk]])
     try { if (part === room.table) room.sync.state(state); else part.update(state); } catch (e) { broke(name, e); }
-  drawTop(state);
-  drawNotices(state);
+  room.kept.push(state);
+  tellRest();
   checkSeals(state);
+}
+
+/** Everything beside the table. It says how a hand ended when the table has: until then it gets the state without the end. */
+function tellRest() {
+  clearTimeout(room.later);
+  const s = room.sync.told(), behind = room.sync.behind();
+  if (s !== room.told || behind !== room.behind) {
+    if (s !== room.told) try { room.panel.update(s); } catch (e) { broke("panel", e); }
+    room.told = s;
+    room.behind = behind;
+    if (s === room.state) record();
+    drawTop(s);
+    drawNotices(s);
+  }
+  if (behind) room.later = setTimeout(tellRest, 100);
+}
+/** The hand history wants every state, in order, so those with an end wait here. */
+function record() {
+  for (const state of room.kept.splice(0)) try { room.review.update(state); } catch (e) { broke("review", e); }
 }
 
 // ---------- top bar ----------
@@ -289,7 +313,7 @@ function drawTop(s) {
   more.textContent = next ? `${say(next)} ${!soon && t.hands_left > 1 ? `in ${t.hands_left} hands` : "next hand"}` : t.practice ? "Practice" : t.title;
   $("nav-link").hidden = !!t.practice;
   const wants = (s.requests || []).filter((r) => !r.replaces).length;
-  const chips = room.chips = Math.min(openRebuys(s).length, room.sync.behind() ? room.chips : Infinity); // a new one tells who lost
+  const chips = openRebuys(s).length;
   dot("players", wants);
   dot("ledger", chips);
   dot("chat", room.panel.unread());
@@ -359,13 +383,10 @@ function noticesFor(s) {
   return out;
 }
 
-const TELLS = /^b|^few/; // out of chips, somebody asks for chips, too few with chips: they tell how the hand ended
-/** While the table tells what happened, a notice that would give the end away waits, and the row lies over the table instead of pushing it smaller. */
+/** While the table tells what happened, the row lies over the table instead of pushing it smaller. */
 function drawNotices(s) {
   const box = $("notices"), old = new Map([...box.children].map((n) => [n.id, n])), behind = room.sync.behind();
-  const list = noticesFor(s).filter((n) => !behind || !TELLS.test(n.key) || old.has(`n-${n.key}`));
-  clearTimeout(room.later);
-  if (behind) room.later = setTimeout(() => { drawTop(room.state); drawNotices(room.state); }, 100);
+  const list = noticesFor(s);
   if (behind && !box.held) box.room = box.offsetHeight;
   box.held = behind;
   box.classList.toggle("held", behind);
@@ -409,13 +430,13 @@ async function checkSeals(s) {
   if (!room || room.state !== s) return;
   const good = keys.filter(Boolean).length;
   room.panel.setSeals(`${good} of ${keys.length} cards you can see match the sealed deck.`);
-  if (good < keys.length && !room.badSeal) { room.badSeal = true; drawNotices(s); }
+  if (good < keys.length && !room.badSeal) { room.badSeal = true; drawNotices(room.told); }
 }
 
 // ---------- keys ----------
 
 const KEYS = [
-  ["Your action", [["F", "Fold"], ["C", "Check or call"], ["R", "Bet or raise, rabbit hunt after a hand"], ["Y", "Call any, before your turn"], ["1 to 5", "Bet sizes"], ["\u2190 \u2192", "Change the size"], ["Enter", "Type an exact size"], ["1 2", "Answer when the table asks"], ["Swipe", "Flick your cards up to fold"], ["Tap", "Double-tap the felt to check"]]],
+  ["Your action", [["F", "Fold"], ["C", "Check or call"], ["R", "Bet or raise, rabbit hunt after a hand"], ["Y", "Call any, before your turn"], ["1 to 5", "Bet sizes"], ["\u2190 \u2192", "Change the size"], ["Enter", "Type an exact size"], ["O", "Roll for it, on the last call"], ["1 2", "Answer when the table asks"], ["Swipe", "Flick your cards up to fold"], ["Tap", "Double-tap the felt to check"]]],
   ["Table", [["P", "Players"], ["L", "Ledger"], ["T", "Chat"], ["Q", "Emotes, then 1 to 8"], ["S", "Settings"], ["E", "Log"], ["V", "Appearance"], ["H", "Hand history"], ["I", "Copy the link"], ["Esc", "Close"], ["?", "This list"]]],
   ["Dealer's choice", [["1 to 9", "Pick the game"], ["B", "Bomb or no bomb"], ["Enter", "Deal"]]],
   ["You", [["Shift O", "Sit out, or back in"], ["Shift B", "Rebuy"], ["Shift M", "Move to another device"], ["Shift X", "Leave"]]],

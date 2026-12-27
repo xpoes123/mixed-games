@@ -133,8 +133,8 @@ def test_a_flip_waits_for_the_hand_and_for_the_time_to_look_at_it():
     before = t.hands_in_game, t.button, [p.bank for p in t.people.values()]
     due(t, NOW + 6)
     assert t.history[-1]["kind"] == "flip" and (t.hands_in_game, t.button, [p.bank for p in t.people.values()]) == before
-    assert t.next_at == NOW + 12
-    due(t, NOW + 12)
+    assert t.next_at == t.own_until > NOW + 16  # it has a whole board to show
+    due(t, t.next_at)
     assert t.hand and not t.hand.flip and t.button == (button + 1) % 3
     balanced(t)
 

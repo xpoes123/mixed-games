@@ -74,6 +74,7 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   .pot.many{font-size:18px}.pot.many small:not(:first-child){margin-left:12px}
   .pot.parts{display:flex;justify-content:center;align-items:baseline;transition:none}.pot.parts :is(small,span){transition:opacity .3s}&:not(.large) .pot.parts{display:grid;grid-template-rows:13px 18px;grid-auto-flow:column;gap:0 14px;margin-top:-20px;font-size:15px;line-height:18px}&:not(.large) .pot.parts small{font-size:11px;line-height:13px;margin:0}
   .pot.off{visibility:hidden}
+  .pot.side.many{display:grid;grid-template-rows:auto auto;grid-auto-flow:column;justify-content:center;gap:0 16px;font-size:18px;line-height:22px}.pot.side.many small{margin:0;line-height:18px}
   .msg{z-index:26;width:320px;margin:-12px 0 0 -160px;text-align:center;font-weight:700;font-size:16px;opacity:0;transition:opacity .2s;text-wrap:balance}
   .msg.on{opacity:1}
   .msg span{text-shadow:0 1px 2px #000c,0 0 10px #0008}
@@ -83,6 +84,22 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
 
   .bar{position:relative;padding:8px 12px calc(12px + env(safe-area-inset-bottom));width:100%;max-width:620px;margin:0 auto;display:grid;gap:8px}
   .size,.go{display:grid;gap:8px;transition:opacity .16s}
+  /* roll for it: the button above the others, then one bar cut into call and fold in their place */
+  .rollit{position:absolute;right:12px;bottom:calc(100% - 4px);height:44px;padding:0 14px;border-radius:9px;background:var(--surface-2);font-size:15px;font-weight:650;white-space:nowrap;z-index:33}
+  .bar:is(.mixing,.sizing) .rollit{display:none}
+  .mix{display:none;grid-column:1/-1;grid-row:2;grid-template-columns:auto minmax(0,1fr) auto;gap:8px}.bar.mixing .mix{display:grid}.bar.mixing .go{display:none}.bar.mixing .size{visibility:hidden}
+  .mix .a{padding:0 14px;font-size:17px}.mix .back{background:#34383f}.mix .throw{background:#fff;color:#0d0e10;min-width:76px}
+  .odds{position:relative;display:flex;height:60px;border-radius:9px;overflow:hidden;touch-action:none;cursor:ew-resize}
+  .odds div{flex:none;overflow:hidden;display:grid;place-content:center;text-align:center;font-size:13px;line-height:1.2;font-weight:650;white-space:nowrap;background:#fff;color:#0d0e10}.odds div+div{background:#4a4f58;color:#fff}
+  .odds b{display:block;font-size:18px}.odds .slim{font-size:0}.odds .slim b{font-size:0}
+  .odds u{position:absolute;top:0;bottom:0;width:4px;margin-left:-2px;background:#0b0c0e;pointer-events:none}.odds u:after{content:"";position:absolute;left:-3px;top:18px;width:10px;height:24px;border-radius:5px;background:#e9ebee;box-shadow:0 0 0 2px #0b0c0e}
+  /* the roll itself: the table goes quiet, one side is good and one is bad */
+  .felt{transition:opacity .6s}.stage>.chips{transition:opacity .4s}.mark,.seat.out{transition:opacity .6s}
+  .hush .felt{opacity:.42}.stage.hush>.chips{opacity:0}.hush :is(.mark,.seat.out){opacity:.4}
+  .dice{z-index:27;height:24px;margin-top:-12px;display:flex;border-radius:6px;overflow:hidden;opacity:0;visibility:hidden;transition:opacity .2s,visibility .2s;box-shadow:0 2px 6px #0006}.dice.on{opacity:1;visibility:visible}
+  .dice div{flex:none;background:#4a4f58;font-size:13px;line-height:24px;font-weight:700;text-align:center;overflow:hidden;white-space:nowrap;transition:opacity .25s}.dice .lost{opacity:.2}
+  .dice[data-good=call] div:first-child,.dice[data-good=fold] div:nth-child(2){background:#1f8f4d}.dice[data-good=call] div:nth-child(2),.dice[data-good=fold] div:first-child{background:#c2242c}
+  .dice i{position:absolute;inset:0}.dice i:before{content:"";position:absolute;left:-2px;top:0;bottom:0;width:4px;background:#fff;box-shadow:0 0 0 2px #0b0c0e}
   .bar.wait .size{opacity:0;pointer-events:none}
   .none{visibility:hidden}
   .pre{min-height:44px;display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
@@ -117,7 +134,7 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   /* after the hand these take the place of the action buttons */
   .pills{position:absolute;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:40;display:flex;justify-content:center;gap:8px;pointer-events:none}&.large .pills{bottom:18px}
   .pills button{height:60px;flex:0 1 170px;min-width:0;padding:0 6px;border-radius:9px;background:var(--surface-2);font-size:17px;font-weight:650;white-space:nowrap;pointer-events:auto}
-  .pills :is(.join,.dr,.keep){background:#fff;color:#0d0e10}
+  .pills :is(.yes,.join,.dr,.keep){background:#fff;color:#0d0e10}
   &:has(.pills button:not([hidden]),.choose>:not([hidden])) .bar{visibility:hidden}
   .choose{position:absolute;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:41}&.large .choose{bottom:18px}&:has(.choose>:not([hidden])) .pills{display:none}
 
@@ -142,6 +159,7 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
     .msg{width:200px;margin-left:0;translate:-50% 0;font-size:15px;line-height:1.2}.msg.low{width:208px}
     .card.fan .r{font-size:calc(var(--w)*.46)}.card.fan .r.ten{transform:scaleX(.62)}
     /* sizing a raise: hidden until Raise is pressed, then it lies over the foot of the table and the table does not move */
+    .rollit{padding:0 10px;font-size:14px}&:has(.rollit:not([hidden])):not(:has(.bar:is(.sizing,.mixing))) .made{padding-right:108px;text-align:left}&.split:has(.rollit:not([hidden])):not(:has(.bar:is(.sizing,.mixing))) .made{font-size:12px;line-height:12px}
     .size{display:none}.pills button{flex:1 1 0;font-size:16px}
     .bar.sizing .size{display:grid;gap:4px;position:absolute;left:0;right:0;bottom:calc(100% - 4px);padding:8px 12px 0;background:var(--room);z-index:41}
     .bar.sizing .go{grid-template-columns:1fr 2.6fr}.bar.sizing .shut{display:block}.bar.sizing :is(.a.fold,.a.call){display:none}
@@ -150,11 +168,11 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
     .seat{width:132px;height:58px;margin:-29px 0 0 -66px}.plate .n{font-size:14px;max-width:122px}.plate .st{font-size:20px}
     .pot{font-size:28px}.pot.many{font-size:22px}.msg{font-size:18px;width:480px;margin-left:-240px}.msg.wide{width:640px;margin-left:-320px}.made{font-size:15px}
     .bar{max-width:760px;padding-bottom:18px}
-    .size{grid-template-columns:1.1fr 1fr;align-items:center}
+    .size{grid-template-columns:1.1fr 1fr;align-items:center}.dice{height:28px;margin-top:-14px}.dice div{font-size:15px;line-height:28px}
     dialog.type{margin:auto}
     @media (max-height:499px){ /* a phone on its side: sizes and buttons share one row */
       .bar{grid-template-columns:1fr 1fr;max-width:none;padding:4px 12px calc(6px + env(safe-area-inset-bottom));align-items:center}
-      .size{grid-area:1/1;grid-template-columns:1fr;gap:0}.pre{min-height:0}.go{grid-area:1/2}.adv{grid-row:1}.made{margin-top:0}.pills{bottom:14px}
+      .size{grid-area:1/1;grid-template-columns:1fr;gap:0}.pre{min-height:0}.go{grid-area:1/2}.adv{grid-row:1}.mix{grid-area:1/2}.made{margin-top:0}.pills{bottom:14px}
     }
   }
   @media (prefers-reduced-motion:reduce){.card .in,.a{transition-duration:.01s}.shake{animation:none}}

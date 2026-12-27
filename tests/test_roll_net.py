@@ -1,0 +1,81 @@
+"""What the page says a call wins or loses during a roll ("Calling wins 120", worth() in static/table.js) against what the engine pays for that call."""
+import os
+import random
+import re
+
+import pytest
+
+from poker.engine import Hand
+from poker.games import READY, SEATS, Stakes
+from test_review import STATIC, node
+
+pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
+HANDS = int(os.environ.get("HANDS", 40))  # for each game
+
+
+def facing_the_last_bet(game, rng):
+    """A random hand up to a river decision that a roll may settle, with uneven stacks. None if it ends before."""
+    n = rng.randint(2, min(6, SEATS.get(game, 6)))
+    seats = [(i, rng.choice([60, 150, 400, 1000, 2000]) + rng.randint(0, 9)) for i in range(n)]
+    hand = Hand.new("h", game, seats, rng.randrange(n), Stakes(), bomb=rng.choice([None, None, 23]))
+    while not hand.done and not hand.last_call:
+        legal = hand.legal()
+        if legal["draw"]:
+            hand.act(hand.to_act, "draw", cards=rng.sample(range(5), rng.randint(0, 3)))
+        elif legal["raise"] and rng.random() < (.8 if hand.view(None)["street"] == "river" else .25):
+            k = legal["raise"]
+            hand.act(hand.to_act, k["kind"], rng.choice([k["min"], k["max"], rng.randint(k["min"], k["max"])]))
+        elif legal["call"] and rng.random() < .1:
+            hand.act(hand.to_act, "fold")
+        else:
+            hand.act(hand.to_act, "check" if legal["check"] else "call")
+    return None if hand.done else hand
+
+
+def spots(game, rng, many):
+    """(the state's hand and the opened cards as the page gets them, what a call wins in truth, are there side pots, is the pot shared), for a call and a fold."""
+    out = []
+    while len(out) < 2 * many:
+        if not (hand := facing_the_last_bet(game, rng)):
+            continue
+        seat, d = hand.to_act, hand.dump()
+        before = next(p["stack"] for p in hand.view(None)["players"] if p["seat"] == seat)
+        net = None
+        for pick in ("call", "fold"):
+            h = Hand.load(d)
+            h.open_hands()
+            h.act(seat, pick)
+            assert h.done
+            view = h.view(None)
+            if pick == "call":
+                net = h.stacks()[seat] - before
+                kinds = len({w["pot"] for w in view["wins"]}) > 1, len({w["seat"] for w in view["wins"]}) > 1
+            out.append([view | {"roll": {"seat": seat, "call": 50, "roll": 1, "picked": pick}, "seals": []}, h.opened_cards(), net, *kinds])
+    return out
+
+
+def page(cases):
+    source = (STATIC / "table.js").read_text()
+    [rules] = re.findall(r"^(const RANKS = .*?)^const W = ", source, re.S | re.M)
+    [worth] = re.findall(r"^(  function worth\(h\) \{.*?^  \})", source, re.S | re.M)
+    [opened] = re.findall(r"^  const openOf = .*$", source, re.M)
+    [codes] = re.findall(r"^  const codes = .*$", source, re.M)
+    [street] = re.findall(r"^  const STREET = .*$", source, re.M)
+    return node(f"""import {{ readFileSync }} from "node:fs";
+{rules}
+let S;
+{codes}
+{street}
+{opened}
+{worth}
+console.log(JSON.stringify(JSON.parse(readFileSync(0, "utf8")).map(([h, shown]) => {{ S = {{ shown }}; return worth(h); }})));
+""", [c[:2] for c in cases])
+
+
+@pytest.mark.parametrize("game", READY)
+def test_calling_wins_or_loses_what_the_engine_pays(game):
+    cases = spots(game, random.Random(game), HANDS)
+    off = [abs(said - c[2]) for said, c in zip(page(cases), cases, strict=True)]
+    print(f"{game}: {len(cases) // 2} hands, side pots {sum(c[3] for c in cases) // 2}, shared {sum(c[4] for c in cases) // 2}, "
+          f"call and fold differ {sum(a != b for a, b in zip(off[::2], off[1::2]))}, not exact {sum(x > 0 for x in off)}, most {max(off)} chips")
+    assert max(off) <= 6  # odd chips of parts and side pots go to somebody whole

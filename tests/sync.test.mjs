@@ -1,7 +1,7 @@
 // node --test tests/sync.test.mjs
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
-import { guess, makeClock, makeSync } from "../poker/static/sync.js";
+import { guess, makeClock, makeSync, untold } from "../poker/static/sync.js";
 
 /** Seat 0 is you, facing a bet of 10. */
 function state({ version = 1, hand = "a", turn = 3, log = [{ type: "bet", seat: 1, amount: 10 }], legal = { fold: true, check: false, call: 10, raise: { kind: "raise", min: 20, max: 100 } }, chat = 0, done = false } = {}) {
@@ -183,4 +183,77 @@ test("the clock believes the quickest ping, never runs back, and starts over aft
   const slept = 60_000; // the page's own clock stood still
   for (let i = 0; i < 2; i++) { const t0 = t; t += 40; clock.pong(t0, real(t - 20) + slept); }
   assert.ok(Math.abs(clock.now() - real(t) - slept) < 5);
+});
+
+// ---------- beside the table: how a hand ended is told once the table has told it ----------
+
+/** All in for 100 against 90, and you lost the part that was called. `more` is laid over the state after the end. */
+function ended(more = {}) {
+  const extra = (s, at) => ({ ...s, now: at, table: { status: "playing" }, ledger: [{ person: "me", bought_in: 100, stack: 100, net: 0 }, { person: "x", bought_in: 100, stack: 100, net: 0 }],
+    rebuys: [], log: [], history: [], choosing: null, shown: {}, rabbit: null, next_hand_at: null });
+  const a = extra(state({ legal: null }), 1000), z = extra(state({ version: 2, turn: 4, legal: null, done: true, log: [...a.hand.log, CALL, { type: "win", seat: 1, amount: 180 }] }), 2000);
+  a.hand.wins = [];
+  a.people[0].stack = 0;
+  for (const s of [a, z]) s.hand.players.forEach((p, i) => { p.person = ["me", "x"][i]; });
+  z.hand.wins = [{ pot: 0, seat: 1, amount: 180 }];
+  z.hand.players[0].stack = z.people[0].stack = 10;
+  z.hand.players[1].stack = z.people[1].stack = 180;
+  z.ledger = [{ person: "me", bought_in: 100, stack: 10, net: -90 }, { person: "x", bought_in: 100, stack: 180, net: 80 }];
+  return [a, { ...z, rebuys: [{ person: "x", amount: 5 }], log: [{ at: 2000, text: "rolled" }], history: [{ hand: "a" }], choosing: { yours: true }, ...more }];
+}
+
+test("the end is kept back while the table tells it, and nothing else is", () => {
+  const { s, busy, pass } = setup(), [a, z] = ended({ chat: 7 }), copy = structuredClone(z);
+  s.state(a);
+  assert.equal(s.told(), a);
+  busy(true);
+  s.state(z);
+  const t = s.told();
+  assert.deepEqual(t.people.map((p) => p.stack), [0, 0]);
+  assert.deepEqual(t.ledger, a.ledger);
+  assert.deepEqual([t.rebuys, t.log, t.history, t.choosing, t.hand.done, t.hand.wins, t.chat], [[], [], [], null, false, [], 7]);
+  assert.equal(s.told(), t); // the same object: nothing to draw again
+  assert.deepEqual(z, copy);
+  busy(false); pass(200); s.idle();
+  assert.equal(s.told(), z);
+  busy(true); // a rabbit hunt keeps the table busy again: what was told stays told
+  s.state({ ...z, version: 3 });
+  assert.equal(s.told().people[1].stack, 180);
+});
+
+test("nobody is left with old numbers", () => {
+  const [a, z] = ended();
+  { // the first state after a reload
+    const { s, busy } = setup(); busy(true); s.state(z); assert.equal(s.told(), z);
+  }
+  { // a table that is not told but drawn: hidden, or back after a break
+    const { s } = setup(); s.state(a); s.state(z); assert.equal(s.told(), z);
+  }
+  { // a table that got stuck
+    const { s, busy, pass } = setup(); s.state(a); busy(true); s.state(z); pass(59_000); assert.notEqual(s.told(), z); pass(2000); assert.equal(s.told(), z);
+  }
+  { // the next hand comes before the end is told
+    const { s, busy, pass } = setup(), next = { ...z, version: 3, now: 3000, hand: { ...a.hand, hand: "b" }, legal: { call: 5 } };
+    s.state(a); busy(true); s.state(z); s.state(next);
+    assert.deepEqual([s.told().people[1].stack, s.told().legal.call], [0, 5]);
+    busy(false); pass(200); s.idle(); pass(200); s.idle(); assert.equal(s.told(), next); s.stop();
+  }
+});
+
+test("a table that waits because somebody is broke does not say so early", () => {
+  const [a, z] = ended({ table: { status: "waiting" } });
+  assert.equal(untold(z, a, z.hand).table.status, "playing");
+});
+
+test("a roll is not told early, whether it ends the hand or not", () => {
+  const [a, z] = ended(), roll = { seat: 0, call: 40, roll: 71, picked: "call" };
+  a.people[0].stack = 100;
+  const { s, busy, pass } = setup(), r = { ...z, version: 2, history: [], hand: { ...z.hand, done: false, wins: [], roll } }, end = { ...z, version: 3, hand: { ...z.hand, turn: 5, roll } };
+  s.state(a); busy(true); s.state(r);
+  assert.deepEqual([s.told().people[0].stack, s.told().log], [100, []]);
+  s.state(end);
+  assert.deepEqual([s.told().people[0].stack, s.told().ledger], [100, a.ledger]);
+  busy(false); pass(200); s.idle(); pass(200); s.idle();
+  assert.equal(s.told(), end);
+  s.stop();
 });

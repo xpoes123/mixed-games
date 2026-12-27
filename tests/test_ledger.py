@@ -428,8 +428,8 @@ def test_broke_player_is_dealt_in_after_a_rebuy(state, dealt):
     p = bust(t, **state)
     say(t, p, "rebuy", amount=1000)
     host(t, "rebuy_answer", person=p.id, ok=True)
-    assert t.next_at == (NOW + 6 if dealt else None)
-    t.tick(NOW + 6)
+    assert t.next_at == (t.own_until if dealt else None)
+    t.tick(t.own_until)
     assert t._in_hand(p) is dealt
 
 
@@ -620,7 +620,7 @@ def test_who_sees_what_and_restart(tmp_path):
         assert leo.wait(lambda st: st["rebuys"][0]["approved"])
         priya.do("chat", text="x")  # something she does see, so that anything sent before it has arrived
         priya.wait(lambda st: st["chat"])
-        assert len(priya.states) == n + 1 and "777" not in "".join(json.dumps(st["rebuys"]) + json.dumps(st["log"]) for st in priya.states)
+        assert len(priya.states) == n + 1 and "777" not in "".join(json.dumps(st["rebuys"]) + json.dumps([e["text"] for e in st["log"]]) for st in priya.states)
         assert set(pending.status().json()) == {"status", "title", "host"}
         cookies, room, leo_id = [p.cookie for p in (maya, leo, priya, sam)], maya.code, leo.id
         for p in (maya, leo, priya, sam):

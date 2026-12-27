@@ -30,6 +30,8 @@ HOST_AWAY = 300
 RESTART_GRACE = 10
 MOVE_SECONDS = 120
 ASK_SECONDS = 30
+READ = 2.1  # after the end of a hand has been shown, before the next deal. Of it .3 is for the way to the browser and its timers
+RUNOUT = {"flop": 1.39, "turn": 2.0, "river": 2.7}  # how long the browser takes over each when nobody can bet any more
 PIN_TRIES = 5
 PIN_LOCK = 3600
 
@@ -469,6 +471,7 @@ class Table:
         self.seq = 0
         self.events: list[dict] = []
         self.logged = 0  # lines of hand.log already in there
+        self.told = 0  # lines of hand.log that the browsers had before what is happening now
         self.practice = False  # one person and bots; nobody else can get in. Nothing of it goes to the game log
         self.bots: list[str] = []  # who of the people are bots. Not a field of Person, which older versions could not read
         self.asleep = False  # paused because the person is away, and only until they are back
@@ -1224,7 +1227,7 @@ class Table:
         self.hand = Hand.new(self.hand_id, game, [(p.seat, p.stack) for p in players], button, Stakes(**self.stakes),
                              self.run_twice == "ask" and not flip, flip, bomb)
         self.hand_number += 1
-        self.logged = 0
+        self.logged = self.told = 0
         self._record(now, "deal", number=self.hand_number, hand=self.hand_id, game=game, flip=flip, bomb=bomb,
                      button=button, stakes=self.stakes,
                      players=[{"seat": p.seat, "person": p.id, "name": p.name, "stack": p.stack} for p in players])
@@ -1232,7 +1235,13 @@ class Table:
         self._advance(now, moved=True)
 
     def _advance(self, now: float, moved: bool) -> None:
-        """After anything that may change whose turn it is. People who have gone act at once."""
+        """After anything that may change whose turn it is."""
+        self._go_on(now, moved)
+        if self.hand:
+            self.told = len(self.hand.log)
+
+    def _go_on(self, now: float, moved: bool) -> None:
+        """People who have gone act at once."""
         while not self.hand.done:
             if self.hand.waiting == "runs":
                 if self.asked is None:
@@ -1295,15 +1304,15 @@ class Table:
         for seat, stack in hand.stacks().items():
             self.people[self.dealt[seat]].stack = stack
         self.own = {pid: self._hand_view(hand, seat) for seat, pid in self.dealt.items() if self.people[pid].token}
-        # Browsers say who won each part of the pot in turn. The usual pause is enough for three; more get a third of it each.
-        lines = {(None if w["half"] == "draw" else w.get("run"), w["half"]) for w in hand.wins}  # both runs have the same draw
-        more = max(0, len(lines) - 3) if len({w["seat"] for w in hand.wins}) > 1 else 0
-        self.own_until = now + self.clock.between_hands * (1 + more / 3) + (self.clock.roll if self.rolled else 0)
+        # The usual pause is enough to show most endings. A longer one gets the time it takes, and time to read it.
+        view = self._hand_view(hand, None)
+        longer = max(1, (_show_time(view, self.told) + READ) / Clock.between_hands)
+        self.own_until = now + self.clock.between_hands * longer + (self.clock.roll if self.rolled else 0)
         self.hunt = [_card(c, own=False) for c in hand.rest_of_board()]
         for old in self.history:
             old.pop("seals", None)  # too big to keep for every old hand
             old.pop("log", None)
-        self.history = [*self.history, {**self._hand_view(hand, None), "shown": hand.opened_cards(), "rabbit": None}][-MAX_HISTORY:]
+        self.history = [*self.history, {**view, "shown": hand.opened_cards(), "rabbit": None}][-MAX_HISTORY:]
         self.hands_in_game += not hand.flip and self.choice == "off"  # a flip is on top of the rotation
         if self.hands_in_game >= self.rotate_every:
             self.hands_in_game = 0
@@ -1575,7 +1584,7 @@ class Table:
 
     _SAVED = ("requests", "declined", "played", "host", "cohost", "locked", "status", "title", "stakes", "games",
               "rotate_every", "new_settings", "game_index", "hands_in_game", "button", "joins", "chat", "log",
-              "history", "hand_id", "deadline", "next_at", "gone",
+              "history", "hand_id", "deadline", "next_at", "own_until", "gone",
               "starting_stack", "hand_number", "log_id", "seq", "events", "run_twice", "asked", "flip", "roll",
               "offer", "offered", "choice", "choosing", "chooser", "orbit",
               "act_seconds", "bank_seconds", "bank_hands", "bomb", "bombing", "practice", "bots", "asleep")
@@ -1594,7 +1603,7 @@ class Table:
         state = {"gone": [], "starting_stack": t.starting_stack, "hand_number": 0, "log_id": t.log_id, "seq": 0,
                  "events": [], "online": [], "run_twice": t.run_twice, "asked": None, "flip": None, "roll": t.roll,
                  "offer": None, "offered": None, "choice": t.choice,
-                 "choosing": None, "chooser": None, "orbit": None,
+                 "choosing": None, "chooser": None, "orbit": None, "own_until": None,
                  "act_seconds": t.act_seconds, "bank_seconds": t.bank_seconds, "bank_hands": t.bank_hands,
                  "bomb": 0, "bombing": False, "practice": False, "bots": [], "asleep": False, **state}
         for k in cls._SAVED:
@@ -1603,7 +1612,7 @@ class Table:
         t.dealt = {seat: pid for seat, pid, _ in state["dealt"]}
         t.names = {seat: name for seat, _, name in state["dealt"]}
         t.hand = Hand.load(hand) if hand else None
-        t.logged = len(t.hand.log) if t.hand else 0
+        t.logged = t.told = len(t.hand.log) if t.hand else 0
         # The clock kept running while we were down, but nobody could act: leave time to reconnect.
         t.deadline = t.deadline and max(t.deadline, now + RESTART_GRACE)
         # Nobody is connected, but most were a moment ago. The server takes away those who do not come back.
@@ -1649,6 +1658,52 @@ def _chips_in(log: list[dict]) -> dict[int, int]:
             if kind != "ante":
                 bets[seat] = bets.get(seat, 0) + e["amount"]
     return paid
+
+
+def _show_time(h: dict, told: int) -> float:
+    """Seconds that static/table.js takes to show the end of a hand. They know the first `told` lines of its log. Only what everybody
+    sees counts. A roll has Clock.roll on top of this. tools/check_pace.py measures the page against it."""
+    parts = len(GAMES[h["game"]]["hands"])
+    won: dict[int, int] = {}
+    for w in h["wins"]:
+        won[w["seat"]] = won.get(w["seat"], 0) + w["amount"]
+    log, flip, shows, time = h["log"][told:], h.get("kind") == "flip", 0, 0
+    street = max((i for i, e in enumerate(h["log"][:told]) if e["type"] == "street" and e["name"] != "preflop"), default=0)
+    if any(e["type"] in ("blind", "ante", "call", "bet", "raise") for e in h["log"][street:]):
+        time += .75  # bets go to the pot
+    if flip:
+        n = len(h["players"][0]["cards"]) or 5
+        time += 1.14 + len(h["players"]) * .14 + n * len(h["players"]) * (.04 if n > 2 else .075) + n * .07
+    for e in log:
+        kind = e["type"]
+        if kind == "show" and not h.get("roll"):
+            shows += 1
+            time += .06 if flip else .42
+        elif kind == "muck" and not h.get("roll"):
+            time += .2
+        elif kind == "street" and e["name"] in RUNOUT:
+            time += .62 if e.get("run") else RUNOUT[e["name"]]
+        elif kind == "run_twice":
+            time += .7
+        elif kind == "draw":
+            time += .75 + .11 * e["count"]
+        elif kind == "draw_keep":
+            time += .71
+        elif kind in ("call", "bet", "raise") and any(p["seat"] == e["seat"] and p["stack"] == won.get(p["seat"], 0) for p in h["players"]):
+            time += .9  # all in
+    if shows and any(e["type"] == "street" for e in log):
+        time += .5  # the win chances before the next card
+    if h.get("roll"):
+        time += .32 + .42 * sum(not p["folded"] or p["seat"] == h["roll"]["seat"] for p in h["players"])  # their hands open one by one
+    if not any(w["hand"] for w in h["wins"]):
+        return time + .59  # everybody else folded
+    # What is said: each part of the pot on each board, the five you hold once. One line if somebody wins it all.
+    if h["wins"][0]["half"] and len(won) + parts - len({w["half"] for w in h["wins"]}) > 1:
+        draw = any(w["half"] == "draw" for w in h["wins"])
+        lines, extra = (parts - draw) * (2 if "boards" in h else 1) + draw, .42
+    else:
+        lines, extra = 2 if "boards" in h and not h["wins"][0]["half"] else 1, 0
+    return time + .59 + extra + .42 * lines + (1.7 if lines > 2 else 2.3) * (lines - 1)
 
 
 def _card(c: dict, own: bool) -> dict:

@@ -82,9 +82,12 @@ class Leaks:
                 public |= {c["salt"] for c in opened}
                 for cards in shown.values():
                     public |= {c["salt"] for c in cards}
+                rolled = h.get("roll") and {p["seat"] for p in h["players"]} - {e["seat"] for e in h.get("log", []) if e["type"] == "fold" and e["seat"] != h["roll"]["seat"]}
                 for p in h["players"]:
                     mine = p["person"] == me and not past
-                    if mine or p["shown"] and not p["folded"]:
+                    if rolled and (p["seat"] in rolled and not past or str(p["seat"]) in shown):  # everybody still in agreed to open their hand
+                        public |= {c["salt"] for c in p["cards"] if "salt" in c}
+                    elif mine or p["shown"] and not p["folded"]:
                         public |= {c["salt"] for c in p["cards"] if "salt" in c}
                         if p["shown"] and not past and not any(e["type"] == "show" and e["seat"] == p["seat"] for e in h["log"]):
                             out.append(f"{who} was sent seat {p['seat']}'s cards without a showdown")
@@ -117,16 +120,17 @@ class Leaks:
 
 def test_the_leak_check() -> None:
     """A check that never fires proves nothing: plant three leaks and expect each to be found."""
-    def message(cards, shown=False, log=(), chat=()):
+    def message(cards, shown=False, log=(), chat=(), roll=None):
         def p(seat, cs, s=False):
             return {"seat": seat, "person": f"p{seat}", "folded": False, "shown": s, "cards": cs}
         return {"you": {"id": "p0"}, "history": [], "shown": {}, "chat": list(chat), "hand": {
-            "hand": "h", "board": [], "log": list(log), "players": [p(0, [{"card": "2h", "salt": "aa"}]), p(1, cards, shown)]}}
+            "hand": "h", "board": [], "log": list(log), **({"roll": roll} if roll else {}), "players": [p(0, [{"card": "2h", "salt": "aa"}]), p(1, cards, shown)]}}
     down, face = [{"down": True}], [{"card": "9c", "salt": "bb"}]
     theirs = {**message(down), "you": {"id": "p1"}}
     theirs["hand"] = {**theirs["hand"], "players": [{**theirs["hand"]["players"][0], "cards": down},
                                                     {**theirs["hand"]["players"][1], "cards": face}]}
-    for bad, expected in ((message(down), 0), (message(face), 1), (message(face, True), 1),
+    fold, rolled = [{"type": "fold", "seat": 1}], {"seat": 0}
+    for bad, expected in ((message(face, log=fold, roll=rolled), 1), (message(face, roll=rolled), 0), (message(face, log=fold, roll={"seat": 1}), 0), (message(down), 0), (message(face), 1), (message(face, True), 1),
                           (message(face, True, [{"type": "show", "seat": 1}]), 0), (message(down, chat=[{"text": "bb"}]), 1)):
         leaks = Leaks()
         leaks.messages = [("a", bad), ("b", theirs)]
@@ -590,6 +594,76 @@ async def allin(p: Player, choice: str = "allin") -> None:
         await asyncio.sleep(.05)
 
 
+async def last_call(people: list[Player]) -> Player:
+    """Play to a bet on the river that only one player still has to answer. They may offer a roll."""
+    end = time.monotonic() + 60
+    while time.monotonic() < end:
+        for p in people:
+            if legal := p.state.get("legal"):
+                if legal.get("roll"):
+                    return p
+                await p.act("raise" if p.state["hand"]["street"] == "river" and legal["check"] else "call")
+        await asyncio.sleep(.05)
+    raise AssertionError("nobody could offer a roll")
+
+
+async def roll(w: World) -> str:
+    """Three people: a roll is offered and refused, then in the next hand offered and played. What the pages show is the server's."""
+    people = await w.table("Maya", "Leo", "Priya", roll="ask")
+    said = []
+    for yes in (False, True):
+        p = await last_call(people)
+        others, before = [x for x in people if x is not p], p.state["hand"]
+        await expect(p.page.locator(".rollit")).to_be_visible(timeout=10_000)
+        await asyncio.sleep(.5)
+        await p.page.locator(".rollit").click()
+        await p.page.locator(".throw").click()
+        await asyncio.gather(*(x.until("the offer", lambda s: s["roll"]) for x in people))
+        for x in others:
+            agree = yes or x is not others[0]
+            await expect(x.page.locator(".yes")).to_be_visible(timeout=10_000)
+            await asyncio.sleep(.45)
+            assert not any(c.get("card") for q in x.state["hand"]["players"] if q["person"] != x.state["you"]["id"] for c in q["cards"]), "a hand is open before everybody said yes"
+            await x.page.locator(".yes" if agree else ".no").click()
+        if not yes:
+            await asyncio.gather(*(x.until("the end of the offer", lambda s: not s["roll"]) for x in people), *(hears(x, "No roll this time") for x in people))
+            for x in people:
+                h = x.state["hand"]
+                assert not h["done"] and "roll" not in h and not x.state["shown"], "a no changed the hand"
+            assert p.state["legal"]["call"] == before_call(before, p) and not p.state["legal"]["roll"], "it is not the same decision again"
+            await p.act("call")
+            await asyncio.gather(*(x.until("the next hand", lambda s: s["hand"]["hand"] != before["hand"] and not s["hand"]["done"], 25) for x in people))
+            continue
+
+        async def watch(x: Player) -> None:
+            s = await x.until("the roll", lambda s: s["hand"]["done"] and s["hand"].get("roll") and s)
+            h, r = s["hand"], s["hand"]["roll"]
+            name = "You" if r["seat"] == s["you"]["seat"] else p.name
+            await hears(x, r"^Calling (wins|loses|breaks)")
+            assert await x.page.locator(".dice.on").count() == 1, f"{x.name}: no bar"
+            await hears(x, f"^{r['roll']}: {name} {r['picked']}s?$")
+            at = await x.page.evaluate("document.querySelector('.dice').lastElementChild.style.translate")
+            assert at.split("%")[0] == f"{r['roll'] - .5:g}", f"{x.name}: the marker stands at {at}, the roll was {r['roll']}"
+            await x.page.wait_for_function("() => document.querySelector('.seat.win')", timeout=20_000)
+            left = s["next_hand_at"] / 1000 - time.time()
+            assert left > 1.4, f"{x.name}: only {left:.1f} s to look at the end"
+            slots = await x.page.evaluate("[...document.querySelectorAll('.seat.win')].map(e => +e.dataset.slot).sort()")
+            assert slots == sorted({(v["seat"] - s["you"]["seat"]) % 6 for v in h["wins"]}), f"{x.name}: the pot went to {slots}"
+            await asyncio.sleep(.7)
+            shown = await x.page.evaluate("Object.fromEntries([...document.querySelectorAll('.seat:not(.empty)')].map(e => [e.dataset.slot, e.querySelector('.st').textContent]))")
+            assert shown == {str((v["seat"] - s["you"]["seat"]) % 6): f"{v['stack']:,}" for v in s["people"]}, f"{x.name}: stacks {shown}"
+            said.append((r["roll"], r["picked"], sum(v["stack"] for v in s["people"])))
+        await asyncio.gather(*(watch(x) for x in people))
+    assert len(set(said)) == 1 and said[0][2] == 3000 and said[0][1] == ("call" if said[0][0] <= 50 else "fold"), said
+    return f"one no, and one roll: {said[0][0]}, {said[0][1]}, the same on three screens"
+
+
+def before_call(hand: dict, p: Player) -> int:
+    """What a call costs, from the bets on the table."""
+    me = next(x for x in hand["players"] if x["person"] == p.state["you"]["id"])
+    return min(me["stack"], max(x["bet"] for x in hand["players"]) - me["bet"])
+
+
 async def alone(w: World) -> str:
     """Heads up one leaves in the middle of a hand, asks for a seat again, and the game goes on."""
     a, b = await w.table("Maya", "Leo")
@@ -624,7 +698,7 @@ async def open_panel(p: Player, tab: str) -> None:
     await p.page.get_by_role("tab", name=tab).click()
 
 
-STEPS = {f.__name__: f for f in (join, play, reload, pin, move, rebuy, leave, headsup, alone, split)}
+STEPS = {f.__name__: f for f in (join, play, reload, pin, move, rebuy, leave, headsup, roll, alone, split)}
 
 
 # --- running --------------------------------------------------------------------------------------

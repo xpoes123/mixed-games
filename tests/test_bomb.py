@@ -243,11 +243,12 @@ def test_restart_flip_and_settings_between_choice_and_deal():
     flip(t, [0, 1, 2], now=NOW + 6)
     assert t.history[-1]["kind"] == "flip" and t.history[-1]["bomb"] is None
     host(t, "settings", NOW + 6, stakes={"small_blind": 10, "big_blind": 20}, bomb=2)
-    due(t, NOW + 12)
+    now = t.next_at
+    due(t, now)
     assert t.hand.bomb == 40 and t.hand.game == "nlhe"
-    before = view(t, t._actor(), NOW + 12)
-    t = reload(t, NOW + 12)
-    assert view(t, t._actor(), NOW + 12)["hand"] == before["hand"]
+    before = view(t, t._actor(), now)
+    t = reload(t, now)
+    assert view(t, t._actor(), now)["hand"] == before["hand"]
     fold_out(t, NOW + 12)
     send(t, t.people[t.choosing["person"]], "choose_game", NOW + 13, game="nlhe", bomb=True)
     host(t, "settings", NOW + 13, bomb=0)

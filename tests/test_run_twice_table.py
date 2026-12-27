@@ -93,7 +93,7 @@ def test_all_say_yes():
     v = view(t, out, now)
     one, two = v["hand"]["boards"]
     assert len(one) == len(two) == 5 and len({c["card"] for c in one + two}) == 10 and v["hand"]["board"] == one
-    assert {w["run"] for w in v["hand"]["wins"]} == {1, 2} and t.next_at == now + 6
+    assert {w["run"] for w in v["hand"]["wins"]} == {1, 2} and now + 6 < t.next_at < now + 8
     assert v["history"][-1]["boards"] == [one, two]
     assert lines(t, out, now)[-1] == "The rest of the board is dealt twice"
     assert code(t.command, out.id, {"type": "rabbit", "hand": v["hand"]["hand"]}, now) == "illegal"

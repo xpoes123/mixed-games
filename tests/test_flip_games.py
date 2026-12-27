@@ -65,7 +65,7 @@ def test_the_games_go_on_as_if_there_had_been_none(choice, flips):
             state = t.game_index, t.hands_in_game, t.button, t.orbit
             for _ in range(n % 3 + 1):
                 flip(t, [0, 1, 2], 10, now)
-                now += 7
+                now = t.own_until
                 assert view(t)["history"][-1]["kind"] == "flip" and view(t)["history"][-1]["game"] == games[-1][0]
             assert state == (t.game_index, t.hands_in_game, t.button, t.orbit)
         balanced(t)
@@ -95,7 +95,7 @@ def test_before_the_first_hand_and_after_a_choice():
         send(t, person(t, i), "flip_join", NOW + 1, yes=True)
     due(t, NOW + 6)
     assert t.history[-1]["game"] == "omahajack" and t.history[-1]["kind"] == "flip"
-    due(t, NOW + 12)
+    due(t, t.next_at)
     assert t.hand.game == "omahajack"
 
 

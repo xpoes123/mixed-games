@@ -143,12 +143,15 @@ who is not a member.
 - Others see someone as away after 5 seconds without a connection.
 - Run it twice: when players are all in with board cards to come, everyone still in the hand is asked, 10 seconds. All must say yes. The rest of the board
   is dealt twice from the same deck in order: all of run 1, then all of run 2, no reshuffle. Each pot is halved, odd chip to run 1. Host setting `run_twice`: `ask` or `off`.
+- Win chances: when every hand still in lies open and board cards are to come, each player's plate shows their average share of the pot, over all its parts and as if there were one pot.
+  The browser works it out (`static/chances.js`) from the open cards alone: every board from the flop on, 20,000 sampled ones before it. Cards refused in an open draw are out of the deck.
+  Never from the server or the deck. In the draw games nothing is shown before the last draw: the hands are still closed, and what somebody would throw away is their own decision.
 - Flip: the host or co-host names an amount, 15 seconds to say yes. Nobody is in without their own yes; sitting out does not matter. Everyone in puts
   in exactly that much, the game of the hand before (or the last one chosen), hands face up, no betting and no draw, one board, ties split. A real hand: sealed deck, ledger, history, game log. In a
   hand file it is a hand whose ante is everyone's whole stack. The button, blinds and rotation do not move. Works while paused.
 - The roll: on the river, facing a bet, when a call or a fold ends the hand, that player may offer a roll: 5 to 95 percent call, the rest fold. Everyone else still in the
   hand is asked, 10 seconds, and all must say yes. The turn clock stands still meanwhile. Then all those hands are opened for the whole table, the server rolls 1 to 100 with
-  `secrets` and plays the result, in one stored step: no backing out, no second roll. One offer per turn, no raises. The next deal waits 11 seconds longer. Host setting `roll`: `ask` or `off`.
+  `secrets` and plays the result, in one stored step: no backing out, no second roll. One offer per turn, no raises. The next deal waits until the page has shown it (`next_hand_at` in API.md). Host setting `roll`: `ask` or `off`.
 - Bomb pots, host setting `bomb`: 0, or 1 to 50 big blinds. With dealer's choice the chooser also says bomb or no bomb, for that one hand. Everyone dealt in antes that much, or all
   they have with side pots as usual; no blinds, no betting before the flop, then normal betting from the left of the button. One board. The Drawmaha games draw and running it twice as always.
 - Dealer's choice, host setting `choice`: `off`, `hand` or `orbit`. Before every hand, or once per round of the button, the player who gets the button picks one of the

@@ -51,14 +51,37 @@ export function guess(state, { action, amount }) {
     hand: { ...h, turn: h.turn + 1, to_act: null, pot: h.pot + add, players: h.players.map((p) => (p === me ? mine : p)), log: [...h.log, entry] } };
 }
 
+/** What the table has to tell first: the end of a hand, or a roll that lets it go on. */
+const news = (h) => (h?.done ? `${h.hand} done` : h?.roll ? `${h.hand} roll` : null);
 const last = (a) => a[a.length - 1];
 /** Did something happen at the table between these two that is played out, not just drawn? */
 const moved = (a, b) => a.hand?.hand !== b.hand?.hand || !!b.hand && (a.hand.log.length !== b.hand.log.length || a.hand.done !== b.hand.done);
+
+/**
+ * A state for everything beside the table while the table still tells how `hand` ended: as if its last bet had just been made,
+ * or before it when a roll decides on that bet.
+ * before: the state before the end came. What has nothing to do with the end (chat, who is here, your turn) is new.
+ */
+export function untold(state, before, hand) {
+  const pot = new Map(hand.players.map((p) => [p.person, p.stack])), was = (list, key, id) => list.find((x) => x[key] === id);
+  for (const w of hand.wins) { const p = was(hand.players, "seat", w.seat); pot.set(p.person, pot.get(p.person) - w.amount); }
+  // A bet nobody called is back in its stack already, which is not told either.
+  if (before.hand?.hand === hand.hand) for (const p of before.people) if (pot.has(p.id)) pot.set(p.id, hand.roll ? p.stack : Math.min(p.stack, pot.get(p.id)));
+  return { ...state, choosing: null, next_hand_at: null, shown: {}, rabbit: null,
+    table: { ...state.table, status: state.table.status === "waiting" ? before.table.status : state.table.status }, // it waits because somebody is broke
+    hand: { ...hand, done: false, wins: [], to_act: null },
+    people: state.people.map((p) => (pot.has(p.id) ? { ...p, stack: pot.get(p.id), sitting_out: p.stack ? p.sitting_out : !!was(before.people, "id", p.id)?.sitting_out } : p)),
+    ledger: state.ledger?.map((r) => { const old = pot.has(r.person) && was(before.ledger || [], "person", r.person); return old ? { ...r, bought_in: old.bought_in, stack: old.stack, net: old.net } : r; }),
+    rebuys: (state.rebuys || []).filter((r) => r.person === state.you.id || was(before.rebuys || [], "person", r.person)), // asking for chips tells who lost
+    log: state.log.filter((l) => l.at <= before.now),
+    history: state.history.filter((h) => was(before.history, "hand", h.hand)) };
+}
 
 const BEAT = 120; // at least this between two events, so a burst is a quick run of events and not one noise
 const PATIENCE = 1000; // no state waits longer than this for the ones before it
 const FAR = 3; // more events than this behind: go straight to the present
 const GAP = 1500; // away longer than this: the present, without playing what was missed
+const LONGEST = 60_000; // no end takes longer to tell. If the table is stuck, the numbers are right all the same
 const DRIFT = .001; // how far two clocks may part, per second
 
 /**
@@ -68,6 +91,7 @@ const DRIFT = .001; // how far two clocks may part, per second
 export function makeSync({ send, hidden = () => document.hidden, local = () => performance.now() }) {
   let truth = null, shown = null, mine = null; // the newest state, what the table was last given, the action drawn ahead of the server
   let line = [], timer = 0, beat = -Infinity, lostAt = null, calmTill = -Infinity;
+  let ending = null, told = null; // the end that is being told {before, hand, at, of, view}, and the last one told
   let heard = -Infinity, quickest = -Infinity; // when the last state came, and the highest (their clock - ours) of late: that one was hardly delayed
 
   /** How long this state was under way, more than the quickest. A line that froze delivers everything late and at once. */
@@ -109,32 +133,50 @@ export function makeSync({ send, hidden = () => document.hidden, local = () => p
     if (words) self.table.note?.(words);
   }
 
+  function take(state) {
+    truth = state;
+    const late = delay(state);
+    if (late > PATIENCE) calmTill = local() + 50;
+    if (mine && state.hand?.hand === mine.hand && state.hand.turn === mine.turn) { // something else changed; it is still our turn over there
+      const g = guess(state, mine.msg);
+      return g ? show(g) : putBack();
+    }
+    if (mine) {
+      const { hand, n, entry } = mine, real = state.hand?.hand === hand ? state.hand.log[n] : null;
+      if (real && ["type", "seat", "amount"].some((k) => real[k] !== entry[k]))
+        return putBack("Your turn was over"); // the clock, or your other screen
+      mine = null;
+    }
+    if (local() < calmTill) return jump(state);
+    const tail = last(line);
+    if (tail && !moved(tail.state, state)) tail.state = state;
+    else {
+      line.push({ state, at: local() - late }); // its patience runs since it was sent
+      // The hold after your own all in is drawn from a guess: let it finish. Otherwise a queue means hurry.
+      if (shown && moved(shown, state) && !(shown.guess && line.length === 1)) self.table.hurry?.(line.length > 1 ? .4 : .5);
+    }
+    pump();
+  }
+
   const self = {
     table: null,
     /** Every new state, in order. */
     state(state) {
-      truth = state;
-      const late = delay(state);
-      if (late > PATIENCE) calmTill = local() + 50;
-      if (mine && state.hand?.hand === mine.hand && state.hand.turn === mine.turn) { // something else changed; it is still our turn over there
-        const g = guess(state, mine.msg);
-        return g ? show(g) : putBack();
+      const before = truth, { hand } = state;
+      take(state);
+      if (ending) { // the end came while the roll was told
+        if (hand?.hand === ending.hand.hand && news(hand) !== news(ending.hand)) Object.assign(ending, { hand, at: local(), of: null });
+      } else if (news(hand) && news(hand) !== told) {
+        if (before && self.behind()) ending = { before, hand, at: local() };
+        else told = news(hand);
       }
-      if (mine) {
-        const { hand, n, entry } = mine, real = state.hand?.hand === hand ? state.hand.log[n] : null;
-        if (real && ["type", "seat", "amount"].some((k) => real[k] !== entry[k]))
-          return putBack("Your turn was over"); // the clock, or your other screen
-        mine = null;
-      }
-      if (local() < calmTill) return jump(state);
-      const tail = last(line);
-      if (tail && !moved(tail.state, state)) tail.state = state;
-      else {
-        line.push({ state, at: local() - late }); // its patience runs since it was sent
-        // The hold after your own all in is drawn from a guess: let it finish. Otherwise a queue means hurry.
-        if (shown && moved(shown, state) && !(shown.guess && line.length === 1)) self.table.hurry?.(line.length > 1 ? .4 : .5);
-      }
-      pump();
+    },
+    /** The newest state, for everything beside the table: without the end of a hand that the table has not told yet. The same object until something changes. */
+    told() {
+      if (ending && (!self.behind() || local() - ending.at > LONGEST)) { told = news(ending.hand); ending = null; }
+      if (!ending) return truth;
+      if (ending.of !== truth) Object.assign(ending, { of: truth, view: untold(truth, ending.before, ending.hand) });
+      return ending.view;
     },
     /** The table has played out what it had. */
     idle: () => pump(),

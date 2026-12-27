@@ -58,7 +58,7 @@ LIMITS = {"status": (60, 5), "create": (10, 1 / 360), "practice": (6, 1 / 60), "
           "connect": (30, 1), "message": (20, 5), "chat": (5, 0.5), "ping": (40, 5)}
 KEYS, KEY_SECONDS = 64, 120  # answers remembered per person, for commands sent again
 MAX_REPLIES = 100  # waiting for one slow socket
-PRACTICE = {"title": "Practice", "stack": 1000, "pin": "000000", "games": READY, "choice": "hand", "bomb": 5, "roll": "off",
+PRACTICE = {"title": "Practice", "stack": 1000, "pin": "000000", "games": READY, "choice": "hand", "bomb": 5,
             "stakes": {"small_blind": 5, "big_blind": 10}}  # the PIN is asked for by NewTable, and then not used
 
 

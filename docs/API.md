@@ -192,7 +192,7 @@ number from 5 to 95. Draw the button when `legal.roll` is true. `hand` is option
 - Decided when all who were asked have answered, or after 10 seconds; no answer is a no. Until then an answer can be changed. Nobody learns who said no, or that
   a no is in. It is also off when the player or somebody asked leaves the table.
 - The last yes does it all in one step: all hands in it are opened, 1 to 100 is rolled, `1` to `call` calls and anything above folds, and the hand is over. Everyone gets
-  **one** state with `hand.roll`, all those cards, `done: true` and the result. The animation is up to the page. The next hand waits 11 seconds longer than usual.
+  **one** state with `hand.roll`, all those cards, `done: true` and the result. The animation is up to the page. The next hand waits until that has been shown (see `next_hand_at`).
 - Nobody can back out after that, and there is never a second roll: a repeated answer gets the same reply (`key`) or `stale`, also after a restart.
 - Errors: `stale` (nothing is offered now, or `turn_id` is old), `forbidden` (you are not asked).
 
@@ -204,8 +204,8 @@ number from 5 to 95. Draw the button when `legal.roll` is true. `hand` is option
   hand, also with `"orbit"`; the game stays. No choice in time, or away: no bomb.
 - A bomb pot: everyone dealt in antes that much, or all they have. No blinds and no betting before the flop; then as always, from the left of the button. `hand.bomb` is the
   ante. The log has the `ante`s, then the streets `preflop` (only the deal) and `flop`. Hands can be all in, or run twice, from the antes on.
-- `state.choosing` appears as soon as the hand before is over, so the 6 seconds after a hand count: 20 seconds in all, from the end of the animation after a roll. The hand is
-  dealt when the choice is made and those 6 seconds are over. No choice in time, or the player is away (`connected` false): the last game goes on.
+- `state.choosing` appears as soon as the hand before is over, so the usual 6 seconds after a hand count: 20 seconds in all, from the end of the animation when there is more to show. The hand is
+  dealt when the choice is made and `next_hand_at` would have come. No choice in time, or the player is away (`connected` false): the last game goes on.
 - It holds up nothing but the deal. Who leaves, sits out or goes broke while choosing passes it on to the next player, with a new 20 seconds. Who is choosing keeps it, and gets the
   button, even if somebody sits down before them. While the table is paused or a flip is offered `choosing` is `null`; afterwards it is asked anew, unless it was already made.
 - The choice is final. The table log says "Maya chose Pot Limit Omaha", or "Maya did not choose, so Pot Limit Omaha goes on". `table.game` is the chosen game at once.
@@ -215,7 +215,7 @@ number from 5 to 95. Draw the button when `legal.roll` is true. `hand` is option
 `forbidden` (you are not in `flip.eligible`), `table_full` (the deck has no cards for one more in this game; not possible with six seats).
 
 **`show`** `{"id": 10, "type": "show", "cards": [0, 1]}`: positions in your own `cards`, shown to everyone. Only after a hand ends and
-before the next is dealt (6 seconds, 17 after a roll). Error `too_late`.
+before the next is dealt (at least 6 seconds, see `next_hand_at`). Error `too_late`.
 **`rabbit`** `{"id": 18, "type": "rabbit", "hand": "8066b58c309b3501"}`: after a hand that ended before the board was complete, shows the
 **whole table** the board cards that would have come. Until the next deal, from anyone who was dealt into that hand, folded or not. The
 cards arrive as `state.rabbit`, and the table log says who asked. A second ask is `ok` and changes nothing. Nobody's hole cards are shown.
@@ -274,7 +274,7 @@ Draw host controls from `you.can`, which lists the types this person may send ri
 **`flip_start`** (host, co-host) `{"id": 36, "type": "flip_start", "amount": 100}`: offers a hand in which all who say yes put in exactly `amount` and there is no
 betting. Any time, also while paused or before the first hand.
 - During a hand it waits: `state.flip_next` has the amount, and `state.flip` appears when the hand is over.
-- `state.flip` stays up to 15 seconds, or until everyone in `eligible` has answered, but at least until the 6 seconds after the last hand are over. Nobody is
+- `state.flip` stays up to 15 seconds, or until everyone in `eligible` has answered, but at least until the time to look at the last hand is over. Nobody is
   in without their own yes. Whoever leaves, loses the connection for 5 seconds or the chips before it closes is out.
 - With 2 or more in, the flip is dealt: `state.hand` with `"kind": "flip"`, one `ante` of `amount` each in the log, everybody's cards shown before the
   flop, all five board cards, `done` at once. Best hand wins, ties and split pots as always. With fewer the table log says "The flip is off" and play goes on.
@@ -378,15 +378,15 @@ If your connection is slow, states in between are skipped. For animation and sou
 | `shown` | cards shown by choice after the hand: `{"0": [{"card", "deck", "i", "salt"}]}`, keyed by seat as a string, sorted, not in hand order |
 | `rabbit` | `null`, or `{"by": <person id>, "cards": [{"card", "deck", "i", "salt"}]}`: the missing board cards in the order they would have come, each with its seal to check against `hand.seals`. Never part of `hand.board` or the result, so draw them apart. `null` again once the next hand is dealt |
 | `choosing` | `null`, or while the table waits for a choice `{"seat": 0, "deadline": 1798334250595, "games": ["nlhe", "plo"], "bomb": 50, "yours": true}`: who gets the button and picks the game. `bomb`: chips each for a bomb pot, `null` when the host has them off. Everybody gets the same but `yours` |
-| `next_hand_at` | when the next hand is dealt, or `null`, also while somebody is choosing the game. 6 seconds after the hand, 11 more after a roll, and 2 more for each line over three that a split pot needs: a line is a part of a run, `draw` counts once for both runs, and nothing is added when one player wins everything. So up to 10 seconds in `drawmabacc` and `drawmajack` run twice |
+| `next_hand_at` | when the next hand is dealt, or `null`, also while somebody is choosing the game. At least 6 seconds after the hand: a fold, a plain showdown and an all in on the river take no more. Otherwise as long as the page needs to show the end, and 2.1 seconds to look at it: board cards that came at once, a flip, several parts or runs, a roll. That is 9 to 15 seconds for an all in, 13 to 18 for a flip, 17 to 22 for a roll. Worked out from the public view of the hand; a rabbit hunt does not change it |
 | `history` | the last 10 hands: `hand` as the public saw it, plus `shown` and `rabbit` (both as above), without `seals` and `log`. Oldest first |
 | `chat` | last 50: `{"at", "person", "name", "text"}` |
 | `log` | last 60 table events, ready to show: `{"at", "text"}` |
 | `requests` | **host and co-host only**: `{"id", "name", "note", "stack", "at", "played_before", "same_name_as", "replaces", "refused"}`. `played_before`: this browser was seated here once. `same_name_as`: the seated person whose name this is or looks like |
 | `pin_locked` | **host only**: ids of people whose PIN is locked after 5 wrong tries |
 
-Your own cards stay in `hand` for the 6 seconds (17 after a roll) after a hand, while you may show them. Then your own mucked or folded cards are erased
-and you see the public view, like everyone else (so without `visible`). After a server restart in those 6 seconds they are gone too.
+Your own cards stay in `hand` until the next deal after a hand, while you may show them. Then your own mucked or folded cards are erased
+and you see the public view, like everyone else (so without `visible`). After a server restart in that time they are gone too.
 
 ### Ledger
 `[{"person", "name", "bought_in", "stack", "net", "left"}]`: people at the table in seat order, then those who left, oldest first.
