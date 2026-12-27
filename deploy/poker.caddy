@@ -10,7 +10,7 @@ poker.djiang.xyz {
 		Cache-Control no-cache
 		Content-Security-Policy "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; font-src 'self'; img-src data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 	}
-	@ok path / /fonts/archivo.woff2 /sounds/takes.js
+	@ok path / /fonts/archivo.woff2 /sounds/clips.js
 	handle @ok {
 		rewrite / /feel.html
 		file_server

@@ -1,33 +1,4 @@
-Every sound is a trimmed, levelled excerpt of a real recording. All are Creative Commons Zero (public domain); credit is a thank-you, not a requirement.
-- Freesound - knock1.wav by florian_reinke: freesound.org/s/63535
-- Freesound - Contact1.wav by BMacZero: freesound.org/s/96127
-- Freesound - card placed on table.wav by filmfan87: freesound.org/s/108395
-- Freesound - Shuffling cards (riffle) 03.WAV by VKProduktion: freesound.org/s/217503
-- Freesound - Riffle Card Shuffle by Kodack: freesound.org/s/256508
-- knock (HunteR4708): freesound.org/s/256513
-- Freesound - Knocking on a wood table.wav by Sami_Kullström: freesound.org/s/388269
-- Freesound - Throwing Cards On Table by HogantheLogan: freesound.org/s/466796
-- Freesound - place_card.mp3 by eggdeng: freesound.org/s/502658
-- Freesound - AllInPushChips2.wav by Joma86: freesound.org/s/532860
-- Freesound - PokerChipsDropping.wav by Joma86: freesound.org/s/532866
-- Freesound - Playing Cards Being Dealt by paulmerlo: freesound.org/s/539274
-- Freesound - Poker Chip Drop by Za-Games: freesound.org/s/540369
-- Freesound - Poker chips.wav by Warrick_Lendon: freesound.org/s/542642
-- Freesound - knock on wood.WAV by myfreesoundaccount1998: freesound.org/s/543247
-- Freesound - cardsound32562 by memes_hodachy: freesound.org/s/554208
-- Freesound - Playing cards on a wooden table by snuq: freesound.org/s/564128
-- Freesound - Playing Card Deal Variation 1 by el_boss: freesound.org/s/571577
-- Freesound - Playing Card Slide Right by el_boss: freesound.org/s/571581
-- Freesound - Knocking wood.wav by ATG65: freesound.org/s/578136
-- Freesound - casino chips.wav by reg7783: freesound.org/s/633997
-- Freesound - [ MPooman ] Casino Chip Sounds (SE479) (High Quality) by MPooman: freesound.org/s/667567
-- Freesound - Stacking poker chips. OWI.wav by JesterWhoo: freesound.org/s/706982
-- Freesound - Playing cards - Shuffling deck & deal by Vrymaa: freesound.org/s/734631
-- Freesound - SingleKnock_Wood by NoisyRedFox: freesound.org/s/742356
-- Freesound - GAMEMisc_Cards Handling_HvD_OwSFX by Hano_van_Dalen: freesound.org/s/767311
-- Freesound - Card Deal by RealSquink: freesound.org/s/787405
-- Freesound - Riffle shuffle with bridge by Right_Kidney: freesound.org/s/823805
-- Freesound - Tapping a finger on the table by Pixel_Stick: freesound.org/s/838083
-- Freesound - Card slide by BapttX: freesound.org/s/843344
-- Freesound - Poker Chips Handling by Flip_Book: freesound.org/s/850377
-- Freesound - Poker Chips Handling by Flip_Book: freesound.org/s/850378
+Mixed by `mix.py` from the free Sonniss GDC Game Audio Bundles. Licence: royalty-free in any project, no credit needed; not for resale as sounds, and not for training AI. The original files are not kept in this repo.
+- Chips, fold, shuffle: Timothy McHugh, "Playing Cards & Betting Chips" (2016)
+- Card flip: Epic Stock Media, "Board Game" (2026)
+- Knock and the soft weight under the chips: UberDuo, "Game Night Audio Props" (2024), and 344 Audio, "Ultimate Chess SFX" (2023)
