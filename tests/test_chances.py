@@ -14,8 +14,8 @@ from test_engine import choose_cards, drawable
 from test_review import STATIC, node
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
-PARTS = {"nlhe": None, "pineapple": None, "plo": None, "plo5": None, "plo6": None, "tictac": ["line"], "tesseract": ["line4"], "drawmaha": ["omaha", "draw"], "drawmaha49": ["omaha", "points"], "omahabac": ["omaha", "bacc"], "omahajack": ["omaha", "blackjack"], "sohe": ["omaha", "holdem"], "sobacc": ["omaha", "bacc"], "sojack": ["omaha", "blackjack"], "sodraw": ["holdem", "draw"],
-         "drawmabacc": ["omaha", "draw", "bacc"], "drawmajack": ["omaha", "draw", "blackjack"], "tictacbacc": ["line", "draw", "bacc"], "pass49": ["omaha", "points"]}
+PARTS = {"nlhe": None, "pineapple": None, "plo": None, "plo5": None, "plo6": None, "tictac": ["line"], "tesseract": ["line4"], "drawmaha": ["omaha", "draw"], "drawmaha49": ["omaha", "points"], "omahabac": ["omaha", "bacc"], "omahajack": ["omaha", "blackjack"], "sohe": ["omaha", "holdem"], "sobacc": ["omaha", "holdem", "bacc"], "sojack": ["omaha", "holdem", "blackjack"], "sodraw": ["omaha", "holdem", "draw"], "sodrawbacc": ["omaha", "holdem", "draw", "bacc"],
+         "drawmabacc": ["omaha", "draw", "bacc"], "drawmajack": ["omaha", "draw", "blackjack"], "tictacbacc": ["line", "draw", "bacc"], "pass49": ["omaha", "points", "few"]}
 SQUARES = ("tictac", "tictacbacc", "tesseract")
 SPOTS = int(os.environ.get("SPOTS", 2))  # for each game and street
 BIG = Stakes(small_blind=500, big_blind=1000)  # so that odd chips do not show
@@ -28,7 +28,7 @@ import { chances, refused } from "%s/chances.js";
 import { readFileSync } from "node:fs";
 performance.now = () => 0; // a slow machine must not count fewer boards
 const out = [];
-for (const [parts, hands, board, log] of JSON.parse(readFileSync(0, "utf8"))) out.push(await chances(parts, hands, board, refused(log)));
+for (const [parts, hands, board, log, dice] of JSON.parse(readFileSync(0, "utf8"))) out.push(await chances(parts, hands, board, refused(log), undefined, undefined, dice));
 console.log(JSON.stringify(out));
 """ % STATIC, spots)
 
@@ -166,7 +166,7 @@ def test_it_only_has_what_it_is_given():
     assert not re.search(r"fetch|WebSocket|document|window|localStorage|globalThis|import\(|postMessage|seals|rabbit", source)
 
 
-@pytest.mark.parametrize("game", ["drawmaha", "drawmaha49", "drawmabacc", "drawmajack", "tictacbacc", "sodraw"])
+@pytest.mark.parametrize("game", ["drawmaha", "drawmaha49", "drawmabacc", "drawmajack", "tictacbacc", "sodraw", "sodrawbacc"])
 def test_nothing_is_open_before_the_draw(game):
     """So there is no number either: until the last draw somebody's hand is closed, or it is somebody's turn."""
     for seed in range(8):

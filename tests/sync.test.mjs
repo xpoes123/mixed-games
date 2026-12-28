@@ -295,3 +295,32 @@ test("the end of a round with a bank is not told beside the table before the tab
   assert.equal(s.told().people[0].stack, 120);
   assert.equal(s.told().house.phase, "done");
 });
+
+test("while a change of game is read, what others do waits, and is shown after it, not jumped over", () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  const { s, seen, pass } = setup(), a = state();
+  let until = 0, t = 0;
+  const go = (ms) => { t += ms; pass(ms); mock.timers.tick(ms); };
+  s.table.holds = () => Math.max(0, until - t);
+  s.state(a);
+  until = 2600;
+  go(2000);
+  s.state(after(a, FOLD));
+  go(500);
+  assert.equal(seen.length, 1);
+  go(200);
+  assert.equal(seen.length, 2);
+  assert.equal(seen[1].fresh, false);
+  mock.timers.reset();
+});
+
+test("a table that never stops holding does not stop the game", () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  const { s, seen, pass } = setup(), a = state();
+  s.table.holds = () => 2600;
+  s.state(a);
+  s.state(after(a, FOLD));
+  for (let i = 0; i < 50; i++) { pass(100); mock.timers.tick(100); }
+  assert.equal(seen.length, 2);
+  mock.timers.reset();
+});

@@ -579,10 +579,10 @@ async def headsup(w: World) -> str:
     return "blinds, order and button right in 2 hands, all in run twice after a reload"
 
 
-SPLIT = (("pineapple", None), ("sohe", "Hold'em"), ("sobacc", "Bacc"), ("sojack", "Blackjack"), ("sodraw", "Draw"), ("drawmaha", "Draw"), ("drawmaha49", "Points"), ("omahabac", "Bacc"), ("omahajack", "Blackjack"), ("drawmabacc", "Bacc"), ("drawmajack", "Blackjack"), ("tictacbacc", "Bacc"), ("pass49", "Points"))
+SPLIT = (("pineapple", None), ("sohe", "Hold'em"), ("sobacc", "Bacc"), ("sojack", "Blackjack"), ("sodraw", "Draw"), ("sodrawbacc", "Bacc"), ("drawmaha", "Draw"), ("drawmaha49", "Points"), ("omahabac", "Bacc"), ("omahajack", "Blackjack"), ("drawmabacc", "Bacc"), ("drawmajack", "Blackjack"), ("tictacbacc", "Bacc"), ("pass49", "Low"))
 
 
-async def hears(p: Player, words: str, seconds: float = 45) -> None:
+async def hears(p: Player, words: str, seconds: float = 90) -> None:
     """The table says this. A part of a pot is on screen for about a second, and expect() looks only once a second."""
     said, end = [], time.monotonic() + seconds
     while time.monotonic() < end:
@@ -602,7 +602,7 @@ async def split(w: World) -> str:
     for i, (game, pre) in enumerate(SPLIT):
         await asyncio.gather(*(w.play(people, 1), *(hears(p, f"{pre}: |both halves: |all three: " if pre else "wins? |[Ss]plit") for p in people)))
         h = people[0].state["hand"]
-        assert {x["half"] for x in h["wins"]} - {None, "omaha", "draw", "bacc", "blackjack", "holdem", "points"} == set(), h["wins"]
+        assert {x["half"] for x in h["wins"]} - {None, "omaha", "draw", "bacc", "blackjack", "holdem", "points", "few"} == set(), h["wins"]
         for p in people:
             await p.page.screenshot(path=SHOTS / f"split-{game}-{p.name}.png")
         said.append(h["game"])

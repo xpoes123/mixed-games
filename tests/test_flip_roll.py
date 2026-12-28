@@ -28,6 +28,8 @@ def due(t, now=NOW):
     """What the server's timer does."""
     while (at := t.next_event(now)) is not None and at <= now:
         t.tick(now)
+        while getattr(t.hand, "flip", None) and t.hand.waiting == "throw":  # the dice of a flip in Crayfish, one after the other
+            t.tick(t.deadline)
 
 
 def view(t, p=None, now=NOW):

@@ -1,5 +1,6 @@
 /* The table and its buttons, from design/feel.html. Everything is inside .ptable; colours come from app.css. */
 @property --t { syntax: "<number>"; inherits: false; initial-value: 0; }
+@keyframes table-call { from { opacity: 0; scale: .92 } }
 @keyframes table-late { from { opacity: 0 } }
 @keyframes table-fresh { from,60% { opacity: .9 } to { opacity: 0 } }
 @keyframes table-shake { 25% { translate: -6px } 50% { translate: 5px } 75% { translate: -3px } }
@@ -27,7 +28,17 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   .mark{width:0;height:0;display:grid;place-content:center}
   .mark span{font-size:17px;line-height:1;font-weight:700;letter-spacing:.09em;margin-right:-.09em;text-transform:uppercase;white-space:nowrap;color:color-mix(in oklab,var(--felt),#fff 70%);-webkit-text-stroke:5px var(--felt);paint-order:stroke fill;-webkit-text-stroke-color:color-mix(in srgb,var(--felt),#0000 25%)}
   &.large .mark span{font-size:20px}
-  &:not(.large) .mark.long span{font-size:15px;letter-spacing:.04em} /* SOHE Bacc ×2, Drawmabacc ×2: clear of open fans */
+  &.newgame .mark span{color:#fff}
+  /* the rules of this game. Below cards and bets; the ring is small, the place to press is not */
+  .stage>.info.at{width:44px;height:44px;margin:-22px 0 0 -22px;padding:0;display:grid;place-items:center;background:none;border:0;z-index:3;pointer-events:auto;cursor:pointer}
+  .info i{width:17px;height:17px;border-radius:50%;box-shadow:inset 0 0 0 1.5px currentColor;font:700 11px/17px var(--font);text-align:center;color:color-mix(in oklab,var(--felt),#fff 62%)}.info:hover i{color:#fff}&.large .info i{width:19px;height:19px;font-size:12px;line-height:19px}
+  &.drawing .info,&.calling .info{visibility:hidden}
+  /* another game than the hand before, while the cards are dealt */
+  .gamecall{z-index:27;width:min(94%,460px / var(--small,1));translate:-50% -50%;text-align:center;color:#fff;-webkit-text-stroke:6px color-mix(in srgb,var(--felt),#000 25%);paint-order:stroke fill;text-wrap:balance;animation:table-call .22s ease-out}
+  .gamecall>*{display:block;font-style:normal;zoom:calc(1/var(--small,1))}.gamecall small{color:inherit;font-size:15px;font-weight:600;line-height:20px}.gamecall b{font-size:32px;font-weight:800;line-height:36px}.gamecall i{font-size:15px;font-weight:700;line-height:20px}.gamecall span{font-size:14px;font-weight:600;line-height:18px;margin:2px auto 0;max-width:250px}
+  &.large .gamecall small{font-size:20px;line-height:26px}&.large .gamecall b{font-size:54px;line-height:58px}&.large .gamecall i{font-size:18px;line-height:24px}&.large .gamecall span{font-size:17px;line-height:22px;max-width:420px}
+  &.calling :is(.pot,.msg,.wanted){visibility:hidden!important}&.calling .slot{opacity:.25}&.calling .mark{visibility:hidden!important}
+  &:not(.large) .mark.long span{font-size:15px;letter-spacing:.04em} /* SOHE Omahabac ×2, Drawmabacc ×2: clear of open fans */
   .stage>.at{position:absolute;left:0;top:0;will-change:transform;pointer-events:none}
 
   .seat{width:104px;height:50px;margin:-25px 0 0 -52px;z-index:20}
@@ -70,6 +81,7 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   &.large .seat[data-slot="3"]:not(.beside) .drew.own{width:max-content;max-width:84px;white-space:normal;position:relative;top:5px} /* the cards of the next seat are close, and its own six reach down to it */
   &.large .seat.far:is([data-slot="1"],[data-slot="5"]) .drew.own{width:max-content;max-width:78px;white-space:normal}
   &:not(.large) .seat.far:not(.beside) .drew.own{max-width:72px;white-space:normal} /* the dealer button lies next to it */
+  &:not(.large):has(.mark.lines) .seat.beside:not(.far) .drew.own{width:max-content;max-width:120px;white-space:normal} /* four parts in words do not fit in one line */
   &:not(.large) .seat.beside.far .drew.own{width:max-content;max-width:104px;white-space:normal}
   .tag{max-width:calc(100% - 6px);overflow:hidden;text-overflow:ellipsis}
   .tag:empty{display:none}.seat[data-slot="4"] .tag,.seat[data-slot="5"] .tag{left:auto;right:5px}
@@ -105,6 +117,8 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   .card.short,&.cut .slot{height:calc(var(--w)*1.15);margin-top:calc(var(--w)*-.575)} /* SHORT in table.js */
   &.cut:not(.large) .mark span{writing-mode:vertical-rl;white-space:nowrap;width:auto} /* beside sixteen cards a phone has no room for a line across */
   &.duo:not(.large) .mark{display:none}&.duo:not(.large) .stage:not(.bare) .pot{width:220px;margin-left:-110px;grid-auto-flow:column;align-items:baseline}&.duo .stage:not(.bare) .pot.parts{grid-template:none}
+  &:not(.large) .mark.lines span{white-space:normal;width:min-content;text-align:center;font-size:13px;letter-spacing:.02em;line-height:1.1} /* SOHE Drawmabacc on two lines, clear of open fans of seven */
+  &.large:not(.square) .mark.long span{white-space:normal;width:min-content;text-align:center;line-height:1.2} /* SOHE Drawmabacc on two lines, clear of the board */
   &.duo.large .mark.long span{white-space:normal;width:6.2em;text-align:center;line-height:1.2} /* Tic Tac Bacc ×2 on two lines */
   .card.short .s1{width:44%;bottom:7%}
   .card .r{position:absolute;left:8%;top:2%;font-size:calc(var(--w)*.66);line-height:1;font-weight:700;letter-spacing:-.03em;transform-origin:0 0}.card .r.ten{transform:scaleX(.72)}
@@ -156,7 +170,7 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   .later .mine{left:auto;right:4px;flex-direction:column;align-items:flex-end;justify-content:center;gap:0;line-height:16px;font-size:12px;text-align:right}&:not(.large) .later .mine{max-width:86px;height:32px;bottom:-4px;padding:0;white-space:normal}.later .mine u{color:#fff}
   .later i{width:14px;height:14px;border:1.5px solid currentColor;border-radius:4px}.later button[aria-pressed=true]{color:#fff}.later button[aria-pressed=true] i{background:#fff;box-shadow:inset 0 0 0 2px var(--room)}
   .made{height:20px;margin-top:4px;padding:0 12px;text-align:center;font-size:14px;line-height:20px;font-weight:600;color:#ffffffd0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.made.past{opacity:.6}
-  &.split .made span{display:inline-block}&.split:not(.large) .made{height:36px;line-height:18px;white-space:normal;text-wrap:balance} /* two or three hands to read: two lines on a phone, also while there is little to say */
+  &.split .made span{display:inline-block}&.split:not(.large) .made{height:36px;line-height:18px;white-space:normal;text-wrap:balance}&.split:not(.large) .made.dense{font-size:12px;line-height:12px} /* two or three hands to read: two lines on a phone, also while there is little to say; .dense: more than fits */
 
   .bar{position:relative;padding:8px 12px calc(12px + env(safe-area-inset-bottom));width:100%;max-width:620px;margin:0 auto;display:grid;gap:8px}
   .size,.go{display:grid;gap:8px;transition:opacity .16s}
@@ -239,6 +253,7 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
     .msg{width:200px;margin-left:0;translate:-50% 0;font-size:15px;line-height:1.2}.msg.low{width:208px}
     .msg.low.up{font-size:13px;translate:-50% min(0px,calc(36px - 100%))} /* the question of a flip under a tall board: into the gap, not down behind your cards */
     .msg.low:has(small){translate:-50% calc(var(--lift,0) * -1px)} /* off your cards, which are right below: lift() */
+    .stage.hush:has(.mark.lines) .msg{font-size:13px} /* between two open fans of seven */
     .stage.hush .msg.low,.msg.news{translate:-50% calc(1.2em - 100%)} /* a second line goes up: the roll's bar, or your cards, are right below */
     .card.fan .r{font-size:calc(var(--w)*.46)}.card.fan .r.ten{transform:scaleX(.62)}
     /* sizing a raise: hidden until Raise is pressed, then it lies over the foot of the table and the table does not move */

@@ -17,7 +17,7 @@ from playwright.sync_api import sync_playwright  # noqa: E402
 ON = {"rake": 5, "rake_cap": 30, "bounty": 15, "bounty_card": 25, "hot_streak": 10, "side": "squid", "side_amount": 20, "side_cap": 3, "choice": "hand", "bomb": 3, "credit": 5000, "run_twice": "ask"}
 OFF = {"rake": 0, "bounty": 0, "bounty_card": 0, "hot_streak": 0, "side": "off"}
 LINE = {"rake": ("Rake", "Rake 5%, up to 30"), "bounty": ("7-2 bounty", "7-2 bounty 15"), "bounty_card": ("Bounty card", "Bounty card 25"), "hot_streak": ("Hot streak", "Hot streak 10"), "side": ("Squid", "Squid 20, up to 3 each")}
-GAMES = ["nlhe", "plo", "drawmabacc", "pass49", "auctionplo"]
+GAMES = ["nlhe", "plo", "drawmabacc", "pass49", "auctionplo", "crayfish"]
 
 
 def line(on, narrow):
@@ -96,7 +96,7 @@ def everything(p, g, ev, need, shot, words, settled, fits, host, shut):
     shown = ev("[...document.querySelectorAll('#set-host input[inputmode]')].filter(e=>e.checkVisibility()).map(e=>e.value)"); need({"15", "25", "10", "20", "30"} <= set(shown), f"the host's form shows {shown}"); shut()
     lots = lambda when: need(not (bad := ev(LOTS)["errors"]), f"{when}: {bad}")
     # Hands played through: plain, a bomb pot, and three parts. The seats, the chips and the ledger agree at each end.
-    for n, (game, bomb) in enumerate((("nlhe", False), ("nlhe", True), ("plo", True), ("drawmabacc", False), ("pass49", False), ("auctionplo", False), ("auctionplo", True), ("nlhe", False))):
+    for n, (game, bomb) in enumerate((("nlhe", False), ("nlhe", True), ("plo", True), ("drawmabacc", False), ("pass49", False), ("auctionplo", False), ("auctionplo", True), ("crayfish", False), ("crayfish", True), ("nlhe", False))):
         while s.t.hand: s.passive()
         deal(s, game, bomb); p.still(s.view()); g.wait_for_timeout(2700); lots("bids") if game == "auctionplo" else settled(f"{game} dealt", s); shot(f"hand-{n}-dealt"); before = None
         if game == "pass49":  # everybody picks at once, then the cards travel

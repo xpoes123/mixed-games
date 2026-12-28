@@ -267,7 +267,7 @@ def test_recorded_hands_match_the_table(seed, monkeypatch):
 @pytest.mark.parametrize("seed", range(1, 13))
 def test_split_games_and_hands_run_twice(seed, monkeypatch):
     """Every hand seen from start to end replays in full: draws, open cards, both boards, the halves."""
-    states, truth = play(seed, monkeypatch, 24, games=["drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc", "plo5", "tictac", "tesseract", "pineapple", "sohe", "sobacc", "sojack", "sodraw", "nlhe", "pass49", "auction", "auctionplo"], rotate_every=1, double=seed % 3 == 0, run_twice="ask", rake=(0, 5)[seed % 2])
+    states, truth = play(seed, monkeypatch, 24, games=["drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc", "plo5", "tictac", "tesseract", "pineapple", "sohe", "sobacc", "sojack", "sodraw", "sodrawbacc", "nlhe", "pass49", "auction", "auctionplo", "crayfish"], rotate_every=1, double=seed % 3 == 0, run_twice="ask", rake=(0, 5)[seed % 2])
     got = node(CHECK % {"static": STATIC}, {"states": states, "truth": truth, "seed": seed})
     assert not got["count"], got["bad"]
     out, whole = got["out"], [h for h in truth.values() if not h["void"]]
@@ -334,7 +334,7 @@ def test_second_hands_match_the_server():
     for _ in range(300):
         deal = rng.sample(CARDS, 10)
         hole, board = deal[:5], deal[5:5 + rng.choice([3, 4, 5])]
-        for name in ("bacc_left", "blackjack_left", "line_bacc", "own_points"):
+        for name in ("bacc_left", "blackjack_left", "line_bacc", "own_points", "own_few"):
             if name == "line_bacc":  # its own square, with four, eight or nine cards out
                 board = rng.sample([c for c in CARDS if c not in hole], rng.choice([4, 8, 9]))
             try:
@@ -544,8 +544,8 @@ console.log(JSON.stringify([f.complete, h.stakes.small_blind, h.stakes.big_blind
 
 
 def test_cards_seen_before_the_split_do_not_spoil_a_hand(monkeypatch):
-    """SOHE Draw: whoever saw the hand once before the split and then only its end still gets all of it."""
-    states, truth = play(5, monkeypatch, 16, games=["sodraw"])
+    """SOHE Drawmaha: whoever saw the hand once before the split and then only its end still gets all of it."""
+    states, truth = play(5, monkeypatch, 16, games=["sodraw", "sodrawbacc"])
     got = node("""
 import * as R from "%s/review.js";
 import { readFileSync } from "node:fs";
@@ -558,3 +558,19 @@ for (const x of all) if (x.hand && !x.hand.done && ends.has(x.hand.hand)) {
 console.log(JSON.stringify(out));
 """ % STATIC, states)
     assert sum(before for before, _ in got) > 10 and all(ok for _, ok in got)
+
+
+def test_a_hand_kept_before_sohe_had_whole_hands_gives_its_result_only(monkeypatch):
+    """Until Dec 28 2026 three of the games split their seven cards in another way. What a browser kept from then is not read with today's rules."""
+    states, truth = play(2, monkeypatch, 6, games=["sobacc", "sodraw"], rotate_every=1)
+    got = node("""
+import * as R from "%s/review.js";
+import { readFileSync } from "node:fs";
+const out = [];
+for (const x of JSON.parse(readFileSync(0, "utf8"))) if (x.hand?.done) {
+  const { v, ...old } = R.capture(x.hand, x), f = R.facts(R.compile(old), old);
+  out.push([v, R.compile(old), f.complete, typeof R.result(f)]);
+}
+console.log(JSON.stringify(out));
+""" % STATIC, states)
+    assert len(got) >= 6 and all(x == [2, None, False, "string"] for x in got)

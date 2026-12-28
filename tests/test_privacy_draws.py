@@ -22,7 +22,7 @@ def check_rest(ref, text):
     assert not [salt for deck in ref.secret.values() for salt in deck if salt in text], "a salt in an answer"
 
 
-@pytest.mark.parametrize("game, seed", [("drawmaha", 0), ("drawmaha49", 5), ("drawmabacc", 1), ("drawmajack", 2), ("tictacbacc", 3), ("drawmabacc double", 4), ("sodraw", 6), ("tictacbacc double", 0)])
+@pytest.mark.parametrize("game, seed", [("drawmaha", 0), ("drawmaha49", 5), ("drawmabacc", 1), ("drawmajack", 2), ("tictacbacc", 3), ("drawmabacc double", 4), ("sodraw", 6), ("sodrawbacc", 7), ("tictacbacc double", 0)])
 def test_draws_never_leak_a_card(tmp_path, monkeypatch, game, seed):
     game, _, double = game.partition(" ")
     ref, rng, tally = Referee(), random.Random(seed), Counter()

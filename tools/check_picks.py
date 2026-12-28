@@ -113,7 +113,7 @@ def bankroll(pw, size, out):
     return bad
 
 
-SOHE = {"sohe": "Hold'em", "sobacc": "Baccarat", "sojack": "Blackjack", "sodraw": "Draw"}  # one entry, and then these words
+SOHE = {"sohe": "Omaha", "sobacc": "Omahabac", "sojack": "Omahajack", "sodraw": "Drawmaha", "sodrawbacc": "Drawmabacc"}  # one entry, and then these words
 AUCTION = {"auction": "Hold'em", "auctionplo": "Omaha"}  # and here
 
 
@@ -183,6 +183,7 @@ def cards(pw, size, out):
                 two, bomb = g.locator(".question").get_by_role("button", name="Double board"), g.locator(".question").get_by_role("button", name="Bomb 200")
                 p.need(two.is_enabled() == (id in DOUBLE), f"{id}: Double board is {'on' if two.is_enabled() else 'off'} offer")
                 if id not in DOUBLE:
+                    p.need(float(two.evaluate("b => getComputedStyle(b).opacity")) < .6, f"{id}: Double board looks as if it could be pressed")
                     p.need(deal() == id, f"{id} sends {p.sent[-1]}")
                     continue
                 two.click()

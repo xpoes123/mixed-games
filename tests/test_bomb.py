@@ -8,7 +8,7 @@ import pytest
 from poker import handfile as hf
 from poker import table as mod
 from poker.engine import CARDS, Hand
-from poker.games import AUCTIONS, READY, Stakes
+from poker.games import AUCTIONS, DICE, READY, Stakes
 from test_choice import choose
 from test_engine import OFF, choose_cards, drawable
 from test_engine_playouts import choose as pick, paid_from_log
@@ -17,7 +17,7 @@ from test_gamelog import check_fields, replay
 from test_handfile import JS, fits, needs_node, node, record
 from test_ledger import balanced
 from test_run_twice import high, layers, share
-from test_split_games import APART, DRAWS, GAMES as SPLIT, settle as settle_split
+from test_split_games import APART, DRAWS, GAMES as SPLIT, live_boards, settle as settle_split
 from test_table import NOW, code, fold_out, host, make, move, person
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
@@ -54,7 +54,7 @@ def step(hand, rng, fold=.2, push=1):
 @pytest.mark.parametrize("game", [g for g in READY if g not in AUCTIONS])  # with bids in the pot: tests/test_auction.py
 def test_random_bomb_pots(game):
     tally, to_js = Counter(), []
-    for seed in range(120):
+    for seed in range(300 if game == "crayfish" else 120):
         rng = random.Random(f"{game}{seed}")
         seats = rng.sample(range(10), rng.randint(2, 6))
         sizes = rng.choice([[1000], [3, 20, 60], [40, 100, 350], [2, 30], [50, 51]])
@@ -73,7 +73,7 @@ def test_random_bomb_pots(game):
             assert hand.view(None)["street"] == "first pass" and hand.to_act is None and sorted(hand.to_pass) == sorted(seats)
         elif len(behind) > 1:
             view = hand.view(None)
-            assert (view["street"], len(view["board"]), hand.to_act) == (("corners", 4) if game.startswith("tictac") or game == "tesseract" else ("flop", 3)) + (behind[0],) and view["pot"] == sum(min(bomb, x) for x in start.values())
+            assert (view["street"], len(view["board"]), hand.to_act) == (("corners", 4) if game.startswith("tictac") or game == "tesseract" else ("flop", 5 if game == "crayfish" else 3)) + (behind[0],) and view["pot"] == sum(min(bomb, x) for x in start.values())
             assert hand.legal()["check"] and hand.legal()["raise"]["min"] == min(10, start[behind[0]] - bomb)
         tally["all in from the ante"] += len(behind) < 2
         while not hand.done:
@@ -91,7 +91,7 @@ def test_random_bomb_pots(game):
         paid = paid_from_log(view["log"], ring)
         paid[max(paid, key=paid.get)] = sorted(paid.values())[-2]
         hole = {s: [c["card"] for c in next(p for p in hand.view(s)["players"] if p["seat"] == s)["cards"]] for s in ring}
-        runs = {r: [c["card"] for c in b] for r, b in enumerate(view["boards"], 1)} if "boards" in view else {None: [c["card"] for c in view["board"]]}
+        runs = live_boards(view)
         got = settle(game, ring, paid, folded, hole, runs) if len(live) > 1 else {(None, 0, live[0]): sum(paid.values())}
         result = Counter()
         for w in view["wins"]:
@@ -103,10 +103,10 @@ def test_random_bomb_pots(game):
 
         me = rng.choice([None, *seats])
         obj = hf.dump_hand(hand, me)
-        assert (obj["v"], obj["bomb"]) == (16 if game == "pass49" else 14 if game == "tesseract" else 13 if game == "drawmaha49" else 12 if game == "tictacbacc" else 10 if game == "sohe" else 15 if game in APART else 7 if game == "pineapple" else 6 if game == "tictac" else 5 if len(SPLIT.get(game, "")) == 2 else 4, bomb) and fits(obj, SCHEMA, SCHEMA) and hf.loads(hf.dumps(obj)) == ([obj], [])
+        assert (obj["v"], obj["bomb"]) == (19 if game == "crayfish" else 21 if game == "pass49" else 14 if game == "tesseract" else 13 if game == "drawmaha49" else 12 if game == "tictacbacc" else 10 if game == "sohe" else 20 if game in APART else 7 if game == "pineapple" else 6 if game == "tictac" else 5 if len(SPLIT.get(game, "")) == 2 else 4, bomb) and fits(obj, SCHEMA, SCHEMA) and hf.loads(hf.dumps(obj)) == ([obj], [])
         assert hf.compile_hand(obj).steps[-1]["stacks"] == hand.stacks()
         to_js.append((record(hand, start, me) | {"bomb": bomb}, obj))
-    assert all(tally[k] for k in ("all in from the ante", "side pots", "twice", "fold", "short", "everybody")) and bool(tally["draw"]) == (game in (*DRAWS, "sodraw")), tally
+    assert all(tally[k] for k in ("all in from the ante", "side pots", *(["twice"] * (game not in DICE)), "fold", "short", "everybody")) and bool(tally["draw"]) == (game in (*DRAWS, "sodraw", "sodrawbacc")), tally
     if "bomb" in JS and f'rules("{game}"' in JS:  # switches itself on when handfile.js knows them
         assert node("return data.map((r) => run(() => h.fromRecord(r)));", [r for r, _ in to_js]) == [o for _, o in to_js]
 
@@ -327,7 +327,7 @@ def test_the_first_decision_gets_time_to_see_the_hand_begin():
         due(t, now)
         send(t, t.people[t.choosing["person"]], "choose_game", now, game="nlhe", bomb=bomb)
         due(t, now)
-        assert t.deadline == pytest.approx(now + t.act_seconds + (t.clock.bomb if bomb else 0))
+        assert t.deadline == pytest.approx(now + t.act_seconds + (t.clock.bomb + t.clock.call if bomb else 0))  # a bomb after a hand without one is said large too
         assert (bots.delay(view(t, t._actor(), now), random.Random(1)) >= 3) == bomb
         move(t, "fold", now)
         assert t.deadline == pytest.approx(now + t.act_seconds)

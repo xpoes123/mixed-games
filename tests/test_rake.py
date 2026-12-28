@@ -124,7 +124,7 @@ def test_any_hand_of_any_game(chunk):
         # The hand as a file: both readers and PokerKit agree on every chip.
         files.append(hf.dump_hand(raked, 0))
         assert hf.loads(hf.dumps(files[-1])) == ([files[-1]], []), seed
-        assert (files[-1]["v"] == 17 or "lots" in files[-1]["game"] and bool(taken)) == bool(taken) == any(a["type"] == "rake" for a in files[-1]["actions"]), seed
+        assert (files[-1]["v"] == 17 or files[-1]["v"] > 17 and bool(taken)) == bool(taken) == any(a["type"] == "rake" for a in files[-1]["actions"]), seed
         last = hf.compile_hand(files[-1]).steps[-1]
         assert last["pot"] == 0 and last["stacks"] == raked.stacks(), seed
         records.append(record(raked, dict(raked.start), 0))

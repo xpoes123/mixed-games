@@ -14,7 +14,7 @@ from test_choice import choose
 from test_flip_roll import due, flip, send, view
 from test_handfile import fits
 from test_ledger import balanced
-from test_split_games import GAMES as SPLIT
+from test_split_games import GAMES as SPLIT, live_boards, throw
 from test_table import NOW, code, fold_out, host, make, person
 
 SCHEMA = json.loads((hf.Path(__file__).parent.parent / "docs/hand.schema.json").read_text())
@@ -29,12 +29,12 @@ def test_every_game_pays_right(game):
         start, amount, button = {s: rng.randint(100, 400) for s in seats}, rng.randint(1, 100), rng.choice(seats)
         d = Hand.new("h", game, list(start.items()), button, Stakes(), flip=amount).dump()
         d["decks"][0] |= {"cards": rng.sample(CARDS, 52), "order": list(range(52))}
-        hand = Hand.load(d)
+        hand = throw(Hand.load(d))
         view = hand.view(None)
         ring = sorted(seats, key=lambda s: (s <= button, s))
         assert hand.done and view["kind"] == "flip" and view["game"] == game and "draw" not in {e.get("name") for e in view["log"]}
         hole = {p["seat"]: [c["card"] for c in hand.view(p["seat"])["players"][i]["cards"]] for i, p in enumerate(view["players"])}
-        got = settle(game, ring, dict.fromkeys(ring, amount), set(), hole, {r: [c["card"] for c in b] for r, b in enumerate(view["boards"], 1)} if "boards" in view else {None: [c["card"] for c in view["board"]]})
+        got = settle(game, ring, dict.fromkeys(ring, amount), set(), hole, live_boards(view))
         result = Counter()
         for w in view["wins"]:
             result[w.get("run"), w["pot"], w["seat"]] += w["amount"]
@@ -43,7 +43,7 @@ def test_every_game_pays_right(game):
         assert hand.stacks() == {s: start[s] - amount + sum(x for k, x in got.items() if k[2] == s) for s in ring}
         obj = hf.dump_hand(hand, rng.choice([None, *seats]))
         assert fits(obj, SCHEMA, SCHEMA) and hf.loads(hf.dumps(obj)) == ([obj], [])
-    assert set(halves) >= ({"holdem" if game == "sodraw" else "omaha", *SPLIT[game]} if game in SPLIT else {None})
+    assert set(halves) >= ({"omaha", *SPLIT[game]} if game in SPLIT else {None})
 
 
 @pytest.mark.parametrize("choice", ["off", "hand", "orbit"])

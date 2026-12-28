@@ -89,21 +89,18 @@ const points = (ranks) => ranks.reduce((sum, r) => sum + (r < 9 ? r + 2 : r === 
 export const worth = {
   bacc_left: bacc,
   line_bacc: bacc,
-  bacc_first: bacc,
   own_points: points,
   blackjack_left(ranks) { // -1 is bust
     const sum = ranks.reduce((n, r) => n + (r === 12 ? 1 : Math.min(10, r + 2)), 0), total = ranks.includes(12) && sum < 12 ? sum + 10 : sum;
     return total > 21 ? -1 : total;
   },
-  get blackjack_first() { return worth.blackjack_left; },
 };
-/** The second half of a split pot game (poker/hands.py): your own five, the first two cards with the board, the first three without it, or what the best Omaha hand leaves over. If several pairs make that hand, the best rest. */
+/** The second half of a split pot game (poker/hands.py): your own five, the first two cards with the board, or what the best Omaha hand leaves over. If several pairs make that hand, the best rest. */
 export function sideHand(type, hole, board) {
   if (type === "own_high") return words(value(hole));
-  if (type === "own_points") { const n = points(hole.map((c) => RANKS.indexOf(c[0]))); return `${n} point${n === 1 ? "" : "s"}`; }
+  if (type === "own_points" || type === "own_few") { const n = points(hole.map((c) => RANKS.indexOf(c[0]))); return `${n} point${n === 1 ? "" : "s"}`; }
   if (type === "holdem_two") return strength(hole.slice(0, 2), board);
-  if (type === "own_rest") return words(value(hole.slice(-5)));
-  if (type.endsWith("_first")) { const n = worth[type](hole.slice(0, 3).map((c) => RANKS.indexOf(c[0]))); return n < 0 ? "Bust" : String(n); }
+  if (type.endsWith("_rest")) return sideHand({ own_rest: "own_high", bacc_rest: "bacc_left", blackjack_rest: "blackjack_left" }[type], hole.slice(-5), board);
   if (board.length < 3) return "";
   let top = -1, rest = -1;
   for (let a = 0; a < hole.length; a++) for (let b = a + 1; b < hole.length; b++) {

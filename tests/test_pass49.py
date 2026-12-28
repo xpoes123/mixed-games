@@ -3,13 +3,16 @@ Nobody finds out what anybody else passed, and no card is ever lost or twice."""
 import json
 import random
 from collections import Counter
+from types import SimpleNamespace
 
 import pytest
 
 from poker import bots
 from poker.engine import CARDS, Hand, IllegalAction
 from poker.games import GAMES, PASSES, SEATS, Stakes
-from poker.table import Clock, Refused, Table
+from poker.hands import FewPointsHand, PointsHand, describe
+from poker.server import Server
+from poker.table import Clock, Refused, Table, _show_time, hand_winner
 from test_bomb import settle
 from test_engine import OFF, choose_cards
 from test_engine_playouts import check_views, choose
@@ -121,8 +124,87 @@ def test_omaha_and_points_count_what_was_passed():
     while not h.done:
         call(h)
     assert set(own(h, 2)) >= {"Tc", "9h", "Th", "Td", "Ts"}
-    [w] = [w for w in h.view(None)["wins"] if w["half"] == "points"]
-    assert (w["seat"], w["hand"]) == (2, "49 points")
+    assert [(w["half"], w["seat"], w["hand"]) for w in h.view(None)["wins"]][1:] == [("points", 2, "49 points"), ("few", 1, "0 points")]
+
+
+def end(hands, board="2c3d7s8h4c", stacks=None, **more):
+    """A flip, so nothing is passed: these are the hands at the showdown, of seats from 1."""
+    d = rig(hands, board, stacks or [100] * len(hands), "pass49").dump()
+    h = Hand.load({**d, "flip": sorted(stacks or [100] * len(hands))[-2], "ask_runs": False, **more})
+    assert h.done
+    return h
+
+
+def parts(h):
+    return [(w["pot"], w["half"], w["seat"], w["amount"], w["hand"]) for w in h.view(None)["wins"]]
+
+
+def test_the_fewest_points():
+    """Nought is a hand and the best one."""
+    assert not issubclass(PointsHand, FewPointsHand) and FewPointsHand.low is False
+    none, one, most = (FewPointsHand.from_game(x) for x in ("KsKhQdJhJs", "AsKhQdJhJs", "ThTdTsTc9h"))
+    assert none > one > most and max(none, one, most) is none and none == FewPointsHand.from_game("KcKdQsJcJd") and none >= none
+    assert [describe(x) for x in (none, one, most)] == ["0 points", "1 point", "49 points"]
+
+
+def test_three_equal_parts_and_odd_chips_to_the_first():
+    h = end(["AsAhKdQdJd", "ThTd9s5d5s", "8s7h6cKsQs"])  # aces 1, 39, 21
+    assert sum(x[3] for x in parts(h)) == 300 and [x[3] for x in parts(h)] == [100, 100, 100]
+    assert [x[1:3] + x[4:] for x in parts(h)] == [("omaha", 3, "Two pair"), ("points", 2, "39 points"), ("few", 1, "2 points")] and hand_winner(h) is None
+    assert [x[3] for x in parts(end(["AsAhKdQdJd", "ThTd9s5d5s"], stacks=[100, 100]))] == [67, 67, 66]
+
+
+def test_two_of_three_parts_win_the_hand():
+    """Omaha and one of the others is two thirds of the pot: a win for stand-up and squid."""
+    h = end(["AsAhKdQdJd", "ThTd9s6c5c"], "AcAd2s7h8d")
+    assert [x[1:3] for x in parts(h)] == [("omaha", 1), ("points", 2), ("few", 1)] and hand_winner(h) == 1
+
+
+def test_most_and_fewest_to_one_only_when_all_have_the_same():
+    h = end(["KsKhQdJhJs", "QsQhJdKcQc"], "3c4s6h7d8c")
+    assert [x[1:4] for x in parts(h)] == [("omaha", 1, 67), ("points", 1, 34), ("points", 2, 33), ("few", 1, 33), ("few", 2, 33)] or sum(x[3] for x in parts(h)) == 200
+    assert {x[1]: {y[2] for y in parts(h) if y[1] == x[1]} for x in parts(h)} == {"omaha": {1}, "points": {1, 2}, "few": {1, 2}} and hand_winner(h) == 1  # a third and two halves of a third
+    rng = random.Random(3)
+    for _ in range(300):
+        deck = rng.sample(CARDS, 20)
+        h = end(["".join(deck[i:i + 5]) for i in (0, 5, 10)], "".join(deck[15:]))
+        won = {k: {x[2] for x in parts(h) if x[1] == k} for k in ("points", "few")}
+        assert not won["points"] & won["few"] or won["points"] == won["few"] == {1, 2, 3}
+
+
+def test_a_side_pot_has_its_own_most_and_fewest():
+    h = end(["ThTdTs9c8c", "KsKhQdJhJs", "2s3s5c5d6h"], "AcAd7h7dKd", stacks=[50, 200, 200])
+    got = {(x[0], x[1]): x[2] for x in parts(h)}
+    assert (got[0, "points"], got[0, "few"], got[1, "points"], got[1, "few"]) == (1, 2, 3, 2) and sum(x[3] for x in parts(h)) == 450
+
+
+def test_two_boards_halve_only_the_omaha_part():
+    h = Hand.new("h", "pass49", [(1, 120), (2, 120)], 1, Stakes(), bomb=120, double=True)
+    while not h.done:
+        choose_cards(h) or h.deal_next()
+    d = h.view(None)
+    by = Counter()
+    for w in d["wins"]:
+        by[w["half"], w["run"] if w["half"] == "omaha" else 0] += w["amount"]
+    assert by == {("omaha", 1): 40, ("omaha", 2): 40, ("points", 0): 80, ("few", 0): 80}
+    assert _show_time(d, len(d["log"])) == pytest.approx(.42 + .26 + 4 * 2)
+
+
+def test_a_pot_of_two_chips_has_no_third_part():
+    h = end(["AsAhKdQdJd", "ThTd9s5d5s"], stacks=[1, 1])
+    assert {x[1] for x in parts(h)} == {"omaha", "points"} and sum(h.stacks().values()) == 2
+
+
+def test_a_hand_by_the_old_rules_is_cancelled_after_the_update():
+    """There were two parts. Stored in the middle of it, the hand cannot go on: the bets go back and the table waits for the host."""
+    t = at_the_pass(3)
+    state, hand = json.loads(json.dumps(t.dump()))
+    assert hand["v"] == 2 and Table.load(state, hand, t.clock, NOW).hand
+    with pytest.raises(ValueError, match="rules of this game have changed"):
+        Table.load(state, hand | {"v": 1}, t.clock, NOW)
+    server = SimpleNamespace(voided=0, config=SimpleNamespace(clock=t.clock))
+    u = Server._load(server, state, hand | {"v": 1}, NOW)
+    assert server.voided == 1 and u.hand is None and u.status == "paused" and [p.stack for p in u.people.values()] == [1000] * 3
 
 
 def check_round(hand, secret, hole, board, rng):
@@ -422,7 +504,8 @@ def test_a_hand_that_is_shown_says_nothing_of_the_pass():
 def test_bots_pass_and_play_hands_to_the_end():
     rng = random.Random(5)
     assert sorted(bots.give(["Tc", "Kd", "9h", "Qs", "Th"], 2, [[]])) == [1, 3]
-    assert sorted(bots.give(["Kc", "Kd", "2h", "3s", "9h"], 2, [["Kh", "Ks", "5d"]])) == [2, 3]
+    assert sorted(bots.give(["Kc", "Kd", "2h", "3s", "9h"], 2, [["Kh", "Ks", "5d"]])) == [3, 4]
+    assert sorted(bots.give(["Kc", "Qd", "Jh", "Ts", "9h"], 2, [])) == [3, 4], "nearer to none than to the most"
     t = make(4, games=["pass49"], double=True)
     host(t, "start")
     now, passes = NOW, 0

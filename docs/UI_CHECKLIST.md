@@ -42,6 +42,7 @@ Safari, Firefox, a real phone, sound (listen to it), and how motion feels.
 - `tools/check_table.py --only sweats`: showing your cards to somebody who has folded: where the cards lie with bets out, and the button and question. `tools/check_sweat.py`: the same with three pages on a real server.
 - Run `tools/check_rake.py`: the form, the end of a hand, the ledger, Settle up, the rules and the hand read again, with rake.
 - Run `tools/check_auction.py`: bids, picks, the five seconds and the cards turned over, at five sizes, and that no face of a card that was turned over is left in the page. Look at the pictures.
+- `check_table.py --only dice`: Crayfish all in: the chances before each die against the engine, what is out, a 6 and the same number twice. Look at the pictures: which cards are out must be plain at 360 wide, also with two boards.
 - Run `tools/check_zoom.py`: a phone can never get stuck zoomed in.
 - Run `tools/check_settings.py`: how the next game is picked (in order, random, dealer's choice) in the settings, on the page for a new table, random games at the table, and what the host, a co-host and a player find in the settings, and the marks for people on phones.
 - Run `tools/check_people.py`: sitting somebody out, one ledger line for one person, what the host sees of somebody who comes back.
@@ -54,4 +55,5 @@ Safari, Firefox, a real phone, sound (listen to it), and how motion feels.
 - After every merge: `tools/check_together.py` (rake, side games, bounties and bombs all on; a flip for a stack; coming back with a credit line) and `tools/check_history.py --all-on`. A new thing a table can have on goes into both.
   the order, back to the same place, all hands into a file and in again.
 - Run `tools/check_evening.py`: the first lines of every game's rules lie on nothing and go with a tap or an action; leaving in half an hour, the mark at the seats and the question when it is over; the last round to Settle up; a pause as a guest sees it.
+- Something new that people will notice: an entry at the top of `poker/static/news.js`, then `tools/check_news.py`: the list fits, Got it is in reach, one's own turn goes first, and it is told once.
 - Run `tools/check_back.py`: every way back to a seat on a real server, at five sizes: tab closed, new device with and without a PIN, a name nobody has, a no from the old device, left, removed, and a PIN set from the seat.

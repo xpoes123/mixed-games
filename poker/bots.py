@@ -7,7 +7,7 @@ from itertools import combinations
 
 from pokerkit import OmahaHoldemHand, StandardHighHand
 
-from poker.games import DOUBLE, SPLITS
+from poker.games import DOUBLE, FIVES, GAMES, SPLITS
 from poker.hands import BlackjackHand, Line4Hand, LineHand, PointsHand, best_lot, start_points, usual
 
 SHOWS = .07  # of the hands in which a bot is left when a person has folded
@@ -24,7 +24,6 @@ LINE = {8: (.01, .19, .53, .78, .9, .95, .98, 1, 1), 9: (0, .09, .36, .65, .81, 
 CORNERS = {0: .06, 1: .39, 2: .78, 3: .95, 6: 1}  # any two corners are in a line: by how many pairs two own cards make with them
 CORNER = {1: .42, 2: .53, 3: .72}  # Tesseract: no line has two corners, so this many of a rank with two own cards and one of them
 OWN = dict(zip(MADE, (.15, .5, .8, .9, .96, .97, .99, 1, 1)))  # the five cards themselves, against others who drew too
-BEST = {9: .6, 8: .15, 21: .6, 20: .2}  # three of seven cards for baccarat or blackjack: nearly everybody finds a 9 or a 21
 
 
 def _start(hole: list[str]) -> float:
@@ -49,10 +48,9 @@ def _pairs(ranks: list[str]) -> int:
 
 def strength(game: str, hole: list[str], board: list[str]) -> float:
     """0 to 1: about how many random hands this one beats. Plausible, not good poker."""
-    if first := SPLITS.get(game):  # half the pot for the picked cards, half for the others
-        picked, rest = hole[:first.cut], hole[first.cut:]
-        one = BEST.get(first.worth([c[0] for c in picked]), .03) if hasattr(first, "worth") else strength("nlhe", picked, board)
-        return (one + (OWN[StandardHighHand("".join(rest)).entry.label.value] if game == "sodraw" else strength("plo", rest, board))) / 2
+    if game in SPLITS:  # one part of the pot is for the two picked cards, the others for the rest
+        cut, parts = SPLITS[game].cut, len(GAMES[game]["hands"])
+        return (strength("nlhe", hole[:cut], board) + (parts - 1) * strength(FIVES.get(game, "plo"), hole[cut:], board)) / parts
     if len(board) < 3:
         return bisect(STARTS[len(hole)], _start(hole)) / 500
     if len(hole) == 3:  # Crazy Pineapple before one goes: the best two of them
@@ -69,10 +67,12 @@ def strength(game: str, hole: list[str], board: list[str]) -> float:
         score += .1 if max((c[0] for c in board), key=RANKS.index) in ranks else -.08
     if not omaha and len(board) == 5 and StandardHighHand.from_game("", "".join(board)).entry.label.value == label:
         score *= .45  # everybody has it
-    if not line and len(board) < 5 and any(sum(c[1] == s for c in board) == 2 and suits.count(s) >= 2 for s in "cdhs"):
+    if not line and game != "crayfish" and len(board) < 5 and any(sum(c[1] == s for c in board) == 2 and suits.count(s) >= 2 for s in "cdhs"):
         score = max(score, .6)  # may still be a flush
     if game in ("drawmaha49", "pass49"):  # half is for the points, and after a draw most have 20 to 40, the middle one 29
-        score = (score + min(1, max(0, (PointsHand.from_game("".join(hole)).value - 16) / 25))) / 2
+        have = PointsHand.from_game("".join(hole)).value
+        side = max(have - 16, (24 - have) * (game == "pass49"))  # there the fewest win a part as well
+        score = (score + min(1, max(0, side / 25))) / 2
     elif game.startswith("drawma") or game == "tictacbacc":  # a part of the pot is for the five cards themselves
         score = (score + OWN[StandardHighHand("".join(hole)).entry.label.value]) / 2
     return min(1, score)
@@ -114,11 +114,12 @@ def draw_points(cards: list[str], boards: list[list[str]], rng: random.Random) -
 
 
 def give(cards: list[str], count: int, boards: list[list[str]]) -> list[int]:
-    """Omaha 49 Pass: keep what is worth most in points, but a pair, or a better Omaha hand on a board, is worth six of them for every step."""
+    """Omaha 49 Pass: go for the most points or for the fewest, whichever these cards are nearer to. A pair, or a better Omaha hand on a board, is worth six points for every step."""
     def worth(away):
         kept = [c for i, c in enumerate(cards) if i not in away]
         made = sum(max(MADE.index(OmahaHoldemHand.from_game("".join(two), "".join(b)).entry.label.value) for two in combinations(kept, 2)) for b in boards if b)
-        return sum(PointsHand.worth(c[0]) for c in kept) + 6 * (made + _pairs([c[0] for c in kept]))
+        over = sum(PointsHand.worth(c[0]) - 4 for c in kept)  # a card is worth four on average
+        return max(over, -1.5 * over) + 6 * (made + _pairs([c[0] for c in kept]))
     return list(max(combinations(range(len(cards)), count), key=worth))
 
 
@@ -140,15 +141,16 @@ def decide(state: dict, rng: random.Random) -> dict:
     hand, legal, seat = state["hand"], state["legal"], state["you"]["seat"]
     me = next(p for p in hand["players"] if p["seat"] == seat)
     mine = [c["card"] for c in me["cards"]]
-    boards = [[c["card"] for c in b] for b in hand.get("boards", [hand["board"]])]  # each is for half the pot
+    dice = hand.get("dice", {"out": [], "seals": [], "thrown": []})
+    boards = [[c["card"] for i, c in enumerate(b) if i not in dice["out"]] for b in hand.get("boards", [hand["board"]])]  # each is for half the pot
     if take := legal.get("take"):
         return {"action": "take", "cards": [best_lot(mine, {k: hand["auction"]["lots"][k]["cards"][0]["card"] for k in take})]}
     if (pick := legal.get("pick")) and pick["do"] == "pass":
         return {"action": "pass", "cards": give(mine, pick["count"], boards)}
     if pick:
-        return {"action": pick["do"], "cards": usual("split", mine, first=SPLITS[hand["game"]]) if pick["do"] == "split" else discard(mine, *boards)}
-    if (first := SPLITS.get(hand["game"])) and not me.get("split"):  # what it is going to do
-        mine = _apart(mine, usual("split", mine, first=first))
+        return {"action": pick["do"], "cards": usual("split", mine) if pick["do"] == "split" else discard(mine, *boards)}
+    if hand["game"] in SPLITS and not me.get("split"):  # what it is going to do
+        mine = _apart(mine, usual("split", mine))
     if hand["game"] == "drawmaha49" and legal["draw"]:
         return draw_points(mine, [[c["card"] for c in b] for b in hand.get("boards", [hand["board"]])], rng)
     if hand["game"] == "drawmaha49" and legal["draw_keep"]:
@@ -159,6 +161,8 @@ def decide(state: dict, rng: random.Random) -> dict:
         return {**move, "cards": [first + i for i in move["cards"]]}
     if legal["draw_keep"]:  # the open card is the last one
         return {"action": "draw_keep", "keep": mine[-1][0] in [c[0] for c in mine[-5:-1]] or rng.random() < .4}
+    if boards[0] and len(dice["thrown"]) < len(dice["seals"]):  # Crayfish: the average over what the next die can take. One that takes nothing counts for 6 and for the cards that are out
+        boards = [b[:i] + b[i + 1:] for b in boards for i in range(len(b))] + boards * (6 - len(boards[0]))
     s = sum(strength(hand["game"], mine, b) for b in boards) / len(boards) + rng.gauss(0, .06)
     call, raise_, pot, big = legal["call"] or 0, legal["raise"], max(1, hand["pot"]), state["table"]["stakes"]["big_blind"]
     streets = [i for i, e in enumerate(hand["log"]) if e["type"] == "street"]
@@ -274,7 +278,7 @@ def reply(state: dict, rng: random.Random) -> dict:
         return {"type": "flip_join", "yes": rng.random() < .8}
     if what == "choose":
         q = state["choosing"]
-        if (h := q.get("house")) and rng.random() < .15:
+        if (h := q.get("house")) and not h["wait"] and rng.random() < .15:
             return {"type": "house_open", "game": rng.choice(h["games"]), "max_bet": h["usual"]}
         game = rng.choice(q["games"])
         return {"type": "choose_game", "game": game, **({"bomb": True} if q["bomb"] and rng.random() < .25 else {}),

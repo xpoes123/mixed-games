@@ -37,7 +37,7 @@ def test_rounds_never_leak_a_card(tmp_path, monkeypatch, game):
     ref, rng, looked = Referee(), random.Random(4), 0
     ref.watch(monkeypatch)
     with site(tmp_path / "p.db", clock=Clock(between_hands=.1, choose=30)) as s:
-        ps = table(s, 4, games=["nlhe", "plo"], choice="hand", house=True)
+        ps = table(s, 4, games=["nlhe", "plo"], choice="hand", house=True, house_wait=0)
         ps[0].do("start")
         for _ in range(10):
             p = wait_for(lambda: next((p for p in ps if (p.state["choosing"] or {}).get("yours")), None))

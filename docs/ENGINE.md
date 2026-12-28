@@ -2,8 +2,8 @@
 
 `from poker.games import GAMES, ORDER, Stakes` and `from poker.engine import Hand, IllegalAction`
 
-- `ORDER` = `["td27", "lhe", "o8", "razz", "stud", "stud8", "nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "sobacc", "sojack", "sodraw", "auction", "auctionplo", "tictac", "tesseract", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc", "pass49"]`. `GAMES[key]["name"]` is the display name.
-- **Only `READY` = `["nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "sobacc", "sojack", "sodraw", "auction", "auctionplo", "tictac", "tesseract", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc", "pass49"]` can be played now.** Any other key raises `ValueError("game not ready")`, so offer `READY`, not
+- `ORDER` = `["td27", "lhe", "o8", "razz", "stud", "stud8", "nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "sobacc", "sojack", "sodraw", "sodrawbacc", "auction", "auctionplo", "crayfish", "tictac", "tesseract", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc", "pass49"]`. `GAMES[key]["name"]` is the display name.
+- **Only `READY` = `["nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "sobacc", "sojack", "sodraw", "sodrawbacc", "auction", "auctionplo", "crayfish", "tictac", "tesseract", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc", "pass49"]` can be played now.** Any other key raises `ValueError("game not ready")`, so offer `READY`, not
   `ORDER`. Everything below about limit, stud and draw games is the planned shape, coded but not tested.
 - `Stakes(small_bet=20, ante=4, bring_in=5, small_blind=5, big_blind=10)`. Whole chips.
   Limit games bet `small_bet` early and twice that late; their blinds are `small_bet // 2` and `small_bet`.
@@ -20,21 +20,25 @@
   so it cannot hold one cap for the hand. `wins[]` are after rake, `view()["pot"]` is before it. `rake_of` and `rake_shares` exist a second time in static/ending.js.
 
 ## Two boards all along: `double`
-- `Hand.new(..., double=True)`, for the games in `games.DOUBLE` (all but `tesseract`, whose board is too big for two, and `sodraw`, where two flops would leave the last to draw only their own discards) and never in a flip: else `ValueError("bad double")`. `view()["double"]` is true then, and missing in every other hand. In the dump as `double`; dumps without it load as false.
+- `Hand.new(..., double=True)`, for the games in `games.DOUBLE` (all but `tesseract`, whose board is too big for two, and `sodraw` and `sodrawbacc`, where two flops would leave the last to draw too few cards but their own discards) and never in a flip: else `ValueError("bad double")`. `view()["double"]` is true then, and missing in every other hand. In the dump as `double`; dumps without it load as false.
 - PokerKit's `starting_board_count` is 2. Each street is dealt to the first board, then the second. `view()["boards"]` is always there, `wins[]` have `run` as after `run_twice`.
 - `waiting` is never `"runs"`. Each half of a pot is split into its parts as in a hand run twice, so the five cards you hold count once for each half: one part in all.
 - Enough cards: six players hold 30 and the flops take 6, so 16 are left for the draw, and then the discards of the others come back. A test has everybody throw all five away.
 - `rest_of_board()` gives the rest of the first board, then of the second.
 
-## Streets on which you pick: Crazy Pineapple, Simultaneous Omaha Hold'em and its sisters
+## Streets on which you pick: Crazy Pineapple, Simultaneous Omaha Hold'em, with six or seven cards
 - A street whose `draw` is a word, `"discard"`, instead of true: no betting, nobody gets a card, everybody in turn acts with `cards` = the positions picked. `engine.PICKS` says how many.
 - `legal()` then has a seventh key, `"pick": {"do": "discard", "count": 1}`; everything else is off. `Hand.usual_pick()` is what to send for somebody who does not choose (`hands.usual`). SECRET.
 - `log`: `{"type": "discard", "seat"}`, nothing more. The card leaves `held` and is in no view, its owner's included.
 - `"split"` is the other one, with the cards for one of the two hands: in `sohe` two for Hold'em. They move to the front of `held`, and `players[].split` is true from then on. `_sorted` keeps the two parts apart, so an open hand
   shows the split; until then nobody else is told more than that it was done. The hands are `HoldemTwoHand` and `OmahaFourHand`, `half` is `"holdem"` and `"omaha"`.
-- `games.SPLITS` = `{game: the hand type of the picked cards}`; its `cut` is how many are picked, and nothing else in the engine, the bots or the table knows the number. `sobacc` and `sojack` pick three
-  (`BaccFirstHand`, `BlackjackFirstHand`: without the board, so one part in all with two boards), `sodraw` two and keeps five for `OwnRestHand`. Its draw comes after the flop's betting:
-  `legal()["draw"]` is `{"max": 5, "open": True, "from": 2}`, and a position before `from` is `bad_cards`. If everybody is bust in `sojack`, the Omaha hand takes that part.
+- `games.SPLITS` = `{game: the hand type of the picked cards}`; its `cut` is how many are picked, and nothing else in the engine, the bots or the table knows the number. It is two in all of them.
+- `games.FIVES` = `{game: the game of the other five}`: `sobacc` omahabac, `sojack` omahajack, `sodraw` drawmaha, `sodrawbacc` drawmabacc. Their entries in `GAMES` are made from that game: its hand types without the first
+  two cards (`hands._Rest`) with `HoldemTwoHand` in second place, and its streets after the split. The page does the same in `ending.js` (`FIVES`, `SPLIT`) and `handfile.js`. Another one is one more pair, a
+  hand type for the rest if it has a new one, and its places in `ORDER`, `READY`, `SEATS`, `DOUBLE`, `FAMILY`.
+- With a draw it comes after the flop's betting: `legal()["draw"]` is `{"max": 5, "open": True, "from": 2}`, and a position before `from` is `bad_cards`.
+- `dump()["v"]` is 2 for these games. Until Dec 28 2026 three of them split 3 and 4 cards, or had no Omaha part: `Hand.load` refuses such a hand, and the server cancels it and gives all bets back.
+- `games.may_reshuffle(game, players, more)` says whether the deck can run out. `static/families.js` has the same as numbers of players; a test compares them and plays every case.
 - All-in hands are shown, and `ask_runs` asks, only after the last pick. `rest_of_board()` works, also before the pick: it uses no cards.
 
 ## Streets on which everybody passes cards: Omaha 49 Pass
@@ -64,6 +68,14 @@
 - Bids are taken from the stacks by `_State.take_bids` and counted in the main pot through PokerKit's effective antes, so nobody has to match them. The order of the picks is in the dump: equal bids are not drawn again at a load.
 - `dump()` calls Auction Omaha `auctionplo_3`. A dump that says `auctionplo` is from a version in which three cards were picked: `load()` refuses it, and the table gives the chips back. That version refuses ours.
 - Six players need 13 cards for Hold'em and 25 for Omaha before the board. The deck never runs out, also with two boards.
+
+## Crayfish
+- `games.DICE` = `{"crayfish": 2}`: how many dice a hand has. A street whose `draw` is `"die"` deals no card. For PokerKit it is a street with one unknown board card, so an all in stops before it as before a turn card;
+  `_State.whole_board(run)` is without those, and `_State.get_board_cards(run)`, which every ranking uses, also without what the dice took out.
+- The numbers are drawn by `_new_dice` with `secrets` before the deal and sealed like the cards, at 52 and 53 as `"d3"`. They are in `dump()["dice"]`: SECRET, like the decks. A view has those that were thrown.
+- After a betting round the next die comes by itself. When nobody can bet any more, `hand.waiting` is `"throw"`: call `deal_next()` for each. That state says nothing about the number, and the time until the call is the same for all of them.
+- With two boards one die counts for the same place on both. `games.ONCE`: never run twice, for the board is already there.
+- `rest_of_dice()`: those that did not come, once the hand is done. SECRET, as `rest_of_board()`. In a flip both are thrown one by one as well.
 
 ## Run it twice
 `Hand.new(..., ask_runs=True)` stops the hand when everybody is all in, two or more hands are live (and shown) and board cards are due.
@@ -131,7 +143,7 @@ Safe to send to that seat as is. `None` gives the public view. Same keys for eve
   without showdown. An uncalled bet goes back to the stack and is not a win.
 - `log` types: `ante blind bring_in fold check call bet raise complete` with `seat` and `amount` (`null` for fold and check);
   bet, raise and complete amounts are street totals, others are chips added. `draw` with `seat`, `count`; `street` with `name`;
-  `reshuffle` with `deck`; `show` and `muck` with `seat`; `win` with `seat`, `amount`. Never a card, except the one in `draw_open`.
+  `reshuffle` with `deck` and `of`, what went back in, which everybody can count: `"discards"`, `"folded"` or `"both"`; `show` and `muck` with `seat`; `win` with `seat`, `amount`. Never a card, except the one in `draw_open`.
 
 ## Drawmaha, Drawmaha 49, Omahabac, Omahajack, Drawmabacc, Drawmajack
 - PokerKit deals all the new cards of a draw at once, after everybody has discarded, and it always bets after a draw. So the draw of Drawmaha is a street of its own with bet
@@ -142,7 +154,9 @@ Safe to send to that seat as is. `None` gives the public view. Same keys for eve
 - `hands.py` has the hands of the other parts as PokerKit hand types: pots, side pots, runs and showing work as in any split game. A bust hand is no hand, as a missing low is in Omaha 8.
 - A pot has as many equal parts as the game has `hands`, two or three. `_State._parts` corrects PokerKit in two things: odd chips go one each to the first parts, and a part
   nobody has a hand for goes to the first part whole. Players who win two parts in a row together share them as one.
-- `wins[].half` is `"omaha"`, `"draw"`, `"bacc"`, `"blackjack"`, `"holdem"` or `"points"`, also when one hand won everything (a high-low game then has `null`). `null` if all others folded.
+- `games.CHANGED` has the number of its rules for a game whose rules have changed (`pass49`: 2, until then it had no part for the fewest points). `dump()` writes it as `v`, and `load()` refuses a hand with another
+  one with `ValueError`: the server then cancels that hand and all bets go back.
+- `wins[].half` is `"omaha"`, `"draw"`, `"bacc"`, `"blackjack"`, `"holdem"`, `"points"` or `"few"`, also when one hand won everything (a high-low game then has `null`). `null` if all others folded.
 - `log`: `draw` has `"open": true` for an open card, then `draw_open` with `seat` and `card` (a CARD, public) and `draw_keep` with `seat` and `keep`.
 
 ## rest_of_board()

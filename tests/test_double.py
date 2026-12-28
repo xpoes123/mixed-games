@@ -18,7 +18,7 @@ from test_choice import choose, chooser, table as asked
 from test_flip_roll import due, reload
 from test_handfile import ROOT, fits, node, record
 from test_run_twice import faces, rig
-from test_split_games import paid_from_log
+from test_split_games import live_boards, paid_from_log
 from test_table import NOW, code, fold_out, host, make, move, person
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
@@ -126,7 +126,7 @@ def test_playouts():
         view, live = hand.view(None), [s for s in ring if s not in folded]
         paid = paid_from_log(view["log"], ring)
         paid[max(paid, key=paid.get)] = sorted(paid.values())[-2]
-        runs = {r: [c["card"] for c in b] for r, b in enumerate(view["boards"], 1)}
+        runs = live_boards(view)
         got = settle("plo", ring, paid, folded, hole, runs) if len(live) > 1 else {(None, 0, live[0]): sum(paid.values())}
         result = Counter()
         for w in view["wins"]:
@@ -198,10 +198,10 @@ def test_every_game_that_can(game, bomb):
         hand, ring = Hand.new("h", game, list(start.items()), button, Stakes(), bomb=bomb, double=True), sorted(seats, key=lambda s: (s <= button, s))
         while not hand.done:
             view = hand.view(None)
-            assert sum(p["stack"] for p in view["players"]) + view["pot"] == sum(start.values()) and not hand.waiting
+            assert sum(p["stack"] for p in view["players"]) + view["pot"] == sum(start.values()) and hand.waiting in (None, "throw")
             out = [c["card"] for b in view["boards"] for c in b] + [c for s in ring for c in own(hand, s) if s not in {p["seat"] for p in view["players"] if p["folded"]}]
             assert len(out) == len(set(out)) and len({len(b) for b in view["boards"]}) == 1
-            step(hand, rng, .4)
+            hand.deal_next() if hand.waiting else step(hand, rng, .4)
             if rng.random() < .1:
                 twin = Hand.load(json.loads(json.dumps(hand.dump())))
                 assert twin.dump() == hand.dump() and all(twin.view(s) == hand.view(s) for s in (None, *seats))
@@ -209,7 +209,7 @@ def test_every_game_that_can(game, bomb):
         folded = {p["seat"] for p in view["players"] if p["folded"]}
         live, paid = [s for s in ring if s not in folded], paid_from_log(view["log"], ring)
         paid[max(paid, key=paid.get)] = sorted(paid.values())[-2]
-        runs = {r: [c["card"] for c in b] for r, b in enumerate(view["boards"], 1)}
+        runs = live_boards(view)
         got = settle(game, ring, paid, folded, {s: own(hand, s) for s in ring}, runs) if len(live) > 1 else {(None, 0, live[0]): sum(paid.values())}
         result = Counter()
         for w in view["wins"]:
@@ -218,7 +218,7 @@ def test_every_game_that_can(game, bomb):
         assert view["name"] == GAMES[game]["name"] + ", double board" and view["double"] is True
         me = rng.choice([None, *seats])
         obj = hf.dump_hand(hand, me)
-        assert (obj["v"], obj["game"]["key"], obj["game"]["boards"]) == ({"pass49": 16, "drawmaha49": 13, "tictacbacc": 12, "sobacc": 15, "sojack": 15}.get(game, 11), f"{game}_double", 2)
+        assert (obj["v"], obj["game"]["key"], obj["game"]["boards"]) == ({"pass49": 21, "drawmaha49": 13, "tictacbacc": 12, "sobacc": 20, "sojack": 20, "crayfish": 19}.get(game, 11), f"{game}_double", 2)
         assert fits(obj, SCHEMA, SCHEMA) and hf.loads(hf.dumps(obj)) == ([obj], []) and hf.compile_hand(obj).steps[-1]["stacks"] == hand.stacks()
         to_js.append((record(hand, start, me), obj))
         tally.update({"side pots": len({k[1] for k in got}) > 1, "fold": len(live) == 1, "shown": len(live) > 1})

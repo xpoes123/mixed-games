@@ -8,6 +8,7 @@ import { mountThrows } from "./throw.js";
 import { dealtIn, midway, wantsBet } from "./house.js";
 import { showRules } from "./rules.js";
 import { lastRound, lastWords, mountFirst, timeUp } from "./evening.js";
+import { mountNews } from "./news.js";
 import { amount, hasCents, num, setCents, signed } from "./money.js";
 import { makeClock, makeSync } from "./sync.js";
 import { snd } from "./sound.js";
@@ -211,7 +212,7 @@ submit("create", async (f) => {
   if (big > MOST) return "That big blind is too big.";
   if (!(small > 0 && big >= small)) return "The small blind cannot be bigger than the big blind.";
   if (games.wrong) return games.wrong;
-  const made = await createTable({ title: f.title, name: f.name, stack, pin: f.pin, roll: "off", choice: games.choice, ...(games.choice === "random" && { rotate_every: 1, draw: games.draw }), bomb: games.bomb || 0, double: games.double, house: games.house, games: games.games,
+  const made = await createTable({ title: f.title, name: f.name, stack, pin: f.pin, roll: "off", choice: games.choice, ...(games.choice === "random" && { rotate_every: 1, draw: games.draw }), bomb: games.bomb || 0, double: games.double, house: games.house, house_wait: games.wait, games: games.games,
     stakes: { small_blind: small, big_blind: big }, ...(cents && { cents }) });
   location.href = `/t/${made.code}`;
 });
@@ -341,10 +342,11 @@ async function enter() {
   const clock = makeClock();
   r.clock = clock;
   r.sync = makeSync({ send });
-  r.table = r.sync.table = mount(table.mountTable, $("table"), { send: r.sync.send, now: clock.now, idle: () => { r.sync.idle(); if (room === r && r.state) tellRest(); } }, "The table did not load. Reload the page.");
+  r.table = r.sync.table = mount(table.mountTable, $("table"), { send: r.sync.send, now: clock.now, rules, idle: () => { r.sync.idle(); if (room === r && r.state) tellRest(); } }, "The table did not load. Reload the page.");
   r.choose = mountChoose(r.table, { send, now: clock.now, done: () => room === r && r.told && drawTop(r.told) });
   r.talk = mountTalk($("room"), $("table"), { send, now: clock.now, chat: () => r.panel.open("chat"), read: () => { r.panel.read(); dot("chat", r.panel.unread()); } });
   r.throws = mount((_, args) => mountThrows($("room"), $("table"), args), null, { send, busy: () => r.sync.behind(), react: () => r.talk.open(), flip: (id) => askFlip(send, () => r.state, id) });
+  r.news = mountNews(send, { busy: () => document.querySelector("dialog[open]") || !$("review").hidden || innerWidth < 900 && r.panel.tab || document.activeElement?.matches("input, textarea"), redraw: () => room === r && r.told && drawNotices(r.told) });
   r.review = mount(review.mountReview, $("review"), { code, art: table.art, unit: () => cfg.unit, entries, short: shortName }, "Hand history is not available yet.");
   r.conn = connect(code, { hello: () => { r.small = small(); return [{ type: "screen", small: r.small }]; }, onState, onClosed: ended, onOnline, clock, onThrow: (m) => r.throws.show?.(m) });
 }
@@ -362,6 +364,7 @@ function closeRoom() {
   clearTimeout(room.away);
   clearTimeout(room.later);
   clearTimeout(room.timeUp);
+  room.news.destroy();
   record();
   room.conn.close();
   room.sync.stop();
@@ -423,6 +426,7 @@ function tellRest() {
     drawTop(s);
     drawNotices(s);
   }
+  room.news.update(s);
   if (behind) room.later = setTimeout(tellRest, 100);
 }
 /** The hand history wants every state, in order, so those with an end wait here. */
@@ -455,6 +459,7 @@ try { $("nav-chat").classList.toggle("new", !localStorage.getItem("poker.talk"))
 const dot = (id, on) => { $(`nav-${id}`).lastChild.hidden = !on; };
 
 const rules = () => { const s = room?.state; if (s) showRules([...s.table.games, ...(s.table.house ? ["blackjack", "baccarat"] : [])], (s.hand || s.house || s.table).game, (s.table.choice === "random" ? s.table.draw !== "game" : s.table.bomb > 0) || s.hand?.bomb, s.table.straddle, { ...s.table, double: (s.table.choice === "random" ? ["all", "double_bombs"].includes(s.table.draw) : s.table.double) || s.hand?.double }); };
+$("game-i").onclick = (e) => { if (e.detail) $("game-i").blur(); rules(); }; // pressed, not by a key: no frame round it afterwards
 $("game").onclick = () => { if (room?.state && canPick(room.state)) askPick(room.send, () => room.state); else rules(); };
 
 function drawTop(s) {
@@ -477,6 +482,7 @@ function drawTop(s) {
   const n = s.watchers.length, words = n ? `Players, ${n} watching` : "Players";
   if (n) more.textContent += `, ${n} watching`;
   // On a phone the blinds go to the second line when they do not fit beside the name of the game, so the table's name is what is cut.
+  $("game").classList.toggle("long", name.textContent.length > 12); // SOHE Drawmaha and SOHE Drawmabacc must not both end as "SOHE Drawma..."
   $("game").classList.toggle("low", Boolean(t.cents));
   if (stakes.textContent && innerWidth < 900 && stakes.getBoundingClientRect().right > $("game").getBoundingClientRect().right - parseFloat(getComputedStyle($("game")).paddingRight) + 1) $("game").classList.add("low");
   $("nav-players").title = `${words} (P)`;
@@ -578,7 +584,7 @@ function noticesFor(s) {
 
 function drawNotices(s) {
   const box = $("notices"), old = new Map([...box.children].map((n) => [n.id, n]));
-  const list = noticesFor(s);
+  const news = room.news.line(s), list = [...noticesFor(s), ...(news ? [news] : [])];
   const nodes = list.map((n) => {
     const shape = JSON.stringify([n.words, n.actions.map((a) => a[0])]), id = `n-${n.key}`, was = old.get(id);
     if (was?.shape === shape) return was;
@@ -591,7 +597,7 @@ function drawNotices(s) {
     return node;
   });
   if (nodes.length !== box.children.length || nodes.some((n, i) => n !== box.children[i])) box.replaceChildren(...nodes);
-  const more = list.slice(1).filter((n) => n.key !== "start" && n.key !== "first").length; // people waiting, not our own Start button
+  const more = list.slice(1).filter((n) => n.key !== "start" && n.key !== "first" && n.key !== "news").length; // people waiting, not our own Start button
   if (nodes[0]) nodes[0].dataset.more = more ? `${more} more` : "";
 }
 
@@ -603,13 +609,14 @@ async function checkSeals(s) {
   const hand = s.hand || s.house && { ...s.house, seals: [s.house.seals], board: [...s.house.cards, ...Object.values(s.house.sides || {}).flat()], players: s.house.players.map((p) => ({ cards: p.hands.flatMap((x) => x.cards) })) };
   if (!hand?.seals?.length || !crypto.subtle) return;
   if (hand.hand !== checkedHand) { checked.clear(); checkedHand = hand.hand; }
-  const cards = [...hand.board, ...hand.players.flatMap((p) => p.cards), ...Object.values(s.shown || {}).flat(), ...(s.rabbit?.cards || []), ...s.sweats.flatMap((x) => x.cards || [])].filter((c) => c.card && c.salt);
+  const cards = [...hand.board, ...hand.players.flatMap((p) => p.cards), ...Object.values(s.shown || {}).flat(), ...(s.rabbit?.cards || []), ...s.sweats.flatMap((x) => x.cards || []),
+    ...[...(hand.dice?.thrown || []), ...(s.rabbit?.dice || [])].map((d) => ({ ...d, card: `d${d.n}`, deck: "die", seal: hand.dice.seals[d.i - 52] }))].filter((c) => c.card && c.salt); // Crayfish: sealed behind the 52 cards
   const keys = await Promise.all(cards.map(async (c) => {
     const key = `${c.deck}/${c.i}/${c.card}`;
     if (!checked.has(key)) {
       const salt = c.salt.match(/../g).map((h) => parseInt(h, 16));
       const hash = await crypto.subtle.digest("SHA-256", new Uint8Array([...salt, c.i, ...new TextEncoder().encode(c.card)]));
-      const good = [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("") === hand.seals[c.deck]?.[c.i];
+      const good = [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("") === (c.seal || hand.seals[c.deck]?.[c.i]);
       if (hand.hand === checkedHand) checked.set(key, good);
       return good;
     }
@@ -617,7 +624,7 @@ async function checkSeals(s) {
   }));
   if (!room || room.state !== s) return;
   const good = keys.filter(Boolean).length;
-  room.panel.setSeals(`${good} of ${keys.length} cards you can see match the sealed deck.`);
+  room.panel.setSeals(`${good} of ${keys.length} cards${hand.dice ? " and dice" : ""} you can see match the sealed deck.`);
   if (good < keys.length && !room.badSeal) { room.badSeal = true; drawNotices(room.told); }
 }
 

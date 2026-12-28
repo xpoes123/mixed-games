@@ -16,8 +16,9 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationErr
 
 from poker.evening import EveningTable, LastRound, Leaving
 from poker.engine import CARDS, Hand, IllegalAction
-from poker.games import AUCTIONS, BOARD, DOUBLE, GAMES, ONCE, RANDOM, READY, SEATS as GAME_SEATS, SPLITS, Stakes, can_straddle, draw_game, name_of
-from poker.house import GAMES as HOUSE_GAMES, HouseTable, Round, cover as house_cover
+from poker.games import AUCTIONS, BOARD, DICE, DOUBLE, GAMES, ONCE, RANDOM, READY, SEATS as GAME_SEATS, SPLITS, Stakes, can_straddle, draw_game, name_of
+from poker.hands import halves, hand_type
+from poker.house import GAMES as HOUSE_GAMES, HouseTable, Round, cover as house_cover, WAITS
 from poker.watch import Watcher, WatchTable
 
 SEATS = 6
@@ -44,7 +45,9 @@ LONG = 14  # the longer rest after a big pot does not stretch the wait past this
 SEE = 3  # cards that somebody shows after the hand, or a rabbit hunt, are seen for this long at least
 BOMB_IN, BOARDS_IN = 5, 4  # with everything drawn, one hand in so many is a bomb pot, and one in so many has two boards if the game can. The page says so
 DRAW = 1.2  # a random game is drawn this long before the deal, if the end of the hand before leaves that much. static/choose.js runs the names by
+DIE = 2.0  # Crayfish: how long the browser takes to throw one and turn the card over
 RUNOUT = {"flop": 1.39, "turn": 2.0, "river": 2.7, "corners": 2.04, "edges": 3.04, "centre": 3.2, "sides": 3.6, "middle": 4.2}  # how long the browser takes over each when nobody can bet any more
+SHUFFLE = 1.6  # how long the browser stops to say that discards are shuffled back in
 PIN_TRIES = 5
 ROUNDS = {"stand": "stand-up", "squid": "squid"}
 PIN_LOCK = 3600
@@ -182,6 +185,7 @@ class NewTable(Msg):
     double: bool = False  # two boards: in every hand of a game that can, or with dealer's choice when the chooser says so
     straddle: bool = False  # the player left of the big blind may put in twice as much before the deal
     house: bool = False  # with dealer's choice the button may also be the bank for a round of blackjack or baccarat
+    house_wait: Literal[WAITS] = 3  # after how many orbits somebody can be the bank again, 0: at once
     watch: bool = True  # may people without a seat watch
     bounty: SideAmount = 0  # from everybody else dealt in, to who wins with seven-deuce in hold'em. 0: off
     bounty_card: SideAmount = 0  # one card is named before each hand: who wins with it gets this from everybody else dealt in, or their share of it. 0: off
@@ -444,6 +448,7 @@ class Settings(Msg):
     double: bool | None = None
     straddle: bool | None = None
     house: bool | None = None
+    house_wait: Literal[WAITS] | None = None
     bounty: SideAmount | None = None
     bounty_card: SideAmount | None = None
     hot_streak: SideAmount | None = None
@@ -616,6 +621,7 @@ class Clock:
     propose: float = 60  # until the same player may propose another flip, after one that came to nothing
     choose: float = 20  # dealer's choice, from the end of the hand before
     bomb: float = 3  # more for the first decision of a bomb pot, while the page shows the antes, the deal and the flop
+    call: float = 2  # and of a hand of another game than the one before, while the page says which: static/call.js
     broke: float = 10  # the next hand waits this long for somebody who just lost everything to ask for chips
     chips: float = 15  # and this long for the answer, once they asked
     bets: float = 20  # to bet against a bank
@@ -623,6 +629,7 @@ class Clock:
     take: float = 5  # to pick a card
     told: float = 1.5  # more for the first pick, while everybody reads the bids
     look: float = 5  # all picks stay open for this long after the last one
+    throw: float = 1.8  # Crayfish, everybody all in: to read the chances before a die is thrown, once the page has shown what was before
     alone: float = 60  # after this long without the person, no more hands are dealt at a practice table
 
 
@@ -670,6 +677,8 @@ class Table(HouseTable, WatchTable, EveningTable):
         self.bomb = 0  # big blinds everyone antes in a bomb pot, 0: there are none
         self.straddle = False  # is it allowed
         self.house = False  # may the button be the bank, see house.py
+        self.house_wait = 3
+        self.hosted: dict[str, list[int]] = {}  # person id -> [how often the button came to them since they were the bank, the hand that was last counted]
         self.house_next: dict | None = None  # {"game", "max_bet", "cap"}: chosen for the next deal in place of a poker game
         self.house_last: dict | None = None  # the last round as everybody saw it, until something else begins
         self.house_past: list[dict] = []  # a line for each round
@@ -746,6 +755,7 @@ class Table(HouseTable, WatchTable, EveningTable):
         self.own_until: float | None = None
         # Memory only too: the board cards that would have come, until the next deal. The rest of the deck is gone.
         self.hunt: list[dict] = []
+        self.hunt_dice: list[dict] = []  # Crayfish: the dice that were not thrown. Kept like the cards: memory only, until the next deal
         self.held = False  # memory only: an update of the server is coming, so no new hand or flip starts
         self.owed: dict | None = None  # {"person", "amount"}: won with seven-deuce and nobody saw it. SECRET: only they are told
         self.owed_card: dict | None = None  # the same for the bounty card, "amount": their share of it. Just as SECRET
@@ -758,7 +768,7 @@ class Table(HouseTable, WatchTable, EveningTable):
         t.title, t.cents, t.stakes, t.games, t.rotate_every = m.title, m.cents, m.stakes, m.games, m.rotate_every
         t.run_twice, t.roll, t.choice, t.bomb, t.double, t.straddle = m.run_twice, m.roll, m.choice, m.bomb, m.double, m.straddle
         t.draw = m.draw
-        t.house, t.bounty, t.side, t.side_amount, t.side_cap, t.watch_on = m.house, m.bounty, m.side, m.side_amount, m.side_cap, m.watch
+        t.house, t.house_wait, t.bounty, t.side, t.side_amount, t.side_cap, t.watch_on = m.house, m.house_wait, m.bounty, m.side, m.side_amount, m.side_cap, m.watch
         t.rake, t.rake_cap = m.rake, m.rake_cap
         t.bounty_card, t.hot_streak = m.bounty_card, m.hot_streak
         for key in m.model_fields_set & {"act_seconds", "bank_seconds", "bank_hands"}:
@@ -1289,17 +1299,18 @@ class Table(HouseTable, WatchTable, EveningTable):
             raise Refused("forbidden")
         if last.get("rabbit"):
             return
-        if len(last["board"]) >= BOARD[last["game"]]:
+        if len(last["board"]) >= BOARD[last["game"]] and len(last.get("dice", {}).get("thrown", [])) >= DICE.get(last["game"], 0):
             raise Refused("illegal")
-        if not self.hunt:
+        if not self.hunt and not self.hunt_dice:
             raise Refused("too_late")  # the server restarted since
-        last["rabbit"], self.hunt = {"by": p.id, "cards": self.hunt}, []
-        self._linger(now)
+        last["rabbit"] = {"by": p.id, "cards": self.hunt, **({"dice": self.hunt_dice} if self.hunt_dice else {})}
+        self.hunt, self.hunt_dice = [], []
+        self._linger(now, more=DIE * len(last["rabbit"].get("dice", [])))
         self._say(now, f"{p.name} looked at the cards that would have come")
 
-    def _linger(self, now: float) -> None:
+    def _linger(self, now: float, more: float = 0) -> None:
         """There is something new to look at, so the next deal leaves time for it."""
-        until = now + SEE * self.clock.between_hands / Clock.between_hands
+        until = now + (SEE + more) * self.clock.between_hands / Clock.between_hands
         self.own_until = self.own_until and max(self.own_until, until)
         self.next_at = self.next_at and max(self.next_at, until)
 
@@ -1510,7 +1521,8 @@ class Table(HouseTable, WatchTable, EveningTable):
             self.raises.pop(p.id, None)  # the newer word counts
             if within and asks:  # the chips need no yes, the rest does
                 self.raises[p.id] = {"limit": asks, "at": now}
-        p.rebuy = {"amount": m.amount, "at": now, "limit": None if within else asks, "approved": within}
+        at = now if self.hand or self.next_at is None else max(now, self.next_at)  # while the end is still shown the host's page keeps quiet about it: their time to answer runs from after it
+        p.rebuy = {"amount": m.amount, "at": at, "limit": None if within else asks, "approved": within}
         self._record(now, "rebuy", person=p.id, amount=m.amount, limit=m.limit)
         if not self.hand:
             self._land_rebuy(p, now)
@@ -1853,6 +1865,9 @@ class Table(HouseTable, WatchTable, EveningTable):
 
     def _take_place(self, old: str, new: str) -> None:
         """What `old` had set aside when they left goes with their line. At the table it puts them back in the round."""
+        if old in self.hosted:  # so nobody gets round the wait for the bank by leaving
+            mine = self.hosted[old]
+            self.hosted = {**{k: v for k, v in self.hosted.items() if k != old}, new: max(mine, self.hosted.get(new, mine), key=lambda x: (-x[0], x[1]))}
         n = self.aside.pop(old, 0)
         if not n:
             return
@@ -1882,7 +1897,7 @@ class Table(HouseTable, WatchTable, EveningTable):
         self.online.discard(p.id)
         self.own.pop(p.id, None)
         self.put_out = _without(self.put_out, p.id)
-        self.leaving = _without(self.leaving, p.id)
+        self._not_leaving(p.id)
         self.missed = _without(self.missed, p.id)
         self.runs = _without(self.runs, p.id)
         if self.cohost == p.id:
@@ -1954,7 +1969,7 @@ class Table(HouseTable, WatchTable, EveningTable):
 
     @property
     def turn_id(self) -> str | None:
-        if not self.hand or self.hand.waiting in ("deal", "bids", "look"):
+        if not self.hand or self.hand.waiting in ("deal", "bids", "look", "throw"):
             return None
         return f"{self.hand_id}:{self.hand.turn}"
 
@@ -2059,6 +2074,9 @@ class Table(HouseTable, WatchTable, EveningTable):
                 p.pick = p.pick if p.pick["always"] else None
                 self.choosing = {"person": p.id, "deadline": now}
                 self._chosen(now, "random" if chance else "ahead")
+            return
+        if self._house_wait(p) and len(self._choices()) < 2 and not self.bomb and not any(map(self._can_double, self._choices())):
+            self.choosing = None  # only the bank could be chosen, and not by them yet
             return
         start = max(now, self.next_at - self.clock.between_hands if self.next_at else 0)  # after a roll has been shown
         self.choosing = {"person": p.id, "deadline": start + self.clock.choose}
@@ -2198,6 +2216,8 @@ class Table(HouseTable, WatchTable, EveningTable):
         dealer = next((p for p in players if p.id == self.chooser), self._next_button(players))
         was, self.button = self.button, dealer.seat
         self._button_moved(was)
+        self._count_hands(players)
+        self._house_turn(dealer)
         if self.missed.get(dealer.id, 0) > 1:
             # Everybody waited for them twice and heard nothing. They still get this hand, and playing it brings them back.
             self.missed = _without(self.missed, dealer.id)
@@ -2227,6 +2247,7 @@ class Table(HouseTable, WatchTable, EveningTable):
     def _begin(self, now: float, players: list[Person], game: str, button: int, flip: int | None = None,
                bomb: int | None = None, straddle: bool = False, double: bool = False) -> None:
         self.own, self.own_until, self.hunt, self.owed, self.owed_card, self.house_last, self.sweats = {}, None, [], None, None, None, {}
+        self.hunt_dice = []
         # Before there is a deck, and nothing of it goes into the deck: the card says nothing about where any card is.
         self.named = secrets.choice(CARDS) if self.bounty_card and not flip else None
         self.rolled = self.passing = None
@@ -2244,8 +2265,10 @@ class Table(HouseTable, WatchTable, EveningTable):
                      players=[{"seat": p.seat, "person": p.id, "name": p.name, "stack": p.stack} for p in players])
         self._record_actions(now, "table")
         self._advance(now, moved=True)
-        if bomb and self.hand and (self.hand.to_act is not None or self.hand.waiting == "bids") and self.deadline is not None:
-            self.deadline += self.clock.bomb
+        last = self.history[-1] if self.history else None
+        called = last and not flip and ((last["game"], bool(last.get("double"))) != (game, double) or bomb and not last.get("bomb"))
+        if self.hand and (self.hand.to_act is not None or self.hand.waiting == "bids") and self.deadline is not None:
+            self.deadline += (self.clock.bomb if bomb else 0) + (self.clock.call if called else 0)
         if bomb and self.passing and self.act_seconds is not None:
             self.passing = {pid: until + self.clock.bomb for pid, until in self.passing.items()}
 
@@ -2303,6 +2326,11 @@ class Table(HouseTable, WatchTable, EveningTable):
             elif self.hand.waiting == "deal":
                 if moved:
                     self.deadline = now + self.clock.runout + unseen
+                return
+            elif self.hand.waiting == "throw":
+                if moved:  # by what everybody has seen, so the time says nothing about the die
+                    show = _show_time(self._hand_view(self.hand, None), self.told)
+                    self.deadline = now + (show + Clock.throw) * self.clock.throw / Clock.throw
                 return
             elif self.hand.to_pass:
                 if self.passing is None:
@@ -2395,7 +2423,7 @@ class Table(HouseTable, WatchTable, EveningTable):
         self.raked += hand.raked
         self.own = {pid: self._hand_view(hand, seat) for seat, pid in self.dealt.items() if self.people[pid].token}
         view = self._hand_view(hand, None)
-        self.hunt = [_card(c, own=False) for c in hand.rest_of_board()]
+        self.hunt, self.hunt_dice = [_card(c, own=False) for c in hand.rest_of_board()], [_die(d) for d in hand.rest_of_dice()]
         for old in self.history:
             old.pop("seals", None)  # too big to keep for every old hand
             old.pop("log", None)
@@ -2654,7 +2682,7 @@ class Table(HouseTable, WatchTable, EveningTable):
         return {"title": self.title, "stakes": self.stakes, "games": self.games, "rotate_every": self.rotate_every,
                 "run_twice": self.run_twice, "roll": self.roll, "choice": self.choice, "draw": self.draw,
                 "act_seconds": self.act_seconds, "bank_seconds": self.bank_seconds, "bank_hands": self.bank_hands, "bomb": self.bomb, "double": self.double, "straddle": self.straddle,
-                "house": self.house, "bounty": self.bounty, "bounty_card": self.bounty_card, "hot_streak": self.hot_streak, "side": self.side, "side_amount": self.side_amount, "side_cap": self.side_cap, "rake": self.rake, "rake_cap": self.rake_cap, "throws": self.throws, "sweat": self.sweat, "watch": self.watch_on, "credit": self.credit}
+                "house": self.house, "house_wait": self.house_wait, "bounty": self.bounty, "bounty_card": self.bounty_card, "hot_streak": self.hot_streak, "side": self.side, "side_amount": self.side_amount, "side_cap": self.side_cap, "rake": self.rake, "rake_cap": self.rake_cap, "throws": self.throws, "sweat": self.sweat, "watch": self.watch_on, "credit": self.credit}
 
     def _say_rake(self, now: float) -> None:
         if not self.rake:
@@ -2676,7 +2704,7 @@ class Table(HouseTable, WatchTable, EveningTable):
             self.hands_in_game, self.chooser = 0, None  # drawn anew
         played_for, raked = self._played_for(), (self.rake, self.rake and self.rake_cap)
         for key in ("title", "stakes", "games", "rotate_every", "run_twice", "roll", "choice", "draw", "act_seconds", "bank_seconds", "bank_hands", "bomb", "double", "straddle",
-                    "house", "bounty", "bounty_card", "hot_streak", "side", "side_amount", "side_cap", "rake", "rake_cap", "throws", "sweat", "credit"):
+                    "house", "house_wait", "bounty", "bounty_card", "hot_streak", "side", "side_amount", "side_cap", "rake", "rake_cap", "throws", "sweat", "credit"):
             if key in new:
                 setattr(self, key, new[key])
         if (self.rake, self.rake and self.rake_cap) != raked:  # nobody pays it without having been told
@@ -2828,6 +2856,8 @@ class Table(HouseTable, WatchTable, EveningTable):
             elif e["type"] in ("ante", "blind", "straddle", "bring_in", "fold", "check", "call", "bet", "raise", "complete", "draw", "discard", "split", "bid", "take"):
                 self._record(now, "act", number=self.hand_number, seat=e["seat"], person=self.dealt[e["seat"]],
                              action=e["type"], amount=e.get("amount"), count=e.get("count"), by=by)
+            elif e["type"] == "reshuffle":
+                self._say(now, f"The deck ran out: {WENT_BACK[e['of']]} shuffled back in")
         self.logged = len(self.hand.log)
 
     def _record_end(self, hand: Hand, now: float) -> None:
@@ -2882,7 +2912,7 @@ class Table(HouseTable, WatchTable, EveningTable):
                 "drawn": {"bomb": self.bombing, "double": self.doubling} if self.choice == RANDOM and not self._draw_due() else None,
                 "act_seconds": self.act_seconds, "bank_seconds": self.bank_seconds, "bank_hands": self.bank_hands, "bomb": self.bomb, "double": self.double, "straddle": self.straddle,
                 "throws": self.throws, "sweat": self.sweat, "watch": self.watch_on, "credit": self.credit,
-                "house": self.house, "bounty": self.bounty, "bounty_card": self.bounty_card, "hot_streak": self.hot_streak, "side": self.side, "side_amount": self.side_amount, "side_cap": self.side_cap, "rake": self.rake, "rake_cap": self.rake_cap, "game": self.games[self.game_index],
+                "house": self.house, "house_wait": self.house_wait, "bounty": self.bounty, "bounty_card": self.bounty_card, "hot_streak": self.hot_streak, "side": self.side, "side_amount": self.side_amount, "side_cap": self.side_cap, "rake": self.rake, "rake_cap": self.rake_cap, "game": self.games[self.game_index],
                 # With dealer's choice nobody knows what comes next, or when.
                 "next_game": self.games[(self.game_index + 1) % len(self.games)] if self.choice == "off" else None,
                 **({"practice": True} if self.practice else {}), **({"cents": True} if self.cents else {}),
@@ -2893,6 +2923,7 @@ class Table(HouseTable, WatchTable, EveningTable):
                 {"id": p.id, "name": p.name, "seat": p.seat, "stack": chips[p.seat] if self._in_hand(p) else p.stack,
                  "sitting_out": p.sitting_out, "away": p.sitting_out and p.timed_out, "connected": p.id in self.online, "left": p.token is None,
                  **({"bot": True} if p.id in self.bots else {}), **({"leaving": _ms(self.leaving[p.id])} if p.id in self.leaving else {}),
+                 **({"leaving_hands": self.leaving_hands[p.id]} if p.id in self.leaving_hands else {}),
                  "bank": int(p.bank + 0.001)}  # before the turn that is running; its own part is in the timer
                 for p in sorted(self.people.values(), key=lambda p: p.seat)],
             "watchers": [{"id": w.id, "name": w.name, "connected": w.id in self.online} for w in self.watchers.values()],
@@ -3049,8 +3080,9 @@ class Table(HouseTable, WatchTable, EveningTable):
             "wins": [{k: w[k] for k in ("run", "pot", "half", "seat", "amount", "hand") if k in w} for w in v["wins"]],
             **({"roll": self.rolled} if self.rolled else {}),
             **({"auction": self._auction_view(v["auction"])} if "auction" in v else {}),
+            **({"dice": {"seals": list(v["dice"]["seals"]), "thrown": [_die(d) for d in v["dice"]["thrown"]], "out": list(v["dice"]["out"])}} if "dice" in v else {}),
             "seals": [list(deck) for deck in v["seals"]],
-            "log": [{k: e[k] for k in ("type", "seat", "amount", "count", "name", "deck", "run", "pot", "half", "open", "keep", "card", "to") if k in e} for e in v["log"]],
+            "log": [{k: e[k] for k in ("type", "seat", "amount", "count", "name", "deck", "run", "pot", "half", "open", "keep", "card", "to", "n", "of") if k in e} for e in v["log"]],
         }
 
     def _auction_view(self, a: dict) -> dict:
@@ -3068,7 +3100,7 @@ class Table(HouseTable, WatchTable, EveningTable):
               "choice", "draw", "choosing", "chooser", "orbit", "kept", "picked",
               "act_seconds", "bank_seconds", "bank_hands", "bomb", "bombing", "double", "doubling", "practice", "bots", "asleep", "cents", "straddle",
               "bounty", "bounty_card", "hot_streak", "named", "streak", "side", "side_amount", "side_cap", "rake", "rake_cap", "raked", "round", "aside", "short", "raises", "throws", "flip_wait",
-              "house", "house_next", "house_last", "house_past", "merged", "browsers", "put_out", "quiet", "missed", "sweat", "sweats", "runs", "credit", "credits", "coming", "passing", "closing", "leaving")
+              "house", "house_wait", "hosted", "house_next", "house_last", "house_past", "merged", "browsers", "put_out", "quiet", "missed", "sweat", "sweats", "runs", "credit", "credits", "coming", "passing", "closing", "leaving", "leaving_hands")
 
     def dump(self) -> tuple[dict, dict | None]:
         state = {k: getattr(self, k) for k in self._SAVED}
@@ -3078,14 +3110,16 @@ class Table(HouseTable, WatchTable, EveningTable):
             state["choice"] = "off"
         if state["random"][1]:
             state["new_settings"] = {**self.new_settings, "choice": "off"}
-        # Games with an auction go beside the list as well: an older version cannot deal them, and plays the others.
-        if set(self.games) & AUCTIONS:
-            state["auctions"] = [self.games, self.game_index]
-            state["games"] = _older(self.games)
-            state["game_index"] = state["games"].index(self.games[self.game_index]) if self.games[self.game_index] in state["games"] else 0
-        if set(self.new_settings.get("games") or []) & AUCTIONS:
-            state["auctions_next"] = self.new_settings["games"]
-            state["new_settings"] = {**state["new_settings"], "games": _older(self.new_settings["games"])}
+        # New games go beside the list as well: an older version cannot deal them, and plays the others. Each step is what the version before it knows.
+        for key, new in (("dice", DICE), ("sohe5", {"sodrawbacc"}), ("auctions", AUCTIONS)):
+            games, index = state["games"], state["game_index"]
+            if set(games) & set(new):
+                state[key] = [games, index]
+                state["games"] = _older(games, new)
+                state["game_index"] = state["games"].index(games[index]) if games[index] in state["games"] else 0
+            if set(coming := state["new_settings"].get("games") or []) & set(new):
+                state[f"{key}_next"] = coming
+                state["new_settings"] = {**state["new_settings"], "games": _older(coming, new)}
         # With what is set aside: an older version reads this too, knows nothing of `aside`, and must not lose the chips.
         state["people"] = [{**asdict(p), "stack": p.stack + self.aside.get(p.id, 0)} for p in self.people.values()]
         state["online"] = sorted(self.online)
@@ -3106,14 +3140,15 @@ class Table(HouseTable, WatchTable, EveningTable):
                  "act_seconds": t.act_seconds, "bank_seconds": t.bank_seconds, "bank_hands": t.bank_hands,
                  "bomb": 0, "bombing": False, "double": False, "doubling": False, "practice": False, "bots": [], "asleep": False, "cents": False, "straddle": False,
                  "bounty": 0, "bounty_card": 0, "hot_streak": 0, "named": None, "streak": None, "side": "off", "side_amount": 0, "side_cap": 3, "rake": 0, "rake_cap": 0, "raked": 0, "round": None, "aside": {}, "short": None, "raises": {}, "throws": True, "flip_wait": {},
-                 "house": False, "house_next": None, "house_last": None, "house_past": [],
-                 "merged": [], "browsers": {}, "put_out": {}, "quiet": [], "missed": {}, "sweat": True, "sweats": {}, "runs": {}, "credit": 0, "coming": {}, "passing": None, "closing": None, "leaving": {},
+                 "house": False, "house_wait": 3, "hosted": {}, "house_next": None, "house_last": None, "house_past": [],
+                 "merged": [], "browsers": {}, "put_out": {}, "quiet": [], "missed": {}, "sweat": True, "sweats": {}, "runs": {}, "credit": 0, "coming": {}, "passing": None, "closing": None, "leaving": {}, "leaving_hands": {},
                  # Until Dec 28 2026 every limit was one that the host had agreed to.
                  "credits": {p["id"]: p["limit"] for p in state["people"] if p.get("limit")}, **state}
-        if "auctions" in state:
-            state["games"], state["game_index"] = state["auctions"]
-        if "auctions_next" in state:
-            state["new_settings"] = {**state["new_settings"], "games": state["auctions_next"]}
+        for key in ("auctions", "sohe5", "dice"):  # the longest list last
+            if key in state:
+                state["games"], state["game_index"] = state[key]
+            if f"{key}_next" in state:
+                state["new_settings"] = {**state["new_settings"], "games": state[f"{key}_next"]}
         now_random, next_random = state.get("random", (False, False))
         if now_random:
             state["choice"] = RANDOM
@@ -3153,15 +3188,16 @@ class Table(HouseTable, WatchTable, EveningTable):
         return t
 
 
+WENT_BACK = {"discards": "discards", "folded": "folded cards", "both": "folded cards and discards"}
 LAST = ("back", "left_at", "free")  # of a ledger line: what its person comes back with
 
 _FIRST_GAMES = {"nlhe", "plo", "plo5", "plo6", "tictac", "drawmaha", "omahabac", "omahajack", "drawmabacc", "drawmajack"}  # every game there was before double boards
 _SECOND_GAMES = {"pineapple", "sohe", "drawmaha49", "tictacbacc"}  # and those that came with them. Later versions store what they know
 
 
-def _older(games: list[str]) -> list[str]:
-    """Those that a version without auctions knows. It cannot do with none."""
-    return [g for g in games if g not in AUCTIONS] or ["nlhe"]
+def _older(games: list[str], new) -> list[str]:
+    """Those that a version without the `new` ones knows. It cannot do with none."""
+    return [g for g in games if g not in new] or ["nlhe"]
 
 
 def _undrawable(draw: str, games: list[str], bomb: float) -> str | None:
@@ -3248,9 +3284,9 @@ def _show_time(h: dict, told: int, pays: list[dict] = ()) -> float:
         won[w["seat"]] = won.get(w["seat"], 0) + w["amount"]
     log, flip, shows, time = h["log"][told:], h.get("kind") == "flip", 0, 0
     street = max((i for i, e in enumerate(h["log"][:told]) if e["type"] == "street" and e["name"] != "preflop"), default=0)
-    if any(e["type"] in ("blind", "straddle", "ante", "call", "bet", "raise") for e in h["log"][street:]):
+    if any(e["type"] in ("blind", "straddle", "ante", "call", "bet", "raise") for e in h["log"][street:]) and not (h["game"] in DICE and any(e["type"] == "show" for e in h["log"][:told])):
         time += .75  # bets go to the pot
-    if flip:
+    if flip and not told:  # later in Crayfish: only a die is new
         n = len(h["players"][0]["cards"]) or 5
         time += 1.14 + len(h["players"]) * .14 + n * len(h["players"]) * (.04 if n > 2 else .075) + n * .07
     for i, e in enumerate(log):
@@ -3260,7 +3296,9 @@ def _show_time(h: dict, told: int, pays: list[dict] = ()) -> float:
             time += .06 if flip else .42
         elif kind == "muck" and not h.get("roll"):
             time += .2
-        elif kind == "street" and e["name"] in RUNOUT:
+        elif kind == "die":
+            time += DIE
+        elif kind == "street" and e["name"] in RUNOUT and not (h["game"] in DICE and e["name"] != "flop"):
             time += .62 if e.get("run") else RUNOUT[e["name"]] + (.8 if e["name"] == "edges" else .26) * bool(h.get("double"))  # two boards: one row after the other
         elif kind == "run_twice":
             time += .7
@@ -3270,6 +3308,8 @@ def _show_time(h: dict, told: int, pays: list[dict] = ()) -> float:
             time += 1.03  # everybody's cards go at once
         elif kind == "draw_keep":
             time += .71
+        elif kind == "reshuffle":
+            time += SHUFFLE
         elif kind in ("discard", "split"):
             time += .45
         elif kind == "turned":  # everybody was all in with their bids
@@ -3286,8 +3326,9 @@ def _show_time(h: dict, told: int, pays: list[dict] = ()) -> float:
         return time + .59  # everybody else folded
     # Every part of the pot on each board is told on its own, the five you hold once.
     if any(w["half"] for w in h["wins"]):
-        draw = any(w["half"] in ("draw", "points") for w in h["wins"]) or hasattr(SPLITS.get(h["game"]), "worth")  # three picked cards need no board either
-        lines, time = (parts - draw) * (2 if "boards" in h else 1) + draw, time + .42
+        own = [k for k in halves([hand_type(k) for k in GAMES[h["game"]]["hands"]]) if k in ("draw", "points", "few")]
+        said = [k for k in own if any(w["half"] == k for w in h["wins"])]  # a pot of two chips has nothing for a third part
+        lines, time = (parts - len(own)) * (2 if "boards" in h else 1) + len(said), time + .42
     else:
         by: dict[int, list[int]] = {}
         for w in h["wins"]:
@@ -3301,6 +3342,10 @@ def _card(c: dict, own: bool) -> dict:
         return {"down": True}
     card = {k: c[k] for k in ("card", "deck", "i", "salt")}
     return {**card, "visible": c["visible"]} if own else card
+
+
+def _die(d: dict) -> dict:
+    return {k: d[k] for k in ("n", "i", "salt")}
 
 
 def _legal(legal: dict) -> dict:

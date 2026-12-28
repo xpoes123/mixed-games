@@ -27,6 +27,7 @@ One Python 3.12+ process, one uvicorn worker, FastAPI + WebSocket, SQLite, vanil
 | `poker/house.py` | a round of blackjack or baccarat with the button as the bank, and the table's side of it | engine.py |
 | `poker/table.py` | people, join requests, seats, stacks, rotation, timers, `view_for(person)`. No I/O | engine.py |
 | `poker/evening.py` | the end of an evening, the table's side of it: the last round, and who must go when | table.py |
+| `poker/static/call.js` | another game than the hand before: who picked what, and how it differs, large before the first decision | table.js, rules.js |
 | `poker/watch.py` | people who watch, the table's side of it: a list of their own, and what they are sent and may send | table.py |
 | `poker/bots.py` | what a bot does with the state its seat is sent. Also used by `tools/bots.py` | PokerKit |
 | `poker/store.py` | SQLite: the tables, and the game log | nothing |
@@ -91,7 +92,7 @@ A street on which you only pick from your own cards adds a key, only then: `"pic
 10. Headers everywhere: CSP `default-src 'self'` with no inline script, HSTS, nosniff, frame-ancestors 'none',
     Referrer-Policy no-referrer, Cache-Control no-store on API, X-Robots-Tag noindex.
 11. The database is mode 0600. When a hand ends, the deck, salts and never-shown cards are erased.
-12. The one exception to 1 and 11 is rabbit hunting: when a hand ends before the board is complete, the missing board cards (at most 5, in Tic Tac Tomaha 9, in Tic Tac Tesseract 16, on two boards twice as many, no
+12. The one exception to 1 and 11 is rabbit hunting: when a hand ends before the board is complete, the missing board cards (at most 5, in Tic Tac Tomaha 9, in Tic Tac Tesseract 16, on two boards twice as many, in Crayfish also the dice, no
     others) stay in memory, never on disk, until the next deal. If someone who was dealt in asks, everyone sees them, marked apart from the
     board. Nobody asks: nobody ever gets them. Never while the hand is running, and never a folded or mucked card.
 13. Run it twice: answers are open. Who said twice is seen at once, and the log names who wanted it once. What somebody always answers is theirs alone until it is used. A card of either run is sent when its street is dealt, never before.
@@ -121,12 +122,17 @@ A street on which you only pick from your own cards adds a key, only then: `"pic
     sent to that player as in every game. The history in the browser keeps no pick of anybody else while the hand goes on, and the file of an unfinished hand has none. After the hand the picks, the bids and the last open card
     may be read in the history and are in hand files: the whole table saw them. The cards that were dealt face down stay as private as any (rule 1). The server's game log has the amounts of the bids and no card. Stored tables hold bids and
     picks like decks: secret, and a restart goes on in the middle of the auction. Tests: `tests/test_privacy_auction.py`, the referee in `tests/test_privacy_hands.py`, `test_picks_of_an_auction_are_not_kept_during_the_hand`.
+25. Dice. What a die will show is in nothing the server sends, to anybody, before it is thrown: only its seal is, from the start of the hand. Waiting for a throw looks the same and takes the same time whatever comes, and with everybody all in
+    nobody can hasten or hold it. The number and the salt go out together with the throw, one die at a time. Dice that were not thrown are erased with the deck, unless a rabbit hunt asks for them (rule 12). Stored tables hold them like decks: secret.
+    Tests: `tests/test_crayfish.py`, the referee in `tests/test_privacy_hands.py`.
 
 ## Shuffle and seals
 - Shuffle with `secrets.SystemRandom`. Never `random`, never a stored or time seed.
 - Before dealing, publish `seals[i] = SHA256(salt_i || i || card_i)` for all 52, each salt 16 random bytes.
 - A visible card carries `{card, i, salt}` so the browser can check it. Unseen cards carry neither.
-- Draw games can run out: reshuffle the discards into a new sealed deck and say so in the log. Never reuse a salt.
+- Draw games can run out: reshuffle the discards into a new sealed deck and say so in the log. Never reuse a salt. Be explicit about it: the rules of a game say it, the place where the game is picked says
+  "Discards may be shuffled back in" when it can happen with the number of players there are, and the felt says "Discards shuffled back in" (or "Folded cards ...") for a good second before the next card.
+- The dice of Crayfish are drawn with `secrets.randbelow` before the deal and sealed with the deck, at 52 and 53 as `d1` to `d6`, each with its own salt. The browser checks them like cards.
 - This proves the deck was not changed after the deal. It does not prove the server did not peek. Say so in the UI.
 
 ## Joining
@@ -139,6 +145,9 @@ none -> pending -> member, or declined. Host sees name and requested stack, may 
   A name uses one script, and no invisible or rare look-alike letters.
 - Declined twice blocks that cookie at that table. The host can lock the table to new requests.
 - The host may name a co-host, who can approve and decline new people, answer other players' rebuys (never their own, never more than was asked), and nothing else. Only the host can hand an existing seat to a new device. Nobody is ever approved automatically.
+- What is new is told once in each browser, from `static/news.js`, which is written by hand for every update. While the table waits the list comes by itself, in a running game a line at the notices when you
+  have nothing to decide. Your turn closes the list, and it is told again later. A small update tells one line that goes by itself after 15 seconds, and nobody who is here for the first time; a big one tells everybody.
+  Only the host reads what only the host can set; the others can ask for it with one press, which writes a line in the chat. It stays in the settings as "What's new". The server knows nothing of it.
 - The settings have a part for what changes the table for everybody, "Host", next to "Yours" and "Appearance". Only the host and co-host have it, each with what they may do: for a co-host that is a flip at once.
   Everybody else has only their own settings; the server refuses the rest whatever the page shows. Who may pause while the host is away finds that under "Yours".
 - Host away 5 minutes with no co-host: play continues, the longest-seated player may pause and resume, requests wait.
@@ -194,7 +203,7 @@ who is not a member.
   and no shorter. Who runs out of time while disconnected is sat out, and sits in again by coming back.
   Who runs out of time is away from the next hand, and has 5 seconds for each later turn in this one, until they act or say they are back. Two dealer's choices missed
   in a row, with nothing done in between, put them away as well, after the hand they are dealt.
-- 8-game order: 2-7 Triple Draw, Limit Hold'em, Omaha 8, Razz, Stud, Stud 8, No Limit Hold'em, PLO. Host may choose a subset, Crazy Pineapple, PLO with 5 or 6 cards, Simultaneous Omaha Hold'em, Auction, Tic Tac Tomaha, Tic Tac Tesseract, Drawmaha, Drawmaha 49, Omahabac, Omahajack, Drawmabacc, Drawmajack, Tic Tac Drawmabacc and Omaha 49 Pass.
+- 8-game order: 2-7 Triple Draw, Limit Hold'em, Omaha 8, Razz, Stud, Stud 8, No Limit Hold'em, PLO. Host may choose a subset, Crazy Pineapple, PLO with 5 or 6 cards, Simultaneous Omaha Hold'em, SOHE Omahabac, SOHE Omahajack, SOHE Drawmaha, SOHE Drawmabacc, Auction, Crayfish, Tic Tac Tomaha, Tic Tac Tesseract, Drawmaha, Drawmaha 49, Omahabac, Omahajack, Drawmabacc, Drawmajack, Tic Tac Drawmabacc and Omaha 49 Pass.
 - Crazy Pineapple: three cards, no limit, betting before and on the flop as in Hold'em. Then everybody still in, also all in, throws one card away face down and gets none back; then turn, river
   and showdown with the two cards left. The discards go in turn from the left of the button, but nobody has to wait: pick and press before your turn, and the page sends it when that comes, a
   moment later (250 to 700 ms, so nobody sees who had decided). Others see that somebody has thrown a card away, no more; the card is as private as a folded hand. All-in hands
@@ -206,11 +215,14 @@ who is not a member.
   It goes like the discard above, in turn and with no need to wait. Then flop, turn, river, one board. Half the pot for the best Hold'em hand, the best five of the two cards and the board; half for the
   best Omaha hand, exactly two of the four. The odd chip goes to the Omaha half. Others see that somebody has split, never how, until those cards are shown: then the two for Hold'em lie first, a little
   apart. All-in hands open after the last split. Out of time or gone: the highest pair is for Hold'em, or else the two highest cards. Seven players at most.
-- Its three sisters: seven cards, pot limit, split at the same moment and as secretly, half the pot for each hand, six players at most. Simultaneous Omaha Baccarat and Simultaneous Omaha Blackjack: three
-  for baccarat or blackjack, which the board does not touch, and four for Omaha; if all are bust the Omaha hand takes both halves. Simultaneous Hold'em Draw: two for Hold'em and five for a poker
-  hand of their own; after the flop betting one draw as in Drawmaha, to those five only. Out of time: the best three for baccarat or blackjack, and of those the ones that leave the best four; in the draw
-  nothing is thrown away. In the menu all four are one entry, SOHE, and then with what; a random game draws the entry first. The first two may have a double board and may be run twice, the
-  three cards then counting once. Simultaneous Hold'em Draw may be run twice but has no double board: with six players the deck would be too short for a fair draw.
+- SOHE with seven cards: pot limit, split at the same moment and as secretly, always two for Hold'em and five that are a whole hand of another game, with its parts and its draw. SOHE Omahabac, SOHE Omahajack
+  and SOHE Drawmaha have three equal parts, SOHE Drawmabacc four: Hold'em, and then what the five would play for in their own game, by its rules (who is bust, nobody has a hand). The odd chips go to
+  Omaha, then Hold'em, then the others. The draw of the last two comes after the flop betting, as in Drawmaha, to the five only: the two for Hold'em stay. Out of time: the split as in SOHE, in the draw
+  nothing is thrown away. In the menu all five are one entry, SOHE, and then with what; a random game draws the entry first. Six players at most.
+- Cards in these: seven each and five on the board leave 10 with six players, so without a draw the deck is never short: SOHE Omahabac and SOHE Omahajack may have a double board and may be run twice. With the draw it
+  can run out from four players on, if they throw away nearly everything (in Drawmaha from five): 21 cards are left after the flop with four players, 14 with five, 7 with six. Then folded cards and
+  the discards of the others are shuffled back in, and nobody can get back what they threw away: with six players there are always seven cards that are neither held nor one's own discards, and nobody
+  needs more than five. They may be run twice. No double board: a second flop would leave only four such cards.
 - Auction, with Hold'em (no limit) or Omaha (pot limit): everybody is dealt all cards but one, so one in Hold'em and three in Omaha. In the middle lie open cards, one for each player and one more.
   After the blinds and before the first bet everybody bids once, at the same time and in secret, from nothing to ten big blinds, never more than the stack. A bid cannot be changed. When all have bid,
   or after 15 seconds, all bids are shown and all of them go into the pot, also those of the players who lost. The highest bid picks a card first, then the next: one each. Equal bids are drawn by lot by the server, and
@@ -219,6 +231,10 @@ who is not a member.
 - After that it is a hand like any other. A bid is no bet: nobody has to match it, it never comes back, and it lies in the main pot, for which everybody plays who is still in, also somebody whose bid was
   all they had. Being all in is no reason not to pick. The time bank does not run in the auction and nobody is sat out for missing it. Bomb pot, double board, straddle and running it twice go with
   it; a flip has no auction, the cards are just dealt. In the menu it is one entry, Auction, and then with what.
+- Crayfish: Omaha, four cards, pot limit, exactly two of your own. Bet, all five board cards at once, bet, a die, bet, a second die, bet. A die takes out the board card with its number, counted from the left; a 6 takes none, and neither does a
+  number that came before. So three to five cards are left, and the hand is made with three of those. A card that is out stays where it lies, dimmed and with its die on it. With everybody all in the hands open and the server throws one die after the
+  other, 1.8 seconds apart from when the page is done with what came before; the page shows everybody's chances before each, over all 36 throws. Never run twice: the board is there already, and one die for everybody is the moment. Double board: one die takes the same place on both.
+  Bomb pot, straddle and flip go with it, in a flip both dice are thrown as in an all in. A rabbit hunt shows the dice that did not come, too.
 - Tic Tac Tomaha: four cards, pot limit, nine board cards in a square: bet, four corners, bet, four edges, bet, the centre, bet. A hand is exactly two of your own and the three of one row, column
   or diagonal. Best high hand wins. Never run twice.
 - Tic Tac Tesseract, short Tesseract: the same with sixteen board cards, four by four, so that every square of three by three in it is a Tic Tac Tomaha board. Bet, four corners, bet, the eight along the sides,
@@ -229,8 +245,11 @@ who is not a member.
   Omaha hand takes that part too. Drawmabacc and Drawmajack: Drawmaha in three equal parts, Omaha, the five cards, and the three cards left over.
 - Drawmaha 49 (also spelled Dramaha 49): Drawmaha, but the second half goes to the highest total of your own five cards after the draw: ace 1, two to ten their number, pictures 0. Four tens and a nine
   are the most, 49. No qualifier: 0 points is a hand too, and equal totals split. The draw is that of our Drawmaha, not the three cards at most of some rule books.
-- Omaha 49 Pass, short Pass 49: five cards, pot limit, half the pot for the best Omaha hand and half for the most points in your own five, counted as in Drawmaha 49. No draw: after the betting before the flop
+- Omaha 49 Pass, short Pass 49: five cards, pot limit, the pot in three equal parts: the best Omaha hand, the most points in your own five and the fewest, counted as in Drawmaha 49, so 0 is the best low. The table calls them Omaha, High and Low. No draw: after the betting before the flop
   everybody still in passes three cards to the left, after the flop's betting two, after the turn's one, and before the river's betting none. The numbers are in one place, `PASSES` in poker/games.py; the page has them as `PASS` in table.js.
+  - Equal totals share a part. One player can win Omaha and one of the others, which is more than half of the pot; High and Low together only if everybody left has the same total. The points need no board: they count once
+    when it is run twice or has two boards, and only the Omaha part is halved. Odd chips go to the first parts.
+  - Until version 21 of the hand files there were two parts, Omaha and the most points. Such hands stay in the history as they were; one that was being played at the update is cancelled and all bets go back.
   - To the next player still in, clockwise; two players swap. Exactly that many. Nobody can pass on what they are just being given. Who is all in passes too. If only one is left nothing is passed.
   - The pass comes first, then the next board card. So it is in Anaconda, where cards are passed as soon as the betting is over and everybody bets on what they got, and in the passing games with shared cards.
   - Everybody chooses at the same time, each with their own time and time bank, and the cards go together when the last one has chosen. Until then the others see that you are ready, and no more. No message, counter or order says which cards.
@@ -327,6 +346,10 @@ who is not a member.
   holds up nothing: while a hand runs it passes under cards, chips and plates, and the name and chips on a plate that is hit stay readable. No sound. Each person can switch it off, the host for the table (`throws`).
 - The bank, host setting `house`, off or on, only with dealer's choice. In place of a poker game the player with the button may be the bank for one round of blackjack or baccarat (`poker/house.py`), and sets the max bet
   for each player: at least a big blind, at most what their stack pays to everybody at once, a blackjack each or an even bet each in baccarat. This is checked again at the deal. The page offers three even sizes; the one chosen to start with is small enough that everybody can also split, double and win. The page shows no other limit. The bank stands behind the bets with its whole stack, which stays on its plate, and the round can never cost it more. Then the button moves on, and with once around the next player is asked.
+  - Who was the bank can be it again only after some orbits: host setting `house_wait`, 2, 3 or 5, or 0 for at once, default 3, in tables from before too. An orbit is one time that the button comes to them, in any game and mode; flips and hands without the button do not count,
+    nor do turns missed by sitting out. With 3 the third button after the round may be the bank again. One count for both games. A round without a bet or one called off is not counted. It is kept by person (`hosted`) and goes with their ledger line, so leaving, another seat, another device and a restart
+    change nothing; and a button that comes back after less than half the table had it does not count. There is no choice of 1, as the button never comes back sooner. The tiles are greyed out with "in 2 orbits" then, and the server refuses it (`bank_wait`).
+  - Each tile says in its corner what the bank gains on average, in percent of the bets (`EDGE` in poker/house.py, from the best play to a sensible friend's), and a line under the max bet the same in chips, if everybody bets the max.
   - Bets: 20 seconds, or until everybody connected has bet or passed. They are open and can be changed until then. One bet each, up to the max bet. A bet up to it is always taken, whatever the others do. Only a tie has a smaller max when the bank could not pay it on top of a max bet for everybody else; its button says so. No bet is ever cut. What counts
     is what a bet can win: a blackjack 3 to 2, a tie 11 to 1, and player and tie together, as a low tie pays both. Bets that lose make no room for others.
   - Blackjack: two packs, shuffled for each round. Players' cards lie open, the bank's second one not. The bank looks for a blackjack at once, and stands on every 17. A blackjack pays 3 to 2, and bets are even amounts so that nothing is rounded. Double on any first two cards,
@@ -342,8 +365,12 @@ who is not a member.
   Shift C goes straight to the question. They see the cards at your seat with what they make and "Only you"; the others see a short note and "Sees Maya" at the seat. Win chances are not worked out from these cards.
   When the hand ends they turn face down again, unless they are shown to all. On by default; the host can switch it off for the table (`sweat`).
 - Last round: the host says it, everybody sees it once on the felt and then how many hands are left beside the name of the game. The hand that runs does not count. After it the button goes to or past everybody who could be dealt in when it was
+- A change of game: when the hand is another game than the one before, or becomes a bomb pot or two boards, the middle of the felt says for 1.9 s who picked what, and under it the one thing that differs ("Now blackjack, not baccarat", worked out from cards, board, parts and what one does), else a line of its rules. It stands while the cards are dealt. The first board card and the first decision wait for it, and the server gives that decision 2 s more (`Clock.call`). A game this person has seen called three times this evening: 1.2 s, without its rules. The same game again: nothing. The name on the felt is white for that hand. One low, soft note, not for who picked it.
+- The rules of the game that is played: an i right of its (left) name on the felt. Where that has no room, beside the name at the top; on a narrow phone it takes the place of Copy link there, which is in Players too.
   said; who sits down later is not counted, who leaves or sits out is not waited for. Then the table pauses, and each page opens the ledger with Settle up, once in a browser. A flip that was asked for is played first. The host can take it back, or play on after it.
 - Leaving in 15, 30 or 60 minutes, from the dialog of Leave: the others see the minutes at the seat, then "Leaving". When the time is over only that person is asked, Leave or Stay. Nobody is ever sat out or removed by it.
+  Or in 1 to 99 hands: those they are dealt into, from the next one on. A round with a bank counts as one, a flip does not, as in the last round; sitting out does not count down. The seat says "8 hands left", in the last one "Last hand", then "Leaving". Minutes or hands, the later one holds.
+  When the last round is over first, or with the same hand, all are asked to settle up and nobody a second question.
 - The first time a browser is dealt a game, one or two lines of its rules (`FIRST` in static/rules.js) stand where the notices stand, until a tap, their first action or the end of the hand; in an auction until all bids are in. Not for Hold'em, in a flip or while watching.
 - Sitting out starts with the next hand and never folds the one you are in. It holds up no deal.
 - Everyone sees whose turn it is, never whether they have queued an action.

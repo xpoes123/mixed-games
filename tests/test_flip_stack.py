@@ -16,6 +16,7 @@ from test_handfile import JS_GAMES, fits, needs_node, node, plain, record
 from test_house import adds_up, bet, open_bank, rig, stand_out, table
 from test_ledger import balanced
 from test_bomb import settle
+from test_split_games import live_boards, throw
 from test_table import NOW, code, host, make, move, person
 
 
@@ -61,13 +62,13 @@ def test_side_pots_in_every_game(game):
         amount = rng.randint(1, top) if seed % 3 else top
         d = Hand.new("h", game, list(start.items()), button, Stakes(), flip=amount).dump()
         d["decks"][0] |= {"cards": rng.sample(CARDS, 52), "order": list(range(52))}
-        hand = Hand.load(d)
+        hand = throw(Hand.load(d))
         view = hand.view(None)
         ring = sorted(seats, key=lambda s: (s <= button, s))
         paid = {s: min(amount, start[s]) for s in ring}
         assert hand.done and {e["seat"]: e["amount"] for e in view["log"] if e["type"] == "ante"} == paid
         hole = {p["seat"]: [c["card"] for c in p["cards"]] for p in view["players"]}
-        boards = {r: [c["card"] for c in b] for r, b in enumerate(view["boards"], 1)} if "boards" in view else {None: [c["card"] for c in view["board"]]}
+        boards = live_boards(view)
         got, result = settle(game, ring, paid, set(), hole, boards), Counter()
         for w in view["wins"]:
             result[w.get("run"), w["pot"], w["seat"]] += w["amount"]
@@ -86,7 +87,7 @@ def test_the_browser_writes_the_same_file_of_it():
         if game not in READY:
             continue
         start = {0: 60, 2: 400, 5: 25}
-        hand = Hand.new("f", game, list(start.items()), 2, Stakes(), flip=60)
+        hand = throw(Hand.new("f", game, list(start.items()), 2, Stakes(), flip=60))
         js = node("return h.fromRecord(data);", record(hand, start, 0))
         assert js == plain(hf.dump_hand(hand, 0)) and [s["stack"] for s in js["seats"]] == [60, 60, 25]
 

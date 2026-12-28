@@ -10,7 +10,7 @@ import check_house
 from check_table import MEASURE, SAME, Browser, SeatRequest, Sim, Two, digest, parse, scenes, sync_playwright
 
 SIZES = {"low-phone": (360, 560), "iphone": (390, 664), "sideways": (740, 360), "upright-tablet": (820, 1100), "plain-laptop": (1366, 768)}
-GAMES = ["nlhe", "plo", "plo5", Two("plo"), "tictac", "tesseract", "sodraw", "drawmaha", "pineapple", "pass49"]
+GAMES = ["nlhe", "plo", "plo5", Two("plo"), "tictac", "tesseract", "sodraw", "sodrawbacc", "drawmaha", "pineapple", "pass49"]
 
 
 def watched(s, names=("Ines",)):

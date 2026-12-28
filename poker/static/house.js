@@ -381,6 +381,8 @@ export function mountRound(k) {
     key: onKey,
     /** Split or long hands beside the words under the bank's cards, on a phone. */
     crowded: () => !!h?.players.some((p) => k.P[p.seat].i % 4 === 1 && (p.hands.length > 1 || p.hands[0]?.cards.length > 3)),
+    /** The end has been said, though it is still being shown. */
+    told: () => told && !news && h?.phase === "done",
     busy: () => !!timer || news, // news: about to be told
     destroy() { clear(); form.remove(); play.remove(); cap.remove(); },
   };

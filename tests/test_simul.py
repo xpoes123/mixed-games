@@ -1,27 +1,29 @@
-"""The sisters of SOHE: seven cards, split before the flop in three for baccarat or blackjack and four for Omaha, or in two for Hold'em and five that are drawn to."""
-import itertools
+"""SOHE with seven cards: before the flop two are picked for Hold'em, and the other five are a hand of Omahabac, Omahajack, Drawmaha or Drawmabacc."""
 import json
 import random
+import re
 from collections import Counter
+from pathlib import Path
 
 import pytest
 
 from poker import engine
 from poker.bots import decide
 from poker.engine import CARDS, Hand, IllegalAction
-from poker.games import DOUBLE, SEATS, SPLITS, Stakes
-from poker.hands import usual
+from poker.games import DOUBLE, DRAWN as MOST, FIVES, GAMES, READY, SEATS, SPLITS, Stakes, may_reshuffle
+from poker.hands import describe, hand_type, usual
 from poker.table import Table
 from test_engine import OFF, choose_cards, drawable
 from test_engine_playouts import choose
 from test_pineapple import own
 from test_run_twice import rig
 from test_sohe import playout, to_the_split, two
-from test_split_games import Dealer, bacc, blackjack, paid_from_log, settle
+from test_split_games import Dealer, paid_from_log, settle
 from test_table import NOW, host, make, move, person
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
-SISTERS = ("sobacc", "sojack", "sodraw")
+SISTERS = ("sobacc", "sojack", "sodraw", "sodrawbacc")
+DRAWN = ("sodraw", "sodrawbacc")
 
 
 def down(h):
@@ -38,7 +40,7 @@ def down(h):
 def test_the_split_step_by_step(game):
     h = to_the_split(Hand.new("h", game, [(1, 1000), (2, 1000), (3, 1000)], 3, Stakes()))
     cut = SPLITS[game].cut
-    assert cut == (2 if game == "sodraw" else 3) and len(h.view(None)["board"]) == 0
+    assert cut == 2 and len(h.view(None)["board"]) == 0
     for seat in (1, 2, 3):
         assert h.to_act == seat and h.legal() == OFF | {"pick": {"do": "split", "count": cut}}
         for bad in (list(range(cut - 1)), list(range(cut + 1)), [0] * cut, [*range(cut - 1), 7]):
@@ -62,11 +64,15 @@ def play_out(game, holes, board, ways, stacks=(100, 100)):
 
 def test_only_the_split_counts():
     board = "2h7h9h" + "Jd" + "4c"
-    a, b = "Ah8hKd4s5cQsTc", "9s9dKs6s6d3c2d"  # 1: a flush for Omaha, 4 5 T for baccarat: 9. 2: three nines, and 6 K 3: 9 too, or 6 6 2: 4
-    assert play_out("sobacc", [a, b], board, [(1, [3, 4, 6]), (2, [2, 3, 6])]) == [("omaha", 1, 10, "Flush"), ("bacc", 1, 10, "9")]
-    assert play_out("sobacc", [a, b], board, [(1, [0, 1, 6]), (2, [2, 3, 5])]) == [("omaha", 2, 10, "Three of a kind"), ("bacc", 1, 5, "9"), ("bacc", 2, 5, "9")]
-    assert play_out("sojack", [a, b], board, [(1, [3, 4, 6]), (2, [2, 3, 4])]) == [("omaha", 1, 10, "Flush"), ("blackjack", 1, 10, "19")]  # 22 is over
-    assert play_out("sojack", [a, b], board, [(1, [2, 5, 6]), (2, [2, 3, 4])]) == [("omaha", 1, 20, "Flush")]  # all bust: no blackjack part
+    a, b = "Ah8hKd4s5cQsTc", "9s9dKs6s6d3c2d"
+    # 1: KQ for Hold'em. The five make a flush with Ah 8h, and 4 5 T are left: 9, or 19. 2: three nines, and with K 6 6 3 2 a pair of sixes that leaves K 3 2: 5, or 15.
+    ways = [(1, [2, 5]), (2, [0, 1])]
+    assert play_out("sobacc", [a, b], board, ways) == [("omaha", 1, 7, "Flush"), ("holdem", 2, 7, "Three of a kind"), ("bacc", 1, 6, "9")]
+    assert play_out("sojack", [a, b], board, ways) == [("omaha", 1, 7, "Flush"), ("holdem", 2, 7, "Three of a kind"), ("blackjack", 1, 6, "19")]
+    # K Q T and K 6 6 are left: both bust, and the best Omaha hand has their part too, as in Omahajack.
+    assert play_out("sojack", [a, b], board, [(1, [3, 4]), (2, [5, 6])]) == [("omaha", 1, 13, "Flush"), ("holdem", 1, 7, "One pair")]
+    # The flush was given to Hold'em: now it does not count for Omaha.
+    assert play_out("sobacc", [a, b], board, [(1, [0, 1]), (2, [3, 4])])[:2] == [("omaha", 2, 7, "Three of a kind"), ("holdem", 1, 7, "Flush")]
 
 
 def test_the_five_are_their_own_hand_and_the_two_stay():
@@ -85,8 +91,7 @@ def test_the_five_are_their_own_hand_and_the_two_stay():
     assert own(h, 1)[:2] == before[:2] and set(before[:2]) == {"Ah", "Kh"} and len(own(h, 1)) == 7
     h.act(2, "draw", cards=[2, 3, 4, 5, 6])
     assert set(own(h, 2)[:2]) == {"9s", "9d"}
-    wins = [(w["half"], w["seat"], w["hand"]) for w in down(h).wins]
-    assert [w[:2] for w in wins] == [("holdem", 1), ("draw", 1)] and [w[2] for w in wins] == ["Flush", "Four of a kind"]
+    assert [(w["half"], w["seat"], w["hand"]) for w in down(h).wins][1:] == [("holdem", 1, "Flush"), ("draw", 1, "Four of a kind")]
 
 
 def test_a_card_drawn_face_up_is_not_for_holdem():
@@ -102,17 +107,43 @@ def test_a_card_drawn_face_up_is_not_for_holdem():
             h.act(3, "draw_keep", flag=True)
         else:
             h.act(h.to_act, "check" if h.legal()["check"] else "call")
-    assert "9h" in own(h, 3) and [(w["half"], w["seat"], w["hand"]) for w in h.wins] == [("holdem", 2, "Two pair"), ("draw", 1, "Flush")]
+    assert "9h" in own(h, 3) and [(w["half"], w["seat"], w["hand"]) for w in h.wins if w["half"] != "omaha"] == [("holdem", 2, "Two pair"), ("draw", 1, "Flush")]
 
 
-def test_out_of_time_keeps_the_best():
-    for seed in range(300):
+def test_four_parts():
+    h = to_the_split(rig(["AhKhQc7s7d7c2s", "9s9dKs6s6d3c2d"], "2h9h5h" + "4c" + "8d", [101, 101], "sodrawbacc"))
+    h.act(1, "split", cards=[0, 1])
+    h.act(2, "split", cards=[0, 1])
+    # 1: 7 7 for Omaha leaves Q 7 2: 9. 2: 6 with 3 makes a straight to the 6 and leaves K 6 2: 8.
+    assert [(w["half"], w["seat"], w["amount"], w["hand"]) for w in down(h).wins] == [
+        ("omaha", 2, 5, "Straight"), ("holdem", 1, 5, "Flush"), ("draw", 1, 5, "Three of a kind"), ("bacc", 1, 5, "9")]
+
+
+def made(kind, *cards):
+    try:
+        return kind.from_game(*cards)
+    except ValueError:  # over 21, or no hand in the game it belongs to
+        return None
+
+
+def test_the_five_are_the_same_as_in_their_own_game():
+    """Every part but Hold'em's is what the other game gives for the same five cards."""
+    for seed in range(200):
         rng = random.Random(seed)
-        hole = rng.sample(CARDS, 7)
-        for game, value in (("sobacc", bacc), ("sojack", lambda c: blackjack(c) or -1)):
-            got = usual("split", hole, [], first=SPLITS[game])
-            assert len(set(got)) == 3 and value([hole[i] for i in got]) == max(map(value, itertools.combinations(hole, 3)))
-        assert len(set(usual("split", hole, [], first=SPLITS["sodraw"]))) == 2
+        cards = rng.sample(CARDS, 12)
+        hole, board = cards[:7], "".join(cards[7:])
+        for game, five in FIVES.items():
+            types = [hand_type(name) for name in GAMES[game]["hands"]]
+            assert types.pop(1) is SPLITS[game]
+            for ours, theirs in zip(types, (hand_type(name) for name in GAMES[five]["hands"]), strict=True):
+                a, b = (made(kind, "".join(xs), board) for kind, xs in ((ours, hole), (theirs, hole[2:])))
+                assert (a is None) == (b is None) and (a is None or describe(a) == describe(b))
+
+
+def test_out_of_time_gives_holdem_the_highest_pair_or_the_two_highest():
+    for hole, want in (("2c9d9hAsKc3d3h", "9d9h"), ("2c9dThAsKc3d4h", "AsKc"), ("2c2dThTs9c9d9h", "ThTs")):
+        cards = two(hole)
+        assert {cards[i] for i in usual("split", cards)} == set(two(want))
 
 
 # ---- random hands
@@ -125,14 +156,15 @@ def test_playouts(game):
     assert all(tally[k] for k in ("twice", "side pots", "fold", "showdown", "one each", "gave up after it")), tally
 
 
-def test_playouts_with_a_draw():
+@pytest.mark.parametrize("game", DRAWN)
+def test_playouts_with_a_draw(game):
     tally = Counter()
     for seed in range(250):
         rng = random.Random(seed)
         seats = rng.sample(range(10), rng.randint(2, 6))
         sizes = rng.choice([[1000], [3, 8, 14, 60], [40, 100, 350]])
         start, button = {s: rng.choice(sizes) + rng.randint(0, 2) for s in seats}, rng.choice(seats)
-        d = Hand.new("h", "sodraw", list(start.items()), button, Stakes(), ask_runs=rng.random() < .6).dump()
+        d = Hand.new("h", game, list(start.items()), button, Stakes(), ask_runs=rng.random() < .6).dump()
         d["decks"][0] |= {"cards": rng.sample(CARDS, 52), "order": list(range(52))}
         hand, ring = Hand.load(d), sorted(seats, key=lambda s: (s <= button, s))
         dealer, table, drawn = Dealer(hand, ring), [], []
@@ -171,7 +203,7 @@ def test_playouts_with_a_draw():
         paid = paid_from_log(view["log"], ring)
         paid[max(paid, key=paid.get)] = sorted(paid.values())[-2]
         runs = {r: [c["card"] for c in b] for r, b in enumerate(view["boards"], 1)} if "boards" in view else {None: table}
-        got = settle("sodraw", ring, paid, dealer.folded, dealer.hole, runs) if len(live) > 1 else {(None, 0, live[0]): sum(paid.values())}
+        got = settle(game, ring, paid, dealer.folded, dealer.hole, runs) if len(live) > 1 else {(None, 0, live[0]): sum(paid.values())}
         result = Counter()
         for w in view["wins"]:
             result[w.get("run"), w["pot"], w["seat"]] += w["amount"]
@@ -184,11 +216,12 @@ def test_playouts_with_a_draw():
 # ---- the deck
 
 @pytest.mark.parametrize("last", ["five", "refuse", "fold"])
-def test_six_players_who_all_draw_five(last):
+@pytest.mark.parametrize("game", DRAWN)
+def test_six_players_who_all_draw_five(game, last):
     """42 cards held and 3 on the flop leave 7. Then the discards of the others: never your own, and never a card twice."""
     for seed in range(80):
         rng = random.Random(seed)
-        h = Hand.new("h", "sodraw", [(i, 300) for i in range(6)], 5, Stakes(), ask_runs=True)
+        h = Hand.new("h", game, [(i, 300) for i in range(6)], 5, Stakes(), ask_runs=True)
         gone, seen_gone = {i: set() for i in range(6)}, []
         while not h.done:
             legal, seat = h.legal(), h.to_act
@@ -217,11 +250,92 @@ def test_six_players_who_all_draw_five(last):
         assert sum(h.stacks().values()) == 1800 and any(e["type"] == "reshuffle" for e in h.log)
 
 
+def all_draw(game, n, double=False, twice=False, fold=False):
+    """Everybody throws all five away, and the board is dealt to its end."""
+    h = Hand.new("h", game, [(i, 300) for i in range(n)], 0, Stakes(), ask_runs=twice, double=double)
+    rng = random.Random(1)
+    while not h.done:
+        legal = h.legal()
+        if choose_cards(h, rng):
+            continue
+        if h.waiting:
+            h.choose_runs(2) if h.waiting == "runs" else h.deal_next()
+        elif legal["draw"]:
+            h.act(h.to_act, "draw", cards=list(drawable(legal)))
+        elif twice and legal["raise"]:
+            h.act(h.to_act, legal["raise"]["kind"], legal["raise"]["max"])
+        elif fold and legal["check"] and h.view(None)["street"] == "flop" and not h.folded:
+            h.act(h.to_act, "fold")
+        else:
+            h.act(h.to_act, "call" if legal["call"] else "check")
+    return [e["of"] for e in h.log if e["type"] == "reshuffle"]
+
+
+@pytest.mark.parametrize("game", [g for g in READY if any(s[3] is True for s in GAMES[g]["streets"])])
+def test_when_the_deck_can_run_out(game):
+    """What the page says where the game is picked, for every number of players: with no fewer can it ever happen, and with these it does."""
+    assert MOST == 5
+    for n in range(2, SEATS[game] + 1):
+        for double in (False, True) if game in DOUBLE else (False,):
+            assert bool(all_draw(game, n, double)) == may_reshuffle(game, n, double), (game, n, double)
+        assert bool(all_draw(game, n, twice=True)) == may_reshuffle(game, n, True), (game, n)
+    assert set(all_draw(game, SEATS[game])) == {"discards"}
+
+
+def test_the_page_says_the_same():
+    page = Path(__file__).resolve().parent.parent / "poker/static"
+    table = lambda name, file: json.loads(re.sub(r"(\w+):", r'"\1":', re.search(name + r" = (\{.*?\});", (page / file).read_text())[1]).replace(" }", "}"))
+    able = {g: [next((n for n in range(2, 7) if may_reshuffle(g, n, more)), None) for more in (False, True)] for g in READY}
+    assert table("RUNS_OUT", "families.js") == {g: ns for g, ns in able.items() if any(ns)}
+    assert table("FIVES", "ending.js") == FIVES
+
+
+def test_what_goes_back_in_is_told():
+    assert not any(may_reshuffle(g, 6, True) for g in READY if not any(s[3] is True for s in GAMES[g]["streets"]))
+    assert all_draw("sodraw", 6, fold=True) == ["folded", "discards"]  # what was thrown away in this very draw comes last
+    t = make(6, games=["sodrawbacc"])
+    host(t, "start")
+    while t.hand:
+        legal = t.hand.legal()
+        if pick := legal.get("pick"):
+            move(t, "split", cards=list(range(pick["count"])))
+        else:
+            move(t, *(("draw",) if legal["draw"] else ("check" if legal["check"] else "call",)), **({"cards": list(drawable(legal))} if legal["draw"] else {}))
+    assert "The deck ran out: discards shuffled back in" in [e["text"] for e in t.view_for(person(t, 0).id, NOW)["log"]]
+
+
+@pytest.mark.parametrize("game", SISTERS)
+def test_a_hand_dealt_with_the_older_rules_is_not_read(game):
+    """The server then cancels it and gives the bets back: `_load` in poker/server.py does what is done here."""
+    d = Hand.new("h", game, [(1, 100), (2, 100)], 1, Stakes()).dump()
+    assert d["v"] == 2 and Hand.load(d).game == game
+    with pytest.raises(ValueError, match="rules of this game have changed"):
+        Hand.load(d | {"v": 1})
+    assert Hand.new("h", "sohe", [(1, 100), (2, 100)], 1, Stakes()).dump()["v"] == 1
+    t = make(3, games=[game])
+    host(t, "start")
+    move(t, "call")
+    state, hand = json.loads(json.dumps(t.dump()))
+    with pytest.raises(ValueError, match="rules of this game have changed"):
+        Table.load(state, hand | {"v": 1}, t.clock, NOW)
+    t = Table.load(state, None, t.clock, NOW)
+    t.void_hand(NOW)
+    assert t.hand is None and {p.stack for p in t.people.values()} == {1000} and t.games == [game]
+
+
+def test_an_older_version_keeps_the_rest_of_the_list():
+    t = make(3, games=["nlhe", "sodrawbacc", "auction", "sodraw"])
+    state, _ = json.loads(json.dumps(t.dump()))
+    assert state["games"] == ["nlhe", "sodraw"] and state["auctions"] == [["nlhe", "auction", "sodraw"], 0]
+    assert Table.load(state, None, t.clock, NOW).games == t.games
+
+
 def test_how_many_play_and_which_have_two_boards():
     assert {g: SEATS[g] for g in SISTERS} == dict.fromkeys(SISTERS, 6)
-    assert DOUBLE >= {"sobacc", "sojack"} and "sodraw" not in DOUBLE
-    with pytest.raises(ValueError):
-        Hand.new("h", "sodraw", [(1, 100), (2, 100)], 1, Stakes(), double=True)
+    assert DOUBLE >= {"sobacc", "sojack"} and not DOUBLE & set(DRAWN)
+    for game in DRAWN:
+        with pytest.raises(ValueError):
+            Hand.new("h", game, [(1, 100), (2, 100)], 1, Stakes(), double=True)
 
 
 @pytest.mark.parametrize("game", ["sobacc", "sojack"])
@@ -256,14 +370,15 @@ def test_restart_and_clock_in_the_split_and_in_the_draw(game):
         else:
             legal = t.hand.legal()
             move(t, "check" if legal["check"] else "call", now)
-    assert streets == {"split"} | ({"draw"} if game == "sodraw" else set())
+    assert streets == {"split"} | ({"draw"} if game in DRAWN else set())
 
 
-def test_how_the_others_split_and_drew_is_in_nothing_you_are_sent():
+@pytest.mark.parametrize("game", DRAWN)
+def test_how_the_others_split_and_drew_is_in_nothing_you_are_sent(game):
     """With a draw: neither the picks nor the places of what was thrown away, only how many."""
     for seed in range(15):
         rng = random.Random(seed)
-        t = make(4, games=["sodraw"])
+        t = make(4, games=[game])
         host(t, "start")
         while t.hand:
             legal = t.hand.legal()
@@ -287,7 +402,7 @@ def test_how_the_others_split_and_drew_is_in_nothing_you_are_sent():
 
 @pytest.mark.parametrize("game", SISTERS)
 def test_bots_split_and_draw(game):
-    """Every answer is legal, the split is never a bust hand if there is another, and what is drawn to is never a card for Hold'em."""
+    """Every answer is legal, and what is drawn to is never a card for Hold'em."""
     seen = Counter()
     for seed in range(12):
         rng, t = random.Random(seed), make(4, games=[game])
@@ -297,12 +412,9 @@ def test_bots_split_and_draw(game):
                 break
             p = t._actor()
             move_ = decide(t.view_for(p.id, NOW), rng)
-            held, legal = own(t.hand, p.seat), t.hand.legal()
-            if move_["action"] == "split" and game != "sodraw":
-                value = {"sobacc": bacc, "sojack": lambda c: blackjack(c) or -1}[game]
-                assert value([held[i] for i in move_["cards"]]) == max(map(value, itertools.combinations(held, 3)))
+            legal = t.hand.legal()
             if move_["action"] == "draw":
                 assert set(move_["cards"]) <= set(drawable(legal))
             seen[move_["action"]] += 1
             move(t, move_.pop("action"), **move_)
-    assert seen["split"] and (seen["draw"] > 0) == (game == "sodraw")
+    assert seen["split"] and (seen["draw"] > 0) == (game in DRAWN)

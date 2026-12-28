@@ -13,6 +13,7 @@ from poker.engine import Hand
 from poker.games import AUCTIONS, GAMES, ONCE, READY, Stakes
 from poker.table import Clock, SeatRequest, Table, parse
 from test_bomb import settle, step
+from test_split_games import live_boards
 from test_engine import DRY, drawable, rig
 from test_engine_playouts import paid_from_log
 from test_table import NOW, add, all_pass, code, host, make, move, person
@@ -432,7 +433,7 @@ def test_who_won_a_real_hand(game):
         paid = paid_from_log(view["log"], ring)
         paid[max(paid, key=paid.get)] = sorted(paid.values())[-2]
         hole = {s: [c["card"] for c in next(p for p in hand.view(s)["players"] if p["seat"] == s)["cards"]] for s in ring}
-        boards = {r: [c["card"] for c in b] for r, b in enumerate(view["boards"], 1)} if "boards" in view else {None: [c["card"] for c in view["board"]]}
+        boards = live_boards(view)
         if len(folded) == 3:
             want = next(s for s in ring if s not in folded)
         else:

@@ -1,0 +1,105 @@
+// What is new on the site, told once in each browser. Written by hand for every update, newest first, in the words one would use to a friend.
+// An entry: {id, date, lines, host}: at most three short lines, and those only the host is told. tests/test_news.py holds the limits.
+// A big one has `short`, the one line for a running game, and `parts` in place of lines: [heading, heading for the host or null, rows], a row [bold, rest, {rules, ask, on, off}].
+// rules: games whose rules the bold words open. ask: what one press says in the chat. on(table): it is on already. off(table): not said here.
+import { midway, wantsBet } from "./house.js";
+import { showRules } from "./rules.js";
+import { button, dialog, el, run } from "./panel.js";
+
+const HOST = "host", PLAYERS = "players";
+export const NEWS = [
+  { id: "2026-12-28", date: "December 28", short: "New games and more since last night.", parts: [
+    { title: "New games", rows: [
+      ["Auction Hold'em and Omaha", "bid for an open card", { rules: ["auction", "auctionplo"] }],
+      ["Crayfish", "Omaha, but dice take board cards away", { rules: ["crayfish"] }],
+      ["Omaha 49 Pass", "pass cards, then a three-way split", { rules: ["pass49"] }],
+      ["Tic Tac Tesseract", "sixteen cards, any three in a line", { rules: ["tesseract"] }],
+      ["SOHE Bacc, Jack, Draw", "split two and five", { rules: ["sobacc", "sojack", "sodraw", "sodrawbacc"] }],
+      ["Blackjack, baccarat", "a bank waits 3 orbits", { rules: ["blackjack", "baccarat"], off: (t) => !t.house || t.house_wait !== 3 }],
+      ["Two boards", "now in the Tic Tac games too", { rules: ["tictac", "tictacbacc"] }],
+      ["A change of game", "is said large, and the i opens the rules"],
+    ] },
+    { title: "For you", rows: [
+      ["Show a friend your cards", "tap a seat that folded", { off: (t) => !t.sweat }],
+      ["Flip for a whole stack", "in any game: tap a seat"],
+      ["Run it once or twice", "pick it once, in Settings", { off: (t) => t.run_twice === "off" }],
+      ["Lost it all?", "Rebuy while the winner is still shown"],
+      ["Leaving soon?", "Press Leave and say when"],
+      ["Coming back later?", "You get the chips you left with"],
+      ["Hand history", "filter for big pots or your hands"],
+      ["Only watching", "press Leave, then stay and watch", { off: (t) => !t.watch }],
+    ] },
+    { title: "Ask the host for", for: PLAYERS, rows: [
+      ["Bounty card", "win with it and everybody pays you", { ask: "Can we play with a bounty card?", on: (t) => t.bounty_card > 0 }],
+      ["Hot streak", "win three in a row and get paid", { ask: "Can we play with hot streaks?", on: (t) => t.hot_streak > 0 }],
+      ["Squid or stand-up", "win over half of the main pot", { ask: "Can we play squid or stand-up?", on: (t) => t.side !== "off" }],
+      ["Random games", "a surprise game each time", { ask: "Can we play random games?", on: (t) => t.choice === "random" }],
+      ["Last round", "so everybody knows when it ends", { ask: "Can we play a last round?" }],
+    ] },
+    { title: "For your table", for: HOST, rows: [
+      ["Credit line", "friends buy in again without asking you"],
+      ["Bounty card", "extra chips for winning with one card"],
+      ["Hot streak", "extra chips from the third win in a row"],
+      ["Squid, stand-up", "win over half of the main pot"],
+      ["Random games", "for everybody, or only two-board bombs"],
+      ["Bank again after", "3 orbits, or as you like", { off: (t) => !t.house }],
+      ["Rake", "a percent of the pot, with a cap"],
+      ["Last round", "a few more hands, then Settle up"],
+    ], note: "All in Settings, Host." },
+  ] },
+];
+const HOLD = "poker.news", KEEP = 4; // in this browser: the newest entry that was seen. How many entries the list shows
+const newest = NEWS[0], asked = new Set();
+
+/** null: nothing kept here yet. "~" is after every id: nothing is told where it could not be remembered, nor to a test that did not ask. */
+function seen() {
+  try { return localStorage.getItem(HOLD) ?? (navigator.webdriver ? "~" : null); } catch { return "~"; }
+}
+const remember = () => { try { localStorage.setItem(HOLD, newest.id); } catch { /* blocked */ } };
+
+function partsOf(entry, host) {
+  if (entry.parts) return entry.parts.filter((p) => !p.for || (p.for === HOST) === host);
+  return [{ rows: entry.lines.map((x) => ["", x]) }, ...(host && entry.host?.length ? [{ title: "New for hosts", rows: entry.host.map((x) => ["", x]) }] : [])];
+}
+
+/** The list, from Settings or by itself. */
+export function showNews(s, send) {
+  const host = s.you.can.includes("settings"), t = s.table;
+  const row = ([bold, rest, o = {}]) => {
+    if (o.off?.(t)) return null;
+    const name = !bold ? "" : o.rules ? el("button", { type: "button", class: "link", title: "Rules", onclick: () => showRules(o.rules, o.rules[0], false) }, bold) : el("b", {}, bold);
+    const ask = o.ask && !s.you.watching && (o.on?.(t) || asked.has(o.ask) ? el("small", {}, asked.has(o.ask) ? "Asked" : "On") : el("button", { type: "button", class: "btn small", "aria-label": `Ask for it in the chat: ${bold}`,
+      onclick: async (e) => { const b = e.currentTarget; if (await run(send("chat", { text: o.ask }), b, "Asked in the chat.")) { asked.add(o.ask); b.textContent = "Asked"; b.disabled = true; } } }, "Ask"));
+    return el("li", {}, el("span", {}, name, bold && (bold.endsWith("?") ? " " : ": "), rest), ask);
+  };
+  const all = NEWS.slice(0, KEEP).map((entry) => el("section", {}, NEWS.length > 1 && el("p", { class: "note" }, entry.date),
+    partsOf(entry, host).map((p) => el("div", {}, p.title && el("h3", {}, p.title), el("ul", {}, p.rows.map(row).filter(Boolean)), p.note && el("p", { class: "note" }, p.note)))));
+  const ok = el("button", { class: "btn white wide", autofocus: true }, "Got it");
+  const d = dialog("What's new", el("div", { class: "all", tabindex: "0", role: "region", "aria-label": "What's new" }, all), el("form", { method: "dialog" }, ok));
+  d.classList.add("news");
+  d.querySelector(".all").scrollTop = 0;
+  d.addEventListener("close", () => { if (!d.late) remember(); });
+  return d;
+}
+
+/** Tells it by itself: the whole list while the table waits, else a line where the notices are, when you have nothing to decide. busy(): something else is open. */
+export function mountNews(send, { busy, redraw }) {
+  let list = null, line = 0, gone = false, timer = 0;
+  if (seen() === null && !newest.parts) remember(); // never been here: nothing is new to them
+  const fresh = () => !gone && (seen() ?? "") < newest.id;
+  const done = () => { remember(); redraw(); };
+  return {
+    update(s) {
+      if (list?.isConnected) { // your turn goes first. It is told again later
+        if (s.legal || s.house?.legal || wantsBet(s) || s.choosing?.yours) { list.late = true; for (const d of document.querySelectorAll("dialog.news, dialog:has(> .rules)")) d.close(); redraw(); }
+      } else if (fresh() && !line && !s.table.practice && !midway(s) && s.table.status !== "playing" && !busy()) (list = showNews(s, send)).addEventListener("close", redraw);
+    },
+    /** For the notices: [key, words, actions] or null. */
+    line(s) {
+      if (!fresh() || list?.isConnected || s.table.practice || s.table.status !== "playing" || s.legal || s.hand && !s.hand.done && s.hand.players.some((p) => p.person === s.you.id && !p.folded) || s.choosing?.yours || wantsBet(s)) return null;
+      if (!line) { line = Date.now(); if (!newest.parts) timer = setTimeout(() => { gone = true; done(); }, 15_000); } // a small one goes by itself
+      return { key: "news", words: newest.parts ? newest.short : `New: ${newest.lines[0]}`, actions: [["Got it", done], ["What's new", () => { list = showNews(s, send); list.addEventListener("close", redraw); redraw(); }, "white"]] };
+    },
+    destroy: () => clearTimeout(timer),
+  };
+}

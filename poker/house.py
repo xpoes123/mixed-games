@@ -26,6 +26,10 @@ GAMES = {"blackjack": {"name": "Blackjack", "packs": 2, "spots": ("hand",)},
 LOW_TIE = 2  # a tie up to here wins for the player's side
 TIE, LONG_TIE = 9, 11  # what a tie pays, and with six cards. A low tie always has six
 MAX_PAST = 20
+# What the bank gains on average, in percent of what is bet: from, to. In blackjack against the best play and against a sensible friend, in baccarat by where the bets are.
+# From tools/bank_odds.py, which reads them here; tests/test_house_odds.py measures them again.
+EDGE = {"blackjack": (.055, .911), "baccarat": (-.034, .046)}
+WAITS = (0, 2, 3, 5)  # orbits before somebody can be the bank again. No 1: the button never comes back sooner, so that would be no wait
 PAUSE = 2.6  # seconds before the first decision, while the page shows the deal
 
 
@@ -353,7 +357,27 @@ class HouseTable:
         """For whoever is choosing the game: what they may set as the max bet. `most` by game, which `max` is the least of."""
         if not self.house:
             return None
-        return self._max_bets(self.people[self.choosing["person"]].stack, max(1, len(self._ready()) - 1))
+        p, others = self.people[self.choosing["person"]], max(1, len(self._ready()) - 1)
+        offer = self._max_bets(p.stack, others)
+        return offer and {**offer, "wait": self._house_wait(p), "others": others, "edge": EDGE}
+
+    def _orbits(self, p) -> int:
+        """How often the button has come to them since they were the bank, the coming hand with it. Only their own turns count, whatever is dealt: so it is
+        the same in every mode, a flip changes nothing, and nor does sitting out. Not one that comes after less than half the table has had it: who leaves and takes a seat
+        behind the button gains nothing."""
+        turns, last = self.hosted[p.id]
+        return turns + (2 * (self.hand_number + 1 - last) >= len(self._ready()))
+
+    def _house_wait(self, p) -> int:
+        """For how many orbits they cannot be the bank yet, asked when the button comes to them."""
+        return max(0, self.house_wait - self._orbits(p)) if p.id in self.hosted else 0
+
+    def _house_turn(self, p) -> None:
+        """The button came to them."""
+        if p.id in self.hosted:
+            n = self._orbits(p)
+            if n != self.hosted[p.id][0]:
+                self.hosted = {**self.hosted, p.id: [n, self.hand_number + 1]} if n < max(WAITS) else {k: v for k, v in self.hosted.items() if k != p.id}
 
     def _max_bets(self, stack: int, others: int) -> dict | None:
         """The usual one is so small that the stack also pays when everybody splits, doubles both hands and wins."""
@@ -374,6 +398,8 @@ class HouseTable:
         if p.id != self.choosing["person"]:
             raise _no("forbidden")
         offer = self._house_offer()
+        if offer and offer["wait"]:
+            raise _no("bank_wait")
         if not offer or not offer["min"] <= m.max_bet <= offer["most"].get(m.game, 0) or m.game == "blackjack" and m.max_bet % 2:
             raise _no("illegal")
         self.house_next = {"game": m.game, "max_bet": m.max_bet, "cap": p.stack}  # the cap is for the version before, after a rollback
@@ -385,6 +411,7 @@ class HouseTable:
     def _house_begin(self, now: float, players: list, plan: dict) -> None:
         bank = next(p for p in players if p.seat == self.button)
         self.own, self.own_until, self.hunt, self.owed, self.rolled, self.house_last, self.quiet = {}, None, [], None, None, None, []
+        self.hunt_dice = []
         self.dealt = {p.seat: p.id for p in players}
         self.names = {p.seat: p.name for p in players}
         self.hand_id = secrets.token_hex(8)
@@ -468,7 +495,9 @@ class HouseTable:
         for seat, stack in ends.items():
             self.people[self.dealt[seat]].stack = stack
         self.house_last = self._house_names(r.view())
-        if nets:
+        if nets:  # a round without a bet or one that was called off is not one they had
+            known = {*self.people, *(g["person"] for g in self.gone)}
+            self.hosted = {k: v for k, v in self.hosted.items() if k in known} | {self.dealt[r.bank]: [0, self.hand_number]}
             self.house_past = [*self.house_past, {
                 "hand": r.id, "game": r.game, "at": int(now * 1000), "max_bet": r.max_bet, "bank": self.names[r.bank], "won": won,
                 "after": self.history[-1]["hand"] if self.history else None,  # the poker hand it came after

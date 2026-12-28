@@ -2,9 +2,17 @@
 // their names. Another one is one more pair here, another family one more line. `what`: what is picked in it.
 import { gameName, shortName } from "./panel.js";
 
+/** From how many players on the deck can run out in the games with a draw, so that discards are shuffled back in: with one board, and with two or where it may be run
+ * twice. As may_reshuffle in poker/games.py. */
+const RUNS_OUT = { sodraw: [4, 4], sodrawbacc: [4, 4], drawmaha: [5, 5], drawmaha49: [5, 5], drawmabacc: [5, 5], drawmajack: [5, 5], tictacbacc: [5, 4] };
+export const runsOut = (id, players, more) => players >= (RUNS_OUT[id]?.[+!!more] || Infinity);
+export const REUSED = "Discards may be shuffled back in";
+/** How many would be dealt in now. */
+export const ready = (s) => s.people.filter((p) => !p.left && !p.sitting_out && p.stack > 0).length;
+
 const FAMILIES = [
   { name: "Omaha", title: "Pot Limit Omaha", sizes: [[4, "plo"], [5, "plo5"], [6, "plo6"]] },
-  { name: "SOHE", what: "With", title: "Two hands at once: you split your cards", sizes: [["Hold'em", "sohe"], ["Baccarat", "sobacc"], ["Blackjack", "sojack"], ["Draw", "sodraw"]] },
+  { name: "SOHE", what: "With", title: "Two hands at once: you split your cards", sizes: [["Omaha", "sohe"], ["Omahabac", "sobacc"], ["Omahajack", "sojack"], ["Drawmaha", "sodraw"], ["Drawmabacc", "sodrawbacc"]] },
   { name: "Auction", what: "With", title: "Bid to pick a card first", sizes: [["Hold'em", "auction"], ["Omaha", "auctionplo"]] },
 ];
 

@@ -17,7 +17,7 @@ CUT = """(root)=>[...document.querySelectorAll(root+' :is(.seg span,.sections bu
 
 def gameshort(t):
     """The name of the game as the felt has it, as far as it is the same on every screen."""
-    return {"nlhe": "HOLD'EM", "sohe": "SOHE", "sobacc": "SOHE BACC", "sojack": "SOHE JACK", "sodraw": "SOHE DRAW", "tictac": "TIC TAC", "tictacbacc": "TIC TAC BACC", "plo": "PLO", "plo5": "PLO", "plo6": "PLO", "drawmaha49": "49", "pass49": "49", "auctionplo": "AUCTION"}.get(g := t.games[t.game_index], g.upper())
+    return {"nlhe": "HOLD'EM", "sohe": "SOHE", "sobacc": "SOHE OMAHABAC", "sojack": "SOHE OMAHAJACK", "sodraw": "SOHE DRAWMAHA", "sodrawbacc": "SOHE DRAWMABACC", "tictac": "TIC TAC", "pass49": "PASS 49", "auctionplo": "AUCTION PLO", "tictacbacc": "TIC TAC BACC", "plo": "PLO", "plo5": "PLO", "plo6": "PLO", "drawmaha49": "49", "pass49": "49", "auctionplo": "AUCTION"}.get(g := t.games[t.game_index], g.upper())
 
 
 def random_games(pw, size, out):
@@ -58,7 +58,7 @@ def random_games(pw, size, out):
     drawn.select_option("double_bombs")
     on = form.locator("[name=games]:checked").evaluate_all("L=>L.map(b=>b.value)")
     tick = lambda ids, to: form.locator("[name=games]").evaluate_all("(L,[ids,to])=>L.forEach(b=>{if(ids.includes(b.value)&&b.checked!==to)b.click()})", [ids, to])
-    tick([x for x in on if x not in ("tesseract", "sodraw")], False)
+    tick([x for x in on if x not in ("tesseract", "sodraw", "sodrawbacc")], False)
     p.sent.clear()
     p.need(form.get_by_text("None of these games can have two boards").count() == 1, "two boards without a game for them: not said at the setting")
     form.locator(".btn.white").click()
@@ -100,7 +100,7 @@ def random_games(pw, size, out):
             p.need(said.endswith(", double board, bomb pot"), f"drawn was {said}")
             p.need(gameshort(t) in g.locator("body").inner_text().upper(), f"the felt does not say {said}")
             if i == 1: p.shot("table-drawn")
-            p.need("two boards, bomb" in g.locator("body").inner_text(), f"the felt does not say two boards, bomb after {said}")
+            p.need("two boards, bomb" in g.locator("body").inner_text().lower(), f"the felt does not say two boards, bomb after {said}")
         if not t.hand:  # the very first one is due at once
             s.now = max(s.now, t._deal_at())
             t.tick(s.now)
@@ -226,6 +226,9 @@ def roles(pw, size, out):
     return p.end()
 
 
+REUSED = "Discards may be shuffled back in"
+
+
 def phones(pw, size, out):
     p = Page(pw, size, out, int(size.split("x")[0]) < 1000)
     g, small = p.g, min(p.w, p.h) < 500
@@ -258,8 +261,10 @@ def phones(pw, size, out):
         g.wait_for_timeout(120)
     p.still(s.view())
     g.wait_for_timeout(3200)
-    pick("Tic Tac Bacc")
+    pick("Tesseract")
     p.need(not note.is_visible() and not marked(), "a note without a phone")
+    pick("Tic Tac Bacc")
+    p.need(note.inner_text() == REUSED and not marked(), f"six players, a draw: it says {note.inner_text()}")
     for who, small_ones, words in (("host", s.ids[2:4], "Small on 2 phones"), ("other", s.ids[2:3], "Small on phones")):
         t.small = set(small_ones)
         t.host = me if who == "host" else s.ids[1]
@@ -269,9 +274,10 @@ def phones(pw, size, out):
         p.need(marked() == ["Tesseract", "Tic Tac Bacc", "Double board"], f"{who}: marked are {marked()}")
         p.need(not note.is_visible(), f"{who}: a note at Hold'em")
         before = menu.bounding_box()
-        pick("Tic Tac Bacc")
-        p.need(note.inner_text() == words and menu.bounding_box() == before, f"{who}: at Tic Tac Bacc it says {note.inner_text()}, and moves {before} {menu.bounding_box()}")
-        p.fits(".choose", 4, f"phones-menu-{who}")
+        for game, says in (("Tesseract", words), ("Tic Tac Bacc", REUSED)):  # the small sign stays on its button
+            pick(game)
+            p.need(note.inner_text() == says and menu.bounding_box() == before, f"{who}: at {game} it says {note.inner_text()}, and moves {before} {menu.bounding_box()}")
+            p.fits(".choose", 4, f"phones-menu-{who}-{game[:4]}")
         pick("Hold'em")
         pick("Double board")
         p.need(note.inner_text() == words, f"{who}: at a double board it says {note.inner_text()}")

@@ -15,7 +15,7 @@ from poker.games import GAMES, ONCE, READY
 from poker.table import REST
 
 ENDS = ("fold", "showdown", "river all in", "turn all in", "flop all in", "pre all in", "asked once", "twice", "flip", "stack flip", "roll", "squid round")
-DRAWS = ("drawmaha", "drawmaha49", "drawmabacc", "drawmajack", "tictacbacc", "pineapple", "sohe", "sobacc", "sojack", "sodraw", "pass49")
+DRAWS = ("drawmaha", "drawmaha49", "drawmabacc", "drawmajack", "tictacbacc", "pineapple", "sohe", "sobacc", "sojack", "sodraw", "sodrawbacc", "pass49")
 READING = 1.2  # what the page itself wants to keep free at the end
 
 
@@ -54,12 +54,13 @@ def ending(game, end, seed):
             before = s.view()
             for i in s.ids: t.flip and t.flip["answers"].get(i) is None and t.command(i, {"type": "flip_join", "yes": True}, s.now)
             while t.flip: s.now = max(s.now, t.next_event(s.now)); t.tick(s.now)
+            while t.hand: before = s.view(); s.now = t.next_event(s.now); t.tick(s.now)  # Crayfish: the dice of a flip, one after the other
             return s, before, s.view()
         while t.hand:
             before, h = s.view(), t.hand
             if h.waiting == "runs":
                 for i in list(t.asked): t.asked and t.command(i, {"type": "run_twice", "yes": end == "twice"}, s.now)
-            elif h.waiting == "deal":
+            elif h.waiting in ("deal", "throw"):
                 s.now = t.next_event(s.now); t.tick(s.now)
             elif h.view(None)["street"] == last and end.startswith("roll") and h.legal().get("call") and t.view_for(s.who(), s.now)["legal"].get("roll"):
                 t.command(s.who(), {"type": "roll_offer", "turn_id": t.turn_id, "call": 50}, s.now)

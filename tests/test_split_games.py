@@ -19,8 +19,8 @@ from test_table import NOW, code, host, make, move, person
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
 GAMES = {"drawmaha": ["draw"], "drawmaha49": ["points"], "omahabac": ["bacc"], "omahajack": ["blackjack"],
-         "drawmabacc": ["draw", "bacc"], "drawmajack": ["draw", "blackjack"], "tictacbacc": ["draw", "bacc"], "sohe": ["holdem"], "sobacc": ["bacc"], "sojack": ["blackjack"], "sodraw": ["draw"], "pass49": ["points"]}  # what is won next to "omaha" ("holdem" in sodraw), in order
-APART = {"sohe": 2, "sobacc": 3, "sojack": 3, "sodraw": 2}  # split in two hands: how many cards are picked. They have their own playouts: test_sohe.py, test_simul.py
+         "drawmabacc": ["draw", "bacc"], "drawmajack": ["draw", "blackjack"], "tictacbacc": ["draw", "bacc"], "sohe": ["holdem"], "sobacc": ["holdem", "bacc"], "sojack": ["holdem", "blackjack"], "sodraw": ["holdem", "draw"], "sodrawbacc": ["holdem", "draw", "bacc"], "pass49": ["points", "few"]}  # what is won next to "omaha", in order
+APART = {"sohe": 2, "sobacc": 2, "sojack": 2, "sodraw": 2, "sodrawbacc": 2}  # split in two hands: how many cards are picked. They have their own playouts: test_sohe.py, test_simul.py
 DRAWS = [g for g, parts in GAMES.items() if g not in (*APART, "pass49") and ("draw" in parts or "points" in parts)]
 PLAYOUTS, CHUNKS = int(os.environ.get("PLAYOUTS", 1210)), 11  # not a multiple of the number of games: every chunk plays them all
 
@@ -55,15 +55,31 @@ def hands_of(game, hole, board):
     """[Omaha hand, the others]. None when bust. APART: `hole` is after the split, the picked cards first."""
     if game in APART:
         one, rest = hole[:APART[game]], hole[APART[game]:]
-        four = lambda: max(omaha(pair, board) for pair in itertools.combinations(rest, 2))
-        two = lambda: max(map(rank5, itertools.combinations(one + board, 5)))
-        return {"sohe": lambda: [four(), two()], "sobacc": lambda: [four(), bacc(one)], "sojack": lambda: [four(), blackjack(one)], "sodraw": lambda: [two(), rank5(rest)]}[game]()
+        two = max(map(rank5, itertools.combinations(one + board, 5)))
+        if game == "sohe":
+            return [max(omaha(pair, board) for pair in itertools.combinations(rest, 2)), two]
+        first, *others = hands_of({"sobacc": "omahabac", "sojack": "omahajack", "sodraw": "drawmaha", "sodrawbacc": "drawmabacc"}[game], rest, board)
+        return [first, two, *others]
     pairs = {pair: omaha(pair, board) for pair in itertools.combinations(hole, 2)}
     top = max(pairs.values())
     left = [[c for c in hole if c not in pair] for pair, x in pairs.items() if x == top]
-    side = {"draw": lambda: rank5(hole), "points": lambda: points(hole), "bacc": lambda: max(map(bacc, left)),
+    side = {"draw": lambda: rank5(hole), "points": lambda: points(hole), "few": lambda: -points(hole), "bacc": lambda: max(map(bacc, left)),
             "blackjack": lambda: max((x for x in map(blackjack, left) if x is not None), default=None)}
     return [top, *(side[part]() for part in GAMES[game])]
+
+
+def live_boards(view):
+    """What settle() takes: {None: cards}, or {1: cards, 2: cards}, without those that a die took out in Crayfish."""
+    out = view.get("dice", {}).get("out", ())
+    boards = {r: b for r, b in enumerate(view["boards"], 1)} if "boards" in view else {None: view["board"]}
+    return {r: [c["card"] for i, c in enumerate(b) if i not in out] for r, b in boards.items()}
+
+
+def throw(hand):
+    """The dice of Crayfish once everybody is all in. Any other hand as it is."""
+    while hand.waiting == "throw":
+        hand.deal_next()
+    return hand
 
 
 def settle(game, ring, paid, folded, hole, runs):
@@ -161,7 +177,7 @@ class Dealer:
                 else:  # the open card is always the last, so its place says nothing
                     assert got == ([None] * (self.n - 1) + [self.open[p["seat"]]] if p["seat"] in self.open else [None] * self.n)
             for e in view["log"]:
-                assert set(e) <= {"type", "seat", "amount", "count", "name", "deck", "run", "pot", "half", "open", "keep"} or e["type"] == "draw_open"
+                assert set(e) <= {"type", "seat", "amount", "count", "name", "deck", "of", "run", "pot", "half", "open", "keep"} or e["type"] == "draw_open"
                 if e["type"] == "draw_open":
                     c = e["card"]
                     assert c["card"] in self.seen

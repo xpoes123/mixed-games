@@ -25,4 +25,7 @@ def test_the_games_with_a_word_all_split_their_cards():
     assert [game for _, game in re.findall(r'\["([^"]+)", "(\w+)"\]', sizes)] == list(SPLITS) and set(SPLITS) <= set(READY)
     table = (Path(__file__).parent.parent / "poker/static/table.js").read_text()
     apart = dict((g, (int(cut), int(cards))) for g, cut, cards in re.findall(r"(\w+): \[(\d), '(?:[^'\\]|\\.)+', '[^']+', (\d)\]", table))
+    [(cut, cards)] = re.findall(r"Object\.entries\(FIVES\)\.map\(\(\[game, five\]\) => \[game, \[(\d), '(?:[^'\\]|\\.)+', gameName\(five\), (\d)\]\]", table)  # the ones that split two and five
+    [fives] = re.findall(r"FIVES = \{([^}]*)\}", (Path(__file__).parent.parent / "poker/static/ending.js").read_text())
+    apart |= {g: (int(cut), int(cards)) for g in re.findall(r"(\w+):", fives)}
     assert apart == {g: (kind.cut, len(GAMES[g]["streets"][0][1])) for g, kind in SPLITS.items()}, "static/table.js says something else"

@@ -42,8 +42,9 @@ kbd { font: 600 11px/1 var(--font); opacity: .6; margin-left: 7px; }
 .pair > :only-child, .pair > [hidden] + :last-child, .pair > :first-child:has(+ [hidden]) { grid-column: 1 / -1; }
 .laterrow { display: grid; gap: 8px; }
 .laterrow div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.laterrow .four { grid-template-columns: repeat(4, 1fr); } .laterrow .own { grid-template-columns: 1fr 3fr; }
 .laterrow .btn { padding: 0 4px; }
-@media (max-height: 499px) { .laterrow { grid-template-columns: 1fr 2fr; align-items: center; } }
+@media (max-height: 499px) { .laterrow { grid-template-columns: 1fr 2fr; align-items: center; } .laterrow p { grid-row: span 2; } dialog:has(.laterrow) { max-width: 640px; padding-block: 14px; } dialog:has(.laterrow) form { gap: 8px; } dialog:has(.laterrow) h2 { margin-bottom: 8px; } }
 .saves:has(> :enabled) { position: sticky; bottom: -16px; z-index: 2; padding: 8px 0 calc(16px + env(safe-area-inset-bottom)); margin-bottom: -16px; background: var(--surface); } /* something was changed: Save stays in sight */
 #ask-more summary { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; font-weight: 600; color: var(--muted); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; list-style: none; }
 #ask-more summary::-webkit-details-marker { display: none; }
@@ -129,6 +130,17 @@ dialog[open] { animation: up .26s cubic-bezier(.2, 1, .3, 1); }
 dialog form { display: grid; gap: 14px; }
 dialog > * + .note, dialog > * + .btn { margin-top: 12px; }
 dialog.broad { max-width: 900px; }
+dialog.news[open] { display: flex; flex-direction: column; overflow: hidden; } /* the button stays in reach */
+.news h2 { margin-bottom: 20px; } .news form { margin-top: 14px; }
+.news .all { overflow: auto; min-height: 0; overscroll-behavior: contain; }
+.news h3 { margin: 0 0 4px; font-size: 13px; color: var(--muted); } .news section > div { padding-bottom: 16px; break-inside: avoid; }
+.news ul { margin: 0; padding: 0; list-style: none; }
+.news li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5.5px 0; line-height: 1.35; color: #dfe2e7; }
+.news li b, .news li .link { color: var(--text); font-size: inherit; font-weight: 650; }
+.news li .link { position: relative; display: inline; min-height: 0; padding: 0; line-height: inherit; text-align: left; } .news li .link::after { content: ""; position: absolute; inset: -6px 0; }
+.news li .btn { flex: none; min-width: 64px; margin: -2.5px 0; } .news li small { flex: none; min-width: 64px; text-align: center; color: var(--muted); }
+.news.news { max-width: 520px; }
+@media (min-width: 700px) { .news.news { max-width: 860px; } .news section { columns: 2; column-gap: 36px; } }
 @media (min-width: 900px) { dialog { margin: auto; border-radius: 12px; } dialog[open] { animation-name: rise; } @keyframes rise { from { translate: 0 14px; opacity: 0; } } }
 .qr { display: block; width: min(260px, 70vw, 44dvh); margin: 16px auto 0; background: #fff; fill: #000; border-radius: 8px; }
 .qr.gone { opacity: .12; }
@@ -208,6 +220,10 @@ dialog.broad { max-width: 900px; }
 #game:not(:disabled) { position: relative; padding: 2px 30px 2px 12px; margin-left: -6px; border-radius: 8px; background: var(--surface); }
 #game:not(:disabled)::after { content: ""; position: absolute; right: 13px; top: 50%; width: 7px; height: 7px; margin-top: -6px; border: solid #c6cad1; border-width: 0 2px 2px 0; transform: rotate(45deg); }
 #game b { font-weight: 700; }
+#game-i { display: none; flex: none; width: 44px; height: 44px; margin: 0 auto 0 -8px; padding: 0; place-items: center; background: none; border: 0; color: #c6cad1; } /* only when the felt has no room for it: .noinfo in table.js */
+#game-i i { width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px currentColor; font: 700 12px/18px var(--font); text-align: center; }
+#room:has(.noinfo) #game-i { display: grid; }
+@media (max-width: 479px) { #room:has(.noinfo) #nav-link { display: none; } } /* the link is in Players too */
 #game span { color: var(--muted); margin-left: 8px; }
 #game small { margin-left: 14px; }
 nav { display: flex; }
@@ -340,7 +356,9 @@ nav [aria-expanded=true] { color: #fff; background: var(--surface); }
 .question .random { height: 44px; margin: -4px 0; padding: 0 11px; border-radius: 8px; background: var(--surface-2); font-size: 14px; font-weight: 650; }
 .question .random[aria-pressed=true] { background: #fff; color: #0d0e10; }
 @media (max-width: 429px) { .question p { gap: 6px; } .question p :is(b, .check) { white-space: nowrap; } .question .random { padding: 0 8px; } .question p .link { padding: 0; } .question p .check { gap: 6px; } .question p i { display: none; } }
-.question p small { font-size: 13px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.question p small { font-size: 12px; font-weight: 600; line-height: 14px; color: var(--muted); }
+.question p b { white-space: nowrap; }
+.question p b:has(+ small:not([hidden])) i { display: none; }
 @media (max-width: 599px) { .question p b:has(+ small:not([hidden])) { display: none; } .question p small { flex: 1; } }
 .question .small { position: relative; }
 .question .small svg { position: absolute; right: 2px; top: 2px; width: 12px; height: 12px; opacity: .7; }
@@ -349,6 +367,7 @@ nav [aria-expanded=true] { color: #fff; background: var(--surface); }
 .question div span { width: 46px; margin-left: -52px; font-weight: 600; color: var(--muted); }
 .question div button { height: 44px; min-width: 44px; padding: 0 11px; border-radius: 8px; background: var(--surface-2); font-weight: 650; white-space: nowrap; }
 .question div [aria-pressed=true] { background: #fff; color: #0d0e10; }
+.question button:disabled { opacity: .4; cursor: default; }
 .question .deal { min-height: 50px; background: var(--accent); font-size: 17px; }
 @media (max-width: 899px) { /* many games on a phone: two full rows, then bomb and Deal side by side, so it hides no more of the table */
   .question.many { grid-template-columns: auto minmax(0, 1fr); gap: 8px 6px; padding: 10px; }
@@ -362,6 +381,7 @@ nav [aria-expanded=true] { color: #fff; background: var(--surface); }
 }
 @media (max-width: 899px) { .question.many.both div:last-of-type button:first-of-type { display: none; } } /* bomb and double board are switches there: with Deal they fit in one row */
 @media (max-width: 379px) { .question.many div:first-of-type button { white-space: normal; font-size: 12px; line-height: 14px; } } /* Drawmaha 49 and Tic Tac Bacc in two lines */
+@media (max-width: 599px) { .question.many .cards button:first-of-type:nth-last-of-type(5), .question.many .cards button:first-of-type:nth-last-of-type(5) ~ button { flex-basis: 26%; } } /* three and two, not four and a lonely one */
 @media (max-width: 599px) { .question.many .narrow { display: grid; grid-template-columns: repeat(var(--narrow), minmax(0, 1fr)); } }
 @media (max-width: 1359px) { #nav-leave { display: none; } } /* the bar would reach under the cards of the seat at the top. Settings begins with it */
 @media (min-width: 600px) and (max-width: 899px) { .question.many .wide { display: grid; grid-template-columns: repeat(var(--wide), minmax(0, 1fr)); } }
@@ -465,6 +485,7 @@ tr.mine div { display: flex; align-items: center; justify-content: space-between
   .grip { display: none; }
   @keyframes side { from { translate: 100% 0; } }
 }
+@media (max-width: 499px) { #game.long b { font-size: 11.5px; letter-spacing: -.02em; } }
 @media (max-width: 374px) { #game { font-size: 14px; } #game.low span, #game.low small { font-size: 12px; } #game.low:not(:disabled) { padding-right: 24px; } .notice > * { width: calc(50% - 58px); } .notice .btn { font-size: 12px; padding: 0 2px; } }
 #toast { position: fixed; inset: 5px 0 auto; margin: 0 auto; width: fit-content; max-width: min(480px, calc(100vw - 24px)); border: 0; border-radius: 8px; padding: 11px 16px; z-index: 90;
   background: #fff; color: #0d0e10; font-weight: 650; overflow-wrap: anywhere; pointer-events: none; }

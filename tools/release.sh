@@ -12,9 +12,13 @@ commit=$(git rev-parse HEAD)
 root=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
 python=$([[ -x .venv/bin/python ]] && echo "$PWD/.venv/bin/python" || echo "$root/.venv/bin/python")
 "${PLAYWRIGHT:?set PLAYWRIGHT to a Python that has playwright}" -c 'import playwright'
+last=$(git describe --tags --match 'release-*' --abbrev=0 2>/dev/null || true)
+if [[ -n $last ]] && ! git diff --quiet "$last" -- poker/static && git diff --quiet "$last" -- poker/static/news.js; then
+  echo "Reminder: the page has changed since $last, but poker/static/news.js has nothing new. Not needed if nobody would notice."
+fi
 # One after the other: the browser tests time out when the machine is busy with the unit tests. All of them run, to see every failure at once.
 bad=0
-nice "$python" -m pytest -q -n 4 || bad=1
+nice "$python" -m pytest -q -n "${TEST_WORKERS:-4}" || bad=1
 "$PLAYWRIGHT" tools/e2e.py || bad=1  # not nice: next to other work on the machine the pages would starve
 nice "$python" tools/survive.py restart --rounds 4 || bad=1
 ((bad == 0)) || { echo "Tests failed. No release."; exit 1; }

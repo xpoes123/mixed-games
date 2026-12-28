@@ -94,6 +94,7 @@ function untoldRound(state, before, round) {
 }
 
 const BEAT = 120; // at least this between two events, so a burst is a quick run of events and not one noise
+const READ = 4000; // no state waits longer than this for a change of game to be read, whatever the table says
 const PATIENCE = 1000; // no state waits longer than this for the ones before it
 const FAR = 3; // more events than this behind: go straight to the present
 const GAP = 1500; // away longer than this: the present, without playing what was missed
@@ -101,7 +102,7 @@ const LONGEST = 60_000; // no end takes longer to tell. If the table is stuck, t
 const DRIFT = .001; // how far two clocks may part, per second
 
 /**
- * Sits between the socket and the table. `table` is set once the table exists: {update(state, {fresh}), busy(), hurry(k), note(text)}.
+ * Sits between the socket and the table. `table` is set once the table exists: {update(state, {fresh}), busy(), hurry(k), note(text), holds()}.
  * send(type, fields): the socket's own. hidden(): is the tab in the background.
  */
 export function makeSync({ send, hidden = () => document.hidden, local = () => performance.now() }) {
@@ -133,6 +134,8 @@ export function makeSync({ send, hidden = () => document.hidden, local = () => p
       if (line.length > FAR || (hidden() && line.length > 1)) return jump(last(line).state);
       const { state, at } = line[0], now = local();
       if (shown && moved(shown, state) && !hidden()) {
+        const hold = Math.min(self.table.holds?.() || 0, READ - (now - at)); // a change of game is read first
+        if (hold > 0) { timer = setTimeout(pump, hold + 10); return; }
         if (now - at >= PATIENCE) { if (line.length > 1) return jump(last(line).state); }
         else {
           const wait = self.table.busy?.() ? PATIENCE - (now - at) : beat + BEAT - now;

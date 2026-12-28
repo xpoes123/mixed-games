@@ -159,19 +159,130 @@ def test_leaving_is_a_mark_and_nobody_is_thrown_out():
     assert mark(t, q) is None
 
 
-@pytest.mark.parametrize("bad", [{}, {"minutes": 5}, {"minutes": "30"}, {"minutes": True}, {"minutes": 30, "person": "x"}])
-def test_leaving_takes_three_times_and_only_your_own(bad):
+@pytest.mark.parametrize("bad", [{}, {"minutes": 5}, {"minutes": "30"}, {"minutes": True}, {"minutes": 30, "person": "x"},
+                                 {"hands": 0}, {"hands": 100}, {"hands": -1}, {"hands": "5"}, {"hands": 5.0}, {"hands": True}, {"hands": 5, "minutes": 30}, {"hands": 5, "minutes": None}, {"hands": 5, "person": "x"}])
+def test_leaving_takes_three_times_or_1_to_99_hands_and_only_your_own(bad):
     t = make(2)
     assert code(t.command, person(t, 1).id, {"type": "leaving", **bad}, NOW) == "invalid"
 
 
 def test_the_mark_goes_with_its_person():
     t = make(3)
-    for i, how in ((1, "leave"), (2, "watch")):
+    for i, how, what in ((1, "leave", {"minutes": 15}), (2, "watch", {"hands": 5})):
         p = person(t, i)
-        t.command(p.id, {"type": "leaving", "minutes": 15}, NOW)
+        t.command(p.id, {"type": "leaving", **what}, NOW)
         t.command(p.id, {"type": how}, NOW)
-    assert t.leaving == {}
+    assert t.leaving == t.leaving_hands == {}
+
+
+# --- leaving in so many hands ---
+
+def hands(t, p):
+    return {x["id"]: x.get("leaving_hands") for x in t.public_view(NOW)["people"]}[p.id]
+
+
+def test_hands_count_from_the_next_one_and_then_they_are_asked_and_stay():
+    t = make(3)
+    p = person(t, 1)
+    host(t, "start")
+    t.command(p.id, {"type": "leaving", "hands": 2}, NOW)  # in the middle of a hand, which does not count
+    assert hands(t, p) == 2
+    now = go(t, NOW)
+    for left in (1, 0):
+        deal(t, now)
+        t = reload(t, now)
+        p = t.people[p.id]
+        for pid in t.people:
+            t.set_online(pid, True, now)
+        assert hands(t, p) == left  # after the one that runs
+        now = go(t, now)
+    assert hands(t, p) == -1
+    deal(t, now)
+    assert hands(t, p) == -1 and p.token and p.id in t.dealt.values()  # still here, and still asked
+    t.command(p.id, {"type": "leaving", "minutes": None}, now)
+    assert hands(t, p) is None
+
+
+def test_minutes_or_hands_whichever_was_said_last():
+    t = make(2)
+    p = person(t, 1)
+    t.command(p.id, {"type": "leaving", "minutes": 15}, NOW)
+    t.command(p.id, {"type": "leaving", "hands": 99}, NOW)
+    assert mark(t, p) is None and hands(t, p) == 99
+    t.command(p.id, {"type": "leaving", "minutes": 60}, NOW)
+    assert mark(t, p) and hands(t, p) is None
+    t.command(p.id, {"type": "leaving", "hands": None}, NOW)
+    assert mark(t, p) is None and hands(t, p) is None
+
+
+def test_only_hands_they_are_dealt_into_count():
+    t = make(3)
+    p = person(t, 1)
+    host(t, "start")
+    now = go(t, NOW)
+    t.command(p.id, {"type": "leaving", "hands": 1}, now)
+    t.command(p.id, {"type": "sit_out"}, now)
+    for _ in range(3):
+        deal(t, now)
+        now = go(t, now)
+    assert hands(t, p) == 1
+    t.command(p.id, {"type": "sit_in"}, now)
+    deal(t, now)
+    assert hands(t, p) == 0
+    go(t, now)
+    assert hands(t, p) == -1
+
+
+def test_a_flip_does_not_count():
+    t = make(3)
+    host(t, "start")
+    now = go(t, NOW)
+    p = person(t, 1)
+    t.command(p.id, {"type": "leaving", "hands": 1}, now)
+    host(t, "flip_start", now, amount=50)
+    for pid in t.people:
+        if t.flip["deadline"] is None:
+            t.tick(now)
+        if pid != t.host:
+            t.command(pid, {"type": "flip_join", "yes": True}, now)
+    before = t.hand_number
+    for _ in range(200):
+        now += 1
+        t.tick(now)
+        if t.hand_number > before and not t.hand:
+            break
+    assert t.hand_number > before and hands(t, p) == 1
+
+
+def test_a_round_with_a_bank_counts_as_one():
+    from test_house import table
+    t = table(3)
+    host(t, "start")
+    now, p = go(t, NOW), person(t, 1)
+    t.command(p.id, {"type": "leaving", "hands": 2}, now)
+    for _ in range(300):
+        if t.round_now:
+            break
+        if t.choosing:
+            who = t.choosing["person"]
+            offer = t.view_for(who, now)["choosing"]["house"]
+            t.command(who, {"type": "house_open", "game": "baccarat", "max_bet": offer["usual"]}, now)
+        now += 1
+        t.tick(now)
+    assert t.round_now and hands(t, p) == 1
+
+
+def test_with_the_last_round_both_end_after_the_same_hand():
+    t = make(2)
+    host(t, "start")
+    p = person(t, 1)
+    host(t, "last_round", on=True)
+    t.command(p.id, {"type": "leaving", "hands": 2}, NOW)
+    now = go(t, NOW)
+    for _ in range(2):
+        deal(t, now)
+        now = go(t, now)
+    assert t.status == "paused" and last(t)["over"] and hands(t, p) == -1
 
 
 def test_who_watches_sees_both_like_everybody_and_may_send_neither():
@@ -183,16 +294,26 @@ def test_who_watches_sees_both_like_everybody_and_may_send_neither():
     mine, theirs = t.view_for(person(t, 2).id, NOW), t.watch_view(w.id, NOW) if hasattr(t, "watch_view") else t.public_view(NOW)
     assert mine["last_round"] == theirs["last_round"] and mine["people"] == theirs["people"]
     assert "left" not in mine["last_round"]
-    for m in ({"type": "last_round", "on": False}, {"type": "leaving", "minutes": 15}):
+    for m in ({"type": "last_round", "on": False}, {"type": "leaving", "minutes": 15}, {"type": "leaving", "hands": 5}):
         assert code(t.watch_command, w.id, m, NOW) == "forbidden"
 
 
 def test_a_table_from_before_has_neither():
     t = make(2)
     state, hand = json.loads(json.dumps(t.dump()))
-    del state["closing"], state["leaving"]
+    del state["closing"], state["leaving"], state["leaving_hands"]
     t = Table.load(state, hand, Clock(), NOW)
-    assert last(t) is None and t.leaving == {}
+    assert last(t) is None and t.leaving == t.leaving_hands == {}
+
+
+def test_a_table_from_when_there_were_only_minutes():
+    t = make(2)
+    p = person(t, 1)
+    t.command(p.id, {"type": "leaving", "minutes": 30}, NOW)
+    state, hand = json.loads(json.dumps(t.dump()))
+    del state["leaving_hands"]
+    t = Table.load(state, hand, Clock(), NOW)
+    assert mark(t, p) == int((NOW + 1800) * 1000) and hands(t, p) is None
 
 
 # --- with everything else that a table can do ---

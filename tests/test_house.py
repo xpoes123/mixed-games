@@ -352,7 +352,7 @@ def test_off_until_the_host_allows_it():
     p = t.people[t.choosing["person"]]
     assert view(t)["choosing"]["house"] is None and code(send, t, p, "house_open", game="blackjack", max_bet=100) == "illegal"
     host(t, "settings", house=True)
-    assert view(t)["choosing"]["house"] == {"games": ["blackjack", "baccarat"], "min": 10, "max": 332, "most": {"blackjack": 332, "baccarat": 500}, "usual": 100, "quick": [50, 100, 250]}
+    assert view(t)["choosing"]["house"] == {"games": ["blackjack", "baccarat"], "min": 10, "max": 332, "most": {"blackjack": 332, "baccarat": 500}, "usual": 100, "quick": [50, 100, 250], "wait": 0, "others": 2, "edge": house.EDGE}
     assert code(send, t, person(t, 1), "house_open", game="blackjack", max_bet=100) == "forbidden"
     for n in (8, 51, 334):
         assert code(send, t, p, "house_open", game="blackjack", max_bet=n) == "illegal"
@@ -654,7 +654,7 @@ def test_bots_play_a_whole_evening():
             v = json.loads(json.dumps(view(t, p, now)))
             if bots.asked(v):
                 m = bots.reply(v, rng)
-                if (v["choosing"] or {}).get("yours") and v["choosing"]["house"] and rng.random() < .8:  # none for who has too few chips to host
+                if (v["choosing"] or {}).get("yours") and v["choosing"]["house"] and not v["choosing"]["house"]["wait"] and rng.random() < .8:  # none for who has too few chips to host
                     m = {"type": "house_open", "game": rng.choice(v["choosing"]["house"]["games"]), "max_bet": v["choosing"]["house"]["usual"]}
                     games.append(m["game"])
                 t.command(p.id, m, now)

@@ -14,7 +14,7 @@ from check_table import Browser, Sim, Two, sync_playwright  # noqa: E402
 from poker.games import ONCE, READY  # noqa: E402
 
 BASE = {"folded", "showdown", "side pot", "twice", "bomb"}
-WANT = {g: BASE - ({"twice"} if g in ONCE else set()) | ({"kept", "refused", "stood pat"} if g.startswith("drawma") or g == "sodraw" else set()) | ({"all bust"} if g.endswith("jack") else set()) for g in READY}
+WANT = {g: BASE - ({"twice"} if g in ONCE else set()) | ({"kept", "refused", "stood pat"} if g.startswith("drawma") or g.startswith("sodraw") else set()) | ({"all bust"} if g.endswith("jack") else set()) for g in READY}
 
 
 def step(s, r, wild):

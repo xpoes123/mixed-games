@@ -47,3 +47,14 @@ def test_blackjack_bets_are_never_rounded():
         with pytest.raises(odds.IllegalAction):
             r.bet(1, n, None)
     assert abs(odds.MEASURED["perfect"]) < .1 and abs(odds.MEASURED["chart"]) < .1
+
+
+def test_what_the_page_says_the_bank_gains(tmp_path):
+    """EDGE in poker/house.py is what a tile says. The best play is measured above, a sensible friend here."""
+    from poker.house import EDGE
+    ends = [-e for e in odds.baccarat_edges().values()]
+    assert (min(ends), max(ends)) == pytest.approx(EDGE["baccarat"], abs=.001)
+    if not shutil.which("gcc"):
+        pytest.skip("needs gcc")
+    mean, error, _ = map(float, odds.run(odds.build(str(tmp_path)), "sim", *odds.OURS, "friend", 1, 0, 4_000_000, 1).split())
+    assert abs(mean + EDGE["blackjack"][1]) < 4 * error < .3

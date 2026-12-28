@@ -20,7 +20,7 @@ from test_privacy_hands import Referee
 from test_server_helpers import FREE, Player, site, wait_for
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
-QUICK = Clock(between_hands=.05, ask=5, runout=.02, choose=5, flip=2, roll=.05)
+QUICK = Clock(between_hands=.05, ask=5, runout=.02, throw=.05, choose=5, flip=2, roll=.05)
 HUMAN = random.Random(1)
 
 

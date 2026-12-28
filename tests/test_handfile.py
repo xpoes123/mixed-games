@@ -15,7 +15,7 @@ from pokerkit import HandHistory
 
 from poker import handfile as hf
 from poker.engine import CARDS, Hand
-from poker.games import READY, Stakes
+from poker.games import FIVES, GAMES as ENGINE_GAMES, READY, Stakes
 from test_engine import choose_cards, drawable
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
@@ -26,7 +26,7 @@ HANDS = int(os.environ.get("PLAYOUTS", 400))
 # Until handfile.js reads version 3 and knows the newer games, the two are compared without those. This switches itself on.
 JS = (ROOT / "poker/static/handfile.js").read_text()
 JS_READS_2, JS_READS_3 = "run_twice" in JS, "draw_keep" in JS
-JS_GAMES = [g for g in hf.GAMES if f'rules("{g}"' in JS]
+JS_GAMES = [g for g in hf.GAMES if f'rules("{g}"' in JS or g in FIVES]  # those four are made from the game of the five
 JS_FILES = {name: text for name, text in FILES.items() if (JS_READS_2 or not text.startswith('{"v":2')) and (JS_READS_3 or not text.startswith('{"v":3'))
             and not any(f'"key":"{g}"' in text for g in set(hf.GAMES) - set(JS_GAMES))}
 needs_node = pytest.mark.skipif(not shutil.which("node"), reason="needs node")
@@ -87,7 +87,7 @@ def draw(hand, r):
 def stacked(d, r):
     """A dump with known decks, the one for when the stub runs out too, so that a seed always gives the same hand."""
     decks = [d["decks"][0] | {"cards": r.sample(CARDS, 52), "order": list(range(52))} for _ in range(3)]
-    return Hand.load(d | {"decks": decks})
+    return Hand.load(d | {"decks": decks} | ({"dice": [{**x, "n": r.randint(1, 6)} for x in d["dice"]]} if d.get("dice") else {}))
 
 
 def random_hand(seed):
@@ -125,7 +125,7 @@ def record(hand, start, me, shown=None):
     """What the browser has: the state's hand, with names and starting stacks added."""
     view = plain(hand.view(me))
     return {"id": view["hand"], "game": view["game"], "button": view["button"], "stakes": asdict(hand.stakes), "me": me,
-            "board": view["board"], **{k: view[k] for k in ("boards", "kind", "bomb", "double", "rake") if k in view}, **({"lots": view["auction"]["lots"]} if "auction" in view else {}), "log": view["log"], "wins": view["wins"], "shown": shown or {},
+            "board": view["board"], **{k: view[k] for k in ("boards", "kind", "bomb", "double", "rake") if k in view}, **({"lots": view["auction"]["lots"]} if "auction" in view else {}), "log": view["log"], "wins": view["wins"], "shown": shown or {}, **({"dice": [d["n"] for d in view["dice"]["thrown"]]} if "dice" in view else {}),
             "players": [{"seat": p["seat"], "name": f"Seat {p['seat']}", "stack_start": start[p["seat"]], "end": p["stack"],
                          "cards": p["cards"], "folded": p["folded"], "shown": p["shown"]} for p in view["players"]],
             "passed": next((p["passed"] for p in view["players"] if "passed" in p), [])}
@@ -184,7 +184,7 @@ def test_javascript_agrees_on_every_fixture():
 
 @needs_node
 def test_both_know_the_same_games_and_limits():
-    assert node("return [[...h.GAMES.values()], h.LIMITS, h.VERSION];", 0) == [[hf.GAMES[g] for g in JS_GAMES], hf.LIMITS, hf.VERSION]
+    assert node("return [Object.fromEntries(h.GAMES), h.LIMITS, h.VERSION];", 0) == [{g: hf.GAMES[g] for g in JS_GAMES}, hf.LIMITS, hf.VERSION]
 
 
 def test_each_game_family_and_action_has_a_fixture():
@@ -357,7 +357,7 @@ def test_records_of_stud_and_draw_hands():
 
 # ---- run twice: version 2, or that of the game
 
-SPLIT_V = dict.fromkeys(("drawmaha", "omahabac", "omahajack"), 3) | dict.fromkeys(("drawmabacc", "drawmajack"), 5) | {"tictac": 6, "tictacbacc": 12, "drawmaha49": 13, "tesseract": 14, "pineapple": 7, "sohe": 10, "sobacc": 15, "sojack": 15, "sodraw": 15, "pass49": 16, "auction": 18, "auctionplo": 18}
+SPLIT_V = dict.fromkeys(("drawmaha", "omahabac", "omahajack"), 3) | dict.fromkeys(("drawmabacc", "drawmajack"), 5) | {"tictac": 6, "tictacbacc": 12, "drawmaha49": 13, "tesseract": 14, "pineapple": 7, "sohe": 10, "sobacc": 20, "sojack": 20, "sodraw": 20, "sodrawbacc": 20, "pass49": 21, "auction": 18, "auctionplo": 18, "crayfish": 19}
 
 
 def random_twice(seed):
@@ -374,7 +374,7 @@ def random_twice(seed):
             hand.act(hand.to_act, legal["raise"]["kind"], legal["raise"]["max"])
         else:
             hand.act(hand.to_act, "call" if legal["call"] else "check")
-    if hand.waiting:
+    if hand.waiting == "runs":
         hand.choose_runs(2)
     while hand.waiting:
         hand.deal_next()
@@ -416,6 +416,30 @@ def test_records_of_hands_run_twice():
     for r, js in zip(ends, cut):
         assert type(js) is list, js
         assert js[1] == plain(hf.compile_hand(js[0]).steps) and js[1][-1].get("boards") == ([[c["card"] for c in b] for b in r["boards"]] if "boards" in r else None)
+
+
+@needs_node
+def test_records_of_omaha_49_pass_by_its_old_rules(monkeypatch):
+    """Until version 21 the pot had two parts. Such a hand in somebody's history is still told as it was, and its file can be read."""
+    with monkeypatch.context() as m:
+        m.setitem(ENGINE_GAMES, "pass49", ENGINE_GAMES["pass49"] | {"hands": ["OmahaHoldemHand", "PointsHand"]})
+        records = []
+        for seed in range(12):
+            hand, rng = Hand.new("h", "pass49", [(1, 300), (2, 300), (3, 300)], 1, Stakes(), ask_runs=seed % 3 == 0, double=seed % 3 == 1, flip=100 if seed % 4 == 2 and seed % 3 != 1 else None), random.Random(seed)
+            while not hand.done:
+                if hand.waiting == "runs":
+                    hand.choose_runs(2)
+                elif hand.waiting:
+                    hand.deal_next()
+                elif not choose_cards(hand, rng):
+                    legal = hand.legal()
+                    hand.act(hand.to_act, "raise" if (r := legal["raise"]) and r["kind"] == "raise" else r["kind"] if r else "call" if legal["call"] else "check", r and r["max"])
+            records.append(record(hand, dict(hand.start), 1))
+    assert all({w["half"] for w in r["wins"]} == {"omaha", "points"} for r in records)
+    for js in node("return data.map((r) => run(() => h.fromRecord(r)));", records):
+        assert type(js) is dict and js["game"]["hands"] == ["omaha_high", "own_points"] and js["v"] in (13, 16), js
+        assert hf.loads(hf.dumps(js)) == ([js], [])
+    assert {js["game"]["key"] for js in node("return data.map(h.fromRecord);", records)} == {"pass49", "pass49_double", "pass49_flip"}
 
 
 @needs_node
@@ -528,7 +552,7 @@ def mutate(o, r):
             if isinstance(v, (dict, list)):
                 walk(v)
     walk(o)
-    at, k = r.choice([s for s in spots if s[0] is not o["game"] and s[1] != "game"] if r.random() < 0.9 else spots)
+    at, k = r.choice([s for s in spots if s[0] is not o.get("game") and s[1] != "game"] if r.random() < 0.9 else spots)
     old, roll = at[k], r.random()
     if roll < 0.15:
         del at[k]

@@ -69,3 +69,21 @@ def test_no_wait_for_those_who_do_not_want_to(how):
     assert t._deal_at() == base
     t.tick(base)
     assert t.hand
+
+
+def test_a_request_during_the_showdown_counts_and_leaves_the_host_their_time():
+    """The page offers it as soon as it has said who lost, so before the next hand is due. The host's page is quiet until its own show is over."""
+    t, p, base = bust()
+    t.command(p.id, {"type": "rebuy", "amount": 1000}, base - 5)
+    assert t._deal_at() == base + C.chips  # not shorter for the host, and not longer than with a request right after the show
+    host(t, "rebuy_answer", base - 2, person=p.id, ok=True)
+    assert p.stack == 1000 and t._deal_at() == base  # everybody has decided: no more wait
+    t.tick(base)
+    assert t.hand and t.dealt[p.seat] == p.id
+
+
+def test_within_the_credit_line_the_chips_come_during_the_showdown():
+    t, p, base = bust()
+    host(t, "credit", base - 6, person=p.id, limit=p.bought_in + 1000)
+    t.command(p.id, {"type": "rebuy", "amount": 1000}, base - 5)
+    assert p.stack == 1000 and not p.rebuy and t._deal_at() == base

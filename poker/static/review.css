@@ -69,6 +69,7 @@
 .rv-row-cards .rv-cards { min-width: 0; } .rv-row-cards .rv-card { flex-shrink: 1; } /* a little narrower when there are many, so that the chips beside them stay free */
 .rv-cards.tight:has(:nth-child(10)) { display: grid; grid-template-columns: repeat(8, 16px); gap: 2px 0; } .rv-cards.tight:has(:nth-child(10)) .rv-card { margin-left: 0; } /* sixteen: two rows */
 .rv-cards.dim .rv-card { filter: brightness(.55); }
+.rv-card.gone { filter: brightness(.45); } /* a die took it off the board */
 
 /* one hand */
 .rv-top { display: flex; align-items: center; gap: 4px; padding: 0 6px; min-height: 48px; }
@@ -158,6 +159,7 @@
 .rv-review .rv-chance { text-align: right; width: 90px; }
 .rv-review.parts { font-size: 14px; } .rv-review.parts :is(th, td) { padding: 8px 4px; } .rv-review.parts td { white-space: normal; overflow-wrap: normal; } .rv-review.parts th { width: auto; font-size: 13px; white-space: nowrap; }
 .rv-review tr.now :is(th, td) { background: var(--surface-2); color: #fff; }
+@media (max-width: 499px) { .rv-review.parts:has(thead > tr > :nth-child(5)) { font-size: 13px; line-height: 15px; } .rv-review.parts:has(thead > tr > :nth-child(5)) tbody :is(th, td) { padding: 6px 3px; } } /* four parts */
 .rv-detail .note { max-width: 560px; margin: 8px auto 0; }
 .rv-share { max-width: 560px; margin: 18px auto 0; display: flex; flex-wrap: wrap; gap: 8px; }
 .rv-share .note { flex-basis: 100%; margin: 0; }

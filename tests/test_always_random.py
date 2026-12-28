@@ -101,7 +101,7 @@ def test_the_draw_is_even_and_never_the_same_twice(seeded):
     assert seen[-20:] == draws(t)[-20:] and all(a != b for a, b in zip(menu, menu[1:]))
     count = Counter(menu)
     each = 1500 / len({entry(g) for g in READY})
-    assert len(count) == 15 and all(abs(n - each) < 5 * each ** .5 for n in count.values())
+    assert len(count) == 16 and all(abs(n - each) < 5 * each ** .5 for n in count.values())
     size = Counter(g for g in seen if entry(g) == "plo")
     assert len(size) == 3 and all(abs(n - count["plo"] / 3) < 5 * (count["plo"] / 3) ** .5 for n in size.values())
     balanced(t)

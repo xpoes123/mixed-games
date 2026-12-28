@@ -35,7 +35,7 @@ def choose_cards(hand, rng=None):
         order = rng.sample(hand.seats, len(hand.seats)) if rng else list(hand.seats)
         hand.close_bids(sorted(order, key=lambda seat: -hand.own_bid(seat)))
         return True
-    if hand.waiting == "look":
+    if hand.waiting in ("look", "throw"):
         hand.deal_next()
         return True
     if lots := hand.legal().get("take"):
@@ -397,7 +397,7 @@ def test_dump_is_plain_json_and_resumes():
     assert all(twin.view(s) == h.view(s) for s in (None, 1, 2, 3))
 
 
-@pytest.mark.parametrize("game", [g for g in ORDER if g not in ("nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "sobacc", "sojack", "sodraw", "tictac", "tesseract", "auction", "auctionplo", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc", "pass49")])
+@pytest.mark.parametrize("game", [g for g in ORDER if g not in ("nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "sobacc", "sojack", "sodraw", "sodrawbacc", "tictac", "tesseract", "auction", "auctionplo", "crayfish", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc", "pass49")])
 def test_untested_games_refuse_to_start(game):
     assert game not in READY and game in GAMES
     with pytest.raises(ValueError, match="game not ready"):

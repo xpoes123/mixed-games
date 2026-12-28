@@ -1,7 +1,7 @@
 """The end of an evening, the table's side of it: the last round, and who has said when they must go. Nobody is ever thrown out by either."""
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 SEATS = 6
 
@@ -13,7 +13,14 @@ class LastRound(BaseModel):
 
 class Leaving(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    minutes: Literal[15, 30, 60] | None
+    minutes: Literal[15, 30, 60] | None = None
+    hands: int | None = Field(None, ge=1, le=99)
+
+    @model_validator(mode="after")
+    def one(self):
+        if len(self.model_fields_set) != 1:
+            raise ValueError("minutes or hands")
+        return self
 
 
 class EveningTable:
@@ -21,6 +28,8 @@ class EveningTable:
         # {"at", "left": ids of those the button has still to come to, "over": the round has been played and the table is paused for the ledger}
         self.closing: dict | None = None
         self.leaving: dict[str, float] = {}  # person id -> until when they can stay. Not a field of Person, see `bots`
+        # Or for how many hands after the one that runs. -1: they have been played. Not in `leaving`: an older version reads times there
+        self.leaving_hands: dict[str, int] = {}
 
     # --- the last round: the button comes to everybody who plays once more, and then the table pauses ---
 
@@ -46,6 +55,8 @@ class EveningTable:
 
     def _close_round(self, now: float) -> None:
         """Between hands, once everybody has had the button, or nobody is left to play with. A flip that was asked for is played first."""
+        if not self.hand:
+            self.leaving_hands = {pid: n or -1 for pid, n in self.leaving_hands.items()}
         if self.closing and not self.closing["over"] and self.status == "playing" and not self.hand and not self.flip and (not self._hands_left() or len(self._ready()) < 2):
             self.closing = {**self.closing, "over": True}
             self.status, self.next_at, self.choosing = "paused", None, None
@@ -55,11 +66,23 @@ class EveningTable:
     def _last_round_view(self) -> dict | None:
         return self.closing and {"at": int(self.closing["at"] * 1000), "hands": 0 if self.closing["over"] else self._hands_left(), "over": self.closing["over"]}
 
-    # --- "I have to go in half an hour". The page asks them when it is over. The server only keeps the time ---
+    # --- "I have to go in half an hour", or in ten hands. The page asks them when it is over. The server only keeps the time, and counts ---
+
+    def _count_hands(self, players) -> None:
+        """At a deal, for who is dealt in. A round with a bank counts and a flip does not, as in the last round."""
+        dealt = {p.id for p in players}
+        self.leaving_hands = {pid: n - 1 if n > 0 and pid in dealt else n for pid, n in self.leaving_hands.items()}
+
+    def _not_leaving(self, pid: str) -> None:
+        self.leaving = {x: at for x, at in self.leaving.items() if x != pid}
+        self.leaving_hands = {x: n for x, n in self.leaving_hands.items() if x != pid}
 
     def _do_leaving(self, p, m: Leaving, now: float) -> None:
-        self.leaving = {pid: at for pid, at in self.leaving.items() if pid != p.id}
+        self._not_leaving(p.id)
+        if m.hands:
+            self.leaving_hands[p.id] = m.hands
+            self._say(now, f"{p.name} leaves in {m.hands} hand{'s' * (m.hands > 1)}")
         if m.minutes:
             self.leaving[p.id] = now + m.minutes * 60
             self._say(now, f"{p.name} leaves in {m.minutes} minutes")
-        self._record(now, "leaving", person=p.id, minutes=m.minutes)
+        self._record(now, "leaving", person=p.id, minutes=m.minutes, hands=m.hands)

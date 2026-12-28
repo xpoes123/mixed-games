@@ -49,7 +49,7 @@ class Line4Hand(LineHand):
 
 
 # The simultaneous games: you hold two hands at once and say which cards are for which. The picked cards come first in the hand. `cut` says how many they are,
-# on the hand type that plays them; the type for the rest is OmahaFourHand or OwnRestHand.
+# on the hand type that plays them. The rest is a hand of its own: four cards for Omaha in SOHE, else five for a whole hand of another game (_Rest).
 
 class HoldemTwoHand(StandardHighHand):
     """The first two of your cards, as in Hold'em."""
@@ -69,14 +69,6 @@ class OmahaFourHand(OmahaHoldemHand):
     @classmethod
     def from_game(cls, hole_cards, board_cards=()):
         return super().from_game(Card.clean(hole_cards)[-4:], board_cards)
-
-
-class OwnRestHand(OwnHighHand):
-    """The last five without the board: what is not for Hold'em."""
-
-    @classmethod
-    def from_game(cls, hole_cards, board_cards=()):
-        return super().from_game(Card.clean(hole_cards)[-5:])
 
 
 @total_ordering
@@ -141,24 +133,30 @@ class BlackjackHand(_LeftHand):
         return total if total <= 21 else -1
 
 
-class _FirstHand:
-    """The first three of your cards, whatever the board and the Omaha hand."""
-    cut = 3
+class _Rest:
+    """The last five of seven cards, played as in the game they belong to. The first two are for Hold'em."""
 
     @classmethod
     def from_game(cls, hole_cards, board_cards=()):
         hole = Card.clean(hole_cards)
-        value = cls.worth([c.rank.value for c in hole[:cls.cut]]) if len(hole) > cls.cut else -1
-        if value < 0:
-            raise ValueError("bust")
-        return cls(value)
+        if len(hole) != HoldemTwoHand.cut + 5:
+            raise ValueError("not the whole hand")
+        return super().from_game(hole[HoldemTwoHand.cut:], board_cards)
 
 
-class BaccFirstHand(_FirstHand, BaccHand):
+class OmahaRestHand(_Rest, OmahaHoldemHand):
     pass
 
 
-class BlackjackFirstHand(_FirstHand, BlackjackHand):
+class OwnRestHand(_Rest, OwnHighHand):
+    pass
+
+
+class BaccRestHand(_Rest, BaccHand):
+    pass
+
+
+class BlackjackRestHand(_Rest, BlackjackHand):
     pass
 
 
@@ -177,16 +175,16 @@ class PointsHand(_LeftHand):
         return cls(cls.worth([c.rank.value for c in hole]))
 
 
-def usual(what: str, hole: list[str], *boards: list[str], first=HoldemTwoHand) -> list[int]:
+class FewPointsHand(PointsHand):
+    """Omaha 49 Pass: the fewest points win, 0 is the best."""
+
+    def __lt__(self, other):
+        return self.value > other.value
+
+
+def usual(what: str, hole: list[str], *boards: list[str]) -> list[int]:
     """What is done for somebody who runs out of time, as places in the hand. "discard": the card without which the other two make the
-    best hand with the flop, on the better of two flops first, and of equal ones the lowest. "split", by what the picked cards are for (`first`, a type with `cut`):
-    the highest pair is for Hold'em, or else the two highest cards. For baccarat or blackjack the cards that are worth most, and of equal ones those that leave
-    the best for Omaha: high cards, and pairs count more."""
-    if what == "split" and hasattr(first, "worth"):
-        def left(pick):
-            ranks = [RANKS.index(c[0]) for i, c in enumerate(hole) if i not in pick]
-            return sum(ranks) + sum(6 + r for r in set(ranks) if ranks.count(r) == 2)
-        return list(max(combinations(range(len(hole)), first.cut), key=lambda pick: (first.worth([hole[i][0] for i in pick]), left(pick))))
+    best hand with the flop, on the better of two flops first, and of equal ones the lowest. "split": the highest pair is for Hold'em, or else the two highest cards."""
     if what == "split":
         by = sorted(range(len(hole)), key=lambda i: RANKS.index(hole[i][0]), reverse=True)
         pairs = [[i, j] for i, j in zip(by, by[1:]) if hole[i][0] == hole[j][0]]
@@ -221,9 +219,9 @@ def hand_type(name: str):
 
 def halves(types) -> tuple[str, ...]:
     """What the parts of a split pot are called, in the order of the hand types: `half` in a win, also when there are three parts."""
-    ours = {OwnHighHand: "draw", BaccHand: "bacc", LineBaccHand: "bacc", BlackjackHand: "blackjack", HoldemTwoHand: "holdem", PointsHand: "points",
-            OwnRestHand: "draw", BaccFirstHand: "bacc", BlackjackFirstHand: "blackjack"}
-    return (ours.get(types[0], "omaha"), *(ours[t] for t in types[1:])) if len(types) > 1 and all(t in ours for t in types[1:]) else ("high", "low")[:len(types)]
+    ours = {OwnHighHand: "draw", BaccHand: "bacc", LineBaccHand: "bacc", BlackjackHand: "blackjack", HoldemTwoHand: "holdem", PointsHand: "points", FewPointsHand: "few",
+            OwnRestHand: "draw", BaccRestHand: "bacc", BlackjackRestHand: "blackjack"}
+    return ("omaha", *(ours[t] for t in types[1:])) if len(types) > 1 and all(t in ours for t in types[1:]) else ("high", "low")[:len(types)]
 
 
 def describe(hand) -> str:

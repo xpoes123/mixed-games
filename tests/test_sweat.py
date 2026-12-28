@@ -414,7 +414,7 @@ def test_whole_hands_with_shows_in_between_never_leak(tmp_path, monkeypatch, gam
                     tally["reload"] += 1
             for a, b in ((x, y) for x in players for y in players):
                 if (a in out or b in live) and rng.random() < .06:
-                    assert a.send("sweat", person=b.id, hand=hand["hand"])["error"] == "illegal"
+                    assert a.send("sweat", person=b.id, hand=hand["hand"])["error"] in ("illegal", "stale")  # stale: all in, and on a slow machine the next hand is dealt by now
                     tally["refused"] += 1
 
         def mood():

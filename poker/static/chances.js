@@ -10,11 +10,9 @@ const rank = (c) => id(c) >> 2;
 
 /** One hand: the function fills `out` with a number for each part on a given board. More is better, below 0 is no hand (bust). */
 function player(cards, parts) {
-  const cut = parts.includes("holdem") ? 2 : cards.length === 7 ? 3 : 0;
-  if (cut) { // split: the first cards are for Hold'em, baccarat or blackjack, the others for Omaha or a hand of their own
-    const one = cards.slice(0, cut), rest = cards.slice(cut), fixed = (v) => (b, out) => { out[0] = v; };
-    const plays = parts.map((p) => (p === "holdem" ? player(one, ["high"]) : p === "omaha" ? player(rest, ["omaha"]) : fixed(p === "draw" ? best(...masks(rest), 5) : LEFT[p](one.map(rank)))));
-    return (b, out, threes) => { const v = plays.map((play) => { play(b, out, threes); return out[0]; }); v.forEach((x, k) => { out[k] = x; }); };
+  if (parts.includes("holdem")) { // split: the first two cards are for Hold'em, the others a hand of their own with all other parts
+    const at = parts.indexOf("holdem"), two = player(cards.slice(0, 2), ["high"]), rest = player(cards.slice(2), parts.filter((p) => p !== "holdem"));
+    return (b, out, threes) => { two(b, out); const [v] = out; rest(b, out, threes); out.splice(at, 0, v); out.length = parts.length; };
   }
   if (cards.length === 2) {
     const [c, d, h, s] = masks(cards);
@@ -33,7 +31,7 @@ function player(cards, parts) {
       }
       if (v > top) { top = v; rest = value; } else if (v === top && value > rest) rest = value; // cards speak: the pair that leaves most
     }
-    parts.forEach((p, k) => { out[k] = k === 0 ? top : p === "draw" || p === "points" ? own : rest; });
+    parts.forEach((p, k) => { out[k] = k === 0 ? top : p === "draw" || p === "points" ? own : p === "few" ? 49 - own : rest; });
   };
 }
 
@@ -42,8 +40,9 @@ for (let i = 0; i < 5; i++) for (let j = i + 1; j < 5; j++) for (let k = j + 1; 
 
 /** `parts`: as in wins[].half, for a pot that is not split nothing, and "line" first for the square of Tic Tac Tomaha, "line4" for that of sixteen. `dead`: open cards that cannot come any more. Cards are "Ah".
  *  `pots`: [{amount, who}], who: the hands that can win it. Without them one pot of 1, so shares from 0 to 1.
+ *  `dice`, in Crayfish: {left: how many are still to be thrown, out: places on the board that are out already}. Then all their outcomes count too, 36 for two of them.
  *  Returns the average for each hand, or null once `wanted()` is false. Every board is counted when at most two cards are to come. */
-export async function chances(parts, hands, board, dead, wanted = () => true, pots = [{ amount: 1, who: hands.map((_, i) => i) }]) {
+export async function chances(parts, hands, board, dead, wanted = () => true, pots = [{ amount: 1, who: hands.map((_, i) => i) }], dice = null) {
   const games = parts || ["high"], start = board.map(id), out = new Set([...hands.flat(), ...board, ...dead].map(id));
   const deck = DECK.filter((c) => !out.has(c)), lines = { line: LINES, line4: LINES4 }[games[0]], need = (lines ? lines === LINES4 ? 16 : 9 : 5) - board.length, sum = hands.map(() => 0);
   const players = hands.map((h) => player(h, games)), got = hands.map(() => games.map(() => 0));
@@ -52,10 +51,13 @@ export async function chances(parts, hands, board, dead, wanted = () => true, po
   const random = (n) => { seed = seed + 0x6d2b79f5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return Math.floor(((t ^ t >>> 14) >>> 0) / 2 ** 32 * n); };
   const swap = (a, i) => { const j = i + random(a.length - i); [a[i], a[j]] = [a[j], a[i]]; return a[i]; };
   const all = need > 2 ? null : need === 2 ? deck.flatMap((a, i) => deck.slice(i + 1).map((b) => [a, b])) : need ? deck.map((c) => [c]) : [[]];
+  let throws = [new Set(dice?.out)]; // which places are out, for every way the dice can fall
+  for (let i = 0; i < (dice?.left || 0); i++) throws = throws.flatMap((o) => [0, 1, 2, 3, 4, 5].map((k) => (k < 5 ? new Set([...o, k]) : o)));
   let n = 0, used = 0, t = performance.now();
-  for (const many = all ? all.length : MANY; n < many && used < TIME;) {
-    const b = start.concat(all ? swap(all, n) : Array.from({ length: need }, (_, i) => swap(deck, i)));
-    const threes = hands[0].length > 2 && (lines || THREES).map((x) => { const m = [0, 0, 0, 0]; for (const i of x) m[b[i] & 3] |= 1 << (b[i] >> 2); m.push(m[0] | m[1] | m[2] | m[3], x.every((i) => (b[i] & 3) === (b[x[0]] & 3)) ? b[x[0]] & 3 : -2); return m; });
+  for (const many = all ? all.length * throws.length : MANY; n < many && used < TIME;) {
+    const b = start.concat(all ? swap(all, Math.floor(n / throws.length)) : Array.from({ length: need }, (_, i) => swap(deck, i)));
+    const gone = throws.length > 1 && !all ? throws[random(throws.length)] : throws[n % throws.length];
+    const threes = hands[0].length > 2 && (lines || (gone.size ? THREES.filter((x) => !x.some((i) => gone.has(i))) : THREES)).map((x) => { const m = [0, 0, 0, 0]; for (const i of x) m[b[i] & 3] |= 1 << (b[i] >> 2); m.push(m[0] | m[1] | m[2] | m[3], x.every((i) => (b[i] & 3) === (b[x[0]] & 3)) ? b[x[0]] & 3 : -2); return m; });
     players.forEach((play, i) => play(b, got[i], threes));
     for (const { amount, who } of pots) {
       let first = 1; // what nobody has a hand for goes to the first part

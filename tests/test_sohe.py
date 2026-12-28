@@ -130,7 +130,7 @@ def playout(seed, tally, game="sohe"):
         result[w.get("run"), w["pot"], w["seat"]] += w["amount"]
     assert result == got and hand.stacks() == {s: start[s] - paid[s] + sum(x for k, x in got.items() if k[2] == s) for s in ring}
     tally.update({"twice": "boards" in view, "side pots": len({k[1] for k in got}) > 1, "fold": len(live) == 1, "showdown": len(live) > 1,
-                  "one each": len(live) == 2 and len(view["wins"]) == 2 and len({w["seat"] for w in view["wins"]}) == 2, "gave up after it": bool(folded & set(did))})
+                  "one each": len(live) == 2 and len(view["wins"]) == (2 if game == "sohe" else 3) and len({w["seat"] for w in view["wins"]}) == 2, "gave up after it": bool(folded & set(did))})
 
 
 def test_playouts():

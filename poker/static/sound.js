@@ -37,7 +37,7 @@ addEventListener('pointerdown', wake, true);
 addEventListener('keydown', wake, true);
 
 // away: also plays while the tab is in the background
-function clip(k, {vol = 1, x = null, at = 0, away = false} = {}) {
+function clip(k, {vol = 1, x = null, at = 0, away = false, rate = 0} = {}) {
   if (document.hidden && !away) return;
   window.played?.push(k);
   const L = buf[k];
@@ -47,7 +47,7 @@ function clip(k, {vol = 1, x = null, at = 0, away = false} = {}) {
   last[k] = i;
   if (!L[i]) return;
   const s = ac.createBufferSource(), v = ac.createGain(), p = ac.createStereoPanner(), f = ac.createBiquadFilter(), hard = Math.random();
-  s.buffer = L[i]; s.playbackRate.value = k == 'turnnote' || k == 'alert' ? 1 : .95 + Math.random() * .1; // notes stay in tune
+  s.buffer = L[i]; s.playbackRate.value = rate || (k == 'turnnote' || k == 'alert' ? 1 : .95 + Math.random() * .1); // notes stay in tune
   v.gain.value = vol * (.78 + hard * .27); // each landing is a bit harder or softer: louder and brighter together
   f.type = 'lowpass'; f.Q.value = .3; f.frequency.value = 6500 + hard * 9500;
   p.pan.value = x == null ? 0 : Math.max(-.6, Math.min(.6, (x - .5) * 1.1));
@@ -64,6 +64,7 @@ export const snd = {
   allin(x) { clip('allin', {x}); },
   turn() { clip('turnnote', {away: true}); },
   asks() { for (const at of [0, .16, .32]) clip('knock', {vol: 1.1, at, away: true}); }, // somebody at the door: a seat or chips to approve
+  game() { clip('turnnote', {vol: .4, rate: .75}); }, // another game than the hand before: like your turn, but lower and softer
   late() { clip('alert', {away: true}); },
   tick(n) { clip('tick', {vol: .6 + n * .12, away: true}); },
 };

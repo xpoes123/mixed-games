@@ -1,5 +1,15 @@
 // What a hand meant for each player, from what everybody can see: chips won or lost, and how many parts of the pot. Used at the table and in the hand history.
 
+/** SOHE with seven cards: two for Hold'em, and the other five are a whole hand of this game, with its parts and its draw. As in poker/games.py. */
+export const FIVES = { sobacc: "omahabac", sojack: "omahajack", sodraw: "drawmaha", sodrawbacc: "drawmabacc" };
+
+/** The equal parts of a split pot, named as in wins[].half. */
+export const SPLIT = {
+  drawmaha: ["omaha", "draw"], drawmaha49: ["omaha", "points"], omahabac: ["omaha", "bacc"], omahajack: ["omaha", "blackjack"], drawmabacc: ["omaha", "draw", "bacc"], drawmajack: ["omaha", "draw", "blackjack"], 
+  tictacbacc: ["omaha", "draw", "bacc"], sohe: ["omaha", "holdem"], pass49: ["omaha", "points", "few"],
+};
+for (const [game, five] of Object.entries(FIVES)) SPLIT[game] = SPLIT[five].toSpliced(1, 0, "holdem");
+
 /** Chips each seat put in, uncalled chips included. `bids`: with what was paid in an auction, which nobody has to match. */
 export function paid(log, bids = true) {
   const put = {}, bet = {};

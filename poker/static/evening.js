@@ -23,15 +23,31 @@ export function lastRound(code, was, s, note, settle) {
   settle();
 }
 
-/** Whole minutes until then, as the seat shows them too. */
-export const minutes = (at, now) => Math.max(0, Math.ceil((at - now) / 60_000));
-/** Your own time is over: asked, and nothing happens by itself. */
-export const timeUp = (s, now) => { const at = myself(s)?.leaving; return at && now >= at; };
+const minutes = (at, now) => Math.max(0, Math.ceil((at - now) / 60_000));
+const hands = (n) => `${n} ${n > 1 ? "hands" : "hand"}`;
+/** At the seat of who has said when they go. "" for everybody else. */
+export const goes = (who, now) => {
+  const n = who.leaving_hands ?? (who.leaving ? minutes(who.leaving, now) || -1 : null);
+  return n === null ? "" : n < 0 ? "Leaving" : who.leaving ? `${n} min left` : n ? `${hands(n)} left` : "Last hand";
+};
+/** Your own time is over, or your hands are played: asked, and nothing happens by itself. Not after the last round, when all are asked to settle up. */
+export const timeUp = (s, now) => { const me = myself(s); return me && !s.last_round?.over && goes(me, now) === "Leaving"; };
 /** For the dialog that asks whether you want to leave: later, and the friends see it. */
 export function laterRow(send, s, now, close) {
-  const at = myself(s)?.leaving, say = (n, done) => async (e) => { if (await run(send("leaving", { minutes: n }), e.currentTarget, done)) close(); };
-  if (at && now < at) return el("div", { class: "laterrow" }, el("p", {}, `Your friends see that you leave in ${minutes(at, now)} min.`), button("Take it back", say(null)));
-  return el("div", { class: "laterrow" }, el("p", {}, "Or say when, so your friends know"), el("div", {}, [15, 30, 60].map((n) => button(`In ${n} min`, say(n, `Your friends see it. You are asked in ${n} minutes.`)))));
+  const me = myself(s), said = goes(me, now), say = (what, done) => async (e) => { e.preventDefault(); if (await run(send("leaving", what), e.currentTarget, done)) close(); };
+  if (said && said !== "Leaving") return el("div", { class: "laterrow" }, el("p", {}, me.leaving_hands === 0 ? "Your friends see that this is your last hand." : `Your friends see that you leave in ${me.leaving ? `${minutes(me.leaving, now)} min` : hands(me.leaving_hands)}.`), button("Take it back", say({ minutes: null })));
+  const inHands = (n) => say({ hands: n }, `Your friends see it. You are asked after ${hands(n)}.`), row = el("div", { class: "four" });
+  // Only now, or the dialog opens with the keyboard. In the form of the dialog this is the first button that submits, so Enter presses it and never Leave.
+  const other = () => {
+    const n = el("input", { inputmode: "numeric", maxlength: 2, autocomplete: "off", "aria-label": "How many hands, 1 to 99", placeholder: "1\u201399" }), go = button("Say it", (e) => inHands(+n.value)(e));
+    go.type = "submit"; go.disabled = true;
+    n.oninput = () => { n.value = n.value.replace(/\D|^0+/g, ""); go.disabled = !n.value; go.textContent = n.value ? `In ${hands(+n.value)}` : "Say it"; };
+    row.className = "own";
+    row.replaceChildren(n, go);
+    n.focus();
+  };
+  row.append(...[5, 10, 20].map((n) => button(hands(n), inHands(n))), button("Other", other));
+  return el("div", { class: "laterrow" }, el("p", {}, "Or say when, so your friends know"), el("div", {}, [15, 30, 60].map((n) => button(`${n} min`, say({ minutes: n }, `Your friends see it. You are asked in ${n} minutes.`)))), row);
 }
 
 /** The rules in one or two lines, the first time this browser is dealt a game. get(s) gives the lines while they are to be seen; done() when there was a tap or an action. */

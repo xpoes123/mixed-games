@@ -1,6 +1,6 @@
-{"v":15,
+{"v":20,
 "id":"h",
-"game":{"key":"sodraw","name":"Simultaneous Hold'em Draw","limit":"pot","cap":null,"forced":"blinds","hands":["holdem_two","own_rest"],"opens":["position","position"],"streets":[{"name":"preflop","deal":"ddddddd","board":0,"draw":false,"bet":"small"},{"name":"split","deal":"","board":0,"draw":"split","bet":"none"},{"name":"flop","deal":"","board":3,"draw":false,"bet":"small"},{"name":"draw","deal":"","board":0,"draw":true,"bet":"none"},{"name":"turn","deal":"","board":1,"draw":false,"bet":"big"},{"name":"river","deal":"","board":1,"draw":false,"bet":"big"}]},
+"game":{"key":"sodraw","name":"SOHE Drawmaha","limit":"pot","cap":null,"forced":"blinds","hands":["omaha_rest","holdem_two","own_rest"],"opens":["position","position"],"streets":[{"name":"preflop","deal":"ddddddd","board":0,"draw":false,"bet":"small"},{"name":"split","deal":"","board":0,"draw":"split","bet":"none"},{"name":"flop","deal":"","board":3,"draw":false,"bet":"small"},{"name":"draw","deal":"","board":0,"draw":true,"bet":"none"},{"name":"turn","deal":"","board":1,"draw":false,"bet":"big"},{"name":"river","deal":"","board":1,"draw":false,"bet":"big"}]},
 "stakes":{"ante":0,"small_blind":5,"big_blind":10,"bring_in":0,"small_bet":0,"big_bet":0},
 "button":2,
 "me":1,
@@ -36,7 +36,8 @@
 {"type":"check","seat":2},
 {"type":"show","seat":1,"cards":["Ah","Kh","7s","7d","7c","7h","Ac"]},
 {"type":"muck","seat":2},
-{"type":"win","pot":0,"half":"holdem","seat":1,"amount":30,"hand":"Flush"},
-{"type":"win","pot":0,"half":"draw","seat":1,"amount":30,"hand":"Four of a kind"}
+{"type":"win","pot":0,"half":"omaha","seat":1,"amount":20,"hand":"One pair"},
+{"type":"win","pot":0,"half":"holdem","seat":1,"amount":20,"hand":"Flush"},
+{"type":"win","pot":0,"half":"draw","seat":1,"amount":20,"hand":"Four of a kind"}
 ],
 "results":[{"seat":1,"stack":1030},{"seat":2,"stack":970}]}

@@ -12,7 +12,7 @@ from check_table import MEASURE, SAME, Browser, Sim, Two  # noqa: E402  also put
 from playwright.sync_api import sync_playwright  # noqa: E402
 
 ALL = ("low-phone", "iphone", "sideways", "portrait", "wide")
-GAMES = ("nlhe", Two("plo"), "tictac", "tesseract", "drawmabacc", "drawmaha49", Two("sohe"), "sobacc", Two("sojack"), "sodraw")
+GAMES = ("nlhe", Two("plo"), "tictac", "tesseract", "drawmabacc", "drawmaha49", Two("sohe"), "sobacc", Two("sojack"), "sodraw", "sodrawbacc")
 
 
 def raked(game="nlhe", percent=5, cap=0, **kw):

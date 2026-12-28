@@ -38,6 +38,12 @@
 .wager input[type=text] { flex: 1 1 60px; }
 :is(.question, .wager) input::placeholder { color: var(--muted); }
 .question .caps span { line-height: 1.15; }
+.question .banks button { position: relative; }
+.question .banks button:has(small) { padding-bottom: 13px; min-width: 104px; }
+.question .banks small { position: absolute; right: 6px; bottom: 4px; font-size: 11px; line-height: 12px; font-weight: 600; letter-spacing: 0; color: inherit; opacity: .8; }
+.question .banks button:disabled { opacity: 1; color: #82878f; }
+.question .banks button:disabled small { opacity: 1; color: #a4a9b1; }
+.question .ev { font-size: 13px; line-height: 16px; color: var(--muted); }
 .question .deal:disabled { background: var(--surface-2); color: var(--muted); opacity: 1; }
 
 .act21 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; max-width: 620px; margin: 0 auto; }
@@ -55,12 +61,13 @@
   .question.many > :is(.banks, .caps) { grid-column: 1 / -1; }
   .question.many div:is(.banks, .caps) span { display: block; width: auto; margin: 0 6px 0 2px; font-size: 14px; }
   .question.many .caps input { flex: 1 1 60px; }
+  .question.many .ev { grid-column: 1 / -1; }
 }
 @media (min-width: 600px) and (max-width: 899px) {
   .question.many.house { grid-template-columns: auto auto minmax(0, 1fr); }
   .question.many.house > .banks { grid-column: auto; }
   .question.many.house > .caps, .question.many.house:not(.bank) > .bombs[hidden] + .deal { grid-column: 2 / -1; }
-  .question.many.house > .banks button { padding: 0 10px; }
+  .question.many.house > .banks button { padding-inline: 10px; }
 }
 @media (max-height: 499px) { /* a phone on its side: one row, as for poker */
   .ptable.large .wager { grid-template-columns: 1fr 1fr; max-width: none; align-items: center; }

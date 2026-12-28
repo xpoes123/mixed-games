@@ -1,7 +1,7 @@
 """How fair are the two games with a bank? Everything as the player's edge in percent of the first bet: minus is good for the bank.
   .venv/bin/python tools/bank_odds.py            baccarat exactly, blackjack by the best play and by 100 million rounds for each way to play
   .venv/bin/python tools/bank_odds.py --same     only: does the second copy of the blackjack rules (bank_odds.c, needs gcc) pay what the real code pays?
-Run it after a change to the rules in poker/house.py, and correct MEASURED, docs/SPEC.md and static/rules.js. tests/test_house_odds.py fails when the rules move."""
+Run it after a change to the rules in poker/house.py, and correct MEASURED, EDGE in poker/house.py, docs/SPEC.md and static/rules.js. tests/test_house_odds.py fails when the rules move."""
 import argparse
 import math
 import random
@@ -14,11 +14,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from poker.engine import IllegalAction  # noqa: E402, F401
-from poker.house import GAMES, Round, banker_draws, points, worth  # noqa: E402, F401
+from poker.house import EDGE, GAMES, Round, banker_draws, points, worth  # noqa: E402, F401
 
 CARDS = [r + s for r in "A23456789TJQK" for s in "cdhs"]
 OURS = (2, 0, 1, 2, 1, 0)  # packs, bank draws on soft 17, double after a split, hands after splits, split aces play on, surrender
-MEASURED = {"player": .034, "banker": -.034, "tie": -.046, "perfect": -.055, "chart": -.077, "friend": -.911}
+MEASURED = {"player": .034, "banker": -.034, "tie": -.046, "perfect": -EDGE["blackjack"][0], "chart": -.077, "friend": -EDGE["blackjack"][1]}  # the page shows EDGE of poker/house.py
 
 
 def baccarat_deals(packs: int = 1):

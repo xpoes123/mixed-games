@@ -11,7 +11,7 @@ from check_table import SIZES, Browser, Sim, sync_playwright
 OUT = Path.home() / "data/mixed-games/shots/evening"
 SIZES.update({"360x560": (360, 560), "390x664": (390, 664), "740x360": (740, 360), "820x1100": (820, 1100), "1366x768": (1366, 768)})
 LOTS = ["auction", "auctionplo"]
-GAMES = ["pineapple", "plo", "plo5", "plo6", "sohe", "sobacc", "sojack", "sodraw", "tictac", "tesseract", "drawmaha", "drawmaha49", "pass49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc"]
+GAMES = ["pineapple", "plo", "plo5", "plo6", "sohe", "sobacc", "sojack", "sodraw", "sodrawbacc", "tictac", "tesseract", "drawmaha", "drawmaha49", "pass49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc"]
 BID = re.compile("^(Bid|No bid)")
 COVERED = """()=>{const out=[],lines=[...document.querySelectorAll('.notice.first p')],inView=e=>e.checkVisibility({opacityProperty:true});
 for(const l of lines){const a=l.getBoundingClientRect();if(l.scrollHeight>l.clientHeight+1)out.push('cut: '+l.textContent);
@@ -87,7 +87,10 @@ def check(pw, size):
                 p.push()
                 g.wait_for_timeout(900)
                 need(first.count() == 1, f"{game}: gone before their turn")
-                g.locator("section.bar .go .a.call").click()
+                turn = g.locator("section.bar[aria-label='Your action']:not(.wait) .go .a.call")
+                turn.wait_for()
+                g.wait_for_timeout(600)  # a press just as the buttons come does not count, and a busy machine draws late
+                turn.click()
             g.wait_for_timeout(200)
             need(first.count() == 0, f"{game}: the lines stay")
         deal("plo")
@@ -106,7 +109,7 @@ def check(pw, size):
         shot("settings")
         g.get_by_role("button", name="Leave table").click()
         shot("leave")
-        g.locator("dialog[open]").get_by_role("button", name="In 30 min").click()
+        g.locator("dialog[open]").get_by_role("button", name="30 min").click()
         g.wait_for_timeout(300)
         need(p.sent[-1]["type"] == "leaving" and p.sent[-1]["minutes"] == 30 and not g.locator("dialog[open]").count(), "In 30 min was not sent")
         g.get_by_role("button", name="Leave table").click()
@@ -114,6 +117,34 @@ def check(pw, size):
         g.locator("dialog[open]").get_by_role("button", name="Take it back").click()
         g.wait_for_timeout(300)
         need(not t.leaving, "not taken back")
+        d = g.locator("dialog[open]")
+        g.get_by_role("button", name="Leave table").click()
+        need(d.evaluate("d=>d.scrollHeight<=d.clientHeight+1&&d.getBoundingClientRect().top>=0"), "the dialog of Leave does not fit")
+        need(not (small := d.evaluate("d=>[...d.querySelectorAll('button')].filter(b=>b.scrollWidth>b.clientWidth||b.offsetHeight<44||b.offsetWidth<44).map(b=>b.textContent)")), f"too small in Leave: {small}")
+        d.get_by_role("button", name="10 hands").click()
+        g.wait_for_timeout(300)
+        need(t.leaving_hands == {ids[0]: 10} and not d.count(), f"10 hands: {t.leaving_hands}")
+        g.get_by_role("button", name="Leave table").click()
+        need("you leave in 10 hands" in d.inner_text(), "the dialog does not know the hands")
+        shot("leave-said")
+        d.get_by_role("button", name="Take it back").click()
+        g.wait_for_timeout(300)
+        g.get_by_role("button", name="Leave table").click()
+        d.get_by_role("button", name="Other").click()
+        own, sent = d.get_by_role("textbox"), len(p.sent)
+        own.press("Enter")
+        own.press_sequentially("0a")
+        own.press("Enter")
+        g.wait_for_timeout(300)
+        need(len(p.sent) == sent and own.input_value() == "", "Enter without a number does something")
+        own.press_sequentially("123")
+        shot("leave-other")
+        need(d.get_by_role("button", name="In 12 hands").is_visible(), "the button does not say the number")
+        own.press("Enter")
+        g.wait_for_timeout(300)
+        need([m["type"] for m in p.sent[sent:]] == ["leaving"] and t.leaving_hands == {ids[0]: 12} and not d.count(), f"Enter sent {p.sent[sent:]}")
+        t.command(ids[0], {"type": "leaving", "hands": None}, s.now)
+        p.push()
         shut()
         for i, m in ((1, 60), (3, 30), (4, 15)):
             t.command(ids[i], {"type": "leaving", "minutes": m}, s.now)
@@ -135,6 +166,50 @@ def check(pw, size):
         g.locator(".notice").get_by_role("button", name="Stay", exact=True).click()
         g.wait_for_timeout(300)
         need(ids[0] not in t.leaving and "time to leave" not in said(), "Stay does not stay")
+
+        # in so many hands: the seats count, and I am asked when mine have been played
+        for i, n in ((0, 1), (1, 99), (3, 8), (4, 2), (5, 1)):
+            t.command(ids[i], {"type": "leaving", "hands": n}, s.now)
+        p.push()
+        shot("marks-hands")
+        tags = lambda: sorted(g.locator(".seat .tag:not(:empty)").all_inner_texts())
+        need(tags() == ["1 hand left", "2 hands left", "8 hands left", "99 hands left"], f"hands: {tags()}")
+        need(not (cut := g.evaluate("[...document.querySelectorAll('.tag:not(:empty)')].filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.textContent)")), f"hands cut: {cut}")
+        fold()
+        s.next()
+        p.push()
+        g.wait_for_timeout(2500)
+        need("time to leave" not in said() and tags() == ["1 hand left", "7 hands left", "98 hands left", "Last hand"], f"in the last hand: {tags()} {said()!r}")
+        shot("marks-last-hand")
+        fold()
+        p.push()
+        g.locator(".notice", has_text="It is time to leave").wait_for()
+        shot("hands-over")
+        s.next()
+        p.push()
+        g.wait_for_timeout(2500)
+        need(tags() == ["6 hands left", "97 hands left", "Last hand", "Leaving"] and "time to leave" in said(), f"after it: {tags()} {said()!r}")
+        t.command(ids[0], {"type": "last_round", "on": True}, s.now)  # over with the question still open: one question only
+        t.closing["left"] = []
+        t.closing["over"], t.status = True, "paused"
+        fold()
+        p.push()
+        d.wait_for(timeout=9000)
+        need("Settle up" in d.inner_text(), "no Settle up")
+        g.keyboard.press("Escape")
+        shut()
+        need("The last round is over." in said() and "time to leave" not in said(), f"two questions: {said()!r}")
+        g.wait_for_timeout(600)  # a notice that has just come takes no press
+        g.locator(".notice").get_by_role("button", name="Play on").click()
+        g.wait_for_timeout(600)
+        g.locator(".notice").get_by_role("button", name="Stay", exact=True).click()
+        g.wait_for_timeout(300)
+        need(ids[0] not in t.leaving_hands, "Stay does not stay after hands")
+        for i in ids: t.command(i, {"type": "leaving", "minutes": None}, s.now)
+        s.now += 5
+        t.tick(s.now)
+        p.push()
+        g.wait_for_timeout(900)
 
         # the last round
         settings("Host")

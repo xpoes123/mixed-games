@@ -31,7 +31,7 @@ from ports import free_port
 ROOT = Path(__file__).resolve().parent.parent
 OUT = Path.home() / "data/mixed-games/sync/netlab"
 NAMES = ["Ada", "Bruno", "Cleo", "Dmitri", "Esme", "Felix"]
-ALL_GAMES = ("nlhe", "pineapple", "plo", "plo6", "sohe", "sobacc", "sojack", "sodraw", "tesseract", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc")  # not pass49: everybody acts on the same turn there, and the judge counts one action a turn
+ALL_GAMES = ("nlhe", "pineapple", "plo", "plo6", "sohe", "sobacc", "sojack", "sodraw", "sodrawbacc", "tesseract", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc")  # not pass49: everybody acts on the same turn there, and the judge counts one action a turn
 BETS = ("fold", "check", "call", "bet", "raise", "complete", "draw", "draw_keep", "discard", "split")
 STACK = 1000
 SECRET = re.compile(r"(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])")  # salts are 32 hex digits, ids 16, seals 64

@@ -37,6 +37,14 @@ CHECK = """() => {
 }"""
 
 
+# The small words in the corner of a tile lie inside it and not on its name.
+TILES = """() => [...document.querySelectorAll('.question .banks button')].flatMap((b) => {
+  const s = b.querySelector('small'), r = document.createRange(), name = b.firstChild; if (!s) return [`nothing in the corner of ${b.textContent}`];
+  r.selectNode(name); const n = r.getBoundingClientRect(), e = s.getBoundingClientRect(), t = b.getBoundingClientRect();
+  return e.left < t.left + 2 || e.right > t.right || e.bottom > t.bottom || n.bottom - 2 > e.top && n.right > e.left && n.left < e.right ? [`"${s.textContent}" does not fit on ${name.textContent}`] : [];
+})"""
+
+
 class House(Sim):
     """A table where seat `bank` is the bank. deck: the cards in the order they come."""
 
@@ -138,6 +146,11 @@ def split_all(s, end=False):
     return s
 
 
+def _hosted(s):
+    s.t.hosted = {s.ids[0]: [0, s.t.hand_number - 5]}
+    return s
+
+
 def _asked(s):
     """Somebody asks for a seat, and seat 0 waits for chips."""
     s.t.request(digest("late"), parse(SeatRequest, {"name": "Bartholomew the 2nd!", "stack": 2000, "note": "It is me, from the other phone, the one with the broken screen"}), None, s.now)
@@ -161,6 +174,9 @@ def rounds():
     yield "choose-bank", lambda: House("blackjack", 6, 0, games=("nlhe", "plo", "plo5", "tictac", "drawmaha", "omahabac", "omahajack", "drawmabacc", "drawmajack"))
     for name in ("all", "all-omaha", "all-bank"):  # every game and every option at once
         yield f"choose-{name}", lambda: House("blackjack", 6, 0, games=READY, double=True)
+    yield "choose-wait", lambda: _hosted(House("blackjack", 6, 0))  # was the bank a short while ago
+    yield "choose-many-wait", lambda: _hosted(House("blackjack", 6, 0, games=("nlhe", "plo", "plo5", "tictac", "drawmaha", "omahabac", "omahajack", "drawmabacc", "drawmajack")))
+    yield "choose-baccarat-bank", lambda: House("baccarat", 6, 0)
     yield "choose-over", lambda: House("blackjack", 6, 0, cents=True)  # the last question, as the page keeps what was typed
     yield "bets", lambda: bets()
     yield "bets-in", lambda: bets(me=True)
@@ -367,16 +383,22 @@ def main():
                 version += 1  # the page wants them to grow
                 b.still({**s.view(0), "version": version}, 250)
                 b.g.wait_for_timeout(450)
+                found_ev = []
                 if name.startswith("choose"):
                     b.g.wait_for_selector(".question:not([hidden])", timeout=8000)
                     if name.endswith("-bank"):
-                        b.g.click("[aria-label='Be the bank'] button")
+                        b.g.click("[aria-label='Be the bank'] button" + (" >> nth=1" if "baccarat" in name else ""))
+                        if not b.g.inner_text(".question .ev").startswith("EV about 0"):
+                            found_ev.append("no word about the bank's average gain")
+                    if name.endswith("-wait") and b.g.locator("[aria-label='Be the bank'] button:disabled:has-text('in 2 orbits')").count() != 2:
+                        found_ev.append("the tiles of the bank do not say how long to wait")
+                    found_ev += b.g.evaluate(TILES)
                     if name.endswith("-over"):  # more than the chips cover
                         b.g.click("[aria-label='Be the bank'] button")
                         b.g.fill("[aria-label='Another max bet']", "1900")
                     if name.endswith("-omaha"):
                         b.g.click("[aria-label=Mode] button[title='Pot Limit Omaha']")
-                found = b.g.evaluate(CHECK) + b.errs
+                found = found_ev + b.g.evaluate(CHECK) + b.errs
                 if name.endswith("-asked"):
                     free = not b.g.evaluate("!!document.querySelector('.choose > :not([hidden]), .pills button:not([hidden])')")
                     if (free or b.w >= 700) and not b.g.is_visible(".notice"):

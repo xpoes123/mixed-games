@@ -4,13 +4,14 @@ import random
 import pytest
 
 from poker import table as mod
-from poker.games import ONCE, READY
+from poker.games import GAMES, ONCE, READY
+from poker.hands import OwnHighHand, PointsHand, hand_type
 from test_choice import choose
 from test_flip_roll import due, facing_a_bet, flip, offer, reload, send, view
 from test_table import NOW, all_pass, host, make, move, person, through
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
-ONE = {"nlhe", "pineapple", "plo", "plo5", "plo6", "tictac", "tesseract", "auction", "auctionplo"}  # the pot is not split
+ONE = {"nlhe", "pineapple", "plo", "plo5", "plo6", "tictac", "tesseract", "auction", "auctionplo", "crayfish"}  # the pot is not split
 
 
 def play(game, street=None, answers=None, fold=False, players=3):
@@ -22,7 +23,7 @@ def play(game, street=None, answers=None, fold=False, players=3):
         if t.asked:
             for pid in list(t.asked):
                 t.command(pid, {"type": "run_twice", "yes": answers}, now)
-        elif t.hand.waiting == "deal":
+        elif t.hand.waiting in ("deal", "throw"):
             now = t.next_event(now)
             t.tick(now)
         elif not all_pass(t, now):
@@ -40,6 +41,11 @@ def play(game, street=None, answers=None, fold=False, players=3):
     return t, now
 
 
+def parts(game, runs=1):
+    """How many times a part of the pot is told: once for each run, but once in all where the board does not matter."""
+    return sum(1 if issubclass(hand_type(h), (OwnHighHand, PointsHand)) else runs for h in GAMES[game]["hands"])
+
+
 def wait(t, now):
     assert t.next_at in (None, t.own_until)
     return round(t.own_until - now, 6)
@@ -52,19 +58,21 @@ def test_the_quick_ones_stay_quick(game):
     if game in ONE:
         assert 6 < wait(t, now) < 9  # the winning cards are in the middle for four seconds
     else:
-        assert 9 <= wait(t, now) < 12  # two or three parts are told one after the other
+        assert 9 <= wait(t, now) < 12 + 2 * max(0, parts(game) - 3)  # two or three parts are told one after the other. SOHE Drawmabacc has a fourth
 
 
 @pytest.mark.parametrize("game", READY)
 def test_what_has_more_to_show_gets_more(game):
     waits = [wait(*play(game, s)) for s in ("preflop", "edges" if game.startswith("tictac") else "sides" if game == "tesseract" else "turn")]
     assert 6 < waits[1] and waits[0] < (22 if game == "tesseract" else 20)  # sixteen board cards take their time
+    if game == "crayfish":
+        return  # the server throws each die by itself, so only the last one is left at the end
     if game in ONE:
         assert waits[0] > waits[1] + (0 if game == "pineapple" else 2)  # there the flop is out before the last decision, whatever came first
     if game in ONCE:
         return
     # Each street of two runs is sent alone, and shown while the server waits for the next. Only the last one is left at the end.
-    assert wait(*play(game, "flop", answers=True)) < 15
+    assert wait(*play(game, "flop", answers=True)) < 15 + 2 * max(0, parts(game, 2) - 5)  # five are the most that games of five cards have to tell, two seconds for each more
 
 
 def test_nothing_hidden_counts():

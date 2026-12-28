@@ -54,7 +54,7 @@ def test_never_a_hidden_card_in_any_game_or_phase(monkeypatch, game):
     """Whole evenings with everything a table can do. After every step what a watcher would be sent is held against the truth and against the players' states."""
     ref, rng, seen, now = Referee(), random.Random(READY.index(game)), Counter(), NOW
     ref.watch(monkeypatch)
-    t = make(4, games=[game], choice="hand", bomb=2, double=True, house=True, run_twice="ask", bounty=5, bounty_card=7, hot_streak=5, side=("stand", "squid")[READY.index(game) % 2], side_amount=5, straddle=True)
+    t = make(4, games=[game], choice="hand", bomb=2, double=True, house=True, house_wait=0, run_twice="ask", bounty=5, bounty_card=7, hot_streak=5, side=("stand", "squid")[READY.index(game) % 2], side_amount=5, straddle=True)
     w = let_in(t, 9)
     host(t, "start")
 
