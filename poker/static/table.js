@@ -278,7 +278,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     msg.classList.toggle('low', low); msg.classList.toggle('wide', g.big && two);
     // On a big screen five or six open cards of the top seat may lie below its plate, where the pot is. Then the pot stands under the name on the right.
     const top3 = P.find(p => p.i == 3), side = g.big && !square && top3?.ce.length > 4 && top3.ce[0].open && spot(top3, 0, top3.ce.length, true)[1] > g.seats[3][1] + 30;
-    potEl.classList.toggle('side', !!side);
+    potEl.classList.toggle('beside', !!side);
     const none = square && potParts == 'text'; stage.classList.toggle('bare', none); // nobody plays: the words stand where the square was
     put(potEl, none ? g.cx : side ? g.marks[1][0] : g.px, none ? g.board : side ? g.marks[1][1] + 40 : top);
     put(msg, g.mx, square && g.big ? g.msg : S?.roll || mixing() ? g.big ? g.msg - 5 : g.seats[1][1] + 26 /* clear of the bets, which still count */ : low ? g.seats[1][1] + 10 : two ? g.board + g.bw * 1.2 + 24 : g.msg);

@@ -502,7 +502,7 @@ def test_every_example_in_the_api_doc_is_accepted():
     state = json.loads(re.search(r'```json\n(\{"type": "state".*?)```', doc, re.S)[1])
     t = make(3)
     host(t, "start")
-    real = {**t.view_for(t._actor().id, NOW), "requests": 0, "pin_locked": 0, "version": 0, "now": 0, "boot": 0}
+    real = {**t.view_for(t._actor().id, NOW), "requests": 0, "pin_locked": 0, "version": 0, "now": 0, "boot": 0, "release": 0}
     assert set(state) == set(real)
     for key in ("table", "you", "hand", "legal", "timer"):
         assert set(state[key]) == set(real[key]), key

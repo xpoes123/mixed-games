@@ -530,6 +530,7 @@ class Table:
         self.own_until: float | None = None
         # Memory only too: the board cards that would have come, until the next deal. The rest of the deck is gone.
         self.hunt: list[dict] = []
+        self.held = False  # memory only: an update of the server is coming, so no new hand or flip starts
         self.owed: dict | None = None  # {"person", "amount"}: won with seven-deuce and nobody saw it. SECRET: only they are told
 
     @classmethod
@@ -1002,8 +1003,9 @@ class Table:
             raise Refused("need_players")
         self.status = "playing"
         self._record(now, "start", by=p.id)
-        if not self.hand:
+        if not self.hand and not self.held:
             self._deal(now)
+        self._schedule(now)
 
     def _do_pause(self, p: Person, m: Empty, now: float) -> None:
         if self.status == "playing":
@@ -1309,7 +1311,7 @@ class Table:
     def _flip_due(self) -> float | None:
         """When the flip needs `tick`: to open the question, or to close it. Not while a hand runs, and it closes no earlier than
         the time people have to look at the hand before."""
-        if not self.flip or self.hand:
+        if not self.flip or self.hand or self.held and self.flip["deadline"] is None:
             return None
         if self.flip["deadline"] is None:
             return 0
@@ -1612,7 +1614,7 @@ class Table:
         return self.deadline + actor.bank
 
     def next_event(self, now: float) -> float | None:
-        times = [None if self.choosing else self._deal_at(), self._choice_due(), self.own_until, self._flip_due()]
+        times = [None if self.choosing or self.held else self._deal_at(), self._choice_due(), self.own_until, self._flip_due()]
         if self.hand:
             times.append(self._turn_ends())
         else:
@@ -1621,6 +1623,17 @@ class Table:
             times.append(self.host_away_since + HOST_AWAY)
         times.append(self._sleep_at())
         return min((t for t in times if t is not None), default=None)
+
+    def hold(self, on: bool, now: float) -> None:
+        """Before an update of the server: what runs is finished, and nothing new starts. After it people get a moment to look."""
+        if self.held and not on and self.next_at is not None:
+            self.next_at = max(self.next_at, now + 3)
+        self.held = on
+
+    def busy(self, now: float) -> bool:
+        """Is anything going on that an update would disturb? Also a hand's end being shown, or a question that is open."""
+        return bool(self.hand or self.choosing or self.own_until or self.flip and self.flip["deadline"] is not None
+                    or self.next_at is not None and now < self._deal_at())
 
     def _sleep_at(self) -> float | None:
         """When a practice table stops dealing because its person is away. The hand that runs is finished."""
@@ -1659,7 +1672,7 @@ class Table:
             self._flip_step(now)
         if (due := self._choice_due()) is not None and now >= due:
             self._chosen(now, "clock" if due else "away")
-        if self.next_at is not None and now >= self._deal_at() and not self.choosing:
+        if self.next_at is not None and now >= self._deal_at() and not self.choosing and not self.held:
             self._deal(now)
 
     def _say(self, now: float, text: str, *amounts: int) -> None:
@@ -1786,10 +1799,11 @@ class Table:
                                 "bank_deadline": self.deadline and _ms(self._turn_ends())},
             "choosing": self.choosing and {"seat": self.people[self.choosing["person"]].seat, "deadline": _ms(self.choosing["deadline"]),
                                            "games": self._choices(), "bomb": self._bomb_size(), "yours": self.choosing["person"] == me.id},
-            "next_hand_at": None if self.choosing else self.next_at and _ms(self._deal_at()),
+            "updating": self.held,
+            "next_hand_at": None if self.choosing or self.held and now >= (self._deal_at() or 0) else self.next_at and _ms(self._deal_at()),
             # The next hand is held up for these people, who are out of chips. It does not say whether they asked for more.
             "rebuy_wait": {"people": [p.id for p in self._broke()], "from": _ms(self.next_at)}
-            if self.next_at and not self.choosing and self._broke() else None,
+            if self.next_at and not self.choosing and self._broke() and not (self.held and now >= self._deal_at()) else None,
             "chat": self.chat,
             "log": self.log,
             "history": [{"rabbit": None, "pays": [], **{k: v for k, v in h.items() if k not in ("seals", "log")}} for h in self.history],

@@ -28,6 +28,7 @@ grep -v '^poker:' /etc/group >/tmp/group; echo 'poker:x:0:' >>/tmp/group; mount 
 mkdir /run/bin; export PATH=/run/bin:$PATH; touch /run/journal
 ln -s "$(readlink -f "$BOTS_PYTHON")" /run/bin/python3
 printf '#!/bin/bash\nshift 3; exec "$@"\n' >/run/bin/runuser
+printf '#!/bin/bash\nshift 3; exec "$@"\n' >/run/bin/setpriv
 printf '#!/bin/bash\ntail -20 /run/journal\n' >/run/bin/journalctl
 cat >/run/bin/systemctl <<'SYSTEMCTL'
 #!/bin/bash
@@ -60,7 +61,9 @@ git clone -q "$src" /tmp/src
 g() { git -C /tmp/src -c user.name=check -c user.email=check@example.invalid "$@"; }
 release() { g add -A; g commit -q --allow-empty -m "$1"; g tag -a "release-$1" -m "Tests passed: pretend"; }
 g checkout -q -B main
-release 1; release 2
+new=$(g rev-parse HEAD)
+g rm -rq .; g checkout -q release-20261227-233621 -- .; release 1 # the last one that cannot hold its tables for an update
+g rm -rq .; g checkout -q "$new" -- .; release 2
 echo 'raise SystemExit("broken on purpose")' >>/tmp/src/poker/games.py; release 3
 g checkout -q release-2 -- poker
 sed -i 's/^    _config = Config.from_env()$/&\n    if _config.port == 7800:\n        raise SystemExit("broken on purpose, only when live")/' /tmp/src/poker/server.py; release 4
@@ -86,9 +89,15 @@ end_table() { kill -INT $bots; wait $bots; tail -1 /tmp/bots | sed 's/^/       /
 playing() { for _ in $(seq 20); do [[ $(get sockets) == 5 && $(get tables) == 1 && $(get skipped) == 0 ]] && return; sleep .5; done; health; false; }
 
 table
-$deploy release-2 | sed 's/^/       /'; playing; [[ $(get voided) == 0 ]]; ok "second release while people play"
+fails $deploy release-2; playing; ok "a version that cannot pause between hands is not replaced while people are connected"
+end_table; for _ in $(seq 20); do [[ $(get sockets) == 0 ]] && break; sleep .5; done
+$deploy release-2 | tail -3 | sed 's/^/       /'; [[ $(get held) == 0 ]]; ok "but it is once they are gone"
+table
+WAIT=0 fails $deploy release-6; playing; [[ $(get held) == 0 && $(readlink /opt/mixed-games/current) == *release-2 ]]; ok "a hand that takes too long: nothing changes"
+$deploy release-6 | sed 's/^/       /'; playing; [[ $(get voided) == 0 && $(get held) == 0 ]]; ok "an update while people play"
+$deploy back | tail -2 | sed 's/^/       /'; playing
 boot=$(get boot); fails $deploy release-3; [[ $(get boot) == "$boot" ]]; ok "does not start: the running one was not touched"
-fails $deploy release-4; playing; [[ $(get voided) == 0 && $(readlink /opt/mixed-games/current) == *release-2 ]]; ok "fails only once live: put back, the table plays on"
+fails $deploy release-4; playing; [[ $(get voided) == 0 && $(get held) == 0 && $(readlink /opt/mixed-games/current) == *release-2 ]]; ok "fails only once live: put back, the table plays on"
 $deploy release-6 | tail -1 | sed 's/^/       /'; $deploy back | tail -1 | sed 's/^/       /'; playing
 [[ $(get voided) == 0 && $(readlink /opt/mixed-games/current) == *release-2 ]]; ok "forward and back"
 kill -9 "$(</run/poker.pid)"; sleep 1; back; playing; ok "kill -9"

@@ -227,7 +227,7 @@ def test_limits(tmp_path):
         assert practice(s, "Dan").error == (503, "busy")
         real = Player(s, "Maya").create()  # practice does not take the place of a real table
         assert s.http.get("/healthz").json() | {"boot": 0, "sockets": 0} == {
-            "ok": True, "boot": 0, "tables": 1, "practice": 3, "hands": 0, "sockets": 0, "skipped": 0, "voided": 0}
+            "ok": True, "boot": 0, "tables": 1, "practice": 3, "hands": 0, "sockets": 0, "skipped": 0, "voided": 0, "held": 0, "busy": 0}
         again = practice(s, "Ann", a.cookie)  # the same browser: its old table is closed
         wait_for(lambda: a.closed == 4001)
         assert a.status().status_code == 404 and again.state["table"]["practice"] and len(s.server._practice()) == 3

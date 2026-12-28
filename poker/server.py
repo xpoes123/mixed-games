@@ -8,6 +8,7 @@ served, so an action read before the deadline counts, however long the table was
 Disk work runs in threads: a slow disk holds up one table's changes, never pings or other tables' play.
 """
 import asyncio
+import hashlib
 import ipaddress
 import json
 import logging
@@ -58,6 +59,9 @@ LIMITS = {"status": (60, 5), "create": (10, 1 / 360), "practice": (6, 1 / 60), "
           "connect": (30, 1), "message": (20, 5), "chat": (5, 0.5), "ping": (40, 5)}
 KEYS, KEY_SECONDS = 64, 120  # answers remembered per person, for commands sent again
 MAX_REPLIES = 100  # waiting for one slow socket
+HOLD_SECONDS = 240  # an update that takes longer has gone wrong: the tables go on
+# Pages from another release load themselves again. Only what a browser gets counts.
+RELEASE = hashlib.sha256(b"".join(f.name.encode() + f.read_bytes() for f in sorted(STATIC.rglob("*")) if f.is_file())).hexdigest()[:12]
 PRACTICE = {"title": "Practice", "stack": 1000, "pin": "000000", "games": READY, "choice": "hand", "bomb": 5,
             "stakes": {"small_blind": 5, "big_blind": 10}}  # the PIN is asked for by NewTable, and then not used
 
@@ -199,11 +203,14 @@ class Server:
         self.boot = secrets.token_hex(8)
         self.stopping = False
         self.disk_ok = True  # the last write of a table worked
+        self.hold_file = Path(config.db).with_name("hold")  # deploy/deploy.sh makes it, says so with a signal, and takes it away
+        self.hold_timer: asyncio.TimerHandle | None = None
         self.skipped = self.voided = 0  # tables and hands in the database that this version could not read
 
     def start(self) -> None:
         self.store = Store(self.config.db)
         now = time.time()
+        held = self._hold_ends() > now
         for key, state, hand in self.store.load():
             try:
                 room = Room(key, self._load(state, hand, now), state["active"])
@@ -211,6 +218,7 @@ class Server:
                     self._spawn("drop", self._drop(room))
                     continue
                 self.rooms[key] = room
+                room.table.hold(held, now)
                 room.table.restored(now, self._last_logged(room.table.log_id))
                 state, hand = room.table.dump()
                 self.store.save(key, {**state, "active": room.active}, hand)
@@ -225,6 +233,38 @@ class Server:
                 self._log(room)
                 self._set_timer(room)
                 self._wake_bots(room, now)
+
+        if held:
+            self._hold_until(self._hold_ends())
+
+    # --- an update while people play: tables finish what runs, wait, and go on after it. See deploy/deploy.sh ---
+
+    def _hold_ends(self) -> float:
+        try:
+            return self.hold_file.stat().st_mtime + HOLD_SECONDS
+        except OSError:
+            return 0
+
+    def _hold_until(self, end: float) -> None:
+        if self.hold_timer:
+            self.hold_timer.cancel()
+        self.hold_timer = asyncio.get_running_loop().call_later(max(0, end - time.time()) + .1, self.hold) if end else None
+
+    def hold(self) -> None:
+        """The file came, went or is too old. Tables made in the meantime are not held: the bots that try the new version need one."""
+        if self.stopping:
+            return
+        end = self._hold_ends()
+        on = end > time.time()
+        self._hold_until(end if on else 0)
+        for room in list(self.rooms.values()):
+            self._spawn("hold", self._hold(room, on))
+
+    async def _hold(self, room: Room, on: bool) -> None:
+        async with room.turn() as now:
+            if room.key in self.rooms and room.table.held != on:
+                room.table.hold(on, now)
+                self._tell(room, now)
 
     def _last_logged(self, log_id: str) -> int:
         try:
@@ -337,7 +377,7 @@ class Server:
                 sent_at = int(time.time() * 1000)  # not `now`, which may be from before a wait for the lock and the disk
                 version = max(version + 1, sent_at)  # rises across restarts too
                 room.sent[pid] = text, version
-                message = json.dumps({**view, "version": version, "now": sent_at, "boot": self.boot})
+                message = json.dumps({**view, "version": version, "now": sent_at, "boot": self.boot, "release": RELEASE})
                 for s in socks:  # all their tabs, or an answer in one could name a version only another has seen
                     s.push(message)
         # Without a socket only the version is kept: it must go on rising for them, but their cards need not stay here.
@@ -504,7 +544,9 @@ class Server:
         practice = self._practice()
         return {"ok": self.disk_ok, "boot": self.boot, "tables": len(self.rooms) - len(practice), "practice": len(practice),
                 "hands": sum(r.table.hand is not None for r in self.rooms.values() if not r.table.practice), "sockets": self.ips.total(),
-                "skipped": self.skipped, "voided": self.voided}
+                "skipped": self.skipped, "voided": self.voided,
+                "held": sum(r.table.held for r in self.rooms.values()),
+                "busy": sum(r.table.held and r.table.busy(time.time()) for r in self.rooms.values() if r.socks)}
 
     def backup(self) -> None:
         """tools/backup.py asks with a signal, because only this process can open the database."""
@@ -882,6 +924,7 @@ def create_app(config: Config) -> Harden:
         server.start()
         with suppress(ValueError, RuntimeError):  # not the main thread, as in tests
             asyncio.get_running_loop().add_signal_handler(signal.SIGUSR1, server.backup)
+            asyncio.get_running_loop().add_signal_handler(signal.SIGUSR2, server.hold)
         jobs = [asyncio.create_task(server.janitor()), asyncio.create_task(server.watchdog())]
         _notify("READY=1")
         yield

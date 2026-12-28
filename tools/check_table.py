@@ -831,7 +831,7 @@ def fronts(a):
                 def look(when):
                     nonlocal below
                     v = s.view(); p.still(v, 80); found = [x for x in ev(SAME, v) + ev(MEASURE, v) if not re.match(r'wrong stack: "[<>]?\d+%"', x)]; what = f"{when}{' with a notice' * notice}{' with a side pot' if third else ''}{', panel' if panel else ''}"; bad.extend(f"{what}: {x}" for x in found)
-                    below = below or ev("(()=>{const e=document.querySelector('.pot.side');return !!e})()")
+                    below = below or ev("(()=>{const e=document.querySelector('.pot.beside');return !!e})()")
                     if not v["hand"]["done"] and not g.is_visible(".pot"): bad.append(f"{what}: no pot")
                     g.screenshot(path=f"{out}/{name}-front-{game}-{'BAD-' if found else ''}{when.replace(' ', '-')}{third * '-3'}{notice * '-notice'}{panel * '-panel'}.png")
                 look("asked"); seen += len([1 for q in s.view()["hand"]["players"] if q["seat"] == 3 and all(c.get("card") for c in q["cards"])])

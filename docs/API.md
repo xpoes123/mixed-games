@@ -325,7 +325,7 @@ any state whose version is not above the last, unless `boot` changed: then take 
 If your connection is slow, states in between are skipped. For animation and sound compare `hand.log` with the previous one.
 
 ```json
-{"type": "state", "version": 1798334230595, "now": 1798334230595, "boot": "5f0c2a9be1d47730", "turn_id": "8066b58c309b3501:0",
+{"type": "state", "version": 1798334230595, "now": 1798334230595, "boot": "5f0c2a9be1d47730", "release": "91c4e07ab2d5", "updating": false, "turn_id": "8066b58c309b3501:0",
  "table": {"title": "Friday", "status": "playing", "locked": false, "host": "9c40d0b4f9c16bb9", "cohost": null,
            "stakes": {"small_bet": 20, "ante": 4, "bring_in": 5, "small_blind": 5, "big_blind": 10},
            "games": ["nlhe"], "rotate_every": 6, "run_twice": "ask", "roll": "ask", "choice": "off",
@@ -368,6 +368,8 @@ If your connection is slow, states in between are skipped. For animation and sou
 |---|---|
 | `turn_id` | names the decision that is open now ("run it twice?" is one too), `null` when there is none. Everyone sees the same one. Compare it, do not take it apart |
 | `boot` | random, new each time the server starts |
+| `release` | which page the server gives out. If it is not the one your page came with, load the page again once no hand runs |
+| `updating` | `true`: the server is about to be updated. The hand that runs is finished, and the next one waits until the update is over |
 | `table.status` | `waiting` (never started), `playing`, `paused`. A hand can still be finishing while `paused` |
 | `table.game`, `hands_left`, `next_game` | the current game, hands left in it counting this one, and what follows. With `choice` on `hands_left` and `next_game` are `null` and `rotate_every` is not used |
 | `you.can` | types you may send at all. `act` is always there; whether it is your turn is `legal` |

@@ -19,6 +19,8 @@ PORT=7800
 TRY_PORT=7801
 ORIGIN=https://poker.djiang.xyz
 KEEP=4
+HOLD=$DATA/hold
+WAIT=${WAIT:-120} # seconds a running hand may take before the update gives up
 UNITS="poker.service poker-backup.service poker-backup.timer"
 
 say() { echo "$(date +%H:%M:%S) $*"; }
@@ -60,6 +62,37 @@ backup() { # kind
 	$AS -C "$NEW" .venv/bin/python tools/backup.py --db $DATA/poker.db make "$1" | awk '{print $1}'
 }
 
+# Tables finish the hand that runs, and wait. The server ends that by itself some minutes after the file was made (HOLD_SECONDS).
+# A version from before it knew this would die of the signal, so ask first.
+tell_hold() {
+	local pid
+	health $PORT | grep -q '"held"' || return 0
+	pid=$(systemctl show -p MainPID --value poker)
+	((pid > 0)) && kill -USR2 "$pid"
+}
+release_tables() { rm -f "$HOLD" && tell_hold || true; }
+hold_tables() {
+	local now
+	if ! health $PORT | grep -q '"held"'; then
+		now=$(health $PORT | field sockets || echo 0)
+		# PAUSED=1: whoever hosts has paused the game, and everybody loads the page again afterwards
+		((now == 0)) || [[ -n ${PAUSED:-} && $(health $PORT | field hands) == 0 ]] ||
+			{ say "$now people are connected, and the running version cannot pause between hands"; return 1; }
+		install -m 600 -o poker -g poker /dev/null "$HOLD" # the new version finds it when it starts
+		return 0
+	fi
+	say "waiting for the hands that run"
+	install -m 600 -o poker -g poker /dev/null "$HOLD"
+	tell_hold
+	sleep 1
+	for _ in $(seq $((WAIT * 2))); do
+		now=$(health $PORT) && (($(field busy <<<"$now") == 0)) && { touch "$HOLD"; return 0; }
+		sleep .5
+	done
+	say "a hand is still running after $WAIT seconds"
+	return 1
+}
+
 skipped() { health "$1" | field skipped; }
 
 go_live() {
@@ -76,6 +109,7 @@ put_back() {
 	if [[ -z $OLD ]]; then
 		systemctl disable -q --now poker.service poker-backup.timer || true
 		rm -f "$BASE/current"
+		rm -f "$HOLD"
 		die "there was nothing before this, so the server is stopped"
 	fi
 	activate "$OLD" || true
@@ -86,6 +120,7 @@ put_back() {
 		systemctl start poker
 		wait_healthy $PORT 30 || die "THE SERVER IS DOWN. See deploy/GAMENIGHT.md"
 	fi
+	release_tables
 	die "$TAG is not live. $(basename "$OLD") is running again"
 }
 
@@ -153,8 +188,19 @@ rm -rf "${trial:?}"
 say "trial passed"
 
 # --- switch ---
+if systemctl is-active -q poker; then
+	trap 'release_tables; say "FAILED before the switch. Nothing that runs was changed"' EXIT
+	if ! hold_tables; then
+		release_tables
+		die "play goes on with the old version. Try again later"
+	fi
+	BACKUP=$(backup deploy) # nobody plays now, so going back to this loses nothing
+fi
+paused=$SECONDS
 trap - EXIT
 if ! go_live; then put_back; fi
+release_tables
+say "tables waited $((SECONDS - paused)) seconds for the switch"
 if [[ -n $OLD ]]; then basename "$OLD" >"$BASE/previous"; fi
 
 ls -1dt "$BASE"/releases/release-* | tail -n +$((KEEP + 1)) | while read -r old; do

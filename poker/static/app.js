@@ -274,7 +274,11 @@ document.addEventListener("visibilitychange", () => {
 });
 addEventListener("pagehide", () => { if (room) record(); });
 
+let release; // the server's version when this page came
 function onState(state) {
+  // The server runs another version than this page. Load it, but not in the middle of a hand. The seat is in the cookie.
+  release ??= state.release;
+  if (state.release !== release && (!state.hand || state.hand.done)) return location.reload();
   room.state = state;
   setCents(state.table.cents);
   for (const [name, part] of [["table", room.table], ["choose", room.choose], ["talk", room.talk]])
@@ -404,6 +408,7 @@ function noticesFor(s) {
     else add("broke", "You are out of chips. Ask the host for more.");
   }
 
+  if (s.updating) add("update", s.hand && !s.hand.done ? "Updating the site after this hand." : "Updating the site. The next hand comes in a moment.");
   const ready = s.people.filter((p) => !p.left && !p.sitting_out && p.stack > 0).length, copy = !s.table.practice && ["Copy link", () => copyLink(code)];
   if (s.table.status === "waiting") {
     if (!can("settings")) { /* the felt says who we are waiting for */ }

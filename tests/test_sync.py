@@ -688,7 +688,7 @@ def test_chaos(tmp_path, monkeypatch, seed):
             assert not b.waiting
             me = net.table.person(digest(b.cookie))
             fresh = json.loads(json.dumps(net.table.view_for(me.id, net.time.now)))
-            assert {k: v for k, v in b.state.items() if k not in ("version", "now", "boot")} == fresh
+            assert {k: v for k, v in b.state.items() if k not in ("version", "now", "boot", "release")} == fresh
         once = [x for x in applied if x[0] in ("act", "roll_offer", "chat", "rebuy")]
         assert not {x for x in once if once.count(x) > 1}, "a command was carried out twice"
         for b in people:
