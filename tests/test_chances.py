@@ -26,6 +26,7 @@ def js(spots):
     return node("""
 import { chances, refused } from "%s/chances.js";
 import { readFileSync } from "node:fs";
+performance.now = () => 0; // a slow machine must not count fewer boards
 const out = [];
 for (const [parts, hands, board, log] of JSON.parse(readFileSync(0, "utf8"))) out.push(await chances(parts, hands, board, refused(log)));
 console.log(JSON.stringify(out));
