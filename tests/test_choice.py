@@ -6,7 +6,7 @@ import pytest
 from poker import table as mod
 from poker.games import READY
 from poker.table import Table
-from test_flip_roll import answer, due, facing_a_bet, flip, offer, reload, send, view
+from test_flip_roll import due, facing_a_bet, flip, offer, reload, send, view
 from test_gamelog import check_fields, replay
 from test_ledger import balanced
 from test_table import NOW, add, code, fold_out, host, make, move, person
@@ -231,7 +231,6 @@ def test_the_choice_waits_for_a_roll_to_be_shown():
     facing_a_bet(t)
     host(t, "settings", choice="hand")
     offer(t)
-    answer(t)
     assert t.choosing["deadline"] == NOW + 31 and view(t)["table"]["choice"] == "hand"
 
 

@@ -70,7 +70,7 @@ server. It starts when the caller first connects, however long that takes: the f
 - `state.table.practice` is `true`, and `people[].bot` is `true` for the bots. Both fields are absent at other tables and for people.
 - Nobody else gets in: `request` always answers `closed`, also after `lock` with `false`. So offer no link. `transfer` and `cohost` to a bot give `invalid`. All else works as at any table;
   a kicked bot does not come back.
-- Bots choose games and bombs, draw, answer run twice, flips and rolls, sometimes offer a roll, and rebuy 100 big blinds by themselves. They take 0.8 to 3 seconds, up to 6 for a
+- Bots choose games and bombs, draw, answer run twice and flips, sometimes roll, and rebuy 100 big blinds by themselves. They take 0.8 to 3 seconds, up to 6 for a
   big call, and a third of that once the person has folded or is not in the hand.
 - A browser has one practice table: a new one closes the old one (its sockets get 4001). When the person has been away for 60 seconds the hand is played out and no more are dealt; it goes on
   by itself when they are back (`table.status` is `paused` until then). After 30 minutes away it is gone. It survives a restart.
@@ -188,28 +188,19 @@ the button, also who is all in; the new cards come before the next player decide
 
 **The roll.** On the river, facing a bet, when a call or a fold ends the hand, the player may let the table watch chance decide. All hands still in are opened first.
 **`roll_offer`** `{"id": 33, "type": "roll_offer", "hand": "8066b58c309b3501", "turn_id": "8066b58c309b3501:9", "call": 40}`: 40% call, 60% fold. `call` is a whole
-number from 5 to 95. Draw the button when `legal.roll` is true. `hand` is optional.
-- `state.roll` appears for everyone and everybody else still in the hand is asked, for 10 seconds. The turn clock stands still: `timer` is `null`, `legal` is
-  gone, and `turn_id` is a new one, so an `act` sent late gets `stale`. Clear queued actions.
-- One offer per turn. After a no: `roll` is `null`, `legal` is back with `"roll": false`, `turn_id` is new again, the clock goes on where it stood, and the
-  table log says "The roll was declined". Nothing was shown.
-- Errors: as `act`. `illegal` also when somebody still acts after you, there is no bet, the host turned rolls off, it was offered before in this turn, or
-  somebody in the hand has left the table.
-
-**`roll_answer`** `{"id": 34, "type": "roll_answer", "turn_id": "8066b58c309b3501:9q", "yes": true}`: your answer. `turn_id` is optional but makes a resend safe.
-- Decided when all who were asked have answered, or after 10 seconds; no answer is a no. Until then an answer can be changed. Nobody learns who said no, or that
-  a no is in. It is also off when the player or somebody asked leaves the table.
-- The last yes does it all in one step: all hands in it are opened, 1 to 100 is rolled, `1` to `call` calls and anything above folds, and the hand is over. Everyone gets
+number from 5 to 95. Draw the button when `legal.roll` is true. `hand` is optional. In spite of its name nobody is asked: the host's setting `roll` is the consent of the table.
+- It does it all in one step: all hands still in are opened, 1 to 100 is rolled, `1` to `call` calls and anything above folds, and the hand is over. Everyone gets
   **one** state with `hand.roll`, all those cards, `done: true` and the result. The animation is up to the page. The next hand waits until that has been shown (see `next_hand_at`).
-- Nobody can back out after that, and there is never a second roll: a repeated answer gets the same reply (`key`) or `stale`, also after a restart.
-- Errors: `stale` (nothing is offered now, or `turn_id` is old), `forbidden` (you are not asked).
+- Nobody can back out after that, and there is never a second roll: sent again it gets the same reply (`key`) or `stale`, also after a restart.
+- Errors: as `act`. `illegal` also when somebody still acts after you, there is no bet, or the host turned rolls off.
+- **`roll_answer`** `{"id": 34, "type": "roll_answer", "yes": true}` is from before, when the others were asked. It always gets `stale`.
 
 **`choose_game`** `{"id": 38, "type": "choose_game", "game": "nlhe", "bomb": false}`: dealer's choice, when `state.choosing.yours` is true. `game` is one of `choosing.games`.
 - Only with the host setting `choice`: `"hand"` asks before every hand, `"orbit"` before the first one and then each time the button has gone once around. The player who gets
   the button chooses; the game stays until the next choice. With a single game in `games` nobody is asked, unless bomb pots are on.
 - The host decides what can be chosen: the table's `games`. A game without enough cards for those who would be dealt in is not in `choosing.games`.
 - `bomb` (optional, default false): with the host setting `bomb` above 0, `choosing.bomb` is the ante in chips and the chooser may ask for a bomb pot. It is for this one
-  hand, also with `"orbit"`; the game stays. No choice in time, or away: no bomb.
+  hand, or with `"orbit"` for every hand until the next choice. No choice in time, or away: no bomb.
 - A bomb pot: everyone dealt in antes that much, or all they have. No blinds and no betting before the flop; then as always, from the left of the button. `hand.bomb` is the
   ante. The log has the `ante`s, then the streets `preflop` (only the deal) and `flop`. Hands can be all in, or run twice, from the antes on.
 - `state.choosing` appears as soon as the hand before is over, so the usual 6 seconds after a hand count: 20 seconds in all, from the end of the animation when there is more to show. The hand is
@@ -257,7 +248,15 @@ before the first hand. One open request each. The host's own is approved at once
 - `limit` (optional): a stop loss, the most this person wants to buy in all. The host's yes covers it, and after that a rebuy that keeps `bought_in` within `you.limit` is approved at once. Raising it needs the host, lowering it does not. A seat request takes `limit` too, and `approve` may change it. Only the person, the host and the co-host see it, in `you`, `requests` and `rebuys`.
 
 **`rebuy_cancel`** `{"id": 17, "type": "rebuy_cancel"}`: takes it back, also after approval as long as the chips have not landed. Error `no_rebuy`.
+**`bankroll`** `{"id": 41, "type": "bankroll", "limit": 5000}`: the total bankroll by itself, without buying. At any time, also during a hand; it never changes chips. `limit` must be there, `null` takes it away.
+- Up to what the host agreed to before, or `null`: counts at once. More: it waits in `state.bankrolls` until host or co-host answer, and `you.limit` stays as it was. A new one replaces the one that waits, so sending `you.limit` takes it back.
+- With a rebuy that asks for a limit too the newer of the two counts.
+- Errors: `below_bought_in`, `forbidden` for the host, whose rebuys need no yes (hide the field from them).
+
 **`chat`** `{"id": 13, "type": "chat", "text": "nice hand"}`: 1 to 200 characters.
+**`throw`** `{"id": 14, "type": "throw", "person": "c96fe4c7b93eb33c", "item": "tomato"}`: at somebody else who has a seat, at any time. `item` is `tomato`, `egg`, `pie`, `fish`, `beer`, `rose`, `clover` or
+`heart`. Everybody connected at that moment gets `{"type": "throw", "from": "9c40d0b4f9c16bb9", "to": "c96fe4c7b93eb33c", "item": "tomato"}`, a message of its own beside `state`: once, without a version, stored nowhere
+and never sent to who comes later. Errors: `illegal` (at yourself, or `table.throws` is off), `no_person`, `slow_down`.
 **`move`**: see Taking a seat back.
 **`move_answer`** `{"id": 14, "type": "move_answer", "request": "a1b2c3d4e5f60718", "mine": false}`: answers `you.move_request`,
 "Is this you on a new device?". `false` cancels the host's approval. `true`, or no answer by `until`, lets it stand.
@@ -288,6 +287,9 @@ Draw host controls from `you.can`, which lists the types this person may send ri
 - Errors: `no_rebuy` (nothing open: cancelled, or already answered, so a double click pays once), `no_person`, `too_many_chips`, and
   `forbidden` when a co-host gives more than was asked, or answers their own: only the host can. `you.can` cannot show that, so hide the buttons on their own request.
 
+**`bankroll_answer`** (host, co-host) `{"id": 42, "type": "bankroll_answer", "person": "c96fe4c7b93eb33c", "ok": true, "limit": 5000}`: `limit` is the number that was asked for. If it has changed since, or is
+gone, the answer is `no_request`. `forbidden` for one's own.
+
 **`flip_start`** (host, co-host) `{"id": 36, "type": "flip_start", "amount": 100}`: offers a hand in which all who say yes put in exactly `amount` and there is no
 betting. Any time, also while paused or before the first hand.
 - During a hand it waits: `state.flip_next` has the amount, and `state.flip` appears when the hand is over.
@@ -307,8 +309,8 @@ betting. Any time, also while paused or before the first hand.
 **`set_stack`** `{"id": 26, "type": "set_stack", "person": "c96fe4c7b93eb33c", "stack": 1500}`: 0 allowed. Waits for the hand to end if they are in it.
 In the ledger it changes `bought_in`, not `net`. If a rebuy is waiting too, the stack is set first and the rebuy added.
 **`settings`** `{"id": 27, "type": "settings", "stakes": {"small_blind": 10, "big_blind": 20}}`: any of `title`, `stakes`, `games`,
-`rotate_every`, `run_twice` and `roll` (both `"ask"` or `"off"`), `choice` (`"off"`, `"hand"` or `"orbit"`), `act_seconds`, `bank_seconds`,
-`bank_hands`, `bomb` (0 for none, or up to 200 big blinds, also a fraction: 7.5 at 5/10 is 75 chips; only used with `choice` on), `straddle` (`true` or `false`), `bounty`, `side` and `side_amount` (see Side games). Here `"act_seconds": null` means no limit; to leave it as it is, do not send it.
+`rotate_every`, `run_twice` and `roll` (both `"ask"` or `"off"`; for `roll` `"ask"` means on, see The roll), `choice` (`"off"`, `"hand"` or `"orbit"`), `act_seconds`, `bank_seconds`,
+`bank_hands`, `bomb` (0 for none, or up to 200 big blinds, also a fraction: 7.5 at 5/10 is 75 chips; only used with `choice` on), `straddle` (`true` or `false`), `bounty`, `side` and `side_amount` (see Side games), `throws` (`true` or `false`: may people throw things). Here `"act_seconds": null` means no limit; to leave it as it is, do not send it.
 Error `too_many_players`: more people are seated than one of the `games` has cards for (`plo5` 8, `plo6` 7), so it cannot happen with six seats. Applied when the hand ends. `stakes` is replaced whole; keys left out go back to the defaults.
 **`transfer`** `{"id": 28, "type": "transfer", "person": "c96fe4c7b93eb33c"}`: they become host at once.
 **`cohost`** `{"id": 29, "type": "cohost", "person": "c96fe4c7b93eb33c"}`, or `null` for nobody. A co-host may `approve`, `decline` and `rebuy_answer` only.
@@ -320,7 +322,7 @@ If the host has been away 5 minutes and there is no co-host, the longest-seated 
 `you.can`. They can pause and resume, not start a table that never started.
 
 ## `state`
-The only thing the server pushes. Always complete, never a delta: draw everything from the newest one. `version` always rises; drop
+The only thing the server pushes, apart from `throw` (see there). Always complete, never a delta: draw everything from the newest one. `version` always rises; drop
 any state whose version is not above the last, unless `boot` changed: then take it whatever its version. You get one on connecting, and then only when something **you** can see changed or another of your tabs connected.
 If your connection is slow, states in between are skipped. For animation and sound compare `hand.log` with the previous one.
 
@@ -330,10 +332,10 @@ If your connection is slow, states in between are skipped. For animation and sou
            "stakes": {"small_bet": 20, "ante": 4, "bring_in": 5, "small_blind": 5, "big_blind": 10},
            "games": ["nlhe"], "rotate_every": 6, "run_twice": "ask", "roll": "ask", "choice": "off",
            "act_seconds": 30, "bank_seconds": 60, "bank_hands": 20, "bomb": 0, "straddle": false,
-           "bounty": 0, "side": "off", "side_amount": 0, "game": "nlhe", "next_game": "nlhe", "hands_left": 6},
+           "bounty": 0, "side": "off", "side_amount": 0, "throws": true, "game": "nlhe", "next_game": "nlhe", "hands_left": 6},
  "you": {"id": "9c40d0b4f9c16bb9", "seat": 0, "sitting_out": false, "has_pin": true, "limit": null, "pick": null, "straddle": false, "bounty": null,
-         "can": ["act", "roll_offer", "roll_answer", "run_twice", "choose_game", "flip_join", "flip_start", "flip_cancel", "sit_out", "sit_in", "leave", "show", "rabbit", "chat", "move", "move_answer", "rebuy", "rebuy_cancel", "approve", "decline",
-                 "rebuy_answer", "start", "pause", "kick", "set_stack", "settings", "transfer", "cohost", "lock", "unlock_pin"],
+         "can": ["act", "roll_offer", "roll_answer", "run_twice", "choose_game", "flip_join", "flip_start", "flip_cancel", "sit_out", "sit_in", "leave", "show", "rabbit", "chat", "throw", "move", "move_answer", "rebuy", "rebuy_cancel", "bankroll", "approve", "decline",
+                 "rebuy_answer", "bankroll_answer", "start", "pause", "kick", "set_stack", "settings", "transfer", "cohost", "lock", "unlock_pin"],
          "move_request": null},
  "people": [{"id": "9c40d0b4f9c16bb9", "name": "Maya", "seat": 0, "stack": 1000, "sitting_out": false, "connected": true, "left": false, "bank": 60},
             {"id": "c96fe4c7b93eb33c", "name": "Leo", "seat": 1, "stack": 995, "sitting_out": false, "connected": true, "left": false, "bank": 60},
@@ -341,7 +343,7 @@ If your connection is slow, states in between are skipped. For animation and sou
  "ledger": [{"person": "9c40d0b4f9c16bb9", "name": "Maya", "bought_in": 1000, "stack": 1000, "net": 0, "left": false},
             {"person": "c96fe4c7b93eb33c", "name": "Leo", "bought_in": 1000, "stack": 1000, "net": 0, "left": false},
             {"person": "8316f8df63c0b658", "name": "Priya", "bought_in": 1000, "stack": 1000, "net": 0, "left": false}],
- "rebuys": [], "rebuy_wait": null, "pays": [], "round": null,
+ "rebuys": [], "bankrolls": [], "rebuy_wait": null, "pays": [], "round": null,
  "hand": {"hand": "8066b58c309b3501", "game": "nlhe", "name": "No Limit Hold'em", "bomb": null, "button": 0, "turn": 0, "to_act": 0,
           "done": false, "street": "preflop", "pot": 15, "board": [], "pots": [], "wins": [],
           "players": [
@@ -357,7 +359,7 @@ If your connection is slow, states in between are skipped. For animation and sou
           "log": [{"type": "blind", "seat": 1, "amount": 5}, {"type": "blind", "seat": 2, "amount": 10},
                   {"type": "street", "name": "preflop"}]},
  "legal": {"fold": true, "check": false, "call": 10, "raise": {"kind": "raise", "min": 20, "max": 1000, "pot": 35}, "draw": null, "draw_keep": false, "roll": false},
- "flip": null, "flip_next": null, "run_twice": null, "roll": null, "choosing": null,
+ "flip": null, "flip_next": null, "run_twice": null, "choosing": null,
  "timer": {"seat": 0, "deadline": 1798334260595, "bank_deadline": 1798334320595},
  "shown": {}, "rabbit": null, "next_hand_at": null, "chat": [], "history": [],
  "log": [{"at": 1798334230576, "text": "Leo joined with 1000"}],
@@ -377,6 +379,7 @@ If your connection is slow, states in between are skipped. For animation and sou
 | `people` | in seat order. `connected` turns false only after 5 seconds without any socket, so a phone that changes network does not flicker. `left`: gone, seat held until the hand ends. `stack`: chips behind, bets already taken off. 0 means broke or all in: offer `rebuy` when no hand is running or they are not in it |
 | `ledger` | everyone who ever sat, see below. The sum of `net` is always 0 |
 | `rebuys` | open and approved-but-waiting requests, oldest first: `{"person", "name", "amount", "at", "approved", "limit"}`. Host and co-host see all, a player only their own, so for them it is `[]` or one entry |
+| `bankrolls` | higher total bankrolls that wait for an answer, oldest first: `{"person", "name", "limit", "at"}`. Host and co-host see all, a player only their own |
 | `hand` | `null` before the first hand. After a hand it stays, `done: true`, until the next deal |
 | `hand.players` | in dealing order, left of the button first, so match by `seat`. Empty `cards` = folded or mucked. Someone who joined during the hand is in `people` but not here |
 | `hand.cards[]` | `{"down": true}`, or a card with its seal. Only your own carry `visible`: true when the others can see it |
@@ -388,7 +391,6 @@ If your connection is slow, states in between are skipped. For animation and sou
 | `pays` | side game payments since the last hand ended, `[]` during a hand: `[{"kind": "bounty", "seat": 2, "person": <id>, "name": "Priya", "each": 50, "missing": 0, "moves": [{"from": 0, "to": 2, "amount": 50}]}]`. `person` collects a `bounty`, and pays for `stand` and `squid`. `missing`: what the payers did not have. `people[].stack` already has them, `hand.players[].stack` has not |
 | `you.bounty` | `null`, or chips from each player: you won with seven-deuce and nobody saw it. Show both cards before the next deal to get them. Nobody else is told |
 | `hand.kind` | `"flip"` for a flip, missing for every other hand. In `history` too |
-| `roll` | `null`, or while a roll is offered `{"seat": 0, "call": 40, "deadline": 1798334240595, "yours": null, "asked": [1, 2]}`: whose decision it is, the percent for a call, when no answer becomes no, your own answer (`null`, `true`, `false`), and the seats asked. For people not in `asked` `yours` is always `null`. After a restart the deadline moves, at least 10 seconds from then |
 | `hand.roll` | only in a hand that ended with a roll, also in `history`: `{"seat": 0, "call": 40, "roll": 71, "picked": "fold"}`. Then `cards` of everybody who was still in are open, also of who folded by the roll or is `mucked`; `folded`, `shown` and `mucked` say what the hand itself did. Hands the showdown did not show are in `shown` too |
 | `run_twice` | `null`, or while it is asked `{"seats": [0, 2], "deadline": 1798334240595, "yours": null}`: the seats asked, when no answer becomes no, and your own answer, `null`, `true` or `false`. `yours` is there only if you are asked. After a restart the deadline moves, at least 10 seconds from then |
 | `hand.boards` | only in a hand run twice, also in `history`: `[run 1, run 2]`, two lists of cards. Shared cards are in both; run 2 starts to grow when run 1 is complete. `hand.board` is run 1 |
@@ -396,7 +398,7 @@ If your connection is slow, states in between are skipped. For animation and sou
 | `hand.wins` | `half`: `null`, or the half that was won in a split pot game. `[{"pot": 0, "half": null, "seat": 0, "amount": 30, "hand": "One pair"}]`. `hand` is `null` without a showdown. An uncalled bet comes back without a win |
 | `hand.log` | types `ante blind bring_in fold check call bet raise complete street draw draw_open draw_keep reshuffle show muck win run_twice`. `run_twice` comes before the first street of run 1; the `street`s after it have `run`, and there is one `win` per entry of `hand.wins`, `{"type", "run", "pot", "half", "seat", "amount"}`, instead of one per seat. `bet`, `raise`, `complete` amounts are street totals; others are chips added |
 | `legal` | **only present on your turn.** `call`: chips to add, already capped at your stack, `null` if there is nothing to call. `roll`: `roll_offer` is possible. `raise`: `min` and `max` are street totals, `pot` a pot-size total for a preset or `null` |
-| `timer` | `null` when nobody is to act, and while a roll is offered. `deadline` ends the `table.act_seconds`, then the time bank runs by itself until `bank_deadline`. Both are the same without a bank. Without a time limit both are `null`, unless the player is disconnected or sitting out: then both are 30 seconds after that began, and `null` again when they are back |
+| `timer` | `null` when nobody is to act. `deadline` ends the `table.act_seconds`, then the time bank runs by itself until `bank_deadline`. Both are the same without a bank. Without a time limit both are `null`, unless the player is disconnected or sitting out: then both are 30 seconds after that began, and `null` again when they are back |
 | `people[].bank` | whole seconds in the time bank, rounded down. For the player to act it is what they had when the turn began; take off what the timer has used. It changes when they have acted |
 | `shown` | cards shown by choice after the hand: `{"0": [{"card", "deck", "i", "salt"}]}`, keyed by seat as a string, sorted, not in hand order |
 | `rabbit` | `null`, or `{"by": <person id>, "cards": [{"card", "deck", "i", "salt"}]}`: the missing board cards in the order they would have come, each with its seal to check against `hand.seals`. Never part of `hand.board` or the result, so draw them apart. `null` again once the next hand is dealt |
@@ -458,13 +460,13 @@ There is no message for these, on purpose. Keep the choice in the page, and when
 | `busy` | 503 | too many tables, or practice tables |
 | `unknown_type` `forbidden` | socket | no such message; not allowed for you |
 | `stale` `not_your_turn` `illegal` `too_late` | socket | see `act`, `run_twice`, `roll_offer`, `choose_game`, `show` and `rabbit` |
-| `rebuy_open` `no_rebuy` `too_many_chips` | socket | see `rebuy` and `rebuy_answer` |
+| `rebuy_open` `no_rebuy` `too_many_chips` `below_bought_in` | socket | see `rebuy`, `rebuy_answer` and `bankroll` |
 | `no_flip` `flip_open` `flip_too_big` | socket | see the flip messages |
 | `no_request` `no_person` `name_taken` `seat_taken` `table_full` `need_players` `too_many_players` | socket | see Host |
 
 ## Limits
 Per IP: create 10, then 10 an hour. Practice 6, then 1 a minute. Request 10, then 2 a minute. `pin` and `move` together 10, then 1 a minute. Status 60, then 5 a
-second. New sockets 30, then 1 a second, 30 open. Per person: 20 messages, then 5 a second; chat 5, then 1 every 2 seconds; pings 40, then 5 a second, counted apart.
+second. New sockets 30, then 1 a second, 30 open. Per person: 20 messages, then 5 a second; chat 5, then 1 every 2 seconds; throws 3, then 1 every 4 seconds; pings 40, then 5 a second, counted apart.
 A table nobody has touched for 48 hours is deleted.
 
 ## Running it

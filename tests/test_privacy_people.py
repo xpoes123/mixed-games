@@ -12,9 +12,9 @@ from poker.table import COMMANDS, Clock
 from test_server_helpers import Player, act, actor, join, site, table, wait_for
 
 # Written out on purpose: a new command must be added here, and so be given a test, before the suite passes.
-MEMBER = {"pick_game", "straddle", "act", "sit_out", "sit_in", "leave", "show", "chat", "move", "move_answer", "rebuy", "rebuy_cancel", "rabbit", "run_twice",
+MEMBER = {"pick_game", "straddle", "act", "sit_out", "sit_in", "leave", "show", "chat", "throw", "move", "move_answer", "rebuy", "rebuy_cancel", "bankroll", "rabbit", "run_twice",
           "roll_offer", "roll_answer", "choose_game", "flip_join"}
-APPROVER = {"approve", "decline", "rebuy_answer", "flip_start", "flip_cancel"}
+APPROVER = {"approve", "decline", "rebuy_answer", "bankroll_answer", "flip_start", "flip_cancel"}
 PAUSER = {"start", "pause"}
 HOST = {"kick", "set_stack", "settings", "transfer", "cohost", "lock", "unlock_pin"}
 
@@ -23,7 +23,7 @@ def host_messages(target, request="0" * 16):
     return {"approve": {"request": request}, "decline": {"request": request}, "start": {}, "pause": {},
             "kick": {"person": target}, "set_stack": {"person": target, "stack": 5}, "settings": {"title": "Mine"},
             "transfer": {"person": target}, "cohost": {"person": target}, "lock": {"locked": True},
-            "unlock_pin": {"person": target}, "rebuy_answer": {"person": target, "ok": True},
+            "unlock_pin": {"person": target}, "rebuy_answer": {"person": target, "ok": True}, "bankroll_answer": {"person": target, "ok": True, "limit": 5000},
             "flip_start": {"amount": 5}, "flip_cancel": {}}
 
 

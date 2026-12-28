@@ -31,12 +31,13 @@ const makeKey = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b)
 /**
  * onState(state): every new state, in order. onOnline(bool): the connection went or came back.
  * onClosed({why, ...status}): it will not reconnect. why is "tabs", "gone" (no such table any more) or "out" (not seated any more).
+ * onThrow({from, to, item}): somebody threw something, now. Said once and never again.
  * clock: gets the server's time from pings and states, see sync.js.
  *
  * A command without an answer is sent again after a reconnect. Its key makes the server do it only once. What belongs to a turn
  * waits for the connection as long as it is the same turn; anything else is given up after 10 seconds.
  */
-export function connect(code, { onState, onClosed, onOnline = () => {}, clock }) {
+export function connect(code, { onState, onClosed, onThrow = () => {}, onOnline = () => {}, clock }) {
   let ws = null, ready = false, opened = 0, heard = 0; // ready: this socket has given us its first state
   let version = 0, boot = null, nextId = 1, tries = 0, over = false, asking = false;
   let retry = 0, pinger = 0, checker = 0, pings = 0;
@@ -65,6 +66,7 @@ export function connect(code, { onState, onClosed, onOnline = () => {}, clock })
       const m = JSON.parse(e.data);
       if (m.type === "pong") clock.pong(m.t, m.now);
       else if (m.type === "state") arrived(m);
+      else if (m.type === "throw") onThrow(m);
       else if (m.re !== undefined) settle(m.re, m.error, m);
     };
     mine.onclose = (e) => lost(e.code);

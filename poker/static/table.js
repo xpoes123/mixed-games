@@ -164,7 +164,7 @@ const HTML = `
   <div class="dice at" aria-hidden="true"><div></div><div></div><i></i></div></div>
 <div class="later"><button type="button" aria-pressed="false" hidden><i></i><span>Sit out next hand</span><kbd>⇧O</kbd></button></div>
 <div class="made"></div>
-<div class="pills"><button class="yes" hidden>Show and roll<kbd>1</kbd></button><button class="no" hidden>No roll<kbd>2</kbd></button><button class="join" hidden><span></span><kbd>1</kbd></button><button class="pass" hidden>Not this one<kbd>2</kbd></button><button class="dr" hidden><span></span><kbd>C</kbd></button><button class="dn" hidden>Face down<kbd>D</kbd></button><button class="keep" hidden>Keep it<kbd>1</kbd></button><button class="swap" hidden>Swap, face down<kbd>2</kbd></button><button class="once" hidden>Run it once<kbd>1</kbd></button><button class="twice" hidden>Run it twice<kbd>2</kbd></button><button class="show" hidden>Show cards</button><button class="rabbit" hidden>Rabbit hunt<kbd>R</kbd></button><button class="sit" hidden><span></span><kbd>⇧O</kbd></button></div>
+<div class="pills"><button class="join" hidden><span></span><kbd>1</kbd></button><button class="pass" hidden>Not this one<kbd>2</kbd></button><button class="dr" hidden><span></span><kbd>C</kbd></button><button class="dn" hidden>Face down<kbd>D</kbd></button><button class="keep" hidden>Keep it<kbd>1</kbd></button><button class="swap" hidden>Swap, face down<kbd>2</kbd></button><button class="once" hidden>Run it once<kbd>1</kbd></button><button class="twice" hidden>Run it twice<kbd>2</kbd></button><button class="show" hidden>Show cards</button><button class="rabbit" hidden>Rabbit hunt<kbd>R</kbd></button><button class="sit" hidden><span></span><kbd>⇧O</kbd></button></div>
 <div class="choose"></div>
 <section class="bar wait" aria-label="Your action">
   <button class="rollit" hidden>Roll for it<kbd>O</kbd></button>
@@ -282,7 +282,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     potEl.classList.toggle('beside', !!side);
     const none = square && potParts == 'text'; stage.classList.toggle('bare', none); // nobody plays: the words stand where the square was
     put(potEl, none ? g.cx : side ? g.marks[1][0] : g.px, none ? g.board : side ? g.marks[1][1] + 40 : top);
-    put(msg, g.mx, square && g.big ? g.msg : S?.roll || mixing() ? g.big ? g.msg - 5 : g.seats[1][1] + 26 /* clear of the bets, which still count */ : low ? g.seats[1][1] + 10 : two ? g.board + g.bw * 1.2 + 24 : g.msg);
+    put(msg, g.mx, square && g.big ? g.msg : mixing() ? g.big ? g.msg - 5 : g.seats[1][1] + 26 /* clear of the bets, which still count */ : low ? g.seats[1][1] + 10 : two ? g.board + g.bw * 1.2 + 24 : g.msg);
     // Two runs need a long line, but with the panel open the plates beside it are close.
     if (g.big) { const w = square ? g.side : two ? Math.min(640, g.seats[5][0] - g.seats[1][0] - 160) : 0; msg.style.width = w ? w + 'px' : ''; msg.style.marginLeft = w ? -w / 2 + 'px' : ''; }
   }
@@ -577,7 +577,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   function rolled(Q, h) {
     const r = h.roll, who = P[r.seat], say1 = t => { msgBase = t; baseNote(); live(t); }, [call, fold] = dice.children, mark = dice.lastChild; let anim = null;
     const In = h.players.filter(p => !openOf(h, p.seat).includes(null) ).sort((a, b) => (a.seat == r.seat) - (b.seat == r.seat));
-    Q.push([() => { highlight(); rolling = false; hush(true); words(); speak(who, 'Roll', true); say1('Everyone shows'); }, 600]);
+    Q.push([() => { hush(true); words(); speak(who, 'Roll', true); say1(`${nameOf(r.seat)} roll${r.seat == S.you.seat ? '' : 's'} for it`); }, 600]);
     for (const p of In) Q.push([() => { if (p.seat != S.you.seat) /* yours lies open already, but every page keeps the same time */ reveal(P[p.seat], openOf(h, p.seat)); sound(() => snd.flip(pan(P[p.seat]))); }, 420]);
     Q.push([() => {}, 500], [() => {
       const {back, cost} = worth(h), net = back - cost, wide = g.big ? square ? Math.min(360, g.side) : 360 : 200; dice.dataset.good = net > 0 ? 'call' : net < 0 ? 'fold' : '';
@@ -848,7 +848,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     for (const p of P) {
       const hp = inHand(p), who = S.people.find(x => x.seat == p.seat); if (who) money(p, still);
       // What is written on the plate until something else happens.
-      const word = S.flip ? S.flip.in.includes(who?.id) ? 'In' : !p.i && S.flip.yours === false ? 'Not in' : '' : flipped() && !hp ? 'Not in' : hp?.folded && !r?.won.has(p.seat) ? 'Fold' : S.roll?.seat == p.seat ? 'Roll?' : hp?.all_in && !p.eq ? 'All in' : '';
+      const word = S.flip ? S.flip.in.includes(who?.id) ? 'In' : !p.i && S.flip.yours === false ? 'Not in' : '' : flipped() && !hp ? 'Not in' : hp?.folded && !r?.won.has(p.seat) ? 'Fold' : hp?.all_in && !p.eq ? 'All in' : '';
       if (who && (word != p.word || still)) { p.word = word; if (!p.tm || word || still) rest(p); }
       p.el.classList.toggle('out', !!who && (S.flip || word == 'Not in' ? word == 'Not in' : (hp ? hp.folded : !!H && !H.done || who.sitting_out || !who.stack)));
       p.el.classList.toggle('win', !!(who && hp && r?.won.has(p.seat)));
@@ -874,7 +874,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     if (idle && !H?.board.length) idleText(idle); else setPot(over ? [] : H.pots.length ? H.pots.map(x => x.amount) : [], still);
     if (square) words();
     if (H && !flipped()) btnSeat = H.button; btn.hidden = !H || btnSeat == null; if (!btn.hidden) place(btn, ...buttonAt(P[btnSeat].i));
-    hint(); if (!rush) { if (rolling && !S.roll) highlight(); ring(); rolling = !!S.roll; if (rolling) highlight(S.roll.seat, S.roll.deadline); controls(); hintMark(); }
+    hint(); if (!rush) { ring(); controls(); hintMark(); }
   }
   function cards(p, hp, still) {
     const mine = !p.i, shown = H?.done && S.shown[p.seat];
@@ -906,14 +906,12 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   /* ---------- run it twice? Everybody all in must say yes before the time is up ---------- */
   let asked = 0; // the deadline we have already made a sound for
   const answering = () => !!S?.run_twice && S.run_twice.yours == null && S.run_twice.seats.includes(S.you.seat);
-  const rollFor = () => !!S?.roll && S.roll.yours == null && S.roll.asked.includes(S.you.seat);
   const invited = () => !!S?.flip && S.flip.yours == null && S.flip.eligible.includes(S.you.id);
   const secs = t => Math.max(0, Math.ceil((t - serverNow()) / 1e3));
   function question() {
     if (turn?.legal.draw) return 'Pick cards to replace';
     if (turn?.legal.draw_keep) return 'Everybody saw it. Keep it?';
-    if (mixing()) return 'Everyone must agree. The hands open first';
-    if (S.roll) return `${rollFor() ? 'Roll' : 'Waiting'}: ${S.roll.call}%\u00a0call, ${100 - S.roll.call}%\u00a0fold? ${secs(S.roll.deadline)}`;
+    if (mixing()) return 'All hands open first';
     if (S.flip) { const n = secs(S.flip.deadline); return outcomeText && n > 12 ? '' : `Flip for ${fmt(S.flip.amount)}? ${n}`; } // first who won the hand before it
     if (S.rebuy_wait && serverNow() >= S.rebuy_wait.from) return `${S.rebuy_wait.people.includes(S.you.id) ? 'You are' : S.rebuy_wait.people.length > 1 ? 'Some players are' : nameOf(S.people.find(x => x.id == S.rebuy_wait.people[0]).seat) + ' is'} out of chips. ${secs(S.next_hand_at)}`;
     return S.run_twice ? (answering() ? 'Run it twice? ' : 'Waiting: run it twice? ') + secs(S.run_twice.deadline) : '';
@@ -926,13 +924,10 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     if (broke && asked != broke) { asked = broke; live('You are out of chips'); if (!quiet) snd.turn(); }
     const open = !queue && answering(); $('.once').hidden = $('.twice').hidden = !open;
     if (open && asked != S.run_twice.deadline) { asked = S.run_twice.deadline; live('Run it twice?'); if (!quiet) { snd.turn(); buzz([12, 60, 12]); } }
-    const roll = !queue && rollFor(); $('.yes').hidden = $('.no').hidden = !roll;
-    if (roll && asked != S.roll.deadline) { asked = S.roll.deadline; live(`${nameOf(S.roll.seat)} wants to roll: ${S.roll.call}% call, ${100 - S.roll.call}% fold. All hands are shown first`); if (!quiet) { snd.turn(); buzz([12, 60, 12]); } }
   }
-  let rolling = false; // the plate of whoever offered the roll is lit
   const askT = setInterval(() => {
     if (!S || queue) return;
-    if (S.run_twice || S.flip || S.roll || S.rebuy_wait) { msgBase = under(); if (!msg.t) baseNote(); }
+    if (S.run_twice || S.flip || S.rebuy_wait) { msgBase = under(); if (!msg.t) baseNote(); }
   }, 200);
   /* Drawmaha's draw: tap the cards that go, then draw. One card may come face up: everybody sees it, and you keep it or swap it for one face down */
   const picking = () => !!turn?.legal.draw, deciding = () => !!turn?.legal.draw_keep;
@@ -961,8 +956,6 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   function join(yes) { if ($('.join').hidden) return; S.flip.yours = yes; if (yes) S.flip.in.push(S.you.id); draw(); tell('flip_join', {yes}); }
   $('.join').onclick = () => join(true); $('.pass').onclick = () => join(false);
   function answer(yes) { if ($('.twice').hidden) return; $('.once').hidden = $('.twice').hidden = true; S.run_twice.yours = yes; msgBase = under(); baseNote(); tell('run_twice', S.turn_id ? {yes, turn_id: S.turn_id} : {yes}); }
-  function agree(yes) { if ($('.yes').hidden) return; $('.yes').hidden = $('.no').hidden = true; S.roll.yours = yes; msgBase = under(); baseNote(); tell('roll_answer', {yes, turn_id: S.turn_id}); }
-  $('.yes').onclick = () => agree(true); $('.no').onclick = () => agree(false);
   $('.once').onclick = () => answer(false); $('.twice').onclick = () => answer(true);
 
   /* ---------- the clock, by the server's time ---------- */
@@ -1001,7 +994,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   /* ---------- your turn ---------- */
   let turn = null, val = 0, ghost = null, t0 = 0, sent = '', auto = null, legalAt = null, wasTitle = '';
   let pre = null, seen = null, pressed = 0, told = '';
-  const keyOf = s => s.legal && s.hand ? s.turn_id : ''; // a new one also when a roll was declined, though the turn is the same
+  const keyOf = s => s.legal && s.hand ? s.turn_id : '';
   const L = () => turn.legal, mine = () => H.players.find(x => x.seat == S.you.seat);
   const lim = () => L().raise, whole = () => { const m = mine(); return m.bet + m.stack; };
   const cur = h => Math.max(0, ...h.players.map(p => p.bet));
@@ -1081,7 +1074,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   const early = () => turn && pressed - t0 < EARLY;
   function aimed(a) {
     if (seen == null) return;
-    pre = {a, c: seen}; const same = a != 'call' || seen == (L().call || 0), r = planned(turn.legal);
+    pre = {a, c: seen, st: S.hand?.street}; const same = a != 'call' || seen == (L().call || 0), r = planned(turn.legal);
     if (r) commit(turn, r); else if (!same) note('The bet changed. Choose again', 1800);
   }
   function act(a) {
@@ -1109,7 +1102,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     on(track, 'pointermove', e => { if (canRaise() && track.hasPointerCapture(e.pointerId)) go(e); });
     for (const n of ['pointerup', 'pointercancel']) on(track, n, () => { track.classList.remove('drag'); last = null; });
   }
-  /* Roll for it: one bar cut into call and fold, so it always adds up. The others must agree; the server opens the hands and rolls. */
+  /* Roll for it: one bar cut into call and fold, so it always adds up. The server opens the hands and rolls at once. */
   const odds2 = $('.odds'), mixing = () => bar.classList.contains('mixing'); let cut = 50;
   function mix(on) {
     if (on == mixing() || on && $('.rollit').hidden) return;
@@ -1125,9 +1118,9 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   const cutAt = e => { const r = odds2.getBoundingClientRect(); cutTo(Math.round((e.clientX - r.left) / r.width * 20) * 5); };
   on(odds2, 'pointerdown', e => { odds2.setPointerCapture(e.pointerId); cutAt(e); });
   on(odds2, 'pointermove', e => { if (odds2.hasPointerCapture(e.pointerId)) cutAt(e); });
-  function offer() { if (!turn || !mixing()) return; const {key, hand} = turn, call = cut; endTurn(); mode('wait'); deliver(key, 'roll_offer', {hand, turn_id: key, call}); }
-  $('.rollit').onclick = () => mix(true); $('.back').onclick = () => mix(false); $('.throw').onclick = offer;
-  const MIX = {enter: offer, escape: () => mix(false), o: () => mix(false), arrowright: e => cutTo(cut + (e.shiftKey ? 1 : 5)), arrowleft: e => cutTo(cut - (e.shiftKey ? 1 : 5))}; MIX.arrowup = MIX.arrowright; MIX.arrowdown = MIX.arrowleft;
+  function throwIt() { if (!turn || !mixing()) return; const {key, hand} = turn, call = cut; endTurn(); mode('wait'); deliver(key, 'roll_offer', {hand, turn_id: key, call}); }
+  $('.rollit').onclick = () => mix(true); $('.back').onclick = () => mix(false); $('.throw').onclick = throwIt;
+  const MIX = {enter: throwIt, escape: () => mix(false), o: () => mix(false), arrowright: e => cutTo(cut + (e.shiftKey ? 1 : 5)), arrowleft: e => cutTo(cut - (e.shiftKey ? 1 : 5))}; MIX.arrowup = MIX.arrowright; MIX.arrowdown = MIX.arrowleft;
   function exact() { if (!canRaise()) return; toggle('.type'); const i = $('.exact'); i.inputMode = cfg.unit == 'bb' ? 'decimal' : keys(); i.value = cfg.unit == 'bb' ? val / bigBlind : num(val); i.focus(); i.select(); }
   $('.amount').onclick = exact;
   on($('.type form'), 'submit', e => { e.preventDefault(); $('.type').close(); $('.exact').blur(); const t = $('.exact').value, v = cfg.unit == 'bb' ? Math.round(parseFloat(t.replace(',', '.')) * bigBlind) : amount(t); if (canRaise() && v) setVal(v, 'set'); else if (t && !v) note('That is not an amount', 1800); });
@@ -1137,7 +1130,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   const step = n => canRaise() && setVal(val + n * bigBlind, 'drag'), up = e => step(e.shiftKey ? 5 : 1), down = e => step(e.shiftKey ? -5 : -1);
   const KEYS = {f: () => turn ? act('fold') : plan('fold'), c: () => turn ? act('call') : plan('call'), y: () => turn ? early() && aimed('any') : plan('any'), r: () => $('.rabbit').hidden ? canRaise() && B.raise.click() : $('.rabbit').click(),
     o: () => mix(true), enter: exact, m: mute, g: e => cycle(...e.shiftKey ? ['felt', 'Felt colour'] : ['cloth', 'Felt']), b: () => cycle('pat', 'Card back'), d: () => picking() ? drawIt(false) : cycle('deck', 'Suit colours'), u: () => cycle('unit', 'Amounts'), x: () => FACES.length && cycle('face', 'Cards'), arrowup: up, arrowright: up, arrowdown: down, arrowleft: down};
-  for (const i of [1, 2, 3, 4, 5]) KEYS[i] = () => !$('.yes').hidden ? i < 3 && agree(i == 1) : !$('.join').hidden ? i < 3 && join(i == 1) : picking() ? pick(me().ce[i - 1]) : deciding() ? i < 3 && keepIt(i == 1) : !$('.twice').hidden ? i < 3 && answer(i == 2) : turn ? canRaise() && root.querySelectorAll('.p')[i - 1]?.click() : pick(me().ce[i - 1]);
+  for (const i of [1, 2, 3, 4, 5]) KEYS[i] = () => !$('.join').hidden ? i < 3 && join(i == 1) : picking() ? pick(me().ce[i - 1]) : deciding() ? i < 3 && keepIt(i == 1) : !$('.twice').hidden ? i < 3 && answer(i == 2) : turn ? canRaise() && root.querySelectorAll('.p')[i - 1]?.click() : pick(me().ce[i - 1]);
   on(window, 'keydown', e => {
     if (!S || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.('input,textarea,select,[contenteditable]')) return;
     const k = e.key.toLowerCase(), f = mixing() ? MIX[k] || (/^[r\d]$/.test(k) ? null : KEYS[k]) : KEYS[k]; if (!f || (e.repeat || e.shiftKey && k != 'g') && !k.startsWith('arrow')) return;
@@ -1178,16 +1171,17 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   const A = a => $(`.adv [data-a=${a}]`);
   function mode(m) { bar.classList.remove('sizing', 'mixing'); bar.classList.toggle('before', m == 'adv'); bar.classList.toggle('wait', m != 'act'); $('.go').inert = m != 'act'; if (m != 'act') $('.size').inert = true; }
   function adv() {
-    const c = seen = price(S); mode('adv');
+    const c = seen = price(S); mode('adv'); if (stale()) pre = null;
     if (pre?.a == 'call' && pre.c != c) { pre = null; if (c) note('The bet changed, so your choice was cleared', 1800); }
     A('fold').children[1].textContent = c ? 'Fold' : 'Check / fold'; A('call').children[1].textContent = c ? 'Call ' + fmt(c) : 'Check';
     for (const a of ['fold', 'call', 'any']) A(a).setAttribute('aria-pressed', pre?.a == a);
   }
-  function plan(a) { if (!bar.classList.contains('before')) return; pre = pre?.a == a ? null : {a, c: seen, t: performance.now()}; buzz(8); adv(); }
+  const stale = () => pre?.a == 'any' && pre.st != S.hand?.street; // meant for the bets of that street, not to check on the next
+  function plan(a) { if (!bar.classList.contains('before')) return; pre = pre?.a == a ? null : {a, c: seen, st: S.hand.street, t: performance.now()}; buzz(8); adv(); }
   root.querySelectorAll('.adv button').forEach(b => { b.onpointerdown = e => e.button || plan(b.dataset.a); b.onclick = e => e.detail || plan(b.dataset.a); }); // on touch-down, so a press that straddles the switch still counts
   // What the plan means now that it is your turn; null = ask as usual.
   function planned(l) {
-    const q = pre, c = l.call || 0; pre = null; if (!q) return null;
+    const q = stale() ? null : pre, c = l.call || 0; pre = null; if (!q) return null;
     if (q.a == 'fold') return l.check ? 'call' : 'fold';
     if (q.a == 'call' && q.c != c) { if (q.t) note('The bet changed, so your choice was cleared', 1800); return null; }
     return 'call';
@@ -1212,7 +1206,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
           mode('wait'); auto = {key, t: setTimeout(() => { auto = null; if (keyOf(S) == key) commit(d, a); }, wait)};
         } else ask(silent);
       }
-    } else if (m && !m.folded && m.stack && h.street != 'draw' && h.to_act != null && !S.roll && P[m.seat].ce.length && H == h) adv();
+    } else if (m && !m.folded && m.stack && h.street != 'draw' && h.to_act != null && P[m.seat].ce.length && H == h) adv();
     else {
       if (!key) { pre = null; label(B.call, B.call.children[0], 'Check', 10); label(B.raise, B.raise.children[0], 'Raise', 12); B.raise.classList.remove('none'); }
       mode('wait');
@@ -1244,7 +1238,6 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
       const me = b && !b.done && b.players.find(x => x.person == state.you.id && !x.folded), away = state.you.sitting_out;
       if (state.flip_next && state.flip_next != was.flip_next && b && !b.done) note(`Flip for ${fmt(state.flip_next)} after this hand`, 2200);
       else if ((was.flip || was.flip_next) && !state.flip && !state.flip_next && (!b || same)) note('The flip is off', 2000);
-      else if (was.roll && !state.roll && same && !b.done) note('No roll this time', 2000);
       else if (away != was.you.sitting_out && (me || !away)) note(me ? away ? 'You sit out from the next hand' : 'You stay in' : 'You are in from the next hand', 2000);
     }
     for (const x of state.people) if (x.connected && P[x.seat].tag.textContent == 'Away') P[x.seat].tag.textContent = ''; // at once, not after what is being played

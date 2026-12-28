@@ -6,7 +6,7 @@ import pytest
 from poker import table as mod
 from poker.games import ONCE, READY
 from test_choice import choose
-from test_flip_roll import answer, due, facing_a_bet, flip, offer, reload, send, view
+from test_flip_roll import due, facing_a_bet, flip, offer, reload, send, view
 from test_table import NOW, host, make, move, person
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
@@ -132,5 +132,4 @@ def test_a_roll_has_its_own_time_on_top():
     t = make(3)
     facing_a_bet(t)
     offer(t)
-    answer(t)
     assert t.own_until - NOW == 17

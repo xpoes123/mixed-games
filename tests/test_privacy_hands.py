@@ -14,7 +14,7 @@ from test_server_helpers import act, actor, site, table, wait_for
 CARD = re.compile(r"[2-9TJQKA][cdhs]")
 HEX32, HEX64 = re.compile(r"[0-9a-f]{32}"), re.compile(r"[0-9a-f]{64}")
 ALLOWED_KEYS = {
-    "state": {"boot", "release", "updating", "turn_id", "flip", "flip_next", "rabbit", "run_twice", "roll", "choosing", "rebuy_wait", "ledger", "rebuys", "type", "version", "now", "table", "you", "people", "hand", "legal", "timer", "shown", "next_hand_at", "chat", "pays", "round",
+    "state": {"boot", "release", "updating", "turn_id", "flip", "flip_next", "rabbit", "run_twice", "choosing", "rebuy_wait", "ledger", "rebuys", "bankrolls", "type", "version", "now", "table", "you", "people", "hand", "legal", "timer", "shown", "next_hand_at", "chat", "pays", "round",
               "history", "log", "requests", "pin_locked"},
     "hand": {"hand", "game", "name", "button", "turn", "to_act", "done", "street", "pot", "pots", "board", "boards", "players", "wins",
              "seals", "log", "kind", "roll", "bomb"},
@@ -25,6 +25,7 @@ ALLOWED_KEYS = {
     "card": {"card", "deck", "i", "salt"},
     "pay": {"kind", "seat", "person", "name", "each", "missing", "moves"},
     "line": {"person", "name", "bought_in", "stack", "net", "left"},
+    "bankroll": {"person", "name", "limit", "at"},
     "rebuy": {"person", "name", "amount", "at", "approved", "limit"},
 }
 
@@ -79,7 +80,7 @@ class Referee:
         self.secret[hand.id] = {salt: card for d in hand.decks for salt, card in zip(d["salts"], d["cards"], strict=True)}
         self.held[hand.id][hand.turn] = {seat: {c for c, _ in hand.held[i]} for i, seat in enumerate(hand.seats)}
         self.board[hand.id][hand.turn] = {repr(c) for run in range(hand.runs or 1) for c in hand.state.get_board_cards(run)}
-        for i in hand.opened:  # by a roll that everybody agreed to; a fold does not take that back
+        for i in hand.opened:  # by a roll, for which the host's setting is the consent; a fold does not take that back
             cards = {c for c, _ in hand.held[i]}
             self.shown[hand.id][hand.seats[i]] = {salt for salt, card in self.secret[hand.id].items() if card in cards}
         if hand.offer:
@@ -111,7 +112,7 @@ class Referee:
                 assert set(c) == ALLOWED_KEYS["card"] or own and set(c) == ALLOWED_KEYS["card"] | {"visible"}
                 assert self.secret[hid][c["salt"]] == c["card"]
                 assert c["card"] in held[s["seat"]]
-                rolled = "roll" in hand and c["salt"] in self.shown[hid].get(s["seat"], ())  # everybody agreed to open these, also the one the roll folds
+                rolled = "roll" in hand and c["salt"] in self.shown[hid].get(s["seat"], ())  # the roll opened these, also the one the roll folds
                 if not own and c["card"] in seen and not s["shown"] and not rolled:
                     assert c is s["cards"][-1] and s["seat"] in standing, "an open card is the last one, and gone after a fold"
                 elif not own and not rolled:
@@ -174,6 +175,7 @@ class Referee:
         assert all(set(p) - {"bot"} == ALLOWED_KEYS["person"] for p in m["people"])
         assert all(set(x) == ALLOWED_KEYS["line"] for x in m["ledger"]) and sum(x["net"] for x in m["ledger"]) == 0
         assert all(set(r) == ALLOWED_KEYS["rebuy"] for r in m["rebuys"])
+        assert all(set(r) == ALLOWED_KEYS["bankroll"] for r in m["bankrolls"])
         ok = self.entitled(m, me)
         every = {salt: card for deck in self.secret.values() for salt, card in deck.items()}
         ok_cards = {every[s] for s in ok}

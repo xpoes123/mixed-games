@@ -7,7 +7,7 @@ import pytest
 from poker import table as mod
 from poker.table import Table
 from test_choice import choose
-from test_flip_roll import answer, due, facing_a_bet, flip, offer, reload, send, view
+from test_flip_roll import due, facing_a_bet, flip, offer, reload, send, view
 from test_gamelog import check_fields
 from test_sync import Net, newest, say
 from test_table import NOW, add, code, fold_out, host, make, move, person
@@ -212,19 +212,12 @@ def test_without_a_limit_who_is_not_there_has_30_seconds(how):
     assert t._actor() is q and p.sitting_out and p.bank == 60 and timer(t)["deadline"] == mod._ms(NOW + 260)
 
 
-def test_without_a_limit_a_roll_can_be_offered():
+def test_without_a_limit_a_roll_is_possible_at_any_time():
     t = make(3, act_seconds=None)
     facing_a_bet(t)
-    offer(t)
-    due(t, NOW + 10)
-    assert not t.offer and timer(t)["deadline"] is None
-    t = make(2, act_seconds=None)
-    facing_a_bet(t)
-    p = t._actor()
-    offer(t)
-    t.set_online(p.id, False, NOW + 1)
-    answer(t, False, NOW + 2)
-    assert timer(t)["deadline"] == mod._ms(NOW + 32)
+    due(t, NOW + 9999)
+    offer(t, now=NOW + 9999)
+    assert not t.turn_id and view(t, now=NOW + 9999)["hand"]["roll"]["call"] == 40
 
 
 def test_other_clocks_keep_their_own_times():

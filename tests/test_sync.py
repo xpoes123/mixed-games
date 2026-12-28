@@ -562,8 +562,6 @@ class Browser:
                 m = {"type": "roll_offer", "turn_id": st["turn_id"], "call": rng.randint(5, 95)}
             elif legal["raise"] and rng.random() < (0.6 if st["hand"]["street"] == "river" else 0.2):
                 m |= {"action": legal["raise"]["kind"], "amount": rng.choice([legal["raise"]["min"], legal["raise"]["min"], legal["raise"]["max"]])}
-        elif st["roll"] and roll < 0.7:
-            m = {"type": "roll_answer", "turn_id": st["turn_id"], "yes": rng.random() < 0.8}
         elif st["choosing"] and st["choosing"]["yours"] and roll < 0.8:
             m = {"type": "choose_game", "game": rng.choice(st["choosing"]["games"]), "bomb": rng.random() < 0.5}
         elif st["flip"] and roll < 0.7:

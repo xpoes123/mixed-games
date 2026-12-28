@@ -52,16 +52,17 @@ HTTP
 
 WebSocket `/api/t/{code}/ws`. Client sends `{id, type, ...}`, gets `{re: id, ok}` or `{re: id, error: "<code>"}`.
 - Any command may carry `key`, so that sending it again after a lost connection does not do it twice. `ping` measures the connection. Details in docs/API.md.
-- Player: `act {turn_id, action, amount?, cards?}`, `sit_out`, `sit_in`, `leave`, `show {cards}`, `rabbit {hand}`, `chat {text}`
-- Player: `run_twice {turn_id, yes}` and `flip_join {yes}`, only while it is asked. `roll_offer {turn_id, call}` in place of `act`, `roll_answer {yes}` while it is asked. `choose_game {game, bomb?}` when it is your choice
+- Player: `act {turn_id, action, amount?, cards?}`, `sit_out`, `sit_in`, `leave`, `show {cards}`, `rabbit {hand}`, `chat {text}`, `throw {person, item}`
+- Player: `run_twice {turn_id, yes}` and `flip_join {yes}`, only while it is asked. `roll_offer {turn_id, call}` in place of `act`: it rolls at once. `choose_game {game, bomb?}` when it is your choice
 - Host and co-host: `flip_start {amount}`, `flip_cancel`
-- Player: `rebuy {amount}`, `rebuy_cancel`. Host and co-host: `rebuy_answer {person, ok, amount?}`
+- Player: `rebuy {amount}`, `rebuy_cancel`, `bankroll {limit}`. Host and co-host: `rebuy_answer {person, ok, amount?}`, `bankroll_answer {person, ok, limit}`
 - Host: `approve {request, stack, seat, replaces?}`, `decline {request}`, `kick`, `set_stack`, `start`, `pause`, `settings`, `transfer`
 - A table with cents: the host types blinds, chips or a bomb size with a point, like 0.10. The host can also switch in the settings until the first hand. From then on it keeps whole numbers of hundredths, for good. Nothing uses
   floats for money. Whole amounts show no decimals, all others two: 20, 0.20, 1,234.75. Somebody asking for a seat is not told which kind it is: a
   request says in which unit it is meant, and the server brings it into the table's, rounding down where there are no cents.
 - `action` is one of `fold check call bet raise complete draw draw_keep`. `amount` is the TOTAL bet for the street, integer chips.
-- Server pushes one message type, `state`: a complete snapshot for that person with a rising `version`. No deltas.
+- Server pushes one message type, `state`: a complete snapshot for that person with a rising `version`. No deltas. The one exception is `throw`, three known words that
+  say nothing about the hand.
   One projection function means one place a card could leak, and one place to test.
 
 `state.legal`, present only for the person to act; the buttons are drawn from it:
@@ -93,9 +94,10 @@ Fixed limit has min == max. Draw rounds send `"draw": {"max": 5, "open": true}`;
 14. The game log (below) never holds a card, a hand's name (only that a bounty was paid, which says seven-deuce was shown), a seal, a salt, chat, a note, a cookie, a PIN or a table code. Every field in it is
     named where it is recorded; nothing is copied from a view or a dump.
 15. Remembered answers belong to the cookie that asked. Nobody else gets them by repeating the key, not even the seat's new device.
-16. The roll: hands are opened only when every player still in the hand has said yes, all at once and in the same stored step as the roll and its result. An offer that
-    is declined or runs out shows no card, and nobody learns who said no, or that a no is in before it is decided.
+16. The roll: hands are opened only while the host's setting `roll` is on, and only by the roll of the player who has the last decision. That setting is the consent: nobody is asked. All hands
+    still in open in the same stored step as the roll and its result, never earlier, and never a folded hand. The setting says so in plain words where the host turns it on, and in the rules.
 17. A bot decides, and takes its time, only from the state its own seat would be sent, never from the hand. `poker/bots.py` does not import the table or the engine.
+18. A throw is who, at whom and one of eight items, checked against fixed lists, limited per person. It is sent once to who is connected, changes no state and no version, and is not stored, logged or replayed.
 
 ## Shuffle and seals
 - Shuffle with `secrets.SystemRandom`. Never `random`, never a stored or time seed.
@@ -155,9 +157,9 @@ who is not a member.
 - Flip: the host or co-host names an amount, 15 seconds to say yes. Nobody is in without their own yes; sitting out does not matter. Everyone in puts
   in exactly that much, the game of the hand before (or the last one chosen), hands face up, no betting and no draw, one board, ties split. A real hand: sealed deck, ledger, history, game log. In a
   hand file it is a hand whose ante is everyone's whole stack. The button, blinds and rotation do not move. Works while paused.
-- The roll: on the river, facing a bet, when a call or a fold ends the hand, that player may offer a roll: 5 to 95 percent call, the rest fold. Everyone else still in the
-  hand is asked, 10 seconds, and all must say yes. The turn clock stands still meanwhile. Then all those hands are opened for the whole table, the server rolls 1 to 100 with
-  `secrets` and plays the result, in one stored step: no backing out, no second roll. One offer per turn, no raises. The next deal waits until the page has shown it (`next_hand_at` in API.md). Host setting `roll`: `ask` or `off`.
+- The roll: on the river, facing a bet, when a call or a fold ends the hand, that player may roll for it: 5 to 95 percent call, the rest fold. Nobody is asked: the host setting `roll` allows it for the
+  whole table. All hands still in are opened for everybody, the server rolls 1 to 100 with `secrets` and plays the result, in one stored step: no backing out, no second roll, no raises. The page shows the
+  hands first and the number after them. The next deal waits until the page has shown it (`next_hand_at` in API.md). Host setting `roll`: `ask`, which means on, or `off`.
 - Bomb pots, host setting `bomb`: 0, or 1 to 50 big blinds. With dealer's choice the chooser also says bomb or no bomb, for that one hand. Everyone dealt in antes that much, or all
   they have with side pots as usual; no blinds, no betting before the flop, then normal betting from the left of the button. One board. The Drawmaha games draw and running it twice as always.
 - Straddle, host setting `straddle`, off or on. The player left of the big blind puts in twice as much before the cards and acts last before the flop. Said ahead with one switch, "Straddle when I can", so it never holds
@@ -173,6 +175,10 @@ who is not a member.
 - Dealer's choice, host setting `choice`: `off`, `hand` or `orbit`. Before every hand, or once per round of the button, the player who gets the button picks one of the
   table's games. 20 seconds, counted from the end of the hand before; no choice, or away: the last game goes on. The game stays until the next choice. It holds up only
   the deal. Who leaves or sits out while choosing passes it on. A flip neither uses up a choice nor moves the button. Everybody sees who is choosing and what came of it.
+- Where a game is picked (the question, picking ahead, the host's list) games that differ only in the number of cards are one entry, "Omaha", and then 4, 5 or 6, those this table has. The page remembers the
+  last number, so one press is enough. Its key again, or the arrows, take the next number. `static/families.js` lists the families; everywhere else each game has its own name.
+- Throwing things: tap somebody's seat and pick one of eight. It flies there and leaves a mark on their plate for about a second. After a hand and during one, because friends react to a bet as well as to a result, and it
+  holds up nothing: while a hand runs it passes under cards, chips and plates, and the name and chips on a plate that is hit stay readable. No sound. Each person can switch it off, the host for the table (`throws`).
 - Sitting out starts with the next hand and never folds the one you are in. It holds up no deal.
 - Everyone sees whose turn it is, never whether they have queued an action.
 - Before your turn: Check / fold, Check, Call any. Once someone bets they read Fold, Call 40, Call any. Call 40 clears if the
@@ -197,12 +203,15 @@ One person against three bots, to try the table. Everything works as at a real t
 - People who leave, are kicked or are away stay in the ledger. Same browser asking for the same name again: same line. Otherwise a new one.
 - Seated people see the whole ledger. A rebuy request is seen only by the player, the host and the co-host until its chips land.
 - A player asks, the host or co-host answers, chips land between hands. The host's own needs no answer.
+- Total bankroll: the most a player may buy in all. The host agrees once, with the seat, a rebuy or by itself, and rebuys within it need no yes. The player changes it on their own line of the ledger whenever they
+  like: less counts at once, down to what they have bought in, and so does taking it away. More waits for the host or co-host, never one's own yes. It never moves chips. Only the player, the host and the co-host see the
+  request, only the player the number after that. The host has none.
 
 ## Game log
 So that chips can always be accounted for, whatever happens to a table. `gamelog.db`, next to the main database, mode 0600.
 - Kept, with server times: table settings and every change to them, requests for a seat, joining, leaving, kicks, moving to another device (only that
-  it happened, and how), roles, buy-ins, rebuys, `set_stack`, all with who did it. Flips and who said yes. Rolls: who offered,
-  the percent, the number and what was played, or that it was declined. Dealer's choices: who, which game, bomb or not,
+  it happened, and how), roles, buy-ins, rebuys, `set_stack`, total bankrolls and the answers to them, all with who did it. Flips and who said yes. Rolls: who rolled,
+  the percent, the number and what was played. Dealer's choices: who, which game, bomb or not,
   and whether they, the clock or their being away decided. Per hand: number, game, blinds, button, seats, names,
   starting stacks, every action with its amount and whether the player, the clock, a roll or their leaving did it, pots, refunds, whether it ran twice, who won how
   much (per run and pot), ending stacks, cancelled hands. Server starts.

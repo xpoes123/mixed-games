@@ -211,11 +211,6 @@ def offer(t, call=40, now=NOW, p=None, **m):
     return send(t, p or t._actor(), "roll_offer", now, **{"turn_id": t.turn_id, "call": call, **m})
 
 
-def answer(t, yes=True, now=NOW, who=None):
-    for pid in who or list(t.offer["answers"]):
-        send(t, t.people[pid], "roll_answer", now, yes=yes)
-
-
 def rolls(monkeypatch, value):
     monkeypatch.setattr(mod.secrets, "randbelow", lambda n: value - 1)
 
@@ -232,19 +227,18 @@ def seen(t, pid):
 
 def test_every_roll_plays_what_it_says(monkeypatch):
     start = facing_a_bet(make(3))
-    offer(start, 40)
     state, seats = json.dumps(start.dump()), dict(start.dealt)
     for roll in range(1, 101):
         t = Table.load(*json.loads(state), start.clock, NOW)
         caller, hands = t._actor(), held(t)
         rolls(monkeypatch, roll)
-        answer(t)
+        offer(t, 40)
         picked = "call" if roll <= 40 else "fold"
         assert not t.hand and total(t) == 3000
         for pid in seats.values():
             v = view(t, t.people[pid])
             assert v["hand"]["roll"] == v["history"][-1]["roll"] == {"seat": caller.seat, "call": 40, "roll": roll, "picked": picked}
-            assert v["hand"]["done"] and v["roll"] is None and "legal" not in v
+            assert v["hand"]["done"] and "legal" not in v
             # Everybody's hand is open, whatever became of it.
             assert {s["seat"]: {c["card"] for c in s["cards"]} for s in v["hand"]["players"]} == hands
             assert {s["seat"]: s["folded"] for s in v["hand"]["players"]}[caller.seat] == (picked == "fold")
@@ -262,104 +256,63 @@ def test_the_roll_is_fair_and_from_secrets():
     assert set(n) == set(range(1, 101))
 
 
-def test_hands_stay_closed_until_the_last_yes(monkeypatch):
-    t = facing_a_bet(make(4))
-    first = t._actor()
-    a, b, c = [p for p in t.people.values() if p is not first]
-    hands = held(t)
-
-    def closed():
-        board = {x["card"] for x in view(t)["hand"]["board"]}
-        for p in t.people.values():
-            assert seen(t, p.id) == board | hands[p.seat]
-        assert not t.hand.opened and "roll" not in view(t)["hand"]
-    closed()
-    offer(t)
-    closed()
-    quiet = view(t, first)
-    answer(t, who=[a.id])
-    answer(t, False, who=[b.id])
-    closed()
-    # Two have answered, and only they themselves can see that anything happened.
-    assert view(t, first) == quiet
-    assert view(t, c)["roll"] == quiet["roll"] == {"seat": first.seat, "call": 40, "deadline": mod._ms(NOW + 10), "yours": None,
-                                                    "asked": sorted(p.seat for p in (a, b, c))}
-    assert view(t, a)["roll"]["yours"] is True and view(t, b)["roll"]["yours"] is False
-    answer(t, who=[b.id])  # changed their mind
-    rolls(monkeypatch, 40)
-    answer(t, who=[c.id])
-    assert all(set().union(*hands.values()) <= seen(t, p.id) for p in t.people.values())
-
-
-@pytest.mark.parametrize("how", ["no", "silence", "left", "offerer left"])
-def test_a_declined_offer_leaks_nothing(how):
-    t = facing_a_bet(make(3))
-    first = t._actor()
-    others = [p for p in t.people.values() if p is not first]
-    hands, turn = held(t), t.turn_id
-    now = NOW + 12  # 18 seconds of the turn are left
-    offer(t, now=now)
-    asked = t.turn_id
-    assert asked != turn and view(t, first)["timer"] is None and "legal" not in view(t, first)
-    assert code(move, t, "call", now) == code(send, t, first, "act", now, turn_id=turn, action="fold") == "stale"
-    answer(t, who=[others[0].id])
-    if how == "no":
-        answer(t, False, now + 4, [others[1].id])
-    elif how == "silence":
-        assert t.next_event(now) == now + 10
-        due(t, now + 9.9)
-        assert t.offer
-        due(t, now + 10)
-    else:
-        send(t, others[1] if how == "left" else first, "leave", now + 4)
-    assert not t.offer
-    then = now + (10 if how == "silence" else 4)
-    texts = [x["text"] for x in t.log]
-    assert texts.count("The roll was declined") == 1
-    declined = [e for e in t.events if e["event"] == "roll_off"]
-    assert [set(e) for e in declined] == [{"seq", "at", "event", "number"}]
-    check_fields(t.events)
-    if how == "offerer left":
-        assert not t.hand or t._actor() is not first
-        assert not hands[first.seat] & seen(t, others[0].id)
-        return
-    v = view(t, first)
-    assert v["roll"] is None and v["legal"]["roll"] is False and v["legal"]["call"] and t.turn_id not in (turn, asked)
-    assert v["timer"]["deadline"] == mod._ms(then + 18)
-    board = {x["card"] for x in v["hand"]["board"]}
-    assert all(seen(t, p.id) == board | hands[p.seat] for p in t.people.values())
-    assert code(offer, t, now=then) == "illegal"  # one per turn
-    assert code(send, t, others[0], "roll_answer", yes=True) == "stale"
-    send(t, first, "act", then, turn_id=t.turn_id, action="fold")
-    if not t.hand:
-        assert "roll" not in t.history[-1] and total(t) == sum(x["bought_in"] for x in view(t)["ledger"] if not x["left"]) + sum(
-            -x["net"] for x in view(t)["ledger"] if x["left"])
-
-
-def test_who_may_offer_and_answer():
-    t = make(4)
+def test_hands_open_only_by_a_roll_and_never_a_folded_one(monkeypatch):
+    """Privacy rule 16."""
+    t = make(5)
     host(t, "start")
-    assert code(offer, t) == "illegal" and view(t, t._actor())["legal"]["roll"] is False
     folded = t._actor()
     move(t, "fold")
     while t.hand.view(None)["street"] != "river":
         move(t, "check" if t.hand.legal()["check"] else "call")
+    hands, others = held(t), [p for p in t.people.values() if p is not folded]
+
+    def closed():
+        board = {x["card"] for x in view(t)["hand"]["board"]}
+        for p in others:
+            assert seen(t, p.id) == board | hands[p.seat]
+        assert seen(t, folded.id) <= board | hands[folded.seat]
+        assert not t.hand.opened and not t.rolled and "roll" not in view(t)["hand"]
     assert code(offer, t) == "illegal"  # nothing to call
+    closed()
     move(t, "bet", amount=50)
-    assert code(offer, t) == "illegal"  # somebody still acts after them
-    move(t, "call")
-    p = t._actor()
-    assert view(t, p)["legal"]["roll"] is True
-    assert code(offer, t, p=next(q for q in t.people.values() if q is not p)) == "not_your_turn"
+    while not t.hand.last_call:
+        assert code(offer, t) == "illegal"  # somebody still acts after them
+        closed()
+        move(t, "call")
+    first = t._actor()
+    assert code(offer, t, p=folded) == code(offer, t, p=next(p for p in others if p is not first)) == "not_your_turn"
     assert code(offer, t, turn_id="x") == code(offer, t, hand="x") == "stale"
     for bad in (4, 96, 50.0, "50", None, True):
         assert code(offer, t, bad) == "invalid"
-    assert code(send, t, folded, "roll_answer", yes=True) == "stale" and not t.offer
-    offer(t, 95)
-    assert code(send, t, folded, "roll_answer", yes=True) == code(send, t, p, "roll_answer", yes=True) == "forbidden"
-    assert view(t, folded)["roll"]["yours"] is None and folded.seat not in view(t)["roll"]["asked"]
-    send(t, folded, "leave")  # has nothing to do with it
-    assert t.offer
+    closed()
+    assert view(t, first)["legal"]["roll"] is True
+    rolls(monkeypatch, 41)
+    offer(t)  # nobody is asked: one command, and the hand is over
+    open_now = set().union(*(hands[p.seat] for p in others))
+    for p in t.people.values():
+        assert open_now <= seen(t, p.id) and view(t, p)["hand"]["roll"]["roll"] == 41 and view(t, p)["hand"]["done"]
+        assert p is folded or not hands[folded.seat] & seen(t, p.id)
+
+
+def test_a_roll_does_not_wait_for_somebody_who_left(monkeypatch):
+    t = facing_a_bet(make(3))
+    first = t._actor()
+    gone = next(p for p in t.people.values() if p is not first)
+    send(t, gone, "leave")
+    assert t.hand and view(t, first)["legal"]["roll"] is True
+    rolls(monkeypatch, 100)
+    offer(t)
+    assert not t.hand and view(t, first)["hand"]["roll"]["picked"] == "fold" and gone.id not in t.people
+    assert sum(x["net"] for x in view(t, first)["ledger"]) == 0
+    check_fields(t.events)
+
+
+def test_an_answer_from_an_old_page_changes_nothing():
+    t = facing_a_bet(make(3))
+    before = json.dumps(t.dump())
+    for p in t.people.values():
+        assert code(send, t, p, "roll_answer", yes=True, turn_id=t.turn_id) == code(send, t, p, "roll_answer", yes=False) == "stale"
+    assert json.dumps(t.dump()) == before
 
 
 def test_last_call_is_when_a_call_or_a_fold_ends_the_hand():
@@ -392,32 +345,23 @@ def test_last_call_is_when_a_call_or_a_fold_ends_the_hand():
 def test_the_host_can_turn_it_off():
     t = facing_a_bet(make(3, roll="off"))
     assert view(t)["table"]["roll"] == "off" and code(offer, t) == "illegal" and view(t, t._actor())["legal"]["roll"] is False
+    host(t, "settings", roll="ask")  # not in the middle of a hand that began without it
+    assert view(t)["table"]["roll"] == "off" and code(offer, t) == "illegal" and not t.hand.opened
     move(t, "fold")
-    host(t, "settings", roll="ask")
     assert view(t)["table"]["roll"] == "ask"
 
 
-def test_the_time_bank_pays_only_for_the_time_before_the_offer(monkeypatch):
-    for yes in (True, False):
-        t = facing_a_bet(make(2))
-        p = t._actor()
-        p.bank = 20
-        offer(t, now=NOW + 35)  # five seconds into the bank
-        due(t, NOW + 44)
-        assert t.offer
-        answer(t, yes, NOW + 44)
-        if yes:
-            assert p.bank == 18  # 15 left and 3 for the hand
-        else:
-            assert view(t, p, NOW + 44)["timer"]["bank_deadline"] == mod._ms(NOW + 59)
-            due(t, NOW + 59)
-            assert not t.hand and p.sitting_out
+def test_the_time_bank_pays_until_the_roll():
+    t = facing_a_bet(make(2))
+    p = t._actor()
+    p.bank = 20
+    offer(t, now=NOW + 35)  # five seconds into the bank
+    assert p.bank == 18  # 15 left and 3 for the hand
 
 
 def test_the_next_deal_waits_for_the_show():
     t = facing_a_bet(make(3))
     offer(t)
-    answer(t)
     assert t.next_at == t.own_until == NOW + 17
     due(t, NOW + 16.9)
     assert not t.hand
@@ -432,7 +376,6 @@ def test_a_flip_waits_for_the_show_too():
     t = facing_a_bet(make(3))
     host(t, "flip_start", amount=10)
     offer(t)
-    answer(t)
     due(t)
     for p in list(t.people.values()):
         send(t, p, "flip_join", yes=True)
@@ -446,13 +389,12 @@ def test_a_flip_waits_for_the_show_too():
 @pytest.mark.parametrize("game", ["nlhe", "plo", "plo6", "tictac"])
 def test_a_rolled_hand_in_a_file(monkeypatch, roll, game):
     t = facing_a_bet(make(3, games=[game]), 30)
-    offer(t, 50)
     copy = Hand.load(json.loads(json.dumps(t.hand.dump())))
     rolls(monkeypatch, roll)
     copy.open_hands()
     copy.act(copy.to_act, "call" if roll == 1 else "fold")
     copy = Hand.load(json.loads(json.dumps(copy.dump())))
-    answer(t)
+    offer(t, 50)
     f = handfile.dump_hand(copy)
     up = {a["seat"]: set(a["cards"]) for a in f["actions"] if a["type"] == "show"}
     assert up == {s: {c for c, _ in copy.held[i]} for i, s in enumerate(copy.seats)}
@@ -479,41 +421,28 @@ def test_never_a_second_roll(tmp_path, monkeypatch):
             say(w, id=n, type="act", turn_id=newest(w)["turn_id"], **bet)
             await net.settle()
         other = next(x for x in wires if x is not w)
-        m = {"key": "offeroffer", "type": "roll_offer", "turn_id": newest(w)["turn_id"], "call": 50}
-        for i in ("a", "b"):
-            say(w, id=i, **m)
-        await net.settle()
-        assert heard(w, "a")[0]["ok"] and heard(w, "b")[0]["ok"] and sum(e["text"].count("offers a roll") for e in net.table.log) == 1
-
-        await net.stop()  # an open offer lives through a restart, with time to come back
-        net.time.now += 60
-        net.start()
-        w, other = await net.open(w.cookies["__Host-id"]), await net.open(other.cookies["__Host-id"])
-        await net.ring()
-        assert newest(other)["roll"]["deadline"] >= mod._ms(net.time.now + 10) and "legal" not in newest(w)
-
         calls, real = [], mod.secrets.randbelow
         monkeypatch.setattr(mod.secrets, "randbelow", lambda n: calls.append(n) or real(n))
-        yes = {"key": "yesyesyes", "type": "roll_answer", "turn_id": newest(other)["turn_id"], "yes": True}
+        m = {"key": "offeroffer", "type": "roll_offer", "turn_id": newest(w)["turn_id"], "call": 50}
         save, net.server.store.save = net.server.store.save, lambda *_: 1 / 0
         sizes = len(w.down), len(other.down)
-        say(other, id="lost", **yes)
+        say(w, id="lost", **m)
         await net.settle()
-        assert heard(other, "lost") == [{"re": "lost", "error": "server"}] and (len(w.down), len(other.down)) == (sizes[0], sizes[1] + 1)
-        assert net.table.offer and not net.table.rolled and not net.table.hand.opened
+        assert heard(w, "lost") == [{"re": "lost", "error": "server"}] and (len(w.down), len(other.down)) == (sizes[0] + 1, sizes[1])
+        assert not net.table.rolled and not net.table.hand.opened and "legal" in newest(w)
         net.server.store.save = save
-        say(other, id="kept", **yes)
-        say(other, id="twice", **yes)
+        for i in ("kept", "twice"):
+            say(w, id=i, **m)
         await net.settle()
-        rolled = newest(w)["hand"]["roll"]
-        assert heard(other, "kept")[0]["ok"] and heard(other, "twice")[0]["ok"] and len(calls) == 2
+        rolled = newest(other)["hand"]["roll"]
+        assert heard(w, "kept")[0]["ok"] and heard(w, "twice")[0]["ok"] and len(calls) == 2
         await net.stop()
         net.start()
         w, other = await net.open(w.cookies["__Host-id"]), await net.open(other.cookies["__Host-id"])
-        say(other, id="after", **yes)
-        say(w, id="late", **m)
+        say(w, id="after", **m)
+        say(other, id="old", type="roll_answer", yes=True)
         await net.settle()
-        assert heard(other, "after")[0]["error"] == heard(w, "late")[0]["error"] == "stale" and len(calls) == 2
+        assert heard(w, "after")[0]["error"] == heard(other, "old")[0]["error"] == "stale" and len(calls) == 2
         assert newest(w)["hand"]["roll"] == rolled and all("card" in c for p in newest(w)["hand"]["players"] for c in p["cards"])
         await net.stop()
     asyncio.run(go())
@@ -523,10 +452,27 @@ def test_a_state_from_before_the_roll_loads():
     t = make(3)
     host(t, "start")
     state, hand = json.loads(json.dumps(t.dump()))
-    for k in ("roll", "offer", "offered"):
-        del state[k]
+    del state["roll"]
     t = Table.load({**state, "mixes": {}, "mixes_shown": []}, hand, t.clock, NOW)
-    assert view(t)["table"]["roll"] == "ask" and view(t)["roll"] is None
+    assert view(t)["table"]["roll"] == "ask"
+
+
+@pytest.mark.parametrize("left, ends", [(18, 18), (-3, 10), (0, 10), (None, None)])
+def test_a_roll_that_was_being_asked_when_the_server_changed(left, ends):
+    """An older version stored the open question. It is gone, no hand opens, and the same player decides again with the time they had."""
+    t = facing_a_bet(make(3))
+    first, hands = t._actor(), held(t)
+    t.act_seconds = None if left is None else t.act_seconds
+    state, hand = json.loads(json.dumps(t.dump()))
+    asked = {p.id: None for p in t.people.values() if p is not first}
+    t = Table.load({**state, "offer": {"person": first.id, "call": 40, "deadline": NOW + 5, "left": left, "answers": asked}, "offered": t.turn_id}, hand, t.clock, NOW + 60)
+    first = t.people[first.id]
+    assert t._actor() is first and t.deadline == (None if ends is None else NOW + 60 + ends)
+    board = {x["card"] for x in view(t)["hand"]["board"]}
+    assert all(seen(t, p.id) == board | hands[p.seat] for p in t.people.values()) and "offer" not in t.dump()[0]
+    assert view(t, first)["legal"]["roll"] is True
+    move(t, "call", NOW + 61)
+    assert not t.hand and total(t) == 3000
 
 
 def test_a_rolled_game_adds_up_in_the_log():
@@ -537,7 +483,6 @@ def test_a_rolled_game_adds_up_in_the_log():
             legal = t.hand.legal()
             if t._may_roll():
                 offer(t, rng.randint(5, 95), now)
-                answer(t, rng.random() < 0.8, now)
             elif t.hand.view(None)["street"] == "river" and legal["check"] and legal["raise"]:
                 move(t, "bet", now, amount=legal["raise"]["min"])
             else:
@@ -550,7 +495,7 @@ def test_a_rolled_game_adds_up_in_the_log():
     lines, wrong = replay(t.events)
     assert not wrong and lines == view(t, now=now)["ledger"]
     kinds = Counter(e["event"] for e in t.events)
-    assert kinds["roll"] > 20 and kinds["roll_off"] > 3 and kinds["roll_offer"] == kinds["roll"] + kinds["roll_off"]
+    assert kinds["roll"] > 20 and not {"roll_offer", "roll_off"} & set(kinds)
 
 
 # --- sitting out ---

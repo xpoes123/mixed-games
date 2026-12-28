@@ -25,6 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import get_args
 
 from fastapi import FastAPI, Request, WebSocket
 from fastapi.responses import FileResponse, JSONResponse
@@ -34,7 +35,7 @@ from starlette.exceptions import HTTPException
 from poker import bots
 from poker.games import READY
 from poker.store import GameLog, Store
-from poker.table import (Clock, MoveTakeover, NewPractice, NewTable, PinTakeover, Refused, SeatRequest, Table, digest, hash_pin,
+from poker.table import (Clock, MoveTakeover, NewPractice, NewTable, PinTakeover, Refused, SeatRequest, Table, Thing, digest, hash_pin,
                          parse, same_name)
 
 log = logging.getLogger("poker")
@@ -54,9 +55,9 @@ HEADERS = {
     "Cross-Origin-Resource-Policy": "same-origin",
     "X-Robots-Tag": "noindex, nofollow",
 }
-# burst, then this many per second. Everything is per IP except message, chat and ping, which are per person.
+# burst, then this many per second. Everything is per IP except message, chat, throw and ping, which are per person.
 LIMITS = {"status": (60, 5), "create": (10, 1 / 360), "practice": (6, 1 / 60), "request": (10, 1 / 30), "takeover": (10, 1 / 60),
-          "connect": (30, 1), "message": (20, 5), "chat": (5, 0.5), "ping": (40, 5)}
+          "connect": (30, 1), "message": (20, 5), "chat": (5, 0.5), "throw": (3, 0.25), "ping": (40, 5)}
 KEYS, KEY_SECONDS = 64, 120  # answers remembered per person, for commands sent again
 MAX_REPLIES = 100  # waiting for one slow socket
 HOLD_SECONDS = 240  # an update that takes longer has gone wrong: the tables go on
@@ -468,6 +469,18 @@ class Server:
                 room.bots.pop(pid)  # nothing happened, so it is asked again
             self._tell(room, now)
 
+    def _throw(self, room: Room, who: str, to: str, item: str) -> None:
+        """To everybody connected now, once. No part of the state: it has no version, is not stored, and who comes later never hears of it."""
+        for s in room.socks:
+            if len(s.replies) < MAX_REPLIES // 2:  # a slow connection misses it, and is not closed for it
+                s.reply({"type": "throw", "from": who, "to": to, "item": item})
+
+    def _throw_back(self, room: Room, bot: str, to: str) -> None:
+        """A bot at a practice table answers every other time."""
+        if bot in room.table.bots and self.rng.random() < .5:
+            asyncio.get_running_loop().call_later(self.rng.uniform(1.5, 3) * self.config.bot_pace,
+                                                  lambda: self._throw(room, bot, to, self.rng.choice(get_args(Thing))))
+
     def _practice(self) -> list[Room]:
         return [r for r in self.rooms.values() if r.table.practice]
 
@@ -799,7 +812,7 @@ class Server:
                 return sock.reply({"re": re_id, "error": "invalid"})
             if known := room.remembered(sock.token, key, now):
                 return sock.reply({"re": re_id, **known})
-            if raw.get("type") == "chat" and not self.limiter.take("chat", f"{room.key}{sock.person}"):
+            if (kind := raw.get("type")) in ("chat", "throw") and not self.limiter.take(kind, f"{room.key}{sock.person}"):
                 return sock.reply({"re": re_id, "error": "slow_down"})
             try:
                 room.table.tick(now)  # a turn that ran out a moment ago is over, whoever gets here first
@@ -831,6 +844,9 @@ class Server:
             if key and answer.get("error") != "server":
                 room.remember(sock.token, key, answer, now)
             sock.reply({"re": re_id, **answer})
+            if kind == "throw" and "ok" in answer:
+                self._throw(room, p.id, raw["person"], raw["item"])
+                self._throw_back(room, raw["person"], p.id)
 
 
 # --- plumbing -------------------------------------------------------------------------------

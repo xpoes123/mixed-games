@@ -2,11 +2,12 @@
 import { connect, createTable, practice, post, status } from "./net.js";
 import { mountChoose } from "./choose.js";
 import { mountTalk } from "./talk.js";
+import { mountThrows } from "./throw.js";
 import { showRules } from "./rules.js";
 import { amount, hasCents, num, setCents, signed } from "./money.js";
 import { makeClock, makeSync } from "./sync.js";
 import { snd } from "./sound.js";
-import { askGiveSeat, askLeave, askMove, askPick, askRebuy, canPick, copyLink, dialog, el, flipSizes, gameName, gamesForm, blindsRow, hush, icon, mountPanel, MOST, NAME, openRebuys, run, toast,
+import { askGiveSeat, askLeave, askMove, askPick, askRebuy, bankrollAsk, canPick, copyLink, dialog, el, flipSizes, gameName, gamesForm, blindsRow, hush, icon, mountPanel, MOST, NAME, openBankrolls, openRebuys, run, toast,
   shortName, leftToBuy, usualStack, why } from "./panel.js";
 
 const $ = (id) => document.getElementById(id);
@@ -245,8 +246,9 @@ async function enter() {
   r.table = r.sync.table = mount(table.mountTable, $("table"), { send: r.sync.send, now: clock.now, idle: () => { r.sync.idle(); if (room === r && r.state) tellRest(); } }, "The table did not load. Reload the page.");
   r.choose = mountChoose(r.table, { send, now: clock.now });
   r.talk = mountTalk($("room"), $("table"), { send, now: clock.now, chat: () => r.panel.open("chat"), read: () => { r.panel.read(); dot("chat", r.panel.unread()); } });
+  r.throws = mount((_, args) => mountThrows($("room"), $("table"), args), null, { send, busy: () => r.sync.behind(), react: () => r.talk.open() });
   r.review = mount(review.mountReview, $("review"), { code, art: table.art }, "Hand history is not available yet.");
-  r.conn = connect(code, { onState, onClosed: ended, onOnline, clock });
+  r.conn = connect(code, { onState, onClosed: ended, onOnline, clock, onThrow: (m) => r.throws.show?.(m) });
 }
 
 function closeRoom() {
@@ -256,7 +258,7 @@ function closeRoom() {
   record();
   room.conn.close();
   room.sync.stop();
-  for (const part of [room.talk, room.choose, room.table, room.review, room.panel]) try { part.destroy(); } catch (e) { broke("close", e); }
+  for (const part of [room.talk, room.throws, room.choose, room.table, room.review, room.panel]) try { part.destroy(); } catch (e) { broke("close", e); }
   $("review").hidden = true;
   $("notices").replaceChildren();
   room = null;
@@ -278,7 +280,7 @@ addEventListener("pagehide", () => { if (room) record(); });
 let release; // the server's version when this page came
 /** Somebody asks for a seat or for chips: heard once, by those who can say yes. Not for what was there when the page came. */
 function hearAsks(state) {
-  const asks = new Set([...(state.requests || []).map((r) => r.id), ...openRebuys(state).map((r) => `${r.person} ${r.amount} ${r.limit}`)]);
+  const asks = new Set([...(state.requests || []).map((r) => r.id), ...openRebuys(state).map((r) => `${r.person} ${r.amount} ${r.limit}`), ...openBankrolls(state).map((r) => `${r.person} up to ${r.limit}`)]);
   if (room.asks && [...asks].some((a) => !room.asks.has(a))) snd.asks();
   room.asks = asks;
 }
@@ -288,7 +290,7 @@ function onState(state) {
   if (state.release !== release && (!state.hand || state.hand.done)) return location.reload();
   room.state = state;
   setCents(state.table.cents);
-  for (const [name, part] of [["table", room.table], ["choose", room.choose], ["talk", room.talk]])
+  for (const [name, part] of [["table", room.table], ["choose", room.choose], ["talk", room.talk], ["throw", room.throws]])
     try { if (part === room.table) room.sync.state(state); else part.update(state); } catch (e) { broke(name, e); }
   room.kept.push(state);
   hearAsks(state);
@@ -356,7 +358,7 @@ function drawTop(s) {
   $("game").title = picks ? "Pick your game for when you get the button (N)" : "Rules (W)";
   $("nav-link").hidden = !!t.practice;
   const wants = (s.requests || []).filter((r) => !r.replaces).length;
-  const chips = openRebuys(s).length;
+  const chips = openRebuys(s).length + openBankrolls(s).length;
   dot("players", wants);
   dot("ledger", chips);
   dot("chat", room.panel.unread());
@@ -404,6 +406,11 @@ function noticesFor(s) {
   for (const r of openRebuys(s))
     add(`b${r.person}`, `${r.name} asks for ${num(r.amount)} more chips${r.limit ? `, and up to ${num(r.limit)} in all` : ""}.`, ["Decline", go("rebuy_answer", { person: r.person, ok: false }), "", "no"],
       ["Approve", go("rebuy_answer", { person: r.person, ok: true }), "white", "yes"]);
+
+  for (const r of openBankrolls(s)) {
+    const reply = (ok) => go("bankroll_answer", { person: r.person, ok, limit: r.limit });
+    add(`t${r.person}`, bankrollAsk(r), ["Decline", reply(false), "", "no"], ["Approve", reply(true), "white", "yes"]);
+  }
 
   const mine = (s.rebuys || []).find((r) => r.person === s.you.id);
   const inHand = s.hand && !s.hand.done && s.hand.players.some((p) => p.person === s.you.id && !p.folded);
@@ -476,8 +483,8 @@ async function checkSeals(s) {
 
 const KEYS = [
   ["Your action", [["F", "Fold"], ["C", "Check or call"], ["R", "Bet or raise, rabbit hunt after a hand"], ["Y", "Call any, before your turn"], ["1 to 5", "Bet sizes"], ["\u2190 \u2192", "Change the size"], ["Enter", "Type an exact size"], ["O", "Roll for it, on the last call"], ["1 2", "Answer when the table asks"], ["Swipe", "Flick your cards up to fold"], ["Tap", "Double-tap the felt to check"]]],
-  ["Table", [["P", "Players"], ["L", "Ledger"], ["T", "Chat"], ["Q", "Emotes, then 1 to 8"], ["S", "Settings"], ["E", "Log"], ["V", "Appearance"], ["H", "Hand history"], ["I", "Copy the link"], ["W", "Rules of the games"], ["Esc", "Close"], ["?", "This list"]]],
-  ["Dealer's choice", [["N", "Pick your game ahead of time"], ["1 to 9", "Pick the game"], ["B", "Bomb or no bomb"], ["Enter", "Deal"]]],
+  ["Table", [["P", "Players"], ["L", "Ledger"], ["T", "Chat"], ["Q", "Emotes, then 1 to 8"], ["Shift T", "Throw something, then 1 to 8. \u2190 \u2192 change who"], ["S", "Settings"], ["E", "Log"], ["V", "Appearance"], ["H", "Hand history"], ["I", "Copy the link"], ["W", "Rules of the games"], ["Esc", "Close"], ["?", "This list"]]],
+  ["Dealer's choice", [["N", "Pick your game ahead of time"], ["1 to 9", "Pick the game"], ["← →", "Number of cards"], ["B", "Bomb or no bomb"], ["Enter", "Deal"]]],
   ["You", [["Shift O", "Sit out, or back in"], ["Shift B", "Rebuy"], ["Shift M", "Move to another device"], ["Shift X", "Leave"]]],
   ["Look and sound", [["M", "Sound on or off"], ["G B X", "Felt, card back, card style"], ["Shift G", "Felt colour"], ["D", "Two or four suit colours"], ["U", "Chips or big blinds"]]],
   ["Host", [["Shift A", "Approve the first request"], ["Shift D", "Decline it"], ["Shift F", "Start a flip"], ["Shift S", "Start, pause or resume"]]],
@@ -493,6 +500,7 @@ const PLAIN = { p: () => room.panel.toggle("players"), l: () => room.panel.toggl
 const press = (role) => $("notices").querySelector(`[data-role=${role}]`)?.click();
 const can = (c) => room.state?.you.can.includes(c);
 const SHIFT = {
+  t: () => room.throws.open?.(),
   a: () => press("yes"), d: () => press("no"),
   o: () => can("sit_out") && run(room.send(room.state.people.find((p) => p.id === room.state.you.id)?.sitting_out ? "sit_in" : "sit_out")),
   f: () => can("flip_start") && run(room.send("flip_start", { amount: flipSizes(room.state)[1] })),
@@ -510,7 +518,7 @@ addEventListener("keydown", (e) => {
     if (!e.target.closest?.("dialog")) e.stopPropagation();
     return;
   }
-  if (!e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && (e.key === "Escape" || !typing(e.target)) && room.talk.key(e)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+  if (!e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && (e.key === "Escape" || !typing(e.target)) && (room.talk.key(e) || room.throws.key?.(e))) { e.preventDefault(); e.stopImmediatePropagation(); return; }
   if (e.key === "Escape" && !e.defaultPrevented) {
     if (typing(e.target) && $("panel").contains(e.target)) { e.target.blur(); return; }
     if (!$("review").hidden) toggleReview(false);

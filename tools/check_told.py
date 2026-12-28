@@ -73,7 +73,6 @@ def told(a):
         else:
             if what.startswith("roll"):
                 s = p.sim = river(game, 3)
-                s.t.command(s.ids[0], {"type": "roll_offer", "turn_id": s.t.turn_id, "call": 95 if what == "rollcall" else 5}, s.now)
                 before = s.view()
             else: before = allin(s)
             p.still(before); show(p, tab)
@@ -90,7 +89,7 @@ def told(a):
                 s.now = max(s.now, s.t.next_event(s.now)); s.t.tick(s.now)
                 if s.t.hand: p.push(); g.wait_for_timeout(1700)
         if what.startswith("roll"):
-            for i in [i for i in s.t.offer["answers"]]: s.t.command(i, {"type": "roll_answer", "yes": True}, s.now)
+            s.t.command(s.ids[0], {"type": "roll_offer", "turn_id": s.t.turn_id, "call": 95 if what == "rollcall" else 5}, s.now)
         poor = next((i for i, x in enumerate(s.ids) if not s.t.people[x].stack), None)
         if poor: s.t.command(s.ids[poor], {"type": "rebuy", "amount": 500}, s.now + .01)  # asking tells who lost
         mark = ev("performance.now()"); p.push()

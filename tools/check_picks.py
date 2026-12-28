@@ -1,0 +1,227 @@
+"""The total bankroll in the ledger, and the number of cards where a game is picked, on the real page.
+  ~/code/games/games/venv/bin/python tools/check_picks.py [--out DIR] [--only bankroll|cards] [--size WxH]
+Get 0 problems, then LOOK at the pictures."""
+import argparse
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check_table  # noqa: E402
+from check_table import OUTSIDE, Browser, Sim  # noqa: E402
+from poker.games import READY  # noqa: E402
+from playwright.sync_api import sync_playwright  # noqa: E402
+
+FIVE = [(360, 560), (390, 664), (740, 360), (820, 1100), (1366, 768)]
+check_table.SIZES.update({f"{w}x{h}": (w, h) for w, h in FIVE})
+
+
+class Page(Browser):
+    def __init__(self, pw, size, out, mobile):
+        super().__init__(pw, size, mobile=mobile)
+        self.size, self.out, self.bad = size, out, []
+
+    def need(self, ok, what):
+        ok or self.bad.append(f"{self.size} {what}")
+
+    def shot(self, name):
+        self.g.wait_for_timeout(350)
+        self.g.screenshot(path=f"{self.out}/{self.size}-{name}.png")
+
+    def fits(self, where, least, name):
+        self.g.wait_for_timeout(350)
+        self.bad += [f"{self.size} {name}: {x}" for x in self.g.evaluate(OUTSIDE, [where, least])]
+        self.shot(name)
+
+    def end(self):
+        self.bad += [f"{self.size} page error: {e}" for e in self.errs]
+        self.b.close()
+        return self.bad
+
+
+def bankroll(pw, size, out):
+    bad = []
+    for cents in (False, True):
+        unit = 100 if cents else 1
+        # A player.
+        p = Page(pw, size, out, int(size.split("x")[0]) < 1000)
+        g, k = p.g, "-cents" * cents
+        s = p.sim = Sim(3, stacks=[1000 * unit] * 3, blinds=(5 * unit, 10 * unit), cents=cents)
+        t, me, boss = s.t, s.ids[0], s.ids[1]
+        t.command(me, {"type": "transfer", "person": boss}, s.now)
+        mine = lambda: g.locator("#view-ledger tr.mine")
+        p.still(s.view())
+        g.keyboard.press("l")
+        p.need("No total bankroll" in mine().inner_text(), "the line says " + mine().inner_text())
+        p.fits("#panel", 4, "ledger-none" + k)
+        edit = lambda v: (mine().get_by_role("button").click(), g.fill("dialog[open] input", v), g.click("dialog[open] .btn.white"), g.wait_for_timeout(250))
+        edit("999")
+        p.need("already bought in 1,000" in g.locator("dialog[open] .error").inner_text() and not p.sent, "less than was bought in is not refused")
+        g.fill("dialog[open] input", "3000.50" if cents else "3000")
+        p.fits("dialog[open]", 3, "edit" + k)
+        g.click("dialog[open] .btn.white")
+        g.wait_for_timeout(300)
+        want = 300050 if cents else 3000
+        p.need(p.sent[-1].get("limit") == want and t.raises[me]["limit"] == want and t.people[me].limit is None, f"asking sends {p.sent[-1:]}")
+        p.need("Asked" in g.locator("#toast").inner_text(), "after asking it says " + g.locator("#toast").inner_text())
+        p.fits("#panel", 4, "asked" + k)
+        t.command(boss, {"type": "bankroll_answer", "person": me, "ok": True, "limit": want}, s.now)
+        p.push()
+        g.wait_for_timeout(200)
+        p.need(mine().inner_text().startswith("Total bankroll 3,000" + ".50" * cents), "after the yes: " + mine().inner_text())
+        p.shot("ledger-set" + k)
+        edit("2000")
+        p.need(t.people[me].limit == 2000 * unit and "2,000" in mine().inner_text(), "less does not count at once")
+        edit("9000")
+        g.get_by_role("button", name="Take it back").click()
+        g.wait_for_timeout(250)
+        p.need(not t.raises and t.people[me].limit == 2000 * unit, "it cannot be taken back")
+        edit("")
+        p.need(t.people[me].limit is None and "No total" in mine().inner_text(), "it cannot be taken away")
+        bad += p.end()
+        # The host.
+        p = Page(pw, size, out, int(size.split("x")[0]) < 1000)
+        g = p.g
+        s = p.sim = Sim(3, stacks=[1000 * unit] * 3, blinds=(5 * unit, 10 * unit), cents=cents)
+        t, leo = s.t, s.ids[1]
+        p.still(s.view())
+        g.evaluate("window.__heard=0;const o=AudioBufferSourceNode.prototype.start;AudioBufferSourceNode.prototype.start=function(...a){window.__heard++;return o.apply(this,a)};0")
+        g.mouse.click(5, p.h // 2)  # sound needs a touch first
+        g.wait_for_timeout(600)
+        was = g.evaluate("window.__heard")
+        t.command(leo, {"type": "bankroll", "limit": 5000 * unit}, s.now)
+        p.push()
+        g.wait_for_timeout(500)
+        p.need(g.evaluate("window.__heard") > was, "the host hears nothing")
+        words = g.locator("#notices").inner_text()
+        p.need("asks for a total bankroll of 5,000" in words, "the notice says " + words)
+        p.fits("#notices", 2, "host-notice" + k)
+        g.keyboard.press("l")
+        g.wait_for_timeout(400)
+        p.need(g.locator("tr.mine").count() == 0, "the host has a total bankroll")
+        p.fits("#panel", 4, "host-ledger" + k)
+        g.locator("#view-ledger .card").get_by_role("button", name="Approve").click()
+        g.wait_for_timeout(300)
+        p.need(t.people[leo].limit == 5000 * unit and not t.raises and t.people[leo].stack <= 1000 * unit, "the yes does not count")
+        t.command(leo, {"type": "bankroll", "limit": 6000 * unit}, s.now)
+        p.push()
+        g.keyboard.press("Escape")
+        g.wait_for_timeout(700)
+        g.keyboard.press("Shift+D")
+        g.wait_for_timeout(300)
+        p.need(not t.raises and t.people[leo].limit == 5000 * unit, "the key for no does nothing")
+        bad += p.end()
+    return bad
+
+
+def cards(pw, size, out):
+    bad, mobile = [], int(size.split("x")[0]) < 1000
+    for label, games in (("all", list(READY)), ("few", ["nlhe", "plo", "plo5"]), ("one", ["nlhe", "plo6"]), ("only", ["plo", "plo5", "plo6"])):
+        p = Page(pw, size, out, mobile)
+        g = p.g
+        def ask():
+            s = p.sim = Sim(3, now=p.last[1] / 1000 + 100 if p.last[1] else 1_000_000.0, sides={"games": games, "choice": "hand", "bomb": 10})
+            p.version = getattr(p, "version", 0) + 1000
+            s.version = p.version
+            p.still(s.view())
+            g.wait_for_selector(".question:not([hidden]) .deal", timeout=15000)
+            return s
+        named = lambda: g.locator(".question [aria-label=Mode] button").evaluate_all("L=>L.map(b=>b.firstChild.textContent)")
+        numbers = lambda: g.locator(".question .cards:not([hidden]) button").evaluate_all("L=>L.map(b=>b.textContent)")
+        on = lambda: g.locator(".question [aria-pressed=true]").evaluate_all("L=>L.map(b=>b.firstChild.textContent)")
+        mode = lambda title: g.locator(f".question [aria-label=Mode] button[title='{title}']")
+        deal = lambda: (g.click(".question .deal"), g.wait_for_timeout(200), p.sent[-1]["game"])[-1]
+        s = ask()
+        want = {"all": ["Hold'em", "Omaha", "Tic Tac"], "few": ["Hold'em", "Omaha"], "one": ["Hold'em", "PLO6"], "only": ["Omaha"]}[label]
+        p.need(named()[:len(want)] == want and len(named()) == len(games) - max(0, sum(x.startswith("plo") for x in games) - 1), f"{label}: the modes are {named()}")
+        p.fits(".choose", 3, f"cards-{label}-start")
+        if label == "one":
+            p.need(not numbers(), "a menu with one number")
+            mode("6-Card Pot Limit Omaha").click()
+            p.need(deal() == "plo6" and not numbers(), "PLO6 alone")
+            bad += p.end()
+            continue
+        if label != "only": mode("Pot Limit Omaha").click()
+        p.need(numbers() == ["4", "5", "6"][:sum(x.startswith("plo") for x in games)] and on()[:2] == ["Omaha", "4"], f"{label}: numbers {numbers()}, on {on()}")
+        p.fits(".choose", 4, f"cards-{label}-omaha")
+        g.locator(".question .cards").get_by_role("button", name="5").click()
+        p.need(on()[:2] == ["Omaha", "5"] and deal() == "plo5", f"{label}: five cards are not five")
+        s = ask()  # the last number is remembered: one press as before there was a menu
+        if label != "only":
+            mode("Pot Limit Omaha").click()
+            p.need(on()[:2] == ["Omaha", "5"], f"{label}: the number is forgotten: {on()}")
+            s = ask()
+            g.keyboard.press("2")
+            p.need(on()[:2] == ["Omaha", "5"], f"{label}: key 2: {on()}")
+            g.keyboard.press("2")
+            p.need(on()[1] == ("6" if label == "all" else "4"), f"{label}: key 2 again: {on()}")
+        else:
+            g.keyboard.press("ArrowRight")
+        g.keyboard.press("ArrowRight")
+        now = on()[1]
+        g.keyboard.press("ArrowLeft")
+        p.need(on()[1] != now, f"{label}: arrow keys")
+        g.keyboard.press("Enter")
+        g.wait_for_timeout(200)
+        p.need(p.sent[-1]["type"] == "choose_game" and p.sent[-1]["game"].startswith("plo"), f"{label}: Enter sends {p.sent[-1]}")
+        # Ahead of time. Every press counts at once.
+        while s.t.hand: s.act("fold")
+        s.t.command(s.ids[0], {"type": "pick_game"}, s.now)
+        s.t.choosing = None
+        p.version += 1000
+        s.version = p.version
+        p.still({**s.view(), "choosing": None})
+        g.keyboard.press("n")
+        g.wait_for_selector("dialog[open] .ahead")
+        g.locator("dialog[open]").get_by_role("button", name="Omaha", exact=True).click()
+        g.wait_for_timeout(250)
+        p.fits("dialog[open]", 4, f"ahead-{label}")
+        g.locator("dialog[open] [aria-label='Number of cards']").get_by_role("button", name="4").click()
+        g.wait_for_timeout(250)
+        p.need(s.t.people[s.ids[0]].pick["game"] == "plo", f"{label}: picked ahead {s.t.people[s.ids[0]].pick}")
+        bad += p.end()
+    # The host's list, in the settings.
+    p = Page(pw, size, out, mobile)
+    g = p.g
+    s = p.sim = Sim(3)
+    p.still(s.view())
+    g.keyboard.press("s")
+    g.wait_for_timeout(400)
+    box, row = g.locator("#set-table .picks").first.locator("label"), g.locator("#set-table .sizes")
+    omaha = box.filter(has=g.get_by_text("Omaha", exact=True))
+    four, five, six = (row.locator("label").filter(has_text=n) for n in "456")
+    p.need(not row.is_visible(), "numbers without Omaha")
+    omaha.click()
+    p.need(row.is_visible() and [x.locator("input").is_checked() for x in (four, five, six)] == [True, False, False], "Omaha does not start with one number")
+    six.click()
+    omaha.scroll_into_view_if_needed()
+    p.shot("host-games")
+    omaha.click()
+    p.need(not row.is_visible(), "Omaha off keeps the numbers")
+    omaha.click()
+    four.click()
+    g.locator("#set-table .btn.white").click()
+    g.wait_for_timeout(300)
+    p.need(p.sent[-1].get("games") == ["nlhe", "plo6"], f"saving sends {p.sent[-1].get('games')}")
+    six.click()
+    p.need(not row.is_visible() and not omaha.locator("input").is_checked(), "without a number Omaha stays on")
+    bad += p.end()
+    return bad
+
+
+if __name__ == "__main__":
+    a = argparse.ArgumentParser()
+    a.add_argument("--out", default="/tmp")
+    a.add_argument("--only")
+    a.add_argument("--size")
+    a = a.parse_args()
+    Path(a.out).mkdir(parents=True, exist_ok=True)
+    wrong = []
+    with sync_playwright() as pw:
+        for check in (bankroll, cards):
+            for w, h in FIVE:
+                if a.only in (None, check.__name__) and a.size in (None, f"{w}x{h}"):
+                    found = check(pw, f"{w}x{h}", a.out)
+                    wrong += found
+                    print("FAIL" if found else "ok  ", check.__name__, f"{w}x{h}", *found, sep="\n       " if found else " ", flush=True)
+    print(len(wrong), "problems")
+    sys.exit(bool(wrong))

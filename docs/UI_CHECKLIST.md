@@ -28,9 +28,11 @@ Safari, Firefox, a real phone, sound (listen to it), and how motion feels.
 - Bets going into the pot and out to the winner carry no numbers, move together and fade before they cover any text. Totals never count backwards.
 - Run `tools/check_plo6.py` too: six-card Omaha rules, pot limit and whole hands. The layout checks cover both games.
 - Run `tools/check_twice.py`: real all-ins, run once and twice.
+- Run `tools/check_picks.py`: the total bankroll in the ledger, and the number of cards where a game is picked.
 - Run `tools/check_extras.py`: roll for it, dealer's choice, flips, sitting out.
 - Run `tools/check_drawmaha.py` and `tools/check_sidegames.py`: the split pot games, with every payout worked out a second time in Python.
 - Run `tools/check_clock.py`: seconds to act, the time bank, how it refills, and the settings sections.
+- Run `tools/check_table.py --only throws`: tapping seats, what flies and lands, and that it covers nothing while a hand runs.
 - Run `tools/check_zoom.py`: a phone can never get stuck zoomed in.
 - Keep the full output of a check, not only its last line: a problem that shows up once is lost otherwise.
 - Before a release that changes the table: `tools/check_engines.py firefox` and `webkit`, and look at the pictures.

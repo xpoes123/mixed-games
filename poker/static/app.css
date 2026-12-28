@@ -66,12 +66,16 @@ legend { padding: 0 0 5px; }
 .seg input, .picks input { position: absolute; opacity: 0; }
 .seg label, .picks label { position: relative; }
 .picks span { padding: 0 14px; }
+.sizes { align-items: center; }
+.sizes small { margin-right: 4px; }
+.sizes span { min-width: 44px; }
 .view :is(.seg, .picks) :not(:checked) + span { background: var(--surface-2); color: #d5d8dd; }
 .seg span, .picks span { display: grid; place-items: center; height: 44px; border-radius: 8px; background: var(--surface); color: var(--muted); font-weight: 650; cursor: pointer; }
 .seg :checked + span, .picks :checked + span { background: #fff; color: #0d0e10; }
 .seg :focus-visible + span, .picks :focus-visible + span { outline: 3px solid #fff; outline-offset: 2px; }
 .check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 600; cursor: pointer; }
-.check input { width: 20px; height: 20px; accent-color: #fff; margin: 0; }
+.check small { display: block; }
+.check input { flex: none; width: 20px; height: 20px; accent-color: #fff; margin: 0; }
 
 /* dialog */
 dialog { border: 0; border-radius: 12px 12px 0 0; background: var(--surface); color: var(--text); padding: 20px 20px calc(20px + env(safe-area-inset-bottom));
@@ -184,6 +188,17 @@ nav [aria-expanded=true] { color: #fff; background: var(--surface); }
 .talkbar form { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; }
 .talkbar .btn { padding: 0 14px; }
 
+/* what to throw at somebody, beside their seat. How it flies and lands is in table.css */
+.aim { position: fixed; z-index: 42; }
+.aim > div { zoom: var(--grow); padding: 8px; border-radius: 12px; background: var(--surface); box-shadow: 0 0 0 1px #ffffff14, 0 8px 30px #000c; }
+.aim p { max-width: 192px; padding: 0 4px 4px; color: var(--muted); font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aim b { color: #fff; font-weight: 650; }
+.things { display: grid; grid-template-columns: repeat(4, 48px); }
+.things button { position: relative; height: 48px; padding: 0; border-radius: 8px; display: grid; place-items: center; }
+.things svg { width: 32px; height: 32px; }
+.things kbd { position: absolute; right: 3px; bottom: 1px; font-size: 10px; }
+@media (hover: hover) { .things button:hover { background: var(--surface-2); } }
+
 /* settings: three sections, and a row of buttons per choice */
 .sections { position: sticky; top: -16px; z-index: 2; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; border-radius: 10px; background: #0f1012; }
 .view .sections > button { margin: 0; }
@@ -217,7 +232,8 @@ nav [aria-expanded=true] { color: #fff; background: var(--surface); }
 /* the game you want when you get the button */
 .ahead { display: grid; gap: 14px; }
 .ahead div { display: flex; flex-wrap: wrap; gap: 6px; }
-.ahead button { height: 44px; padding: 0 12px; border-radius: 8px; background: var(--surface-2); font-weight: 650; }
+.ahead span { align-self: center; margin-right: 4px; color: var(--muted); font-weight: 600; }
+.ahead button { height: 44px; min-width: 44px; padding: 0 12px; border-radius: 8px; background: var(--surface-2); font-weight: 650; }
 .ahead [aria-pressed=true] { background: #fff; color: #0d0e10; }
 
 /* the question to the button, over the action bar */
@@ -230,14 +246,15 @@ nav [aria-expanded=true] { color: #fff; background: var(--surface); }
 .question .left { color: var(--muted); }
 .question div { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding-left: 52px; }
 .question div span { width: 46px; margin-left: -52px; font-weight: 600; color: var(--muted); }
-.question div button { height: 44px; padding: 0 11px; border-radius: 8px; background: var(--surface-2); font-weight: 650; white-space: nowrap; }
+.question div button { height: 44px; min-width: 44px; padding: 0 11px; border-radius: 8px; background: var(--surface-2); font-weight: 650; white-space: nowrap; }
 .question div [aria-pressed=true] { background: #fff; color: #0d0e10; }
 .question .deal { min-height: 50px; background: var(--accent); font-size: 17px; }
 @media (max-width: 899px) { /* many games on a phone: two full rows, then bomb and Deal side by side, so it hides no more of the table */
   .question.many { grid-template-columns: auto minmax(0, 1fr); gap: 8px 6px; padding: 10px; }
-  .question.many > :is(p, div:first-of-type), .question.many > [hidden] + .deal { grid-column: 1 / -1; }
+  .question.many > :is(p, div:first-of-type, .cards), .question.many > [hidden] + .deal { grid-column: 1 / -1; }
   .question.many div { padding: 0; gap: 4px; }
-  .question.many div span { display: none; }
+  .question.many div:not(.cards) span { display: none; }
+  .question.many .cards span { margin-left: 0; font-size: 14px; }
   .question.many div button { flex: 1 0 auto; min-width: 44px; padding: 0 2px; font-size: 13px; letter-spacing: -.01em; }
   .question.many div:last-of-type button { padding: 0 11px; }
   .question.many .deal { min-height: 44px; }
@@ -285,6 +302,8 @@ th, td { text-align: right; padding: 9px 0 9px 8px; font-weight: 600; border-top
 th:first-child { text-align: left; padding-left: 0; white-space: normal; overflow-wrap: anywhere; }
 thead th { font-size: 13px; color: var(--muted); border: 0; padding-top: 0; }
 td:last-child { font-weight: 750; }
+.mine td { padding: 0; border: 0; text-align: left; font-weight: 500; font-size: 14px; color: var(--muted); }
+.mine div { display: flex; align-items: center; justify-content: space-between; margin-top: -6px; }
 .down { color: #ff8d92; }
 .view.chatview { display: flex; flex-direction: column; overflow: hidden; }
 .chat { flex: 1; min-height: 0; overflow: hidden auto; user-select: text; -webkit-user-select: text; margin: 0; }

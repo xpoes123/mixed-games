@@ -117,8 +117,6 @@ def asked(state: dict) -> tuple | None:
         return "act", state["turn_id"]
     if (q := state["run_twice"]) and q.get("yours", 0) is None:
         return "run_twice", state["turn_id"]
-    if (q := state["roll"]) and you["seat"] in q["asked"] and q["yours"] is None:
-        return "roll", state["turn_id"]
     if (q := state["flip"]) and you["id"] in q["eligible"] and q["yours"] is None:
         return "flip", q["deadline"]
     if (q := state["choosing"]) and q["yours"]:
@@ -141,8 +139,6 @@ def reply(state: dict, rng: random.Random) -> dict:
         return {"type": "act", **turn, **decide(state, rng)}
     if what == "run_twice":
         return {"type": "run_twice", **turn, "yes": rng.random() < .85}
-    if what == "roll":
-        return {"type": "roll_answer", **turn, "yes": rng.random() < .7}
     if what == "flip":
         return {"type": "flip_join", "yes": rng.random() < .8}
     if what == "choose":

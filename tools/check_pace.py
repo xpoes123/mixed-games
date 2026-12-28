@@ -50,8 +50,7 @@ def ending(game, end, seed):
             elif h.waiting == "deal":
                 s.now = t.next_event(s.now); t.tick(s.now)
             elif h.view(None)["street"] == last and end.startswith("roll") and h.legal().get("call") and t.view_for(t._actor().id, s.now)["legal"].get("roll"):
-                t.command(t._actor().id, {"type": "roll_offer", "turn_id": t.turn_id, "call": 50}, s.now); before = s.view()
-                for i in list(t.offer["answers"]): t.command(i, {"type": "roll_answer", "yes": True, "turn_id": t.turn_id}, s.now)
+                t.command(t._actor().id, {"type": "roll_offer", "turn_id": t.turn_id, "call": 50}, s.now)
             elif end == "fold" and h.legal()["call"]: s.act("fold")
             elif s.t._actor().id == s.ids[0] and h.legal()["call"] and not end.startswith("roll"): s.act("fold")  # sees every hand open
             else: move(s, end not in ("fold", "showdown") and (h.view(None)["street"] == (last if end.startswith("roll") else street)))

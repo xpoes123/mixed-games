@@ -73,6 +73,7 @@ export function untold(state, before, hand) {
     people: state.people.map((p) => (pot.has(p.id) ? { ...p, stack: pot.get(p.id), sitting_out: p.stack ? p.sitting_out : !!was(before.people, "id", p.id)?.sitting_out } : p)),
     ledger: state.ledger?.map((r) => { const old = pot.has(r.person) && was(before.ledger || [], "person", r.person); return old ? { ...r, bought_in: old.bought_in, stack: old.stack, net: old.net } : r; }),
     rebuys: (state.rebuys || []).filter((r) => r.person === state.you.id || was(before.rebuys || [], "person", r.person)), // asking for chips tells who lost
+    bankrolls: (state.bankrolls || []).filter((r) => r.person === state.you.id || was(before.bankrolls || [], "person", r.person)),
     log: state.log.filter((l) => l.at <= before.now),
     history: state.history.filter((h) => was(before.history, "hand", h.hand)) };
 }

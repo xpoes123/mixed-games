@@ -1,0 +1,19 @@
+"""Games shown as one entry with a number of cards (static/families.js) differ in nothing but that number."""
+import re
+from pathlib import Path
+
+from poker.games import GAMES, READY
+
+
+def test_the_games_of_a_family_differ_only_in_the_number_of_cards():
+    source = (Path(__file__).parent.parent / "poker/static/families.js").read_text()
+    families = re.findall(r'\{ name: "(\w+)", title: "[^"]+", sizes: \[(.*)\] \}', source)
+    assert families
+    for name, sizes in families:
+        pairs = re.findall(r'\[(\d), "(\w+)"\]', sizes)
+        assert len(pairs) > 1 and all(game in READY for _, game in pairs), name
+
+        def rest(game):
+            streets = GAMES[game]["streets"]
+            return {**GAMES[game], "name": "", "streets": [(streets[0][0], "", *streets[0][2:]), *streets[1:]]}
+        assert all(len(GAMES[game]["streets"][0][1]) == int(n) and rest(game) == rest(pairs[0][1]) for n, game in pairs), name

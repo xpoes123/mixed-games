@@ -219,18 +219,23 @@ def test_games_without_enough_cards_are_not_offered(monkeypatch):
     assert view(t)["choosing"]["games"] == ["nlhe", "plo", "plo6"]
 
 
-def test_once_per_orbit_is_one_bomb_pot():
+def test_bombs_stay_for_the_whole_orbit():
     t, now, bombs = table(choice="orbit"), NOW, []
     host(t, "start")
     for _ in range(7):
         due(t, now)
         if t.choosing:
-            bomb(t, now=now)
+            if len(bombs) == 3:  # the second one lets the clock run out: the game goes on, the bombs do not
+                now = t.choosing["deadline"]
+                due(t, now)
+            else:
+                bomb(t, now=now)
         assert t.hand.game == "plo"
         bombs.append(bool(t.hand.bomb))
         fold_out(t, now)
+        t = reload(t, now)
         now += 6
-    assert bombs == [True, False, False, True, False, False, True]
+    assert bombs == [True, True, True, False, False, False, True]
 
 
 def test_restart_flip_and_settings_between_choice_and_deal():

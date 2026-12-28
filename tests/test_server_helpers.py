@@ -75,6 +75,7 @@ class Player:
         self.replies: dict = {}
         self.states: list[dict] = []
         self.pongs: list[dict] = []
+        self.throws: list[dict] = []
         self.closed = None
         self.next_id = 0
 
@@ -130,6 +131,8 @@ class Player:
                     self.states.append(m)
                 elif m.get("type") == "pong":
                     self.pongs.append(m)
+                elif m.get("type") == "throw":
+                    self.throws.append(m)
                 else:
                     self.replies[m["re"]] = m
         except ConnectionClosed:

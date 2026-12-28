@@ -111,12 +111,12 @@ def test_bots_play_everything_from_their_own_view_only(tmp_path, monkeypatch):
                 games[h["game"]] += 1
             if t.hand_number > 12 * (flips + 1) and not p.state["flip"]:
                 flips += "ok" in p.send("flip_start", amount=20)
-            return t.hand_number >= 60 and len(games) == len(READY) and {"run_twice", "rebuy", "roll_answer"} <= {raw["type"] for raw, _ in sent} and any(raw.get("action") == "draw_keep" for raw, _ in sent)
+            return t.hand_number >= 60 and len(games) == len(READY) and {"run_twice", "rebuy", "roll_offer"} <= {raw["type"] for raw, _ in sent} and any(raw.get("action") == "draw_keep" for raw, _ in sent)
         play(p, done, 100)
         assert p.state["table"]["status"] == "playing" and sum(x["net"] for x in p.state["ledger"]) == 0
     did = Counter(raw["type"] + (":" + raw["action"] if "action" in raw else "") for raw, _ in sent)
     assert {"act:fold", "act:check", "act:call", "act:draw", "act:draw_keep", "run_twice", "flip_join", "choose_game", "rebuy"} <= set(did), did
-    assert {"roll_offer", "roll_answer"} & set(did), did
+    assert "roll_offer" in did and "roll_answer" not in did, did
     assert any(raw.get("bomb") for raw, _ in sent) and not {why for _, why in sent} - {None, "table_full"}
     states = [m for m in map(json.loads, dict.fromkeys(heads)) if any(x["id"] == m["you"]["id"] and x.get("bot") for x in m["people"])]
     assert len(states) > 500
@@ -160,8 +160,6 @@ def test_other_cards_change_nothing():
             if not t.hand or not t._actor():
                 break
             state = t.view_for(t._actor().id, 1001.0)
-            if not bots.asked(state):  # it offered a roll and waits for the others
-                break
             t.command(t._actor().id, bots.reply(state, rng), 1001.0)
         for pid in t.bots:
             if not t.hand:

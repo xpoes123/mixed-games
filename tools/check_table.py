@@ -1,5 +1,5 @@
 """Front-end checks for the real table: the page itself, header and panel included, with a table running in this process behind its socket.
-  ~/code/games/games/venv/bin/python tools/check_table.py [--out DIR] [--only layout|play|live|runs|extras|split|draw|felt|fits|rolls|fronts|square|cents|straddles|sides] [--size NAME] [--workers N]
+  ~/code/games/games/venv/bin/python tools/check_table.py [--out DIR] [--only layout|play|live|runs|extras|split|draw|felt|fits|rolls|fronts|square|cents|straddles|sides|throws] [--size NAME] [--workers N]
 Run after every change to how the table looks or responds, get 0 problems, then LOOK at the pictures. Same sizes and rules as
 tools/check_ui.py, which checks the prototype; docs/UI_CHECKLIST.md says what and why."""
 import argparse
@@ -115,9 +115,13 @@ class Browser:
             self.catch_up()
             self.sim.t.command(self.sim.ids[0], {k: v for k, v in m.items() if k not in ("id", "key")}, self.sim.now)
             self.ws.send(json.dumps({"re": m["id"], "type": "ok", **({"secret": "x" * 43, "expires_at": int(self.sim.now * 1000) + 300000} if m["type"] == "move" else {})}))
+            if m["type"] == "throw": self.throw(0, self.sim.ids.index(m["person"]), m["item"])
             self.push()
         except Refused as e:
             self.ws.send(json.dumps({"re": m["id"], "error": str(e)}))
+
+    def throw(self, a, b, item):
+        self.ws.send(json.dumps({"type": "throw", "from": self.sim.ids[a], "to": self.sim.ids[b], "item": item}))
 
     def give(self, state):
         at, now = self.last
@@ -351,6 +355,21 @@ def play(a):
             early.click(); g.wait_for_timeout(900); count = len(p.sent)
             while p.sim.t._actor().id != p.sim.ids[0]: p.sim.passive()
             p.push(); g.wait_for_timeout(4300); need(len(p.sent) == count + 1 and p.sent[-1]["action"] in ("call", "check"), "the early choice was not played")
+        # "Call any" is for the bets of this street: when the next card comes it must not check for me
+        p.sim = s = Sim(game=game); mine = lambda: s.t._actor().id == s.ids[0]
+        while s.t.hand: s.passive()
+        s.next()  # now the button is not mine, so others act after me
+        while not mine(): s.passive()
+        while not s.t.hand.view(None)["board"] or not mine(): s.passive()
+        s.passive(); street = len(s.t.hand.view(None)["board"])  # I have acted, somebody after me has not
+        if len(s.t.hand.view(None)["board"]) == street and not mine():
+            p.version += 2000; s.version = p.version; p.still(s.view()); g.wait_for_timeout(200); count = len(p.sent)
+            if "before" in mode():
+                g.locator(".adv button").nth(2).click(); g.wait_for_timeout(200); need(ev("document.querySelector('[data-a=any]').getAttribute('aria-pressed')") == "true", "Call any does not stay on")
+                while len(s.t.hand.view(None)["board"]) == street or not mine(): s.passive(); p.push(); g.wait_for_timeout(250)
+                g.wait_for_timeout(5500); need(len(p.sent) == count, f"Call any played the next street: {p.sent[count:]}"); need("wait" not in mode() and "before" not in mode(), "no buttons after Call any: " + mode())
+            else: bad.append("Call any was not tried: " + mode())
+        else: bad.append("Call any was not tried: I am the last to act")
         for key, title in (("v", "Appearance"), ("?", "Keys")):
             g.keyboard.press(key); g.wait_for_timeout(400); q = ev("(()=>{const d=document.querySelector('dialog[open]')||[...document.querySelectorAll('#set-look')].filter(e=>e.offsetParent).map(e=>e.closest('#panel'))[0];if(!d)return null;const r=d.getBoundingClientRect();return[r.left,r.top,r.right,r.bottom]})()")
             need(q and q[0] >= -1 and q[1] >= -1 and q[2] <= p.w + 1 and q[3] <= p.h + 1, f"{title} does not fit the window: {q}"); shot(title.split()[-1].lower()); g.keyboard.press("Escape"); g.wait_for_timeout(250)
@@ -675,11 +694,10 @@ def fits(a):
         while not (show_draw() and s.t._actor().id == s.ids[0]): s.act("draw", cards=[]) if show_draw() else s.passive()
         show(s); key("1"); look("draw", ".pills")
         s.act("draw", cards=[0], open=True); show(s, False); look("open card", ".pills")
-        # roll for it: the button beside the longest hand names and a fan, the bar, the question
+        # roll for it: the button beside the longest hand names and a fan, the bar
         for game in ("nlhe", "plo6", "drawmabacc"):
             s = river(game, 3); show(s); look(f"roll button {game}", ".rollit", 1); found = ev(MEASURE, s.view()); bad.extend(f"roll button {game}: {x}" for x in found)
             key("o"); look(f"roll bar {game}", ".mix", 3); [bad.append(f"roll bar {game}: {x}") for x in ev(MEASURE, s.view())]; key("Escape")
-            s = river(game, 3, asked=True); show(s, False); look(f"roll question {game}", ".pills"); bad.extend(f"roll question {game}: {x}" for x in ev(MEASURE, s.view()) + ev(SAME, s.view()))
         # notices: two people asking, one of them under a name that is taken
         s = Sim(4)
         for i, (n, note) in enumerate((("Bartholomew the 2nd!", "It is me, from the other phone, the one with the broken screen"), (NAMES[1], None))): s.t.request(digest(f"r{i}"), parse(SeatRequest, {"name": n, "stack": 2000, **({"note": note} if note else {})}), None, s.now)
@@ -710,8 +728,8 @@ def fits(a):
     return f"fits {name}", bad
 
 
-def river(game="nlhe", n=2, asked=False, pct=40, tries=60, folds=(), away=()):
-    """A table where person 0 has the last decision of a hand, or is asked by the one who has."""
+def river(game="nlhe", n=2, theirs=False, tries=60, folds=(), away=()):
+    """A table where person 0 has the last decision of a hand, or is still in when somebody else has it."""
     for _ in range(tries):
         river.now += 1000; s = Sim(n, game=game, roll="ask", now=river.now)  # later each time: a page's clock never runs back
         if away:
@@ -721,18 +739,21 @@ def river(game="nlhe", n=2, asked=False, pct=40, tries=60, folds=(), away=()):
         while s.t.hand and not s.t.hand.done:
             k, street = s.t.hand.legal(), s.view()["hand"]["street"]
             if street in ("river", "centre") and s.t.hand.last_call:
-                if (s.t._actor().id == s.ids[0]) == asked: break
-                if asked: s.t.command(s.t._actor().id, {"type": "roll_offer", "turn_id": s.t.turn_id, "call": pct}, s.now)
+                if (s.t._actor().id == s.ids[0]) == theirs: break
                 return s
             if s.ids.index(s.t._actor().id) in folds and not k.get("draw") and not k.get("draw_keep"): s.act("fold"); continue
             if k.get("draw"): s.act("draw", cards=[])
             elif k.get("draw_keep"): s.act("draw_keep", keep=True)
-            elif street in ("river", "centre") and k["check"] and k["raise"] and (s.t._actor().id != s.ids[0]) != asked: s.act(k["raise"]["kind"], amount=min(k["raise"]["max"], k["raise"]["min"] * 6))
+            elif street in ("river", "centre") and k["check"] and k["raise"] and (s.t._actor().id != s.ids[0]) != theirs: s.act(k["raise"]["kind"], amount=min(k["raise"]["max"], k["raise"]["min"] * 6))
             else: s.passive()
     raise RuntimeError("no river decision for person 0")
 
 
 river.now = 1_000_000.0
+
+
+def throw(s, call):
+    s.t.command(s.t._actor().id, {"type": "roll_offer", "turn_id": s.t.turn_id, "call": call}, s.now)
 
 
 def shares(a):
@@ -851,7 +872,7 @@ def watchers(a):
     name, out, game = a
     bad = []
     with sync_playwright() as pw:
-        s = river(game, 5, asked=True, folds=(3,), away=(4,)); P = [(who, i, Browser(pw, name)) for who, i in (("in", 0), ("folded", 3), ("watching", 4))]
+        s = river(game, 5, theirs=True, folds=(3,), away=(4,)); P = [(who, i, Browser(pw, name)) for who, i in (("in", 0), ("folded", 3), ("watching", 4))]
         have = "[...document.querySelectorAll('.card')].map(e=>e.code||(e.querySelector('.r')||{}).textContent).filter(Boolean)"
         def private(when):
             for who, i, p in P:
@@ -864,15 +885,12 @@ def watchers(a):
         def give(still=False):
             P[0][2].catch_up()  # real time has gone by, or the page takes the state for one that was held up
             for who, i, p in P: v = s.view(i); (p.still(v) if still else p.give(v))
-        give(True); [p.g.wait_for_timeout(200) for *_, p in P]; private("asked")
-        for who, i, p in P:
-            if p.g.is_visible(".yes") != (who == "in"): bad.append(f"{who}: wrong about being asked")
-        first, *rest = s.view()["roll"]["asked"]; P[0][2].catch_up(); s.t.command(s.ids[first], {"type": "roll_answer", "yes": True}, s.now); give(); P[0][2].g.wait_for_timeout(200); private("one yes")
-        for *_, p in P: p.g.evaluate("""()=>{window.__t=[];const m=document.querySelector('.msg'),d=document.querySelector('.dice');let was='';setInterval(()=>{const t=(m.classList.contains('on')?m.textContent:'')+'|'+d.classList.contains('on')+'|'+document.querySelectorAll('.card.up:not(.mine)').length;if(t!=was&&!/^Waiting|^Roll:/.test(t))__t.push([was=t,performance.now()])},20)}""")
+        give(True); [p.g.wait_for_timeout(200) for *_, p in P]; private("before")
+        for *_, p in P: p.g.evaluate("""()=>{window.__t=[];const m=document.querySelector('.msg'),d=document.querySelector('.dice');let was='';setInterval(()=>{const t=(m.classList.contains('on')?m.textContent:'')+'|'+d.classList.contains('on')+'|'+document.querySelectorAll('.card.up:not(.mine)').length;if(t!=was)__t.push([was=t,performance.now()])},20)}""")
         P[0][2].catch_up()
-        for i in rest: s.t.command(s.ids[i], {"type": "roll_answer", "yes": True}, s.now)
+        throw(s, 40)
         give(); P[0][2].g.wait_for_timeout(5500); [p.g.screenshot(path=f"{out}/{name}-watch-{game}-{who}.png") for who, _, p in P]; P[0][2].g.wait_for_timeout(11300)
-        T = [p.g.evaluate("__t") for *_, p in P]; norm = lambda L: [(t, at - next(b for x, b in L if x.startswith("Everyone shows"))) for t, at in L if not t.startswith("|")]
+        T = [p.g.evaluate("__t") for *_, p in P]; norm = lambda L: [(t, at - next(b for x, b in L if "for it" in x)) for t, at in L if not t.startswith("|")]
         N = [norm(t) for t in T]; cut = lambda n: [(t.rsplit("|", 1)[0], at) for t, at in n]; N = [cut(n) for n in N]; words = lambda n: [t for t, _ in n if re.match(r"Calling|\d+: ", t)]
         if not words(N[0]) or len({tuple(x.replace("You ", "") for x in words(n)) for n in N}) > 1: bad.append(f"not the same words: {[words(n) for n in N]}")
         for n in N[1:]:
@@ -886,7 +904,7 @@ def watchers(a):
 
 
 def rolls(a):
-    """Roll for it: offered, asked, declined, timed out, played out, and the page coming back in between."""
+    """Roll for it: the bar, my own roll, somebody else's played out both ways, and the page coming back in between."""
     name, out, game = a
     bad = []
     def need(ok, what): ok or bad.append(what)
@@ -898,32 +916,27 @@ def rolls(a):
         lit = lambda: ev("document.querySelector('.dice').classList.contains('on')")
         def check(when, v, *what):
             found = [x for w in what or (SAME, MEASURE) for x in ev(w, v)]; bad.extend(f"{when}: {x}" for x in found); found and shot("BAD-" + when.replace(" ", "-"))
-        def answers(s, yes, but=()):
-            for i in s.view()["roll"]["asked"]:
-                if i not in but and s.t.offer: s.t.command(s.ids[i], {"type": "roll_answer", "turn_id": s.t.turn_id, "yes": yes}, s.now)
         def load(s): p.sim = s; p.version = getattr(p, "version", 0) + 1000; s.version = p.version; p.last = (time.time(), 0); p.still(s.view()); g.wait_for_timeout(500)
         def hidden(s):  # nothing of the others before the server opened it
-            v = s.view(); need(not v["hand"].get("roll") and not ev("document.querySelectorAll('.card.up:not(.mine)').length") > len(v["hand"]["board"]) + sum(1 for q in v["hand"]["players"] if q["seat"] for c in q["cards"] if c.get("card")), "a card is open before everybody agreed"); need(not lit(), "the bar is there before the roll")
+            v = s.view(); need(not v["hand"].get("roll") and not ev("document.querySelectorAll('.card.up:not(.mine)').length") > len(v["hand"]["board"]) + sum(1 for q in v["hand"]["players"] if q["seat"] for c in q["cards"] if c.get("card")), "a card is open before the roll"); need(not lit(), "the bar is there before the roll")
 
-        # I offer. By tap, then by key.
+        # My own. By tap, then by key. It is played at once.
         s = river(game, 3); load(s); need(g.is_visible(".rollit"), "no button for the roll"); check("before", s.view()); shot("0-button")
         g.click(".rollit"); g.wait_for_timeout(200); need(g.is_visible(".mix") and not g.is_visible(".a.call"), "the bar does not take the place of the buttons"); box = ev("(()=>{const r=document.querySelector('.odds').getBoundingClientRect();return[r.x,r.y,r.width,r.height]})()")
         g.mouse.click(box[0] + box[2] * .3, box[1] + box[3] / 2); val = lambda: int(ev("document.querySelector('.odds').getAttribute('aria-valuenow')")); need(val() == 30, f"a tap at 30% says {val()}"); g.mouse.move(box[0] + box[2] * .3, box[1] + 9); g.mouse.down(); g.mouse.move(box[0] - 40, box[1] + 9); g.mouse.up(); need(val() == 5, f"dragged past the end: {val()}")
         [g.keyboard.press("ArrowRight") for _ in range(7)]; need(val() == 40, f"arrow keys: {val()}"); g.keyboard.press("Shift+ArrowRight"); g.keyboard.press("Shift+ArrowLeft"); need(val() == 40, "shift and arrow"); shot("1-bar"); check("bar", s.view(), MEASURE)
         g.keyboard.press("Escape"); need(not g.is_visible(".mix") and g.is_visible(".a.call"), "Escape does not bring the buttons back"); g.keyboard.press("o"); need(val() == 50, "it does not start in the middle"); [g.keyboard.press("ArrowLeft") for _ in range(2)]
-        p.sent.clear(); g.click(".throw"); g.wait_for_timeout(500); need([m["type"] for m in p.sent] == ["roll_offer"] and p.sent[0]["call"] == 40, f"sent: {p.sent}"); need(re.match(r"Waiting: 40% call, 60% fold\? \d+$", msg()), "waiting says: " + msg()); need(not ev("!document.querySelector('.go').inert"), "the buttons still work while it is asked"); hidden(s); check("waiting", s.view()); shot("2-waiting")
-        g.keyboard.press("f"); g.keyboard.press("c"); g.wait_for_timeout(100); need(len(p.sent) == 1, "a key acted while the roll was asked"); load(s); check("waiting, back again", s.view())
-        # No: my turn goes on, without the button.
-        answers(s, False); p.push(); g.wait_for_timeout(500); need(msg() == "No roll this time", "a no says: " + msg()); need(g.is_visible(".a.call") and not g.is_visible(".rollit") and not ev("document.querySelector('.go').inert"), "the buttons do not come back after a no"); hidden(s); check("declined", s.view()); shot("3-declined")
-        load(s); need(not g.is_visible(".rollit"), "offered again after a reload"); p.sent.clear(); g.wait_for_timeout(400); g.keyboard.press("c"); g.wait_for_timeout(200); need([m["type"] for m in p.sent] == ["act"], f"no call after a no: {p.sent}")
+        need("Everybody shows" in msg(), "the bar does not say that the hands open: " + msg()); hidden(s)
+        p.sent.clear(); g.click(".throw"); g.wait_for_timeout(150); need([m["type"] for m in p.sent] == ["roll_offer"] and p.sent[0]["call"] == 40, f"sent: {p.sent}"); need(ev("document.querySelector('.go').inert"), "the buttons still work after the roll"); r = s.view()["hand"]["roll"]; need(msg() == "You roll for it", "it starts with: " + msg()); shot("2-thrown")
+        g.keyboard.press("f"); g.keyboard.press("c"); g.wait_for_timeout(100); need(len(p.sent) == 1, "a key acted during the roll"); mine = f"{r['roll']}: You {r['picked']}"
+        for _ in range(300):
+            if msg() == mine: break
+            g.wait_for_timeout(50)
+        need(msg() == mine, f"my roll says {msg()}, not {mine}"); g.wait_for_timeout(8500); check("my roll, " + r["picked"], s.view()); shot("8-mine-" + r["picked"])
 
-        # I am asked. Time runs out, I say no, then yes, and it is played out both ways.
-        s = river(game, 3, asked=True); load(s); need(g.is_visible(".yes") and g.is_visible(".no") and not g.is_visible(".a.call"), "I am not asked"); need(re.match(r"Roll: 40% call, 60% fold\? \d+$", msg()), "the question: " + msg()); hidden(s); check("asked", s.view()); shot("4-asked"); left = int(msg().split()[-1]); g.wait_for_timeout(1300); need(int(msg().split()[-1]) < left, "the time does not count down")
-        s.now = s.t.next_event(s.now); s.t.tick(s.now); p.push(); g.wait_for_timeout(400); need(msg() == "No roll this time" and not g.is_visible(".yes"), "timed out: " + msg()); hidden(s)
-        s = river(game, 3, asked=True); load(s); p.sent.clear(); g.keyboard.press("2"); g.wait_for_timeout(200); need(p.sent and p.sent[0]["type"] == "roll_answer" and p.sent[0]["yes"] is False and not g.is_visible(".yes"), f"key 2: {p.sent}")
+        # Somebody else's: nobody asks me, the hands open and it is played out both ways.
         for picked in ("call", "fold"):
-            s = river(game, 3, asked=True, pct=95 if picked == "call" else 5); load(s); p.sent.clear(); g.click(".yes"); g.wait_for_timeout(150); need(p.sent and p.sent[0]["yes"] is True, "Show and roll sends nothing"); hidden(s) if s.t.offer else None
-            if s.t.offer: need(msg().startswith("Waiting:"), "after my yes: " + msg()); answers(s, True, but=(0,)); p.push()
+            s = river(game, 3, theirs=True); load(s); need(not g.is_visible(".rollit"), "I can roll for somebody else"); hidden(s); throw(s, 95 if picked == "call" else 5); p.sent.clear(); p.push(); g.wait_for_timeout(150); need(msg().endswith(" rolls for it") and not p.sent, "it starts with: " + msg())
             v = s.view(); r = v["hand"]["roll"]; t = time.time(); seen, net = [], None
             if r["picked"] != picked: picked = r["picked"]
             opened = False
@@ -943,14 +956,8 @@ def rolls(a):
             if picked == "call": real = sum(w["amount"] for w in v["hand"]["wins"] if w["seat"] == r["seat"]) - paid; said = [int(re.sub(r"\D", "", x)) for x in re.findall(r"\d[\d,]*", net)]; said = said[1] - said[0] if len(said) == 2 else -said[0]; need(abs(real - said) <= 1, f"{net}, but it was {real}")
             load(s); need(msg() == f"{r['roll']}: {who} {picked}s", "back after the roll it says: " + msg()); check(picked + " back again", s.view(), SAME)
             s.next(); p.push(); g.wait_for_timeout(3500); check("next hand", s.view(), SAME); need(not ev("document.querySelector('.stage').classList.contains('hush')"), "the table stays dark")
-        # My own roll. Three hands, so that both ends are likely to be seen in one run of all sizes.
-        s = river(game, 3); s.t.command(s.ids[0], {"type": "roll_offer", "turn_id": s.t.turn_id, "call": 50}, s.now); load(s); answers(s, True); p.push(); r = s.view()["hand"]["roll"]; mine = f"{r['roll']}: You {r['picked']}"
-        for _ in range(300):
-            if msg() == mine: break
-            g.wait_for_timeout(50)
-        need(msg() == mine, f"my roll says {msg()}, not {mine}"); g.wait_for_timeout(8500); check("my roll, " + r["picked"], s.view()); shot("8-mine-" + r["picked"])
         # Away in the middle of it: the end is right. Then with reduced motion.
-        s = river(game, 3, asked=True); load(s); answers(s, True); p.push(); g.wait_for_timeout(3000); ev("window.__still=true;document.dispatchEvent(new Event('visibilitychange'))"); g.wait_for_timeout(100); ev("window.__still=false;document.dispatchEvent(new Event('visibilitychange'))"); g.wait_for_timeout(200); need(not lit() and not ev("document.querySelector('.stage').classList.contains('hush')"), "after a look away the roll is still on"); check("looked away", s.view(), SAME)
+        s = river(game, 3, theirs=True); load(s); throw(s, 40); p.push(); g.wait_for_timeout(3000); ev("window.__still=true;document.dispatchEvent(new Event('visibilitychange'))"); g.wait_for_timeout(100); ev("window.__still=false;document.dispatchEvent(new Event('visibilitychange'))"); g.wait_for_timeout(200); need(not lit() and not ev("document.querySelector('.stage').classList.contains('hush')"), "after a look away the roll is still on"); check("looked away", s.view(), SAME)
         bad += ["page error: " + e for e in p.errs]
         p.b.close()
     return f"rolls {name} {game}", bad
@@ -1295,6 +1302,75 @@ def live(a):
     return f"live {name} {game}", bad
 
 
+def throws(args):
+    """Things thrown at each other: tapping a seat, the choice, the flight, what lands. Nothing that has to be read or pressed is covered while a hand runs."""
+    name, out = args
+    bad = set()
+    # Of everything thrown: is it over a card, a bet, the pot or a plate's text, by the order in which the stage paints it?
+    OVER = """()=>{const st=document.querySelector('.stage'),z=e=>{while(e.parentNode!=st)e=e.parentNode;return+getComputedStyle(e).zIndex||0},E=new Set(),box=e=>e.getBoundingClientRect(),hit=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
+      for(const t of st.querySelectorAll('.thing,.throws .landed'))for(const e of st.querySelectorAll('.card,.chips:not(.ghost),.pot:not(.off),.seat:not(.empty) .plate'))if(hit(box(t),box(e))&&z(t)>=z(e))E.add((t.className)+' over '+e.className);return[...E]}"""
+    LEFT = "document.querySelectorAll('.thing,.landed,.mess').length"
+    with sync_playwright() as pw:
+        p = Browser(pw, name); g, ev = p.g, p.g.evaluate
+        need = lambda ok, why: ok or bad.add(why)
+        shot = lambda k: g.screenshot(path=f"{out}/{name}-throws-{k}.png")
+        s = p.sim = Sim(6, game="plo")
+        while s.t._actor().id != s.ids[0]: s.passive()
+        p.still(s.view()); g.wait_for_timeout(500)
+        hit = lambda i: g.locator(".seat .spot").nth(i).click()
+        for i in range(1, 6):
+            hit(i); g.wait_for_timeout(40)
+            r = ev("""()=>{const b=document.querySelector('.aim').getBoundingClientRect(),k=[...document.querySelectorAll('.things button')].map(e=>e.getBoundingClientRect()),a=document.querySelector('.bar').getBoundingClientRect(),top=document.querySelector('#top').getBoundingClientRect(),
+              m=[...document.querySelectorAll('.card.mine')].map(e=>e.getBoundingClientRect());return{in:b.left>=0&&b.right<=innerWidth&&b.top>=0,bar:b.bottom<=a.top+1,small:Math.min(...k.map(x=>Math.min(x.width,x.height))),n:k.length,mine:m.some(x=>x.left<b.right&&x.right>b.left&&x.top+x.height*.5<b.bottom&&x.bottom>b.top)}}""")
+            need(r["in"] and r["bar"], f"the choice for seat {i} is off the screen or over the buttons: {r}"); need(r["small"] >= 40 and r["n"] == 8, f"small things to tap: {r}"); need(not r["mine"], f"the choice for seat {i} covers your cards")
+            if i == 1: shot("choice")
+            g.keyboard.press("Escape"); need(not g.is_visible(".aim"), "Esc does not close the choice")
+        need(not p.sent, f"looking at the choice sends {p.sent}")
+        hit(2); g.locator(".things button").nth(0).click(); g.wait_for_timeout(30)
+        need(p.sent and {k: v for k, v in p.sent[-1].items() if k not in ("id", "key")} == {"type": "throw", "person": s.ids[2], "item": "tomato"}, f"the first thing sends {p.sent}"); need(not g.is_visible(".aim"), "the choice stays")
+        flown = landed = 0
+        for k in range(12):
+            over = ev(OVER); need(not over, f"while a hand runs: {over}"); flown += ev("document.querySelectorAll('.thing').length"); landed += ev("document.querySelectorAll('.mess').length")
+            if ev("document.querySelectorAll('.mess').length") and landed == 1: shot("live")
+            g.wait_for_timeout(90)
+        need(flown and landed, f"nothing flew ({flown}) or nothing landed ({landed})"); g.wait_for_timeout(1800); need(ev(LEFT) == 0, "something stays on the table")
+        need(g.is_visible(".a.call") and s.t._actor().id == s.ids[0], "the turn was touched")
+        # Two quick taps on a seat are no call; on the felt they are what they were. The other keys stay the table's.
+        p.sent.clear(); hit(3); hit(3); g.wait_for_timeout(150); need(not any(m["type"] == "act" for m in p.sent), "two taps on a seat act"); g.keyboard.press("Escape")
+        g.keyboard.press("Shift+T"); need(g.is_visible(".aim"), "Shift T does nothing"); was = ev("document.querySelector('.aim b').textContent"); g.keyboard.press("ArrowLeft"); need(ev("document.querySelector('.aim b').textContent") != was, "the arrows do not change who"); g.keyboard.press("6"); g.wait_for_timeout(50)
+        need([m.get("item") for m in p.sent] == ["rose"], f"key 6 sends {p.sent}"); g.wait_for_timeout(2300)
+        g.locator(".seat .spot").nth(0).click(position={"x": 8, "y": 30} if p.w < 900 else {"x": 8, "y": 40}); g.wait_for_timeout(80); need(g.is_visible(".talkbar"), "your own seat does not open the emotes"); g.keyboard.press("Escape")
+        # The choice goes when your turn comes.
+        s.passive()
+        while s.t.hand and s.t._actor().id != s.ids[5]: s.passive()
+        p.still(s.view()); g.wait_for_timeout(300)
+        while s.t._actor().id != s.ids[0]: hit(1) if not g.is_visible(".aim") else None; s.passive(); p.push(); g.wait_for_timeout(700)
+        need(not g.is_visible(".aim"), "the choice stays open when your turn comes")
+        # The hand ends while things fly. Until the page has told how, everything stays low; afterwards it flies over the table, and open cards still show.
+        while s.t.hand: before = s.view(); s.passive()
+        p.still(before); g.wait_for_timeout(1000); p.push(); g.wait_for_timeout(120); p.throw(1, 3, "egg"); g.wait_for_timeout(150); over = ev(OVER); need(ev("!!document.querySelector('.throws.low')") and not over, f"while the end is told: {over}")
+        g.wait_for_timeout(9000 if name != "tiny" else 10000)
+        for i, item in enumerate(("beer", "egg", "fish", "clover", "heart")): p.throw((i + 2) % 6, i + 1, item)
+        g.wait_for_timeout(250); need(not ev("!!document.querySelector('.throws.low')"), "low after the hand"); shot("flying"); g.wait_for_timeout(800); shot("landed")
+        over = [x for x in ev(OVER) if "card" in x and " up" in x and "landed" in x]
+        need(not [x for x in over if "mine" in x], f"landed over your cards: {over}"); g.wait_for_timeout(1500); need(ev(LEFT) == 0, "something stays after the hand")
+        for i in range(40): p.throw(1 + i % 5, 0, "pie")
+        g.wait_for_timeout(100); need(ev(LEFT) <= 8, f"a flood draws {ev(LEFT)} things"); g.wait_for_timeout(2500); need(ev(LEFT) == 0, "the flood stays")
+        # A deal in the middle of a throw.
+        p.throw(1, 4, "tomato"); s.next(); p.push(); g.wait_for_timeout(200); over = ev(OVER); need(not over, f"the next hand is dealt: {over}"); g.wait_for_timeout(2500)
+        p.throw(0, 1, "<img>"); p.throw(0, 1, "constructor"); g.wait_for_timeout(100); need(ev(LEFT) == 0, "an unknown thing is drawn")
+        # Little motion: no flight, only what lands.
+        g.emulate_media(reduced_motion="reduce"); p.throw(1, 4, "egg"); g.wait_for_timeout(200); need(ev("document.querySelectorAll('.thing').length") == 0 and ev("[...document.querySelectorAll('.landed')].some(e=>getComputedStyle(e).opacity>.9)"), "with little motion it flies, or nothing is seen"); need(ev("[...document.querySelectorAll('.mess')].every(e=>getComputedStyle(e).opacity<.5)"), "with little motion it hides the text of the plate"); shot("calm"); g.wait_for_timeout(1500); need(ev(LEFT) == 0, "with little motion it stays"); g.emulate_media(reduced_motion="no-preference")
+        # Switched off by this person, then by the host.
+        g.keyboard.press("s"); g.wait_for_timeout(300); g.get_by_label("Things people throw").uncheck(); shot("settings"); p.throw(1, 4, "egg"); g.wait_for_timeout(100); need(ev(LEFT) == 0 and ev("document.querySelectorAll('.spot:not([hidden])').length") == 1, "switched off, and still there")
+        g.get_by_label("Things people throw").check(); need(ev("document.querySelectorAll('.spot:not([hidden])').length") == 6, "switched on again, and no seat to tap")
+        g.get_by_label("Let people throw things at each other").uncheck(); p.sent.clear(); g.locator("#set-table form .btn.white").click(); g.wait_for_timeout(200); need(p.sent and p.sent[-1].get("throws") is False, f"the host's switch sends {p.sent}")
+        while s.t.hand: s.passive()
+        p.push(); g.wait_for_timeout(300); need(ev("document.querySelectorAll('.spot:not([hidden])').length") == 1 and not g.get_by_label("Things people throw").is_visible(), "off for the table, and still offered")
+        bad.update(p.errs); p.b.close()
+    return f"{name} throws", sorted(bad)
+
+
 def job(j):
     f, a = j
     for _ in (0, 1):
@@ -1317,6 +1393,7 @@ if __name__ == "__main__":
     jobs = [j for j in jobs if o.only != "cents"] + ([(layout, (n, o.out, panel, square, "cents")) for square in (False, True) for n in SIZES for panel in (False, True) if not panel or SIZES[n][0] >= 1200] + [(money, (n, o.out)) for n in (*sorted(PHONES), "laptop", "desktop")]) * (o.only in (None, "cents"))
     jobs = [j for j in jobs if o.only != "straddles"] + [(straddles, (n, o.out)) for n in ("tiny", "iphone", "phone-app", "laptop", "desktop")] * (o.only in (None, "straddles"))
     jobs = [j for j in jobs if o.only != "sides"] + [(sides, (n, o.out, c)) for n in ("tiny", "iphone", "phone-app", "laptop", "desktop") for c in (False, True)] * (o.only in (None, "sides"))
+    jobs = [j for j in jobs if o.only != "throws"] + [(throws, (n, o.out)) for n in ("tiny", "iphone", "phone-app", "phone-sideways", "tablet", "laptop")] * (o.only in (None, "throws"))
     if o.size: jobs = [j for j in jobs if j[1][0] == o.size]
     total = 0
     with ProcessPoolExecutor(o.workers) as ex:

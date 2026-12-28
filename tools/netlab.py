@@ -407,7 +407,7 @@ class Player:
             self.bad("done twice", "chat")
         if hand:
             t.public(self, hand)
-            if (hand["to_act"] is None or bool(m["roll"])) == bool(m["timer"]) or hand["done"] and m["timer"] or m["timer"] and m["timer"]["seat"] != hand["to_act"]:
+            if (hand["to_act"] is None) == bool(m["timer"]) or hand["done"] and m["timer"] or m["timer"] and m["timer"]["seat"] != hand["to_act"]:
                 self.bad("state contradicts itself", "timer and turn")
         self.state, self.version = m, m["version"]
         restarted = m.get("boot") != self.boot and self.boot is not None
@@ -472,9 +472,6 @@ class Player:
             self._spawn(self.want("flip_join", wait=pause(.1, 1), yes=rng.random() < .8))
         elif "flip_start" in m["you"]["can"] and hand and not m["flip"] and not m["flip_next"] and rng.random() < .01:
             self._spawn(self.want("flip_start", amount=50))
-        elif (offer := m["roll"]) and offer["yours"] is None and me["seat"] in offer["asked"] and self.asked != m["turn_id"]:
-            self.asked = m["turn_id"]
-            self._spawn(self.want("roll_answer", wait=pause(.1, 2), times=rng.choice((1, 2)), turn_id=m["turn_id"], yes=rng.random() < .8))
         elif (choice := m["choosing"]) and choice["yours"] and not self.waiting("choose_game") and rng.random() < .9:
             self._spawn(self.want("choose_game", wait=pause(.1, 2), times=rng.choice((1, 2)), game=rng.choice(choice["games"]),
                                   bomb=bool(choice["bomb"]) and rng.random() < .3))
