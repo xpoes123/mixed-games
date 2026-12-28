@@ -5,7 +5,7 @@ import pytest
 
 from poker import table as mod
 from poker.games import READY
-from poker.table import Table
+from poker.table import Table, _seats
 from test_flip_roll import due, facing_a_bet, flip, offer, reload, send, view
 from test_gamelog import check_fields, replay
 from test_ledger import balanced
@@ -336,3 +336,30 @@ def test_picks_that_cannot_be():
     host(t, "settings", games=["nlhe", "plo5"])  # taken off the list later
     host(t, "start")
     assert chooser(t)
+
+
+def test_a_table_with_every_game_gets_the_new_ones_once():
+    old = ["nlhe", "plo", "plo5", "plo6", "tictac", "drawmaha", "omahabac", "omahajack", "drawmabacc", "drawmajack"]
+
+    def again(t, before):  # before: stored by the version that had no double boards
+        state, hand = json.loads(json.dumps(t.dump()))
+        if before:
+            del state["double"], state["doubling"]
+        t = Table.load(state, hand, t.clock, NOW)
+        t.restored(NOW, t.seq)
+        return t
+
+    t = table(3, "hand", games=old)
+    host(t, "start")
+    choose(t, "drawmaha", NOW)
+    due(t, NOW)
+    assert t.hand.game == "drawmaha"
+    new = again(t, True)
+    assert new.games == list(READY) and new.games[new.game_index] == "drawmaha" and new.hand.game == "drawmaha"
+    assert [e["event"] for e in new.events[-2:]] == ["restored", "settings_now"] and new.events[-1]["games"] == list(READY)
+    assert view(new)["table"]["games"] == list(READY) and _seats(READY) >= 6
+    new.games = old  # the host takes them off again: they stay off
+    new.game_index = old.index("drawmaha")
+    assert again(new, False).games == old
+    for t in (table(3, "hand", games=old[:-1]), table(3, "off", games=old)):  # the host left one out, or the games take turns
+        assert again(t, True).games == t.games

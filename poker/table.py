@@ -524,6 +524,7 @@ class Table:
         self.raises: dict[str, dict] = {}  # person id -> {"limit", "at"}: a higher total bankroll that waits for the host. Not a field of Person, see bots
         self.new_settings: dict = {}
         self.game_index = 0
+        self.wider = False  # load() put new games on the list and the log has not been told yet
         self.hands_in_game = 0
         self.button = -1
         self.joins = 0
@@ -1803,6 +1804,9 @@ class Table:
         """The server started. If the log is ahead of us (an older copy of the database came back), go on after it."""
         self.seq = max(self.seq, last_seq)
         self._record(now, "restored", number=self.hand_number if self.hand else None)
+        if self.wider:
+            self.wider = False
+            self._record(now, "settings_now", **self._settings())
 
     # --- what each person sees. Every field is named here; nothing is passed through ---
 
@@ -1937,7 +1941,7 @@ class Table:
 
     @classmethod
     def load(cls, state: dict, hand: dict | None, clock: Clock, now: float) -> "Table":
-        t = cls(clock)
+        t, stored = cls(clock), state
         # These are missing from tables stored by older versions.
         state = {"gone": [], "starting_stack": t.starting_stack, "hand_number": 0, "log_id": t.log_id, "seq": 0,
                  "events": [], "online": [], "run_twice": t.run_twice, "asked": None, "flip": None, "roll": t.roll,
@@ -1946,8 +1950,11 @@ class Table:
                  "act_seconds": t.act_seconds, "bank_seconds": t.bank_seconds, "bank_hands": t.bank_hands,
                  "bomb": 0, "bombing": False, "double": False, "doubling": False, "practice": False, "bots": [], "asleep": False, "cents": False, "straddle": False,
                  "bounty": 0, "side": "off", "side_amount": 0, "round": None, "raises": {}, "throws": True, "flip_wait": {}, **state}
+        t.wider = "double" not in stored and state["choice"] != "off" and set(state["games"]) == _FIRST_GAMES
         for k in cls._SAVED:
             setattr(t, k, state[k])
+        if t.wider:  # had every game of the version before double boards: the host chose "all", so the new ones are in as well. Once
+            t.games, t.game_index = list(READY), READY.index(t.games[t.game_index])
         t.people = {p["id"]: Person(**p) for p in state["people"]}
         t.dealt = {seat: pid for seat, pid, _ in state["dealt"]}
         t.names = {seat: name for seat, _, name in state["dealt"]}
@@ -1969,6 +1976,9 @@ class Table:
             t._record_snapshot(now)
         t._schedule(now)
         return t
+
+
+_FIRST_GAMES = {"nlhe", "plo", "plo5", "plo6", "tictac", "drawmaha", "omahabac", "omahajack", "drawmabacc", "drawmajack"}  # every game there was before
 
 
 def _seats(games: list[str]) -> int:
