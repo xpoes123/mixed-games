@@ -14,11 +14,25 @@ export function paid(log) {
   return put;
 }
 
+/** What the house takes from a pot: rounded down, `cap` the most for one hand (0: none). poker/engine.py does the same, and says so with hand.rake. */
+export function rakeOf(total, percent, cap) {
+  const n = Math.floor(total * Math.round(percent * 2) / 200);
+  return cap ? Math.min(n, cap) : n;
+}
+
+/** What each pot gives of it: its share rounded down, and the rest from the biggest one. */
+export function rakeShares(pots, rake) {
+  if (!rake) return pots.map(() => 0);
+  const sum = (xs) => xs.reduce((a, b) => a + b, 0), all = sum(pots), out = pots.map((x) => Number(BigInt(rake) * BigInt(x) / BigInt(all)));
+  out[pots.indexOf(Math.max(...pots))] += rake - sum(out);
+  return out;
+}
+
 /** Won minus put in, for every seat that put chips in. What nobody called was never lost. */
-export function nets({ log, wins }) {
+export function nets({ log, wins, rake = 0 }) {
   const put = paid(log), total = (o) => Object.values(o).reduce((a, b) => a + b, 0);
   const top = Object.keys(put).reduce((a, b) => (put[b] > put[a] ? b : a), Object.keys(put)[0]);
-  if (top !== undefined) put[top] -= total(put) - wins.reduce((n, w) => n + w.amount, 0);
+  if (top !== undefined) put[top] -= total(put) - rake - wins.reduce((n, w) => n + w.amount, 0);
   const net = Object.fromEntries(Object.entries(put).map(([seat, n]) => [seat, -n]));
   for (const w of wins) net[w.seat] = (net[w.seat] || 0) + w.amount;
   return net;

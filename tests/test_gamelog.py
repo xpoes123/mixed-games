@@ -22,10 +22,10 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "tools"))
 from gamelog import read, replay  # noqa: E402
 
 # Written out on purpose: a new field in the log must be added here, and so be looked at, before the suite passes.
-SETTINGS = {"title", "stakes", "games", "rotate_every", "run_twice", "roll", "choice", "draw", "act_seconds", "bank_seconds", "bank_hands", "bomb", "double", "straddle", "house", "bounty", "side", "side_amount", "side_cap", "throws", "sweat", "watch"}
+SETTINGS = {"title", "stakes", "games", "rotate_every", "run_twice", "roll", "choice", "draw", "act_seconds", "bank_seconds", "bank_hands", "bomb", "double", "straddle", "house", "bounty", "bounty_card", "hot_streak", "side", "side_amount", "side_cap", "rake", "rake_cap", "throws", "sweat", "watch", "credit"}
 FIELDS = {
-    "create": SETTINGS | {"starting_stack", "cents"}, "snapshot": SETTINGS | {"host", "people", "gone", "cents"}, "settings": SETTINGS | {"by"},
-    "settings_now": SETTINGS, "restored": {"number", "aside"}, "close": {"why"},
+    "create": SETTINGS | {"starting_stack", "cents"}, "snapshot": SETTINGS | {"host", "people", "gone", "cents", "raked"}, "settings": SETTINGS | {"by"},
+    "settings_now": SETTINGS, "restored": {"number", "aside", "raked"}, "close": {"why"},
     "request": {"request", "name", "stack", "limit", "watch"}, "decline": {"request", "by"},
     "join": {"person", "name", "seat", "stack", "bought_in", "limit", "by", "resumes"}, "leave": {"person"}, "kick": {"person", "by"},
     "out": {"person", "name", "stack", "bought_in"}, "sit_out": {"person"}, "sit_in": {"person"},
@@ -34,14 +34,14 @@ FIELDS = {
     "timeout": {"person", "connected"}, "device": {"person", "via"}, "device_approve": {"person", "by"},
     "device_answer": {"person", "mine"}, "host": {"person", "by"}, "cohost": {"person", "by"}, "lock": {"locked", "by"},
     "unlock_pin": {"person", "by"}, "start": {"by"}, "pause": {"by"},
-    "set_stack": {"person", "stack", "by"}, "rebuy": {"person", "amount", "limit"}, "rebuy_cancel": {"person"}, "bankroll": {"person", "limit", "asks"}, "bankroll_answer": {"person", "ok", "limit", "by"},
+    "set_stack": {"person", "stack", "by"}, "rebuy": {"person", "amount", "limit"}, "rebuy_cancel": {"person"}, "bankroll": {"person", "limit", "asks"}, "credit": {"person", "limit", "by"}, "buy_in": {"person", "free", "by"}, "bankroll_answer": {"person", "ok", "limit", "by"},
     "rebuy_answer": {"person", "ok", "amount", "by"}, "chips": {"person", "why", "change", "stack", "bought_in"},
-    "flip": {"amount", "by", "vote"}, "flip_join": {"person", "yes"}, "flip_off": {"by"},
+    "flip": {"amount", "by", "vote", "of", "game"}, "flip_ask": {"amount", "of"}, "flip_ok": {"by"}, "flip_join": {"person", "yes"}, "flip_off": {"by"},
     "choice": {"person", "game", "bomb", "double", "by"}, "roll": {"number", "person", "call", "roll", "picked"},
-    "deal": {"number", "hand", "game", "flip", "bomb", "double", "straddle", "button", "stakes", "players"}, "street": {"number", "name", "run"}, "runs": {"number", "count"},
+    "deal": {"number", "hand", "game", "flip", "bomb", "double", "straddle", "button", "stakes", "players"}, "street": {"number", "name", "run"}, "runs": {"number", "count", "by"},
     "sweat": {"number", "person", "to"},
     "act": {"number", "seat", "person", "action", "amount", "count", "by"},
-    "end": {"number", "hand", "pots", "wins", "players"}, "void": {"number", "hand"},
+    "end": {"number", "hand", "pots", "wins", "rake", "players"}, "void": {"number", "hand"},
     "house_choice": {"person", "game", "max_bet"}, "house_deal": {"number", "hand", "game", "cap", "max_bet", "bank", "players"},
     "house_act": {"number", "seat", "person", "action", "amount", "spot", "by"}, "house_end": {"number", "hand", "bank", "players"},
     "watch": {"person", "name", "by", "was"}, "watch_end": {"person", "why", "by"},
@@ -161,7 +161,7 @@ def test_ledger_from_the_log_alone(seed):
     rng = random.Random(seed)
     print("seed", seed)
     t, now, events, new = make(3, Clock(turn=30, bank=5, between_hands=6), games=["nlhe", "plo"], rotate_every=3, run_twice="ask",
-                             bounty=15, double=seed % 2 == 0, side=("off", "stand", "squid")[seed % 3], side_amount=(0, 40, 25)[seed % 3], side_cap=(1, 2, 3, 5)[seed % 4]), NOW, [], 3
+                             bounty=15, double=seed % 2 == 0, side=("off", "stand", "squid")[seed % 3], side_amount=(0, 40, 25)[seed % 3], side_cap=(1, 2, 3, 5)[seed % 4], rake=(0, 5, 10)[seed % 3], rake_cap=(0, 12)[seed // 3 % 2]), NOW, [], 3
     host(t, "start")
     for _ in range(500):
         now += 1
@@ -199,6 +199,8 @@ def test_ledger_from_the_log_alone(seed):
                 host(t, "merge", now, line=rng.choice(t.gone)["person"], into=into["person"] if isinstance(into, dict) else into.id)
             elif roll < 0.943 and t.merged:
                 host(t, "unmerge", now, line=rng.choice(t.merged)["line"]["person"])
+            elif roll < 0.946:
+                host(t, "settings", now, rake=rng.choice([0, .5, 7.5]), rake_cap=rng.choice([0, 3, 90]))
             elif roll < 0.95:
                 now += rng.choice([6, 40])
             elif roll < 0.96:

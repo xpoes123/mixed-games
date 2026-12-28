@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Mixed games hand file, versions 1 to 15",
+  "title": "Mixed games hand file, versions 1 to 15 and 17",
   "description": "Shape only. What the fields mean and the rules between them: docs/HANDS.md.",
   "anyOf": [{"$ref": "#/$defs/hand"}, {"$ref": "#/$defs/session"}],
   "$defs": {
@@ -8,14 +8,14 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["v", "hands"],
-      "properties": {"v": {"enum": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]}, "hands": {"type": "array", "items": {"$ref": "#/$defs/hand"}, "minItems": 1, "maxItems": 500}}
+      "properties": {"v": {"enum": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 17]}, "hands": {"type": "array", "items": {"$ref": "#/$defs/hand"}, "minItems": 1, "maxItems": 500}}
     },
     "hand": {
       "type": "object",
       "additionalProperties": false,
       "required": ["v", "game", "stakes", "button", "me", "seats", "complete", "actions", "results"],
       "properties": {
-        "v": {"enum": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]},
+        "v": {"enum": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 17]},
         "id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,40}$"},
         "at": {"type": "integer", "minimum": 0, "maximum": 8640000000000000},
         "game": {"$ref": "#/$defs/game"},
@@ -294,6 +294,13 @@
           }
         },
         {
+          "description": "Version 17, before the first win. amount: chips that nobody won",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "amount"],
+          "properties": {"type": {"const": "rake"}, "amount": {"$ref": "#/$defs/amount"}}
+        },
+        {
           "description": "Last action of an incomplete hand.",
           "type": "object",
           "additionalProperties": false,
@@ -302,6 +309,7 @@
             "type": {"const": "gap"},
             "board": {"type": "array", "items": {"$ref": "#/$defs/card"}, "minItems": 0, "maxItems": 16},
             "board2": {"type": "array", "items": {"$ref": "#/$defs/card"}, "minItems": 0, "maxItems": 16},
+            "rake": {"$ref": "#/$defs/amount"},
             "hands": {
               "type": "array",
               "items": {

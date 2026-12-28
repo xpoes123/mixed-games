@@ -19,6 +19,10 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   .cloth.calm svg{-webkit-mask:radial-gradient(closest-side,#0003 45%,#000 92%);mask:radial-gradient(closest-side,#0003 45%,#000 92%)} /* quiet where the cards lie */
   .felt:has(.cloth.own):after{display:none}
   /* one thread, the colour of the cloth but lighter. The rim in the cloth's own colour keeps a pattern off the letters */
+  .stage>.wanted.at{height:20px;margin:-10px 0 0;padding:0;translate:-50%;display:flex;align-items:center;gap:5px;z-index:4;pointer-events:auto;background:none;border:0;font:650 12px/20px var(--font);white-space:nowrap;color:color-mix(in oklab,var(--felt),#fff 75%)}.wanted.off{display:none!important}.wanted:after{content:"";position:absolute;inset:-8px -6px}
+  .wanted b{display:flex;align-items:center;gap:1px;height:18px;padding:0 3px;border-radius:3px;background:var(--card-face);box-shadow:0 0 0 1.5px #e0a92a;font-size:14px;font-weight:700;line-height:18px}.wanted i{font-style:normal}.stage>.wanted.alone{flex-direction:column;gap:0;height:40px;margin-top:-20px}.mark.away{visibility:hidden}.wanted svg{width:11px;height:11px;fill:currentColor}
+  &.large .stage>.wanted{font-size:14px;height:24px;margin-top:-12px}&.large .wanted b{height:22px;font-size:17px;line-height:22px;padding:0 4px}&.large .wanted svg{width:13px;height:13px}
+  .card.sought:after{content:"";position:absolute;left:9%;bottom:9%;width:6px;height:6px;border-radius:50%;background:#e0a92a}
   .mark{width:0;height:0;display:grid;place-content:center}
   .mark span{font-size:17px;line-height:1;font-weight:700;letter-spacing:.09em;margin-right:-.09em;text-transform:uppercase;white-space:nowrap;color:color-mix(in oklab,var(--felt),#fff 70%);-webkit-text-stroke:5px var(--felt);paint-order:stroke fill;-webkit-text-stroke-color:color-mix(in srgb,var(--felt),#0000 25%)}
   &.large .mark span{font-size:20px}
@@ -45,6 +49,7 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   #room:has(.notice) &:not(.large) .seat[data-slot="3"] .under{top:auto;right:auto;bottom:calc(100% - 3px);left:4px;translate:none;align-items:flex-start}#room:has(.notice) &:not(.large) .seat[data-slot="3"] .side{right:auto;left:0;top:auto;bottom:-17px} /* a notice stands beside that plate */
   /* side games: standing, or squids. In the other corner at the foot of the plate */
   .side{position:absolute;bottom:-17px;left:0;z-index:2;display:flex;align-items:center;gap:3px;padding:0 4px;height:16px;border-radius:4px;background:#0d0e10;color:#d5d8dd;box-shadow:0 0 0 1px #ffffff26;font-size:11px;font-weight:700;white-space:nowrap}
+  .side .run{position:relative;pointer-events:auto;cursor:default}.side :not(.run)+.run{border-left:1px solid #ffffff59;padding-left:4px;margin-left:1px}.side.lit .run{border-color:#17130a66}&.large .card.sought:after{width:8px;height:8px}&:not(.large) .side:has(.run) .pile2{display:none}&.large .seat[data-slot="2"] .side:has(:not(.run)+.run){left:-52px}.side .run:after{content:"";position:absolute;inset:-9px -5px}
   .side:empty{display:none}.side svg{height:11px;fill:currentColor}.side .squid{height:14px}.side .pile2{height:10px;overflow:visible} /* the chips set aside */
   .seat:is([data-slot="4"],[data-slot="5"]) .side{left:auto;right:0}.seat:is([data-slot="1"],[data-slot="5"]):has(.side:not(:empty)) .under,&:not(.large) .seat:is([data-slot="2"],[data-slot="4"]):has(.side:not(:empty)) .under{top:calc(100% + 17px)}&.large .seat:is([data-slot="1"],[data-slot="5"]):has(.side:not(:empty)) .under{top:calc(100% + 22px)}
   .seat[data-slot="3"] .side{left:auto;right:calc(100% + 6px);bottom:auto;top:2px}.seat[data-slot="3"]:has(.side:not(:empty)) .under{top:20px;translate:none}&.large .seat[data-slot="3"]:has(.side:not(:empty)) .under{top:24px}
@@ -109,12 +114,12 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   .card .f:before{content:"";position:absolute;inset:0;z-index:1;border-radius:inherit;box-shadow:inset 0 0 0 2px #f5c542;opacity:0;transition:opacity .25s}.card.lit .f:before{opacity:1}.card.lit .f{box-shadow:0 0 10px #f5c54266,0 2px 6px #0006}
   /* the winning cards in the middle: everything else steps back */
   .stage>.card{transition:opacity .25s}.stage>.card.away{opacity:0}&.square .stage>.card.away{opacity:.2}
-  .telling>.card:not(.lit) .f:after{opacity:.55}.telling .mark{opacity:.35}.telling .seat:not(.tells) .plate{opacity:.62}
+  .telling>.card:not(.lit) .f:after{opacity:.55}.telling :is(.mark,.wanted){opacity:.35}.telling .seat:not(.tells) .plate{opacity:.62}
   /* on the square: the line and the two cards that the words under the table speak of, and the line that won */
   .card.sure .f:before{opacity:.75;box-shadow:inset 0 0 0 1.5px #d9a520}.slot.sure{box-shadow:inset 0 0 0 1.5px #f5c542b0}
   .strike{z-index:9;width:0;height:0;display:none}.strike.on{display:block}.strike.over{z-index:27;mix-blend-mode:multiply}.strike i{position:absolute;left:0;top:-1.5px;height:3px;border-radius:2px;background:#f5a81c;transform-origin:0 50%}.large .strike i{top:-2px;height:4px}
   &:not(.large) .telling.doubled .pot{opacity:0} /* no room for more than the words under two boards on a phone */
-  .telling.lined .mark,&.square:not(.large) .telling:not(.lined) :is(.mark,.pot){opacity:0}
+  .telling.lined :is(.mark,.wanted),&.square:not(.large) .telling:not(.lined) :is(.mark,.pot,.wanted){opacity:0}
   .stage>.card.mine{z-index:30;cursor:grab;touch-action:none;pointer-events:auto}
 
   .card.past .f:after{opacity:.45}
@@ -133,13 +138,14 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   &.square.large .pot.many{grid-template-columns:auto auto;justify-items:start}&.square:not(.large) .pot{width:90px;margin-left:-45px;font-size:18px;line-height:21px}
   &.square:not(.large) .pot small{line-height:16px}&.square:not(.large) .pot small:nth-of-type(2){padding-top:6px}&.square:not(.large) .mark span{font-size:14px;line-height:18px;white-space:normal;width:min-content;text-align:center;-webkit-text-stroke-width:4px}
   &.square:not(.large) .pot.parts{grid-template:none/auto auto;grid-auto-flow:row;align-items:baseline;gap:0 5px;font-size:14px;line-height:19px}&.square:not(.large) .pot.parts small:nth-of-type(n){padding:0;font-size:11px;line-height:19px;text-align:right}
+  .pot i{font-size:13px;font-weight:600;font-style:normal;color:#ffffff9c;letter-spacing:0}.pot span~i{margin-left:9px}&:not(.square) .pot i:only-child{position:relative;top:-6px} /* clear of a card that rises */
   .pot.off{visibility:hidden}
   .pot.beside.many{display:grid;grid-template-rows:auto auto;grid-auto-flow:column;justify-content:center;gap:0 16px;font-size:18px;line-height:22px}.pot.beside.many small{margin:0;line-height:18px}
   .pot.beside.many:has(small:nth-of-type(3)){font-size:16px;gap:0 10px} /* clear of the cards of the right seat */
   .msg{z-index:26;width:320px;margin:-12px 0 0 -160px;text-align:center;font-weight:700;font-size:16px;opacity:0;transition:opacity .2s;text-wrap:balance}
   .msg.on{opacity:1}.msg b{display:block;font-size:1.12em;font-weight:750}
   .msg small{display:block;font-size:.82em;font-weight:500;opacity:.75}
-  .msg span{text-shadow:0 1px 2px #000c,0 0 10px #0008}
+  .msg span{white-space:pre-line;text-shadow:0 1px 2px #000c,0 0 10px #0008}
   /* what you hold, off the felt. Its line is always there, so nothing moves when it comes and goes, with room for a high and a low in split games */
   .later{position:relative;height:0;z-index:30;width:100%;max-width:760px;margin:0 auto}
   .later button{position:absolute;left:4px;bottom:0;display:flex;align-items:center;gap:6px;height:36px;padding:0 8px;font-size:13px;font-weight:600;color:#ffffffa8;white-space:nowrap}.later button[hidden]{display:none}
@@ -160,9 +166,9 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   .odds b{display:block;font-size:18px}.odds .slim{font-size:0}.odds .slim b{font-size:0}
   .odds u{position:absolute;top:0;bottom:0;width:4px;margin-left:-2px;background:#0b0c0e;pointer-events:none}.odds u:after{content:"";position:absolute;left:-3px;top:18px;width:10px;height:24px;border-radius:5px;background:#e9ebee;box-shadow:0 0 0 2px #0b0c0e}
   /* the roll itself: the table goes quiet, one side is good and one is bad */
-  .felt{transition:opacity .6s}.stage>.chips{transition:opacity .4s}.mark,.seat.out{transition:opacity .6s}
-  &.drawing .mark{opacity:0;transition:none}
-  .hush .felt{opacity:.42}.stage.hush>.chips{opacity:0}.hush :is(.mark,.seat.out){opacity:.4}.mark span{transition:-webkit-text-stroke-color .6s}.hush .mark span{-webkit-text-stroke-color:#0000} /* its outline has the colour of the bright felt */
+  .felt{transition:opacity .6s}.stage>.chips{transition:opacity .4s}.mark,.wanted,.seat.out{transition:opacity .6s}
+  &.drawing :is(.mark,.wanted){opacity:0;transition:none}
+  .hush .felt{opacity:.42}.stage.hush>.chips{opacity:0}.hush :is(.mark,.wanted,.seat.out){opacity:.4}.mark span{transition:-webkit-text-stroke-color .6s}.hush .mark span{-webkit-text-stroke-color:#0000} /* its outline has the colour of the bright felt */
   .dice{z-index:27;height:24px;margin-top:-12px;display:flex;border-radius:6px;overflow:hidden;opacity:0;visibility:hidden;transition:opacity .2s,visibility .2s;box-shadow:0 2px 6px #0006}.dice.on{opacity:1;visibility:visible}
   .dice div{flex:none;background:#4a4f58;font-size:13px;line-height:24px;font-weight:700;text-align:center;overflow:hidden;white-space:nowrap;transition:opacity .25s}.dice .lost{opacity:.2}
   .dice[data-good=call] div:first-child,.dice[data-good=fold] div:nth-child(2){background:#1f8f4d}.dice[data-good=call] div:nth-child(2),.dice[data-good=fold] div:first-child{background:#c2242c}
@@ -201,7 +207,7 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   /* after the hand these take the place of the action buttons */
   .pills{position:absolute;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:40;display:flex;justify-content:center;gap:8px;pointer-events:none}&.large .pills{bottom:18px}
   .pills button{height:60px;flex:0 1 170px;min-width:0;padding:0 6px;border-radius:9px;background:var(--surface-2);font-size:17px;font-weight:650;white-space:nowrap;pointer-events:auto}
-  .pills :is(.yes,.join,.dr,.keep,.buy){background:#fff;color:#0d0e10}.pills :is(.buy,.much){white-space:normal;line-height:1.2;text-wrap:balance}.pills .dr:disabled{opacity:.4;cursor:default}
+  .pills :is(.yes,.join,.dr,.keep,.buy){background:#fff;color:#0d0e10}.pills :is(.buy,.much,.join,.again){white-space:normal;line-height:1.2;text-wrap:balance}.pills .dr:disabled{opacity:.4;cursor:default}
   .pills :is(.only,.seatme,.unwatch){height:48px;font-size:15px;align-self:center}.pills .only{flex-basis:230px}.pills .seatme:disabled{color:var(--muted);cursor:default}
   &:has(.pills button:not([hidden]),.choose>:not([hidden])) .bar{visibility:hidden}
   .choose{position:absolute;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:41}&.large .choose{bottom:18px}&:has(.choose>:not([hidden])) .pills{display:none}
@@ -227,6 +233,7 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
     .drew.own{line-height:12px;padding:1px 4px}.seat:not(.beside) .drew.own{width:max-content;max-width:98px;white-space:normal}.seat.far:not(.beside) .drew.own{max-width:54px;padding:1px 2px}
     .felt:after{display:none}
     .msg{width:200px;margin-left:0;translate:-50% 0;font-size:15px;line-height:1.2}.msg.low{width:208px}
+    .msg.low.up{font-size:13px;translate:-50% min(0px,calc(36px - 100%))} /* the question of a flip under a tall board: into the gap, not down behind your cards */
     .msg.low:has(small){translate:-50% calc(var(--lift,0) * -1px)} /* off your cards, which are right below: lift() */
     .stage.hush .msg.low,.msg.news{translate:-50% calc(1.2em - 100%)} /* a second line goes up: the roll's bar, or your cards, are right below */
     .card.fan .r{font-size:calc(var(--w)*.46)}.card.fan .r.ten{transform:scaleX(.62)}
@@ -238,7 +245,7 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   }
   &.large{
     .seat{width:132px;height:58px;margin:-29px 0 0 -66px}.plate .n{font-size:14px;max-width:122px}.plate .st{font-size:20px}
-    .pot{font-size:28px}.pot.many{font-size:22px}.msg{font-size:18px;width:480px;margin-left:-240px}.msg.wide{width:640px;margin-left:-320px}.made{font-size:15px}
+    .pot{font-size:28px}.pot.many{font-size:22px}.pot i{font-size:15px}.msg{font-size:18px;width:480px;margin-left:-240px}.msg.wide{width:640px;margin-left:-320px}.made{font-size:15px}
     .bar{max-width:760px;padding-bottom:18px}
     .size{grid-template-columns:1.1fr 1fr;align-items:center}.dice{height:28px;margin-top:-14px}.dice div{font-size:15px;line-height:28px}
     dialog.type{margin:auto}

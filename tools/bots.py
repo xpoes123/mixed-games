@@ -67,11 +67,11 @@ class Bot:
         """By hand, because the jar would not send a Secure cookie to a server asked directly over http."""
         return {"Cookie": "; ".join(f"{c.name}={c.value}" for c in self.http.cookies.jar)} if len(self.http.cookies) else {}
 
-    async def create(self, title="Bot table", games=("nlhe",), stakes=None) -> str:
+    async def create(self, title="Bot table", games=("nlhe",), stakes=None, **settings) -> str:
         pin = f"{self.rng.randrange(10**6):06}"
         self.code = (await self.call("POST", "/api/tables", {
             "title": title, "name": self.name, "stack": self.stack, "pin": pin, "games": list(games),
-            "stakes": stakes or {"small_blind": 5, "big_blind": 10}}))["code"]
+            "stakes": stakes or {"small_blind": 5, "big_blind": 10}, **settings}))["code"]
         return self.code
 
     async def ask(self, code: str) -> None:

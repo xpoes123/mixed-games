@@ -12,7 +12,7 @@ import pytest
 from pokerkit import OmahaHoldemHand, StandardHighHand
 
 from poker.engine import CARDS, Hand
-from poker.handfile import TYPES
+from poker.handfile import TYPES, loads
 from poker.hands import LineHand, describe, hand_type
 from poker.table import Clock, Refused
 from test_engine import drawable
@@ -63,6 +63,7 @@ for (const [name, run] of Object.entries(runs)) {
     const t = truth[item.id], hand = item.hand || R.compile(item.rec), f = R.facts(hand, item.rec), at = `${name} hand ${t.n}`;
     if (t.void) { must(f.void && !hand, `${at} void`); seen.void++; continue; }
     must(!f.void, `${at} is not void`);
+    { const { states, ...rest } = f; must(same({ ...R.facts(hand, item.rec, true), pots: null }, { ...rest, pots: null }) && same(R.facts(hand, item.rec, true).pots, f.pots), `${at} read in brief`); }
     if (f.net !== null && f.me !== null) must(f.net === t.net, `${at} net`);
     if (f.done) must(f.won === t.won && f.pot === t.pot, `${at} pot`);
     must(f.cards.every((c, i) => c === "??" || t.mine.includes(c)), `${at} own cards`);
@@ -150,7 +151,8 @@ def play(seed, monkeypatch, hands=45, **options):
         while t.hand:
             if t.asked:
                 for pid in list(t.asked):
-                    t.command(pid, {"type": "run_twice", "yes": rng.random() < .9}, now)
+                    if t.asked:  # the first who wants it once ends it
+                        t.command(pid, {"type": "run_twice", "yes": rng.random() < .9}, now)
                 snap()
                 continue
             if t.hand.waiting:
@@ -219,7 +221,7 @@ def play(seed, monkeypatch, hands=45, **options):
 
 @pytest.mark.parametrize("seed", range(1, 7))
 def test_recorded_hands_match_the_table(seed, monkeypatch):
-    states, truth = play(seed, monkeypatch)
+    states, truth = play(seed, monkeypatch, rake=(0, 7.5)[seed % 2], rake_cap=(0, 40)[seed % 4 // 2])
     got = node(CHECK % {"static": STATIC}, {"states": states, "truth": truth, "seed": seed})
     assert not got["count"], got["bad"]
     out = got["out"]
@@ -240,7 +242,7 @@ def test_recorded_hands_match_the_table(seed, monkeypatch):
 @pytest.mark.parametrize("seed", range(1, 13))
 def test_split_games_and_hands_run_twice(seed, monkeypatch):
     """Every hand seen from start to end replays in full: draws, open cards, both boards, the halves."""
-    states, truth = play(seed, monkeypatch, 24, games=["drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc", "plo5", "tictac", "tesseract", "pineapple", "sohe", "sobacc", "sojack", "sodraw", "nlhe"], rotate_every=1, double=seed % 3 == 0, run_twice="ask")
+    states, truth = play(seed, monkeypatch, 24, games=["drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc", "plo5", "tictac", "tesseract", "pineapple", "sohe", "sobacc", "sojack", "sodraw", "nlhe"], rotate_every=1, double=seed % 3 == 0, run_twice="ask", rake=(0, 5)[seed % 2])
     got = node(CHECK % {"static": STATIC}, {"states": states, "truth": truth, "seed": seed})
     assert not got["count"], got["bad"]
     out, whole = got["out"], [h for h in truth.values() if not h["void"]]
@@ -393,10 +395,80 @@ console.log(JSON.stringify({ cases: cases.map(([o, a, b, board]) => [Math.sign(v
 
 
 def test_reviewer_never_builds_html_from_text():
-    for name in ("review.js", "review-worker.js"):
+    for name in ("review.js", "review-worker.js", "review-filters.js"):
         source = (STATIC / name).read_text()
         assert not re.search(r"innerHTML|insertAdjacentHTML|outerHTML|setAttribute\(\"style|fetch\(|WebSocket", source)
     assert "data:" not in (STATIC / "review.css").read_text()
+
+
+def test_squids_are_kept_with_the_hand(monkeypatch):
+    states, _ = play(6, monkeypatch, 30, side="squid", side_amount=20)
+    want = {h["hand"]: h["squid"]["got"] for s in states for h in s["history"] if h["squid"] and h["squid"]["got"]}
+    got = node("""
+import * as R from "%s/review.js";
+import { readFileSync } from "node:fs";
+const m = new Map(), box = { get length() { return m.size; }, key: (i) => [...m.keys()][i] ?? null, getItem: (k) => m.get(k) ?? null, removeItem: (k) => m.delete(k), setItem: (k, v) => m.set(k, v) };
+const read = () => { const s = new R.Store(box); s.open("t"); return s; }, s = read(); JSON.parse(readFileSync(0, "utf8")).forEach((x) => s.take(x));
+console.log(JSON.stringify(read().sorted().map((x) => [x.id, x.squid ?? x.rec?.squid ?? 0])));
+""" % STATIC, states)
+    assert want and {i: n for i, n in got if n} == want
+
+
+FILTERS = """
+import * as F from "%s/review-filters.js";
+const hand = (at, more = {}) => ({ at, pays: [], f: { me: 0, bb: 20, cents: false, game: "nlhe", pot: 100, net: 0, won: 0, put: false, atShowdown: false, folded: false, played: false, done: true, void: false, playing: [], ...more } });
+const all = [
+  hand(9, { pot: 2000, net: 1000, won: 2000, put: true, atShowdown: true, showdown: true, allIn: true, playing: ["Ana"] }),
+  hand(8, { pot: 1000, net: -500, put: true, atShowdown: true, showdown: true, playing: ["Ana", "Ben"], game: "plo" }),
+  hand(7, { pot: 400, net: -20, folded: true, playing: ["Ben"], game: "plo5", bomb: true }),
+  hand(6, { pot: 60, net: 40, won: 60, put: true, game: "plo6" }),
+  hand(5, { pot: 1000, net: null, me: null, playing: ["Ana", "Ben"], bb: 100 }),
+  hand(4, { pot: 0, net: null, void: true, done: false }),
+];
+const chips = F.measure(all, "chips"), big = F.measure(all, "bb"), omaha = ["plo", "plo5", "plo6"];
+const at = (on, m = chips) => all.filter((v) => F.test(v, on, m)).map((v) => v.at), on = (...keys) => keys.reduce((o, [g, k]) => F.press(o, g, k), F.none());
+const some = on(["part", "won"], ["part", "put"]);
+console.log(JSON.stringify({
+  none: at(F.none()), won: at(on(["part", "won"])), either: at(on(["part", "won"], ["part", "lost"])), lostAtShowdown: at(on(["part", "lost"], ["part", "showdown"])), out: at(on(["part", "out"])),
+  chips: at(on(["pot", 50])), big: at(on(["pot", 50]), big), again: at(on(["pot", 50], ["pot", 50])), other: at(on(["pot", 50], ["pot", 100])), same: [chips.same, F.measure(all.slice(0, 4), "bb").same, chips.base],
+  both: at(on(["who", "Ana"], ["who", "Ben"])), kinds: at({ ...F.none(), kind: new Set(["allin", "bomb"]) }), bomb: at(on(["kind", "bomb"])),
+  omaha: at(on(["games", omaha])), only: at(F.pressSize(on(["games", omaha]), omaha, "plo5")), two: at(F.pressSize(F.pressSize(on(["games", omaha]), omaha, "plo5"), omaha, "plo")),
+  let: [...F.pressSize(F.pressSize(on(["games", omaha]), omaha, "plo5"), omaha, "plo5").games],
+  would: [F.would(all, some, chips, "part", "lost"), F.would(all, some, chips, "part", "showdown"), F.would(all, some, chips, "who", "Ana"), F.would(all, some, chips, "pot", 100), F.would(all, some, chips, "games", omaha)],
+  steps: F.potSteps(all, chips), stays: F.potSteps(all, chips, 300).includes(300), few: F.potSteps([], F.measure([], "bb")),
+  order: Object.fromEntries(F.ORDER.map(([k]) => [k, F.order(all, k, chips).map((v) => v.at)])), players: F.players(all), count: F.count(on(["pot", 5], ["who", "Ana"], ["part", "won"])),
+}));
+"""
+
+
+def test_filters():
+    got = node(FILTERS % STATIC, 0)
+    assert got["none"] == [9, 8, 7, 6, 5, 4]
+    assert got["won"] == [9, 6] and got["either"] == [9, 8, 7, 6] and got["lostAtShowdown"] == [8] and got["out"] == [5]  # one group widens, two narrow; a cancelled hand is nothing of it
+    assert got["chips"] == [9, 8, 5] and got["big"] == [9, 8] and got["again"] == got["none"] and got["other"] == [9]  # in big blinds each hand has its own
+    assert got["same"] == [False, True, 20]
+    assert got["both"] == [8, 5] and got["kinds"] == [] and got["bomb"] == [7]
+    assert got["omaha"] == [8, 7, 6] and got["only"] == [7] and got["two"] == [8, 7] and sorted(got["let"]) == ["plo", "plo5", "plo6"]
+    assert got["would"] == [1, 1, 1, 1, 1]
+    assert got["steps"] and got["steps"] == sorted(set(got["steps"])) and got["stays"] and got["few"] == []
+    assert got["order"] == {"new": [9, 8, 7, 6, 5, 4], "pot": [9, 8, 5, 7, 6, 4], "win": [9, 6, 7, 8, 5, 4], "loss": [8, 7, 6, 9, 5, 4]}
+    assert got["players"] == ["Ana", "Ben"] and got["count"] == 3
+
+
+def test_a_whole_table_fits_in_a_file(monkeypatch):
+    """The 1,000 hands a browser keeps can be written, and read again here and there."""
+    states, _ = play(3, monkeypatch, 20, games=["drawmaha", "plo6"], run_twice="ask")
+    got = node("""
+import * as R from "%s/review.js";
+import { parse, stringify } from "%s/handfile.js";
+import { readFileSync } from "node:fs";
+const s = new R.Store(null); JSON.parse(readFileSync(0, "utf8")).forEach((x) => s.take(x));
+const some = s.sorted().filter((x) => x.hand).map((x) => x.hand), file = stringify(Array.from({ length: 1000 }, (_, i) => ({ ...some[i %% some.length], id: `h${i}` }))), { hands, errors } = parse(file);
+console.log(JSON.stringify({ hands: hands.length, errors, file }));
+""" % (STATIC, STATIC), states)
+    assert got["hands"] == 1000 and not got["errors"]
+    hands, errors = loads(got["file"])
+    assert len(hands) == 1000 and not errors
 
 
 def test_a_hand_seen_again_after_the_next_one_was_cancelled():
@@ -424,9 +496,9 @@ import * as R from "%s/review.js";
 import { readFileSync } from "node:fs";
 const s = new R.Store(null); JSON.parse(readFileSync(0, "utf8")).forEach((x) => s.take(x));
 const h = s.sorted().map((x) => x.hand || R.compile(x.rec)).find((x) => x), f = R.facts(h);
-console.log(JSON.stringify([f.complete, h.stakes.small_blind, h.stakes.big_blind, f.states.filter((x) => x.to_act !== null).map((x) => x.to_call)]));
+console.log(JSON.stringify([f.complete, h.stakes.small_blind, h.stakes.big_blind, f.bb, f.states.filter((x) => x.to_act !== null).map((x) => x.to_call)]));
 """ % STATIC, states)
-    assert got == [True, was["small_blind"], was["big_blind"], [was["big_blind"], was["small_blind"]]]
+    assert got == [True, was["small_blind"], was["big_blind"], was["big_blind"], [was["big_blind"], was["small_blind"]]]
 
 
 def test_cards_seen_before_the_split_do_not_spoil_a_hand(monkeypatch):
@@ -438,7 +510,8 @@ import { readFileSync } from "node:fs";
 const all = JSON.parse(readFileSync(0, "utf8")), ends = new Map(all.filter((x) => x.hand?.done).map((x) => [x.hand.hand, R.capture(x.hand, x)])), out = [];
 for (const x of all) if (x.hand && !x.hand.done && ends.has(x.hand.hand)) {
   const end = ends.get(x.hand.hand), split = (r) => r.log.some((e) => e.type === "split" && e.seat === r.me), early = R.capture(x.hand, x);
-  if (R.compile(end)?.complete) out.push([!split(early) && split(end), R.compile(R.merge(early, end))?.complete ?? false]);
+  const own = end.players.find((p) => p.seat === end.me)?.cards || []; // who mucked and was seen only before the split: nothing tells what they picked
+  if (own.length && !own.includes("??") && R.compile(end)?.complete) out.push([!split(early) && split(end), R.compile(R.merge(early, end))?.complete ?? false]);
 }
 console.log(JSON.stringify(out));
 """ % STATIC, states)

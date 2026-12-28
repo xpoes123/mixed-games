@@ -84,14 +84,16 @@ def test_everyone_sees_the_first_ask_and_a_second_changes_nothing():
     assert code(ask, t, new) == "forbidden"
 
 
-def test_asking_does_not_delay_the_next_hand():
+def test_asking_late_still_leaves_time_to_look():
     t = make(3)
     host(t, "start")
     fold_out(t)
     due = t.next_at
     ask(t, person(t, 1), now=due - .1)
-    assert due == NOW + 6 and t.next_at == due
+    assert t.next_at == due - .1 + 3
     t.tick(due)
+    assert not t.hand
+    t.tick(t.next_at)
     assert t.hand and view(t)["rabbit"] is None
 
 

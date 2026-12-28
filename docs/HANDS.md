@@ -1,4 +1,4 @@
-# Hand files, versions 1 to 15
+# Hand files, versions 1 to 15 and 17
 
 One JSON format for a finished hand of any of our games: written by the reviewer, read back by the reviewer, by `python -m poker.handfile`
 or by anyone else. Shape: `docs/hand.schema.json`. Code: `poker/static/handfile.js` (browser) and `poker/handfile.py` (command line, full rules).
@@ -32,9 +32,11 @@ Every field below is required unless marked optional. **Unknown fields are refus
 
 **Version 15 adds the sisters of SOHE**: the hand types `bacc_first`, `blackjack_first` (what the first three cards are worth, without the board) and `own_rest` (the last five cards as a poker hand of their own). A `split` names as many cards as the game picks: two for `holdem_two`, three for the first two of these. A `draw` after a split never names a picked card. `game.name` may have 48 characters. Writers use `15` for every hand of such a game. All of version 14 is in it.
 
+**Version 17 adds rake**: one action, `rake`, right before the first `win`, and `rake` in a `gap`: chips that nobody won. Writers use `17` for every hand from which some was taken. All of version 15 is in it. (16 is not used yet.)
+
 | Field | |
 |---|---|
-| `v` | `1`, `2` if the hand was run twice, `3` for the games of version 3, `4` for a bomb pot, `5` for the games of version 5, `6` for those of version 6, `7` for those of version 7, `8` at a table with cents, `9` with a straddle, `10` for those of version 10, `11` for those of version 11, `12` for those of version 12, `13` for those of version 13, `14` for those of version 14. A hand has the highest version that any word in it needs |
+| `v` | `1`, `2` if the hand was run twice, `3` for the games of version 3, `4` for a bomb pot, `5` for the games of version 5, `6` for those of version 6, `7` for those of version 7, `8` at a table with cents, `9` with a straddle, `10` for those of version 10, `11` for those of version 11, `12` for those of version 12, `13` for those of version 13, `14` for those of version 14, `17` for one with rake. A hand has the highest version that any word in it needs |
 | `bomb` | from version 4, only in a bomb pot: the ante in chips. Written after `stakes` |
 | `cents` | from version 8, `true` or left out: amounts are hundredths. Written before `button` |
 | `id` | optional. Hand id, up to 40 of `A-Z a-z 0-9 _ -` |
@@ -91,8 +93,9 @@ player's whole bet on this street after the action. New here compared with the l
 | `return` | `seat amount` | chips going back to the stack | the uncalled part of a bet, as soon as the betting is over. Always written, never a win |
 | `show` | `seat cards` | | at showdown: all the player's cards. After the first `win`: cards shown by choice, folded hands too |
 | `muck` | `seat` | | at showdown, without showing |
+| `rake` | `amount` | chips taken | version 17: once, before the first `win`, at most a tenth of the pots. Each pot gives `rake * pot / all pots`, rounded down, and the biggest (the first of them) what is left over; only then are pots cut into boards, halves and winners |
 | `win` | `pot half seat amount hand`, `run` after `run_twice` | chips received | one per pot and winner (and run). `pot` 0 is the main pot. `half`: `high`, `low`, or `null` when not split. Version 3: `omaha` with `draw`, `bacc` or `blackjack`, by the game's `hands` after the first. `hand`: name such as `"Two pair"`, `null` if nothing was shown |
-| `gap` | `board hands wins`, `board2` if run twice | | last action of an incomplete hand: what is known of the rest. `hands`: `[{"seat", "cards", "folded", "shown"}]`; `wins` as above |
+| `gap` | `board hands wins`, `board2` if run twice, `rake` if known | | last action of an incomplete hand: what is known of the rest. `hands`: `[{"seat", "cards", "folded", "shown"}]`; `wins` as above |
 
 Rules that follow, checked by both readers:
 - All cards due are dealt before anyone acts. A street, showdown or win needs the betting to be finished and the uncalled bet returned.
@@ -101,7 +104,7 @@ Rules that follow, checked by both readers:
 - After `run_twice` the remaining streets come twice: first all of run 1, then the same `street` names again for run 2. Each `board` and `win`
   then has `run`, `1` or `2`. Cards dealt before `run_twice` belong to both boards and are written once. All cards come from one deck, so no card is on both runs.
   Each pot is halved between the runs, an odd chip goes to run 1, and wins may not take more than the run's half.
-- Every pot is paid out in full, and the stacks end as `results` says. `stack at start - put + won = stack` holds after every action.
+- Every pot is paid out in full, less the rake, and the stacks end as `results` says. `stack at start - put + won = stack` holds after every action, and at the end all `put` are all `won` and the rake.
 - A `down` card is `"??"` unless the owner of the file could see it. What others showed is in `show`, not in their `deal`: that is how a card
   only you saw is told from one the table saw. Up cards, board cards and shown cards are never `"??"`.
 
@@ -121,7 +124,7 @@ A state is the table **after** the action. Objects are keyed by seat number:
 ```js
 {n, type, seat, amount, all_in,          // the action; n counts from 1; all_in: it took the player's last chip
  street, board: ["7c"], boards,          // boards: only when run twice, [run 1, run 2], shared cards in both. board is run 1
- pot,             // pot includes bets on this street, less what has been won
+ pot,             // pot includes bets on this street, less what has been won and the rake
  pots: [{amount, seats}],                // collected main and side pots
  bets, stacks, put, won,                 // {seat: chips}. bets: this street. put: this hand, less returned
  cards: {seat: [{card: "Ah" | null, up}]},  // up: the whole table sees it. Kept after a fold
@@ -135,14 +138,14 @@ A state is the table **after** the action. Objects are keyed by seat number:
 ```js
 {id?, at?, game: "nlhe", stakes: table.stakes, button, me: seat | null,
  players: [{seat, name, stack_start, cards, held?, end?, folded?, shown?}],
- board, boards?, kind?, bomb?, double?, log: hand.log, wins: hand.wins, shown: {seat: cards}?, complete: true}
+ board, boards?, kind?, bomb?, double?, log: hand.log, wins: hand.wins, rake?, shown: {seat: cards}?, complete: true}
 ```
 - Cards may be strings or the server's card objects; only `card` is read, `{"down": true}` becomes `"??"`. `stack_start` is before the blinds
   (`start` works too). `shown` is `state.shown` (`extra` works too).
 - `cards`: the most you saw of that hand, in the server's order. For stud keep the up cards of players who folded: the server stops sending them.
 - `held`: draw games only, your own cards after each number of draws: `[[before any draw], [after draw 1], ...]`, `null` for what you did not see. Gaps are filled from the entries around them where that is certain;
   otherwise your cards before the last draw stay `"??"`.
-- `boards`, `kind`, `bomb` and `double` as in `state.hand`: a hand run twice, a flip, a bomb pot.
+- `boards`, `kind`, `bomb`, `double` and `rake` as in `state.hand`: a hand run twice, a flip, a bomb pot.
 - `return` is worked out here, since the log has none. `results` too, unless `complete` is `false`.
 - `complete: false`: `log` may stop anywhere or be empty. `board`, `cards`, `wins` and each `end` then go into the `gap`. End stacks that do not add up are dropped.
 
@@ -162,7 +165,7 @@ turn, a raise that is too small or not allowed, wrong blinds, a check nobody cou
 It checks fixed-limit games with a cap of 4 only.
 
 ## Flips
-**A flip** needs no new words: the version its game has, `stakes.ante` is the flip's amount, every `stack` in `seats` is that amount too, and `results` are what is left of
+**A flip** needs no new words: the version its game has, `stakes.ante` is the flip's amount, every `stack` in `seats` is that amount too, or less for who had less, and `results` are what is left of
 it. The chips a player did not put in are not in the file. A flip has no draw,
 so in a game with one it is a variant: key `drawmaha_flip`, the rules of `drawmaha` without the `draw` street. The same for `drawmaha49_flip`, `drawmabacc_flip`, `drawmajack_flip` and `tictacbacc_flip`. In `pineapple_flip` everybody gets two cards, in `sohe_flip` six, the first two for Hold'em, and in those of its sisters seven, the first ones as if picked.
 **A roll** needs none either: the call or fold it picked is an ordinary one, and the hands it opened are shown cards.
@@ -177,7 +180,7 @@ blinds and no fixed limit, never in a bomb pot. The first street then opens left
 `fromRecord` takes `bomb` from `hand.bomb`, and `cents` from `state.table.cents`.
 
 ## Imported files are not trusted
-At most 4 MB, 500 hands, 500 actions a hand, 10 seats, 10^12 chips, 40 characters in a name. Names are plain text: no control characters, no
+At most 8 MB, 2,000 hands (a browser keeps 1,000 a table, of about 2,400 characters each), 500 actions a hand, 10 seats, 10^12 chips, 40 characters in a name. Names are plain text: no control characters, no
 bidi overrides. Show them with `textContent`. Every object is rebuilt field by field, so `__proto__` is just an unknown field.
 
 ## Examples

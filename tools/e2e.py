@@ -2,7 +2,7 @@
 
   ~/code/games/games/venv/bin/python tools/e2e.py            all steps at once, about a minute
   ~/code/games/games/venv/bin/python tools/e2e.py join pin   only these
-  options: --headed, --port 7849, --keep (leave the server running until Enter)
+  options: --headed, --port N (else a free one), --keep (leave the server running until Enter)
 
 Steps are independent: `join` goes through every screen, the others get a table through the API first and then use the page.
 Fails on: any console error, CSP violation or page error; action and pre-action buttons on screen together; another player's
@@ -21,6 +21,8 @@ import traceback
 from pathlib import Path
 
 from playwright.async_api import async_playwright, expect
+
+from ports import free_port
 
 ROOT = Path(__file__).resolve().parent.parent
 SHOTS = Path.home() / "data/mixed-games/e2e"
@@ -166,11 +168,12 @@ class Player:
         return self
 
     async def _answer(self, r) -> None:
-        """Plain HTTP may say who hosts the table and what it is called, nothing else."""
+        """Plain HTTP may say who hosts the table and what it is called, and to who left with chips how many, nothing else."""
         if "/api/" not in r.url:
             return
         try:
-            extra = set(await r.json()) - {"status", "title", "host", "watch", "code", "error"}
+            got = await r.json()
+            extra = set(got) - {"status", "title", "host", "watch", "code", "error", "back"} | set(got.get("back") or {}) - {"stack", "cents"}
         except Exception:
             return  # the page moved on before the body was read
         if extra:
@@ -511,7 +514,7 @@ async def rebuy(w: World) -> str:
 
 
 async def leave(w: World) -> str:
-    """Leave during a hand; the others stay."""
+    """Leave during a hand; the others stay. Back with the same chips."""
     a, b, c = await w.table("Maya", "Leo", "Priya")
     await open_panel(b, "Settings")
     await b.button("Leave table").click()
@@ -519,8 +522,18 @@ async def leave(w: World) -> str:
     await expect(b.page.get_by_role("heading", name="You left the table")).to_be_visible()
     await w.play([a, c], 1)
     await a.until("Leo to be gone", lambda s: all(p["name"] != "Leo" or p["left"] for p in s["people"]))
-    assert any(r["name"] == "Leo" and r["left"] for r in a.state["ledger"]), "Leo is missing from the ledger"
-    return "left mid hand, the others played on"
+    line = next(r for r in a.state["ledger"] if r["name"] == "Leo" and r["left"])
+    chips = f"{line['stack']:,}"
+    await b.button("Ask for a seat").click()
+    await expect(b.page.locator("#ask-back")).to_contain_text(f"You come back with {chips}")
+    await expect(b.page.locator("#ask [name=stack]")).to_be_hidden()
+    await b.page.screenshot(path=SHOTS / "back-ask.png")
+    await b.page.locator("#ask").get_by_label("Your name", exact=True).fill("Leo")
+    await b.page.locator("#ask button.white").click()
+    await expect(b.page.locator("#say-text")).to_contain_text(chips)
+    await w.notice(a, f"Leo is back with {chips}", "Approve")
+    await a.until("Leo with the same chips", lambda s: any(r["name"] == "Leo" and not r["left"] and r["bought_in"] == line["bought_in"] for r in s["ledger"]))
+    return "left mid hand, the others played on, and came back with the same chips"
 
 
 async def headsup(w: World) -> str:
@@ -687,7 +700,7 @@ async def watching(w: World) -> str:
     shot = lambda p, what: p.page.screenshot(path=SHOTS / f"watching-{what}.png")
     await c.page.goto(f"/t/{w.code}")
     await c.page.locator("#ask-as").get_by_text("Watch").click()
-    await expect(c.page.locator("#ask").get_by_label("Buy-in")).to_be_hidden()
+    await expect(c.page.locator("#ask [name=stack]")).to_be_hidden()
     await c.page.locator("#ask").get_by_label("Your name", exact=True).fill("Ines")
     await shot(c, "1-ask")
     await c.button("Ask to watch").click()
@@ -847,7 +860,7 @@ async def main(a) -> int:
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("steps", nargs="*", choices=[*STEPS, []], help=" ".join(STEPS))
-    p.add_argument("--port", type=int, default=7849)
+    p.add_argument("--port", type=int, default=free_port())
     p.add_argument("--headed", action="store_true")
     p.add_argument("--keep", action="store_true")
     sys.exit(asyncio.run(main(p.parse_args())))

@@ -6,6 +6,8 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
+from ports import free_port
+
 ROOT = Path(__file__).resolve().parent.parent
 SIZES = {"360": (360, 640), "390": (390, 664), "desktop": (1280, 720)}
 OFF = """()=>{const E=[];if(document.documentElement.scrollWidth>innerWidth)E.push('the page scrolls sideways');
@@ -72,7 +74,7 @@ def visit(browser, base, name, out, hands):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--hands", type=int, default=1); ap.add_argument("--port", type=int, default=7844)
+    ap.add_argument("--hands", type=int, default=1); ap.add_argument("--port", type=int, default=free_port())
     ap.add_argument("--out", default=str(Path.home() / "data/mixed-games/shots/check-practice"))
     o = ap.parse_args(); Path(o.out).mkdir(parents=True, exist_ok=True)
     base, total = f"http://127.0.0.1:{o.port}", 0

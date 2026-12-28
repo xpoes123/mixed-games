@@ -28,7 +28,7 @@ Safari, Firefox, a real phone, sound (listen to it), and how motion feels.
 - Bets going into the pot and out to the winner carry no numbers, move together and fade before they cover any text. Totals never count backwards.
 - Run `tools/check_plo6.py` too: six-card Omaha rules, pot limit and whole hands. The layout checks cover both games.
 - Run `tools/check_twice.py`: real all-ins, run once and twice.
-- Run `tools/check_picks.py`: the total bankroll in the ledger, the number of cards where a game is picked, and a random game (`--only chance`: look at the frames `runs-*` too).
+- Run `tools/check_picks.py`: your own limit and the credit line in the ledger, the number of cards where a game is picked, and a random game (`--only chance`: look at the frames `runs-*` too).
 - Run `tools/check_extras.py`: roll for it, dealer's choice, flips, sitting out.
 - `check_table.py --only ends`: the end of a hand, part by part: nothing lies over the cards in the middle or their words, won and lost as the stacks say, marks as the server split the pot, and the same end for a page that went away halfway.
 - `check_table.py --only boards`: every game with two boards, big bets of all seats round two boards, and the result of each board.
@@ -36,12 +36,18 @@ Safari, Firefox, a real phone, sound (listen to it), and how motion feels.
 - Run `tools/check_drawmaha.py` and `tools/check_sidegames.py`: the split pot games, with every payout worked out a second time in Python.
 - Run `tools/check_clock.py`: seconds to act, the time bank, how it refills, and the settings sections.
 - Run `tools/check_table.py --only throws`: tapping seats, what flies and lands, and that it covers nothing while a hand runs.
+- Run `tools/check_flipstack.py`: a flip for somebody's stack, from the dialog and from a seat, in a game that was picked, its question, side pots, and why there is none.
 - Run `tools/check_watch.py`: the page of somebody who watches, at five sizes: every phase of poker and of a round, nobody called "You", no buttons for players.
 - `tools/check_table.py --only sweats`: showing your cards to somebody who has folded: where the cards lie with bets out, and the button and question. `tools/check_sweat.py`: the same with three pages on a real server.
+- Run `tools/check_rake.py`: the form, the end of a hand, the ledger, Settle up, the rules and the hand read again, with rake.
 - Run `tools/check_zoom.py`: a phone can never get stuck zoomed in.
 - Run `tools/check_settings.py`: how the next game is picked (in order, random, dealer's choice) in the settings, on the page for a new table, random games at the table, and what the host, a co-host and a player find in the settings, and the marks for people on phones.
 - Run `tools/check_people.py`: sitting somebody out, one ledger line for one person, what the host sees of somebody who comes back.
 - Keep the full output of a check, not only its last line: a problem that shows up once is lost otherwise.
 - Before a release that changes the table: `tools/check_engines.py firefox` and `webkit`, and look at the pictures.
 - `check_table.py --only notices`: with a seat request and your own rebuy open, no word of either lies on a seat, card, bet, pot, button or the top bar, at every size, with open draw cards at the top seats and at the showdown.
+- `check_table.py --only bounties`: the bounty card beside the game's name on every size and shape of board, the mark on your own card, the streak at the seats, and both payments.
 - `check_table.py --only sides`: the side games. A hand in which nobody won more than half of the main pot says so in a quiet line below the result, on no card, plate or mark; "scoops" stands only where one player won every pot, part and board.
+- Run `tools/check_history.py`: the hand history after 1,000 hands, at five sizes and on a processor four times slower: every number beside a filter worked out a second time, filters together,
+- After every merge: `tools/check_together.py` (rake, side games, bounties and bombs all on; a flip for a stack; coming back with a credit line) and `tools/check_history.py --all-on`. A new thing a table can have on goes into both.
+  the order, back to the same place, all hands into a file and in again.

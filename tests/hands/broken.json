@@ -1,5 +1,5 @@
 [
-{"why": "other version", "file": "nlhe-side-pot", "edits": [["set", ["v"], 16]], "error": "hand: only versions 1 to 15 can be read", "at": null},
+{"why": "other version", "file": "nlhe-side-pot", "edits": [["set", ["v"], 99]], "error": "hand: only versions 1 to 15 and 17 can be read", "at": null},
 {"why": "cents before version 8", "file": "nlhe-side-pot", "edits": [["set", ["cents"], true]], "error": "hand: unknown field", "at": null},
 {"why": "a straddle before version 9", "file": "nlhe-straddle", "edits": [["set", ["v"], 8]], "error": "unknown type", "at": 3},
 {"why": "a straddle of another size", "file": "nlhe-straddle", "edits": [["set", ["actions", 2, "amount"], 30]], "error": "a straddle is twice the big blind, 20", "at": 3},
@@ -111,5 +111,11 @@
 {"why": "two cards for baccarat", "file": "sobacc-split", "edits": [["set", ["actions", 10, "cards"], ["4s", "5c"]]], "error": "a split names 3 cards in this game", "at": 11},
 {"why": "three cards for Hold'em", "file": "sodraw-draws", "edits": [["set", ["actions", 8, "cards"], ["Ah", "Kh", "Qc"]]], "error": "a split names 2 cards in this game", "at": 9},
 {"why": "a card for Hold'em is drawn to", "file": "sodraw-draws", "edits": [["set", ["actions", 15, "cards"], ["Qc", "Ah"]]], "error": "seat 1 does not hold Ah among the cards that can be drawn to", "at": 16},
-{"why": "the wrong half with a draw", "file": "sodraw-draws", "edits": [["set", ["actions", 29, "half"], "omaha"]], "error": "the halves of this game are holdem and draw", "at": 30}
+{"why": "the wrong half with a draw", "file": "sodraw-draws", "edits": [["set", ["actions", 29, "half"], "omaha"]], "error": "the halves of this game are holdem and draw", "at": 30},
+{"why": "rake in version 14", "file": "plo-double-rake", "edits": [["set", ["v"], 14]], "error": "unknown type", "at": 28},
+{"why": "rake over a tenth", "file": "plo-double-rake", "edits": [["set", ["actions", 27, "amount"], 10]], "error": "the rake is over a tenth of the pot", "at": 28},
+{"why": "rake after a win", "file": "plo-double-rake", "edits": [["add", ["actions", 29], {"type": "rake", "amount": 1}]], "error": "the rake is taken once, before the first win", "at": 30},
+{"why": "rake before the showdown", "file": "plo-double-rake", "edits": [["add", ["actions", 26], {"type": "rake", "amount": 4}]], "error": "seat 2 must show or muck first", "at": 27},
+{"why": "more won than the rake left", "file": "plo-double-rake", "edits": [["set", ["actions", 28, "amount"], 45]], "error": "only 43 is left in pot 0 of run 1", "at": 29},
+{"why": "less rake than was taken", "file": "plo-double-rake", "edits": [["set", ["actions", 27, "amount"], 2]], "error": "2 of pot 0 is not won by anyone", "at": 30}
 ]

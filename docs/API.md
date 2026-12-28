@@ -40,7 +40,8 @@ run splits its half of the pot like this.
 - Chips are whole numbers. Seats are 0 to 5. Names, titles, notes and chat are other people's text: always `textContent`, never HTML.
 
 ## Which screen to show
-`GET /api/t/{code}` answers `{"status", "title", "host", "watch"}` and nothing more. `host` is the host's display name. `watch`: people may watch at this table, so offer it.
+`GET /api/t/{code}` answers `{"status", "title", "host", "watch"}` and nothing more. `host` is the host's display name. `watch`: people may watch at this table, so offer it. One exception: the browser of somebody who left with chips also gets `back`: `{"stack", "cents"}`, what
+they will sit down with (`cents`: counted in hundredths), or `stack` `null` while the hand they left in still runs. Then do not ask them for a buy-in.
 
 | status | meaning | show |
 |---|---|---|
@@ -58,7 +59,7 @@ A pending person has no WebSocket, so polling is the only way to hear of the dec
 ### `POST /api/tables`
 ```json
 {"title": "Friday", "name": "Maya", "stack": 1000, "pin": "135790", "games": ["nlhe", "plo"], "rotate_every": 6, "run_twice": "ask", "roll": "ask", "choice": "off",
- "act_seconds": 30, "bank_seconds": 60, "bank_hands": 20, "bomb": 0, "double": false, "straddle": false, "bounty": 0, "side": "off", "side_amount": 0, "side_cap": 3,
+ "act_seconds": 30, "bank_seconds": 60, "bank_hands": 20, "bomb": 0, "double": false, "straddle": false, "bounty": 0, "bounty_card": 0, "hot_streak": 0, "side": "off", "side_amount": 0, "side_cap": 3, "rake": 0, "rake_cap": 0,
  "stakes": {"small_bet": 20, "ante": 4, "bring_in": 5, "small_blind": 5, "big_blind": 10}}
 ```
 -> `{"code": "Zk3v9QeXw0aB_c1D"}` and the cookie. The caller is host, in seat 0. Then go to `/t/{code}`.
@@ -210,10 +211,11 @@ nobody, ever, its owner included. Time over: the server picks (docs/SPEC.md). Pl
 **`run_twice`** `{"id": 19, "type": "run_twice", "turn_id": "8066b58c309b3501:4", "yes": true}`: answers `state.run_twice`, "Run it twice?".
 - Asked when the betting is over because players are all in, two or more hands are live and board cards are still to come. Everyone still in the hand is
   asked, also someone with chips left. Their hands are shown first. Only if the host setting `run_twice` is `ask`.
-- It runs twice only if **all** say yes. It is decided when all have answered, or after 10 seconds; no answer counts as no. Somebody who left the
-  table cannot say yes, so then it runs once without waiting. Until it is decided an answer can be changed.
+- It runs twice only if **all** say yes. The first no ends it at once; no answer within 10 seconds counts as no. Somebody who left the
+  table cannot say yes, so then it runs once without waiting. A yes is open to the table at once: `run_twice.twice` has the seats that said it.
+- Who has said `runs` ahead is not asked: "once" decides it at once, "twice" is their yes. If all say twice nobody is asked, and the first card waits until the page has shown the hands.
 - `turn_id` is optional but makes a resend safe, as in `act`. Errors: `stale` (nothing is asked now, or `turn_id` is old), `forbidden` (you are not asked).
-- Nobody is told who answered or how, not even that a "no" is in. The table log says only that the rest is dealt once, or twice.
+- The table log says "Maya wants it once: the rest of the board is dealt once", without the name if time ran out or somebody left, or that it is dealt twice.
 - Once: the rest of the board and the result come in one state, as always. Twice: `hand.boards` appears, and one street comes every 1.5 seconds, first all
   of run 1, then all of run 2. Meanwhile `hand.to_act`, `turn_id` and `timer` are `null` and `hand.done` is false.
 
@@ -240,7 +242,7 @@ that can have them. A bomb is as big as `bomb` says, so all but `"game"` need on
 - `double` (optional, default false): two boards, when `choosing.double` is true and the game can. For as long as `bomb`: this one hand, or with `"orbit"` every hand until the next choice. Goes together with `bomb`.
 - A bomb pot: everyone dealt in antes that much, or all they have. No blinds and no betting before the flop; then as always, from the left of the button. `hand.bomb` is the
   ante. The log has the `ante`s, then the streets `preflop` (only the deal) and `flop`. Hands can be all in, or run twice, from the antes on.
-- `state.choosing` appears as soon as the hand before is over, so the usual 6 seconds after a hand count: 20 seconds in all, from the end of the animation when there is more to show. The hand is
+- `state.choosing` appears as soon as the hand before is over, so the wait after a hand counts: about 20 seconds in all, or 14 from the end of the animation when there is more to show. The hand is
   dealt when the choice is made and `next_hand_at` would have come. No choice in time, or the player is away (`connected` false): the last game goes on.
 - It holds up nothing but the deal. Who leaves, sits out or goes broke while choosing passes it on to the next player, with a new 20 seconds. Who is choosing keeps it, and gets the
   button, even if somebody sits down before them. While the table is paused or a flip is offered `choosing` is `null`; afterwards it is asked anew, unless it was already made.
@@ -272,6 +274,9 @@ for each spot: the max bet or your stack, whatever the others do. Only for `tie`
 `state.house_past`: the last 20 rounds, a line each: `{"hand", "game", "at", "max_bet", "bank": name, "won": the bank's, "after": the poker hand before it, "players": [{"person", "name", "bet", "net"}]}`. They are not in `history`.
 
 
+**`runs`** `{"id": 43, "type": "runs", "always": "once"}`: your answer to "Run it twice?" from now on: `ask`, `once` or `twice`. At any time; while it is asked, it answers too. The table keeps it, so it counts while you are disconnected.
+`you.runs` is your own, `null` if you never said it at this table; nobody else is told before it is used.
+
 **`straddle`** `{"id": 40, "type": "straddle", "on": true}`: straddle whenever I can, until taken back. By anybody at any time, so the deal never waits for it; it counts from the next deal. `illegal` while the host
 has `straddle` off (taking it back always works). `you.straddle` is your own answer; nobody else is told before the deal. At the deal it is used if three or more are dealt in, the hand is no bomb pot or
 flip, and the player left of the big blind (with three: the button) has said so, is connected and has more than twice the big blind. The log then has `{"type": "straddle", "seat": 4, "amount": 20}` after the blinds.
@@ -282,7 +287,7 @@ flip, and the player left of the big blind (with three: the button) has said so,
 `forbidden` (you are not in `flip.eligible`), `table_full` (the deck has no cards for one more in this game; not possible with six seats).
 
 **`show`** `{"id": 10, "type": "show", "cards": [0, 1]}`: positions in your own `cards`, shown to everyone. Only after a hand ends and
-before the next is dealt (at least 6 seconds, see `next_hand_at`). Error `too_late`.
+before the next is dealt (see `next_hand_at`). Error `too_late`. The first time each player does it, the next deal waits until 3 seconds after it at least.
 **`rabbit`** `{"id": 18, "type": "rabbit", "hand": "8066b58c309b3501"}`: after a hand that ended before the board was complete, shows the
 **whole table** the board cards that would have come. Until the next deal, from anyone who was dealt into that hand, folded or not. The
 cards arrive as `state.rabbit`, and the table log says who asked. A second ask is `ok` and changes nothing. Nobody's hole cards are shown.
@@ -310,13 +315,14 @@ before the first hand. One open request each. The host's own is approved at once
 - Nobody but you, the host and the co-host learns of a request. When chips land the table log says "Leo rebought 1000".
 - Errors: `rebuy_open` (you have one open, or approved and waiting), `too_many_chips` (stack and amount together above 10,000,000).
 
-- `limit` (optional): a stop loss, the most this person wants to buy in all. The host's yes covers it, and after that a rebuy that keeps `bought_in` within `you.limit` is approved at once. Raising it needs the host, lowering it does not. A seat request takes `limit` too, and `approve` may change it. Only the person, the host and the co-host see it, in `you`, `requests` and `rebuys`.
+- Without asking it is approved up to `you.credit` in all, else it waits for host or co-host. Past `you.limit` it is refused with `own_limit`, whatever the host allows. See Ledger in SPEC.md for every combination.
+- `limit` (optional): sets `you.limit` at once, together with the chips. At a table without a credit line (`table.credit` 0) the host's yes to the chips also lets them buy up to it without asking. A seat request takes `limit` too: there
+  `approve` may say with its own `limit` up to where they need not ask. Only the person, the host and the co-host see it, in `you`, `requests` and `rebuys`.
 
 **`rebuy_cancel`** `{"id": 17, "type": "rebuy_cancel"}`: takes it back, also after approval as long as the chips have not landed. Error `no_rebuy`.
-**`bankroll`** `{"id": 41, "type": "bankroll", "limit": 5000}`: the total bankroll by itself, without buying. At any time, also during a hand; it never changes chips. `limit` must be there, `null` takes it away.
-- Up to what the host agreed to before, or `null`: counts at once. More: it waits in `state.bankrolls` until host or co-host answer, and `you.limit` stays as it was. A new one replaces the one that waits, so sending `you.limit` takes it back.
-- With a rebuy that asks for a limit too the newer of the two counts.
-- Errors: `below_bought_in`, `forbidden` for the host, whose rebuys need no yes (hide the field from them).
+**`bankroll`** `{"id": 41, "type": "bankroll", "limit": 5000}`: your own limit, the most chips you will bring in all. At any time, also during a hand; it never changes chips. `limit` must be there, `null` takes it away.
+- It counts at once. If `table.credit` is 0 and it is more than `you.credit`, the host is also asked whether you may buy up to it without asking: that waits in `state.bankrolls`. A new one replaces the one that waits, and sending `you.limit` again takes the question back.
+- Errors: `below_bought_in`, `rebuy_waits` (chips you asked for would go past it).
 
 **`chat`** `{"id": 13, "type": "chat", "text": "nice hand"}`: 1 to 200 characters.
 **`throw`** `{"id": 14, "type": "throw", "person": "c96fe4c7b93eb33c", "item": "tomato"}`: at somebody else who has a seat, at any time. `item` is `tomato`, `egg`, `pie`, `fish`, `beer`, `rose`, `clover` or
@@ -356,28 +362,45 @@ Draw host controls from `you.can`, which lists the types this person may send ri
 **`rebuy_answer`** (host, co-host) `{"id": 32, "type": "rebuy_answer", "person": "c96fe4c7b93eb33c", "ok": true, "amount": 500}`
 - `amount` is optional: what they asked for. The host may give more or less, a co-host the same or less. It is ignored with `"ok": false`, which drops the request without a word to the table.
 - An approval is final for host and co-host; only the player can still cancel it. To correct one, use `set_stack` afterwards.
-- Errors: `no_rebuy` (nothing open: cancelled, or already answered, so a double click pays once), `no_person`, `too_many_chips`, and
+- Errors: `no_rebuy` (nothing open: cancelled, or already answered, so a double click pays once), `no_person`, `too_many_chips`, `own_limit` (more than they let themselves), and
   `forbidden` when a co-host gives more than was asked, or answers their own: only the host can. `you.can` cannot show that, so hide the buttons on their own request.
 
 **`bankroll_answer`** (host, co-host) `{"id": 42, "type": "bankroll_answer", "person": "c96fe4c7b93eb33c", "ok": true, "limit": 5000}`: `limit` is the number that was asked for. If it has changed since, or is
-gone, the answer is `no_request`. `forbidden` for one's own.
+gone, the answer is `no_request`. `forbidden` for one's own. A yes is a credit line for that person, a no leaves their limit as it is.
+**`credit`** (host) `{"id": 45, "type": "credit", "person": "c96fe4c7b93eb33c", "limit": 5000}`: up to this in all that person buys without asking, `null` for only what `table.credit` gives. The higher of the two counts.
+What they asked for and what fits now is approved. Error `invalid` for the host themselves, who asks nobody.
 
-**`flip_start`** (anybody) `{"id": 36, "type": "flip_start", "amount": 100}`: a hand in which all who say yes put in exactly `amount` and there is no
+**`flip_start`** (anybody) `{"id": 36, "type": "flip_start", "amount": 100}`: a hand in which all who say yes put in `amount`, or all they have if that is less, and there is no
 betting. Any time, also while paused or before the first hand. From the host or co-host it is an offer, and two who say yes are enough. From anybody else it is a proposal:
 - More than half of `flip.eligible` must say yes (`flip.needs`), or there is none. Sending it is the proposer's own yes, so they are in `flip.in` from the start. The same `flip_join` answers both.
 - It closes at once when no majority is possible any more, or when the proposer leaves the table. Otherwise like the host's. The log says "No flip: 2 of 5 said yes, 3 needed".
+- The host or co-host can let it go on without the majority: with their own yes, or with **`flip_ok`** (host, co-host) `{"id": 38, "type": "flip_ok"}`, also while it still waits for the hand to end. `flip.needs` is `null` from then on and `flip_by.ok` is `true`; two who say yes are enough, and nobody is in it without their own yes. `no_flip` when there is no proposal to approve.
 - After one that came to nothing the proposer waits 60 seconds before the next, 10 if nobody had been asked yet: `you.flip_wait`.
 
-For both:
+**For somebody's whole stack**: `{"type": "flip_start", "of": "c96fe4c7b93eb33c", "amount": 1240}`. The server keeps who, not the number: `amount` is only what the page showed for them.
+- The amount is what they have when `state.flip` appears, so after the hand or round that is running, with rebuys. From then on it is fixed. The log says "The flip for Leo's stack is for 1310 each".
+- The proposer's own yes counts at once only if no hand is running and `amount` is what that person has. Otherwise they are asked like everybody else.
+- That person is asked too, and need not be in it: on a no, or when they sit out, leave or lose the connection once the amount is out, it goes on among the others. If they have left or have no chips before that, there is none: "No flip: Leo has no chips".
+- Errors besides those below: `flip_nobody` (they have no chips, are not connected or not there).
+
+**In a game of your choice**: `"game"` in `flip_start`, one of `table.games` or `"random"`, else `illegal`. Without it: see `state.flip.game` below.
+- `flip_by.game` has it while the flip waits or is open, `flip.game` in the question. `"random"` is drawn by the server when the flip is dealt, from the table's games with cards for everybody in it. The log says which.
+- If the host takes the game off the list before that, there is none: "No flip: Drawmaha is no longer on the list".
+- It is for this flip only. The next hand, the choice, and the game of the next flip are as if it had not been.
+
+For all of them:
+- `eligible` is everybody connected who has chips. Who has less than the amount is in for all they have, with side pots, and what nobody can match stays with its owner. `flip.share` is the most it takes from you: no more than you have, nor than one other person can match.
+- A yes is to the `share` of that moment. If it is more now, because chips came in, `yours` is `null` again and you are not in `in`.
 - During a hand it waits: `state.flip_next` has the amount, and `state.flip` appears when the hand is over.
 - `state.flip` stays up to 15 seconds, or until everyone in `eligible` has answered, but at least until the time to look at the last hand is over. Nobody is
   in without their own yes. Whoever leaves, loses the connection for 5 seconds or the chips before it closes is out.
-- With 2 or more in, the flip is dealt: `state.hand` with `"kind": "flip"`, one `ante` of `amount` each in the log, everybody's cards shown before the
+- With 2 or more in, the flip is dealt: `state.hand` with `"kind": "flip"`, one `ante` each in the log, of `amount` or all they have, everybody's cards shown before the
   flop, all five board cards, `done` at once. Best hand wins, ties and split pots as always. With fewer the table log says "The flip is off" and play goes on.
 - The button, the blinds and the count of hands per game do not move. `hand.button` may name another seat for a flip, if the button's player is not in it.
-- `state.flip.game`, later `hand.game`: the game of the hand before; with dealer's choice the last one chosen; before the first hand the table's game. Rotation and choice go
+- `state.flip.game`, later `hand.game`: the game that was picked, else that of the hand before, not counting flips; with dealer's choice the last one chosen; before the first hand the table's game. Rotation and choice go
   on as if there had been no flip. A flip has no draw: in the Drawmaha games the five cards dealt count for every part. In Crazy Pineapple everybody gets two cards, in Simultaneous Omaha Hold'em the first two of six are for Hold'em.
-- Errors: `flip_open` (one is waiting or open), `flip_too_big` (fewer than two connected players have that many chips), and for a proposal `flip_short` (you have fewer chips yourself) and `flip_wait`.
+- `flip_join` may carry `"amount"`, what the page said it takes. A yes to less than it takes by now is `stale`.
+- Errors: `flip_open` (one is waiting or open), `flip_too_big` (fewer than two connected players have chips, or none of them has that many), and for a proposal `flip_short` (you have no chips) and `flip_wait`.
 
 **`flip_cancel`** (whoever started it, host, co-host) `{"id": 37, "type": "flip_cancel"}`: until it is dealt. Errors `no_flip`, `forbidden` (somebody else's: `you.can` cannot show that, compare `flip_by.person`). The
 proposer's own `flip_join` with `"yes": false` does the same.
@@ -387,6 +410,8 @@ proposer's own `flip_join` with `"yes": false` does the same.
 stand-in while the host is away): the same as that person's own `sit_out` and `sit_in`. The running hand goes on and they still act in it, also when it is their turn. The table log says who did it, and so does
 their `you.put_out`. They come back with `sit_in`; a lost connection that returns does not do it. `put_in` also works for somebody who ran out of time. Errors: `invalid` (yourself, a bot),
 `own_choice` (they sat out themselves, so only they can come back).
+**`buy_in`** (host) `{"id": 46, "type": "buy_in", "line": "8316f8df63c0b658", "free": true}`: who left with chips, or was removed, comes back with exactly those. `true` lets them buy in like somebody new, for once; `false` takes that
+back. Either `line`, from `state.comes_back`, or `request`, of somebody who asks right now. The ledger line goes on in any case. Errors: `no_line`, `no_request`.
 **`merge`** `{"id": 42, "type": "merge", "line": "8316f8df63c0b658", "into": "c96fe4c7b93eb33c"}`: the host says that `line`, of somebody who left, is the same person as `into`, who is seated or left too. See Ledger.
 **`unmerge`** `{"id": 43, "type": "unmerge", "line": "8316f8df63c0b658"}`: takes a line from `state.merged` out again. The table log tells of both. Errors: `no_line` (no such line, "Earlier players", or
 their hand is still running), `invalid` (a line with itself).
@@ -395,7 +420,7 @@ their hand is still running), `invalid` (a line with itself).
 In the ledger it changes `bought_in`, not `net`. If a rebuy is waiting too, the stack is set first and the rebuy added.
 **`settings`** `{"id": 27, "type": "settings", "stakes": {"small_blind": 10, "big_blind": 20}}`: any of `title`, `stakes`, `games`,
 `rotate_every`, `run_twice` and `roll` (both `"ask"` or `"off"`; for `roll` `"ask"` means on, see The roll), `choice` (`"off"`, `"random"`, `"hand"` or `"orbit"`), `draw` (`"game"`, `"all"`, `"bombs"` or `"double_bombs"`; used with `choice` `"random"`, see Random games), `act_seconds`, `bank_seconds`,
-`bank_hands`, `bomb` (0 for none, or up to 200 big blinds, also a fraction: 7.5 at 5/10 is 75 chips; not used with `choice` `"off"`; with `"random"` `draw` says when), `double` (`true` or `false`), `straddle` and `house` (`true` or `false`), `bounty`, `side`, `side_amount` and `side_cap` (see Side games), `throws` (`true` or `false`: may people throw things), `sweat` (`true` or `false`: may players show their cards to somebody who has folded), `watch` (`true` or `false`: may people watch; `false` sends away who does). Here `"act_seconds": null` means no limit; to leave it as it is, do not send it.
+`bank_hands`, `bomb` (0 for none, or up to 200 big blinds, also a fraction: 7.5 at 5/10 is 75 chips; not used with `choice` `"off"`; with `"random"` `draw` says when), `double` (`true` or `false`), `straddle` and `house` (`true` or `false`), `bounty`, `bounty_card`, `hot_streak`, `side`, `side_amount` and `side_cap` (see Side games), `rake` and `rake_cap` (see Rake), `throws` (`true` or `false`: may people throw things), `credit` (0, or up to how much in all anybody may buy in again without asking), `sweat` (`true` or `false`: may players show their cards to somebody who has folded), `watch` (`true` or `false`: may people watch; `false` sends away who does). Here `"act_seconds": null` means no limit; to leave it as it is, do not send it.
 Error `no_double`: see Random games. Error `too_many_players`: more people are seated than one of the `games` has cards for (`plo5` 8, `plo6` 7), so it cannot happen with six seats. Applied when the hand ends. `stakes` is replaced whole; keys left out go back to the defaults.
 **`transfer`** `{"id": 28, "type": "transfer", "person": "c96fe4c7b93eb33c"}`: they become host at once.
 **`cohost`** `{"id": 29, "type": "cohost", "person": "c96fe4c7b93eb33c"}`, or `null` for nobody. A co-host may `approve`, `decline` and `rebuy_answer` only.
@@ -407,7 +432,7 @@ If the host has been away 5 minutes and there is no co-host, the longest-seated 
 `you.can`. They can pause and resume, not start a table that never started.
 
 ### Watching
-Who watches uses the same socket and gets the same `state`, with `you` = `{"id", "name", "watching": true, "can": ["chat", "ask_seat", "move", "leave"], "asked": false}` and without what is for players: no `ledger`, `rebuys`, `bankrolls`, `requests`,
+Who watches uses the same socket and gets the same `state`, with `you` = `{"id", "name", "watching": true, "can": ["chat", "ask_seat", "move", "leave"], "asked": false, "back": null}` (`back` as in the answer to a stranger: what they left their seat with and will sit down with) and without what is for players: no `ledger`, `rebuys`, `bankrolls`, `requests`,
 `pin_locked` or `legal`, and no `yours` anywhere. All cards that are not open to the whole table are `{"down": true}`. They may send only what `can` lists: `chat`, `move` and `leave` as above, and
 **`ask_seat`** `{"id": 45, "type": "ask_seat", "stack": 1000, "limit": 5000, "note": "one more hour"}`: the usual request for a seat, in the table's own unit, all three optional. `you.asked` is `true` until it is answered. After a yes the next `state` on the
 same socket has `you.seat`. After a no they go on watching.
@@ -424,9 +449,9 @@ If your connection is slow, states in between are skipped. For animation and sou
            "stakes": {"small_bet": 20, "ante": 4, "bring_in": 5, "small_blind": 5, "big_blind": 10},
            "games": ["nlhe"], "rotate_every": 6, "run_twice": "ask", "roll": "ask", "choice": "off", "draw": "game", "drawn": null,
            "act_seconds": 30, "bank_seconds": 60, "bank_hands": 20, "bomb": 0, "double": false, "straddle": false,
-           "house": false, "bounty": 0, "side": "off", "side_amount": 0, "side_cap": 3, "throws": true, "sweat": true, "watch": true, "game": "nlhe", "next_game": "nlhe", "hands_left": 6},
- "you": {"id": "9c40d0b4f9c16bb9", "seat": 0, "sitting_out": false, "has_pin": true, "limit": null, "pick": null, "straddle": false, "bounty": null, "flip_wait": null, "put_out": null,
-         "can": ["act", "roll_offer", "roll_answer", "run_twice", "choose_game", "house_open", "house_bet", "house_act", "flip_join", "flip_start", "flip_cancel", "sit_out", "sit_in", "leave", "watch", "show", "rabbit", "chat", "throw", "sweat", "move", "move_answer", "rebuy", "rebuy_cancel", "bankroll", "approve", "decline",
+           "house": false, "bounty": 0, "bounty_card": 0, "hot_streak": 0, "side": "off", "side_amount": 0, "side_cap": 3, "rake": 0, "rake_cap": 0, "throws": true, "sweat": true, "watch": true, "credit": 0, "game": "nlhe", "next_game": "nlhe", "hands_left": 6},
+ "you": {"id": "9c40d0b4f9c16bb9", "seat": 0, "sitting_out": false, "has_pin": true, "limit": null, "credit": null, "pick": null, "straddle": false, "runs": null, "bounty": null, "bounty_card": null, "flip_wait": null, "put_out": null,
+         "can": ["act", "roll_offer", "roll_answer", "run_twice", "runs", "choose_game", "house_open", "house_bet", "house_act", "flip_join", "flip_start", "flip_cancel", "sit_out", "sit_in", "leave", "watch", "show", "rabbit", "chat", "throw", "sweat", "move", "move_answer", "rebuy", "rebuy_cancel", "bankroll", "approve", "decline",
                  "rebuy_answer", "bankroll_answer", "start", "pause", "put_out", "put_in", "kick", "set_stack", "merge", "unmerge", "settings", "transfer", "cohost", "lock", "unlock_pin"],
          "move_request": null},
  "people": [{"id": "9c40d0b4f9c16bb9", "name": "Maya", "seat": 0, "stack": 1000, "sitting_out": false, "away": false, "connected": true, "left": false, "bank": 60},
@@ -436,7 +461,7 @@ If your connection is slow, states in between are skipped. For animation and sou
  "ledger": [{"person": "9c40d0b4f9c16bb9", "name": "Maya", "bought_in": 1000, "stack": 1000, "net": 0, "left": false},
             {"person": "c96fe4c7b93eb33c", "name": "Leo", "bought_in": 1000, "stack": 1000, "net": 0, "left": false},
             {"person": "8316f8df63c0b658", "name": "Priya", "bought_in": 1000, "stack": 1000, "net": 0, "left": false}],
- "rebuys": [], "bankrolls": [], "rebuy_wait": null, "pays": [], "round": null, "squid": null, "winner": null, "short": null,
+ "rebuys": [], "bankrolls": [], "rebuy_wait": null, "pays": [], "round": null, "streak": null, "squid": null, "winner": null, "short": null,
  "house": null, "house_past": [],
  "hand": {"hand": "8066b58c309b3501", "game": "nlhe", "name": "No Limit Hold'em", "bomb": null, "button": 0, "turn": 0, "to_act": 0,
           "done": false, "street": "preflop", "pot": 15, "board": [], "pots": [], "wins": [],
@@ -457,7 +482,7 @@ If your connection is slow, states in between are skipped. For animation and sou
  "timer": {"seat": 0, "deadline": 1798334260595, "bank_deadline": 1798334320595},
  "sweats": [], "shown": {}, "rabbit": null, "next_hand_at": null, "chat": [], "history": [],
  "log": [{"at": 1798334230576, "text": "Leo joined with 1000"}],
- "requests": [], "pin_locked": [], "merged": [], "phones": []}
+ "requests": [], "pin_locked": [], "merged": [], "phones": [], "credits": [], "comes_back": []}
 ```
 
 | Field | Notes |
@@ -475,27 +500,33 @@ If your connection is slow, states in between are skipped. For animation and sou
 | `watchers` | who is watching, in the order they came. Everybody sees it |
 | `ledger` | everyone who ever sat, see below. The sum of `net` is always 0 |
 | `rebuys` | open and approved-but-waiting requests, oldest first: `{"person", "name", "amount", "at", "approved", "limit"}`. Host and co-host see all, a player only their own, so for them it is `[]` or one entry |
-| `bankrolls` | higher total bankrolls that wait for an answer, oldest first: `{"person", "name", "limit", "at"}`. Host and co-host see all, a player only their own |
+| `comes_back` | **host only**: `[{"line", "stack", "free"}]`, everybody who left with chips: what they come back with, or `free`: they may buy in like somebody new. See `buy_in` |
+| `credits` | **host only**: `[{"person", "limit"}]`, who has a credit line of their own. `you.credit` is what counts for you, the higher of that and `table.credit`; `null` without one, and for the host |
+| `bankrolls` | who wants to buy up to `limit` in all without asking, and waits for an answer, oldest first: `{"person", "name", "limit", "at"}`. Host and co-host see all, a player only their own |
 | `hand` | `null` before the first hand. After a hand it stays, `done: true`, until the next deal |
 | `hand.players` | in dealing order, left of the button first, so match by `seat`. Empty `cards` = folded or mucked. Someone who joined during the hand is in `people` but not here |
 | `hand.cards[]` | `{"down": true}`, or a card with its seal. Only your own carry `visible`: true when the others can see it |
-| `hand.pot` | includes bets on this street. `pots` lists the main and side pots collected so far. After the end, `pots` is `[]` and `pot` is what was won |
+| `hand.pot` | includes bets on this street. `pots` lists the main and side pots collected so far. After the end, `pots` is `[]` and `pot` is what was won, and the rake |
 | `sweats` | who shows their cards to somebody who has folded, in the hand that runs: `[{"from": <id>, "to": <id>}]`. An entry whose `to` is you also has `cards`: what `from` holds now, open, sorted. They are only here, never in `hand` or `history`, and gone when the hand is over |
-| `flip` | `null`, or while people may answer `{"amount": 100, "game": "nlhe", "deadline": 1798334245595, "in": ["9c40d0b4f9c16bb9"], "needs": null, "yours": null, "eligible": ["9c40d0b4f9c16bb9", "c96fe4c7b93eb33c"]}`. Everybody sees who is in. `needs`: how many must say yes to a proposal, it changes when people come or go; `null` for the host's. `yours`: your own answer, `null`, `true` or `false` |
-| `flip_next` | the amount of a flip that waits for this hand to end, or `null` |
-| `flip_by` | `null`, or whose flip is waiting or open: `{"person": <id>, "vote": true}`. `vote`: it is a proposal and needs a majority |
+| `flip` | `null`, or while people may answer `{"amount": 100, "game": "nlhe", "deadline": 1798334245595, "in": ["9c40d0b4f9c16bb9"], "needs": null, "yours": null, "eligible": ["9c40d0b4f9c16bb9", "c96fe4c7b93eb33c"]}`. Everybody sees who is in. `needs`: how many must say yes to a proposal, it changes when people come or go; `null` for the host's. `yours`: your own answer, `null`, `true` or `false`. For somebody's stack also `share`: the most it takes from you, `null` if you are not in `eligible` |
+| `flip_next` | the amount of a flip that waits for this hand to end, or `null`. For somebody's stack what they had when it was started: show their stack of now |
+| `flip_by` | `null`, or whose flip is waiting or open: `{"person": <id>, "vote": true}`. `vote`: it is a proposal and needs a majority. `of`: whose whole stack it is for, missing for a plain amount. `game`: the game that was picked, or `"random"`, missing if none was. `ok`: `true` when the host or co-host has approved a proposal, else missing |
 | `you.flip_wait` | when you may propose a flip again, or `null`. Nobody else is told. It does not hold for the host and co-host |
 | `hand.double` | `true` in a hand with two boards all along, else missing |
+| `hand.rake` | only in a hand that is over and from which some was taken, also in `history`: chips that nobody won. `hand.pot` is `wins` and `rake` together; `pots` are as before it was taken |
 | `hand.bomb` | the ante of a bomb pot, or `null`. In `history` too, but missing in hands from before there were any |
-| `pays` | side game payments since the last hand ended, `[]` during a hand: `[{"kind": "bounty", "seat": 2, "person": <id>, "name": "Priya", "each": 50, "missing": 0, "left": false, "moves": [{"from": 0, "to": 2, "amount": 50, "squids": null}]}]`. `person` collects a `bounty`, and pays for `stand` and `squid`. `squids`: how many the payment is for. `left`: this person left the table before winning; then `seat` and `from` are `null` if somebody else may sit there. `stand` and `squid` are paid from what was set aside. `missing`: what the payers did not have. `people[].stack` already has them, `hand.players[].stack` has not |
+| `pays` | side game payments since the last hand ended, `[]` during a hand: `[{"kind": "bounty", "seat": 2, "person": <id>, "name": "Priya", "each": 50, "missing": 0, "left": false, "moves": [{"from": 0, "to": 2, "amount": 50, "squids": null}]}]`. `person` collects a `bounty`, a `card` (the bounty card) and a `streak` (with `won`, how many in a row), and pays for `stand` and `squid`. `squids`: how many the payment is for. `left`: this person left the table before winning; then `seat` and `from` are `null` if somebody else may sit there. `stand` and `squid` are paid from what was set aside. `missing`: what the payers did not have. `people[].stack` already has them, `hand.players[].stack` has not |
 | `round` | the stand-up or squid round being played, or `null`: `{"kind": "squid", "amount": 10, "cap": 3, "stake": 1, "people": [{"person": <id>, "won": 0, "aside": 90}], "left": [{"person": <id>, "name": "Sam", "aside": 90}]}`. `won`: squids, or hands won in stand-up. `aside`: chips set aside, in neither `people[].stack` nor `hand`, but in `ledger[].stack`. `stake`: squids the next hand is for. `cap` is `null` in stand-up. `left`: who left before winning, what they had set aside is paid out at the end |
 | `squid` | what became of the last hand's squid, `null` during a hand or without one: `{"seat": 2, "person": <id>, "stake": 1, "got": 1, "held": 2, "why": null}`. `why`: `tie` (nobody won more than half of the main pot, it stays, one more next time; `seat` and `person` are `null`), `cap` (they hold the most, it is gone), `outside` (they are not in the round, it stays) |
 | `winner` | who won the last hand: more than half of the main pot, over all parts, boards and runs. `{"seat": 2}`, or `{"seat": null}` if nobody did. `null` during a hand, after a flip or a round with a bank, and in hands from older versions. Stand-up and squid go by it |
 | `short` | who could not set their top loss aside when the round started: `{"need": 120, "people": [<id>]}`. No people: fewer than three could, so there is no round, and `need` is what it takes with everybody. Else `null` |
 | `you.bounty` | `null`, or chips from each player: you won with seven-deuce and nobody saw it. Show both cards before the next deal to get them. Nobody else is told |
+| `you.bounty_card` | the same for the bounty card: chips from each player, already your part of the amount. Show that card before the next deal. Nobody else is told |
+| `hand.bounty_card` | the card named for this hand, `"Qs"`: only its code, for it is not dealt and has no seal. Missing when there is none. In `history` too. Whether you hold it is for the page to see in your own cards; nothing in the state says who has it |
+| `streak` | `null`, or who won the last hand that anybody won, and how many in a row: `{"person": <id>, "won": 2, "next": 50}`. `next`: what each other player pays if they win the next one too, 0 while that is not the third. Only while `hot_streak` is on |
 | `hand.kind` | `"flip"` for a flip, missing for every other hand. In `history` too |
 | `hand.roll` | only in a hand that ended with a roll, also in `history`: `{"seat": 0, "call": 40, "roll": 71, "picked": "fold"}`. Then `cards` of everybody who was still in are open, also of who folded by the roll or is `mucked`; `folded`, `shown` and `mucked` say what the hand itself did. Hands the showdown did not show are in `shown` too |
-| `run_twice` | `null`, or while it is asked `{"seats": [0, 2], "deadline": 1798334240595, "yours": null}`: the seats asked, when no answer becomes no, and your own answer, `null`, `true` or `false`. `yours` is there only if you are asked. After a restart the deadline moves, at least 10 seconds from then |
+| `run_twice` | `null`, or while it is asked `{"seats": [0, 2], "deadline": 1798334240595, "twice": [2], "yours": null}`: the seats asked, when no answer becomes no, the seats that said twice so far, and your own answer, `null`, `true` or `false`. `yours` is there only if you are asked. After a restart the deadline moves, at least 10 seconds from then |
 | `hand.boards` | only in a hand run twice, also in `history`: `[run 1, run 2]`, two lists of cards. Shared cards are in both; run 2 starts to grow when run 1 is complete. `hand.board` is run 1 |
 | `hand.wins[].run`, `hand.log[].run` | only in a hand run twice: `1` or `2`. Wins come per run, pot, half and winner; each pot is split in half, an odd chip to run 1. All wins come at the end |
 | `hand.wins` | `half`: `null`, or the half that was won in a split pot game. `[{"pot": 0, "half": null, "seat": 0, "amount": 30, "hand": "One pair"}]`. `hand` is `null` without a showdown. An uncalled bet comes back without a win |
@@ -507,12 +538,12 @@ If your connection is slow, states in between are skipped. For animation and sou
 | `rabbit` | `null`, or `{"by": <person id>, "cards": [{"card", "deck", "i", "salt"}]}`: the missing board cards in the order they would have come, each with its seal to check against `hand.seals`. Never part of `hand.board` or the result, so draw them apart. `null` again once the next hand is dealt |
 | `rebuy_wait` | `null`, or `{"people": [ids], "from": ms}`: these lost everything in the last hand, so the next one waits up to 10 seconds from `from` for them to ask for chips, and up to 15 more for the answer. It goes on as soon as all of them have chips or sit out. `next_hand_at` is when it starts at the latest. Those who sit out, are away or were broke before do not hold it up |
 | `choosing` | `null`, or while the table waits for a choice `{"seat": 0, "deadline": 1798334250595, "games": ["nlhe", "plo"], "bomb": 50, "double": false, "house": null, "yours": true}`: who gets the button and picks the game. `bomb`: chips each for a bomb pot, `null` when the host has them off. `double`: may the chooser ask for two boards. `house`: see Being the bank. Everybody gets the same but `yours` |
-| `next_hand_at` | when the next hand is dealt, or `null`, also while somebody is choosing the game. At least 6 seconds after the hand: a fold takes no more, a plain showdown about 9. Otherwise as long as the page needs to show the end, and 2.1 seconds to look at it: board cards that came at once, a flip, several parts or runs, a roll. That is 9 to 15 seconds for an all in, 13 to 18 for a flip, 17 to 22 for a roll. Worked out from the public view of the hand; a rabbit hunt does not change it |
-| `history` | the last 10 hands: `hand` as the public saw it, plus `shown`, `rabbit`, `pays`, `squid` and `winner` (all as above), without `seals` and `log`. Oldest first |
+| `next_hand_at` | when the next hand is dealt, or `null`, also while somebody is choosing the game. As long as the page needs to show the end, worked out from the public view of the hand, and a rest that goes by the pot: 1.6 seconds for a small one, 2.1 from 15 big blinds, 4.5 from 60 big blinds, or from 20 if it took half of somebody's stack. That is about 3 seconds for a small pot that nobody wanted, 9 for a small showdown, 12 for a big one, 9 to 17 for an all in, 13 to 18 for a flip, 17 to 22 for a roll. Cards shown and a rabbit hunt are seen for 3 seconds at least, and with the seven-deuce bounty on every fold in Hold'em leaves about 5. After a pause, or when a second player sits down, it is 6 seconds |
+| `history` | the last 10 hands: `hand` as the public saw it, plus `shown`, `rabbit`, `pays`, `squid` and `winner` (all as above), without `seals` and `log`. A flip has `each`: the most that somebody put in. Oldest first |
 | `chat` | last 50: `{"at", "person", "name", "text"}`, and `"watching": true` for a line of somebody who watched |
 | `log` | last 60 table events, ready to show: `{"at", "text"}`. At a table with cents a line that names amounts has a `¤` for each, and `amounts`, the numbers to put there in order |
 | `merged` | **host only**: ledger lines joined with `merge`, see Ledger |
-| `requests` | **host and co-host only**: `{"id", "name", "note", "stack", "limit", "at", "played_before", "same_name_as", "back", "near", "replaces", "refused", "watch", "watching"}`. `watch`: wants to watch, not to play. `watching`: is watching now and wants a seat. `back`: `{"bought_in", "stack"}` this browser left with, or `null`; the line goes on when they are approved. `near` (host only, else `[]`): `person` of lines that left under a name like this one, only as a question to the host. `played_before`: this browser was seated here once. `same_name_as`: the seated person whose name this is or looks like |
+| `requests` | **host and co-host only**: `{"id", "name", "note", "stack", "limit", "at", "played_before", "same_name_as", "back", "near", "replaces", "refused", "watch", "watching"}`. `watch`: wants to watch, not to play. `watching`: is watching now and wants a seat. `back`: `{"bought_in", "stack", "with", "waits"}` this browser left with, or `null`; the line goes on when they are approved. `with`: the stack they will sit down with, `null` if it can be chosen; `approve` with another `stack` is `comes_back`. `waits`: the hand they left in still runs, and they get what is left after it. `near` (host only, else `[]`): `person` of lines that left under a name like this one, only as a question to the host. `played_before`: this browser was seated here once. `same_name_as`: the seated person whose name this is or looks like |
 | `phones` | **host and co-host only**: ids of who is here on a phone, in seat order, see Screen. Always `[]` at a practice table. `choosing.small` is `true` for whoever picks the game while this list is not empty, and missing otherwise and for everybody else |
 | `pin_locked` | **host only**: ids of people whose PIN is locked after 5 wrong tries |
 
@@ -522,12 +553,22 @@ and you see the public view, like everyone else (so without `visible`). After a 
 ### Side games
 Host settings, also in `POST /api/tables`. Amounts are whole numbers like all others, up to 10,000,000.
 - `bounty`: 0 is off. In `nlhe`, whoever wins a whole pot (main or side) with a seven and a deuce gets it from everybody else dealt in. Cards that are open at the end pay at once; otherwise `show` does it.
+- `bounty_card`: 0 is off. Before each hand but flips the server names a card, `hand.bounty_card`. Who holds it at the end gets amount x (what they won of all pots) / (all pots), rounded down, from everybody else dealt in.
+  Open at the end it pays at once; otherwise `show` with that card does it.
+- `hot_streak`: 0 is off. The third hand in a row won by the same player pays them the amount from everybody else dealt in, the fourth twice that, the n-th n - 2 times. A hand is won with more than half of the main pot;
+  one that nobody won changes nothing. Leaving, or the host turning it off, ends the streak.
 - `side`: `"off"`, `"stand"` or `"squid"`, with `side_amount` above 0, else `invalid`. `side_cap`: the most squids one player can hold, 1, 2, 3 or 5. A round starts at a deal with three players or more who can set
   their top loss aside and keep a big bet or blind: `side_amount` x others, in squid also x `side_cap`. A change of any of the three ends a round between hands: nobody pays, all chips go back.
 - Payments move chips between players when a hand is over, so `net` changes and `bought_in` does not. What is set aside still counts in `ledger[].stack`. Nobody pays more than they have, and nothing is owed later.
 
+### Rake
+Host settings, also in `POST /api/tables`. Play chips that nobody at the table gets.
+- `rake`: percent of the pot, 0 (off) to 10 in steps of a half. `rake_cap`: the most for one hand, a whole number like all amounts, 0 for no cap. Other values: `invalid`. At a table with bots `rake` is `illegal`.
+- It starts with the next hand and is said in `log`. The hand that runs keeps what it was dealt with.
+- What the hand took is `hand.rake`. The sum of all hands is a ledger line, see below.
+
 ### Ledger
-`[{"person", "name", "bought_in", "stack", "net", "left"}]`: people at the table in seat order, then those who left, oldest first.
+`[{"person", "name", "bought_in", "stack", "net", "left"}]`: people at the table in seat order, then those who left, oldest first, and last, once some was taken, the rake: `{"person": "rake", "name": "Rake", "bought_in": 0, "stack": 36, "net": 36, "left": true}`. Nobody can be joined with it.
 - `net = stack - bought_in`: what they have won or lost by playing. It adds up to 0 over the ledger in every state, mid-hand too.
 - `stack`: chips now, or what they left with. **During a hand it is what they started the hand with**, because chips bet still count as
   theirs until the hand is over. So it differs from `people[].stack`, which has the bets taken off.
@@ -567,9 +608,9 @@ There is no message for these, on purpose. Keep the choice in the page, and when
 | `busy` | 503 | too many tables, or practice tables |
 | `unknown_type` `forbidden` | socket | no such message; not allowed for you |
 | `stale` `not_your_turn` `illegal` `too_late` | socket | see `act`, `run_twice`, `roll_offer`, `choose_game`, `show` and `rabbit` |
-| `rebuy_open` `no_rebuy` `too_many_chips` `below_bought_in` | socket | see `rebuy`, `rebuy_answer` and `bankroll` |
+| `rebuy_open` `no_rebuy` `too_many_chips` `below_bought_in` `own_limit` `rebuy_waits` `comes_back` | socket | see `rebuy`, `rebuy_answer` and `bankroll` |
 | `own_choice` `no_line` | socket | see `put_in`, `merge` |
-| `no_flip` `flip_open` `flip_too_big` `flip_short` `flip_wait` | socket | see the flip messages |
+| `no_flip` `flip_nobody` `flip_open` `flip_too_big` `flip_short` `flip_wait` | socket | see the flip messages |
 | `watch_full` | socket | 10 people are watching, all of them connected |
 | `no_request` `no_person` `name_taken` `seat_taken` `table_full` `need_players` `too_many_players` `no_double` | socket | see Host |
 

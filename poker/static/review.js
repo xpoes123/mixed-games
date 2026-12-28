@@ -1,15 +1,16 @@
 // Hand history: records hands from the states this browser gets, replays them, and counts your numbers.
 // Hands are kept in this browser only. Nothing here talks to the server.
 import { countOf, paid, partsWon } from "./ending.js";
-import { GAMES, LIMITS, anonymize, cutOf, fromRecord, halves, parse, steps, stringify } from "./handfile.js";
+import { GAMES, LIMITS, anonymize, cutOf, fromRecord, halves, outline, parse, steps, stringify } from "./handfile.js";
 import { num, payLine, signed } from "./money.js";
+import { KIND, ORDER, YOURS, count, measure, none, order, players, potSteps, press, pressSize, test, would } from "./review-filters.js";
 import { FOUR, LINES, LINES4, equity, sideHand, strength } from "./review-worker.js";
 
-const KEEP = 1000; // hands per table: a long evening. About 2,000 characters each
+const KEEP = 1000; // hands per table: a long evening. About 2,400 characters each
 const ROOM = 2_500_000; // characters for all tables together, so other parts of the page can still save things
 const PREFIX = "poker.review."; // then a hash of the table code, never the code itself
 const OLD = "poker.hands."; // the first version put the code here
-const BIG = 20; // big blinds
+const PAGE = 25; // rows of the list built at a time
 
 // ---- recording. A record is what handfile.js's fromRecord takes, plus done, sure, void and prev.
 
@@ -27,7 +28,7 @@ const hasDraw = (game) => Boolean(GAMES.get(game)?.streets.some((s) => s.draw));
 const known = (cards) => cards.filter((c) => c !== "??").length;
 
 /** One hand as it stands in one state. Hands from `state.history` have no log, so they give the result only. */
-export function capture(hand, state, shown = {}, rabbit = null, pays = []) {
+export function capture(hand, state, shown = {}, rabbit = null, pays = [], squid = null) {
   const rules = GAMES.get(hand.game), me = hand.players.find((p) => p.person === state.you.id);
   const log = hand.log || [], start = log.length ? starts(hand) : {}, stakes = { ...state.table.stakes };
   let vague = false;
@@ -43,9 +44,11 @@ export function capture(hand, state, shown = {}, rabbit = null, pays = []) {
   // In a game with draws your cards change. Kept by how often you have drawn, for the server tells nobody what was thrown away.
   const held = [], full = sum((rules?.streets || []).map((s) => s.deal.length));
   // Only from your own view: what everybody gets of a shown hand is sorted.
-  if (log.length && me && hasDraw(hand.game) && me.cards.every((c) => "visible" in c) && me.cards.length === full && known(names(me.cards)) === full) held[log.filter((e) => e.type === "draw" && e.seat === me.seat).length] = names(me.cards);
+  // A card offered face up is not theirs before they take it.
+  const offered = log.findLast((e) => (e.type === "draw_open" || e.type === "draw_keep") && e.seat === me?.seat)?.type === "draw_open";
+  if (log.length && me && !offered && hasDraw(hand.game) && me.cards.every((c) => "visible" in c) && me.cards.length === full && known(names(me.cards)) === full) held[log.filter((e) => e.type === "draw" && e.seat === me.seat).length] = names(me.cards);
   return {
-    id: hand.hand, at: state.now, game: hand.game, ...(hand.kind ? { kind: hand.kind } : {}), ...(hand.bomb ? { bomb: hand.bomb } : {}), ...(hand.double ? { double: true } : {}), ...(state.table.cents ? { cents: true } : {}), held: Array.from(held, (x) => x || null), button: hand.button, stakes, sure: !hand.done, vague,
+    id: hand.hand, at: state.now, game: hand.game, ...(hand.kind ? { kind: hand.kind } : {}), ...(hand.bomb ? { bomb: hand.bomb } : {}), ...(hand.double ? { double: true } : {}), ...(hand.rake ? { rake: hand.rake } : {}), ...(state.table.cents ? { cents: true } : {}), held: Array.from(held, (x) => x || null), button: hand.button, stakes, sure: !hand.done, vague,
     me: me?.seat ?? null,
     players: hand.players.map((p) => ({
       seat: p.seat, name: p.name, start: start[p.seat] ?? null, end: hand.done ? p.stack : null,
@@ -55,6 +58,7 @@ export function capture(hand, state, shown = {}, rabbit = null, pays = []) {
     extra: Object.fromEntries(Object.entries(shown).map(([seat, cards]) => [seat, names(cards)])),
     rabbit: rabbit ? names(rabbit.cards) : [], // cards that would have come: never part of the board
     pays, // of side games: not part of the hand, so not in its file
+    ...(squid?.got ? { squid: squid.got } : {}), // somebody won one with this hand
     done: hand.done, complete: hand.done && log.length > 0,
   };
 }
@@ -68,9 +72,9 @@ export function merge(a, b) {
   const staked = (b.sure || b.log.length > 0) && !a.sure && (b.sure || !a.log.length) ? b : a; // stakes come from the blinds. A view without them has those of the table, which may be new ones already
   for (const s in b.extra) extra[s] = longer(extra[s] || [], b.extra[s]);
   return {
-    ...a, at: Math.min(a.at, b.at), stakes: staked.stakes, vague: staked.vague, sure: a.sure || b.sure, me: a.me ?? b.me,
+    ...a, at: Math.min(a.at, b.at), stakes: staked.stakes, vague: staked.vague, sure: a.sure || b.sure, ...(a.rake || b.rake ? { rake: a.rake || b.rake } : {}), me: a.me ?? b.me,
     board: longer(a.board, b.board), boards: a.boards && b.boards ? a.boards.map((x, i) => longer(x, b.boards[i])) : a.boards || b.boards || null, log: longer(a.log, b.log), wins: longer(a.wins, b.wins), extra,
-    held: Array.from({ length: Math.max(a.held?.length || 0, b.held?.length || 0) }, (_, i) => late.held?.[i] || old.held?.[i] || null), rabbit: longer(a.rabbit || [], b.rabbit || []), pays: longer(a.pays || [], b.pays || []),
+    held: Array.from({ length: Math.max(a.held?.length || 0, b.held?.length || 0) }, (_, i) => late.held?.[i] || old.held?.[i] || null), rabbit: longer(a.rabbit || [], b.rabbit || []), pays: longer(a.pays || [], b.pays || []), ...(a.squid || b.squid ? { squid: a.squid || b.squid } : {}),
     done: a.done || b.done, complete: a.complete || b.complete,
     players: a.players.map((p) => {
       const q = b.players.find((x) => x.seat === p.seat) || p;
@@ -108,27 +112,32 @@ const seatOf = (list, seat) => list.find((x) => x.seat === seat);
 const payText = (p, v) => payLine(p, v.own && p.seat === v.f.me ? p.person : null, v.f.cents);
 const PLAYED = ["call", "bet", "raise", "complete"];
 
-/** hand: a checked hand, or null to use what the record knows. */
-export function facts(hand, rec) {
+/** hand: a checked hand, or null to use what the record knows. brief: for the list and the numbers, without the states of a replay. */
+export function facts(hand, rec, brief = false) {
   const { me } = hand || rec, cents = Boolean((hand || rec).cents);
-  const about = (wins, stakes) => {
-    const pot = sum(wins.map((w) => w.amount));
-    return { me, wins, pot, cents, showdown: wins.some((w) => w.hand), won: sum(wins.filter((w) => w.seat === me).map((w) => w.amount)),
-      big: pot >= BIG * (stakes.big_blind || stakes.small_bet) };
+  const about = (wins, stakes, rake = 0) => {
+    const pot = sum(wins.map((w) => w.amount)) + rake;
+    return { me, wins, pot, rake, cents, showdown: wins.some((w) => w.hand), won: sum(wins.filter((w) => w.seat === me).map((w) => w.amount)),
+      bb: stakes.big_blind || stakes.small_bet || 1 };
   };
   if (!hand) {
-    const mine = seatOf(rec.players, me), f = about(rec.wins, rec.stakes), game = GAMES.get(rec.game);
-    return { ...f, parts: game && halves(game), pots: null, players: rec.players, cards: mine?.cards || [], board: rec.board, boards: rec.boards || null, net: null, folded: Boolean(mine?.folded), foldedOn: null,
+    const mine = seatOf(rec.players, me), f = about(rec.wins, rec.stakes, rec.rake), game = GAMES.get(rec.game);
+    const played = Boolean(mine) && !mine.folded && (f.won > 0 || rec.board.length > 0), flip = rec.kind === "flip";
+    return { ...f, game: rec.game, put: played, allIn: false, bomb: Boolean(rec.bomb), double: Boolean(rec.double), twice: Boolean(rec.boards && !rec.double), flip,
+      playing: rec.players.filter((p) => p.seat !== me && !p.folded).map((p) => p.name), parts: game && halves(game), pots: null, players: rec.players, cards: mine?.cards || [], board: rec.board, boards: rec.boards || null, net: null, folded: Boolean(mine?.folded), foldedOn: null,
       atShowdown: Boolean(mine) && f.showdown && !mine.folded, complete: false, done: rec.done, void: Boolean(rec.void),
-      played: Boolean(mine) && !mine.folded && (f.won > 0 || rec.board.length > 0), against: [] };
+      played, against: [] };
   }
-  const states = steps(hand), end = states.at(-1), gap = hand.actions.find((a) => a.type === "gap");
-  const f = about(gap ? gap.wins : hand.actions.filter((a) => a.type === "win"), hand.stakes);
+  const states = brief ? outline(hand) : steps(hand), end = states.at(-1), gap = hand.actions.find((a) => a.type === "gap");
+  const f = about(gap ? gap.wins : hand.actions.filter((a) => a.type === "win"), hand.stakes, gap ? gap.rake : hand.actions.find((a) => a.type === "rake")?.amount);
   const mine = me === null ? [] : states.filter((s) => s.seat === me), first = hand.game.streets[0].name, chosen = mine.filter((s) => PLAYED.includes(s.type));
   const folded = me !== null && end.folded.includes(me), foldedOn = mine.find((s) => s.type === "fold")?.street ?? null;
   const sawFlop = me !== null && foldedOn !== first && end.board.length >= 3, after = me === null ? null : seatOf(hand.results, me).stack;
+  const flip = hand.game.forced === "blinds" && hand.stakes.ante > 0 && !hand.bomb, put = new Set(states.filter((s) => PLAYED.includes(s.type)).map((s) => s.seat)); // in a flip the ante is all there is
   return {
-    ...f, parts: halves(hand.game), pots: states.findLast((s) => s.type !== "win")?.pots || null, players: hand.seats, states, board: end.board, boards: end.boards || null, cards: me === null ? [] : end.cards[me].map((c) => c.card || "??"),
+    ...f, game: hand.game.key.replace(/(_flip|_double)+$/, ""), put: flip && me !== null || put.has(me), allIn: !flip && states.some((s) => s.all_in), bomb: Boolean(hand.bomb), double: Boolean(hand.game.boards),
+    twice: hand.actions.some((a) => a.type === "run_twice"), flip, playing: hand.seats.filter((x) => x.seat !== me && (put.has(x.seat) || !end.folded.includes(x.seat))).map((x) => x.name),
+    parts: halves(hand.game), pots: states.findLast((s) => s.type !== "win")?.pots || null, players: hand.seats, ...(brief ? {} : { states }), board: end.board, boards: end.boards || null, cards: me === null ? [] : end.cards[me].map((c) => c.card || "??"),
     net: after === null ? null : after - seatOf(hand.seats, me).stack, folded, foldedOn, atShowdown: me !== null && f.showdown && !folded,
     complete: hand.complete, done: f.wins.length > 0, void: false, sawFlop,
     quiet: Boolean(hand.bomb) || hand.game.forced === "blinds" && hand.stakes.ante > 0, // a bomb pot or a flip: nothing to decide before the flop
@@ -195,7 +204,7 @@ export function result(f, you = true) {
     if (f.folded) return !f.foldedOn ? "Folded" : f.foldedOn === "preflop" ? "Folded before the flop" : `Folded on the ${f.foldedOn}`;
     return `${who} won${seats.length === 1 && best ? ` with ${best}` : ""}`;
   }
-  return `${who} won ${num(f.pot, f.cents)}${seats.length === 1 && best ? ` with ${best}` : ""}`;
+  return `${who} won ${num(f.pot - f.rake, f.cents)}${seats.length === 1 && best ? ` with ${best}` : ""}`;
 }
 
 const RUN = { 1: "first", 2: "second" };
@@ -228,6 +237,7 @@ function sentence(s, hand, who) {
     case "return": return `${num(s.amount, Boolean(hand.cents))} not called, back to ${name ?? "you"}`;
     case "show": return say("show", "shows");
     case "muck": return say("muck", "mucks");
+    case "rake": return `Rake${n}`;
     case "win": return say("win", "wins", `${n}${a.hand ? ` with ${using(a)}` : ""}${a.run ? ` on the ${RUN[a.run]} board` : ""}`);
     default: return "";
   }
@@ -273,11 +283,12 @@ export function asText(hand) {
       if (s.board.length) row.push(...(s.boards || [s.board]).map((b, i) => `${s.boards ? `${RUN[i + 1]} ` : ""}board ${b.join(" ")}`));
       for (const seat of [f.me, ...f.against].filter((x) => x !== null && s.revealed.includes(x))) row.push(`${who(seat)} shows ${s.cards[seat].map((c) => c.card).join(" ")}`);
       next("Result");
-      row.push(result(f, false));
-    } else if (s.type === "win") {
+      row.push(result(f, false), ...(f.rake ? [`rake ${num(f.rake, f.cents)}`] : []));
+    } else if (s.type === "rake") continue; // with the wins
+    else if (s.type === "win") {
       if (title === "Result") continue;
       next("Result");
-      row.push(...gather(f.states.filter((x) => x.type === "win"), hand).map((x) => sentence(x, hand, who)), ...bust(f, hand));
+      row.push(...gather(f.states.filter((x) => x.type === "win"), hand).map((x) => sentence(x, hand, who)), ...bust(f, hand), ...(f.rake ? [`rake ${num(f.rake, f.cents)}`] : []));
     } else if (s.type !== "deal") row.push(sentence(s, hand, who));
   }
   next("");
@@ -305,7 +316,7 @@ export function stops(states) {
       drawing = true;
       if (next === "deal") continue; // told together with the new cards
     }
-    if (["show", "muck"].includes(type) && ["show", "muck"].includes(next) || type === "win" && ["win", "show"].includes(next)) continue; // cards shown by choice come with the result
+    if (["show", "muck"].includes(type) && ["show", "muck"].includes(next) || type === "rake" || type === "win" && ["win", "show"].includes(next)) continue; // cards shown by choice come with the result
     out.push(i);
   }
   return out;
@@ -361,10 +372,9 @@ export class Store {
     if (id === "skip") { this.skip = new Set(JSON.parse(text || "[]")); return; }
     if (text === null) { this.items.delete(id); return; }
     try {
-      const { rec, hand, rabbit = [], pays = [] } = JSON.parse(text), mine = this.items.get(id);
-      if (hand) facts(hand); // throws when it is not a sound hand
-      else if (!rec.players || !rec.log) return;
-      if (hand) this.items.set(id, { id, hand, rabbit, pays });
+      const { rec, hand, rabbit = [], pays = [], squid } = JSON.parse(text), mine = this.items.get(id);
+      if (hand ? !hand.actions || !hand.game : !rec.players || !rec.log) return; // whether the hand is sound is seen when it is read: 1,000 of them take a while
+      if (hand) this.items.set(id, { id, hand, rabbit, pays, ...(squid ? { squid } : {}) });
       else if (!mine?.hand) this.items.set(id, { id, rec: mine ? merge(mine.rec, rec) : rec });
     } catch { /* not ours, or from an older version */ }
   }
@@ -379,7 +389,7 @@ export class Store {
 
   put(item) {
     this.items.set(item.id, item);
-    this.write(this.key + item.id, JSON.stringify(item.hand ? { hand: item.hand, rabbit: item.rabbit, pays: item.pays } : { rec: item.rec }));
+    this.write(this.key + item.id, JSON.stringify(item.hand ? { hand: item.hand, rabbit: item.rabbit, pays: item.pays, squid: item.squid } : { rec: item.rec }));
   }
 
   write(key, text) {
@@ -432,7 +442,7 @@ export class Store {
     const { hand, history } = state;
     this.live = hand && !hand.done ? hand.hand : null;
     if (hand) {
-      const rec = capture(hand, state, hand.done ? state.shown : {}, hand.done ? state.rabbit : null, hand.done ? state.pays : []);
+      const rec = capture(hand, state, hand.done ? state.shown : {}, hand.done ? state.rabbit : null, hand.done ? state.pays : [], hand.done ? state.squid : null);
       if (!hand.done) rec.prev = history.at(-1)?.hand ?? null;
       this.absorb(rec);
     }
@@ -440,7 +450,7 @@ export class Store {
     history.forEach((h, i) => {
       const old = this.items.get(h.hand);
       // Hands that were missed go right after the one before them.
-      if (!old?.hand) this.absorb({ ...capture(h, state, h.shown, h.rabbit, h.pays), at: before === null ? state.now - history.length + i : before + 1 });
+      if (!old?.hand) this.absorb({ ...capture(h, state, h.shown, h.rabbit, h.pays, h.squid), at: before === null ? state.now - history.length + i : before + 1 });
       const item = this.items.get(h.hand);
       if (item) before = (item.hand || item.rec).at;
     });
@@ -448,7 +458,7 @@ export class Store {
       if (!rec || id === hand?.hand) continue;
       if (rec.done) {
         const sound = compile(rec);
-        if (sound) this.put({ id, hand: sound, rabbit: rec.rabbit || [], pays: rec.pays || [] });
+        if (sound) this.put({ id, hand: sound, rabbit: rec.rabbit || [], pays: rec.pays || [], ...(rec.squid ? { squid: rec.squid } : {}) });
       } else if (!rec.void && rec.prev !== undefined && !history.some((h) => h.hand === id)
         && (rec.prev === null ? history.length < 10 : history.some((h) => h.hand === rec.prev))) {
         this.put({ id, rec: { ...rec, void: true } }); // the hand before it is listed and it is not: it was cancelled
@@ -522,12 +532,6 @@ const cardRow = (cards, cls = "") => el("span", `rv-cards ${cls}`, null, ...card
 /** One chip as on the table. */
 const chips = (n) => el("span", "rv-chips", null, ...(art ? [art.chip(n)] : []));
 
-const FILTERS = [
-  ["played", "Played", "You put chips in by choice, or saw a flop", (f) => f.played],
-  ["won", "Won", "You won chips, split pots included", (f) => f.won > 0],
-  ["showdown", "Showdown", "At least two players got to the end", (f) => f.showdown],
-  ["big", "Big pots", `${BIG} big blinds or more`, (f) => f.big],
-];
 const clock = (at) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 const day = (at) => new Date(at).toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" });
 
@@ -547,14 +551,15 @@ async function toClipboard(text, near) {
   }
 }
 
-export function mountReview(root, { code, art: drawings }) {
+/** unit() is "chips" or "bb"; entries(ids) are the games as the menu has them, short(id) a game's name in a line. */
+export function mountReview(root, { code, art: drawings, unit = () => "chips", entries = (ids) => ids.map((id) => ({ name: id, games: [id], sizes: [] })), short = (id) => id }) {
   art = drawings;
   let storage = null;
   try { storage = window.localStorage; } catch { /* blocked */ }
   const store = new Store(storage, () => shown() && drawAll());
-  if (storage) (async () => { await moveOld(storage); store.open(await tableId(code)); })().catch(() => { store.saving = false; });
-  const on = new Set(), cache = new Map(), rows = new Map(), chances = new Map();
-  let imported = [], tab = "hands", picked = null, at = 0, list = [], state = null, worker = null, drawn = "", wanted = null;
+  if (storage) (async () => { await moveOld(storage); store.open(await tableId(code)); warm(); })().catch(() => { store.saving = false; });
+  const cache = new Map(), rows = new Map(), chances = new Map();
+  let imported = [], tab = "hands", picked = null, at = 0, list = [], state = null, worker = null, wanted = null;
 
   // The page owns `root` and shows it by `hidden`; it covers the table but not the side panel.
   const box = el("div", "rv"), outer = el("div", "rv-outer", null, box), sheet = el("dialog", "rv-sheet");
@@ -565,9 +570,19 @@ export function mountReview(root, { code, art: drawings }) {
   function look(item) {
     const source = item.hand || item.rec, old = cache.get(item.id);
     if (old?.source === source) return old;
-    const hand = item.hand || compile(item.rec), view = { id: item.id, at: source.at, source, hand, f: facts(hand, item.rec), rec: item.rec, own: !item.foreign, rabbit: item.rabbit || item.rec?.rabbit || [], pays: item.pays || item.rec?.pays || [] };
+    const hand = item.hand || compile(item.rec), view = { id: item.id, at: source.at, source, hand, f: facts(hand, item.rec, true), rec: item.rec, own: !item.foreign, rabbit: item.rabbit || item.rec?.rabbit || [], pays: item.pays || item.rec?.pays || [], squid: item.squid || item.rec?.squid };
     cache.set(item.id, view);
     return view;
+  }
+  /** All of them, newest first. One that is not sound, from an older version or changed by hand, is left out. */
+  const views = (items) => items.flatMap((x) => { try { return [look(x)]; } catch { store.items.delete(x.id); return []; } });
+  /** Reads the saved hands a few at a time while nobody waits for them, so that the list is there at once. */
+  function warm() {
+    const todo = store.sorted().filter((x) => !cache.has(x.id));
+    (function some() {
+      for (const until = performance.now() + 6; todo.length && performance.now() < until;) views([todo.pop()]);
+      if (todo.length) setTimeout(some, 60);
+    })();
   }
 
   // ---- top
@@ -589,64 +604,198 @@ export function mountReview(root, { code, art: drawings }) {
 
   // ---- list
 
-  const filters = el("div", "rv-filters"), ol = el("ol", "rv-rows"), foot = el("footer", "rv-foot"), importer = el("div", "rv-import"), empty = el("p", "rv-empty");
-  for (const [key, label, title] of FILTERS) {
-    const b = button("rv-pill", label, () => { if (!on.delete(key)) on.add(key); b.setAttribute("aria-pressed", on.has(key)); drawAll(); });
-    b.title = title;
-    b.setAttribute("aria-pressed", "false");
-    filters.append(b);
-  }
-  side.append(filters, importer, empty, ol, foot);
+  const sets = { hands: { on: none(), by: "new", open: false }, imported: { on: none(), by: "new", open: false } }; // on: the filters. by: the order
+  const setting = () => sets[tab === "imported" ? "imported" : "hands"], handsOf = (n) => (n === 1 ? "1 hand" : `${num(n, false)} hands`);
+  let all = [], m = measure([], "chips"), drawn = "", place = 0, built = PAGE;
+  const ol = el("ol", "rv-rows"), foot = el("footer", "rv-foot"), importer = el("div", "rv-import"), empty = el("p", "rv-empty"), panel = el("div", "rv-filters");
+  const toggle = button("btn small rv-toggle", "Filters", () => openFilters(!setting().open)), sorter = el("select"), bar = el("div", "rv-bar", null, toggle, sorter);
+  const words = el("p"), wipeOn = button("btn small", "Clear", () => { change(none()); toggle.focus(); }), active = el("div", "rv-on", null, words, wipeOn);
+  sorter.setAttribute("aria-label", "Order");
+  sorter.append(...ORDER.map(([key, label]) => { const o = el("option", "", label); o.value = key; return o; }));
+  sorter.addEventListener("change", () => { setting().by = sorter.value; fromTop(); drawAll(); });
+  wipeOn.setAttribute("aria-label", "Clear filters");
+  words.setAttribute("role", "status");
+  ol.addEventListener("scroll", () => { if (built < list.length && ol.scrollTop + 2 * ol.clientHeight > ol.scrollHeight) { built += PAGE; drawRows(); } }, { passive: true });
+  side.append(importer, bar, active, panel, empty, ol, foot);
 
+  /** Another list: from its top, and on a wide screen its first hand is the one beside it. */
+  function fromTop() {
+    built = PAGE;
+    place = ol.scrollTop = 0;
+    if (wide()) picked = null;
+  }
+  function change(on) { setting().on = on; fromTop(); drawAll(); }
+  function openFilters(open, focus = true) {
+    if (open && !all.length) return;
+    if (open && ol.offsetParent) place = ol.scrollTop;
+    if (open && !wide()) box.dataset.view = "list";
+    setting().open = open;
+    drawAll();
+    if (!open) ol.scrollTop = place;
+    if (focus) toggle.focus();
+  }
+
+  /** An amount of a hand as this person wants to see amounts. */
+  const amt = (v, n, say = num) => {
+    if (unit() !== "bb") return say(n, v.f.cents);
+    const tenths = Math.round(10 * n / v.f.bb);
+    return `${say(tenths * 10, true).replace(/(\.\d)0$/, "$1")} BB`;
+  };
+  const gameOf = (v) => (GAMES.has(v.f.game) ? short(v.f.game) : v.hand?.game.name || v.f.game);
+  /** In a line under the result: which game, how far it went, and what was special. */
+  function about(v) {
+    const { f } = v, own = v.own && f.me !== null;
+    return [gameOf(v), ...(f.flip ? ["flip"] : [(own ? f.atShowdown : f.showdown) && "showdown", f.allIn && "all-in"]), f.bomb && "bomb pot", f.double && "double board", f.twice && "run twice",
+      ...KIND.slice(-3).filter(([, , is]) => is(v)).map(([, label]) => lower(label)), !v.hand ? "result only" : !f.complete && "incomplete"].filter(Boolean).join(", ");
+  }
+  /** How it ended for you, and who won it. */
+  function outcome(v) {
+    const { f, own } = v, mine = own && f.me !== null;
+    if (f.void || !f.done || mine && !f.folded) return result(f, own);
+    const seats = [...new Set(f.wins.map((w) => w.seat))], who = seats.length > 2 ? `${seats.length} players` : listed(seats.map((s) => seatOf(f.players, s).name));
+    return mine ? `${result(f)}, ${who} won` : `${who} won${seats.length === 1 && f.wins[0].hand ? ` with ${using(f.wins[0])}` : ""}`;
+  }
   function row(v) {
     const { f } = v, b = button("rv-row", "", () => pick(v.id), "");
     b.removeAttribute("aria-label");
     const cards = f.cards.length ? cardRow(f.cards, f.folded ? "dim" : "") : el("span", "rv-none", v.own ? "Not dealt in" : "Cards not known");
     b.append(el("span", "rv-row-cards", null, cards, cardRow(f.board, f.board.length > 5 ? "tight" : "")),
-      el("span", `rv-net${v.own && f.net > 0 ? " up" : ""}`, v.own && f.net !== null ? signed(f.net) : ""),
-      el("span", "rv-how", result(f, v.own)), el("span", "rv-when", !v.hand ? "Result only" : f.complete ? (v.at ? clock(v.at) : "") : "Incomplete"));
+      el("span", `rv-net${v.own && f.net > 0 ? " up" : ""}`, v.own && f.net !== null ? amt(v, f.net, signed) : ""),
+      el("span", "rv-how", outcome(v)), el("span", "rv-size", null, ...(f.pot ? [el("small", "", "Pot "), amt(v, f.pot)] : [])),
+      el("span", "rv-about", about(v)), el("span", "rv-when", v.at && (v.hand || f.void) ? clock(v.at) : ""));
     return el("li", "", null, b);
   }
 
-  function drawList() {
-    const items = tab === "imported" ? imported : store.sorted().reverse(), all = items.map(look);
-    list = tab === "imported" ? all : all.filter((v) => FILTERS.every(([key, , , test]) => !on.has(key) || test(v.f)));
-    const live = new Set(items.map((x) => x.id));
-    for (const id of rows.keys()) if (!live.has(id)) { rows.delete(id); cache.delete(id); }
-    const nodes = list.map((v) => {
+  /** The rows on the screen and the next ones: the rest is built when somebody gets there. */
+  function drawRows() {
+    const nodes = list.slice(0, built).map((v) => {
       let r = rows.get(v.id);
-      if (r?.source !== v.source) rows.set(v.id, r = { source: v.source, li: row(v) });
-      if (v.id === picked) r.li.firstChild.setAttribute("aria-current", "true"); else r.li.firstChild.removeAttribute("aria-current");
+      if (r?.v !== v || r.unit !== m.unit) rows.set(v.id, r = { v, unit: m.unit, li: row(v) });
+      const b = r.li.firstChild, now = v.id === picked;
+      if (b.hasAttribute("aria-current") !== now) { if (now) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current"); }
       return r.li;
     });
-    const key = nodes.length && list.map((v) => v.id).join();
-    if (key !== drawn || nodes.some((n, i) => ol.children[i] !== n)) ol.replaceChildren(...nodes);
-    drawn = key;
-    filters.hidden = tab !== "hands";
-    importer.hidden = tab !== "imported";
-    empty.hidden = list.length > 0;
-    empty.textContent = tab === "imported" ? "Open a hand file from a friend, or one you saved before." : all.length ? "No hand fits these filters." : "Hands show up here when they end.";
+    const had = ol.children.length;
+    if (had <= nodes.length && nodes.every((n, i) => i >= had || ol.children[i] === n)) return ol.append(...nodes.slice(had));
+    const top = ol.scrollTop;
+    ol.replaceChildren(...nodes);
+    ol.scrollTop = top;
+  }
+  /** The row of the hand that is open, built and in sight. */
+  function reveal() {
+    const i = list.findIndex((v) => v.id === picked);
+    if (i < 0) return;
+    if (i >= built) { built = i + PAGE; drawRows(); }
+    rows.get(picked).li.scrollIntoView({ block: "nearest" });
+  }
+
+  function drawList() {
+    const set = setting(), was = all;
+    all = views(tab === "imported" ? imported : store.sorted()).reverse();
+    m = measure(all, unit());
+    const key = [tab, m.unit, set.by, set.open, set.on.pot, ...["part", "games", "who", "kind"].flatMap((k) => ["", ...set.on[k]])].join("\n");
+    if (key !== drawn || all.length !== was.length || all.some((v, i) => v !== was[i])) {
+      drawn = key;
+      list = order(all.filter((v) => test(v, set.on, m)), set.by, m);
+      const live = new Set([...store.items.keys(), ...imported.map((x) => x.id)]);
+      for (const id of cache.keys()) if (!live.has(id)) { rows.delete(id); cache.delete(id); }
+      if (set.open) drawFilters();
+      drawOn();
+    }
+    if (!set.open) drawRows();
+    side.dataset.filters = set.open ? "open" : "shut";
+    importer.hidden = tab !== "imported" || set.open;
+    bar.hidden = !all.length;
+    empty.hidden = list.length > 0 || set.open;
+    empty.textContent = all.length ? "No hand fits these filters." : tab === "imported" ? "Open a hand file from a friend, or one you saved before." : "Hands show up here when they end.";
     drawFoot(all.length);
   }
 
+  const potName = (step) => {
+    const inChips = num(Math.round(step * m.base * 100), true), inBig = `${num(step, false)} BB`;
+    return m.unit === "bb" ? [inBig, m.same ? inChips : ""] : [inChips, m.same ? inBig : ""];
+  };
+  /** The games of these hands as the menu has them, with the kinds that came up. */
+  function menu() {
+    const played = new Map(all.map((v) => [v.f.game, v])), ids = [...new Set([...GAMES.keys(), ...played.keys()])].filter((id) => played.has(id));
+    return entries(ids).map((e) => (GAMES.has(e.games[0]) ? e : { ...e, name: gameOf(played.get(e.games[0])) }));
+  }
+  /** What is on, in one line. */
+  function drawOn() {
+    const { on, open, by } = setting(), n = count(on), games = on.games.size ? menu().flatMap((e) => (e.games.every((id) => on.games.has(id)) ? [e.name] : e.games.filter((id) => on.games.has(id)).map((id) => short(id)))) : [];
+    const say = [on.pot && `pot ${potName(on.pot)[0]} or more`, ...YOURS.filter(([k]) => on.part.has(k)).map(([, label]) => lower(label)), ...games, ...on.who, ...KIND.filter(([k]) => on.kind.has(k)).map(([, label]) => lower(label))].filter(Boolean).join(", ");
+    active.hidden = !n || open;
+    words.replaceChildren(...(n ? [el("b", "", `${num(list.length, false)} of ${num(all.length, false)}`), ` ${cap(say)}`] : []));
+    words.title = n ? cap(say) : "";
+    toggle.textContent = n ? `Filters: ${n}` : "Filters";
+    toggle.setAttribute("aria-expanded", open);
+    sorter.value = by;
+  }
+
+  const options = new Map(), sections = new Map(); // the same elements for as long as they are needed, so that a press is never lost to a new hand
+  const keep = (node, kids) => { if (kids.length !== node.children.length || kids.some((k, i) => node.children[i] !== k)) node.replaceChildren(...kids); };
+  function option(id, label, more, n, on, press) {
+    let o = options.get(id);
+    if (!o) options.set(id, o = button("rv-opt", "", () => o.press(), el("span", "", null, el("b"), el("small")), el("i")));
+    o.removeAttribute("aria-label");
+    o.press = press;
+    const [name, extra] = o.firstChild.children;
+    for (const [e, text] of [[name, label], [extra, more], [o.lastChild, num(n, false)]]) if (e.textContent !== text) e.textContent = text;
+    o.setAttribute("aria-pressed", on);
+    o.disabled = !n && !on;
+    return o;
+  }
+  function drawFilters() {
+    const { on } = setting(), any = none(), shown = [];
+    const section = (key, title, kids, note = "") => {
+      if (!kids.length) return;
+      let s = sections.get(key);
+      if (!s) sections.set(key, s = el("section", "", null, el("h3", "", null, title, el("small", "", note)), el("div")));
+      s.setAttribute("aria-label", title);
+      s.setAttribute("role", "group");
+      keep(s.lastChild, kids);
+      shown.push(s);
+    };
+    const pick = (group, key, label, more = "", next = press(on, group, key), pressed = group === "pot" ? on.pot === key : on[group].has(key)) =>
+      option(`${group} ${key}`, label, more, would(all, on, m, group, key), pressed, () => change(next));
+    section("pot", "Pot of at least", potSteps(all, m, on.pot).map((step) => pick("pot", step, ...potName(step))));
+    if (tab === "hands") section("part", "You", YOURS.filter(([key]) => on.part.has(key) || would(all, any, m, "part", key)).map(([key, label]) => pick("part", key, label)));
+    const games = menu();
+    if (games.length > 1 || games[0]?.sizes.length) section("games", "Game", games.flatMap((e) => {
+      const some = e.games.some((id) => on.games.has(id)), whole = e.games.every((id) => on.games.has(id));
+      return [pick("games", e.games, e.name, "", press(on, "games", some && !whole ? e.games.filter((id) => on.games.has(id)) : e.games), some),
+        ...(some ? e.sizes.map(([n, id]) => { const o = pick("games", [id], typeof n === "number" ? `${n} cards` : `With ${n}`, "", pressSize(on, e.games, id), on.games.has(id)); o.classList.add("sub"); return o; }) : [])];
+    }));
+    section("who", "Who played it", players(all).map((name) => pick("who", name, name)), "Put chips in, or stayed to the end");
+    section("kind", "Kind of hand", KIND.filter(([key, , is]) => on.kind.has(key) || all.some(is)).map(([key, label]) => pick("kind", key, label)));
+    keep(panel, shown);
+  }
+
   function drawFoot(total) {
-    const files = list.filter((v) => v.hand), left = list.length - files.length, own = tab === "hands";
-    const send = button("btn small", !files.length ? "Export" : `Export ${files.length === 1 ? "1 hand" : `${files.length} hands`}`, () => openExport(files, left));
+    const files = list.filter((v) => v.hand), left = list.length - files.length, own = tab === "hands", key = [tab, total, list.length, files.length, store.saving, setting().open, count(setting().on)].join();
+    if (foot.dataset.key === key) return; // a question that stands here stays
+    foot.dataset.key = key;
+    if (setting().open) {
+      const clear = button("btn small", "Clear filters", () => change(none()));
+      clear.disabled = !count(setting().on);
+      return foot.replaceChildren(button("btn small white rv-show", list.length ? `Show ${handsOf(list.length)}` : "No hand fits", () => openFilters(false)), clear);
+    }
+    const send = button("btn small", !files.length ? "Export" : `Export ${list.length === total && total > 1 ? "all " : ""}${handsOf(files.length)}`, () => openExport(files, left));
     send.disabled = !files.length;
-    const wipe = button("btn small", own ? "Clear" : "Remove all", () => {
-      const yes = button("btn small red", `Delete ${total === 1 ? "1 hand" : `${total} hands`}`, () => {
+    const wipe = button("btn small", own ? "Delete all" : "Remove all", () => {
+      const yes = button("btn small red", `Delete ${handsOf(total)}`, () => {
         if (own) store.clear(state); else imported = [];
         picked = null;
         box.dataset.view = "list";
         drawAll();
         box.focus();
       });
-      foot.replaceChildren(yes, button("btn small", "Keep", () => drawFoot(total)));
+      foot.replaceChildren(yes, button("btn small", "Keep", () => { delete foot.dataset.key; drawFoot(total); }));
       yes.focus();
     });
     wipe.disabled = !total;
-    foot.replaceChildren(send, wipe, el("p", "", !own ? "Not saved. Gone when you close the page."
-      : store.saving ? `Saved in this browser only. Last ${KEEP} hands.` : "This browser is not saving hands. They are gone when you close the page."));
+    foot.replaceChildren(send, wipe, el("p", own && !store.saving ? "bad" : "", !own ? "Not saved. Gone when you close the page."
+      : store.saving ? `Saved in this browser only. Last ${num(KEEP, false)} hands.` : "This browser is not saving hands. They are gone when you close the page."));
   }
 
   // ---- import and export
@@ -671,7 +820,7 @@ export function mountReview(root, { code, art: drawings }) {
       fresh++;
     }
     const again = hands.length - fresh;
-    report.replaceChildren(el("p", "", `${fresh === 1 ? "1 hand" : `${fresh} hands`} added${again ? `, ${again} already here` : ""}${errors.length ? `, ${errors.length} not read` : ""}.`),
+    report.replaceChildren(el("p", "", `${handsOf(fresh)} added${again ? `, ${again} already here` : ""}${errors.length ? `, ${errors.length} not read` : ""}.`),
       ...errors.slice(0, 5).map((e) => el("p", "bad", `${e.hand ? `Hand ${e.hand}: ` : ""}${e.action ? `action ${e.action}, ` : ""}${e.message}`)));
     if (hands.length) paste.value = "";
     drawAll();
@@ -709,7 +858,7 @@ export function mountReview(root, { code, art: drawings }) {
       sheet.close();
     });
     const copy = button("btn wide", "Copy", async () => said(copy, await toClipboard(text(), sheet) ? "Copied" : "Copying is blocked"));
-    sheet.replaceChildren(el("h2", "", `Export ${views.length === 1 ? "1 hand" : `${views.length} hands`}`), cardsRow, peopleRow,
+    sheet.replaceChildren(el("h2", "", `Export ${handsOf(views.length)}`), cardsRow, peopleRow,
       ...(left ? [el("p", "note", `${left} known by result only ${left === 1 ? "is" : "are"} left out.`)] : []), save, copy);
     sheet.setAttribute("aria-label", "Export");
     sheet.showModal();
@@ -718,9 +867,11 @@ export function mountReview(root, { code, art: drawings }) {
 
   // ---- one hand
 
-  let view = null, seen = [], parts = null;
+  let view = null, seen = [], parts = null, spot = null, ups = null;
 
   function pick(id, focus = true) {
+    if (box.dataset.view === "list") place = ol.scrollTop;
+    if (setting().open && !wide()) openFilters(false, false);
     picked = id;
     at = 0;
     box.dataset.view = "detail";
@@ -728,10 +879,31 @@ export function mountReview(root, { code, art: drawings }) {
     if (focus && !wide()) parts?.next.focus();
   }
 
+  /** Where in the list this hand is. The list goes on while it is open. */
+  function drawPlace() {
+    if (!spot) return;
+    const i = list.indexOf(view), text = `${num(i + 1, false)} of ${num(list.length, false)}`;
+    if (spot.textContent !== text) spot.textContent = text;
+    ups.forEach((b, k) => { b.disabled = !list[i + (k ? 1 : -1)]; });
+  }
+  function step(d) {
+    const to = list[list.findIndex((v) => v.id === picked) + d];
+    if (!to) return;
+    pick(to.id, false);
+    reveal();
+    if (!root.contains(document.activeElement)) (ups?.find((b) => !b.disabled) || box).focus(); // the button that was pressed is gone with the old hand
+  }
+  function back2list() {
+    box.dataset.view = "list";
+    ol.scrollTop = place;
+    reveal();
+    rows.get(picked)?.li.firstChild.focus({ preventScroll: true });
+  }
+
   /** A hand this cannot draw still shows how it ended. */
   function drawDetail() {
     const v = list.find((x) => x.id === picked) || null;
-    if (v === view && v) return;
+    if (v === view && v) return drawPlace();
     try { fill(v); } catch (e) {
       if (!v || v.broken) throw e;
       v.broken = true;
@@ -742,16 +914,18 @@ export function mountReview(root, { code, art: drawings }) {
   function fill(v) {
     const same = view && v && view.id === v.id;
     view = v;
-    parts = null;
+    parts = spot = ups = null;
     pane.replaceChildren();
     if (!v) { pane.append(el("p", "rv-empty", list.length ? "Pick a hand." : "")); return; }
     if (!same) at = 0;
-    const back = button("rv-back", "All hands", () => { box.dataset.view = "list"; rows.get(picked)?.li.firstChild.focus(); }, icon("M15 5l-7 7 7 7"), el("span", "", "Back"));
+    const back = button("rv-back", "All hands", back2list, icon("M15 5l-7 7 7 7"), el("span", "", "Back"));
     back.removeAttribute("aria-label");
-    const { f } = v, hand = v.broken ? null : v.hand, top = el("div", "rv-top", null, back,
-      el("h2", "", hand ? titleOf(hand) : "Result only"),
-      el("span", "rv-when", null, ...(v.at && (hand || v.f.void) ? [el("span", "rv-day", `${day(v.at)}, `), clock(v.at)] : [])));
-    pane.append(top);
+    const hand = v.broken ? null : v.hand, f = hand ? facts(hand, v.rec) : v.f; // now with every state, to replay it
+    spot = el("span", "rv-spot");
+    ups = [button("icon", "Hand above in the list", () => step(-1), icon("M5 15l7-7 7 7")), button("icon", "Hand below in the list", () => step(1), icon("M5 9l7 7 7-7"))];
+    pane.append(el("div", "rv-top", null, back, el("div", "rv-title", null, el("h2", "", hand ? titleOf(hand) : "Result only"),
+      el("p", "rv-when", null, ...(v.at && (hand || v.f.void) ? [el("span", "rv-day", `${day(v.at)}, `), `${clock(v.at)}, `] : []), spot)), ...ups));
+    drawPlace();
     if (!hand) {
       const lines = el("dl", "rv-facts");
       const line = (k, ...x) => lines.append(el("dt", "", k), el("dd", "", null, ...x));
@@ -765,6 +939,7 @@ export function mountReview(root, { code, art: drawings }) {
       if (f.wins.some((w) => w.half || w.run)) for (const w of f.wins) line(seatOf(f.players, w.seat).name,
         [num(w.amount, f.cents), w.half && cap(HALF[w.half] || w.half), w.hand, w.run && (w.run > 1 ? "second board" : "first board")].filter(Boolean).join(", "));
       if (f.wins.length) line("Pot", num(f.pot, f.cents));
+      if (f.rake) line("Rake", num(f.rake, f.cents));
       pane.append(el("div", "rv-scroll", null, el("p", "note", f.void ? "The table stopped this hand and gave every bet back."
         : v.broken || v.rec?.log.length ? "This hand cannot be replayed step by step. This is how it ended." : "This browser was not connected during the hand, so only the end is known."), lines));
       return;
@@ -793,7 +968,7 @@ export function mountReview(root, { code, art: drawings }) {
       el("div", "rv-share", null, copy, button("btn small", "Export", () => openExport([v])),
         el("p", "note", mine ? `The text includes ${v.own ? "your cards" : "the saved player's cards"}, ${f.cards.join(" ")}, and every card that was shown.` : "The text includes every card that was shown."))),
       el("div", "rv-controls", null, el("div", "rv-jumps", null, ...jumps.map(([b]) => b)), el("div", "rv-steps", null, prev, count, next)));
-    parts = { table, rabbit, sides, caption, price, jumps, prev, next, count, review, note };
+    parts = { f, table, rabbit, sides, caption, price, jumps, prev, next, count, review, note };
     drawReview();
     show(Math.min(at, seen.length - 1));
   }
@@ -801,7 +976,7 @@ export function mountReview(root, { code, art: drawings }) {
   function show(n) {
     if (!parts || n < 0 || n >= seen.length) return;
     at = n;
-    const { hand, f, own } = view, i = seen[n], s = f.states[i], last = n === seen.length - 1;
+    const { hand, own } = view, { f } = parts, i = seen[n], s = f.states[i], last = n === seen.length - 1;
     const who = (seat) => (own && seat === hand.me ? null : seatOf(hand.seats, seat)?.name ?? "");
     // Steps shown together are told together.
     const from = n ? seen[n - 1] + 1 : 0, group = f.states.slice(from, i + 1);
@@ -829,7 +1004,7 @@ export function mountReview(root, { code, art: drawings }) {
   }
 
   function drawTable(s, last) {
-    const { hand, f, own } = view, base = hand.me ?? hand.seats[0].seat, size = Math.max(6, hand.seats.at(-1).seat + 1);
+    const { hand, own } = view, { f } = parts, base = hand.me ?? hand.seats[0].seat, size = Math.max(6, hand.seats.at(-1).seat + 1);
     // Six places on the felt. Files from bigger tables fold the extra seats into the free ones.
     const spots = hand.seats.length > 6 ? null : [...hand.seats].sort((a, b) => (a.seat - base + size) % size - (b.seat - base + size) % size);
     const place = (seat) => (size === 6 ? (seat - base + 6) % 6 : spots ? spots.findIndex((x) => x.seat === seat) : hand.seats.findIndex((x) => x.seat === seat));
@@ -855,7 +1030,7 @@ export function mountReview(root, { code, art: drawings }) {
 
   /** Your hand by street, and what it was worth against the hands that were shown. */
   function drawReview() {
-    const { hand, f, own, id } = view, { hands, streets } = hand.game, [first, ...rest] = hands;
+    const { hand, own, id } = view, { f } = parts, { hands, streets } = hand.game, [first, ...rest] = hands;
     parts.review.hidden = parts.note.hidden = true;
     if (!["high", "omaha_high", "line_high", "line4_high", "omaha_four", "holdem_two"].includes(first) || !streets.some((x) => x.board) || !f.cards.length || known(f.cards) < f.cards.length) return;
     if (f.folded && f.foldedOn === null) return; // folded while nobody was watching: which street is not known
@@ -927,7 +1102,7 @@ export function mountReview(root, { code, art: drawings }) {
   // ---- numbers
 
   function drawStats() {
-    const s = stats(store.sorted().map((x) => look(x).f)), share = ([a, b]) => (b ? percent(a / b) : "None yet"), of = ([a, b]) => (b ? `${a} of ${b}` : "");
+    const s = stats(views(store.sorted()).map((v) => v.f)), share = ([a, b]) => (b ? percent(a / b) : "None yet"), of = ([a, b]) => (b ? `${a} of ${b}` : "");
     const dl = el("dl", "rv-numbers");
     for (const [label, value, more, what] of [
       ["Hands", num(s.hands, false), "", "Hands you were dealt at this table."],
@@ -970,7 +1145,7 @@ export function mountReview(root, { code, art: drawings }) {
     drawList();
     if (!list.some((v) => v.id === picked)) {
       picked = null;
-      if (wide() && list.length) { picked = list[0].id; at = 0; rows.get(picked).li.firstChild.setAttribute("aria-current", "true"); }
+      if (wide() && list.length) { picked = list[0].id; at = 0; rows.get(picked)?.li.firstChild.setAttribute("aria-current", "true"); }
       else box.dataset.view = "list";
     }
     drawDetail();
@@ -979,18 +1154,13 @@ export function mountReview(root, { code, art: drawings }) {
   /** The table under this must not act on a key meant for the page above it. The shell sees its own keys (H, L, T, Escape) first. */
   function onKey(e) {
     const t = e.target;
-    if (!shown() || t.closest?.("dialog, textarea, input:not([type=checkbox])")) return;
+    if (!shown() || t.closest?.("dialog, textarea, select, input:not([type=checkbox])")) return;
     const here = t === document.body || root.contains(t);
     if (here || e.key.length === 1) e.stopImmediatePropagation();
     if (!here || e.ctrlKey || e.metaKey || e.altKey || tab === "stats") return;
-    const move = (d) => {
-      const i = list.findIndex((v) => v.id === picked) + d;
-      if (!list[i]) return;
-      pick(list[i].id, false);
-      rows.get(list[i].id).li.scrollIntoView({ block: "nearest" });
-    };
     const act = { ArrowLeft: () => show(at - 1), ArrowRight: () => show(at + 1), Home: () => show(0), End: () => show(seen.length - 1),
-      ArrowUp: () => move(-1), ArrowDown: () => move(1) }[e.key];
+      ArrowUp: () => step(-1), ArrowDown: () => step(1), f: () => openFilters(!setting().open), F: () => openFilters(!setting().open) }[e.key];
+    if (setting().open && e.key.toLowerCase() !== "f") return;
     if (!act) return;
     e.preventDefault();
     act();
@@ -1006,10 +1176,14 @@ export function mountReview(root, { code, art: drawings }) {
       turn.hidden = !next.legal;
       if (shown()) drawAll();
     },
+    /** Escape: closes the filters. True when there was something to close. */
+    back() { if (!setting().open || tab === "stats") return false; openFilters(false); return true; },
     /** handId: show this hand. Without it the list opens, on wide screens with the last hand beside it. */
     open(handId) {
-      if (handId) { tab = "hands"; on.clear(); filters.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", "false")); }
-      if (handId && store.sorted().some((x) => x.id === handId)) { picked = handId; at = 0; box.dataset.view = "detail"; }
+      sets.hands.open = sets.imported.open = false;
+      const asked = handId && views(store.sorted()).find((v) => v.id === handId);
+      if (handId) tab = "hands";
+      if (asked) { sets.hands.on = none(); picked = handId; at = 0; box.dataset.view = "detail"; }
       else { picked = null; box.dataset.view = "list"; }
       view = null;
       root.hidden = false;

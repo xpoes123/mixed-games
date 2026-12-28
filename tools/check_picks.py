@@ -1,4 +1,4 @@
-"""The total bankroll in the ledger, and the number of cards where a game is picked, on the real page. And a random game: the choice, and the names that run by.
+"""Your limit and the credit line, and the number of cards where a game is picked, on the real page. And a random game: the choice, and the names that run by.
   ~/code/games/games/venv/bin/python tools/check_picks.py [--out DIR] [--only bankroll|cards|chance] [--size WxH]
 Get 0 problems, then LOOK at the pictures."""
 import argparse
@@ -51,7 +51,7 @@ def bankroll(pw, size, out):
         mine = lambda: g.locator("#view-ledger tr.mine")
         p.still(s.view())
         g.keyboard.press("l")
-        p.need("No total bankroll" in mine().inner_text(), "the line says " + mine().inner_text())
+        p.need("You set no limit" in mine().inner_text(), "the line says " + mine().inner_text())
         p.fits("#panel", 4, "ledger-none" + k)
         edit = lambda v: (mine().get_by_role("button").click(), g.fill("dialog[open] input", v), g.click("dialog[open] .btn.white"), g.wait_for_timeout(250))
         edit("999")
@@ -61,22 +61,22 @@ def bankroll(pw, size, out):
         g.click("dialog[open] .btn.white")
         g.wait_for_timeout(300)
         want = 300050 if cents else 3000
-        p.need(p.sent[-1].get("limit") == want and t.raises[me]["limit"] == want and t.people[me].limit is None, f"asking sends {p.sent[-1:]}")
-        p.need("Asked" in g.locator("#toast").inner_text(), "after asking it says " + g.locator("#toast").inner_text())
+        p.need(p.sent[-1].get("limit") == want and t.raises[me]["limit"] == want and t.people[me].limit == want, f"asking sends {p.sent[-1:]}")
+        p.need("The host is asked" in g.locator("#toast").inner_text(), "after asking it says " + g.locator("#toast").inner_text())
         p.fits("#panel", 4, "asked" + k)
         t.command(boss, {"type": "bankroll_answer", "person": me, "ok": True, "limit": want}, s.now)
         p.push()
         g.wait_for_timeout(200)
-        p.need(mine().inner_text().startswith("Total bankroll 3,000" + ".50" * cents), "after the yes: " + mine().inner_text())
+        p.need(mine().inner_text().startswith("Your limit 3,000" + ".50" * cents) and "without asking" in mine().inner_text(), "after the yes: " + mine().inner_text())
         p.shot("ledger-set" + k)
         edit("2000")
         p.need(t.people[me].limit == 2000 * unit and "2,000" in mine().inner_text(), "less does not count at once")
         edit("9000")
         g.get_by_role("button", name="Take it back").click()
         g.wait_for_timeout(250)
-        p.need(not t.raises and t.people[me].limit == 2000 * unit, "it cannot be taken back")
+        p.need(not t.raises and t.people[me].limit == 9000 * unit, "it cannot be taken back")
         edit("")
-        p.need(t.people[me].limit is None and "No total" in mine().inner_text(), "it cannot be taken away")
+        p.need(t.people[me].limit is None and "no limit" in mine().inner_text(), "it cannot be taken away")
         bad += p.end()
         # The host.
         p = Page(pw, size, out, int(size.split("x")[0]) < 1000)
@@ -93,11 +93,11 @@ def bankroll(pw, size, out):
         g.wait_for_timeout(500)
         p.need(g.evaluate("window.__heard") > was, "the host hears nothing")
         words = g.locator("#notices").inner_text()
-        p.need("asks for a total bankroll of 5,000" in words, "the notice says " + words)
+        p.need("asks for a credit line of 5,000" in words, "the notice says " + words)
         p.fits("#notices", 2, "host-notice" + k)
         g.keyboard.press("l")
         g.wait_for_timeout(400)
-        p.need(g.locator("tr.mine").count() == 0, "the host has a total bankroll")
+        p.need("You set no limit" in g.locator("tr.mine").inner_text(), "the host cannot set a limit")
         p.fits("#panel", 4, "host-ledger" + k)
         g.locator("#view-ledger .card").get_by_role("button", name="Approve").click()
         g.wait_for_timeout(300)
@@ -108,7 +108,7 @@ def bankroll(pw, size, out):
         g.wait_for_timeout(700)
         g.keyboard.press("Shift+D")
         g.wait_for_timeout(300)
-        p.need(not t.raises and t.people[leo].limit == 5000 * unit, "the key for no does nothing")
+        p.need(not t.raises and t.credits[leo] == 5000 * unit, "the key for no does nothing")
         bad += p.end()
     return bad
 

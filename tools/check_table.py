@@ -1,5 +1,5 @@
 """Front-end checks for the real table: the page itself, header and panel included, with a table running in this process behind its socket.
-  ~/code/games/games/venv/bin/python tools/check_table.py [--out DIR] [--only layout|play|live|runs|extras|split|draw|picks|boards|felt|fits|rolls|fronts|square|cents|straddles|sides|throws|notices|ends|sweats] [--size NAME] [--workers N]
+  ~/code/games/games/venv/bin/python tools/check_table.py [--out DIR] [--only layout|play|live|runs|extras|split|draw|picks|boards|felt|fits|rolls|fronts|square|cents|straddles|sides|bounties|throws|notices|ends|sweats] [--size NAME] [--workers N]
 Run after every change to how the table looks or responds, get 0 problems, then LOOK at the pictures. Same sizes and rules as
 tools/check_ui.py, which checks the prototype; docs/UI_CHECKLIST.md says what and why."""
 import argparse
@@ -1564,6 +1564,72 @@ def sides(a):
     return f"{label} {name}", bad
 
 
+# The bounty card and the marks of a streak against everything they must not touch.
+CLEAR = r"""()=>{const R=e=>e.getBoundingClientRect(),bad=new Set(),on=(a,b)=>Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1,text=e=>{const d=document.createRange();d.selectNodeContents(e);return d.getBoundingClientRect()};
+  const all=[...document.querySelectorAll('.card,.slot,.chips .amt,.chips .pile,.dealer,.plate,.tag,.net,.drew,.made,.bar button,.pills button,#game b,#game small,nav button,.pot,.msg.on span,.mark span')].filter(e=>e.getClientRects().length&&(e.textContent||e.innerHTML||e.matches('.dealer,.slot'))&&getComputedStyle(e).visibility!='hidden'&&getComputedStyle(e.closest('.chips')||e).opacity!='0');
+  for(const m of document.querySelectorAll('.wanted:not(.off),.side')){if(!m.innerHTML||getComputedStyle(m).opacity=='0'||m.closest('.seat')?.dataset.slot==3&&document.querySelector('.card.at.fan.up,.notice'))continue;/* behind the open cards of the top seat, as the squid is */const r=text(m),n=m.className.split(' ')[0]=='side'?'the mark at '+m.closest('.seat').dataset.slot:'the bounty card';if(r.left<2||r.right>innerWidth-2||r.top<0)bad.add(n+' leaves the screen');
+    for(const x of all){if(x.contains(m)||x.matches('.plate')&&x.parentNode==m.parentNode)continue;if(on(r,x.matches('.mark span,.pot,.msg span,.made')?text(x):R(x)))bad.add(n+' on '+(x.className||x.tagName)+' '+x.textContent.slice(0,12))}}
+  return[...bad]}"""
+
+
+def bounties(a):
+    """The bounty card beside the name of the game, the mark on your own card, the streak at the seats, and what both pay. Alone and with the other side games."""
+    name, out, cents = a
+    bad, k = [], 100 if cents else 1
+    def need(ok, what): ok or bad.append(what)
+    label = "bounties-cents" if cents else "bounties"
+    with sync_playwright() as pw:
+        p = Browser(pw, name)
+        g, ev = p.g, p.g.evaluate
+        shot = lambda what: g.screenshot(path=f"{out}/{name}-{label}-{what}.png")
+        text = lambda q: ev("q=>(document.querySelector(q)?.textContent||'').replaceAll('\u2060','').replaceAll('\ufe0e','')", q)
+        kw = dict(cents=cents, blinds=(25, 50) if cents else (10, 20), stacks=[123475] * 6 if cents else None)
+        both = dict(bounty_card=1050 if cents else 50, hot_streak=2550 if cents else 25)
+        each = "10.50" if cents else "50"
+        # The form of the host, and the rules.
+        s = p.sim = Sim(**kw); p.still(s.view()); need(ev("document.querySelector('.wanted').classList.contains('off')"), "a bounty card at a table without one")
+        g.keyboard.press("s"); g.get_by_role("tab", name="Host").click(); g.wait_for_timeout(450); g.get_by_label("Bounty card").fill(each); g.get_by_label("Hot streak").fill("25.50" if cents else "25")
+        g.get_by_label("Bounty card").scroll_into_view_if_needed(); shot("host"); g.locator("#set-host form .btn.white").scroll_into_view_if_needed(); g.click("#set-host form .btn.white"); g.wait_for_timeout(300)
+        need({x: p.sent[-1].get(x) for x in both} == both, f"the form sends {p.sent[-1:]}"); g.keyboard.press("Escape"); g.wait_for_timeout(300)
+        # Every shape of board, with a streak at each seat, bets out, and beside the marks of a round.
+        n = 0
+        for game in ("nlhe", "plo6", Two("plo"), Two("drawmabacc"), "tictac", "tictacbacc", "tesseract"):
+            for i, side in enumerate(({}, {"side": "stand"}, {"side": "squid"})):
+                s = p.sim = Sim(**kw, game=game, sides={**both, **side, **({"side_amount": 100 * k} if side else {})}); n += 1; s.version = 1000 * n
+                for _ in range(6): s.passive()
+                if s.t.hand.legal()["raise"]: s.act(s.t.hand.legal()["raise"]["kind"], amount=min(60 * k, s.t.hand.legal()["raise"]["max"])); s.act("call")
+                mine = next(q for q in s.t.hand.view(0)["players"] if q["seat"] == 0)["cards"]
+                s.t.named = mine[(n + 1) % len(mine)]["card"] if i < 2 else next(c for c in ("2c", "3c", "4c", "5c", "6c", "7c") if all(x["card"] != c for x in mine))
+                for seat in range(6):
+                    s.t.streak = {"person": s.ids[seat], "won": 2 if seat % 2 else 9}
+                    if s.t.round and s.t.round["kind"] == "squid": s.t.round["people"][s.ids[seat]] = seat * 2
+                    v = s.view(); p.still(v); what = f"{game}{' ' + side['side'] if side else ''}"
+                    bad += [f"{what}: {x}" for x in ev(CLEAR) + (ev(MEASURE, v) + ev(SAME, v) if seat < 1 else []) if x != "cards hide the name at seat 0"]  # five cards of your own do that without a side game too
+                    need(len(ev("[...document.querySelectorAll('.run')].map(e=>e.textContent)")) == 1, f"{what}: the streak is not at one seat")
+                    if seat == 1: shot(what.replace(" ", "-"))
+                need(ev("document.querySelectorAll('.card.sought').length") == (i < 2), f"{what}: the mark on your own card")
+                need(text(".wanted") == "Bounty " + s.t.named[0].replace("T", "10"), f"{what}: the bounty card says {text('.wanted')}")
+            # The end of this one: nothing lies on the results either.
+            while s.t.hand: s.passive()
+            v = s.view(); v["rebuy_wait"] = None; p.still(v); bad += [f"{game} at the end: {x}" for x in ev(CLEAR)]; shot(f"{game}-end".replace(" ", "-"))
+        # Won with it and nobody saw it: a button, and the payment. It is your third in a row as well.
+        s = p.sim = Sim(**kw, sides=both); s.version = 50_000; s.t.streak = {"person": s.ids[0], "won": 2}
+        mine = next(q for q in s.t.hand.view(0)["players"] if q["seat"] == 0)["cards"]; s.t.named = mine[1]["card"]
+        p.still(s.view()); g.click(".wanted"); g.wait_for_timeout(120); need("in your hand: " + each + " from each" in text(".msg"), "a tap on the bounty card says " + text(".msg"))
+        g.click(".run"); g.wait_for_timeout(120); need(text(".msg") == f"You won 2 in a row. One more pays {'25.50' if cents else '25'} from each", "a tap on the streak says " + text(".msg"))
+        while s.t.hand: s.act("fold") if s.t._actor().id != s.ids[0] else s.passive()
+        p.push(); g.wait_for_timeout(5600); need([x["kind"] for x in s.t.history[-1]["pays"]] == ["streak"] and s.t.owed_card, "the hand did not end as meant")
+        need(text(".msg").startswith("You win 3 in a row: "), "after the third the table says " + text(".msg")); need(text(".run") == "3 in a row", "the mark says " + text(".run"))
+        bad += [f"offer: {x}" for x in ev(SAME, s.view())]; need(text(".show").startswith("Show ") and text(".show") != "Show cards", "no button to show the card: " + text(".show")); shot("offer")
+        g.click(".show"); g.wait_for_timeout(300); need(p.sent[-1].get("type") == "show" and p.sent[-1].get("cards") == [1], f"the button sends {p.sent[-1:]}"); g.wait_for_timeout(1700)
+        need(text(".msg").startswith(f"You win with the bounty card: {each} from each"), "after showing the table says " + text(".msg")); shot("paid"); bad += [f"paid: {x}" for x in ev(SAME, s.view()) + ev(CLEAR) if "face up" not in x]  # your other card stays open for you alone
+        g.keyboard.press("w"); g.wait_for_timeout(300); g.click("dialog[open] summary:has-text('Bounty card')"); g.wait_for_timeout(200); shot("rules-card"); g.click("dialog[open] summary:has-text('Hot streak')"); g.wait_for_timeout(200); shot("rules-streak")
+        need(f"Bounty card, {each}" in g.locator("dialog[open]").inner_text(), "the rules do not say what it costs"); g.keyboard.press("Escape"); g.wait_for_timeout(200)
+        bad += ["page error: " + e for e in p.errs]
+        p.b.close()
+    return f"{label} {name}", bad
+
+
 CONTRAST = r"""async()=>{const{setLook,CHOICES,cfg}=await import('/static/looks.js'),was=[cfg.cloth,cfg.felt],out=[],c=document.createElement('canvas').getContext('2d',{willReadFrequently:true}),e=document.querySelector('.mark span');
   const lum=s=>{c.fillStyle=s;c.fillRect(0,0,1,1);const[r,g,b]=[...c.getImageData(0,0,1,1).data].map(v=>(v/=255)<=.04045?v/12.92:((v+.055)/1.055)**2.4);return .2126*r+.7152*g+.0722*b};
   for(const[a]of CHOICES.cloth)for(const[b]of CHOICES.felt){setLook('cloth',a);setLook('felt',b);const h=lum(getComputedStyle(document.documentElement).getPropertyValue('--felt-hi').trim());out.push([a,b,(lum(getComputedStyle(e).color)+.05)/(h+.05)])}
@@ -1677,11 +1743,11 @@ def throws(args):
         # Little motion: no flight, only what lands.
         g.emulate_media(reduced_motion="reduce"); p.throw(1, 4, "egg"); g.wait_for_timeout(200); need(ev("document.querySelectorAll('.thing').length") == 0 and ev("[...document.querySelectorAll('.landed')].some(e=>getComputedStyle(e).opacity>.9)"), "with little motion it flies, or nothing is seen"); need(ev("[...document.querySelectorAll('.mess')].every(e=>getComputedStyle(e).opacity<.5)"), "with little motion it hides the text of the plate"); shot("calm"); g.wait_for_timeout(1500); need(ev(LEFT) == 0, "with little motion it stays"); g.emulate_media(reduced_motion="no-preference")
         # Switched off by this person, then by the host.
-        g.keyboard.press("s"); g.wait_for_timeout(300); g.get_by_label("Things people throw").uncheck(); shot("settings"); p.throw(1, 4, "egg"); g.wait_for_timeout(100); need(ev(LEFT) == 0 and ev("document.querySelectorAll('.spot:not([hidden])').length") == 1, "switched off, and still there")
+        g.keyboard.press("s"); g.wait_for_timeout(300); g.get_by_label("Things people throw").uncheck(); shot("settings"); p.throw(1, 4, "egg"); g.wait_for_timeout(100); need(ev(LEFT) == 0, "switched off, and still there"); ev("document.querySelectorAll('.seat .spot')[1].click()"); g.wait_for_timeout(60); need(g.is_visible(".aim .stack") and not g.is_visible(".things"), "switched off, a seat has more than the flip for its stack"); g.keyboard.press("Escape")
         g.get_by_label("Things people throw").check(); need(ev("document.querySelectorAll('.spot:not([hidden])').length") == 6, "switched on again, and no seat to tap")
         g.get_by_role("tab", name="Host").click(); g.get_by_label("Let people throw things at each other").uncheck(); p.sent.clear(); g.locator("#set-host form .btn.white").click(); g.wait_for_timeout(200); need(p.sent and p.sent[-1].get("throws") is False, f"the host's switch sends {p.sent}")
         while s.t.hand: s.passive()
-        p.push(); g.wait_for_timeout(300); need(ev("document.querySelectorAll('.spot:not([hidden])').length") == 1 and (g.get_by_role("tab", name="Yours").click(), not g.get_by_label("Things people throw").is_visible())[1], "off for the table, and still offered")
+        p.push(); g.wait_for_timeout(300); ev("document.querySelectorAll('.seat .spot')[1].click()"); g.wait_for_timeout(60); need(not g.is_visible(".things") and (g.keyboard.press("Escape"), g.get_by_role("tab", name="Yours").click(), not g.get_by_label("Things people throw").is_visible())[2], "off for the table, and still offered")
         bad.update(p.errs); p.b.close()
     return f"{name} throws", sorted(bad)
 
@@ -1776,10 +1842,12 @@ def showing(args):
         for k in "123456": g.keyboard.press(k)
         need(not p.sent, f"digits send {p.sent}"); g.keyboard.press("Escape"); need(not g.is_visible(".aim"), "Esc does not close it"); g.keyboard.press("Shift+C"); g.keyboard.press("Enter"); need(not sent(), "Enter at once goes through"); g.wait_for_timeout(450); g.keyboard.press("Enter"); g.wait_for_timeout(200)
         need([m["type"] for m in p.sent] == ["sweat"] and s.t._actor().id == s.ids[0], f"Shift C and Enter send {p.sent}")
-        # With throwing switched off only the question is there, and only where it can be.
+        # With throwing switched off the cards and a flip for their stack are left.
         for on in (True, False):
             s.t.throws = not on; p.push(); g.wait_for_timeout(100); left = [k for k in out_now() if s.ids[k] not in s.t.sweats[s.ids[0]]]
-            if on: need(ev("document.querySelectorAll('.spot:not([hidden])').length") == 1 + len(left), "a seat to tap where nothing can be done"); spot(left[0]).click(); g.wait_for_timeout(50); need(g.is_visible(".asks") and not g.is_visible(".things"), "without throwing the tap does not ask"); g.locator(".asks button").nth(0).click(); need(not g.is_visible(".aim"), "Back leaves an empty box")
+            if on:
+                spot(left[0]).click(); g.wait_for_timeout(50); need(g.is_visible(".offer") and g.is_visible(".aim .stack") and not g.is_visible(".things") and not g.is_visible(".asks"), "without throwing a tap offers the cards and a flip"); shot("no-throws"); a, b = (g.locator(x).bounding_box() for x in (".offer", ".aim .stack")); need(a["y"] + a["height"] <= b["y"], "the two buttons lie on each other")
+                g.locator(".offer").click(); g.wait_for_timeout(50); need(g.is_visible(".asks") and not g.is_visible(".aim .stack"), "the button does not ask"); g.locator(".asks button").nth(0).click(); need(g.is_visible(".offer") and not g.is_visible(".asks"), "Back does not go back"); g.keyboard.press("Escape")
         # The hand ends while the question is up, or your turn comes: it goes away.
         spot(left[0]).click(); g.locator(".offer").click(); s.passive(); s.passive(); p.push(); g.wait_for_timeout(200)
         if s.t.hand and s.t._actor().id == s.ids[0]: need(not g.is_visible(".aim"), "the question stays when your turn comes")
@@ -1818,7 +1886,8 @@ if __name__ == "__main__":
     jobs = [j for j in jobs if o.only != "straddles"] + [(straddles, (n, o.out)) for n in ("tiny", "iphone", "phone-app", "laptop", "desktop")] * (o.only in (None, "straddles"))
     jobs = [j for j in jobs if o.only != "notices"] + [(notices, (n, o.out, wide)) for n in SIZES for wide in (False, True) if not wide or SIZES[n][0] >= 900] * (o.only in (None, "notices"))
     jobs = [j for j in jobs if o.only != "sides"] + [(sides, (n, o.out, c)) for n in ("tiny", "iphone", "phone-app", "laptop", "desktop") for c in (False, True)] * (o.only in (None, "sides"))
-    jobs = [j for j in jobs if o.only != "sweats"] + ([(sweats, (n, o.out, w)) for n in (*SIZES, *MORE) for w in ("nlhe", "plo", "plo6", Two("plo"), "drawmaha", "drawmabacc", "tictac", "tictacbacc", "sohe")] + [(showing, (n, o.out)) for n in ("tiny", "iphone", "phone-app", "laptop", *MORE)]) * (o.only in (None, "sweats"))
+    jobs = [j for j in jobs if o.only != "bounties"] + [(bounties, (n, o.out, c)) for n in ("low-phone", "iphone", "sideways", "portrait", "wide") for c in (False, True)] * (o.only in (None, "bounties"))
+    jobs = [j for j in jobs if o.only != "sweats"] + ([(sweats, (n, o.out, w)) for n in (*SIZES, *MORE) for w in ("nlhe", "plo", "plo6", Two("plo"), "drawmaha", "drawmabacc", "tictac", "tictacbacc", "sohe", "sojack", "sodraw")] + [(showing, (n, o.out)) for n in ("tiny", "iphone", "phone-app", "laptop", *MORE)]) * (o.only in (None, "sweats"))
     jobs = [j for j in jobs if o.only != "throws"] + [(throws, (n, o.out)) for n in ("tiny", "iphone", "phone-app", "phone-sideways", "tablet", "laptop")] * (o.only in (None, "throws"))
     jobs = [j for j in jobs if o.only != "ends"] + [(ends, (n, o.out, w)) for n in ("small-phone", "iphone", "laptop", "tablet", "phone-sideways") for w in ("nlhe", "plo6", "tictac", "tesseract", *PARTS, Two("plo"), Two("sohe"), Two("drawmaha49"))] * (o.only in (None, "ends"))
     if o.game: jobs = [j for j in jobs if o.game in str(j[1][2:])]

@@ -22,6 +22,14 @@ def say(t, i, yes, now=NOW):
     due(t, now)
 
 
+def voters(n):
+    """Nobody among them is the host, whose yes would be enough."""
+    t = make(n)
+    allowed = t._allowed
+    t._allowed = lambda p, need, now: need != "approve" and allowed(p, need, now)
+    return t
+
+
 def last(t):
     return t.log[-1]["text"]
 
@@ -29,11 +37,11 @@ def last(t):
 @pytest.mark.parametrize("n, needs", [(2, 2), (3, 2), (4, 3), (5, 3), (6, 4)])
 def test_more_than_half_must_want_it(n, needs):
     for yes in range(n):  # besides the one who proposed
-        t = make(n)
+        t = voters(n)
         propose(t)
         ids = [person(t, i).id for i in range(n)]
         v = view(t, person(t, 0))
-        assert v["flip"] == {"amount": 100, "game": "nlhe", "deadline": int((NOW + 15) * 1000), "in": [ids[1]], "needs": needs, "yours": None, "eligible": ids}
+        assert v["flip"] == {"amount": 100, "game": "nlhe", "deadline": int((NOW + 15) * 1000), "in": [ids[1]], "needs": needs, "yours": None, "eligible": ids, "share": 100}
         assert v["flip_by"] == {"person": ids[1], "vote": True} and view(t, person(t, 1))["flip"]["yours"] is True
         others = [i for i in range(n) if i != 1]
         for k, i in enumerate(others):
@@ -64,7 +72,7 @@ def test_the_hosts_and_cohosts_need_no_majority():
 
 
 def test_it_ends_early_when_all_have_answered_or_no_majority_is_left():
-    t = make(5)
+    t = voters(5)
     propose(t)
     say(t, 0, False)
     say(t, 2, False)
@@ -74,7 +82,7 @@ def test_it_ends_early_when_all_have_answered_or_no_majority_is_left():
     assert t.flip and view(t)["flip"]["in"] == [person(t, i).id for i in (0, 1)]
     say(t, 0, False)
     assert not t.flip and last(t) == "No flip: 1 of 5 said yes, 3 needed"
-    t = make(5)
+    t = voters(5)
     propose(t)
     for i in (0, 2):
         say(t, i, True)
@@ -87,7 +95,7 @@ def test_it_ends_early_when_all_have_answered_or_no_majority_is_left():
 
 
 def test_no_answer_is_no_yes():
-    t = make(4)
+    t = voters(4)
     propose(t)
     say(t, 0, True)
     due(t, NOW + 15)
@@ -96,11 +104,11 @@ def test_no_answer_is_no_yes():
 
 def test_who_may_propose_and_what():
     t = make(4)
-    host(t, "set_stack", person=person(t, 1).id, stack=99)
+    host(t, "set_stack", person=person(t, 1).id, stack=0)
     host(t, "set_stack", person=person(t, 2).id, stack=250)
     host(t, "set_stack", person=person(t, 3).id, stack=5000)
     assert code(send, t, person(t, 1), "flip_start", amount=100) == "flip_short"
-    assert code(send, t, person(t, 3), "flip_start", amount=1001) == "flip_too_big"
+    assert code(send, t, person(t, 3), "flip_start", amount=5001) == "flip_too_big"
     for bad in (0, -5, 1.5, "10", 10**8, None):
         assert code(send, t, person(t, 1), "flip_start", amount=bad) == "invalid"
     propose(t, 2, 137)  # any amount
@@ -162,7 +170,7 @@ def test_during_a_hand_it_is_asked_after_it():
     assert view(t)["flip"]["in"] == [person(t, 1).id] and t.next_at is None
     say(t, 0, True, NOW + 11)
     say(t, 2, True, NOW + 11)
-    assert t.flip and not t.hand and t.own_until == NOW + 16  # the hand before is still being looked at
+    assert t.flip and not t.hand and NOW + 12 < t.own_until < NOW + 14  # the hand before is still being looked at
     due(t, NOW + 16)
     assert t.history[-1]["kind"] == "flip"
     balanced(t)
@@ -177,7 +185,7 @@ def test_a_no_after_a_hand_brings_the_next_hand():
     due(t)
     say(t, 0, False, NOW + 1)
     say(t, 2, False, NOW + 1)
-    assert not t.flip and t.next_at == NOW + 6
+    assert not t.flip and NOW + 2 < t.next_at < NOW + 4
     due(t, NOW + 6)
     assert t.hand and not t.hand.flip
 
@@ -188,7 +196,7 @@ def test_whoever_proposed_it_lost_the_chips_or_left_during_the_hand():
         host(t, "start")
         propose(t, 2)
         if how == "broke":
-            host(t, "set_stack", person=person(t, 2).id, stack=99)
+            host(t, "set_stack", person=person(t, 2).id, stack=0)
         elif how == "left":
             send(t, person(t, 2), "leave")
         else:
@@ -198,11 +206,13 @@ def test_whoever_proposed_it_lost_the_chips_or_left_during_the_hand():
         due(t)
         assert not t.flip and last(t) == "The flip is off", how
         due(t, NOW + 6)
+        while not t.hand:  # the one without chips may buy in first
+            due(t, t.next_event(NOW))
         assert t.hand and not t.hand.flip
 
 
 def test_people_go_while_it_is_asked():
-    t = make(5)
+    t = voters(5)
     propose(t)
     say(t, 0, True)
     say(t, 2, False)
@@ -214,7 +224,7 @@ def test_people_go_while_it_is_asked():
     say(t, 3, False)
     assert set(t.dealt) == {0, 1} and t.history[-1]["kind"] == "flip"
     # The connection of the one who proposed it: they are out of it, the others decide.
-    t = make(4)
+    t = voters(4)
     propose(t)
     t.set_online(person(t, 1).id, False, NOW)
     say(t, 0, True)
@@ -222,14 +232,14 @@ def test_people_go_while_it_is_asked():
     say(t, 3, False)
     assert set(t.dealt) == {0, 2} and person(t, 1).stack == 1000
     # They leave: nobody proposes it any more.
-    t = make(4)
+    t = voters(4)
     propose(t)
     say(t, 0, True)
     send(t, person(t, 1), "leave")
     due(t)
     assert not t.flip and not t.history and last(t) == "The flip is off"
     # Everybody else goes.
-    t = make(3)
+    t = voters(3)
     propose(t)
     for i in (0, 2):
         t.set_online(person(t, i).id, False, NOW)
@@ -243,6 +253,7 @@ def test_paused_and_a_restart_in_the_middle():
     host(t, "pause")
     while t.hand:
         move(t, "fold")
+    t.cohost, t.host = None, person(t, 2).id  # whose yes would be enough
     propose(t, now=NOW + 60)
     say(t, 0, True, NOW + 60)
     t = reload(t, NOW + 74)
@@ -332,3 +343,106 @@ def test_nobody_pays_without_a_yes(seed):
             assert {q["person"] for q in done[-1]["players"]} <= said and len(done[-1]["players"]) >= 2
         seen = len(done)
     check_fields(t.events)
+
+
+# --- the host or co-host approves it ---
+
+@pytest.mark.parametrize("who", [0, 3])
+def test_the_yes_of_the_host_or_cohost_is_enough(who):
+    t = make(5)
+    host(t, "cohost", person=person(t, 3).id)
+    propose(t)
+    assert view(t)["flip"]["needs"] == 3 and "ok" not in view(t)["flip_by"]
+    say(t, who, True)
+    assert view(t)["flip"]["needs"] is None and view(t)["flip_by"]["ok"] is True and last(t) == f"P{who} approves the flip"
+    t = reload(t, NOW)
+    for i in {0, 2, 3, 4} - {who}:
+        say(t, i, False)
+    assert set(t.dealt) == {1, who} and t.history[-1]["kind"] == "flip"  # and nobody else
+    balanced(t)
+    check_fields(t.events)
+
+
+def test_approved_without_being_in_it():
+    t = make(5)
+    host(t, "start")
+    propose(t)
+    host(t, "flip_ok")  # during the hand already
+    assert code(host, t, "flip_ok") == "no_flip" and code(send, t, person(t, 2), "flip_ok") == "forbidden"
+    while t.hand:
+        move(t, "fold")
+    due(t)
+    assert view(t)["flip"]["needs"] is None and view(t)["flip"]["yours"] is None
+    say(t, 0, False)
+    say(t, 2, True)
+    due(t, NOW + 60)
+    assert set(t.history[-1]["players"][i]["seat"] for i in range(2)) == {1, 2} and t.history[-1]["kind"] == "flip"
+
+
+def test_approved_it_still_needs_two():
+    t = make(3)
+    propose(t)
+    host(t, "flip_ok")
+    say(t, 0, False)
+    say(t, 2, False)
+    assert not t.flip and not t.history and code(host, t, "flip_ok") == "no_flip"
+    host(t, "flip_start", amount=5)
+    assert code(host, t, "flip_ok") == "no_flip"  # nothing to approve
+
+
+# --- who has less than the amount ---
+
+@pytest.mark.parametrize("game", ["nlhe", "drawmabacc", "sohe"])
+@pytest.mark.parametrize("vote", [False, True])
+def test_three_different_stacks(game, vote):
+    for _ in range(25):
+        t = make(4, games=[game])
+        for i, n in enumerate((1000, 740, 333, 500)):
+            host(t, "set_stack", person=person(t, i).id, stack=n)
+        send(t, person(t, 1 if vote else 0), "flip_start", amount=900)  # nobody but the first has that
+        due(t)
+        assert [view(t, person(t, i))["flip"]["share"] for i in range(4)] == [740, 740, 333, 500]
+        for i, yes in enumerate((True, True, True, False)):
+            if t.flip:
+                say(t, i, yes)
+        h = t.history[-1]
+        assert h["kind"] == "flip" and h["pot"] == 740 * 2 + 333 and {e["seat"]: e["amount"] for e in h["log"] if e["type"] == "ante"} == {0: 740, 1: 740, 2: 333}
+        assert sum(w["amount"] for w in h["wins"]) == h["pot"] and total(t) == 1000 + 740 + 333 + 500 and person(t, 3).stack == 500
+        assert person(t, 0).stack >= 260 and person(t, 2).stack <= 999
+        balanced(t)
+        check_fields(t.events)
+        for i in (1, 2):
+            if not person(t, i).stack:  # and buys in again
+                send(t, person(t, i), "rebuy", amount=300)
+        t.tick(NOW + 60)
+        balanced(t)
+
+
+def test_a_rebuy_while_it_is_asked_and_cents():
+    t = make(3, cents=True, stakes={"small_blind": 5, "big_blind": 10})
+    host(t, "set_stack", person=person(t, 1).id, stack=125)
+    host(t, "flip_start", amount=999)
+    due(t)
+    say(t, 1, True)
+    say(t, 2, True)
+    assert view(t, person(t, 1))["flip"]["share"] == 125
+    host(t, "set_stack", person=person(t, 1).id, stack=600)  # it would take more now: asked again
+    v = view(t, person(t, 1))["flip"]
+    assert v["share"] == 600 and v["yours"] is None and code(send, t, person(t, 1), "flip_join", yes=True, amount=125) == "stale"
+    say(t, 1, True)
+    say(t, 0, False)
+    assert t.history[-1]["pot"] == 1200
+    balanced(t)
+
+
+def test_once_more_the_same():
+    """What the page sends for "Flip again": an ordinary flip."""
+    t = make(3, games=["nlhe", "plo"])
+    send(t, person(t, 0), "flip_start", amount=50, game="plo")
+    due(t)
+    for i in range(3):
+        say(t, i, True)
+    assert view(t)["history"][-1]["each"] == 50
+    send(t, person(t, 1), "flip_start", amount=50, game="plo")
+    due(t, t.own_until)
+    assert view(t)["flip"]["game"] == "plo" and view(t)["flip"]["needs"] == 2 and view(t)["flip"]["in"] == [person(t, 1).id]

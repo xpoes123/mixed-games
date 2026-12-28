@@ -108,7 +108,7 @@ def test_after_a_fold_only_the_winner_is_told_and_may_show(monkeypatch):
     assert lucky.stack == 1005 and not t.view_for(lucky.id, NOW)["pays"]
     for p in t.people.values():
         v = t.view_for(p.id, NOW)
-        assert v["you"].pop("bounty") == (50 if p is lucky else None)
+        assert v["you"].pop("bounty") == (50 if p is lucky else None) and v["you"].pop("bounty_card") is None
         assert "bounty" not in json.dumps({k: x for k, x in v.items() if k != "table"})
     assert "owed" not in json.dumps(t.dump())  # like the cards, never stored
     due = t.next_at
@@ -563,7 +563,7 @@ def test_coming_back_before_the_end_takes_the_place_again():
     check(t)
     next_hand(t)
     won(t, [3])
-    assert back.stack == 1060 and not t.aside.get(back.id)
+    assert back.stack == 1000 and not t.aside.get(back.id)
     check(t)
 
 
@@ -728,7 +728,7 @@ def test_the_end_of_a_round_gets_its_time():
         t.round["people"][person(t, i).id] = int(i != 3)
     while t.hand:
         move(t, "fold" if t._actor().seat else "call", now)
-    assert plain == NOW + 6 and t.next_at - now == pytest.approx(mod._show_time({**t.history[-1], "log": []}, 0, t.history[-1]["pays"]) + mod.READ, abs=.8) and t.next_at - now > 6
+    assert 3.5 < plain - NOW < 4.5 and t.next_at - now == pytest.approx(mod._show_time({**t.history[-1], "log": []}, 0, t.history[-1]["pays"]) + 2.6, abs=.8) and t.next_at - now > 6
 
 
 @pytest.mark.parametrize("seed", range(6))

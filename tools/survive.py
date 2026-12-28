@@ -22,7 +22,8 @@ import httpx
 import backup
 from bots import NAMES, Bot
 from gamelog import read, replay
-from load import free_port, running, start_server
+from load import running, start_server
+from ports import free_port
 
 BASE = "http://127.0.0.1:{}"
 
@@ -34,7 +35,7 @@ async def seat(base: str, tables: int, seats: int, pace) -> list[list[Bot]]:
                 for i, name in enumerate(NAMES[:seats])]
         for b in bots:
             b.friends = {x.name for x in bots}
-        code = await bots[0].create(games=("nlhe", "plo"))
+        code = await bots[0].create(games=("nlhe", "plo"), rake=5, rake_cap=20)
         bots[0].life = asyncio.create_task(bots[0].run())
         for b in bots[1:]:
             b.life = asyncio.create_task(join(b, code))

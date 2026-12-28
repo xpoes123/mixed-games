@@ -39,7 +39,8 @@ class WatchTable:
         from poker.table import WATCH_COMMANDS
         w = self.watchers[watcher_id]
         return {**self.public_view(now), "you": {"id": w.id, "name": w.name, "watching": True, "can": list(WATCH_COMMANDS),
-                                                 "asked": self._request_of(w.token) is not None}}
+                                                 "asked": self._request_of(w.token) is not None,
+                                                 "back": self._own_back(w.token)}}  # what they will sit down with, if they left with chips
 
     def watch_command(self, watcher_id: str, raw: dict, now: float) -> dict:
         """The only way in for watchers. What is not in WATCH_COMMANDS is refused, whatever it is."""

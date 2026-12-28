@@ -1,0 +1,149 @@
+"""A flip for somebody's whole stack, on the real page: the dialog, the way in from a seat, the question with its number, and side pots.
+  ~/code/games/games/venv/bin/python tools/check_flipstack.py [--out DIR] [--size 360x560]
+Ends with 0 problems. Then look at the pictures."""
+import argparse
+import re
+import sys
+from pathlib import Path
+
+import check_table
+from check_table import FLIPS, MEASURE, READY, SAME, SIZES, Browser, Sim, sync_playwright
+
+FIVE = {"360x560": (360, 560), "390x664": (390, 664), "740x360": (740, 360), "820x1100": (820, 1100), "1366x768": (1366, 768)}
+SIZES.update(FIVE)
+check_table.PHONES |= {"360x560", "390x664", "740x360"}
+LONG = ["Wilhelmina Overstreet", "Maximiliana Fairweather", "Bartholomew Longname", "Christopherson Abernathy", "Konstantin Wolfeschlegel", "Alexandrina Featherstone"]
+LONG = [n[:20].strip() for n in LONG]
+FITS = """()=>{const d=document.querySelector('dialog[open]'),r=d.getBoundingClientRect(),E=[];if(d.scrollHeight>d.clientHeight+1)E.push('scrolls by '+(d.scrollHeight-d.clientHeight));if(d.scrollWidth>d.clientWidth)E.push('too wide');
+  if(r.top<0||r.bottom>innerHeight+1)E.push('off the screen');for(const e of d.querySelectorAll('.flips span,.stacks span,.btn,.modes button,.cards button')){const b=e.getBoundingClientRect();if(b.height&&b.height<40)E.push('small: '+e.textContent)}
+  for(const e of d.querySelectorAll('.stacks small,.flips span,.modes button,.game b'))if(e.scrollWidth>e.clientWidth+1)E.push('cut: '+e.textContent);return E}"""
+CELLS = "[...document.querySelectorAll('dialog[open] .stacks label')].map(e=>[e.querySelector('b').textContent,e.querySelector('small').textContent,e.querySelector('input').checked,e.querySelector('input').disabled])"
+
+
+def check(pw, name, out, mode):
+    """mode: "vote" for somebody who is not the host, "host", "cents", "bb"."""
+    bad, was = [], check_table.NAMES
+    need = lambda ok, why: ok or bad.append(why)
+    check_table.NAMES = LONG if mode in ("vote", "cents") else was
+    try:
+        cents, k = mode == "cents", 100 if mode == "cents" else 1
+        p = Browser(pw, name, unit="bb" if mode == "bb" else "chips")
+        g, ev = p.g, p.g.evaluate
+        s = p.sim = Sim(6, stacks=[2000 * k + 25 * cents, 1240 * k + 50 * cents, 800 * k, 3150 * k, 450 * k, 1000 * k], cents=cents, blinds=(10 * k, 20 * k))
+    finally:
+        check_table.NAMES = was
+    many, game = mode in ("vote", "cents"), {"vote": "tictacbacc", "cents": "random"}.get(mode)  # these tables have every game, and one is picked
+    if many: s.t.games = list(READY)
+    first = lambda n: n.split()[0] if len(n) > 12 else n
+    names = [s.t.people[i].name for i in s.ids]
+    shot = lambda n: g.screenshot(path=f"{out}/{name}-{mode}-{n}.png")
+    msg = lambda: ev("document.querySelector('.msg.on')?.textContent||''").replace("\xa0", " ")
+    names_of = lambda found: {re.sub(r" by \d+x\d+$", "", x) for x in found}
+    def settled(when, known=()):  # known: what the word about a plain flip lies on as well, on phones
+        v = s.view(); bad.extend(f"{when}: {x}" for x in names_of(ev(SAME, v) + ev(MEASURE, v)) - set(known))
+    def fits(when): bad.extend(f"{when}: {x}" for x in ev(FITS))
+    does = lambda i, type, **m: (p.catch_up(), s.t.command(s.ids[i], {"type": type, **m}, s.now), s.t.tick(s.now), p.push(), g.wait_for_timeout(250))
+    vote = mode in ("vote", "cents")
+    if vote: s.t.command(s.ids[0], {"type": "transfer", "person": s.ids[1]}, s.now)
+    s.act("fold"); p.still(s.view())
+
+    # The game: what comes without a choice first, Omaha opens into its numbers of cards, and it goes back by itself.
+    if many:
+        on, grid = "document.querySelector('dialog[open] .game b').textContent", "[...document.querySelectorAll('dialog[open] .modes button')].map(e=>e.textContent)"
+        g.keyboard.press("Shift+F"); g.wait_for_timeout(400); need(ev(on) == "Hold'em", "the game at first: " + ev(on)); g.click("dialog[open] .game"); g.wait_for_timeout(100); fits("games"); shot("g-games")
+        L = ev(grid); need(L[0] == "Hold'em" and L[-1] == "Random" and len(L) == 14 and ev("document.querySelector('dialog[open] .modes [aria-pressed=true]').textContent") == "Hold'em", f"the games: {L}")
+        g.click("dialog[open] .modes button:has-text('Omaha') >> nth=0"); g.wait_for_timeout(100); fits("cards"); shot("g-cards"); g.click("dialog[open] .modes button:has-text('SOHE')"); g.wait_for_timeout(100); fits("kinds of SOHE"); shot("g-sohe"); g.click("dialog[open] .modes button:has-text('Omaha') >> nth=0"); g.click("dialog[open] .cards button:has-text('6')"); g.wait_for_timeout(100)
+        need(ev(on) == "PLO6" and g.is_visible("dialog[open] .flips"), "after a number of cards: " + ev(on)); g.keyboard.press("Escape"); g.wait_for_timeout(200)
+    else: g.keyboard.press("Shift+F"); g.wait_for_timeout(300); need(not ev("!!document.querySelector('dialog[open] .game')"), "a choice of one game"); g.keyboard.press("Escape"); g.wait_for_timeout(200)
+
+    # The dialog: the amounts as before, nothing else chosen by itself, my stack first.
+    g.keyboard.press("Shift+F"); g.wait_for_timeout(400); fits("dialog"); shot("0-dialog")
+    cells = ev(CELLS); need(len(cells) == 6 and cells[0][0] == "My stack" and cells[0][2] == vote and not any(c[2] or c[3] for c in cells[1:]), f"the stacks: {cells}")
+    need([c[0] for c in cells[1:]] == names[1:], f"the names: {cells}"); need(vote or ev(FLIPS)[4], "no amount is chosen"); need(not g.is_visible("dialog[open] .again"), "a flip again before the first")
+    g.locator("dialog[open] .flips label", has_text="Other").click(); fits("dialog with an own amount"); shot("1-other")
+    g.locator("dialog[open] .stacks label").nth(1).click(); need(ev(CELLS)[1][2] and ev(FLIPS)[4:] in ([None], []), f"one tap: {ev(CELLS)} {ev(FLIPS)}"); fits("a stack chosen"); shot("2-stack")
+    has = next(x["stack"] for x in s.view()["people"] if x["id"] == s.ids[1]); need(cells[1][1].replace(",", "").replace(".", "") == str(has) or cents, f"another number: {cells[1]} {has}")
+    # The number moves on with the hand while the dialog is open.
+    while s.t._actor().id != s.ids[1] and s.t.hand: s.passive()
+    if s.t.hand and s.t._actor().id == s.ids[1]: s.act("raise", amount=200 * k); p.push(); g.wait_for_timeout(1200); need(ev(CELLS)[1][1] != cells[1][1], "the number stands still")
+    g.keyboard.press("Escape"); g.wait_for_timeout(200); need(not p.sent, f"looking at it sends {p.sent}")
+
+    # From a seat: a button away from the things, which only opens the dialog.
+    if s.t._actor() and s.t._actor().id == s.ids[0]: s.act("fold"); p.push(); g.wait_for_timeout(600)
+    spot = g.locator(".seat .spot").nth(3); spot.click(); g.wait_for_timeout(150); shot("3-seat")
+    r = ev("(()=>{const a=document.querySelector('.aim').getBoundingClientRect(),b=document.querySelector('.aim .stack').getBoundingClientRect(),t=document.querySelector('.bar').getBoundingClientRect();return{in:a.left>=0&&a.right<=innerWidth&&a.top>=0&&a.bottom<=t.top+1,h:b.height}})()")
+    need(r["in"] and r["h"] >= 40, f"the choice at a seat: {r}")
+    g.click(".aim .stack"); g.wait_for_timeout(400); need(ev(CELLS)[3][2] and not p.sent, f"from a seat: {ev(CELLS)} {p.sent}"); need(ev("document.activeElement.checked") is True, "the keys are not on the chosen stack"); g.keyboard.press("Escape"); g.wait_for_timeout(200)
+    spot.click(); g.wait_for_timeout(100); g.keyboard.press("Shift+F"); g.wait_for_timeout(400); need(ev(CELLS)[3][2] and not g.is_visible(".aim"), "Shift F at a seat does not choose it")
+    g.keyboard.press("Escape"); g.wait_for_timeout(200)
+
+    # Started in a hand: who, and what they have now. Then the question, with the number of after the hand.
+    s.t.command(s.ids[0], {"type": "flip_start", "amount": 500 * k}, s.now); p.push(); g.wait_for_timeout(350); v = s.view(); plain = names_of(ev(SAME, v) + ev(MEASURE, v))
+    s.t.command(s.t.host, {"type": "flip_cancel"}, s.now); s.t.flip_wait = {}; p.push(); g.wait_for_timeout(2600)
+    g.keyboard.press("Shift+F"); g.wait_for_timeout(300); g.locator("dialog[open] .stacks label").nth(1).click()
+    if many: g.click("dialog[open] .game"); g.click("dialog[open] .modes button:has-text('%s')" % ("Random" if game == "random" else "Tic Tac Bacc")); g.wait_for_timeout(100); need(ev(CELLS)[1][2], "picking a game forgets the stack"); shot("g-picked")
+    g.keyboard.press("Enter"); g.wait_for_timeout(350); word = msg(); settled("who, later", plain); g.wait_for_timeout(2100)
+    m = p.sent[-1] if p.sent else {}; need(m.get("type") == "flip_start" and m.get("of") == s.ids[1] and m.get("game") == game, f"sends {m}")
+    called = {"tictacbacc": "Tic Tac Bacc", "random": "a random game"}.get(game, ""); f = called and called + " "; cap = lambda t: t[0].upper() + t[1:]
+    need(word == ("You propose a flip" if vote else "Flip") + " after this hand" and re.search(rf"^{cap(f + 'for')} {re.escape(first(names[1]))}'s stack" + ("$" if f else r", now [\d,.]+( BB)?$"), msg()), f"the word about it: {word}, {msg()}"); settled("later", plain); shot("4-later")
+    p.sent.clear()
+    while s.t.hand: s.act("fold") if s.t._actor().id != s.ids[1] or not s.t.hand.legal()["check"] else s.passive()
+    s.t.tick(s.now); p.push(); g.wait_for_timeout(3600); s.now += 3; p.push(); g.wait_for_timeout(400)
+    v = s.view()["flip"]; need(v and v["amount"] == s.t.people[s.ids[1]].stack and v["in"] == [], f"the question: {v}")
+    need(g.is_visible(".join") and g.is_visible(".pass") and not g.is_visible(".unflip"), "I am not asked"); say = msg()
+    need(re.match((r"Your flip" + "," * bool(f) if vote else "Flip") + rf" {f}for {re.escape(first(names[1]))}'s stack, [\d,.]+( BB)? each\?", say), "the question says: " + say); settled("asked"); shot("5-ask")
+    g.keyboard.press("1"); g.wait_for_timeout(300); need(p.sent and p.sent[-1].get("yes") is True and p.sent[-1].get("amount") == v["share"], f"yes sends {p.sent}")
+    need(g.is_visible(".unflip") is vote, "taking it back"); settled("in"); shot("6-in")
+    for i in (2, 3, 4): does(i, "flip_join", yes=True)
+    for i in (5, 1):
+        if s.t.flip: does(i, "flip_join", yes=False)
+    for _ in range(20):
+        if (s.view()["hand"] or {}).get("kind") == "flip": break
+        p.catch_up(); s.now = max(s.now, s.t.next_event(s.now)); s.t.tick(s.now)
+    p.push(); hand = s.view()["hand"]; need(hand["game"] == game or game == "random" or not many and hand["game"] == "nlhe", "dealt in " + hand["game"]); need(len({e["amount"] for e in hand["log"] if e["type"] == "ante"}) == 3, "no side pots")
+    top = max(e["amount"] for e in hand["log"] if e["type"] == "ante"); g.wait_for_timeout(1500)
+    title = ev("document.querySelector('#game').textContent"); need(title.replace(",", "").startswith(f"Flip for {top // 100 if cents else top}"), "the title: " + title); g.wait_for_timeout(1800); shot("7-cards")
+    g.wait_for_timeout(22000 if many else 16000); settled("won"); shot("8-won")
+
+    # Once more the same: a button after it, together with Sit out, and the first line of the dialog.
+    if not s.t.people[s.ids[0]].stack: s.t.command(s.t.host, {"type": "set_stack", "person": s.ids[0], "stack": 400 * k}, s.now); p.push(); g.wait_for_timeout(300)
+    want = {"amount": top, "game": hand["game"]}; need(g.is_visible(".again") and g.is_visible(".sit"), "no button for the same again"); p.sent.clear(); shot("b-again")
+    g.keyboard.press("Shift+F"); g.wait_for_timeout(400); need(g.is_visible("dialog[open] .again"), "the dialog has no flip again"); fits("dialog with a flip again"); shot("c-again")
+    if vote: need(ev(CELLS)[0][2], "my stack is not chosen first")
+    g.locator("dialog[open] .flips label", has_text="Other").click(); fits("the same with an own amount"); g.keyboard.press("Escape"); g.wait_for_timeout(200); need(not p.sent, f"looking at it sends {p.sent}")
+    g.click(".again"); g.wait_for_timeout(300); m = p.sent[-1] if p.sent else {}; need(m.get("type") == "flip_start" and {x: m.get(x) for x in want} == want and s.t.flip and not g.is_visible(".again"), f"again sends {m}, not {want}")
+    s.t.command(s.t.host, {"type": "flip_cancel"}, s.now); s.t.flip_wait = {}; p.push(); g.wait_for_timeout(2600)  # what is said about it goes away
+
+    # Somebody else's, for their own stack: what it takes from me is on the button. Then they have nothing left.
+    s.t.flip_wait = {}; p.sent.clear()
+    s.t.command(s.t.host, {"type": "set_stack", "person": s.ids[0], "stack": 137 * k}, s.now); s.t.command(s.t.host, {"type": "set_stack", "person": s.ids[5], "stack": 2600 * k}, s.now)
+    does(5, "flip_start", of=s.ids[5], amount=2600 * k, **({"game": game} if many else {})); s.now += 5; p.push(); g.wait_for_timeout(400)
+    want = first(names[5]) + f": flip {f}for their stack"; need(msg().startswith(want), "their own stack: " + msg()); need("137" in g.inner_text(".join") or mode == "bb", "the button: " + g.inner_text(".join")); settled("short"); need("all I have" in g.inner_text(".join"), "the button does not say it is everything"); shot("9-short")
+    if not vote: # the host may let it go on without a majority
+        need("or you" in msg(), "the host is not told their yes is enough: " + msg()); g.keyboard.press("Shift+F"); g.wait_for_timeout(300); shot("d-approve"); fits("approve"); g.locator("dialog[open] .btn.white").click(); g.wait_for_timeout(300)
+        need(p.sent[-1]["type"] == "flip_ok" and s.t.flip["ok"] and "needs" not in msg(), f"approving it: {p.sent[-1]} {msg()}")
+    does(s.ids.index(s.t.host), "flip_cancel"); g.wait_for_timeout(2500); s.t.flip_wait = {}
+    p.catch_up()
+    for _ in range(20):
+        if s.t.hand: break
+        s.now = max(s.now, s.t.next_event(s.now)); s.t.tick(s.now)
+    need(s.t.hand.game == "nlhe", "the next hand is " + s.t.hand.game)
+    p.push(); g.wait_for_timeout(2500); i = next(i for i in range(1, 6) if s.t._in_hand(s.t.people[s.ids[i]])); does(0, "flip_start", of=s.ids[i], amount=5); g.wait_for_timeout(3200)
+    s.t.command(s.ids[i], {"type": "leave"}, s.now)
+    while s.t.hand: s.passive() if s.t.hand.legal()["check"] else s.act("fold")
+    s.t.tick(s.now); p.push(); [msg().startswith("No flip") or g.wait_for_timeout(100) for _ in range(60)]
+    need(msg() == f"No flip: {names[i]} has left", "why there is none: " + msg()); shot("a-none")
+    bad += ["page error: " + e for e in p.errs]; p.b.close()
+    return bad
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--out", default=str(Path.home() / "data/mixed-games/shots/flipstack")); ap.add_argument("--size", choices=FIVE); ap.add_argument("--mode", choices=("vote", "host", "cents", "bb"))
+    o = ap.parse_args(); Path(o.out).mkdir(parents=True, exist_ok=True); total = 0
+    with sync_playwright() as pw:
+        for name in [o.size] if o.size else FIVE:
+            for mode in [o.mode] if o.mode else ("vote", "host") if name != "390x664" else ("vote", "host", "cents", "bb"):
+                bad = check(pw, name, o.out, mode); total += len(bad)
+                print(("FAIL " if bad else "ok   ") + f"{name} {mode}", *bad, sep="\n       " if bad else "", flush=True)
+    print(f"{total} problems, pictures in {o.out}"); sys.exit(bool(total))

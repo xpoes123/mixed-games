@@ -12,6 +12,7 @@ Names, titles, notes and chat are other people's text: `textContent` only.
 | `panel.js` | host tools, requests, people, chat, ledger, rebuys, settings (inside the panel) |
 | `table.js`, `table.css`, `sound.js`, `clips.js`, `fonts/` | the table, action bar, pre-action buttons, hotkeys, sounds |
 | `review.js`, `review.css` | hand history, step-by-step replay, session stats |
+| `review-filters.js` | the filters and the order of the hand history |
 | `poker/*.py`, `docs/API.md` | server |
 | `deploy/`, `tools/` | service, proxy, bots, end-to-end test |
 
@@ -29,7 +30,7 @@ export function mountTable(root, {send, now, idle}) // -> {update(state, {fresh}
 // panel.js
 export function mountPanel(root, {send, code}) // -> {update(state), open(tab), destroy()}
 // review.js
-export function mountReview(root, {code}) // -> {update(state), open(handId?), destroy()}
+export function mountReview(root, {code, art, unit, entries, short}) // -> {update(state), open(handId?), back(), destroy()}; back() closes the filters if they are open
 ```
 `app.js` passes each state to all three. Hotkeys: the table owns F, C, R, Y, 1 to 5, arrows, Enter, M. The shell owns L (ledger), H (hand history),
 T (chat), Escape. Nobody acts on keys while a text field has focus.
@@ -54,4 +55,9 @@ T (chat), Escape. Nobody acts on keys while a text field has focus.
 
 ## Hand review and privacy
 The server keeps no private cards after a hand. The reviewer builds its history from the states this browser received (own cards included) and keeps it
-in this browser only (IndexedDB or localStorage, last 200 hands per table, a "Clear" button). It never sends any of it anywhere.
+in this browser only (localStorage, the last 1,000 hands of a table, a "Delete all" button). It never sends any of it anywhere.
+
+`review-filters.js` has the filters and the order, without a page: what is pressed in one group widens it where only one can be true (won or lost, Hold'em or
+Omaha), everything else narrows. The number beside a filter is how many hands the list would have with it. A step for the pot is in big blinds: shown in
+big blinds it is measured in those of each hand, shown in chips it is one amount for all hands. Rows are built 25 at a time, and `facts(hand, rec, true)`
+reads a hand without the states of a replay, for 1,000 of them have to be read before anything can be counted.

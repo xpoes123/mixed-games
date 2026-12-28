@@ -8,7 +8,7 @@ Starts its own server, puts a bad network in front of it, and checks that everyb
   --fast-disk                  browser part without database flushes, to see what the disk costs
   --engine firefox             needs a Python whose Playwright has that browser
 ```
-Any Python with `httpx`, `websockets` and Playwright will do; the server runs with the project's `.venv`. Ports 7851 and 7852, `--port` moves them.
+Any Python with `httpx`, `websockets` and Playwright will do; the server runs with the project's `.venv`. It takes two free ports, `--port` sets the first.
 Traces of failures: `~/data/mixed-games/sync/netlab/fail-*.json` (turns and message kinds, no cards).
 
 | File | What |

@@ -27,6 +27,11 @@ def test_everybody_ends_at_zero():
         assert not any(net.values()) and len(paid) < max(2, sum(r["net"] != 0 for r in ledger)), json.dumps(ledger)
 
 
+def test_the_rake_is_paid_like_a_player_but_is_none():
+    assert settle([[{"person": "a", "name": "Leo", "net": -50}, {"person": "b", "name": "Rake", "net": 45}, {"person": "rake", "name": "Rake", "net": 5}]]) == [
+        [{"from": "Leo", "to": "Rake", "amount": 45}, {"from": "Leo", "to": "the rake", "amount": 5}]]
+
+
 def test_who_came_back_counts_once_and_equal_amounts_go_together():
     assert settle([[{"name": "Leo", "net": -500}, {"name": "Maya", "net": 300}, {"name": "Leo", "net": 200}]]) == [[{"from": "Leo", "to": "Maya", "amount": 300}]]
     assert len(settle([[{"name": n, "net": x} for n, x in zip("ABCD", (-500, -200, 200, 500))]])[0]) == 2

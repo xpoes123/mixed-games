@@ -1,12 +1,13 @@
 """Walk the real thing as a host would: first page, new table, bots ask for seats, approve them, start, play. One picture per step.
 
-  ~/code/games/games/venv/bin/python tools/walk.py [--phone] [--bots 4] [--out DIR] [--port 7871]
+  ~/code/games/games/venv/bin/python tools/walk.py [--phone] [--bots 4] [--out DIR] [--port N]
 """
 import argparse, os, pathlib, re, subprocess, sys, tempfile, time
 from playwright.sync_api import sync_playwright
+from ports import free_port
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-a = argparse.ArgumentParser(); a.add_argument("--phone", action="store_true"); a.add_argument("--bots", type=int, default=4); a.add_argument("--port", type=int, default=7871)
+a = argparse.ArgumentParser(); a.add_argument("--phone", action="store_true"); a.add_argument("--bots", type=int, default=4); a.add_argument("--port", type=int, default=free_port())
 a.add_argument("--out", default=str(pathlib.Path.home() / "data/mixed-games/walk")); a = a.parse_args()
 sys.path.insert(0, str(ROOT / "tools")); from e2e import project_python  # noqa: E402
 out = pathlib.Path(a.out); out.mkdir(parents=True, exist_ok=True); tag = "phone" if a.phone else "desk"; n = 0

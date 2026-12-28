@@ -1,10 +1,12 @@
 """Showing your cards to somebody who has folded, on a real server with three pages: who shows, who has folded, and one who must see nothing. By touch on a phone and by key
 on a laptop, with both pages loaded again in between, through a draw, to a showdown and to a hand nobody shows. Every message to the third page is searched, and what the pages keep.
-  ~/code/games/games/venv/bin/python tools/check_sweat.py [--port 7862] [--hands 12] [--out DIR]"""
+  ~/code/games/games/venv/bin/python tools/check_sweat.py [--port N] [--hands 12] [--out DIR]"""
 import argparse, json, os, signal, subprocess, sys, tempfile, time, urllib.request
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
+
+from ports import free_port
 
 ROOT = Path(__file__).resolve().parent.parent
 SIZES = [("Maya", 390, 664), ("Leo", 1366, 768), ("Sam", 360, 560), ("Priya", 740, 360)]
@@ -41,7 +43,7 @@ class Page:
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--port", type=int, default=7862); ap.add_argument("--hands", type=int, default=12); ap.add_argument("--out", default=str(Path.home() / "data/mixed-games/shots/check-sweat"))
+    ap.add_argument("--port", type=int, default=free_port()); ap.add_argument("--hands", type=int, default=12); ap.add_argument("--out", default=str(Path.home() / "data/mixed-games/shots/check-sweat"))
     o = ap.parse_args(); Path(o.out).mkdir(parents=True, exist_ok=True)
     base, bad = f"http://127.0.0.1:{o.port}", []
     def need(ok, what):

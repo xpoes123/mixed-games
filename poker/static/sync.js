@@ -70,9 +70,9 @@ export function untold(state, before, hand) {
   if (before.hand?.hand === hand.hand) for (const p of before.people) if (pot.has(p.id)) pot.set(p.id, hand.roll ? p.stack : Math.min(p.stack, pot.get(p.id)));
   return { ...state, choosing: null, next_hand_at: null, rebuy_wait: null, shown: {}, rabbit: null,
     table: { ...state.table, status: state.table.status === "waiting" ? before.table.status : state.table.status }, // it waits because somebody is broke
-    hand: { ...hand, done: false, wins: [], to_act: null },
+    hand: { ...hand, done: false, wins: [], rake: 0, to_act: null },
     people: state.people.map((p) => (pot.has(p.id) ? { ...p, stack: pot.get(p.id), sitting_out: p.stack ? p.sitting_out : !!was(before.people, "id", p.id)?.sitting_out } : p)),
-    ledger: state.ledger?.map((r) => { const old = (pot.has(r.person) || state.pays?.length) && was(before.ledger || [], "person", r.person); return old ? { ...r, bought_in: old.bought_in, stack: old.stack, net: old.net } : r; }),
+    ledger: state.ledger?.filter((r) => r.person !== "rake" || was(before.ledger || [], "person", "rake")).map((r) => { const old = (r.person === "rake" || pot.has(r.person) || state.pays?.length) && was(before.ledger || [], "person", r.person); return old ? { ...r, bought_in: old.bought_in, stack: old.stack, net: old.net } : r; }),
     rebuys: (state.rebuys || []).filter((r) => r.person === state.you.id || was(before.rebuys || [], "person", r.person)), // asking for chips tells who lost
     bankrolls: (state.bankrolls || []).filter((r) => r.person === state.you.id || was(before.bankrolls || [], "person", r.person)),
     log: state.log.filter((l) => l.at <= before.now),

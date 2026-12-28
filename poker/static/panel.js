@@ -40,9 +40,11 @@ const WHY = {
   cents_late: "This table has played with whole chips. For cents, open a new table.",
   offline: "No connection. Try again in a moment.", server: "That did not work. Nothing was changed.",
   invalid: "That was not accepted. Check what you typed.", forbidden: "Only the host can do that.",
-  flip_open: "A flip is already on.", flip_too_big: "A flip needs 2 connected players with that many chips.", no_flip: "The flip is already over.",
-  flip_short: "You need that many chips yourself.", flip_wait: "Wait a moment before you propose another flip.",
-  below_bought_in: "You have already bought in more than that.", no_request: "That request is gone.", no_person: "They are no longer at the table.",
+  flip_open: "A flip is already on.", flip_too_big: "A flip needs 2 connected players with chips, and one with that many.", no_flip: "The flip is already over.",
+  flip_short: "You have no chips for a flip.", flip_wait: "Wait a moment before you propose another flip.", flip_nobody: "They have no chips now, or are not connected.",
+  below_bought_in: "You have already bought in more than that.", own_limit: "That would take you past your own limit. You can change it under your name in the ledger.",
+  comes_back: "They come back with what they left with. Let them buy in new first.",
+  rebuy_waits: "You have asked for chips that would go past that. Take that back first.", no_request: "That request is gone.", no_person: "They are no longer at the table.",
   no_line: "That line cannot be changed right now. If their hand is still running, wait for its end.",
   own_choice: "They sat out themselves. Only they can come back.",
   name_taken: "Someone at the table already has that name.", seat_taken: "That seat is taken.",
@@ -195,60 +197,149 @@ const flipSizes = (s) => [5, 25, 50].map((n) => n * (s.table.stakes.big_blind ||
 const offersFlips = (s) => s.you.can.includes("approve"); // host and co-host. Anybody else's flip is a proposal, for the majority to decide
 const myFlip = (s) => offersFlips(s) || s.flip_by?.person === s.you.id; // may this person call off the one that is on
 
-/** The most a flip can be for: two people who are here must have it, one of them whoever proposes it. */
+/** The most a flip can be for: somebody here must have it. Who has less is in for all they have. */
 function flipMost(s) {
   const has = (p) => s.ledger.find((r) => r.person === p.id)?.stack ?? p.stack; // with the chips bet in this hand
-  const here = s.people.filter((p) => p.connected && !p.left), mine = has(myself(s));
-  if (offersFlips(s)) return here.map(has).sort((a, b) => b - a)[1] || 0;
-  return Math.min(mine, Math.max(0, ...here.filter((p) => p.id !== s.you.id).map(has)));
+  const here = s.people.filter((p) => p.connected && !p.left).map(has).filter((n) => n > 0);
+  return here.length > 1 && (offersFlips(s) || has(myself(s)) > 0) ? Math.max(...here) : 0;
+}
+
+/** The last flip of this table, to have it once more: its amount and its game, from the last ten hands. Null when that is not possible now. */
+export function lastFlip(s) {
+  const h = s.history.findLast((x) => x.kind === "flip"), sum = h?.each;
+  return sum && !s.flip_by && s.you.can.includes("flip_start") && !((s.you.flip_wait || 0) > Date.now() + skew) && s.table.games.includes(h.game) && sum <= flipMost(s) ? { amount: sum, game: h.game } : null;
+}
+export const flipAgain = (send, last) => send("flip_start", last);
+/** May this person let the proposal that is on go on without a majority. */
+const mayApprove = (s) => !!s.flip_by?.vote && !s.flip_by.ok && s.you.can.includes("flip_ok");
+
+/** Whose whole stack a flip can be for, you first. Who is all in may still win: it is what they have after the hand that counts. */
+export function flipStacks(s) {
+  const playing = midway(s) ? (s.hand || s.house).players.filter((p) => !p.folded).map((p) => p.person) : [];
+  return s.people.filter((p) => p.connected && !p.left && (p.stack > 0 || playing.includes(p.id))).sort((a, b) => (a.seat - myself(s).seat + 6) % 6 - (b.seat - myself(s).seat + 6) % 6);
+}
+
+/** What a flip is dealt in without a choice, as _flip_game in poker/table.py: the game of the hand before, or the one chosen since. */
+export function flipGame(s) {
+  const last = s.hand && !s.hand.done ? s.hand : s.history.findLast((h) => h.kind !== "flip");
+  return s.table.choice === "off" && last && s.table.games.includes(last.game) ? last.game : s.table.game;
+}
+
+/** The games of the table to pick one from, in place of the rest of the dialog `d` while it is open. A button beside the title says which one is on. */
+function flipGames(d, now, moved) {
+  const form = d.querySelector("form"), grid = el("div", { class: "modes", role: "group", "aria-label": "Game" }), cards = el("div", { class: "cards", role: "group" });
+  const view = el("div", { class: "games", hidden: true }, grid, cards, button("Back", () => show(false), "btn wide"));
+  let picked = null; // until then it is what comes without a choice
+  const first = flipGame(now()), on = () => picked || flipGame(now());
+  const name = el("b"), open = el("button", { type: "button", class: "game", "aria-expanded": "false", onclick: () => show(view.hidden) }, name);
+  const choice = (label, id, title, more) => el("button", { type: "button", "aria-pressed": String(id === on()), title, onclick: () => pick(id, more) }, label);
+  function pick(id, more) {
+    picked = id;
+    remember(id);
+    more ? draw() : show(false); // a family opens into its games, everything else is done
+  }
+  function draw() {
+    const all = entries(now().table.games), mine = (e) => e.games.includes(first), here = all.find((e) => e.games.includes(on()));
+    grid.replaceChildren(...[...all.filter(mine), ...all.filter((e) => !mine(e))].map((e) => choice(e.name, pressed(e, on()), e.title, e.sizes.length > 0)), choice("Random", RANDOM, "Any of these games, drawn when the flip is dealt"));
+    cards.hidden = !here?.sizes.length;
+    cards.setAttribute("aria-label", here?.what === "Cards" ? "Number of cards" : here?.what || "");
+    cards.replaceChildren(el("span", {}, here?.what || ""), ...(here?.sizes || []).map(([n, id]) => choice(String(n), id, gameName(id))));
+    tell();
+  }
+  function tell() { text(name, shortName(on())); open.setAttribute("aria-label", `Game: ${gameName(on())}. Change`); }
+  function show(yes) {
+    view.hidden = !yes;
+    form.hidden = yes;
+    open.setAttribute("aria-expanded", String(yes));
+    draw();
+    yes ? grid.querySelector("[aria-pressed=true]")?.focus() : moved();
+  }
+  d.querySelector("h2").after(open);
+  d.append(view);
+  tell();
+  return { get game() { return on(); }, tell };
 }
 
 const FLIP = "poker.flip"; // in this browser: {pick: 0 to 2 or "own", own: an amount, cents: the same at a table with cents}
-/** One of three amounts or your own, with the last one chosen, so that Enter is enough. */
-export function askFlip(send, now) {
+/** One of three amounts or your own, with the last one chosen, so that Enter is enough. Or somebody's whole stack, which is never chosen
+    from before; who proposes one has their own chosen first. `of`: whose stack is chosen already. Above it all the last flip, once more. */
+export function askFlip(send, now, of) {
   const s = now(), offer = offersFlips(s), unit = s.table.cents ? "cents" : "own", secs = Math.ceil(((s.you.flip_wait || 0) - Date.now() - skew) / 1000);
   if (s.flip || s.flip_next) {
     if (!myFlip(s)) return toast(WHY.flip_open);
+    if (mayApprove(s)) {
+      const off = button("Call it off", async () => { if (await run(send("flip_cancel"), off)) d.close(); }, "btn wide redtext");
+      const d = ask({ title: "Approve this flip?", ok: "Approve", fields: [off], body: "Then it needs no majority, only two who say yes. Nobody is in it without their own yes, you neither.", onOk: () => send("flip_ok") });
+      return d;
+    }
     return ask({ title: "Call off the flip?", ok: "Call it off", danger: true, onOk: () => send("flip_cancel") });
   }
   if (!offer && secs > 0) return toast(`You can propose another flip in ${secs} second${secs > 1 ? "s" : ""}.`);
   const sizes = flipSizes(s), most = flipMost(s);
   if (!most) return toast(offer || myself(s).stack ? WHY.flip_too_big : "You have no chips for a flip.");
+  if (of && !flipStacks(s).some((p) => p.id === of)) return toast(WHY.flip_nobody);
   let last = {};
   try { last = JSON.parse(localStorage.getItem(FLIP)) || {}; } catch { /* storage blocked: nothing is remembered */ }
   const own = el("input", { ...CHIPS, required: false, value: last[unit] > 0 ? num(last[unit]) : "" });
-  const ownField = field("Your amount", own, `Up to ${num(most)} now.`);
+  const ownField = field(["Your amount, ", el("i", {}, `up to ${num(most)} now`)], own);
   const radios = [...sizes, "own"].map((v) => el("input", { type: "radio", name: "flip", disabled: v > most, onchange: tidy }));
   const row = el("div", { class: `seg flips${sizes.some((n) => num(n).length > 7) ? " long" : ""}`, role: "radiogroup", "aria-label": "Amount" },
     radios.map((r, i) => el("label", {}, r, el("span", {}, i < 3 ? num(sizes[i]) : "Other"))));
-  function tidy() { ownField.hidden = !radios[3].checked; }
+  const stacks = flipStacks(s).map((p) => {
+    const r = el("input", { type: "radio", name: "flip", onchange: tidy }), has = el("small"), x = { id: p.id, name: p.name, mine: p.id === s.you.id, r };
+    x.node = el("label", { title: x.mine ? null : p.name }, r, el("span", {}, el("b", {}, x.mine ? "My stack" : p.name), has));
+    x.set = () => { // the chips move on while this is open
+      const at = flipStacks(now()).find((q) => q.id === p.id);
+      r.disabled = !at;
+      x.has = at?.stack || 0;
+      text(has, at && !at.stack ? "all in" : num(x.has));
+    };
+    x.set();
+    return x;
+  });
+  const whole = el("div", { class: "stacks", role: "radiogroup", "aria-label": "Or a whole stack" }, el("p", {}, "Or a whole stack"), stacks.map((x) => x.node));
+  const body = el("span");
+  function tidy() {
+    const x = stacks.find((y) => y.r.checked), then = midway(now()) ? `after this ${now().hand ? "hand" : "round"}` : "";
+    ownField.hidden = !radios[3].checked;
+    text(body, x ? `Everyone in puts in what ${x.mine ? "you have" : `${x.name} has`}${then && ` ${then}`}, or all they have. No betting, best hand wins.${offer ? "" : ` More than half must say yes, or the host${then && ". You are asked too"}.`}`
+      : `Everyone puts in this, or all they have. No betting, best hand wins.${offer ? then && ` It is asked ${then}.` : ` You are in. ${then ? `A${then.slice(1)} more` : "More"} than half must agree, or the host.`}`);
+  }
   const other = (typed) => { radios[3].checked = true; tidy(); if (typed) own.value = typed; own.focus(); if (!typed) own.select(); };
   // A tap opens the phone's keys at once; the arrow keys only move the choice. A digit is the start of an amount.
   row.lastChild.onclick = (e) => { if (e.target !== radios[3]) { e.preventDefault(); other(); } };
-  row.onkeydown = (e) => { if (/^[\d.]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); other(e.key); } };
+  row.onkeydown = whole.onkeydown = (e) => { if (/^[\d.]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); other(e.key); } };
   const fits = sizes.findLastIndex((n) => n <= most), pick = last.pick === "own" ? 3 : [0, 1, 2].includes(last.pick) ? last.pick : 1;
-  const start = pick === 3 || fits < 0 ? radios[3] : radios[Math.min(pick, fits)];
+  const start = of ? stacks.find((x) => x.id === of).r : !offer && stacks[0]?.mine ? stacks[0].r : pick === 3 || fits < 0 ? radios[3] : radios[Math.min(pick, fits)];
   start.checked = true;
   tidy();
-  ask({
-    title: offer ? "Start a flip" : "Propose a flip", ok: offer ? "Start" : "Propose", fields: [row, ownField],
-    body: `Everyone in puts in the same. No betting, best hand wins.${offer ? "" : " You are in, and more than half must say yes."}${midway(s) ? ` It is asked after this ${s.hand ? "hand" : "round"}.` : ""}`,
+  const before = !of && lastFlip(s), again = before && button(["Flip again: ", el("b", {}, `${s.table.games.length > 1 ? `${shortName(before.game)}, ` : ""}${num(before.amount)}`)], async () => { if (await run(flipAgain(send, before), again)) d.close(); }, "btn wide again");
+  const d = ask({
+    title: offer ? "Start a flip" : "Propose a flip", ok: offer ? "Start" : "Propose", fields: [again, row, ownField, whole].filter(Boolean), body,
     onOk: async () => {
+      const x = stacks.find((y) => y.r.checked), game = games && { game: games.game };
+      if (x) return send("flip_start", { of: x.id, amount: Math.max(1, x.has), ...game }); // what they have now, as shown. The server keeps who
       const i = radios.findIndex((r) => r.checked), chips = i === 3 ? amount(own.value) : sizes[i], top = flipMost(now());
       if (!(chips > 0)) throw say(chipsSay());
-      if (chips > top) throw say(`At most ${num(top)} now. Two connected players need that many chips${offer ? "" : ", and you are one of them"}.`);
-      await send("flip_start", { amount: chips });
+      if (chips > top) throw say(`At most ${num(top)} now. Nobody has more.`);
+      await send("flip_start", { amount: chips, ...game });
       try { localStorage.setItem(FLIP, JSON.stringify({ ...last, pick: i === 3 ? "own" : i, ...(i === 3 && { [unit]: chips }) })); } catch { /* storage blocked */ }
     },
   });
+  d.classList.add("flip");
+  const games = s.table.games.length > 1 && flipGames(d, now, () => (radios.find((r) => r.checked) || stacks.find((x) => x.r.checked)?.r)?.focus());
+  const fresh = setInterval(() => (d.isConnected && now() ? (stacks.forEach((x) => x.set()), tidy(), games && games.tell()) : clearInterval(fresh)), 500);
   start.focus();
 }
 export const usualStack = (s) => (s.table.stakes.big_blind || 10) * 100;
 /** Rebuys this person may answer. A co-host may not approve their own, and the host's own needs no answer. */
 export const openRebuys = (s) => s.you.can.includes("rebuy_answer") ? (s.rebuys || []).filter((r) => !r.approved && r.person !== s.you.id) : [];
 
-/** Chips you may still buy without asking, or null without a total bankroll. */
-export const leftToBuy = (s) => s.you.limit ? Math.max(0, s.you.limit - (s.ledger?.find((r) => r.person === s.you.id)?.bought_in ?? s.you.limit)) : null;
+const boughtIn = (s) => s.ledger?.find((r) => r.person === s.you.id)?.bought_in ?? 0;
+/** Chips you may still buy before your own limit, or null if you set none. */
+export const leftToBuy = (s) => s.you.limit ? Math.max(0, s.you.limit - boughtIn(s)) : null;
+/** Chips the host lets you buy without asking: the credit line, or what was agreed for you alone. Never past your own limit. */
+const free = (s) => Math.max(0, Math.min(s.you.credit ? s.you.credit - boughtIn(s) : 0, leftToBuy(s) ?? Infinity));
 
 /** What one press on Rebuy asks for. */
 export const usualRebuy = (s) => Math.min(leftToBuy(s) || Infinity, usualStack(s));
@@ -258,38 +349,37 @@ export const justBroke = (s) => s.you.can.includes("rebuy") && !!(s.rebuy_wait?.
 /** Then the choice is in the row of buttons below the table (table.js), and no notice says it too (app.js). Not once they have asked, or have nothing left to buy. */
 export const rebuyBelow = (s) => justBroke(s) && !(s.rebuys || []).some((r) => r.person === s.you.id) && leftToBuy(s) !== 0;
 
-/** Total bankrolls this person may answer. Not a co-host's own. */
+/** Who wants to buy up to some amount without asking, and this person may answer. Not a co-host's own. */
 export const openBankrolls = (s) => s.you.can.includes("bankroll_answer") ? (s.bankrolls || []).filter((r) => r.person !== s.you.id) : [];
-export const bankrollAsk = (r) => `${r.name} asks for a total bankroll of ${num(r.limit)}.`;
+export const bankrollAsk = (r) => `${r.name} asks for a credit line of ${num(r.limit)}.`;
 
-/** The most you will buy in all, changed without buying. Never for the host, whose rebuys need no yes. */
-function askBankroll(send, now) {
-  const s = now(), had = s.ledger.find((r) => r.person === s.you.id).bought_in, top = el("input", { ...CHIPS, required: false, placeholder: "No limit set", value: s.you.limit ? num(s.you.limit) : "" });
+/** Your own limit, changed without buying. */
+export function askBankroll(send, now) {
+  const s = now(), had = boughtIn(s), top = el("input", { ...CHIPS, required: false, placeholder: "No limit", value: s.you.limit ? num(s.you.limit) : "" });
   ask({
-    title: "Total bankroll", ok: "Save", fields: [field("Chips", top, "Leave it empty to be asked about every rebuy.")],
-    body: `The most chips you will buy in all. You have bought in ${num(had)} so far. Less counts at once. For more, the host has to agree.`,
+    title: "Your limit", ok: "Save", fields: [field("Chips", top, "Leave it empty for no limit.")],
+    body: `The most chips you will bring in all. So far that is ${num(had)}. It counts at once, and nobody can take you past it.`,
     onOk: async () => {
       const typed = top.value.trim(), limit = typed ? amount(typed) : null;
       if (typed && !(limit > 0 && limit <= MOST)) throw say(chipsSay());
       if (typed && limit < had && limit !== s.you.limit) throw say(`You have already bought in ${num(had)}.`);
       await send("bankroll", { limit });
-      toast(limit > (s.you.limit || 0) ? "Asked. The host has to agree." : "Saved.");
+      toast(!s.table.credit && limit > (s.you.credit || 0) && limit !== s.you.limit && s.table.host !== s.you.id ? "Saved. The host is asked for a credit line up to it." : "Saved.");
     },
   });
 }
 
 export function askRebuy(send, state) {
-  const input = el("input", { ...CHIPS, value: num(usualStack(state)) });
-  const mine = state.table.host === state.you.id, left = leftToBuy(state), top = el("input", { ...CHIPS, required: false, placeholder: "No limit set", value: state.you.limit ? num(state.you.limit) : "" });
+  const input = el("input", { ...CHIPS, value: num(usualRebuy(state)) });
+  const mine = state.table.host === state.you.id, more = free(state), left = leftToBuy(state), top = el("input", { ...CHIPS, required: false, value: num(state.you.limit || 0) });
   ask({
-    title: "Rebuy", ok: mine ? "Add chips" : "Ask for chips", fields: [field("Chips", input), !mine && field("Total bankroll", top, "The most chips you will buy in all. The host agrees once, then rebuys up to it need no asking.")].filter(Boolean),
-    body: left ? `${num(left)} left of your total bankroll. Up to that the chips come without asking.` : mine ? "The chips arrive between hands and go in the ledger." : "The host approves it. The chips arrive between hands.",
+    title: "Rebuy", ok: mine || more ? "Add chips" : "Ask for chips", fields: [field("Chips", input), left !== null && field("Your limit", top, `The most you will bring in all. ${num(left)} left.`)].filter(Boolean),
+    body: more ? `Up to ${num(more)} you need not ask. The chips arrive between hands.${more === left ? "" : " For more the host is asked."}` : mine ? "The chips arrive between hands and go in the ledger." : "The host approves it. The chips arrive between hands.",
     onOk: async () => {
-      const chips = amount(input.value);
-      if (!(chips > 0 && chips <= MOST)) throw say(chipsSay());
-      const limit = amount(top.value);
-      if (top.value.trim() && !(limit > 0 && limit <= MOST)) throw say(chipsSay());
-      await send("rebuy", { amount: chips, ...(!mine && limit && limit !== state.you.limit && { limit }) });
+      const chips = amount(input.value), limit = left === null ? null : amount(top.value);
+      if (!(chips > 0 && chips <= MOST) || left !== null && !(limit > 0 && limit <= MOST)) throw say(chipsSay());
+      if (left !== null && boughtIn(state) + chips > limit) throw say(`That makes ${num(boughtIn(state) + chips)} in all, more than your limit.`);
+      await send("rebuy", { amount: chips, ...(left !== null && limit !== state.you.limit && { limit }) });
     },
   });
 }
@@ -334,14 +424,15 @@ export const canPick = (s) => dealersChoice(s.table) && s.you.can.includes("pick
 
 /** From the page of somebody who watches: the normal request, for the host to say yes to. */
 export function askSeat(send, now) {
-  const s = now(), stack = el("input", { ...CHIPS, required: false, placeholder: "Table's usual buy-in" }), limit = el("input", { ...CHIPS, required: false, placeholder: "No limit set" }), note = el("input", { type: "text", maxlength: 140, autocomplete: "off" });
+  const s = now(), { back } = s.you, stack = el("input", { ...CHIPS, required: false, placeholder: "Table's usual buy-in" }), limit = el("input", { ...CHIPS, required: false, placeholder: "No limit set" }), note = el("input", { type: "text", maxlength: 140, autocomplete: "off" });
   ask({
-    title: "Ask for a seat", ok: "Ask", body: s.people.length > 5 ? "All 6 seats are taken now. The host can let you in when one is free." : "The host has to say yes. Until then you go on watching.",
-    fields: [field("Buy-in", stack, "Leave it empty for the usual amount."), field("Total bankroll", limit, "The most chips you will buy in all. Rebuys up to it need no asking."), field("Note to the host", note)],
+    title: "Ask for a seat", ok: "Ask", body: (s.people.length > 5 ? "All 6 seats are taken now. The host can let you in when one is free." : "The host has to say yes. Until then you go on watching.")
+      + (!back ? "" : back.stack ? ` You come back with ${num(back.stack)}, what you left with.` : " You come back with what you have left when the hand ends."),
+    fields: [!back && field("Buy-in", stack, "Leave it empty for the usual amount."), field("Your limit", limit, "The most chips you will bring in all, the buy-in included. You can change it later."), field("Note to the host", note)].filter(Boolean),
     onOk: async () => {
       const chips = amount(stack.value), most = amount(limit.value);
       if (stack.value.trim() && !(chips > 0 && chips <= MOST) || limit.value.trim() && !(most > 0 && most <= MOST)) throw say(chipsSay());
-      if (limit.value.trim() && most < (chips || 1)) throw say("Your total bankroll cannot be less than what you start with.");
+      if (limit.value.trim() && most < (chips || 1)) throw say("Your limit counts the buy-in too, so it cannot be less than that.");
       await send("ask_seat", { ...(stack.value.trim() && { stack: chips }), ...(limit.value.trim() && { limit: most }), ...(note.value.trim() && { note: note.value.trim() }) });
     },
   });
@@ -358,7 +449,7 @@ export function askLeave(send, state) {
   const d = ask({
     title: "Leave the table?", ok: "Leave", danger: true, fields: canWatch(state) ? [button("Leave the seat and watch", async (e) => { if (await run(send("watch"), e.currentTarget)) d.close(); }, "btn wide")] : [],
     body: alone ? "You are the last one here, so the table closes for good."
-      : `${left}${aside ? `The ${num(aside)} you set aside for the ${state.round.kind === "stand" ? "stand-up" : "squid"} round goes to the others. ` : ""}You leave with ${num(me.stack)} chips and your seat opens up. The ledger keeps your result.`,
+      : `${left}${aside ? `The ${num(aside)} you set aside for the ${state.round.kind === "stand" ? "stand-up" : "squid"} round goes to the others. ` : ""}You leave with ${num(me.stack)} chips and your seat opens up. The ledger keeps your result${me.stack ? ", and if you come back you come back with these chips" : ""}.`,
     onOk: () => send("leave").catch((e) => { if (e.message !== "closed") throw e; }),
   });
 }
@@ -375,7 +466,7 @@ export function askGiveSeat(send, request, person) {
 
 /** Two ledger lines of one person become one. Only the host can know that they are, so nothing is chosen ahead. */
 function askSame(send, s, r) {
-  const others = s.ledger.filter((x) => x.person !== r.person && x.person !== "earlier").sort((a, b) => a.left - b.left);
+  const others = s.ledger.filter((x) => x.person !== r.person && !["earlier", "rake"].includes(x.person)).sort((a, b) => a.left - b.left);
   const pick = el("select", { required: true, onchange: () => show() }, el("option", { value: "" }, "Choose a player"), others.map((x) => el("option", { value: x.person }, x.left ? `${x.name} (left)` : x.name)));
   const result = el("p", { class: "note result", role: "status" });
   function show() {
@@ -388,6 +479,11 @@ function askSame(send, s, r) {
     onOk: () => send("merge", { line: r.person, into: pick.value }),
   });
 }
+/** Somebody who left with chips comes back with those. The host may let them buy in like somebody new, and take that back. */
+const askAnew = (send, back, r) => back.free ? run(send("buy_in", { line: r.person, free: false })) : ask({
+  title: `Let ${r.name} buy in new?`, ok: "Let them", onOk: () => send("buy_in", { line: r.person, free: true }),
+  body: `${r.name} left with ${num(back.stack)} and would come back with exactly that. This lets them ask for any amount instead. The ledger keeps their result.`,
+});
 /** What the line of x says once r is in it. At the table their chips stay what they have in front of them. */
 const afterwards = (r, x) => `bought in ${num(x.bought_in + r.bought_in - (x.left ? 0 : r.stack))}, ${x.left ? `left with ${num(x.stack + r.stack)}` : `now ${num(x.stack)}`}, net ${signed(x.net + r.stack - r.bought_in)}`;
 const askApart = (send, s, m) => {
@@ -399,11 +495,12 @@ const askApart = (send, s, m) => {
 };
 
 /** Who pays whom, so that everybody ends at 0: [{from, to, amount}]. Never more payments than people less one. Somebody who left and came back counts once.
+ *  The rake gets its part like a player, and is never taken for one of that name.
  *  Equal amounts first, then the largest with the largest. ponytail: not always the fewest possible, that takes trying every group. */
 export function settle(ledger) {
   const net = new Map();
-  for (const r of ledger) net.set(r.name, (net.get(r.name) || 0) + r.net);
-  const side = (sign) => [...net].filter(([, n]) => n * sign > 0).map(([name, n]) => ({ name, n: n * sign })), owe = side(-1), get = side(1), out = [];
+  for (const r of ledger) { const key = r.person === "rake" ? 0 : r.name; net.set(key, (net.get(key) || 0) + r.net); }
+  const side = (sign) => [...net].filter(([, n]) => n * sign > 0).map(([name, n]) => ({ name: name || "the rake", n: n * sign })), owe = side(-1), get = side(1), out = [];
   const most = (list) => list.reduce((a, b) => (b.n > a.n ? b : a));
   const pay = (a, b) => { const amount = Math.min(a.n, b.n); out.push({ from: a.name, to: b.name, amount }); a.n -= amount; b.n -= amount; };
   for (const a of owe) { const b = get.find((x) => x.n === a.n); if (b) pay(a, b); }
@@ -417,13 +514,14 @@ const settleText = (s) => settle(s.ledger).map((p) => `${p.from} pays ${p.to} ${
 function showSettle(s) {
   const lines = settle(s.ledger);
   dialog("Settle up", lines.length ? el("ul", { class: "settle" }, lines.map((p) => el("li", {}, el("span", {}, el("b", {}, p.from), " pays ", el("b", {}, p.to)), el("b", {}, num(p.amount))))) : el("p", {}, "Nobody owes anything."),
+    s.ledger.some((r) => r.person === "rake") && el("p", { class: "note" }, "The rake is nobody's at the table. Agree on who keeps it."),
     el("p", { class: "note" }, s.hand ? "Up to the last hand. The one being played is not in it yet." : "Up to the last hand."), lines.length && button("Copy", () => copy(settleText(s).join("\n"), "Payments copied."), "btn wide"));
 }
 
-const byNet = (ledger) => [...ledger].sort((a, b) => b.net - a.net || a.name.localeCompare(b.name));
+const byNet = (ledger) => [...ledger].sort((a, b) => (a.person === "rake") - (b.person === "rake") || b.net - a.net || a.name.localeCompare(b.name));
 const ledgerText = (s) => [`${s.table.title}, ${new Date().toLocaleDateString([], { day: "numeric", month: "short" })}`,
   ...byNet(s.ledger)
-    .map((r) => `${r.name}: ${signed(r.net)} (in ${num(r.bought_in)}, ${r.left ? "left with" : "now"} ${num(r.stack)})`), ...settleText(s)].join("\n");
+    .map((r) => r.person === "rake" ? `Rake: ${num(r.stack)}` : `${r.name}: ${signed(r.net)} (in ${num(r.bought_in)}, ${r.left ? "left with" : "now"} ${num(r.stack)})`), ...settleText(s)].join("\n");
 
 // ---------- the panel ----------
 
@@ -540,7 +638,7 @@ function playersView(send, code, now) {
 
   function request(first) {
     const name = el("b"), about = el("p", { class: "note" }), info = el("p", { class: "note" });
-    const chips = el("input", { ...CHIPS, value: num(first.stack || 0) }), seat = el("select"), top = el("input", { ...CHIPS, required: false, placeholder: "None", value: first.limit ? num(first.limit) : "" });
+    const chips = el("input", { ...CHIPS, value: num(first.stack || 0) }), seat = el("select"), top = el("input", { ...CHIPS, required: false, placeholder: now().table.credit ? num(now().table.credit) : "None", value: first.limit && !now().table.credit ? num(first.limit) : "" }), offered = top.value;
     const before = el("p", { class: "note result" }), same = el("select", { onchange: () => sums() }), sameField = field("Ledger", same);
     chips.oninput = () => sums();
     const rename = el("input", { type: "text", maxlength: 20, autocomplete: "off", value: first.name });
@@ -548,25 +646,37 @@ function playersView(send, code, now) {
     const yes = button("Approve", (e) => {
       const other = rename.value.trim() && rename.value.trim() !== r.name && { name: rename.value.trim() };
       if (r.watch) return run(send("approve", { request: r.id, ...other }), e.currentTarget, "", other && { invalid: NAME });
-      const stack = amount(chips.value);
+      const stack = held() || amount(chips.value);
       if (!(stack > 0 && stack <= MOST)) return toast(chipsSay());
-      const extra = seat.value === "" ? {} : { seat: Number(seat.value) }, limit = top.value.trim() ? amount(top.value) : stack;
+      const extra = seat.value === "" ? {} : { seat: Number(seat.value) }, limit = top.value.trim() ? amount(top.value) : stack; // empty: every rebuy asks
       if (!(limit > 0 && limit <= MOST)) return toast(chipsSay());
-      if (limit !== r.limit && (r.limit || limit > stack)) extra.limit = limit;
+      if (top.value.trim() !== offered) extra.limit = limit;
       if (rename.value.trim() && rename.value.trim() !== r.name) extra.name = rename.value.trim();
       if (same.value && !sameField.hidden) extra.line = same.value;
       run(send("approve", { request: r.id, stack, ...extra }), e.currentTarget, "", extra.name && { invalid: NAME });
     }, "btn white");
     const no = button("Decline", (e) => run(send("decline", { request: r.id }), e.currentTarget));
     const give = button("", () => askGiveSeat(send, r, now().people.find((p) => p.id === r.same_name_as)), "btn wide");
-    const form = el("div", {}, el("div", { class: "two" }, field("Chips", chips), field("Total bankroll", top)), sameField, before, field("Seat", seat));
+    const form = el("div", {}, el("div", { class: "two" }, field("Chips", chips), field("Credit line", top)), sameField, before, field("Seat", seat));
     const pair = el("div", { class: "pair" }, no, yes);
+    const anew = button("", (e) => run(send("buy_in", { ...(same.value ? { line: same.value } : { request: r.id }), free: !!held() }), e.currentTarget), "sub");
+    before.after(anew);
     let r = first, free = null, lines = null;
+    /** The stack they come back with, as somebody who left with chips. 0: it can be chosen. */
+    const left = () => now().comes_back?.find((x) => x.line === same.value);
+    const held = () => same.value ? left() && !left().free ? left().stack : 0 : r.back?.with || 0;
     /** With the chips typed above, what the ledger will say for somebody who was here before. */
     function sums() {
-      const stack = amount(chips.value), old = r.back || now().ledger.find((x) => x.person === same.value);
-      text(before, !old ? "" : (r.back ? `Was here before in this browser and left with ${num(old.stack)}, bought in ${num(old.bought_in)}.` : `${old.name} left with ${num(old.stack)}, bought in ${num(old.bought_in)}.`)
-        + (stack > 0 && stack <= MOST ? ` With ${num(stack)} now, bought in becomes ${num(old.bought_in - old.stack + stack)}.` : ""));
+      const old = r.back || now().ledger.find((x) => x.person === same.value), with_ = held();
+      if (chips.disabled !== !!with_) { chips.disabled = !!with_; if (!with_) chips.value = num(r.stack); }
+      if (with_) chips.value = num(with_);
+      const stack = amount(chips.value);
+      anew.hidden = !now().you.can.includes("buy_in") || !!r.back?.waits || !with_ && !(same.value ? left() : r.back?.stack);
+      text(anew, with_ ? "Let them buy in new" : "Back with what they left with");
+      const who = r.back ? "Was here before in this browser" : old?.name;
+      text(before, !old ? "" : r.back?.waits ? "Their last hand still runs. They come back with what is left after it."
+        : with_ ? `${who}, bought in ${num(old.bought_in)}. Comes back with the ${num(with_)} they left with.`
+        : `${who}${r.back ? " and" : ""} left with ${num(old.stack)}, bought in ${num(old.bought_in)}.${stack > 0 && stack <= MOST ? ` With ${num(stack)} now, bought in becomes ${num(old.bought_in - old.stack + stack)}.` : ""}`);
       before.hidden = !old;
     }
     return {
@@ -623,6 +733,16 @@ function playersView(send, code, now) {
             const n = amount(input.value);
             if (!(n >= 0 && n <= MOST)) throw say(chipsSay());
             await send("set_stack", { person: p.id, stack: n });
+          } });
+      }),
+      act("Credit line", () => {
+        const s = now(), had = s.credits?.find((x) => x.person === p.id)?.limit, input = el("input", { ...CHIPS, required: false, placeholder: s.table.credit ? num(s.table.credit) : "None", value: had ? num(had) : "" });
+        ask({ title: `Credit line for ${p.name}`, ok: "Save", fields: [field("Chips", input, s.table.credit ? `Leave it empty for what everybody has, ${num(s.table.credit)}.` : "Leave it empty to be asked every time.")],
+          body: `Up to this many chips in all, ${p.name} buys in again without asking you. So far that is ${num(s.ledger.find((r) => r.person === p.id)?.bought_in ?? 0)}.`,
+          onOk: async () => {
+            const typed = input.value.trim(), limit = typed ? amount(typed) : null;
+            if (typed && !(limit > 0 && limit <= MOST)) throw say(chipsSay());
+            await send("credit", { person: p.id, limit });
           } });
       }),
       cohost,
@@ -699,26 +819,28 @@ function ledgerView(send, now) {
   const rounds = el("div"), past = el("section", { class: "rounds" }, el("h3", {}, "Rounds with a bank"), rounds);
   const node = el("div", {}, asks, tops, table, none, el("div", { class: "pair" }, share, rebuy), even, past,
     el("p", { class: "note" }, "Play chips. Net is chips now minus chips bought. The numbers move when a hand ends."));
-  // Under your own line, and only you see it: the most you will buy in all.
+  // Under your own line, and only you see it: the most you will bring in all, and what you need not ask for.
   const mineRow = () => {
     const words = el("span");
-    return { node: el("tr", { class: "mine" }, el("td", { colspan: 4 }, el("div", {}, words, el("button", { type: "button", class: "link", "aria-label": "Edit your total bankroll", onclick: () => askBankroll(send, now) }, "Edit")))),
-      set: ({ limit }) => text(words, limit ? `Total bankroll ${num(limit)}` : "No total bankroll") };
+    return { node: el("tr", { class: "mine" }, el("td", { colspan: 4 }, el("div", {}, words, el("button", { type: "button", class: "link", "aria-label": "Change your limit", onclick: () => askBankroll(send, now) }, "Change")))),
+      set: ({ limit, more }) => text(words, `${limit ? `Your limit ${num(limit)}` : "You set no limit"}${more ? `. ${num(more)} more without asking` : ""}`) };
   };
   const row = (first) => {
     if (first.mine) return mineRow();
     let r;
     const cells = [el("th", { scope: "row" }), el("td"), el("td"), el("td")], name = el("span"), joined = el("div");
-    const same = button("Same person as…", () => askSame(send, now(), r), "sub");
+    const same = button("Same person as…", () => askSame(send, now(), r), "sub"), anew = button("", () => askAnew(send, now().comes_back.find((x) => x.line === r.person), r), "sub");
     cells[0].append(name, joined);
     return { node: el("tr", {}, cells), set(next) {
       r = next;
-      const s = now();
-      [r.left ? `${r.name} (left)` : r.name, num(r.bought_in), num(r.stack), signed(r.net)].forEach((v, i) => text(i ? cells[i] : name, v));
-      const ask = r.left && r.person !== "earlier" && s.you.can.includes("merge") && !s.table.practice && !s.people.some((p) => p.id === r.person);
+      const s = now(), rake = r.person === "rake"; // nobody's: no plus, and no colour
+      (rake ? ["Rake", "", "", num(r.net)] : [r.left ? `${r.name} (left)` : r.name, num(r.bought_in), num(r.stack), signed(r.net)]).forEach((v, i) => text(i ? cells[i] : name, v));
+      const ask = r.left && r.person !== "earlier" && !rake && s.you.can.includes("merge") && !s.table.practice && !s.people.some((p) => p.id === r.person);
       if (ask === !same.parentNode) ask ? name.after(same) : same.remove(); // not only hidden: a row says nothing but its numbers
+      const mine = s.comes_back?.find((x) => x.line === r.person);
+      if (mine) { text(anew, mine.free ? "May buy in new. Undo" : "Let them buy in new"); joined.before(anew); } else anew.remove();
       keyed(joined, (s.merged || []).filter((m) => m.into === r.person), (m) => m.line, (m) => ({ node: button(`With ${m.name}. Undo`, () => askApart(send, now(), m), "sub"), set(x) { m = x; } }));
-      cells[3].className = r.net < 0 ? "down" : r.net > 0 ? "up" : "";
+      cells[3].className = rake ? "" : r.net < 0 ? "down" : r.net > 0 ? "up" : "";
     } };
   };
   return {
@@ -729,8 +851,8 @@ function ledgerView(send, now) {
       const has = Array.isArray(s.ledger);
       table.hidden = share.hidden = even.hidden = !has;
       none.hidden = has;
-      const own = s.you.can.includes("bankroll") && s.table.host !== s.you.id;
-      keyed(body, byNet(s.ledger || []).flatMap((r) => own && r.person === s.you.id ? [r, { mine: true, person: "mine", limit: s.you.limit }] : [r]), (r) => r.person, row);
+      const own = s.you.can.includes("bankroll");
+      keyed(body, byNet(s.ledger || []).flatMap((r) => own && r.person === s.you.id ? [r, { mine: true, person: "mine", limit: s.you.limit, more: free(s) }] : [r]), (r) => r.person, row);
       past.hidden = !s.house_past?.length;
       if (s.house_past !== lines) rounds.replaceChildren(...[...lines = s.house_past || []].reverse().map((r) => el("p", {}, el("b", {}, `${gameName(r.game)}, ${clock(r.at)}`),
         el("span", {}, [`${r.bank} (bank)\u00a0${signed(r.won)}`, ...r.players.filter((p) => p.bet).map((p) => `${p.name}\u00a0${signed(p.net)}`)].join(", ")))));
@@ -746,7 +868,7 @@ function rebuyRow(send, now) {
   const yes = button("Approve", (e) => {
     const n = amount(chips.value);
     if (!(n > 0 && n <= MOST)) return toast(chipsSay());
-    run(send("rebuy_answer", { person: r.person, ok: true, amount: n }), e.currentTarget, "", { forbidden: "A co-host can give what was asked for, or less." });
+    run(send("rebuy_answer", { person: r.person, ok: true, amount: n }), e.currentTarget, "", { forbidden: "A co-host can give what was asked for, or less.", own_limit: `That is past the limit ${r.name} set. Only they can change it.` });
   }, "btn white");
   const no = button("Decline", (e) => run(send("rebuy_answer", { person: r.person, ok: false }), e.currentTarget));
   const undo = button("Take it back", (e) => run(send("rebuy_cancel"), e.currentTarget), "btn wide");
@@ -757,14 +879,14 @@ function rebuyRow(send, now) {
       if (!r || r.amount !== next.amount) chips.value = num(next.amount);
       r = next;
       const s = now(), mine = r.person === s.you.id;
-      text(line, r.approved ? `${mine ? "You get" : `${r.name} gets`} ${num(r.amount)} when the hand ends.` : `${mine ? "You asked" : `${r.name} asks`} for ${num(r.amount)}${r.limit ? `, and a total bankroll of ${num(r.limit)}` : ""}.`);
+      text(line, r.approved ? `${mine ? "You get" : `${r.name} gets`} ${num(r.amount)} when the hand ends.` : `${mine ? "You asked" : `${r.name} asks`} for ${num(r.amount)}${r.limit ? `, and a credit line of ${num(r.limit)}` : ""}.`);
       pair.hidden = !openRebuys(s).includes(r);
       undo.hidden = !mine;
     },
   };
 }
 
-/** One higher total bankroll that waits: yes or no for the host, take it back for the one who asked. */
+/** Somebody wants to buy up to some amount without asking: yes or no for the host, take it back for the one who asked. */
 function bankrollRow(send, now) {
   let r;
   const line = el("p"), reply = (ok) => (e) => run(send("bankroll_answer", { person: r.person, ok, limit: r.limit }), e.currentTarget);
@@ -775,7 +897,7 @@ function bankrollRow(send, now) {
     set(next) {
       r = next;
       const mine = r.person === now().you.id;
-      text(line, mine ? `You asked for a total bankroll of ${num(r.limit)}.` : bankrollAsk(r));
+      text(line, `${mine ? `You asked for a credit line of ${num(r.limit)}.` : bankrollAsk(r)} Up to that in all ${mine ? "you buy" : "they buy"} in again without asking.`);
       pair.hidden = mine;
       undo.hidden = !mine;
     },
@@ -965,6 +1087,23 @@ function pick(k, label) {
   };
 }
 
+/** Your answer to "Run it twice?" ahead of time. The table keeps it, so it holds while this page is closed; the browser keeps it for the next table (app.js). */
+function runsRow(send, now) {
+  const radios = [["ask", "Ask me"], ["once", "Always once"], ["twice", "Always twice"]].map(([v, label]) => [el("input", { type: "radio", name: "runs", value: v, onchange: async () => {
+    if (await run(send("runs", { always: v }))) setLook("runs", v);
+    row.update(now());
+  } }), label]);
+  const row = {
+    node: el("fieldset", {}, el("legend", {}, "Run it twice"), el("div", { class: "seg" }, radios.map(([r, label]) => el("label", {}, r, el("span", {}, label)))),
+      el("p", { class: "note" }, "When players are all in. Twice needs everybody, so one \u201Conce\u201D decides it.")),
+    update(s) {
+      row.node.hidden = s.table.run_twice === "off" || !s.you.can.includes("runs");
+      for (const [r] of radios) r.checked = r.value === (s.you.runs || "ask");
+    },
+  };
+  return row;
+}
+
 function settingsView(send, now) {
   const title = el("input", { type: "text", maxlength: 40, required: true, autocomplete: "off" });
   const small = el("input", CHIPS), big = el("input", CHIPS), every = el("input", { ...CHIPS, inputmode: "numeric", maxlength: 3 });
@@ -972,7 +1111,9 @@ function settingsView(send, now) {
   const twice = el("input", { type: "checkbox" }), roll = el("input", { type: "checkbox" }), straddle = el("input", { type: "checkbox" });
   const throws = el("input", { type: "checkbox" }), watch = el("input", { type: "checkbox" }), sweat = el("input", { type: "checkbox" });
   const watchRow = el("label", { class: "check" }, watch, el("span", {}, "Let people watch", el("small", {}, "You approve each of them. They see only what is open to the whole table. Off sends away who is watching.")));
-  const bounty = el("input", { ...CHIPS, required: false, placeholder: "Off" }), cost = el("input", { ...CHIPS, required: false });
+  const [bounty, named, streak] = [1, 2, 3].map(() => el("input", { ...CHIPS, required: false, placeholder: "Off" })), cost = el("input", { ...CHIPS, required: false });
+  const rake = menu(Array.from({ length: 21 }, (_, i) => [i / 2, i ? `${i / 2}%` : "Off"]), (n) => `${n}%`), rakeMost = el("input", { ...CHIPS, required: false, placeholder: "No cap" }), rakeField = field("Most for one hand", rakeMost);
+  const rakes = el("div", {}, el("div", { class: "two" }, field("Rake", rake.node), rakeField), el("p", { class: "note" }, "A part of each pot that nobody at the table gets. No flop, no rake. Everybody sees it."));
   const sides = [["off", "Off"], ["stand", "Stand-up"], ["squid", "Squid"]].map(([id, label]) => [el("input", { type: "radio", name: "set-side", value: id }), label]);
   const side = () => sides.find(([r]) => r.checked)?.[0].value || "off", costField = field("", cost);
   const caps = [1, 2, 3, 5].map((n) => [el("input", { type: "radio", name: "set-cap", value: n }), n]), cap = () => Number(caps.find(([r]) => r.checked)?.[0].value || 3);
@@ -983,6 +1124,7 @@ function settingsView(send, now) {
   const bank = menu([[0, "None"], [30, "30 seconds"], [60, "1 min"], [120, "2 min"]], secs);
   const refill = menu([[10, "10 hands"], [20, "20 hands"], [50, "50 hands"]], (n) => `${n} hands`);
   const bankField = field("Time bank", bank.node), refillField = field("Full again after", refill.node);
+  const credit = el("input", { ...CHIPS, required: false, placeholder: "Off" }), creditField = field("Credit line", credit, "Up to this many chips in all, the first buy-in included, players buy in again without asking you. Somebody's own limit comes first.");
   /** A form of the host's. parts: its fields. keys: what it shows of state.table. fill(t), tidy(), and read(s): what to send, or what is wrong as text. */
   function hostForm(parts, keys, form) {
     const { fill, tidy } = form;
@@ -1017,8 +1159,8 @@ function settingsView(send, now) {
   }
   const nameField = field("Table name", title), usual = blindsRow(small, big), tight = () => !now().table.cents && !!(now().hand || now().house || now().history.length || now().house_past?.length); // a hand was played with whole chips
   const noCents = el("p", { class: "note" }, "This table has played with whole chips. For cents, ", el("a", { href: "/" }, "open a new table"), "."), newCents = el("p", { class: "note" }, "The usual buy-in becomes 100 big blinds.");
-  const toCents = () => !now().table.cents && [small.value, big.value, games.typed, bounty.value, cost.value].some(hasCents);
-  const form = hostForm([nameField, usual.node, noCents, el("div", { class: "two" }, field("Small blind", small), field("Big blind", big)), newCents,
+  const toCents = () => !now().table.cents && [small.value, big.value, games.typed, bounty.value, named.value, streak.value, cost.value, credit.value, rakeMost.value].some(hasCents);
+  const form = hostForm([nameField, usual.node, noCents, el("div", { class: "two" }, field("Small blind", small), field("Big blind", big)), newCents, rakes, creditField,
     games.node, everyField,
     el("h3", {}, "Time"), field("Time to act", act.node), el("div", { class: "two" }, bankField, refillField),
     el("h3", {}, "At the table"), el("label", { class: "check" }, twice, "Ask to run it twice when players are all in"),
@@ -1027,8 +1169,10 @@ function settingsView(send, now) {
     el("label", { class: "check" }, throws, "Let people throw things at each other"),
     el("label", { class: "check" }, sweat, "Let players show their cards to who folded"), watchRow,
     el("h3", {}, "Extras"), field("7-2 bounty", bounty, "From each player, to whoever wins a hold'em pot with seven-deuce."),
+    field("Bounty card", named, "A card is named before each hand. Whoever wins with it gets this from each player, or half of it for half of the pot."),
+    field("Hot streak", streak, "From each player, for the third win in a row. The fourth costs twice as much, the fifth three times, and so on."),
     el("fieldset", {}, el("legend", {}, "Side game"), el("div", { class: "seg" }, sides.map(([r, label]) => el("label", {}, r, el("span", {}, label))))), costField, capField, top],
-  ["title", "stakes", "games", "rotate_every", "run_twice", "roll", "choice", "draw", "bomb", "double", "house", "straddle", "bounty", "side", "side_amount", "side_cap", "throws", "sweat", "watch", "cents", "act_seconds", "bank_seconds", "bank_hands"], {
+  ["title", "stakes", "games", "rotate_every", "run_twice", "roll", "choice", "draw", "bomb", "double", "house", "straddle", "bounty", "bounty_card", "hot_streak", "side", "side_amount", "side_cap", "rake", "rake_cap", "throws", "sweat", "watch", "credit", "cents", "act_seconds", "bank_seconds", "bank_hands"], {
     fill(t) {
       title.value = t.title;
       small.inputMode = big.inputMode = "decimal";
@@ -1041,9 +1185,13 @@ function settingsView(send, now) {
       throws.checked = t.throws;
       watch.checked = t.watch;
       sweat.checked = t.sweat;
-      bounty.inputMode = cost.inputMode = "decimal";
+      for (const x of [bounty, named, streak, cost, credit, rakeMost]) x.inputMode = "decimal";
+      credit.value = t.credit ? num(t.credit) : "";
+      named.value = t.bounty_card ? num(t.bounty_card) : "";
+      streak.value = t.hot_streak ? num(t.hot_streak) : "";
       bounty.value = t.bounty ? num(t.bounty) : "";
       cost.value = t.side_amount ? num(t.side_amount) : "";
+      rake.value = t.rake || 0; rakeMost.value = t.rake_cap ? num(t.rake_cap) : "";
       for (const [r] of sides) r.checked = r.value === t.side;
       for (const [r, n] of caps) r.checked = n === (t.side_cap || 3);
       act.value = t.act_seconds; bank.value = t.bank_seconds; refill.value = t.bank_hands;
@@ -1052,6 +1200,7 @@ function settingsView(send, now) {
     tidy() {
       usual.tidy(tight()); noCents.hidden = !tight(); newCents.hidden = tight() || !toCents();
       bankField.hidden = act.value === null; refillField.hidden = act.value === null || !bank.value;
+      rakeField.hidden = !rake.value;
       costField.hidden = side() === "off"; capField.hidden = side() !== "squid";
       const more = toCents(), table = now().table.cents; setCents(more || table);
       const each = amount(cost.value), n = Math.max(3, now().people.filter((p) => !p.left).length), most = each * (side() === "squid" ? cap() : 1) * (n - 1);
@@ -1070,14 +1219,14 @@ function settingsView(send, now) {
       const sb = amount(small.value), bb = amount(big.value), n = whole(every.value);
       if (Number.isNaN(sb + bb)) return chipsSay();
       if (!(sb > 0) || !(bb >= sb)) return "The small blind cannot be bigger than the big blind.";
-      const from7 = bounty.value.trim() ? amount(bounty.value) : 0, each = cost.value.trim() ? amount(cost.value) : 0;
-      if (Number.isNaN(from7 + each)) return chipsSay();
+      const [from7, card, row, each, line, rakeCap] = [bounty, named, streak, cost, credit, rakeMost].map((x) => (x.value.trim() ? amount(x.value) : 0));
+      if (Number.isNaN(from7 + card + row + each + line + rakeCap)) return chipsSay();
       if (side() !== "off" && !each) return "Type how many chips the side game costs.";
       if (games.wrong) return games.wrong;
       if (!(n >= 1 && n <= 100)) return "The game can change every 1 to 100 hands.";
       const order = [...s.table.games.filter((g) => games.games.includes(g)), ...games.games.filter((g) => !s.table.games.includes(g))];
       return { title: title.value.trim(), games: order, rotate_every: n, run_twice: twice.checked ? "ask" : "off", choice: games.choice, draw: games.draw, bomb: games.choice === "off" ? games.bomb || 0 : games.bomb, double: games.double, house: games.house,
-        roll: roll.checked ? "ask" : "off", straddle: straddle.checked, throws: throws.checked, sweat: sweat.checked, watch: watch.checked, bounty: from7, side: side(), side_amount: each, side_cap: cap(),
+        roll: roll.checked ? "ask" : "off", straddle: straddle.checked, throws: throws.checked, sweat: sweat.checked, watch: watch.checked, credit: line, bounty: from7, bounty_card: card, hot_streak: row, side: side(), side_amount: each, side_cap: cap(), ...(s.table.practice ? {} : { rake: rake.value, rake_cap: rakeCap }),
         act_seconds: act.value, bank_seconds: bank.value, bank_hands: refill.value,
         stakes: { ...s.table.stakes, small_blind: sb, big_blind: bb } };
     },
@@ -1089,7 +1238,7 @@ function settingsView(send, now) {
   const move = button("Move to another device", () => askMove(send, now), "btn wide");
   const ahead = button("Pick your game", () => askPick(send, now), "btn wide");
   const leave = button("Leave table", () => askLeave(send, now()), "btn wide redtext");
-  const flip = button("", () => askFlip(send, now), "btn wide"), noFlip = button("Call off the flip", cmd("flip_cancel"), "btn wide");
+  const flip = button("", () => askFlip(send, now), "btn wide"), noFlip = button("Call off the flip", cmd("flip_cancel"), "btn wide"), okFlip = button("Approve the flip", cmd("flip_ok"), "btn wide");
   const lockNote = el("p", { class: "note" }), others = el("p", { class: "note" }, "The host sets the games, the blinds and the rest.");
   const vol = el("input", { type: "range", class: "vol", min: 0, max: 1, step: .05, oninput: (e) => setLook("vol", +e.target.value), onchange: () => snd.call() });
   const sound = el("input", { type: "checkbox", onchange: (e) => setLook("mute", !e.target.checked) });
@@ -1097,11 +1246,12 @@ function settingsView(send, now) {
   const underRow = el("label", { class: "check", title: "Twice the big blind when you are left of it. You act last before the flop." }, under, "Straddle when I can");
   const talk = el("input", { type: "checkbox", onchange: (e) => setLook("talk", e.target.checked) });
   const things = el("input", { type: "checkbox", onchange: (e) => setLook("throws", e.target.checked) }), thingsRow = el("label", { class: "check" }, things, "Things people throw");
+  const runs = runsRow(send, now);
   const amounts = pick("unit", "Amounts");
   const looks = [["cloth", "Felt"], ["felt", "Felt colour"], ["pat", "Card back"], ["back", "Back colour"], ["face", "Cards"], ["deck", "Suit colours"]].map(([k, label]) => pick(k, label));
   // What is only yours, and what changes the table for everybody. The second is there for the host and co-host alone, each with what they may do.
   const parts = {
-    you: ["Yours", el("section", {}, ahead, underRow, sit, move, leave, amounts(), el("label", { class: "check" }, talk, "Messages and emotes at the seats"), thingsRow, el("h3", {}, "Sound"), el("label", { class: "check" }, sound, "Sound on"), field("Volume", vol))],
+    you: ["Yours", el("section", {}, ahead, runs.node, underRow, sit, move, leave, amounts(), el("label", { class: "check" }, talk, "Messages and emotes at the seats"), thingsRow, el("h3", {}, "Sound"), el("label", { class: "check" }, sound, "Sound on"), field("Volume", vol))],
     look: ["Appearance", el("section", {}, looks.map((draw) => draw()))],
     host: ["Host", el("section", {}, lock, lockNote, others, form.node)],
   };
@@ -1134,11 +1284,12 @@ function settingsView(send, now) {
       if (hosts !== was) {
         heads.at(-1).hidden = !hosts;
         if (!hosts && part === "host") show("you");
-        if (hosts) { lock.before(play); others.before(flip, noFlip); } else sit.before(play, flip, noFlip); // a player may propose a flip, and pause while the host is away
+        if (hosts) { lock.before(play); others.before(flip, okFlip, noFlip); } else sit.before(play, flip, noFlip); // a player may propose a flip, and pause while the host is away
       }
       ahead.hidden = !canPick(s);
       underRow.hidden = !s.table.straddle || !can("straddle");
       under.checked = s.you.straddle;
+      runs.update(s);
       thingsRow.hidden = !s.table.throws;
       sit.hidden = !can("sit_out");
       text(sit, me?.sitting_out ? "Deal me in" : "Sit out next hand");
@@ -1146,12 +1297,13 @@ function settingsView(send, now) {
       text(play, { waiting: "Start the game", playing: "Pause after this hand", paused: "Resume" }[s.table.status]);
       move.hidden = !can("move");
       text(leave, s.you.watching ? "Stop watching" : "Leave table");
-      nameField.hidden = watchRow.hidden = !!s.table.practice;
+      nameField.hidden = watchRow.hidden = rakes.hidden = !!s.table.practice;
       lock.hidden = lockNote.hidden = !can("lock") || !!s.table.practice;
       text(lock, s.table.locked ? "Unlock the table" : "Lock the table");
       text(lockNote, s.table.locked ? "Locked. Nobody new can ask for a seat." : "Open. Anyone with the link can ask for a seat.");
       const on = s.flip || s.flip_next;
       flip.hidden = !!on || !can("flip_start");
+      okFlip.hidden = !on || !mayApprove(s);
       noFlip.hidden = !on || !myFlip(s);
       text(flip, offersFlips(s) ? "Start a flip" : "Propose a flip");
       form.node.hidden = !can("settings");

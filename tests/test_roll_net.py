@@ -18,7 +18,7 @@ def facing_the_last_bet(game, rng):
     """A random hand up to a river decision that a roll may settle, with uneven stacks. None if it ends before."""
     n = rng.randint(2, min(6, SEATS.get(game, 6)))
     seats = [(i, rng.choice([60, 150, 400, 1000, 2000]) + rng.randint(0, 9)) for i in range(n)]
-    hand = Hand.new("h", game, seats, rng.randrange(n), Stakes(), bomb=rng.choice([None, None, 23]))
+    hand = Hand.new("h", game, seats, rng.randrange(n), Stakes(), bomb=rng.choice([None, None, 23]), rake=rng.choice([None, (5, 0), (10, 40)]))
     while not hand.done and not hand.last_call:
         legal = hand.legal()
         if choose_cards(hand, rng):
@@ -53,7 +53,7 @@ def spots(game, rng, many):
             if pick == "call":
                 net = h.stacks()[seat] - before
                 kinds = len({w["pot"] for w in view["wins"]}) > 1, len({w["seat"] for w in view["wins"]}) > 1
-            out.append([view | {"roll": {"seat": seat, "call": 50, "roll": 1, "picked": pick}, "seals": []}, h.opened_cards(), net, *kinds])
+            out.append([view | {"roll": {"seat": seat, "call": 50, "roll": 1, "picked": pick}, "seals": []}, h.opened_cards(), net, *kinds, dict(zip(("rake", "rake_cap"), hand.rake or (0, 0)))])
     return out
 
 
@@ -62,18 +62,21 @@ def page(cases):
     [rules] = re.findall(r"^(const RANKS = .*?)^const W = ", source, re.S | re.M)
     [worth] = re.findall(r"^(  function worth\(h\) \{.*?^  \})", source, re.S | re.M)
     [opened] = re.findall(r"^  const openOf = .*$", source, re.M)
+    [less] = re.findall(r"^  const less = .*$", source, re.M)
     [codes] = re.findall(r"^  const codes = .*$", source, re.M)
     [street] = re.findall(r"^  const STREET = .*$", source, re.M)
     return node(f"""import {{ readFileSync }} from "node:fs";
+import {{ rakeOf, rakeShares }} from "{STATIC}/ending.js";
 import {{ FOUR, LINES, LINES4 }} from "{(STATIC / 'review-worker.js').as_uri()}";
 {rules}
 let S;
 {codes}
 {street}
 {opened}
+{less}
 {worth}
-console.log(JSON.stringify(JSON.parse(readFileSync(0, "utf8")).map(([h, shown]) => {{ S = {{ shown }}; const w = worth(h); return w.back - w.cost; }})));
-""", [c[:2] for c in cases])
+console.log(JSON.stringify(JSON.parse(readFileSync(0, "utf8")).map(([h, shown, table]) => {{ S = {{ shown, table }}; const w = worth(h); return w.back - w.cost; }})));
+""", [[*c[:2], c[5]] for c in cases])
 
 
 @pytest.mark.parametrize("game", READY)

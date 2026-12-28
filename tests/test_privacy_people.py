@@ -12,19 +12,19 @@ from poker.table import COMMANDS, Clock
 from test_server_helpers import Player, act, actor, join, site, table, wait_for
 
 # Written out on purpose: a new command must be added here, and so be given a test, before the suite passes.
-MEMBER = {"pick_game", "house_open", "house_bet", "house_act", "straddle", "act", "sit_out", "sit_in", "leave", "watch", "show", "chat", "throw", "sweat", "move", "move_answer", "rebuy", "rebuy_cancel", "bankroll", "rabbit", "run_twice",
+MEMBER = {"pick_game", "house_open", "house_bet", "house_act", "straddle", "runs", "act", "sit_out", "sit_in", "leave", "watch", "show", "chat", "throw", "sweat", "move", "move_answer", "rebuy", "rebuy_cancel", "bankroll", "rabbit", "run_twice",
           "roll_offer", "roll_answer", "choose_game", "flip_join", "flip_start", "flip_cancel"}
-APPROVER = {"approve", "decline", "rebuy_answer", "bankroll_answer"}
+APPROVER = {"approve", "flip_ok", "decline", "rebuy_answer", "bankroll_answer"}
 PAUSER = {"start", "pause", "put_out", "put_in"}
-HOST = {"merge", "unmerge", "kick", "set_stack", "settings", "transfer", "cohost", "lock", "unlock_pin"}
+HOST = {"credit", "buy_in", "merge", "unmerge", "kick", "set_stack", "settings", "transfer", "cohost", "lock", "unlock_pin"}
 
 
 def host_messages(target, request="0" * 16):
-    return {"approve": {"request": request}, "decline": {"request": request}, "start": {}, "pause": {},
+    return {"approve": {"request": request}, "decline": {"request": request}, "flip_ok": {}, "start": {}, "pause": {},
             "put_out": {"person": target}, "put_in": {"person": target}, "merge": {"line": target, "into": target}, "unmerge": {"line": target},
             "kick": {"person": target}, "set_stack": {"person": target, "stack": 5}, "settings": {"title": "Mine"},
             "transfer": {"person": target}, "cohost": {"person": target}, "lock": {"locked": True},
-            "unlock_pin": {"person": target}, "rebuy_answer": {"person": target, "ok": True}, "bankroll_answer": {"person": target, "ok": True, "limit": 5000}}
+            "unlock_pin": {"person": target}, "credit": {"person": target, "limit": 5000}, "buy_in": {"line": target, "free": True}, "rebuy_answer": {"person": target, "ok": True}, "bankroll_answer": {"person": target, "ok": True, "limit": 5000}}
 
 
 @pytest.fixture
@@ -85,8 +85,8 @@ def test_host_commands_from_everyone_else(s):
     assert json.dumps(s.room(host.code).table.dump(), sort_keys=True) == before
     assert not set(leo.state["you"]["can"]) & (HOST | APPROVER | PAUSER)
     assert set(priya.state["you"]["can"]) == MEMBER | APPROVER
-    assert "requests" not in leo.state and "pin_locked" not in leo.state and "merged" not in leo.state and "merged" in host.state
-    assert "requests" in priya.state and "pin_locked" not in priya.state and "merged" not in priya.state
+    assert "requests" not in leo.state and "pin_locked" not in leo.state and not {"merged", "credits", "comes_back"} & set(leo.state) and "merged" in host.state
+    assert "requests" in priya.state and "pin_locked" not in priya.state and not {"merged", "credits", "comes_back"} & set(priya.state)
     # and the co-host's do work (rebuy_answer: see test_ledger.py)
     assert priya.do("approve", request=request)
     Player(s, "Zoe").ask(host.code)
@@ -159,7 +159,7 @@ def test_outsiders_get_the_status_fields_and_nothing_else(s):
     for who, p in people.items():
         p.got.clear()
         r = p.status(host.code)
-        assert r.json() == {"status": want[who], "title": "Friday", "host": "Maya", "watch": True}, who
+        assert r.json() == {"status": want[who], "title": "Friday", "host": "Maya", "watch": True, **({"back": {"stack": 1000, "cents": False}} if who == "left" else {})}, who  # their own chips
         assert refused_ws(p, host.code) == unknown, who
         assert refused_ws(p, "B" * 16) == unknown, who
         assert "Leo" not in "".join(p.got) and "hello" not in "".join(p.got)

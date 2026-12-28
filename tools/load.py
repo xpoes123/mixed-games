@@ -11,8 +11,6 @@ import argparse
 import asyncio
 import json
 import os
-import random
-import socket
 import statistics
 import subprocess
 import sys
@@ -25,18 +23,10 @@ from websockets.asyncio.client import connect
 from websockets.exceptions import WebSocketException
 
 from bots import NAMES, Bot
+from ports import free_port
 
 ROOT = Path(__file__).resolve().parent.parent
 TICKS = os.sysconf("SC_CLK_TCK")
-
-
-def free_port() -> int:
-    """Below the range that outgoing connections use, so it is still free when a killed server wants it back."""
-    while True:
-        port = random.randrange(20000, 32000)
-        with socket.socket() as s:
-            if s.connect_ex(("127.0.0.1", port)):
-                return port
 
 
 def running(server: subprocess.Popen) -> bool:

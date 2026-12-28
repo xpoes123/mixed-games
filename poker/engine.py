@@ -43,6 +43,9 @@ class _State(State):
     level = wagers = 0
     acted_at: dict
     quiet = frozenset()
+    drop = None  # what the house takes: a function of (chips others matched, is there a flop) or None. See `pots`
+    raked = 0
+    _raking = False
 
     @property
     def fixed(self):
@@ -161,6 +164,24 @@ class _State(State):
                 parts[0] += parts.pop(k)
         return [(k, x) for k, x in parts.items() if x]
 
+    def _begin_chips_pushing(self):
+        """The one way to every payment, whatever the game: showdown or fold, one board or two, side pots or not. The rake goes here, before anything is split."""
+        self._raking, flop = self.drop is not None, bool(self.board_cards) if any(street.board_dealing_count for street in self.streets) else bool(self.street_index)
+        if self._raking:
+            put = sorted(-x for x in self.payoffs)
+            self.raked = self.drop(sum(put) - (put[-1] - put[-2]), flop)  # what nobody called is no part of the pot
+        super()._begin_chips_pushing()
+        self._raking = False
+
+    @property
+    def pots(self):
+        """PokerKit asks its own rake function pot by pot, so it cannot hold one cap for all of them, and it does so while betting goes on too."""
+        pots = list(super().pots)
+        if self._raking and self._pots is None:
+            for pot, n in zip(pots, rake_shares([pot.amount for pot in pots], self.raked)):
+                pot.raked_amount, pot.unraked_amount = n, pot.amount - n
+        yield from pots
+
     def _update_chips_pushing(self, operation=None):
         """Before the first push: PokerKit gives both odd chips of three parts to the first, and splits a part nobody has a hand for."""
         if operation is None and len(self.hand_types) > 1:
@@ -196,6 +217,21 @@ def _shares(parts, amount):
     return [(x, amount // len(parts) + (n < amount % len(parts))) for n, x in enumerate(parts)]
 
 
+def rake_of(total: int, percent: float, cap: int) -> int:
+    """What the house takes from a pot: whole units, rounded down. percent: in halves. cap: the most for one hand, 0 for none."""
+    n = total * round(percent * 2) // 200
+    return min(n, cap) if cap else n
+
+
+def rake_shares(pots: list[int], rake: int) -> list[int]:
+    """What each pot gives of it: its share rounded down, and the rest from the biggest one. static/ending.js does the same."""
+    if not rake:
+        return [0] * len(pots)
+    out = [rake * x // sum(pots) for x in pots]
+    out[pots.index(max(pots))] += rake - sum(out)
+    return out
+
+
 def _new_deck() -> dict:
     """`cards` sits at public positions 0-51, `order` is the secret order the positions are dealt in."""
     rng = secrets.SystemRandom()
@@ -211,17 +247,18 @@ class Hand:
     @classmethod
     def new(cls, hand_id: str, game: str, seats: list[tuple[int, int]], button: int, stakes: Stakes,
             ask_runs: bool = False, flip: int | None = None, bomb: int | None = None, straddle: bool = False,
-            double: bool = False) -> "Hand":
-        """`flip`: everyone puts in exactly this much before the deal, and there is nothing to decide.
+            double: bool = False, rake: tuple[float, int] | None = None) -> "Hand":
+        """`flip`: everyone puts in this much before the deal, or all they have, and there is nothing to decide. Two must have that much.
         `bomb`: everyone antes this much, or all they have. No blinds, and the betting starts on the flop.
         `straddle`: the player left of the big blind puts in twice as much before the deal, and acts last on the first street.
-        `double`: two boards all along, for the games in games.DOUBLE. It is never run twice."""
-        return cls(hand_id, game, seats, button, stakes, [_new_deck()], ask_runs, flip, bomb, straddle, double)
+        `double`: two boards all along, for the games in games.DOUBLE. It is never run twice.
+        `rake`: percent and the most for one hand (0: no cap), taken from the pots before they are paid, if there was a flop."""
+        return cls(hand_id, game, seats, button, stakes, [_new_deck()], ask_runs, flip, bomb, straddle, double, rake)
 
     @classmethod
     def load(cls, d: dict) -> "Hand":
         hand = cls(d["id"], d["game"], d["seats"], d["button"], Stakes(**d["stakes"]), d["decks"], d.get("ask_runs", False),
-                   d.get("flip"), d.get("bomb"), d.get("straddle", False), d.get("double", False))
+                   d.get("flip"), d.get("bomb"), d.get("straddle", False), d.get("double", False), d.get("rake"))
         for seat, action, amount, cards, *flag in d["actions"]:
             if action == "runs":
                 hand.choose_runs(amount)
@@ -236,10 +273,11 @@ class Hand:
     def dump(self) -> dict:
         return {"v": 1, "id": self.id, "game": self.game, "seats": [list(s) for s in self.start], "button": self.button,
                 "stakes": asdict(self.stakes), "ask_runs": self.ask_runs, "flip": self.flip, "bomb": self.bomb, "straddle": self.straddle, "double": self.double,
+                **({"rake": list(self.rake)} if self.rake else {}),
                 "decks": [{k: list(v) for k, v in d.items()} for d in self.decks],
                 "actions": [list(a) for a in self.actions]}
 
-    def __init__(self, hand_id, game, seats, button, stakes, decks, ask_runs, flip=None, bomb=None, straddle=False, double=False):
+    def __init__(self, hand_id, game, seats, button, stakes, decks, ask_runs, flip=None, bomb=None, straddle=False, double=False, rake=None):
         """Use new() or load()."""
         numbers = [s for s, _ in seats]
         if game not in GAMES:
@@ -250,7 +288,7 @@ class Hand:
             raise ValueError("bad seats")
         if any(type(x) is not int for s in seats for x in s) or min(stack for _, stack in seats) < 1:
             raise ValueError("bad stacks")
-        if flip is not None and (type(flip) is not int or not 1 <= flip <= min(stack for _, stack in seats)):
+        if flip is not None and (type(flip) is not int or not 1 <= flip <= sorted(stack for _, stack in seats)[-2]):
             raise ValueError("bad flip")
         if bomb is not None and (type(bomb) is not int or bomb < 1 or flip is not None or not BOARD[game]):
             raise ValueError("bad bomb")
@@ -259,6 +297,9 @@ class Hand:
         if double and (game not in DOUBLE or flip):
             raise ValueError("bad double")
         self.double = double
+        if rake and (flip or not 0 < rake[0] <= 10 or type(rake[1]) is not int or rake[1] < 0):
+            raise ValueError("bad rake")
+        self.rake = tuple(rake) if rake else None
         self.rules = GAMES[game] | {"name": name_of(game, double)} | ({"boards": 2} if double else {})
         self.straddle = straddle
         if flip:  # nothing to decide, so no draw either: the cards dealt count
@@ -274,7 +315,7 @@ class Hand:
         self.ask_runs = ask_runs and n * len(GAMES[game]["streets"][0][1]) + 2 * BOARD[game] <= len(CARDS)  # is there a second board in the deck?
         # A flip is a hand in which the ante is all that anybody has. The chips beside it never enter PokerKit.
         self.flip = flip
-        self.aside = [0 if flip is None else stack - flip for _, stack in ring]
+        self.aside = [0 if flip is None else max(0, stack - flip) for _, stack in ring]
         self.bomb = bomb
         self.runs = None  # how often the rest of the board is dealt, once that is decided
         self.actions = []
@@ -308,6 +349,8 @@ class Hand:
             starting_board_count=self.rules.get("boards", 1), mode=Mode.TOURNAMENT,  # everyone shows once a player is all in and the betting is over
             full_blind_or_straddle_status=True)  # a short big blind still costs the others a full one
         self.state.quiet = {i for i, street in enumerate(self.rules["streets"]) if street[4] == "none"} | ({0} if bomb else set())
+        if rake:
+            self.state.drop = lambda total, flop: rake_of(total, *self.rake) if flop else 0
         try:
             self._run()
         except Exception as e:  # PokerKit messages can contain cards
@@ -376,7 +419,7 @@ class Hand:
                 # Everyone else folded. PokerKit leaves the winner's last bet out of the pot; count the part others matched.
                 [winner] = [i for i in s.player_indices if s.statuses[i]]
                 lost = [-x for i, x in enumerate(s.payoffs) if i != winner]
-                self.wins = [{"pot": 0, "half": None, "seat": self.seats[winner], "amount": sum(lost) + max(lost), "hand": None}]
+                self.wins = [{"pot": 0, "half": None, "seat": self.seats[winner], "amount": sum(lost) + max(lost) - s.raked, "hand": None}]
             if any("run" in w for w in self.wins):
                 self.log += [{"type": "win", **{k: w[k] for k in ("run", "pot", "half", "seat", "amount")}} for w in self.wins]
             for seat in self.seats:
@@ -481,6 +524,10 @@ class Hand:
             self._run(go=True)
         except Exception as e:  # PokerKit messages can contain cards
             raise RuntimeError(f"engine: {type(e).__name__}") from None
+
+    @property
+    def raked(self) -> int:
+        return self.state.raked
 
     @property
     def turn(self) -> int:
@@ -693,7 +740,8 @@ class Hand:
             "to_act": self.to_act, "done": self.done, "street": self.rules["streets"][self.street][0],
             "board": [self._face(c) for c in self._board()],
             **({"boards": [[self._face(c) for c in self._board(run)] for run in (1, 2)]} if self.state.board_count == 2 else {}),
-            "pot": sum(w["amount"] for w in self.wins) if self.done else s.total_pot_amount,
+            "pot": sum(w["amount"] for w in self.wins) + s.raked if self.done else s.total_pot_amount,
+            **({"rake": s.raked} if self.done and s.raked else {}),
             "pots": self._pots_were() if self.done else [{"amount": p.amount, "seats": [self.seats[i] for i in p.player_indices]}
                                                          for p in s.pots],
             "players": [{"seat": n, "stack": s.stacks[i] + self.aside[i], "bet": s.bets[i], "folded": i in self.folded,

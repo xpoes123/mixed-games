@@ -26,6 +26,7 @@ from websockets.asyncio.client import connect
 from websockets.exceptions import InvalidHandshake, WebSocketException
 
 from netproxy import PROFILES, Link, Profile, calm
+from ports import free_port
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = Path.home() / "data/mixed-games/sync/netlab"
@@ -1382,7 +1383,7 @@ if __name__ == "__main__":
     p.add_argument("--speed", type=float, default=10, help="how much faster than life the protocol part runs")
     p.add_argument("--long", action="store_true", help="about fifteen minutes")
     p.add_argument("--engine", default="chromium", choices=["chromium", "firefox", "webkit"])
-    p.add_argument("--port", type=int, default=7851)
+    p.add_argument("--port", type=int, default=free_port(2))
     p.add_argument("--fast-disk", action="store_true", help="browser part without database flushes, to see what the disk costs")
     p.add_argument("--save", help="also write the table to this file")
     p.add_argument("--selftest", action="store_true", help="about four minutes")

@@ -16,10 +16,10 @@ from test_server_helpers import act, actor, site, table, wait_for
 CARD = re.compile(r"[2-9TJQKA][cdhs]")
 HEX32, HEX64 = re.compile(r"[0-9a-f]{32}"), re.compile(r"[0-9a-f]{64}")
 ALLOWED_KEYS = {
-    "state": {"boot", "release", "updating", "turn_id", "flip", "flip_next", "flip_by", "rabbit", "run_twice", "choosing", "rebuy_wait", "ledger", "rebuys", "bankrolls", "sweats", "type", "version", "now", "table", "you", "people", "watchers", "hand", "legal", "timer", "shown", "next_hand_at", "chat", "pays", "round", "squid", "winner", "short", "house", "house_past",
-              "history", "log", "requests", "pin_locked", "merged", "phones"},
+    "state": {"boot", "release", "updating", "turn_id", "flip", "flip_next", "flip_by", "rabbit", "run_twice", "choosing", "rebuy_wait", "ledger", "rebuys", "bankrolls", "sweats", "type", "version", "now", "table", "you", "people", "watchers", "hand", "legal", "timer", "shown", "next_hand_at", "chat", "pays", "round", "squid", "winner", "short", "streak", "house", "house_past",
+              "history", "log", "requests", "pin_locked", "merged", "phones", "credits", "comes_back"},
     "hand": {"hand", "game", "name", "button", "turn", "to_act", "done", "street", "pot", "pots", "board", "boards", "players", "wins",
-             "seals", "log", "kind", "roll", "bomb", "double"},
+             "seals", "log", "kind", "roll", "bomb", "double", "rake", "each", "bounty_card"},
     "player": {"seat", "person", "name", "stack", "bet", "folded", "all_in", "shown", "mucked", "drew", "cards"},
     "watcher": {"id", "name", "connected"},
     "person": {"id", "name", "seat", "stack", "sitting_out", "away", "connected", "left", "bank"},
@@ -37,7 +37,7 @@ ALLOWED_KEYS = {
     "bankroll": {"person", "name", "limit", "at"},
     "rebuy": {"person", "name", "amount", "at", "approved", "limit"},
 }
-PLAYERS_ONLY = {"ledger", "rebuys", "bankrolls", "legal", "requests", "pin_locked", "merged", "phones"}  # of "state": never sent to somebody who watches
+PLAYERS_ONLY = {"ledger", "rebuys", "bankrolls", "legal", "requests", "pin_locked", "merged", "phones", "credits", "comes_back"}  # of "state": never sent to somebody who watches
 
 
 def strings(x):
@@ -64,14 +64,17 @@ class Referee:
         self.order = {}  # hand id -> cards in the order the deck is dealt
         self.hunted = {}  # hand id -> who asked for the cards that would have come
         self.rounds = {}  # round id -> (salt -> card, {(turn, is it over): salts that lie open})
+        self.named = {}  # hand id -> the bounty card, as it was drawn before there was a deck
         self.sweats = {}  # hand id -> (owner's person id, the other's) -> the turn on which the owner showed that one their cards
         self.sends = deque(maxlen=200)  # after each time the server told everybody: person id -> the version they have since
 
     def watch(self, monkeypatch):
         """Look over the dealer's shoulder: the truth comes from the engine's secret dump, not from the server."""
-        new = table_mod.Hand.new
+        new, choice, drawn = table_mod.Hand.new, table_mod.secrets.choice, []
+        monkeypatch.setattr(table_mod.secrets, "choice", lambda L: drawn.append(choice(L)) or drawn[-1])
 
         def spy(hand_id, *rest):
+            self.named[hand_id] = drawn[-1] if drawn else None
             hand = new(hand_id, *rest)
             deck = hand.dump()["decks"][0]
             self.held[hand_id], self.board[hand_id], self.open[hand_id], self.shown[hand_id] = {}, {}, {}, {}
@@ -265,7 +268,7 @@ class Referee:
         assert set(m) <= ALLOWED_KEYS["state"]
         assert all(set(w) == ALLOWED_KEYS["watcher"] for w in m["watchers"])
         if m["you"].get("watching"):  # as if nobody had asked: only what is public, and none of the parts for players
-            assert me is None and set(m["you"]) == {"id", "name", "watching", "can", "asked"}
+            assert me is None and set(m["you"]) == {"id", "name", "watching", "can", "asked", "back"}
             assert set(m) == ALLOWED_KEYS["state"] - PLAYERS_ONLY
             assert not any("yours" in (m[k] or {}) for k in ("flip", "run_twice", "choosing")) and not (m["house"] or {}).get("most") and not (m["house"] or {}).get("legal")
             assert not any("visible" in c for h in [m["hand"], *m["history"]] if h for p in h["players"] for c in p["cards"])
@@ -278,9 +281,10 @@ class Referee:
                            and set(e["card"]) == ALLOWED_KEYS["card"] for e in hand.get("log", []))
                 assert all(w["hand"] is None or not re.search(rf"\b{CARD.pattern}\b", w["hand"]) for w in hand["wins"])
         for pay in [*m["pays"], *(x for h in m["history"] for x in h["pays"])]:
-            assert set(pay) == ALLOWED_KEYS["pay"] and all(set(x) == {"from", "to", "amount", "squids"} for x in pay["moves"])
+            assert set(pay) == ALLOWED_KEYS["pay"] | ({"won"} if pay["kind"] == "streak" else set()) and all(set(x) == {"from", "to", "amount", "squids"} for x in pay["moves"])
         assert m["round"] is None or set(m["round"]) == {"kind", "amount", "cap", "stake", "people", "left"} and all(set(x) == {"person", "won", "aside"} for x in m["round"]["people"]) \
             and all(set(x) == {"person", "name", "aside"} for x in m["round"]["left"])
+        assert m["streak"] is None or set(m["streak"]) == {"person", "won", "next"}
         assert m["short"] is None or set(m["short"]) == {"need", "people"}
         assert all(x is None or set(x) == {"seat", "person", "stake", "got", "held", "why"} for x in [m["squid"], *(h["squid"] for h in m["history"])])
         assert all(set(p) - {"bot"} == ALLOWED_KEYS["person"] for p in m["people"])
@@ -291,6 +295,9 @@ class Referee:
         assert not (m["house"] and m["hand"])
         every = {salt: card for deck in [*self.secret.values(), *(r[0] for r in self.rounds.values())] for salt, card in deck.items()}
         ok_cards = {every[s] for s in ok}
+        for hand in [m["hand"], *m["history"]]:  # drawn apart from the deck and said to all, so it may be anybody's: the only card without a salt
+            if hand and "bounty_card" in hand:
+                assert hand.pop("bounty_card") == self.named[hand["hand"]]
         # Whatever the field, however it got there:
         seals = {s for deck in (m["hand"] or {}).get("seals", []) for s in deck} | set((m["house"] or {}).get("seals", []))
         for s in strings(m):
@@ -306,7 +313,7 @@ class Referee:
 def neutral(state, seat):
     """What is left after removing everything that is meant to differ between viewers."""
     s = json.loads(json.dumps(state))
-    for key in ("version", "now", "you", "legal", "requests", "pin_locked", "merged", "phones"):
+    for key in ("version", "now", "you", "legal", "requests", "pin_locked", "merged", "phones", "credits", "comes_back"):
         s.pop(key, None)
     (s["run_twice"] or {}).pop("yours", None)
     for x in s["sweats"]:
@@ -351,7 +358,8 @@ def play_hand(ref, players, mood, rng, draw=None):
             assert not any("legal" in q.state for q in players)
             for q, st in zip(players, states):
                 if st["run_twice"] and st["run_twice"].get("yours", 0) is None:
-                    assert q.send("run_twice", yes=mood() < 0.9).get("ok")
+                    r = q.send("run_twice", yes=mood() < 0.9)
+                    assert r.get("ok") or r["error"] == "stale"  # somebody wanted it once, and that was that
             wait_for(lambda: all(q.state["hand"]["turn"] != hand["turn"] or q.state["hand"]["done"] for q in players))
             continue
         p = actor(players)
@@ -379,7 +387,7 @@ def test_full_hands_never_leak_a_card(tmp_path, monkeypatch, game, seed):
     rng = random.Random(seed)  # choices only; cards are really random
     n = [2, 3, 5, 6][seed]
     with site(tmp_path / "p.db", clock=Clock(turn=30, bank=30, between_hands=0.5, runout=0.05)) as s:
-        players = table(s, n, games=[game], run_twice="ask", bounty=7, side="stand" if seed % 2 else "squid", side_amount=5)
+        players = table(s, n, games=[game], run_twice="ask", bounty=7, bounty_card=9, hot_streak=4, side="stand" if seed % 2 else "squid", side_amount=5)
         endings = set()
         players[0].do("start")
         for number in range(12):

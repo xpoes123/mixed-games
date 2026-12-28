@@ -3,7 +3,7 @@
 import os, pathlib, re, subprocess, sys, tempfile, time
 from concurrent.futures import ProcessPoolExecutor
 from playwright.sync_api import sync_playwright
-ROOT = pathlib.Path(__file__).resolve().parents[1]; sys.path.insert(0, str(ROOT / "tools")); from e2e import project_python  # noqa: E402
+ROOT = pathlib.Path(__file__).resolve().parents[1]; sys.path.insert(0, str(ROOT / "tools")); from e2e import project_python; from ports import free_port  # noqa: E402
 OUT = pathlib.Path.home() / "data/mixed-games/host"; PY = project_python(); GAMES = os.environ.get("GAMES", "drawmaha omahabac omahajack").split(); HANDS = 6
 
 
@@ -18,7 +18,7 @@ def one(job):
             g.goto(base + "/"); f = g.locator("#create"); f.get_by_label("Your name", exact=True).fill("Host"); f.get_by_label("Table name").fill("Test"); f.get_by_label("6-digit PIN").fill("135790")
             for box in f.locator("input[name=games]").all():
                 if box.is_checked() != (box.get_attribute("value") in GAMES): box.evaluate("e=>e.click()")
-            f.locator("input[value=hand][type=radio]").evaluate("e=>e.click()"); snap("form"); wide = g.evaluate("document.documentElement.scrollWidth-innerWidth"); assert wide <= 0, f"scrolls sideways by {wide}"
+            [f.locator(f"input[value={x}][type=radio]").evaluate("e=>e.click()") for x in ("dealer", "hand")]; snap("form"); wide = g.evaluate("document.documentElement.scrollWidth-innerWidth"); assert wide <= 0, f"scrolls sideways by {wide}"
             f.locator("button.white").click(); g.wait_for_url("**/t/*")
             bots = subprocess.Popen([PY, "tools/bots.py", g.url, "-n", "2", "--pace", "0.3", "0.9", "--timeouts", "0"], cwd=ROOT, stdout=log, stderr=log)
             def host():
@@ -66,8 +66,8 @@ def one(job):
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True); server = None
     with tempfile.TemporaryDirectory() as d:
-        base = sys.argv[1].rstrip("/") if len(sys.argv) > 1 else "http://127.0.0.1:7961"
-        if len(sys.argv) < 2: server = subprocess.Popen([PY, "-m", "poker.server"], cwd=ROOT, env={**os.environ, "POKER_INSECURE_COOKIES": "1", "POKER_ORIGIN": base, "POKER_PORT": "7961", "POKER_DB": d + "/p.db"}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(2)
+        base = sys.argv[1].rstrip("/") if len(sys.argv) > 1 else f"http://127.0.0.1:{free_port()}"
+        if len(sys.argv) < 2: server = subprocess.Popen([PY, "-m", "poker.server"], cwd=ROOT, env={**os.environ, "POKER_INSECURE_COOKIES": "1", "POKER_ORIGIN": base, "POKER_PORT": base.rsplit(":", 1)[1], "POKER_DB": d + "/p.db"}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(2)
         try:
             with ProcessPoolExecutor(2) as ex: out = list(ex.map(one, [(base, 390, 664), (base, 1280, 720)]))
         finally:

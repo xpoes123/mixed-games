@@ -55,7 +55,7 @@ def test_a_flip_from_start_to_end():
     assert view(t)["flip"] is None and view(t)["flip_next"] == 300
     due(t)
     ids = [person(t, i).id for i in range(4)]
-    assert view(t)["flip"] == {"amount": 300, "game": "nlhe", "deadline": int((NOW + 15) * 1000), "in": [], "needs": None, "yours": None, "eligible": ids}
+    assert view(t)["flip"] == {"amount": 300, "game": "nlhe", "deadline": int((NOW + 15) * 1000), "in": [], "needs": None, "yours": None, "eligible": ids, "share": 300}
     send(t, person(t, 1), "flip_join", yes=True)
     send(t, person(t, 0), "flip_join", yes=True)
     send(t, person(t, 2), "flip_join", yes=True)
@@ -94,7 +94,7 @@ def test_nobody_is_in_without_their_yes():
 
 def test_who_may_join():
     t = make(4)
-    host(t, "set_stack", person=person(t, 1).id, stack=99)
+    host(t, "set_stack", person=person(t, 1).id, stack=0)
     send(t, person(t, 2), "sit_out")
     t.set_online(person(t, 3).id, False, NOW)
     assert code(host, t, "flip_start", amount=1001) == "flip_too_big"
@@ -107,7 +107,7 @@ def test_who_may_join():
         assert code(send, t, person(t, i), "flip_join", yes=True) == "forbidden"
     send(t, person(t, 0), "flip_join", yes=True)
     send(t, person(t, 2), "flip_join", yes=True)
-    host(t, "set_stack", person=person(t, 0).id, stack=50)  # no longer able
+    host(t, "set_stack", person=person(t, 0).id, stack=0)  # no longer able
     assert view(t)["flip"]["in"] == [person(t, 2).id]
     due(t)
     assert not t.flip and not t.history
@@ -129,7 +129,7 @@ def test_a_flip_waits_for_the_hand_and_for_the_time_to_look_at_it():
     assert view(t)["flip"] and t.next_at is None
     for i in range(3):
         send(t, person(t, i), "flip_join", yes=True)
-    due(t, NOW + 5.9)
+    due(t, t.own_until - .1)
     assert t.flip and "kind" not in view(t)["hand"]
     before = t.hands_in_game, t.button, [p.bank for p in t.people.values()]
     due(t, NOW + 6)
@@ -147,7 +147,7 @@ def test_cancel_pause_and_restart():
         move(t, "fold")
     host(t, "flip_start", amount=50)
     host(t, "flip_cancel")
-    assert code(host, t, "flip_cancel") == "no_flip" and t.next_at == NOW + 6
+    assert code(host, t, "flip_cancel") == "no_flip" and t.next_at == t.own_until > NOW + 2
     host(t, "pause")
     host(t, "flip_start", amount=50, now=NOW + 60)
     due(t, NOW + 60)
@@ -190,7 +190,7 @@ def test_flip_chips_files_and_storage(seed):
     f = handfile.dump_hand(h, seat=seats[0])
     assert f["v"] == 1 and f["stakes"]["ante"] == amount and {s["stack"] for s in f["seats"]} == {amount}
     assert handfile.loads(handfile.dumps(f)) == ([f], [])
-    for bad in (0, min(start.values()) + 1, 1.0, True):
+    for bad in (0, sorted(start.values())[-2] + 1, 1.0, True):
         with pytest.raises(ValueError):
             Hand.new("f", "nlhe", list(start.items()), seats[0], Stakes(), False, bad)
 
@@ -373,7 +373,7 @@ def test_the_next_deal_waits_for_the_show():
     assert t.hand and "roll" not in view(t)["hand"] and "roll" in view(t)["history"][-1]
     while t.hand:
         move(t, "fold", at)
-    assert t.next_at == at + 6
+    assert at + 2 < t.next_at == t.own_until < at + 4
 
 
 def test_a_flip_waits_for_the_show_too():

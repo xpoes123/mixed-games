@@ -39,7 +39,7 @@ def node(body, data):
         const data = JSON.parse(readFileSync(0, "utf8"));
         const run = (f) => {{ try {{ return f(); }} catch (e) {{
           if (!(e instanceof h.HandError)) throw e; return {{message: e.message, action: e.action}}; }} }};
-        const answer = (() => {{ {body} }})();
+        const answer = await (() => {{ {body} }})();
         if ({{}}.polluted !== undefined) throw new Error("prototype polluted");
         process.stdout.write(JSON.stringify(answer));"""
     p = subprocess.run(["node", "--input-type=module", "-e", script], input=json.dumps(data), capture_output=True, text=True, timeout=120)
@@ -124,7 +124,7 @@ def record(hand, start, me, shown=None):
     """What the browser has: the state's hand, with names and starting stacks added."""
     view = plain(hand.view(me))
     return {"id": view["hand"], "game": view["game"], "button": view["button"], "stakes": asdict(hand.stakes), "me": me,
-            "board": view["board"], **{k: view[k] for k in ("boards", "kind", "bomb", "double") if k in view}, "log": view["log"], "wins": view["wins"], "shown": shown or {},
+            "board": view["board"], **{k: view[k] for k in ("boards", "kind", "bomb", "double", "rake") if k in view}, "log": view["log"], "wins": view["wins"], "shown": shown or {},
             "players": [{"seat": p["seat"], "name": f"Seat {p['seat']}", "stack_start": start[p["seat"]], "end": p["stack"],
                          "cards": p["cards"], "folded": p["folded"], "shown": p["shown"]} for p in view["players"]]}
 
@@ -150,9 +150,10 @@ def test_good_files_pass_the_full_rules(name):
         steps = hf.compile_hand(hand).steps
         assert len(steps) == len(hand["actions"])
         start = {s["seat"]: s["stack"] for s in hand["seats"]}
+        rakes = [a["amount"] for a in hand["actions"] if a["type"] == "rake"]
         for state in steps[:-1] if not hand["complete"] else steps:
             assert all(start[s] - state["put"][s] + state["won"][s] == state["stacks"][s] for s in start)
-            assert sum(state["stacks"].values()) + state["pot"] == sum(start.values())
+            assert sum(state["stacks"].values()) + state["pot"] + (sum(rakes) if any(a["type"] == "rake" for a in hand["actions"][:state["n"]]) else 0) == sum(start.values())
 
 
 @pytest.mark.parametrize("case", BROKEN, ids=lambda c: c["why"])

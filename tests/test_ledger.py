@@ -149,8 +149,12 @@ def test_cancelled_hand_returns_bets_and_delivers_chips():
     balanced(t)
 
 
-def back(t, i, name, stack=1000, now=NOW):
+def back(t, i, name, stack=1000, now=NOW, same=False):
+    """Buys in anew, which the host has to allow for somebody who left with chips. `same`: with what they left with, as nobody has to allow."""
     t.request(digest(str(i)), parse(SeatRequest, {"name": name, "stack": stack}), None, now)
+    old = view(t)["requests"][-1]["back"]
+    if old and old["with"] and not old["waits"] and not same:
+        host(t, "buy_in", now, request=list(t.requests)[-1], free=True)
     host(t, "approve", now, request=list(t.requests)[-1])
     return person(t, i)
 
@@ -188,9 +192,9 @@ def test_another_name_in_the_same_browser_is_the_same_line():
     say(t, person(t, 2), "leave")
     t.request(digest("1"), parse(SeatRequest, {"name": "Stranger", "stack": 1200}), None, NOW)
     r = view(t)["requests"][0]
-    assert r["back"] == {"bought_in": 1000, "stack": 1090} and r["near"] == [] and "P1" not in json.dumps(r)
+    assert r["back"] == {"bought_in": 1000, "stack": 1090, "with": 1090, "waits": False} and r["near"] == [] and "P1" not in json.dumps(r)
     host(t, "approve", request=r["id"], name="Renamed")  # what the host types makes no difference
-    assert money(t, person(t, 1)) == (1110, 1200, 90)
+    assert money(t, person(t, 1)) == (1000, 1090, 90)
     back(t, 7, "P2")  # a name proves nothing
     assert [(x["name"], x["left"]) for x in view(t)["ledger"]] == [("P0", False), ("Renamed", False), ("P2", False), ("P2", True)]
     assert "token" not in json.dumps(view(t)["ledger"]) and not any(digest(str(i)) in json.dumps(view(t)) for i in (1, 2, 7))
@@ -485,7 +489,10 @@ class Books:
         for n, last in enumerate(t.history[ids.index(self.hand) + 1 if self.hand in ids else 0:]):
             self.hand = last["hand"]
             players = last["players"]
-            assert sum(s["stack"] for s in players) == sum(self.lines[s["person"]][1] for s in players), "chips made or lost"
+            rake = last.get("rake", 0)
+            assert sum(s["stack"] for s in players) + rake == sum(self.lines[s["person"]][1] for s in players), "chips made or lost"
+            if rake:
+                self.lines["rake"] = [0, self.lines.get("rake", [0, 0])[1] + rake, True]
             for s in players:
                 self.lines[s["person"]][1] = s["stack"]
             for pid, (stack, rebuy) in waiting.items() if not n else ():
@@ -505,7 +512,7 @@ class Books:
 @pytest.mark.parametrize("seed", range(12))
 def test_random_evenings(seed):
     rng = random.Random(seed)
-    t = make(4, games=["nlhe", "plo"], rotate_every=2, run_twice="ask" if seed % 2 else "off")
+    t = make(4, games=["nlhe", "plo"], rotate_every=2, run_twice="ask" if seed % 2 else "off", rake=(0, 5, 2.5)[seed % 3], rake_cap=(0, 40)[seed // 3 % 2])
     books, now, names, seen = Books(t), NOW, 100, set()
     gone = {}  # browser -> (name, person id) of those who left
     browsers = {person(t, i).id: (str(i), f"P{i}") for i in range(4)}
@@ -551,7 +558,7 @@ def test_random_evenings(seed):
                     names += 1
                     browser, name, old = str(names), f"N{names}x", None
                 t.request(digest(browser), parse(SeatRequest, {"name": name, "stack": 500 + amount}), None, now)
-                host(t, "approve", now, request=list(t.requests)[-1])
+                host(t, "approve", now, request=next(r["id"] for r in t.requests.values() if r["token"] == digest(browser)))
                 new = person(t, browser)
                 t.set_online(new.id, True, now)
                 was = books.lines.pop(old) if old else [0, 0, False]

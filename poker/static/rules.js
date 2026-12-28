@@ -1,5 +1,5 @@
 // The rules of every game, in the words of the table. Each game the table can deal needs an entry: tests/test_rules.py.
-import { num } from "./money.js";
+import { num, rakeLine } from "./money.js";
 import { dialog, el, gameName } from "./panel.js";
 
 const HOLDEM = "Bet, three cards on the board, bet, a fourth, bet, a fifth, bet.";
@@ -71,17 +71,23 @@ const ROLL = ["On the river, if your call or fold would end the hand, you may le
 
 const SIDES = {
   "bounty": ["7-2 bounty", ["In hold'em, whoever wins a whole pot with a seven and a deuce gets this from everybody else who was dealt in.", "The two cards must be seen. If everybody folded, press Show cards before the next deal.", "Not in a flip."]],
+  "bounty_card": ["Bounty card", ["One card is named before each hand. Win with it in your hand and everybody else dealt in pays you this. For half of the pot it is half, and so on.",
+    "The card must be seen: if everybody folded, press Show before the next deal. Thrown away it does not count.", "It stays in the deck, so nobody may have it. You never pay more than you have in front of you. Not in flips or rounds with a bank."]],
+  "hot_streak": ["Hot streak", ["Win three hands in a row and everybody else dealt in pays you this. The fourth pays twice as much, the fifth three times, and so on.",
+    "Who gets more than half of the main pot wins the hand. If nobody does, your streak waits. If somebody else does, it is over.", "It is also over when you leave the table. You never pay more than you have in front of you. Flips and rounds with a bank do not count."]],
   "stand": ["Stand-up", ["Everybody dealt in starts standing. Win more than half of the main pot to sit down.", "All parts, boards and runs count together, side pots do not. With exactly half nobody sits down.", "The last one standing pays this to each other player. Then a new round starts.", "Before a round everybody's chips for losing it are set aside. You get them back when you sit down."]],
   "squid": ["Squid", ["Each hand has one squid. Win more than half of the main pot to get the squid.", "All parts, boards and runs count together, side pots do not. With exactly half the squid stays, and the next hand is for one more.", "The host sets how many one player can hold. After that they get no more.", "When only one player has no squid, they pay everybody this much for each squid. Then a new round starts.", "Before a round everybody's chips for losing it are set aside. You get them back with your first squid."]],
 };
+const RAKE = ["When a hand ends, this part of the pot goes to nobody at the table. It is taken before the pot is split, so all winners bear their share.", "The cap is for the whole hand, with all side pots, boards and runs. It is rounded down.",
+  "No flop, no rake. A bet that nobody called is not counted.", "Not in a flip, and not from the side games or a round with a bank.", "The ledger has a line for it, so that all lines still add up to zero."];
 const ROUND = ["Three players or more. Who comes later waits for the next round. Sitting out, you stay in it.", "Too few chips to set aside: you sit this round out.", "If you leave before you have won, what you set aside goes to the others.", "Flips do not count."];
 
 /** All of `games` in one list, one of them open. */
 export function showRules(games, open, bomb, straddle = false, table = {}) {
   const item = (title, lines, on) => el("details", { name: "rules", open: on }, el("summary", {}, title), el("ul", {}, lines.map((x) => el("li", {}, x))));
-  const side = (id, n) => !!n && item(SIDES[id][0] + (n > 0 && n !== true ? `, ${num(n)}` : ""), [...SIDES[id][1], ...(id === "bounty" ? ["You never pay more than you have in front of you."] : ROUND)], false);
+  const side = (id, n) => !!n && item(SIDES[id][0] + (n > 0 && n !== true ? `, ${num(n)}` : ""), [...SIDES[id][1], ...(id === "bounty" ? ["You never pay more than you have in front of you."] : ["stand", "squid"].includes(id) ? ROUND : [])], false);
   const all = { ...RULES, ...BANK };
-  const d = dialog("Rules", el("div", { class: "rules" }, [...games, ...(table.all ? ["blackjack", "baccarat"] : [])].filter((g) => all[g]).map((g) => item(gameName(g), all[g], g === open)), bomb && item("Bomb pot", BOMB, false), (table.double || table.all) && item("Double board", DOUBLED, false), straddle && item("Straddle", STRADDLE, false), (table.all || table.roll === "ask") && item("Roll for it", ROLL, false),
-    side("bounty", table.bounty), side("stand", table.side === "stand" && table.side_amount || table.all), side("squid", table.side === "squid" && table.side_amount || table.all)));
+  const d = dialog("Rules", el("div", { class: "rules" }, [...games, ...(table.all ? ["blackjack", "baccarat"] : [])].filter((g) => all[g]).map((g) => item(gameName(g), all[g], g === open)), bomb && item("Bomb pot", BOMB, false), (table.double || table.all) && item("Double board", DOUBLED, false), straddle && item("Straddle", STRADDLE, false), (table.all || table.roll === "ask") && item("Roll for it", ROLL, false), (table.all || table.rake > 0) && item(`Rake${table.rake ? `, ${rakeLine(table)}` : ""}`, RAKE, false),
+    side("bounty", table.bounty), side("bounty_card", table.bounty_card || table.all), side("hot_streak", table.hot_streak || table.all), side("stand", table.side === "stand" && table.side_amount || table.all), side("squid", table.side === "squid" && table.side_amount || table.all)));
   d.querySelector("[open]")?.scrollIntoView({ block: "nearest" });
 }

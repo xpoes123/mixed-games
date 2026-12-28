@@ -40,6 +40,12 @@ def hands(t, n, now=NOW, restart=False):
     return seen, now, t
 
 
+def big(t, now=NOW):
+    """As if the pot had been big: time to draw before the deal, which is at `now` + 6."""
+    t.next_at = t.own_until = now + 6
+    t.spare = 3
+
+
 @pytest.fixture
 def seeded(monkeypatch):
     monkeypatch.setattr(games_mod.secrets, "choice", random.Random(7).choice)
@@ -51,6 +57,7 @@ def test_nobody_is_asked_and_everybody_sees_the_game_before_the_cards():
     due(t)
     assert t.hand and t.button == 0
     fold_out(t)
+    big(t)
     first = t.history[-1]["game"]
     for q in t.people.values():
         v = view(t, q, NOW + 1)
@@ -78,6 +85,7 @@ def test_the_end_of_a_hand_keeps_its_time():
     t = rand()
     host(t, "start")
     _, now, t = hands(t, 1)
+    big(t, now)
     t.spare = DRAW - .1
     due(t, now + 5.9)
     assert len(draws(t)) == 1
@@ -178,6 +186,7 @@ def test_switched_away_after_the_draw():
     t = rand(games=["nlhe", "plo", "sohe"])
     host(t, "start")
     _, now, t = hands(t, 1)
+    big(t, now)
     due(t, now + 6 - DRAW)
     game = t.games[t.game_index]
     host(t, "settings", now + 5, choice="off", rotate_every=2)
@@ -201,6 +210,7 @@ def test_a_game_taken_off_the_list_after_the_draw(monkeypatch):
     t = rand(games=["nlhe", "plo", "sohe"])
     host(t, "start")
     _, now, t = hands(t, 1)
+    big(t, now)
     due(t, now + 5)
     game = draws(t)[-1]
     rest = [g for g in t.games if g != game]
@@ -216,6 +226,7 @@ def test_a_game_without_enough_cards_is_never_dealt(monkeypatch):
     host(t, "start")
     seen, now, t = hands(t, 30)
     assert set(seen) == {"nlhe", "tictac"}
+    big(t, now)
     # Two go: every game fits, and one of the small ones is drawn. Then somebody comes back before the deal.
     for i in (2, 3):
         send(t, person(t, i), "sit_out", now)
@@ -289,6 +300,7 @@ def test_everybody_sees_what_was_drawn_before_the_cards():
     assert view(t)["table"]["drawn"] == {"bomb": True, "double": True} and t.hand.bomb == 50 and t.hand.double
     while t.hand:
         t.command(t._actor().id, {"type": "act", "turn_id": t.turn_id, "action": "fold"}, NOW)
+    big(t)
     at = t._draw_at()
     assert view(t)["table"]["drawn"] is None and view(t)["table"]["draw"] == "double_bombs"
     due(t, at)

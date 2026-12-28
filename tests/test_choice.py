@@ -59,8 +59,8 @@ def test_the_time_after_a_hand_runs_at_the_same_time():
     due(t)
     fold_out(t)
     choose(t, "nlhe", NOW + 2)
-    assert not t.hand and view(t)["next_hand_at"] == mod._ms(NOW + 6)
-    due(t, NOW + 5.9)
+    assert not t.hand and view(t)["next_hand_at"] == mod._ms(t.own_until) and NOW + 2 < t.own_until < NOW + 4
+    due(t, t.own_until - .1)
     assert not t.hand
     due(t, NOW + 6)
     fold_out(t, NOW + 6)

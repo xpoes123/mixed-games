@@ -211,6 +211,18 @@ test("payments of a side game are kept back too, also from those who were not in
   assert.equal(s.told(), z);
 });
 
+test("the rake of a hand tells that it is over, so its line waits too", () => {
+  for (const before of [[], [{ person: "rake", bought_in: 0, stack: 7, net: 7 }]]) {
+    const { s, busy, pass } = setup(), [a, z] = ended({});
+    a.ledger.push(...before); z.ledger.push({ person: "rake", bought_in: 0, stack: 17, net: 17 }); z.hand.rake = 10;
+    s.state(a); busy(true); s.state(z);
+    assert.deepEqual(s.told().ledger, a.ledger);
+    assert.equal(s.told().hand.rake, 0);
+    busy(false); pass(200); s.idle();
+    assert.equal(s.told(), z);
+  }
+});
+
 test("the end is kept back while the table tells it, and nothing else is", () => {
   const { s, busy, pass } = setup(), [a, z] = ended({ chat: 7 }), copy = structuredClone(z);
   s.state(a);

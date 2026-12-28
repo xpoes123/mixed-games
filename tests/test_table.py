@@ -157,10 +157,11 @@ def test_next_hand_comes_by_itself_and_the_button_moves():
     host(t, "start")
     buttons, first = [t.button], t.hand_id
     fold_out(t)
-    assert t.hand is None and t.next_event(NOW) == NOW + 6
-    t.tick(NOW + 5.9)
+    at = t.next_event(NOW)
+    assert t.hand is None and at == t.own_until and NOW + 2 < at < NOW + 4
+    t.tick(at - .1)
     assert t.hand is None
-    t.tick(NOW + 6)
+    t.tick(at)
     buttons.append(t.button)
     assert t.hand_id != first and buttons == [0, 1]
     assert total(t) == 3000
@@ -502,7 +503,7 @@ def test_every_example_in_the_api_doc_is_accepted():
     state = json.loads(re.search(r'```json\n(\{"type": "state".*?)```', doc, re.S)[1])
     t = make(3)
     host(t, "start")
-    real = {**t.view_for(t._actor().id, NOW), "requests": 0, "pin_locked": 0, "merged": 0, "version": 0, "now": 0, "boot": 0, "release": 0}
+    real = {**t.view_for(t._actor().id, NOW), "requests": 0, "pin_locked": 0, "merged": 0, "credits": 0, "comes_back": 0, "version": 0, "now": 0, "boot": 0, "release": 0}
     assert set(state) == set(real)
     for key in ("table", "you", "hand", "legal", "timer"):
         assert set(state[key]) == set(real[key]), key

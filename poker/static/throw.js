@@ -1,10 +1,10 @@
 // Things people throw at each other: tap somebody's seat, pick one of eight. The drawings are our own.
-// The server says once who threw what at whom, and it is shown once. While a hand runs everything passes under the cards, the chips and the plates,
+// The server says once who threw what at whom, and it is shown once. The same choice, well apart from the things, has a flip for that person's stack: it only opens the dialog. While a hand runs everything passes under the cards, the chips and the plates,
 // and what lands shows faintly behind the name and the chips on the plate, so nothing that somebody needs is ever covered.
 // The same choice, on the seat of somebody who has folded, is where you show them your cards (sweat, docs/API.md): a button of its own above
 // the things, well apart from them, and then a question. What was shown cannot be taken back.
 import { cfg, onLook } from "./looks.js";
-import { el, run } from "./panel.js";
+import { el, flipStacks, run } from "./panel.js";
 import { midway, wantsBet } from "./house.js";
 
 /* ---------- drawings ---------- */
@@ -71,8 +71,8 @@ const MOVES = {
   rise: (e, dx, dy, i) => [[{ ...t("translate(0,30px) scale(.2)"), opacity: 0 }, { ...t("translate(0,0) scale(1)"), opacity: 1, offset: .4 }, { ...t("translate(0,-34px) scale(.9)"), opacity: 0 }], 1050, i * 80],
 };
 
-/** table: the element the table is in. busy(): the page still shows how a hand ends. react(): your own seat was tapped. */
-export function mountThrows(root, table, { send, busy, react }) {
+/** table: the element the table is in. busy(): the page still shows how a hand ends. react(): your own seat was tapped. flip(id): ask about a flip for their stack. */
+export function mountThrows(root, table, { send, busy, react, flip }) {
   const stage = table.querySelector(".stage"), seats = [...table.querySelectorAll(".seat")];
   let state = null, aim = null, flying = 0, asking = 0; // asking: since when the question is up, 0 when it is not
   const layer = el("div", { class: "throws", "aria-hidden": "true" }), there = el("div", { class: "throws there", "aria-hidden": "true" }); // what flies, and what has landed: over the plates, under open cards
@@ -80,6 +80,7 @@ export function mountThrows(root, table, { send, busy, react }) {
   const low = (on) => { for (const x of [layer, there]) x.classList.toggle("low", on); return on; };
   const live = () => !!state && midway(state) || busy();
   const throwing = () => !!state?.table.throws && cfg.throws && !state.you.watching;
+  const flippable = (p) => !!state && !!flip && !state.flip_by && state.you.can.includes("flip_start") && flipStacks(state).some((x) => x.id === p.id);
   /** May I show this person my cards: I am still in, nobody sees them yet, and they have folded. The server checks it all again. */
   function showable(p) {
     const h = state?.hand, of = (id) => h.players.find((x) => x.person === id);
@@ -87,7 +88,7 @@ export function mountThrows(root, table, { send, busy, react }) {
     const me = of(state.you.id), they = of(p.id);
     return !!me && !me.folded && !me.shown && !!they?.folded && !state.sweats.some((x) => x.from === state.you.id && x.to === p.id);
   }
-  const others = () => state ? state.people.filter((p) => !p.left && p.id !== state.you.id && (throwing() || showable(p))).sort((a, b) => (a.seat - state.you.seat + 6) % 6 - (b.seat - state.you.seat + 6) % 6) : [];
+  const others = () => state ? state.people.filter((p) => !p.left && p.id !== state.you.id && (throwing() || showable(p) || flippable(p))).sort((a, b) => (a.seat - state.you.seat + 6) % 6 - (b.seat - state.you.seat + 6) % 6) : [];
 
   /* ---------- a seat to tap, and the choice ---------- */
   const still = (e) => e.preventDefault(); // no focus: the keys stay with the table
@@ -108,7 +109,8 @@ export function mountThrows(root, table, { send, busy, react }) {
   const showTo = el("span"), offer = btn("offer", () => question(true), showTo, el("kbd", {}, "\u21e7C"));
   const at = el("p", {}, "Throw at ", title), things = el("div", { class: "things" }, pick);
   const asked = el("b"), yes = btn("btn white", () => reveal(), "Show cards", el("kbd", {}, "\u21b5")), ask = el("div", { class: "asks" }, el("p", {}, asked, el("small", {}, "Only they see them, until this hand is over. You can't take it back.")), el("div", {}, btn("btn", () => question(false), "Back"), yes));
-  const box = el("section", { class: "aim", hidden: true }, el("div", {}, offer, at, things, ask));
+  const stack = el("button", { type: "button", class: "stack", onmousedown: still, onclick: () => { const id = aim; open(null); flip(id); } }, "Flip for this stack", el("kbd", {}, "\u21e7F"));
+  const box = el("section", { class: "aim", hidden: true }, el("div", {}, offer, at, things, ask, stack));
   root.append(box);
   const away = (e) => { if (aim && !box.contains(e.target) && !e.target.closest?.(".spot")) open(null); };
   const moved = () => open(null);
@@ -118,10 +120,11 @@ export function mountThrows(root, table, { send, busy, react }) {
   function question(on) {
     const who = on && state.people.find((p) => p.id === aim);
     if (on && !(who && showable(who))) return;
-    if (!on && asking && !throwing()) return open(null);
+    const whom = state.people.find((p) => p.id === aim);
+    if (!on && asking && !throwing() && !flippable(whom)) return open(null);
     asking = on ? performance.now() : 0;
     asked.textContent = on ? `Show ${who.name} your cards?` : "";
-    ask.hidden = !on; offer.hidden = on || !showable(state.people.find((p) => p.id === aim)); at.hidden = things.hidden = on || !throwing();
+    ask.hidden = !on; offer.hidden = on || !showable(whom); stack.hidden = on || !flippable(whom); at.hidden = things.hidden = on || !throwing();
   }
   function reveal() {
     if (!asking || performance.now() - asking < 400) return;
@@ -137,9 +140,9 @@ export function mountThrows(root, table, { send, busy, react }) {
     title.textContent = who.name;
     showTo.textContent = `Show ${who.name} my cards`;
     box.setAttribute("aria-label", words(who));
-    question(!throwing()); put(); // nothing to throw here: the tap can only have meant this
+    stack.disabled = false; question(!throwing() && !flippable(who)); put(); // when there is nothing else here the tap can only have meant this
   }
-  const words = (who) => !showable(who) ? `Throw something at ${who?.name}` : throwing() ? `Show ${who.name} your cards, or throw something` : `Show ${who.name} your cards`;
+  const words = (who) => { const all = [showable(who) && `Show ${who.name} your cards`, throwing() && `Throw something at ${who.name}`, flippable(who) && `Flip for ${who.name}'s stack`].filter(Boolean).join(", or "); return all.replace(/, or (.)/g, (_, c) => `, or ${c.toLowerCase()}`); };
   /** Beside the seat, where it lies on the least that has to be read, and never on the buttons. */
   function put() {
     const p = seats[state.people.find((x) => x.id === aim).seat].querySelector(".plate").getBoundingClientRect(), b = box.getBoundingClientRect(), gap = 10;
@@ -211,6 +214,7 @@ export function mountThrows(root, table, { send, busy, react }) {
     const who = aim && others().find((p) => p.id === aim);
     if (aim && (!who || asking && !showable(who))) open(null);
     else if (aim && !offer.hidden) offer.disabled = !showable(who);
+    if (aim && !stack.hidden) stack.disabled = !flippable(who);
   }
   const quiet = onLook((k) => { if (k !== "throws") return; if (!cfg.throws) { layer.replaceChildren(); there.replaceChildren(); table.querySelectorAll(".mess").forEach((e) => e.remove()); } spotsNow(); });
 
@@ -228,6 +232,8 @@ export function mountThrows(root, table, { send, busy, react }) {
       const L = others(), won = L.find((p) => seats[p.seat].classList.contains("win"));
       open(aim ? null : (won || L[0])?.id);
     },
+    /** Whose choice is open, and it closes. */
+    aimed() { const id = aim; open(null); return id; },
     /** From the keyboard: show your cards to who has folded. Straight to the question. */
     offer() {
       const L = others().filter(showable), id = L.some((p) => p.id === aim) ? aim : L[0]?.id;
@@ -240,7 +246,7 @@ export function mountThrows(root, table, { send, busy, react }) {
       if (e.key === "Escape") open(null);
       else if (step) { const on = asking; open(L.at((i + step + L.length) % L.length).id); if (on) { question(true); put(); } }
       else if (asking) { if (e.key === "Enter") reveal(); else if (!pick[e.key - 1]) return false; }
-      else if (pick[e.key - 1]) pick[e.key - 1].click();
+      else if (pick[e.key - 1] && throwing()) pick[e.key - 1].click();
       else return false;
       return true;
     },

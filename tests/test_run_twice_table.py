@@ -93,38 +93,122 @@ def test_all_say_yes():
     v = view(t, out, now)
     one, two = v["hand"]["boards"]
     assert len(one) == len(two) == 5 and len({c["card"] for c in one + two}) == 10 and v["hand"]["board"] == one
-    assert {w["run"] for w in v["hand"]["wins"]} == {1, 2} and now + 8 < t.next_at < now + 10
+    assert {w["run"] for w in v["hand"]["wins"]} == {1, 2} and now + 8 < t.next_at < now + 12
     assert v["history"][-1]["boards"] == [one, two]
     assert lines(t, out, now)[-1] == "The rest of the board is dealt twice"
     assert code(t.command, out.id, {"type": "rabbit", "hand": v["hand"]["hand"]}, now) == "illegal"
     assert sum(p.stack for p in t.people.values()) == 4000
 
 
-def test_one_no_runs_once_and_nobody_learns_whose():
-    results = []
-    for no in range(3):
-        t = all_in(3)
-        people = asked(t)
-        before = [view(t, p) for p in people]
-        for i, p in enumerate(people):
-            if i == 2:  # everybody else has answered: the last one sees nothing different, whatever they said
-                assert view(t, p) == before[2]
-            answer(t, p, i != no)
-            if i < 2:
-                assert view(t, p)["run_twice"]["yours"] == (i != no)
-                assert view(t, people[2]) == before[2]
-        assert not t.hand
-        v = view(t, people[0])
-        assert "boards" not in v["hand"] and len(v["hand"]["board"]) == 5 and v["run_twice"] is None
-        assert all("run" not in x for x in v["hand"]["wins"] + v["hand"]["log"])
-        results.append([lines(t, p) for p in people])
-        events = [{k: e[k] for k in e if k not in ("seq", "at")} for e in t.events if e["event"] == "runs"]
-        assert events == [{"event": "runs", "number": 1, "count": 1}]
-        assert not any(p.id in x["text"] or p.name in x["text"] for x in v["log"][-1:] for p in people)
-    assert results[0] == results[1] == results[2]
+def test_a_yes_is_seen_at_once_and_the_first_no_is_the_answer():
+    t = all_in(4, folds=1)
+    out = next(p for p in t.people.values() if p.id not in t.asked)
+    first, second, third = asked(t)
+    assert view(t, second)["run_twice"]["twice"] == []
+    answer(t, first)
+    for p in t.people.values():
+        assert view(t, p)["run_twice"]["twice"] == [first.seat]
+    assert view(t, first)["run_twice"]["yours"] is True and view(t, second)["run_twice"]["yours"] is None
+    answer(t, second, False)  # the third is not waited for
+    assert not t.hand and t.asked is None
+    v = view(t, out)
+    assert "boards" not in v["hand"] and len(v["hand"]["board"]) == 5 and v["run_twice"] is None
+    assert all("run" not in x for x in v["hand"]["wins"] + v["hand"]["log"])
+    assert v["log"][-1]["text"] == f"{second.name} wants it once: the rest of the board is dealt once"
+    assert [(e["count"], e["by"]) for e in t.events if e["event"] == "runs"] == [(1, second.id)]
+    assert code(answer, t, third) == "stale"
 
 
-@pytest.mark.parametrize("answers", [[], [True], [True, True], [False]])
+def test_who_folded_does_not_vote():
+    t = all_in(4, folds=1)
+    out = next(p for p in t.people.values() if p.id not in t.asked)
+    always(t, out, "once")
+    assert t.asked and list(t.asked.values()) == [None] * 3
+    everyone(t)
+    assert t.hand.waiting == "deal"
+
+
+# --- "always once", "always twice" ---
+
+def always(t, p, what, now=NOW):
+    t.command(p.id, {"type": "runs", "always": what}, now)
+
+
+def ready(t, *said):
+    """Before the first hand: what P0, P1, ... say, then everybody all in."""
+    for p, what in zip(t.people.values(), said):
+        if what:
+            always(t, p, what)
+    host(t, "start")
+    while t.hand and not t.hand.waiting:
+        r = t.hand.legal()["raise"]
+        move(t, r["kind"], amount=r["max"]) if r else move(t, "call")
+    return t
+
+
+def test_twice_from_everybody_asks_nobody_and_waits_until_the_hands_are_shown():
+    t = ready(make(3, run_twice="ask"), "twice", "twice", "twice")
+    assert t.asked is None and t.hand.waiting == "deal"
+    first = t.next_event(NOW)
+    assert NOW + 4 < first < NOW + 7, "the page shows three hands before the first card"
+    t.tick(first)
+    assert t.next_event(first) == first + 1.5
+    play_out(t, first)
+    assert len(t.history[-1]["boards"][1]) == 5
+    assert [(e["count"], e["by"]) for e in t.events if e["event"] == "runs"] == [(2, None)]
+
+
+@pytest.mark.parametrize("said", [("once", None, None), ("twice", "once", "twice"), (None, None, "once"), ("once", "once", "twice")])
+def test_one_always_once_asks_nobody(said):
+    t = ready(make(3, run_twice="ask"), *said)
+    assert not t.hand and "boards" not in t.history[-1] and t.asked is None
+    assert t.log[-1]["text"].split(" wants it once")[0] in [person(t, i).name for i, x in enumerate(said) if x == "once"]
+
+
+def test_always_twice_answers_for_a_closed_page_and_the_others_are_asked():
+    t = make(3, run_twice="ask")
+    t.set_online(person(t, 1).id, False, NOW)
+    always(t, person(t, 1), "twice")
+    t = reload(ready(t, None, None, None))
+    assert t.asked == {person(t, 0).id: None, person(t, 1).id: True, person(t, 2).id: None}
+    assert view(t, person(t, 0))["run_twice"]["twice"] == [1] and view(t, person(t, 1))["run_twice"]["yours"] is True
+    answer(t, person(t, 0))
+    answer(t, person(t, 2))
+    assert t.hand.waiting == "deal"
+
+
+def test_the_setting_is_private_kept_and_goes_when_they_leave():
+    t = make(3, run_twice="ask")
+    me, other = person(t, 1), person(t, 2)
+    assert view(t, me)["you"]["runs"] is None  # nothing said at this table, so the page says what it remembers
+    before = {k: v for k, v in view(t, other).items() if k != "now"}
+    always(t, me, "once")
+    assert view(t, me)["you"]["runs"] == "once" and {k: v for k, v in view(t, other).items() if k != "now"} == before
+    t = reload(t)
+    assert t.runs == {me.id: "once"}
+    for bad in ("never", True, None):
+        assert code(always, t, t.people[me.id], bad) == "invalid"
+    old, hand = json.loads(json.dumps(t.dump()))
+    del old["runs"]
+    assert Table.load(old, hand, t.clock, NOW).runs == {}
+    t.command(me.id, {"type": "leave"}, NOW)
+    assert t.runs == {}
+
+
+def test_saying_always_while_it_is_asked_answers_it():
+    t = all_in(3)
+    a, b, c = asked(t)
+    always(t, a, "ask")
+    assert t.asked[a.id] is None
+    always(t, a, "twice")
+    assert t.asked[a.id] is True
+    always(t, a, "once")  # from the next hand: the answer was given
+    assert t.asked[a.id] is True
+    always(t, b, "once")
+    assert not t.hand and "boards" not in t.history[-1]
+
+
+@pytest.mark.parametrize("answers", [[], [True], [True, True]])
 def test_no_answer_in_time_is_a_no(answers):
     t = all_in(3)
     for p, yes in zip(asked(t), answers):
@@ -255,13 +339,12 @@ def test_the_game_log_tells_every_run_and_no_card():
 
 def test_answers_are_forgotten_once_decided():
     t = all_in(3)
-    answer(t, asked(t)[0], False)
     everyone(t, True)
     assert t.dump()[0]["asked"] is None
 
 
 def test_over_the_wire_a_restart_between_the_runs(tmp_path):
-    """Real sockets and disk. A quiet answer must reach nobody else, and the stored deck must finish both runs."""
+    """Real sockets and disk. A yes reaches everybody, and the stored deck must finish both runs."""
     clock = Clock(between_hands=30, runout=0.6)
     with site(tmp_path / "p.db", clock=clock) as s:
         ps = table(s, 3, run_twice="ask")
@@ -272,10 +355,10 @@ def test_over_the_wire_a_restart_between_the_runs(tmp_path):
             act(p, r["kind"], r["max"]) if r else act(p, "call")
             wait_for(lambda: all(q.state["hand"]["turn"] > turn for q in ps))
         wait_for(lambda: all(q.state["run_twice"] for q in ps))
-        frames = [len(p.states) for p in ps]
         assert ps[1].send("run_twice", yes=True).get("ok")
         assert ps[1].state["run_twice"]["yours"] is True
-        assert ps[0].send("run_twice", yes=True).get("ok") and len(ps[2].states) == frames[2]
+        wait_for(lambda: ps[0].state["run_twice"]["twice"] == ps[2].state["run_twice"]["twice"] == [1])
+        assert ps[0].send("run_twice", yes=True).get("ok")
         assert ps[2].send("run_twice", yes=True).get("ok")
         wait_for(lambda: len(ps[0].state["hand"].get("boards", [[]])[0]) == 5, 10)
         first = [c["card"] for c in ps[0].state["hand"]["boards"][0]]

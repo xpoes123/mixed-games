@@ -12,10 +12,11 @@ from check_table import Browser, Sim, Two
 from playwright.sync_api import sync_playwright
 
 from poker.games import GAMES, ONCE, READY
+from poker.table import REST
 
-ENDS = ("fold", "showdown", "river all in", "turn all in", "flop all in", "pre all in", "asked once", "twice", "flip", "roll", "squid round")
+ENDS = ("fold", "showdown", "river all in", "turn all in", "flop all in", "pre all in", "asked once", "twice", "flip", "stack flip", "roll", "squid round")
 DRAWS = ("drawmaha", "drawmaha49", "drawmabacc", "drawmajack", "tictacbacc", "pineapple", "sohe", "sobacc", "sojack", "sodraw")
-READING = 1.8  # what the page itself wants to keep free at the end
+READING = 1.2  # what the page itself wants to keep free at the end
 
 
 def move(s, push):
@@ -43,10 +44,10 @@ def ending(game, end, seed):
         return s, before, s.view()
     while True:
         seed += 1
-        s = Sim(3, game, stacks=[200] * 3 if "all in" in end or twice == "ask" else [2000] * 3, run_twice=twice, roll="ask" if end.startswith("roll") else "off", now=1_000_000.0 + seed)
+        s = Sim(3, game, stacks=[2000, 900, 400] if end == "stack flip" else [200] * 3 if "all in" in end or twice == "ask" else [2000] * 3, run_twice=twice, roll="ask" if end.startswith("roll") else "off", now=1_000_000.0 + seed)
         t, before = s.t, None
-        if end == "flip":
-            t.command(t.host, {"type": "flip_start", "amount": 100}, s.now)
+        if end in ("flip", "stack flip"):  # for a stack: with side pots, each told on its own
+            t.command(t.host, {"type": "flip_start", "amount": 100, **({"of": s.ids[0]} if end == "stack flip" else {})}, s.now)
             while t.hand: move(s, False)
             s.now = t.own_until + .01; t.tick(s.now)
             before = s.view()
@@ -56,7 +57,7 @@ def ending(game, end, seed):
         while t.hand:
             before, h = s.view(), t.hand
             if h.waiting == "runs":
-                for i in list(t.asked): t.command(i, {"type": "run_twice", "yes": end == "twice"}, s.now)
+                for i in list(t.asked): t.asked and t.command(i, {"type": "run_twice", "yes": end == "twice"}, s.now)
             elif h.waiting == "deal":
                 s.now = t.next_event(s.now); t.tick(s.now)
             elif h.view(None)["street"] == last and end.startswith("roll") and h.legal().get("call") and t.view_for(t._actor().id, s.now)["legal"].get("roll"):
@@ -76,14 +77,14 @@ def one(job):
     with sync_playwright() as pw:
         p = Browser(pw, "laptop"); g = p.g
         p.still(before)
-        given = (s.t.own_until - s.now)
+        given, rest = s.t.own_until - s.now, s.t.spare + REST[0]
         g.evaluate("()=>{window.__end=0;const f=()=>{if(performance.now()-window.__t>600&&(LIT?document.querySelectorAll('.side.lit').length==5:document.querySelector('.seat.win')))window.__end=performance.now();else requestAnimationFrame(f)};window.__t=performance.now();const o=document.querySelectorAll('.seat.win');o.forEach(e=>e.classList.remove('win'));requestAnimationFrame(f)}".replace("LIT", str(int(end == "squid round"))))
         now = int(max(after["now"], p.last[1] + (time.time() - p.last[0]) * 1000))  # an old state would be drawn at once
         p.give({**after, "now": now, "next_hand_at": now + 120_000})  # so nothing has to hurry
         g.wait_for_function("()=>window.__end", timeout=60_000)
         took = g.evaluate("(window.__end-window.__t)/1000")
         p.b.close()
-        return game, end, took, given, len({(w.get('run'), w['half']) for w in after["hand"]["wins"]}), p.errs
+        return game, end, took, given, len({(w.get('run'), w['half']) for w in after["hand"]["wins"]}), p.errs, rest
 
 
 if __name__ == "__main__":
@@ -93,7 +94,7 @@ if __name__ == "__main__":
     jobs = [(g, e, random.randrange(10**6)) for g in [Two(x[:-2]) if x.endswith("+2") else x for x in a.games.split(",")] for e in a.ends.split(",") if g not in ONCE and not isinstance(g, Two) or e not in ("asked once", "twice")]
     print(f"{'':26}page s  given s  left to read it")
     with ProcessPoolExecutor(a.workers) as ex:
-        for game, end, took, given, wins, errs in ex.map(one, jobs):
-            left = given - took; fail = left < READING or errs or given > 6.01 and left > READING + 1.6; bad += bool(fail)
+        for game, end, took, given, wins, errs, rest in ex.map(one, jobs):
+            left = given - took; fail = left < READING or errs or left > rest + 1.3; bad += bool(fail)
             print(f"{'FAIL' if fail else 'ok  '} {f'{game}':17} {end:12} {took:5.1f}   {given:5.1f}   {left:5.1f}  {wins} wins {errs or ''}", flush=True)
     print(f"{bad} problems"); sys.exit(bool(bad))

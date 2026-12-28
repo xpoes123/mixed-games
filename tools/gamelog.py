@@ -34,6 +34,7 @@ def read(path, tbl=None):
 def replay(events):
     """(ledger lines as in state.ledger, problems found), from the events alone."""
     people, gone, wrong, hand, last = {}, [], [], None, 0
+    raked = 0
     aside = {}  # person -> chips set aside for a side game. Not in their stack; a line in `gone` has them in it
 
     def check(ok, what):
@@ -50,6 +51,7 @@ def replay(events):
         if kind == "snapshot":
             people = {p["person"]: dict(p) for p in e["people"]}
             gone = [dict(g) for g in e["gone"]]
+            raked = e.get("raked", 0)
         elif kind == "join":
             before = total()
             gone = [g for g in gone if g["person"] != e["resumes"]]
@@ -132,6 +134,8 @@ def replay(events):
                 people[p["person"]]["stack"] = p["end"]
             hand = None
         elif kind == "restored":
+            check(raked == e.get("raked", raked), "another rake than before the restart")
+            raked = e.get("raked", 0)  # an older version knows of none and has lost count
             # A version from before chips were set aside says nothing of them: it has given them back.
             if e.get("aside") is None:
                 for x in aside:
@@ -147,8 +151,10 @@ def replay(events):
             if hand is not None:
                 paid = _chips_in(hand)
                 check(all(p["paid"] == paid.get(p["seat"], 0) for p in ps), "the actions and the chips paid differ")
-            check(sum(p["start"] for p in ps) == sum(p["end"] for p in ps), "chips appeared or vanished")
-            check(sum(e["pots"]) == sum(p["won"] for p in ps) == sum(p["paid"] - p["refund"] for p in ps), "the pot was not paid out")
+            rake = e.get("rake", 0)
+            raked += rake
+            check(sum(p["start"] for p in ps) == sum(p["end"] for p in ps) + rake and rake >= 0, "chips appeared or vanished")
+            check(sum(e["pots"]) == sum(p["won"] for p in ps) == sum(p["paid"] - p["refund"] for p in ps) - rake, "the pot was not paid out")
             for p in ps:
                 check(people[p["person"]]["stack"] == p["start"] and p["refund"] >= 0
                       and p["end"] == p["start"] - p["paid"] + p["won"] + p["refund"], f"seat {p['seat']} does not add up")
@@ -158,7 +164,7 @@ def replay(events):
     for p in people.values():
         p["stack"] += aside.get(p["person"], 0)
     return [{"person": p["person"], "name": p["name"], "bought_in": p["bought_in"], "stack": p["stack"],
-             "net": p["stack"] - p["bought_in"], "left": p["left"]} for p in lines], wrong
+             "net": p["stack"] - p["bought_in"], "left": p["left"]} for p in lines] + ([{"person": "rake", "name": "Rake", "bought_in": 0, "stack": raked, "net": raked, "left": True}] if raked else []), wrong
 
 
 def amount(n, cents, plus=False):

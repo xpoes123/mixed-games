@@ -27,13 +27,15 @@ def drawn(t):
 
 
 def ready(**over):
-    """Just after a first hand: somebody is asked, and the next deal is at NOW + 6."""
+    """Just after a first hand, as if the pot had been big: somebody is asked, and the next deal is at NOW + 6."""
     t = table(3, **{"games": list(READY), **over})
     host(t, "start")
     send(t, chooser(t), "choose_game", game=t.games[0])
     due(t)
     fold_out(t)
-    assert t.next_at == NOW + 6 and t.choosing
+    assert t.next_at == t.own_until < NOW + 6 and t.choosing
+    t.next_at = t.own_until = NOW + 6
+    t.spare = 3
     return t
 
 
@@ -118,7 +120,7 @@ def test_the_end_of_a_hand_keeps_its_time():
     due(t, NOW + 6)
     assert t.hand.game == drawn(t)[0][1]
     fold_out(t, NOW + 6)
-    assert t.spare > DRAW  # everybody folded: seen in a moment
+    assert t.spare < DRAW  # a small pot: straight on
 
 
 def test_who_asked_for_it_keeps_the_button_when_somebody_sits_down_before_them():
@@ -166,8 +168,6 @@ def test_every_time_draws_every_time_and_never_the_same_twice():
         send(t, p, "pick_game", game=RANDOM, always=True)
     first = t.picked.copy()
     for _ in range(60):
-        due(t, t._draw_at())
-        assert t.chooser and not t.hand
         now = t._deal_at()
         due(t, now)
         assert (t.dealt[t.button], t.hand.game) == drawn(t)[-1]

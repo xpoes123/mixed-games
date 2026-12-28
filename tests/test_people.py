@@ -129,10 +129,12 @@ def test_back_with_more_and_with_fewer(cents):
     p = back(t, 1, "Other", 3000) if not cents else None
     if cents:
         t.request(digest("1"), parse(SeatRequest, {"name": "Other", "stack": 3000, "cents": True}), None, NOW)
+        host(t, "buy_in", request=list(t.requests)[-1], free=True)
         host(t, "approve", request=list(t.requests)[-1])
         p = person(t, 1)
     assert money(t, p) == (2774, 3000, 226)  # only what is above the old chips is new
     say(t, p, "leave")
+    host(t, "buy_in", line=p.id, free=True)
     t.request(digest("1"), parse(SeatRequest, {"name": "Third", "stack": 1000, "cents": cents}), None, NOW)
     host(t, "approve", request=list(t.requests)[-1])
     assert money(t, person(t, 1)) == (774, 1000, 226) and len(view(t)["ledger"]) == 3
@@ -172,7 +174,7 @@ def test_back_under_another_name_before_the_hand_is_over():
     q = back(t, i, "Quick", 1000)
     assert len(view(t)["ledger"]) == 4
     fold_out(t)
-    assert money(t, q) == (985, 1000, 15) and len(view(t)["ledger"]) == 3
+    assert money(t, q) == (1000, 1015, 15) and len(view(t)["ledger"]) == 3
     agreed(t)
 
 
@@ -225,9 +227,7 @@ def test_total_bankroll_counts_the_old_buy_in():
     host(t, "approve", request=list(t.requests)[-1])
     p = person(t, 1)
     assert money(t, p) == (2000, 1000, -1000)
-    say(t, p, "rebuy", amount=600)
-    assert not p.rebuy["approved"]
-    say(t, p, "rebuy_cancel")
+    assert code(say, t, p, "rebuy", amount=600) == "own_limit"
     say(t, p, "rebuy", amount=500)
     assert money(t, p) == (2500, 1500, -1000)
 
@@ -431,8 +431,184 @@ def test_a_close_name_is_only_a_question_to_the_host():
     assert code(host, t, "approve", request=r["id"], line="nobody") == "no_line" and len(t.requests) == 1
     host(t, "approve", request=r["id"], line=a)
     p = person(t, 7)
-    assert money(t, p) == (1110, 1200, 90) and view(t)["merged"][0]["line"] == a
+    assert money(t, p) == (1000, 1090, 90) and view(t)["merged"][0]["line"] == a
     agreed(t)
+
+
+# --- the same stack as when they left ---
+
+def request(t, i, name="Zed", now=NOW, **f):
+    t.request(digest(str(i)), parse(SeatRequest, {"name": name, **f}), None, now)
+    return view(t)["requests"][-1]
+
+
+@pytest.mark.parametrize("cents", [False, True])
+@pytest.mark.parametrize("asked", [None, 50, 1000, 9000])
+@pytest.mark.parametrize("how", ["leave", "kick"])
+def test_who_left_with_chips_comes_back_with_exactly_those(how, asked, cents):
+    t = make(3, cents=cents)
+    for q in t.people.values():
+        q.stack = q.bought_in = 1000
+    p = person(t, 1)
+    p.stack, t.people[t.host].stack = 1420, 580
+    say(t, p, "leave") if how == "leave" else host(t, "kick", person=p.id)
+    now = NOW + 301
+    assert t.status_for(digest("1"), now)["back"] == {"stack": 1420, "cents": cents}
+    r = request(t, 1, now=now, cents=cents, **({"stack": asked} if asked else {}))
+    assert r["stack"] == r["back"]["with"] == 1420 and t.status_for(digest("1"), now)["back"]["stack"] == 1420
+    assert code(host, t, "approve", now, request=r["id"], stack=1421) == code(host, t, "approve", now, request=r["id"], stack=1) == "comes_back"
+    host(t, "approve", now, request=r["id"], stack=1420)
+    assert money(t, person(t, 1)) == (1000, 1420, 420)  # no buy-in on top
+    balanced(t)
+
+
+def test_after_that_a_top_up_is_a_rebuy_like_any_other():
+    t = make(3)
+    left(t, 1, 1420)
+    p = back(t, 1, "Zed", same=True)
+    say(t, p, "rebuy", amount=500)
+    assert not p.rebuy["approved"]
+    host(t, "settings", credit=1500)
+    assert money(t, p) == (1500, 1920, 420)
+
+
+def test_the_host_lets_them_buy_in_new_and_takes_it_back():
+    t = make(4)
+    host(t, "cohost", person=person(t, 2).id)
+    a = left(t, 1, 1420)
+    assert view(t)["comes_back"] == [{"line": a, "stack": 1420, "free": False}] and "comes_back" not in view(t, person(t, 2))
+    for q in (person(t, 2), person(t, 3)):
+        assert code(say, t, q, "buy_in", line=a, free=True) == "forbidden"
+    host(t, "buy_in", line=a, free=True)  # at the line, before they ask
+    t = reload(t)
+    assert view(t)["comes_back"][0]["free"] and "back" not in t.status_for(digest("1"), NOW)
+    r = request(t, 1, stack=300)
+    assert (r["stack"], r["back"]["with"], r["back"]["stack"]) == (300, None, 1420)
+    host(t, "buy_in", request=r["id"], free=False)
+    assert view(t)["requests"][0]["stack"] == 1420
+    host(t, "buy_in", request=r["id"], free=True)
+    host(t, "approve", request=r["id"])
+    p = person(t, 1)
+    assert money(t, p) == (-120, 300, 420)
+    say(t, p, "leave")  # that was for once
+    assert view(t)["comes_back"] == [{"line": p.id, "stack": 300, "free": False}]
+    for bad in ({}, {"line": a, "request": a}):
+        assert code(host, t, "buy_in", free=True, **bad) == "invalid"
+    assert code(host, t, "buy_in", line="f" * 16, free=True) == "no_line" and code(host, t, "buy_in", request="f" * 16, free=True) == "no_request"
+    balanced(t)
+
+
+def test_left_with_nothing_buys_in_as_always():
+    t = make(3)
+    left(t, 1, 0)
+    assert "back" not in t.status_for(digest("1"), NOW) and view(t)["comes_back"] == []
+    r = request(t, 1, stack=700)
+    assert r["stack"] == 700 and r["back"]["with"] is None
+    host(t, "approve", request=r["id"])
+    assert money(t, person(t, 1)) == (1700, 700, -1000)
+
+
+def test_on_another_device_the_host_says_who_it_is():
+    t = make(3)
+    a = left(t, 1, 1420)
+    r = request(t, 9, "P-1", stack=1000)
+    assert "back" not in t.status_for(digest("9"), NOW) and r["near"] == [a] and r["stack"] == 1000
+    assert code(host, t, "approve", request=r["id"], stack=1000, line=a) == "comes_back"
+    host(t, "approve", request=r["id"], line=a)
+    assert money(t, person(t, 9)) == (1000, 1420, 420)
+    t = make(3)
+    a = left(t, 1, 1420)
+    r = request(t, 9, "P-1", stack=1000)
+    host(t, "buy_in", line=a, free=True)
+    host(t, "approve", request=r["id"], stack=1000, line=a)
+    assert money(t, person(t, 9)) == (580, 1000, 420)
+
+
+def test_joined_after_they_sat_down_with_another_stack_moves_no_chips():
+    t = make(3)
+    a = left(t, 1, 1420)
+    r = request(t, 9, "Zed", stack=1000)
+    host(t, "approve", request=r["id"])
+    p = person(t, 9)
+    host(t, "merge", line=a, into=p.id)
+    assert money(t, p) == (580, 1000, 420)
+    agreed(t)
+
+
+@pytest.mark.parametrize("into_last", [False, True])
+def test_of_two_old_lines_the_last_one_left_counts(into_last):
+    """Two lines of one person, joined by the host while they are gone or not at all."""
+    t = make(4)
+    a = left(t, 1, 700)
+    say(t, person(t, 2), "chat", text="x")
+    p = person(t, 2)
+    p.stack, t.people[t.host].stack = 1500, t.people[t.host].stack - 500
+    say(t, p, "leave", now=NOW + 60)
+    host(t, "merge", line=a if into_last else p.id, into=p.id if into_last else a)
+    only, = view(t)["comes_back"]
+    assert only["stack"] == 1500
+    for i in ("1", "2"):
+        assert t.status_for(digest(i), NOW)["back"]["stack"] == 1500
+    host(t, "unmerge", line=a if into_last else p.id)
+    assert {x["line"]: x["stack"] for x in view(t)["comes_back"]} == {a: 700, p.id: 1500}
+    host(t, "merge", line=a, into=p.id)
+    q = back(t, 1, "Zed", same=True)
+    assert money(t, q) == (1300, 1500, 200) and len(view(t)["ledger"]) == 3
+    balanced(t)
+
+
+def test_the_table_went_to_cents_since():
+    t = make(3)
+    a = left(t, 1, 1420)
+    b = person(t, 2)
+    say(t, b, "leave", now=NOW + 5)
+    host(t, "merge", line=a, into=b.id)
+    host(t, "settings", cents=True, stakes={"small_blind": 50, "big_blind": 100})
+    assert t.status_for(digest("1"), NOW)["back"] == {"stack": 100_000, "cents": True}
+    host(t, "unmerge", line=a)
+    assert {x["line"]: x["stack"] for x in view(t)["comes_back"]} == {a: 142_000, b.id: 100_000}
+    p = back(t, 1, "Zed", same=True)
+    assert money(t, p) == (100_000, 142_000, 42_000)
+
+
+def test_back_while_their_last_hand_still_runs():
+    t = make(3)
+    host(t, "start")
+    p = t._actor()
+    i = next(i for i in range(3) if person(t, i) is p)
+    move(t, "raise", amount=300)
+    say(t, p, "leave")
+    assert t.status_for(digest(str(i)), NOW)["back"] == {"stack": None, "cents": False}
+    r = request(t, i, stack=5000)
+    assert r["back"]["waits"] and r["stack"] == 700 and code(host, t, "approve", request=r["id"], stack=5000) == "comes_back"
+    host(t, "approve", request=r["id"])
+    q = person(t, i)
+    say(t, q, "rebuy", amount=100)
+    host(t, "rebuy_answer", person=q.id, ok=True)
+    t = reload(t)
+    while t.hand:
+        move(t, "fold")
+    assert money(t, person(t, i)) == (1100, 1115, 15) and t.coming == {}  # won the blinds, and then the rebuy
+    balanced(t)
+
+
+def test_tables_from_before_come_back_with_the_chips_of_their_line():
+    t = make(3)
+    left(t, 1, 1420)
+    t.gone = [{k: v for k, v in g.items() if k not in ("back", "left_at")} for g in t.gone]
+    t = reload(t, forget=("coming",))
+    assert money(t, back(t, 1, "Zed", same=True)) == (1000, 1420, 420)
+
+
+def test_sitting_out_or_put_out_is_not_leaving_and_strangers_learn_nothing():
+    t = make(3)
+    p = person(t, 1)
+    say(t, p, "sit_out")
+    assert view(t)["comes_back"] == [] and t.status_for(digest("1"), NOW)["status"] == "member"
+    left(t, 1, 1420)
+    for token in (None, digest("x"), digest("2")):
+        assert "back" not in t.status_for(token, NOW)
+    assert not any("comes_back" in view(t, q) for q in t.people.values() if q.id != t.host)
 
 
 def test_cents_before_the_first_hand_keep_a_joined_line_whole():

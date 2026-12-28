@@ -14,6 +14,11 @@
   `plo5`, `omahabac` and `omahajack` 8, `plo6` and `sohe` 7, `tictac` 8. `tesseract` 9, with one board: two of sixteen cards do not go into a deck with six players. `drawmaha`, `drawmaha49`, `drawmabacc`, `drawmajack` and `tictacbacc` 6, because discards have to come back. `sobacc` and `sojack` 6: 42 cards and two boards are the whole deck. `sodraw` 6: 42 and a flop leave 7 for the draw, then discards come back. More are refused too, whatever the table allows.
   **A new hand can already be `done`** (blinds or antes put everyone all in). Check `done` after `new`, not only after `act`.
 
+## Rake
+- `Hand.new(..., rake=(percent, cap))`, never in a flip: else `ValueError("bad rake")`. In the dump as `rake`, left out without one. `hand.raked` and `view()["rake"]` (only when done and above 0) say what was taken.
+- `_State._begin_chips_pushing` is the one way to every payment, showdown or fold, and works it out there; `_State.pots` then gives PokerKit pots that are smaller by `rake_shares`. PokerKit's own `rake` is asked pot by pot, while betting goes on too,
+  so it cannot hold one cap for the hand. `wins[]` are after rake, `view()["pot"]` is before it. `rake_of` and `rake_shares` exist a second time in static/ending.js.
+
 ## Two boards all along: `double`
 - `Hand.new(..., double=True)`, for the games in `games.DOUBLE` (all but the square ones and `sodraw`, where two flops would leave the last to draw only their own discards) and never in a flip: else `ValueError("bad double")`. `view()["double"]` is true then, and missing in every other hand. In the dump as `double`; dumps without it load as false.
 - PokerKit's `starting_board_count` is 2. Each street is dealt to the first board, then the second. `view()["boards"]` is always there, `wins[]` have `run` as after `run_twice`.
@@ -134,7 +139,7 @@ Usually one deck. If a draw runs out, a second list appears and **all 52 cards a
 positions, and every visible card then points to the newest deck. Otherwise the deck number of a shown card would reveal that it was drawn late.
 
 `Hand.new(..., flip=100)`: everyone's ante is 100 and nobody has a decision. The hand is `done` when `new` returns, all cards shown. `stacks()` and `view()`
-count the chips kept aside, `view()["kind"]` is `"flip"`. The amount may not be above the smallest stack.
+count the chips kept aside, `view()["kind"]` is `"flip"`. Who has less puts in all they have, with side pots. Two players must have the amount.
 Streets with a draw are left out, so in the Drawmaha games the five cards dealt count. Crazy Pineapple deals two cards then (`games.flip_streets`), and in Simultaneous Omaha Hold'em the first two of the six are for Hold'em.
 
 `Hand.new(..., bomb=50)`: everyone antes 50, or their whole stack. No blinds; the first street only deals, so the first decision is on the flop, left of the button. `stakes.big_blind`

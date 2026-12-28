@@ -1,6 +1,8 @@
 // Which screen to show, the socket, the top bar, the notices above the table, and the shell's keys.
 import { connect, createTable, practice, post, status } from "./net.js";
 import { mountChoose } from "./choose.js";
+import { entries } from "./families.js";
+import { cfg } from "./looks.js";
 import { mountTalk } from "./talk.js";
 import { mountThrows } from "./throw.js";
 import { dealtIn, midway, wantsBet } from "./house.js";
@@ -8,7 +10,7 @@ import { showRules } from "./rules.js";
 import { amount, hasCents, num, setCents, signed } from "./money.js";
 import { makeClock, makeSync } from "./sync.js";
 import { snd } from "./sound.js";
-import { askFlip, askGiveSeat, askLeave, askMove, askPick, askRebuy, bankrollAsk, canPick, comesDouble, copyLink, dealersChoice, dialog, el, gameName, gamesForm, blindsRow, hush, icon, mountPanel, MOST, NAME, openBankrolls, openRebuys, run, toast, undrawn,
+import { askFlip, askBankroll, askGiveSeat, askLeave, askMove, askPick, askRebuy, bankrollAsk, canPick, comesDouble, copyLink, dealersChoice, dialog, el, gameName, gamesForm, blindsRow, hush, icon, mountPanel, MOST, NAME, openBankrolls, openRebuys, run, toast, undrawn,
   rebuyBelow, shortName, leftToBuy, usualRebuy, usualStack, why } from "./panel.js";
 
 const $ = (id) => document.getElementById(id);
@@ -44,7 +46,7 @@ function screen(name) {
   $("offline").hidden = true;
   for (const id of ["create", "ask", "pin", "say"]) $(`s-${id}`).hidden = id !== name;
   document.title = info.title || "Poker";
-  if (name === "ask") { $("ask-title").textContent = info.title; $("ask-host").textContent = `${info.host} is hosting.`; }
+  if (name === "ask") { $("ask-title").textContent = info.title; $("ask-host").textContent = `${info.host} is hosting.`; sameStack(); }
   preview();
   const first = $(`s-${name}`).querySelector("input:not([type=radio])");
   if (first && matchMedia("(hover:hover)").matches) first.focus();
@@ -58,8 +60,17 @@ function tell(title, words, ...buttons) {
   if (!same) { screen("say"); $("say-title").focus(); }
 }
 const NEW = ["New table", () => { location.href = "/"; }];
-const ASK = ["Ask for a seat", () => screen("ask")];
+const ASK = ["Ask for a seat", () => refresh()]; // what they come back with may have changed since
 const BACK = ["I was already playing", () => screen("pin")];
+
+const comesWith = () => { setCents(info.back.cents); return info.back.stack ? `You come back with ${num(info.back.stack)}, what you left with.` : "You come back with what you have left when the hand ends."; };
+/** Who left with chips is not asked how many they want. */
+function sameStack() {
+  const field = $("ask").elements.stack.closest(".field"), line = $("ask-back");
+  field.hidden = !!info.back;
+  line.hidden = !info.back;
+  if (info.back) { $("ask").elements.stack.value = ""; line.textContent = comesWith(); }
+}
 
 /** Asks the server who we are here, and shows that. */
 async function refresh() {
@@ -76,7 +87,7 @@ async function refresh() {
   info = s;
   if (s.status === "member" || s.status === "watching") return enter();
   if (s.status === "pending") {
-    tell("Waiting for the host", `${s.host} has to let you in. Keep this page open.`);
+    tell("Waiting for the host", `${s.host} has to let you in. ${s.back ? `${comesWith()} ` : ""}Keep this page open.`);
     document.title = `Waiting: ${s.title}`;
     poll = setTimeout(refresh, 2000 + Math.random() * 1000);
   } else if (s.status === "declined") {
@@ -98,7 +109,7 @@ function ended(why) {
     const mine = state?.hand && !state.hand.done && state.hand.players.find((p) => p.person === state.you.id);
     const left = mine ? me?.stack : row?.stack ?? me?.stack, net = row && left - row.bought_in; // chips bet in this hand are gone
     const words = !me ? "" : round ? "Your chips in this round still count. The ledger at the table shows your result when it ends." : mine?.all_in ? "You were all in. The ledger at the table shows your result when the hand ends."
-      : `You left with ${num(left)} chips.${row ? ` Net ${signed(net)}.` : ""}`;
+      : `You left with ${num(left)} chips.${row ? ` Net ${signed(net)}.` : ""}${left > 0 ? " If you come back, you come back with them." : ""}`;
     return tell("You left the table", words, ...(why.why === "gone" ? [NEW] : [ASK, NEW]));
   }
   if (why.why === "gone") return tell("The table is closed", "Everyone has left, or nobody played for 2 days.", NEW);
@@ -180,7 +191,7 @@ submit("ask", async (f) => {
   const cents = hasCents(f.stack) || hasCents(f.limit), stack = amount(f.stack, cents);
   if (f.stack && !(stack > 0 && stack <= MOST)) return "Type a number of chips, or leave it empty.";
   const limit = amount(f.limit, cents);
-  if (f.limit && !(limit >= (stack || 1) && limit <= MOST)) return "Your total bankroll is all the chips you may buy, so it cannot be less than what you start with.";
+  if (f.limit && !(limit >= (stack || 1) && limit <= MOST)) return "Your limit counts the buy-in too, so it cannot be less than that.";
   await post(code, "request", { name: f.name, ...(f.stack && { stack }), ...(f.limit && { limit }), ...(cents && { cents }), ...(f.note && { note: f.note }), ...(f.pin && { pin: f.pin }) });
   await refresh();
 });
@@ -206,11 +217,12 @@ function preview() {
     const start = num(100 * amount(f.big) || 0);
     usual.tidy();
     if (!ownStack && start !== "0") f.stack = stack.value = start;
-  } else setCents(hasCents(f.stack));
+  } else setCents(info.back ? info.back.cents : hasCents(f.stack));
   const watch = f.as === "watch";
   $("ask-as").hidden = !info.watch;
   if (watch && !info.watch) { $("ask").elements.as.value = "seat"; return preview(); }
-  for (const x of $("ask").querySelectorAll(".seats")) x.hidden = watch;
+  for (const x of $("ask").querySelectorAll(".seats")) x.hidden = watch || !!info?.back && x.contains($("ask").elements.stack); // sameStack
+  $("ask-back").hidden = watch || !info?.back;
   $("ask-go").textContent = watch ? "Ask to watch" : "Ask for a seat";
   games.tidy();
   const what = dealersChoice(games) ? "Dealer's choice" : games.choice === "random" && games.games.length > 1 ? "Random games" : games.games.length === 1 ? gameName(games.games[0]) : games.games.map(shortName).join(", ");
@@ -218,7 +230,7 @@ function preview() {
   $("print").lastChild.textContent = create ? `${what} ${f.small}/${f.big}` : "";
   $("plate").hidden = !form || watch;
   $("plate").firstChild.textContent = f.name || "You";
-  $("plate").lastChild.textContent = f.stack && !Number.isNaN(amount(f.stack)) ? num(amount(f.stack)) : create ? "0" : "Usual buy-in";
+  $("plate").lastChild.textContent = f.stack && !Number.isNaN(amount(f.stack)) ? num(amount(f.stack)) : create ? "0" : info.back ? info.back.stack ? num(info.back.stack) : "" : "Usual buy-in";
 }
 
 // ---------- the table ----------
@@ -256,8 +268,8 @@ async function enter() {
   r.table = r.sync.table = mount(table.mountTable, $("table"), { send: r.sync.send, now: clock.now, idle: () => { r.sync.idle(); if (room === r && r.state) tellRest(); } }, "The table did not load. Reload the page.");
   r.choose = mountChoose(r.table, { send, now: clock.now, done: () => room === r && r.told && drawTop(r.told) });
   r.talk = mountTalk($("room"), $("table"), { send, now: clock.now, chat: () => r.panel.open("chat"), read: () => { r.panel.read(); dot("chat", r.panel.unread()); } });
-  r.throws = mount((_, args) => mountThrows($("room"), $("table"), args), null, { send, busy: () => r.sync.behind(), react: () => r.talk.open() });
-  r.review = mount(review.mountReview, $("review"), { code, art: table.art }, "Hand history is not available yet.");
+  r.throws = mount((_, args) => mountThrows($("room"), $("table"), args), null, { send, busy: () => r.sync.behind(), react: () => r.talk.open(), flip: (id) => askFlip(send, () => r.state, id) });
+  r.review = mount(review.mountReview, $("review"), { code, art: table.art, unit: () => cfg.unit, entries, short: shortName }, "Hand history is not available yet.");
   r.conn = connect(code, { hello: () => { r.small = small(); return [{ type: "screen", small: r.small }]; }, onState, onClosed: ended, onOnline, clock, onThrow: (m) => r.throws.show?.(m) });
 }
 
@@ -314,6 +326,7 @@ function onState(state) {
     try { if (part === room.table) room.sync.state(state); else part.update(state); } catch (e) { broke(name, e); }
   room.kept.push(state);
   hearAsks(state);
+  if (state.you.runs === null && cfg.runs !== "ask" && !room.runs) { room.runs = true; room.send("runs", { always: cfg.runs }).catch(() => {}); } // new at this table: what was set at the last one
   tellRest();
   checkSeals(state);
 }
@@ -367,7 +380,7 @@ function drawTop(s) {
   const [name, stakes, more] = $("game").children, t = s.table, drawing = room.choose.drawing(), chance = t.choice === "random" && t.games.length > 1;
   const id = drawing && s.hand && !s.hand.done || undrawn(t) && !s.hand && !s.house ? "random" : (s.hand || s.house || t).game; // the result on the table belongs to the hand before
   const say = (g, double = comesDouble(t, g)) => g === "drawmaha49" && innerWidth < 500 ? `Maha 49${double ? " ×2" : ""}` : innerWidth < 900 || canPick(s) || gameName(g, double).length > 20 ? shortName(g, double) : gameName(g, double); // notices stand right of it. On a phone the 49 would be cut off
-  const flip = s.hand?.kind === "flip" && s.hand.log.find((e) => e.type === "ante")?.amount;
+  const flip = s.hand?.kind === "flip" && Math.max(...s.hand.log.map((e) => (e.type === "ante" ? e.amount : 0))); // who has fewer chips puts in less
   name.textContent = flip ? `Flip for ${num(flip)}` : say(id, s.hand ? s.hand.double : comesDouble(t, id));
   stakes.textContent = flip ? "" : `${num(t.stakes.small_blind)}/${num(t.stakes.big_blind)}`;
   const soon = !s.house && !drawing && t.game !== id, next = drawing ? id !== "random" && "random" : soon ? t.game : chance ? id !== "random" && "random" : t.choice === "off" && t.games.length > 1 && t.next_game !== t.game && t.next_game;
@@ -423,8 +436,9 @@ function noticesFor(s) {
   }
   if (can("approve")) for (const r of s.requests || []) {
     if (r.replaces) continue;
+    const line = !s.table.credit && r.limit > r.stack ? `, and asks for a credit line of ${num(r.limit)}` : "";
     const twin = s.people.find((p) => p.id === r.same_name_as), no = ["Decline", go("decline", { request: r.id }), "", "no"];
-    const more = [r.note && `"${r.note}"`, r.back ? `Was here before and left with ${num(r.back.stack)}.` : r.played_before && "Has played here before.",
+    const more = [r.note && `"${r.note}"`, r.back?.with ? "" : r.back ? `Was here before and left with ${num(r.back.stack)}.` : r.played_before && "Has played here before.",
       !r.back && r.near?.length && `Is it ${s.ledger.find((x) => x.person === r.near[0])?.name}, who left?`].filter(Boolean).join(" ");
     const approve = ["Approve", go("approve", { request: r.id }), "white", "yes"], who = r.watching ? `${r.name}, who is watching,` : r.name;
     if (r.watch && !twin) add(`r${r.id}`, `${r.name} wants to watch. ${more}`, no, approve);
@@ -432,10 +446,10 @@ function noticesFor(s) {
     else if (twin) add(`r${r.id}`, `${r.name} wants to come in. ${twin.name} is already seated.`, no,
       can("kick") ? [`It is ${twin.name}`, () => askGiveSeat(send, r, twin), "white", "yes"] : ["Look", () => room.panel.open("players"), "white"]);
     else if (s.people.length > 5) add(`r${r.id}`, `${who} wants a seat. All 6 are taken.`, no);
-    else add(`r${r.id}`, `${who} wants a seat with ${num(r.stack)}${r.limit > r.stack ? `, up to ${num(r.limit)} in all` : ""}. ${more}`, no, approve);
+    else add(`r${r.id}`, r.back?.with ? `${who} is back with ${r.back.waits ? "what they have left when the hand ends" : `${num(r.stack)}, what they left with`}${line}. ${more}` : `${who} wants a seat with ${num(r.stack)}${line}. ${more}`, no, approve);
   }
   for (const r of openRebuys(s))
-    add(`b${r.person}`, `${r.name} asks for ${num(r.amount)} more chips${r.limit ? `, and up to ${num(r.limit)} in all` : ""}.`, ["Decline", go("rebuy_answer", { person: r.person, ok: false }), "", "no"],
+    add(`b${r.person}`, `${r.name} asks for ${num(r.amount)} more chips${r.limit ? `, and a credit line of ${num(r.limit)}` : ""}.`, ["Decline", go("rebuy_answer", { person: r.person, ok: false }), "", "no"],
       ["Approve", go("rebuy_answer", { person: r.person, ok: true }), "white", "yes"]);
 
   for (const r of openBankrolls(s)) {
@@ -447,7 +461,8 @@ function noticesFor(s) {
   const inHand = dealtIn(s);
   if (me && !mine && !me.stack && !inHand && !rebuyBelow(s)) {
     const left = leftToBuy(s), amount = usualRebuy(s);
-    if (can("rebuy")) add("broke", left === 0 ? `You have used your total bankroll of ${num(s.you.limit)}.` : "You are out of chips.", ["Other amount", () => askRebuy(send, s)], [`Rebuy ${num(amount)}`, go("rebuy", { amount }), "white"]);
+    if (left === 0) add("broke", `You are out of chips and at your own limit of ${num(s.you.limit)}.`, ["Change your limit", () => askBankroll(send, () => room.state)]);
+    else if (can("rebuy")) add("broke", "You are out of chips.", ["Other amount", () => askRebuy(send, s)], [`Rebuy ${num(amount)}`, go("rebuy", { amount }), "white"]);
     else if (can("set_stack")) add("broke", "You are out of chips.", ["Set chips", () => room.panel.open("players"), "white"]);
     else add("broke", "You are out of chips. Ask the host for more.");
   }
@@ -517,6 +532,7 @@ const KEYS = [
   ["Table", [["P", "Players"], ["L", "Ledger"], ["T", "Chat"], ["Q", "Emotes, then 1 to 8"], ["Shift T", "Throw something, then 1 to 8. \u2190 \u2192 change who"], ["Shift C", "Show your cards to somebody who folded, then Enter"], ["S", "Settings"], ["E", "Log"], ["V", "Appearance"], ["H", "Hand history"], ["I", "Copy the link"], ["W", "Rules of the games"], ["Esc", "Close"], ["?", "This list"]]],
   ["Dealer's choice", [["N", "Pick your game ahead of time"], ["1 to 9", "Pick the game"], ["R", "A random game"], ["← →", "Number of cards"], ["B", "Bomb or no bomb"], ["J K", "Be the bank: blackjack or baccarat"], ["Enter", "Deal"]]],
   ["You", [["Shift O", "Sit out, or back in"], ["Shift B", "Rebuy"], ["Shift F", "Start or propose a flip"], ["Shift M", "Move to another device"], ["Shift X", "Leave"]]],
+  ["Hand history", [["\u2191 \u2193", "Hand above or below"], ["\u2190 \u2192", "Step by step"], ["F", "Filters"]]],
   ["Look and sound", [["M", "Sound on or off"], ["G B X", "Felt, card back, card style"], ["Shift G", "Felt colour"], ["D", "Two or four suit colours"], ["U", "Chips or big blinds"]]],
   ["Host", [["Shift A", "Approve the first request"], ["Shift D", "Decline it"], ["Shift S", "Start, pause or resume"]]],
 ];
@@ -534,7 +550,7 @@ const SHIFT = {
   t: () => room.throws.open?.(), c: () => room.throws.offer?.(),
   a: () => press("yes"), d: () => press("no"),
   o: () => can("sit_out") && run(room.send(room.state.people.find((p) => p.id === room.state.you.id)?.sitting_out ? "sit_in" : "sit_out")),
-  f: () => can("flip_start") && askFlip(room.send, () => room.state),
+  f: () => can("flip_start") && askFlip(room.send, () => room.state, room.throws.aimed?.()),
   b: () => can("rebuy") && askRebuy(room.send, room.state),
   m: () => can("move") && askMove(room.send, () => room.state),
   x: () => can("leave") && askLeave(room.send, room.state),
@@ -552,7 +568,7 @@ addEventListener("keydown", (e) => {
   if (!e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && (e.key === "Escape" || !typing(e.target)) && (room.talk.key(e) || room.throws.key?.(e))) { e.preventDefault(); e.stopImmediatePropagation(); return; }
   if (e.key === "Escape" && !e.defaultPrevented) {
     if (typing(e.target) && $("panel").contains(e.target)) { e.target.blur(); return; }
-    if (!$("review").hidden) toggleReview(false);
+    if (!$("review").hidden) { if (!room.review.back?.()) toggleReview(false); }
     else if (room.panel.tab) room.panel.close();
     return;
   }

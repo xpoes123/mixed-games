@@ -54,13 +54,14 @@ def test_never_a_hidden_card_in_any_game_or_phase(monkeypatch, game):
     """Whole evenings with everything a table can do. After every step what a watcher would be sent is held against the truth and against the players' states."""
     ref, rng, seen, now = Referee(), random.Random(READY.index(game)), Counter(), NOW
     ref.watch(monkeypatch)
-    t = make(4, games=[game], choice="hand", bomb=2, double=True, house=True, run_twice="ask", bounty=5, side=("stand", "squid")[READY.index(game) % 2], side_amount=5, straddle=True)
+    t = make(4, games=[game], choice="hand", bomb=2, double=True, house=True, run_twice="ask", bounty=5, bounty_card=7, hot_streak=5, side=("stand", "squid")[READY.index(game) % 2], side_amount=5, straddle=True)
     w = let_in(t, 9)
     host(t, "start")
 
     def look():
         state = json.loads(json.dumps({**t.state_for(w.id, now), **SERVER}))
         ref.check_frame(json.dumps(state), None)
+        assert not {"bounty", "bounty_card"} & set(state["you"])  # who holds it is told to the winner alone
         mine = public(state)
         for p in t.people.values():
             theirs = json.loads(json.dumps(t.state_for(p.id, now)))
@@ -286,6 +287,24 @@ def test_a_broke_player_watches_and_comes_back_to_the_same_line():
     lines = [x for x in t.view_for(t.host, NOW)["ledger"] if x["name"] == "P1"]
     assert len(lines) == 1 and lines[0]["net"] == -1000 and lines[0]["bought_in"] == 1300
     assert sum(x["net"] for x in t.view_for(t.host, NOW)["ledger"]) == 0
+
+
+def test_who_left_with_chips_to_watch_sits_down_with_those():
+    t = make(3)
+    p, chips = person(t, 1), person(t, 1).stack
+    host(t, "settings", credit=5000)
+    host(t, "credit", person=p.id, limit=9000)
+    t.command(p.id, {"type": "runs", "always": "once"}, NOW)
+    t.command(p.id, {"type": "watch"}, NOW)
+    w, stranger = t.watcher(digest("1")), let_in(t, 8)
+    say(t, w, "ask_seat", stack=chips + 300)
+    # Their own number and nobody else's, and nothing of what is for players or the host.
+    assert t.watch_view(w.id, NOW)["you"]["back"] == {"stack": chips, "cents": False} and t.watch_view(stranger.id, NOW)["you"]["back"] is None
+    for who in (w, stranger):
+        state = t.watch_view(who.id, NOW)
+        assert not {"credits", "comes_back", "requests"} & state.keys() and not {"runs", "credit", "limit"} & state["you"].keys() and state["table"]["credit"] == 5000
+    host(t, "approve", request=next(iter(t.requests)))
+    assert person(t, 1).stack == chips and not t.watcher(digest("1"))
 
 
 def test_one_ledger_line_through_watching_and_another_device():

@@ -346,7 +346,7 @@ def test_decks_are_fresh_and_positions_random():
 
 
 def test_production_cannot_choose_a_deck():
-    assert list(inspect.signature(Hand.new).parameters) == ["hand_id", "game", "seats", "button", "stakes", "ask_runs", "flip", "bomb", "straddle", "double"]
+    assert list(inspect.signature(Hand.new).parameters) == ["hand_id", "game", "seats", "button", "stakes", "ask_runs", "flip", "bomb", "straddle", "double", "rake"]
 
 
 @pytest.mark.parametrize("args, code", [

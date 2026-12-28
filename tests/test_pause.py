@@ -46,10 +46,10 @@ def wait(t, now):
 
 @pytest.mark.parametrize("game", READY)
 def test_the_quick_ones_stay_quick(game):
-    assert wait(*play(game, fold=True)) == 6
+    assert 2.9 < wait(*play(game, fold=True)) < 3.1  # nobody wanted it
     t, now = play(game)
     if game in ONE:
-        assert 6 < wait(t, now) < 9.5  # the winning cards are in the middle for four seconds
+        assert 6 < wait(t, now) < 9  # the winning cards are in the middle for four seconds
     else:
         assert 9 <= wait(t, now) < 12  # two or three parts are told one after the other
 
@@ -74,15 +74,91 @@ def test_nothing_hidden_counts():
             t, now = play(game, random.choice([None, "preflop", "flop"]))
             h = t.history[-1]
             [mine] = {wait(t, now)}
-            told = [i for i in range(len(h["log"]) + 1) if round(6 * max(1, (mod._show_time(h, i) + mod.READ) / 6), 6) == mine]
+            told = [i for i in range(len(h["log"]) + 1) if any(round(mod._show_time(h, i) + rest, 6) == mine for rest in mod.REST)]
             assert told
 
 
-def test_a_rabbit_hunt_does_not_lengthen_it():
+def test_cards_shown_and_a_rabbit_hunt_are_seen_for_three_seconds():
     t, now = play("nlhe", fold=True)
-    before = t.next_at
-    host(t, "rabbit", now + 1, hand=t.history[-1]["hand"])
-    assert view(t, now=now + 1)["rabbit"]["cards"] and t.next_at == t.own_until == before == now + 6
+    end = t.next_at
+    host(t, "rabbit", now + .5, hand=t.history[-1]["hand"])
+    assert t.next_at == t.own_until == now + 3.5
+    host(t, "rabbit", now + 2, hand=t.history[-1]["hand"])  # it lies there already
+    assert t.next_at == now + 3.5 > end
+    host(t, "show", now + 3, cards=[0])
+    assert t.next_at == t.own_until == now + 6
+    host(t, "show", now + 5, cards=[1])  # once for each player, or one could hold up the table card by card
+    assert t.next_at == t.own_until == now + 6
+    due(t, now + 6)
+    assert t.hand
+
+
+def test_with_time_to_spare_nothing_is_added():
+    t, now = play("nlhe", "preflop")
+    before, t.next_at = t.own_until, t.own_until
+    host(t, "show", now + 1, cards=[0, 1])
+    assert t.own_until == t.next_at == before
+
+
+def ending(pot, start):
+    """A hand of two that ended in a showdown for this pot."""
+    t = make(2, stakes={"small_blind": 10, "big_blind": 20})
+    for p in t.people.values():
+        p.stack = p.bought_in = start
+    host(t, "start")
+    move(t, "raise", amount=pot // 2) if pot > 40 else move(t, "call")
+    move(t, "call" if pot > 40 else "check")
+    while t.hand:
+        move(t, "check")
+    return t
+
+
+@pytest.mark.parametrize("pot, start, size", [
+    (40, 2000, 0), (280, 2000, 0), (300, 2000, 1), (800, 2000, 1), (1180, 2000, 1), (1200, 2000, 2), (1600, 2000, 2),
+    (400, 400, 2), (400, 380, 2), (400, 420, 1), (200, 100, 0)])  # half a stack and 20 big blinds. A tiny stack all in is no big pot
+def test_the_rest_goes_by_the_pot_in_big_blinds_and_by_the_stacks(pot, start, size):
+    """Blinds of 10 and 20."""
+    t = ending(pot, start)
+    [won] = {sum(w["amount"] for w in t.history[-1]["wins"])}
+    assert won == pot
+    h = t.history[-1]
+    assert t.spare + mod.REST[0] == mod.REST[size] or len(h["wins"]) > 1
+    assert 6 < t.own_until - NOW - mod.REST[size] < 17
+
+
+def test_a_bet_nobody_called_makes_no_pot_big():
+    t = make(3)
+    host(t, "start")
+    move(t, "raise", amount=1000)
+    move(t, "fold")
+    move(t, "fold")
+    assert wait(t, NOW) < 4
+
+
+def test_with_the_bounty_on_every_fold_gives_time_to_show():
+    """The same for all, whatever the winner had: the time must not tell."""
+    waits = set()
+    for seed in range(5):
+        random.seed(seed)
+        t = make(3, games=["nlhe"], bounty=20)
+        host(t, "start")
+        while t.hand:
+            move(t, "fold")
+        waits.add(wait(t, NOW))
+    assert len(waits) == 1 and 4.9 < min(waits) < 5.2
+
+
+def test_a_first_pause_is_as_long_as_before():
+    t = make(2)
+    host(t, "start")
+    while t.hand:
+        move(t, "fold")
+    p = person(t, 1)
+    t.command(p.id, {"type": "sit_out"}, NOW)
+    due(t, t.next_at)
+    assert not t.hand and t.next_at is None
+    t.command(p.id, {"type": "sit_in"}, NOW + 60)
+    assert t.next_at == NOW + 66
 
 
 def test_a_restart_in_the_middle():
