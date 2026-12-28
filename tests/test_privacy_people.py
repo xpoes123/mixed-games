@@ -15,12 +15,13 @@ from test_server_helpers import Player, act, actor, join, site, table, wait_for
 MEMBER = {"pick_game", "house_open", "house_bet", "house_act", "straddle", "act", "sit_out", "sit_in", "leave", "show", "chat", "throw", "move", "move_answer", "rebuy", "rebuy_cancel", "bankroll", "rabbit", "run_twice",
           "roll_offer", "roll_answer", "choose_game", "flip_join", "flip_start", "flip_cancel"}
 APPROVER = {"approve", "decline", "rebuy_answer", "bankroll_answer"}
-PAUSER = {"start", "pause"}
-HOST = {"kick", "set_stack", "settings", "transfer", "cohost", "lock", "unlock_pin"}
+PAUSER = {"start", "pause", "put_out", "put_in"}
+HOST = {"merge", "unmerge", "kick", "set_stack", "settings", "transfer", "cohost", "lock", "unlock_pin"}
 
 
 def host_messages(target, request="0" * 16):
     return {"approve": {"request": request}, "decline": {"request": request}, "start": {}, "pause": {},
+            "put_out": {"person": target}, "put_in": {"person": target}, "merge": {"line": target, "into": target}, "unmerge": {"line": target},
             "kick": {"person": target}, "set_stack": {"person": target, "stack": 5}, "settings": {"title": "Mine"},
             "transfer": {"person": target}, "cohost": {"person": target}, "lock": {"locked": True},
             "unlock_pin": {"person": target}, "rebuy_answer": {"person": target, "ok": True}, "bankroll_answer": {"person": target, "ok": True, "limit": 5000}}
@@ -84,8 +85,8 @@ def test_host_commands_from_everyone_else(s):
     assert json.dumps(s.room(host.code).table.dump(), sort_keys=True) == before
     assert not set(leo.state["you"]["can"]) & (HOST | APPROVER | PAUSER)
     assert set(priya.state["you"]["can"]) == MEMBER | APPROVER
-    assert "requests" not in leo.state and "pin_locked" not in leo.state
-    assert "requests" in priya.state and "pin_locked" not in priya.state
+    assert "requests" not in leo.state and "pin_locked" not in leo.state and "merged" not in leo.state and "merged" in host.state
+    assert "requests" in priya.state and "pin_locked" not in priya.state and "merged" not in priya.state
     # and the co-host's do work (rebuy_answer: see test_ledger.py)
     assert priya.do("approve", request=request)
     Player(s, "Zoe").ask(host.code)

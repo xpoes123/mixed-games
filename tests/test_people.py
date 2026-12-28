@@ -1,0 +1,346 @@
+"""The host sits people out, and lines of one person in the ledger become one."""
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+from poker.table import Clock, SeatRequest, close_name, digest, parse
+from test_ledger import back, balanced, line, money, reload, say, view
+from test_table import NOW, add, code, fold_out, host, make, move, person
+
+sys.path.insert(0, str(Path(__file__).parent.parent / "tools"))
+from gamelog import replay  # noqa: E402
+
+
+def agreed(t):
+    """The nets sum to zero, and the game log tells the same ledger."""
+    balanced(t)
+    lines, wrong = replay(t.events)
+    assert not wrong and lines == view(t)["ledger"]
+
+
+def left(t, i, stack):
+    """Player i leaves with this many chips; the host won or lost the rest."""
+    p, h = person(t, i), t.people[t.host]
+    moves = [{"from": p.id, "to": h.id, "amount": p.stack - stack}]
+    if stack > p.stack:
+        moves = [{"from": h.id, "to": p.id, "amount": stack - p.stack}]
+    t._record(NOW, "side", moves=moves)
+    h.stack, p.stack = h.stack + p.stack - stack, stack
+    say(t, p, "leave")
+    return p.id
+
+
+# --- sitting somebody out ---
+
+def test_put_out_on_your_turn_counts_from_the_next_hand():
+    t = make(3)
+    host(t, "start")
+    while (p := t._actor()).id == t.host:
+        move(t, "call")
+    before = view(t, p)
+    host(t, "put_out", person=p.id)
+    now = view(t, p)
+    assert t._actor() is p and now["legal"] == before["legal"] and now["timer"] == before["timer"]
+    assert now["you"]["sitting_out"] and now["you"]["put_out"] == "P0" and view(t)["you"]["put_out"] is None
+    assert view(t)["log"][-1]["text"] == f"P0 sat {p.name} out"
+    move(t, "call")  # they still play this one
+    fold_out(t)
+    t.tick(NOW + 60)
+    assert t.hand and not t._in_hand(p)
+    t = reload(t)
+    p = t.people[p.id]
+    assert view(t, p)["you"]["put_out"] == "P0"
+    say(t, p, "sit_in")  # their own button
+    assert not p.sitting_out and view(t, p)["you"]["put_out"] is None
+    fold_out(t)
+    t.tick(NOW + 120)
+    assert t._in_hand(p)
+    e = [x for x in t.events if x["event"] == "put_out"]
+    assert [(x["person"], x["by"]) for x in e] == [(p.id, t.host)]
+
+
+def test_host_deals_back_in_but_not_against_their_own_choice():
+    t = make(3)
+    p = person(t, 1)
+    host(t, "put_out", person=p.id)
+    host(t, "put_in", person=p.id)
+    assert not p.sitting_out and t.put_out == {}
+    say(t, p, "sit_out")
+    host(t, "put_out", person=p.id)  # does not make it the host's
+    assert view(t, p)["you"]["put_out"] is None and code(host, t, "put_in", person=p.id) == "own_choice" and p.sitting_out
+    say(t, p, "sit_in")
+    host(t, "put_out", person=p.id)
+    say(t, p, "sit_out")  # now they want it too
+    assert code(host, t, "put_in", person=p.id) == "own_choice"
+    p.timed_out = True
+    host(t, "put_in", person=p.id)
+    assert not p.sitting_out and code(host, t, "put_out", person=t.host) == "invalid"
+
+
+def test_put_out_stays_when_a_lost_connection_is_back():
+    """After running out of time while away one is dealt in again by coming back. Not after the host said no."""
+    t = make(3, Clock(turn=30, bank=0))
+    host(t, "start")
+    if t._actor().id == t.host:
+        move(t, "call")
+    p = t._actor()
+    t.set_online(p.id, False, NOW)
+    t.tick(NOW + 31)
+    assert p.dropped
+    host(t, "put_out", person=p.id)
+    t.set_online(p.id, True, NOW + 40)
+    assert p.sitting_out and view(t, p)["you"]["put_out"] == "P0"
+
+
+def test_a_stand_in_may_sit_people_out_and_a_cohost_not():
+    t = make(3)
+    a, b = person(t, 1), person(t, 2)
+    assert code(say, t, a, "put_out", person=b.id) == "forbidden"
+    host(t, "cohost", person=a.id)
+    assert code(say, t, a, "put_out", person=b.id) == "forbidden"
+    host(t, "cohost", person=None)
+    t.set_online(t.host, False, NOW)
+    say(t, a, "put_out", NOW + 301, person=t.host)
+    assert t.people[t.host].sitting_out and t.put_out == {t.host: "P1"}
+    assert code(say, t, a, "merge", NOW + 301, line=a.id, into=b.id) == "forbidden"
+
+
+def test_leaving_forgets_who_sat_them_out():
+    t = make(3)
+    host(t, "put_out", person=person(t, 1).id)
+    say(t, person(t, 1), "leave")
+    assert t.put_out == {}
+
+
+# --- the same browser ---
+
+@pytest.mark.parametrize("cents", [False, True])
+def test_back_with_more_and_with_fewer(cents):
+    k = 100 if cents else 1
+    t = make(3, cents=cents, stack=1000 * k)
+    p = person(t, 1)
+    host(t, "set_stack", person=p.id, stack=2500)
+    left(t, 1, 2726)
+    p = back(t, 1, "Other", 3000) if not cents else None
+    if cents:
+        t.request(digest("1"), parse(SeatRequest, {"name": "Other", "stack": 3000, "cents": True}), None, NOW)
+        host(t, "approve", request=list(t.requests)[-1])
+        p = person(t, 1)
+    assert money(t, p) == (2774, 3000, 226)  # only what is above the old chips is new
+    say(t, p, "leave")
+    t.request(digest("1"), parse(SeatRequest, {"name": "Third", "stack": 1000, "cents": cents}), None, NOW)
+    host(t, "approve", request=list(t.requests)[-1])
+    assert money(t, person(t, 1)) == (774, 1000, 226) and len(view(t)["ledger"]) == 3
+    agreed(t)
+
+
+def test_two_old_lines_of_one_browser_both_go_on():
+    """Tables from the version before kept a line for every name."""
+    t = make(4)
+    left(t, 1, 700)
+    left(t, 2, 1500)
+    t.gone = [{**g, "token": digest("9")} for g in t.gone]
+    p = back(t, 9, "Zed", 1000)
+    assert money(t, p) == (800, 1000, 200) and len(view(t)["ledger"]) == 3
+    agreed(t)
+
+
+def test_lines_without_a_token_only_go_by_hand():
+    t = make(3)
+    a = left(t, 1, 1300)
+    t.gone = [{k: v for k, v in g.items() if k not in ("token", "bank")} for g in t.gone]
+    t = reload(t, forget=("merged", "browsers", "put_out"))
+    p = back(t, 1, "P1", 1000)
+    assert money(t, p) == (1000, 1000, 0)
+    host(t, "merge", line=a, into=p.id)
+    assert money(t, p) == (700, 1000, 300)
+    agreed(t)
+
+
+def test_back_under_another_name_before_the_hand_is_over():
+    t = make(3)
+    host(t, "start")
+    p = t._actor()
+    i = next(i for i in range(3) if person(t, i) is p)
+    move(t, "raise", amount=300)
+    say(t, p, "leave")
+    q = back(t, i, "Quick", 1000)
+    assert len(view(t)["ledger"]) == 4
+    fold_out(t)
+    assert money(t, q) == (985, 1000, 15) and len(view(t)["ledger"]) == 3
+    agreed(t)
+
+
+def test_kicked_and_back():
+    t = make(3)
+    host(t, "kick", person=person(t, 1).id)
+    p = back(t, 1, "Better", 1200, now=NOW + 301)
+    assert money(t, p) == (1200, 1200, 0) and len(view(t)["ledger"]) == 3
+
+
+def test_the_browser_a_seat_moved_away_from_still_counts():
+    t = make(3)
+    p = person(t, 1)
+    t.move_here(say(t, p, "move")["secret"], digest("laptop"), NOW)
+    say(t, p, "leave")
+    t = reload(t)
+    q = back(t, 1, "Again", 1000)
+    assert len(view(t)["ledger"]) == 3 and money(t, q) == (1000, 1000, 0)
+    agreed(t)
+
+
+def test_a_browser_two_people_at_the_table_used_belongs_to_the_last():
+    t = make(3)
+    p = person(t, 1)
+    t.move_here(say(t, p, "move")["secret"], digest("laptop"), NOW)
+    q = back(t, 1, "Friend", 1000)  # the phone is lent to somebody else while they play on
+    say(t, p, "leave")
+    say(t, q, "leave")
+    r = back(t, 1, "Friend", 1000)
+    assert sorted(x["name"] for x in view(t)["ledger"]) == ["Friend", "P0", "P1", "P2"] and not line(t, r)["left"]
+
+
+def test_a_joined_line_does_not_take_a_browser_from_who_sits_at_it():
+    """One browser left as P1, then took over the seat of P2. Joining P1 with P3 must not tie P2 to P3."""
+    t = make(4)
+    a, b, c = left(t, 1, 900), person(t, 2), person(t, 3)
+    t.move_here(say(t, b, "move")["secret"], digest("1"), NOW)
+    host(t, "merge", line=a, into=c.id)
+    say(t, c, "leave")
+    say(t, b, "leave")
+    back(t, 1, "P2")
+    assert sorted((x["name"], x["net"]) for x in view(t)["ledger"]) == [("P0", 100), ("P2", 0), ("P3", -100)]
+    agreed(t)
+
+
+def test_total_bankroll_counts_the_old_buy_in():
+    t = make(3)
+    left(t, 1, 0)
+    t.request(digest("1"), parse(SeatRequest, {"name": "Zed", "stack": 1000, "limit": 2500}), None, NOW)
+    host(t, "approve", request=list(t.requests)[-1])
+    p = person(t, 1)
+    assert money(t, p) == (2000, 1000, -1000)
+    say(t, p, "rebuy", amount=600)
+    assert not p.rebuy["approved"]
+    say(t, p, "rebuy_cancel")
+    say(t, p, "rebuy", amount=500)
+    assert money(t, p) == (2500, 1500, -1000)
+
+
+# --- another device: only the host can say so ---
+
+def test_host_joins_a_line_with_a_seated_player_and_takes_it_apart():
+    t = make(3)
+    a = left(t, 1, 1090)
+    p = back(t, 7, "P1s", 1200)
+    assert money(t, p) == (1200, 1200, 0)
+    host(t, "start")  # also in a hand
+    host(t, "merge", line=a, into=p.id)
+    assert money(t, p) == (1110, 1200, 90) and p.stack == 1200 and len(view(t)["ledger"]) == 3
+    assert view(t)["merged"] == [{"line": a, "name": "P1", "bought_in": 1000, "stack": 1090, "into": p.id}]
+    assert "merged" not in view(t, p) and view(t)["log"][-1]["text"] == "P0 joined two ledger lines: P1 and P1s"
+    agreed(t)
+    t = reload(t)
+    fold_out(t)
+    net = money(t, t.people[p.id])[2]
+    host(t, "unmerge", line=a)
+    assert money(t, t.people[p.id])[2] == net - 90 and view(t)["ledger"][-1] == {"person": a, "name": "P1", "bought_in": 1000, "stack": 1090, "net": 90, "left": True}
+    assert view(t)["merged"] == [] and code(host, t, "unmerge", line=a) == "no_line"
+    agreed(t)
+
+
+def test_two_lines_that_left_are_added_up():
+    t = make(4)
+    a, b = left(t, 1, 700), left(t, 2, 1500)
+    host(t, "merge", line=a, into=b)
+    assert view(t)["ledger"][-1] == {"person": b, "name": "P2", "bought_in": 2000, "stack": 2200, "net": 200, "left": True}
+    agreed(t)
+    host(t, "unmerge", line=a)
+    assert {(x["bought_in"], x["stack"]) for x in view(t)["ledger"] if x["left"]} == {(1000, 700), (1000, 1500)}
+    agreed(t)
+
+
+def test_taking_apart_after_they_came_back_and_left():
+    t = make(4)
+    a, b = left(t, 1, 700), left(t, 2, 1500)
+    host(t, "merge", line=a, into=b)
+    p = back(t, 1, "Zed", 1000)  # the browser of the line put into the other one
+    assert money(t, p) == (800, 1000, 200) and view(t)["merged"][0]["into"] == p.id
+    say(t, p, "leave")
+    host(t, "unmerge", line=a)
+    assert sorted(x["net"] for x in view(t)["ledger"] if x["left"]) == [-300, 500]
+    agreed(t)
+
+
+def test_a_line_inside_a_line_comes_out_last():
+    t = make(4)
+    a, b = left(t, 1, 700), left(t, 2, 1500)
+    p = person(t, 3)
+    host(t, "merge", line=a, into=b)
+    host(t, "merge", line=b, into=p.id)
+    assert money(t, p)[2] == 200 and [x["line"] for x in view(t)["merged"]] == [b]
+    assert code(host, t, "unmerge", line=a) == "no_line"
+    host(t, "unmerge", line=b)
+    host(t, "unmerge", line=a)
+    assert money(t, p) == (1000, 1000, 0) and sorted(x["net"] for x in view(t)["ledger"] if x["left"]) == [-300, 500]
+    agreed(t)
+
+
+def test_what_cannot_be_joined():
+    t = make(4)
+    a, p = left(t, 1, 700), person(t, 2)
+    for one, other, why in ((a, a, "invalid"), (p.id, a, "no_line"), (a, "nobody", "no_line"), ("earlier", p.id, "no_line"), (a, "earlier", "no_line")):
+        assert code(host, t, "merge", line=one, into=other) == why
+    host(t, "start")
+    q = t._actor()
+    if q.id == t.host:
+        move(t, "call")
+        q = t._actor()
+    move(t, "raise", amount=300)
+    say(t, q, "leave")
+    if q.id in t.people:  # their hand is still running
+        assert code(host, t, "merge", line=a, into=q.id) == code(host, t, "merge", line=q.id, into=a) == "no_line"
+    agreed(t)
+
+
+@pytest.mark.parametrize("a, b, yes", [("n punt", "npunts", True), ("Leo", "leo2", True), ("Priya", "Prya", True), ("Maya", "Leo", False), ("Al", "Alan", False)])
+def test_close_names(a, b, yes):
+    assert close_name(a, b) is yes
+
+
+def test_a_close_name_is_only_a_question_to_the_host():
+    t = make(3)
+    co = person(t, 2)
+    host(t, "cohost", person=co.id)
+    a = left(t, 1, 1090)
+    t.request(digest("7"), parse(SeatRequest, {"name": "p-1", "stack": 1200}), None, NOW)
+    r = view(t)["requests"][0]
+    assert (r["near"], r["back"]) == ([a], None) and view(t, co)["requests"][0]["near"] == []
+    assert code(say, t, co, "approve", request=r["id"], line=a) == "forbidden"
+    assert code(host, t, "approve", request=r["id"], line="nobody") == "no_line" and len(t.requests) == 1
+    host(t, "approve", request=r["id"], line=a)
+    p = person(t, 7)
+    assert money(t, p) == (1110, 1200, 90) and view(t)["merged"][0]["line"] == a
+    agreed(t)
+
+
+def test_cents_before_the_first_hand_keep_a_joined_line_whole():
+    t = make(4)
+    a = person(t, 1).id
+    say(t, person(t, 1), "leave")
+    host(t, "merge", line=a, into=person(t, 2).id)
+    host(t, "settings", cents=True, stakes={"small_blind": 25, "big_blind": 50})
+    host(t, "unmerge", line=a)
+    assert next(x for x in view(t)["ledger"] if x["person"] == a)["bought_in"] == 100_000
+    agreed(t)
+
+
+def test_no_token_leaves_the_server():
+    t = make(3)
+    a = left(t, 1, 900)
+    p = back(t, 7, "P1s")
+    host(t, "merge", line=a, into=p.id)
+    seen = json.dumps([view(t, q) for q in t.people.values()] + t.events)
+    assert not any(digest(str(i)) in seen for i in range(9))

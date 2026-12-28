@@ -11,7 +11,7 @@
 2. Real phones and real Safari: only the Firefox and WebKit engines were tested.
 3. To decide: a file anybody can download with every card of the night, opened after the game (docs/SPEC.md says folded cards stay private).
 4. A rules card for each game, and a button that picks one.
-5. Split showdowns wait 1 to 2.6 s longer than others. Shorten table.js and `_show_time` together if that feels slow.
+5. The end of a hand: the winning five in the middle for 4 s, 3 s for each of two parts, 2.5 s of three. If that feels slow or quick, change `finish` in table.js and `_show_time` in table.py together.
 
 ## Parked
 - Load figures for many tables; memory limits in poker.service are guesses.

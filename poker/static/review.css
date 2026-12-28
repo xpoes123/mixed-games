@@ -173,3 +173,5 @@
   .rv-controls { grid-template-columns: 1.300fr 1fr; align-items: center; }
   .rv-step { height: 44px; }
 }
+/* won or lost in the whole hand */
+.rv-bet.won { color: #6fd69a; } .rv-bet.lost { color: #ff8d92; }

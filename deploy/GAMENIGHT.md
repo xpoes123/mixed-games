@@ -41,6 +41,8 @@ bash /opt/mixed-games/current/deploy/site.sh prototype
 | "Sitting out" | They ran out of time once. "Deal me in" |
 | No new hand comes | Paused, or fewer than two players with chips. Host: Resume, or approve the rebuy |
 | The host is gone | After 5 minutes the longest-seated player can pause and resume. The host comes back with name and PIN |
+| Somebody came back on another device and has two lines | Host: Ledger, "Same person as" under the old line. It can be undone |
+| Somebody is away and holds up the game | Host: Players, Manage, Sit out next hand. They come back with their own button |
 | Wrong number of chips | Host: Players, Manage, Set chips. It is written to the ledger |
 
 ## The server

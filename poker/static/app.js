@@ -246,7 +246,7 @@ async function enter() {
   const clock = makeClock();
   r.sync = makeSync({ send });
   r.table = r.sync.table = mount(table.mountTable, $("table"), { send: r.sync.send, now: clock.now, idle: () => { r.sync.idle(); if (room === r && r.state) tellRest(); } }, "The table did not load. Reload the page.");
-  r.choose = mountChoose(r.table, { send, now: clock.now });
+  r.choose = mountChoose(r.table, { send, now: clock.now, done: () => room === r && r.told && drawTop(r.told) });
   r.talk = mountTalk($("room"), $("table"), { send, now: clock.now, chat: () => r.panel.open("chat"), read: () => { r.panel.read(); dot("chat", r.panel.unread()); } });
   r.throws = mount((_, args) => mountThrows($("room"), $("table"), args), null, { send, busy: () => r.sync.behind(), react: () => r.talk.open() });
   r.review = mount(review.mountReview, $("review"), { code, art: table.art }, "Hand history is not available yet.");
@@ -346,12 +346,12 @@ const rules = () => { const s = room?.state; if (s) showRules([...s.table.games,
 $("game").onclick = () => { if (room?.state && canPick(room.state)) askPick(room.send, () => room.state); else rules(); };
 
 function drawTop(s) {
-  const [name, stakes, more] = $("game").children, t = s.table, id = (s.hand || s.house || t).game; // the result on the table belongs to the hand before
+  const [name, stakes, more] = $("game").children, t = s.table, drawing = room.choose.drawing(), id = drawing && s.hand && !s.hand.done ? "random" : (s.hand || s.house || t).game; // the result on the table belongs to the hand before
   const say = (g, double = comesDouble(t, g)) => g === "drawmaha49" && innerWidth < 500 ? `Maha 49${double ? " ×2" : ""}` : innerWidth < 900 || canPick(s) || gameName(g, double).length > 20 ? shortName(g, double) : gameName(g, double); // notices stand right of it. On a phone the 49 would be cut off
   const flip = s.hand?.kind === "flip" && s.hand.log.find((e) => e.type === "ante")?.amount;
   name.textContent = flip ? `Flip for ${num(flip)}` : say(id, s.hand ? s.hand.double : comesDouble(t, id));
   stakes.textContent = flip ? "" : `${num(t.stakes.small_blind)}/${num(t.stakes.big_blind)}`;
-  const soon = !s.house && t.game !== id, next = soon ? t.game : t.choice === "off" && t.games.length > 1 && t.next_game !== t.game && t.next_game;
+  const soon = !s.house && !drawing && t.game !== id, next = drawing ? id !== "random" && "random" : soon ? t.game : t.choice === "off" && t.games.length > 1 && t.next_game !== t.game && t.next_game;
   more.textContent = next ? `${say(next)} ${!soon && t.hands_left > 1 ? `in ${t.hands_left} hands` : "next hand"}` : t.practice ? "Practice" : t.title;
   const picks = canPick(s), mine = s.you.pick;
   if (picks && !next) more.textContent = mine ? `${mine.always ? "Always" : "Next"}: ${shortName(mine.game, mine.double)}${mine.bomb ? ", bomb" : ""}` : "Pick your game";
@@ -398,7 +398,8 @@ function noticesFor(s) {
   if (can("approve")) for (const r of s.requests || []) {
     if (r.replaces) continue;
     const twin = s.people.find((p) => p.id === r.same_name_as), no = ["Decline", go("decline", { request: r.id }), "", "no"];
-    const more = [r.note && `"${r.note}"`, r.played_before && "Has played here before."].filter(Boolean).join(" ");
+    const more = [r.note && `"${r.note}"`, r.back ? `Was here before and left with ${num(r.back.stack)}.` : r.played_before && "Has played here before.",
+      !r.back && r.near?.length && `Is it ${s.ledger.find((x) => x.person === r.near[0])?.name}, who left?`].filter(Boolean).join(" ");
     if (r.refused) add(`r${r.id}`, `${r.name} asked for a seat already taken. ${twin?.name || "The player"} said it is not them.`, no, ["Look", () => room.panel.open("players"), "white"]);
     else if (twin) add(`r${r.id}`, `${r.name} wants to come in. ${twin.name} is already seated.`, no,
       can("kick") ? [`It is ${twin.name}`, () => askGiveSeat(send, r, twin), "white", "yes"] : ["Look", () => room.panel.open("players"), "white"]);
@@ -423,6 +424,8 @@ function noticesFor(s) {
     else add("broke", "You are out of chips. Ask the host for more.");
   }
 
+  if (s.you.put_out && !inHand) add("out", `${s.you.put_out} sat you out.`); // "I'm back" is the big button below
+  if (me?.away) add("away", inHand ? "You ran out of time. From the next hand you are away." : "You ran out of time, so you are away.");
   if (s.updating) add("update", midway(s) ? "Updating the site after this hand." : "Updating the site. The next hand comes in a moment.");
   const ready = s.people.filter((p) => !p.left && !p.sitting_out && p.stack > 0).length, copy = !s.table.practice && ["Copy link", () => copyLink(code)];
   if (s.table.status === "waiting") {
@@ -483,7 +486,7 @@ async function checkSeals(s) {
 const KEYS = [
   ["Your action", [["F", "Fold"], ["C", "Check or call"], ["R", "Bet or raise, rabbit hunt after a hand"], ["Y", "Call any, before your turn"], ["1 to 5", "Bet sizes"], ["\u2190 \u2192", "Change the size"], ["Enter", "Type an exact size"], ["O", "Roll for it, on the last call"], ["1 2", "Answer when the table asks"], ["Swipe", "Flick your cards up to fold"], ["Tap", "Double-tap the felt to check"]]],
   ["Table", [["P", "Players"], ["L", "Ledger"], ["T", "Chat"], ["Q", "Emotes, then 1 to 8"], ["Shift T", "Throw something, then 1 to 8. \u2190 \u2192 change who"], ["S", "Settings"], ["E", "Log"], ["V", "Appearance"], ["H", "Hand history"], ["I", "Copy the link"], ["W", "Rules of the games"], ["Esc", "Close"], ["?", "This list"]]],
-  ["Dealer's choice", [["N", "Pick your game ahead of time"], ["1 to 9", "Pick the game"], ["← →", "Number of cards"], ["B", "Bomb or no bomb"], ["J K", "Be the bank: blackjack or baccarat"], ["Enter", "Deal"]]],
+  ["Dealer's choice", [["N", "Pick your game ahead of time"], ["1 to 9", "Pick the game"], ["R", "A random game"], ["← →", "Number of cards"], ["B", "Bomb or no bomb"], ["J K", "Be the bank: blackjack or baccarat"], ["Enter", "Deal"]]],
   ["You", [["Shift O", "Sit out, or back in"], ["Shift B", "Rebuy"], ["Shift F", "Start or propose a flip"], ["Shift M", "Move to another device"], ["Shift X", "Leave"]]],
   ["Look and sound", [["M", "Sound on or off"], ["G B X", "Felt, card back, card style"], ["Shift G", "Felt colour"], ["D", "Two or four suit colours"], ["U", "Chips or big blinds"]]],
   ["Host", [["Shift A", "Approve the first request"], ["Shift D", "Decline it"], ["Shift S", "Start, pause or resume"]]],

@@ -1,6 +1,7 @@
 // Hand history: records hands from the states this browser gets, replays them, and counts your numbers.
 // Hands are kept in this browser only. Nothing here talks to the server.
-import { GAMES, LIMITS, anonymize, fromRecord, parse, steps, stringify } from "./handfile.js";
+import { countOf, paid, partsWon } from "./ending.js";
+import { GAMES, LIMITS, anonymize, fromRecord, halves, parse, steps, stringify } from "./handfile.js";
 import { num, payLine, signed } from "./money.js";
 import { equity, sideHand, strength } from "./review-worker.js";
 
@@ -11,20 +12,6 @@ const OLD = "poker.hands."; // the first version put the code here
 const BIG = 20; // big blinds
 
 // ---- recording. A record is what handfile.js's fromRecord takes, plus done, sure, void and prev.
-
-/** Chips each seat put in, uncalled chips included. */
-function paid(log) {
-  const put = {}, bet = {};
-  let streets = 0;
-  for (const { type, seat, amount } of log) {
-    if (type === "street" && streets++) for (const s in bet) bet[s] = 0;
-    if (!amount || type === "win") continue;
-    const add = ["bet", "raise", "complete"].includes(type) ? amount - (bet[seat] || 0) : amount;
-    put[seat] = (put[seat] || 0) + add;
-    if (type !== "ante") bet[seat] = (bet[seat] || 0) + add;
-  }
-  return put;
-}
 
 /** Stacks before the hand, worked out from any one state of it: the log always goes back to the first blind. */
 function starts(hand) {
@@ -123,8 +110,8 @@ export function facts(hand, rec) {
       big: pot >= BIG * (stakes.big_blind || stakes.small_bet) };
   };
   if (!hand) {
-    const mine = seatOf(rec.players, me), f = about(rec.wins, rec.stakes);
-    return { ...f, players: rec.players, cards: mine?.cards || [], board: rec.board, boards: rec.boards || null, net: null, folded: Boolean(mine?.folded), foldedOn: null,
+    const mine = seatOf(rec.players, me), f = about(rec.wins, rec.stakes), game = GAMES.get(rec.game);
+    return { ...f, parts: game && halves(game), pots: null, players: rec.players, cards: mine?.cards || [], board: rec.board, boards: rec.boards || null, net: null, folded: Boolean(mine?.folded), foldedOn: null,
       atShowdown: Boolean(mine) && f.showdown && !mine.folded, complete: false, done: rec.done, void: Boolean(rec.void),
       played: Boolean(mine) && !mine.folded && (f.won > 0 || rec.board.length > 0), against: [] };
   }
@@ -134,7 +121,7 @@ export function facts(hand, rec) {
   const folded = me !== null && end.folded.includes(me), foldedOn = mine.find((s) => s.type === "fold")?.street ?? null;
   const sawFlop = me !== null && foldedOn !== first && end.board.length >= 3, after = me === null ? null : seatOf(hand.results, me).stack;
   return {
-    ...f, players: hand.seats, states, board: end.board, boards: end.boards || null, cards: me === null ? [] : end.cards[me].map((c) => c.card || "??"),
+    ...f, parts: halves(hand.game), pots: states.findLast((s) => s.type !== "win")?.pots || null, players: hand.seats, states, board: end.board, boards: end.boards || null, cards: me === null ? [] : end.cards[me].map((c) => c.card || "??"),
     net: after === null ? null : after - seatOf(hand.seats, me).stack, folded, foldedOn, atShowdown: me !== null && f.showdown && !folded,
     complete: hand.complete, done: f.wins.length > 0, void: false, sawFlop,
     quiet: Boolean(hand.bomb) || hand.game.forced === "blinds" && hand.stakes.ante > 0, // a bomb pot or a flip: nothing to decide before the flop
@@ -191,6 +178,10 @@ export function result(f, you = true) {
       if (own.some((w) => others.some((o) => o.pot === w.pot && o.half === w.half && o.run === w.run))) return `Split${how}`;
       const halves = new Set(own.map((w) => w.half)).size, boards = new Set(own.map((w) => w.run)).size > 1;
       if (!others.length && (halves > 1 || boards)) return `Won ${halves > 2 ? "all three parts" : halves > 1 ? "both halves" : "both boards"}`;
+      if (others.length && (halves > 1 || boards || own[0].half || own[0].run)) {
+        const parts = f.wins.some((w) => w.half) ? f.parts : f.wins.some((w) => w.run) ? [1, 2] : null, n = parts && countOf(partsWon(f.wins, f.me, parts, f.pots));
+        if (n) return `Won ${n} of ${parts.length}${own.length < 2 ? how : ""}`;
+      }
       return others.length ? `Won part of it${how}` : how ? `Won${how}` : "Won, all others folded";
     }
     if (f.folded) return !f.foldedOn ? "Folded" : f.foldedOn === "preflop" ? "Folded before the flop" : `Folded on the ${f.foldedOn}`;
@@ -830,11 +821,11 @@ export function mountReview(root, { code, art: drawings }) {
     const over = s.type === "win" || last && f.wins.length > 0;
     const pot = el("div", "rv-pot", null, ...(over ? [] : [el("small", "", "Pot"), ` ${num(s.pot, f.cents)}`]));
     const seats = hand.seats.map(({ seat, name }) => {
-      const out = s.folded.includes(seat) || s.mucked.includes(seat), mine = seat === hand.me, won = over ? s.won[seat] : 0;
+      const out = s.folded.includes(seat) || s.mucked.includes(seat), mine = seat === hand.me, won = over ? s.won[seat] : 0, start = seatOf(hand.seats, seat).stack, end = over ? seatOf(hand.results, seat).stack : null, net = end === null ? won : end - start;
       const cards = s.cards[seat].filter((c) => c.up || mine || !out).map((c) => (c.up || mine ? c.card || "??" : "??"));
       const plate = el("div", "rv-plate", null, el("span", "n", own && mine ? "You" : name), el("span", "st", num(s.stacks[seat], f.cents)));
       if (seat === hand.button) plate.append(el("span", "rv-dealer", "D"));
-      const bet = won ? el("div", "rv-bet won", `+${num(won, f.cents)}`) : s.bets[seat] ? el("div", "rv-bet", null, chips(s.bets[seat]), el("span", "", num(s.bets[seat], f.cents)))
+      const bet = net ? el("div", `rv-bet ${net > 0 ? "won" : "lost"}`, signed(net, f.cents)) : over ? null : s.bets[seat] ? el("div", "rv-bet", null, chips(s.bets[seat]), el("span", "", num(s.bets[seat], f.cents)))
         : !over && s.street === "draw" && s.drew[seat].length ? el("div", "rv-bet", s.drew[seat][0] ? `Drew ${s.drew[seat][0]}` : "Stood pat") : null;
       return el("div", `rv-seat p${place(seat)}${mine ? " me" : ""}${out ? " out" : ""}${s.to_act === seat ? " act" : ""}${won ? " win" : ""}`, null,
         cardRow(cards, `${cards.length > 2 ? "many " : ""}${cards.length > 4 ? (cards.length > 5 ? "more six " : "more ") : ""}${cards.some((c) => c !== "??") ? "open" : ""}`), plate, ...(bet ? [bet] : []));

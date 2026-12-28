@@ -100,10 +100,10 @@ def told(a):
         elif what == "reload":
             g.wait_for_timeout(700); g.reload(); g.wait_for_function("()=>!document.querySelector('#room').hidden"); g.wait_for_timeout(500); p.push(); g.wait_for_timeout(300); show(p, tab)
         elif what == "frozen":
-            g.wait_for_timeout(700); p.ws.close(); g.wait_for_timeout(11000)  # nothing more comes: the table finishes with what it has
+            g.wait_for_timeout(700); p.ws.close(); g.wait_for_timeout(17000)  # nothing more comes: the table finishes with what it has
         elif what == "next":
-            g.wait_for_timeout(700); cut = ev("performance.now()"); s.next(); p.push(); g.wait_for_timeout(12000)  # telling an all in takes about ten seconds
-        else: g.wait_for_timeout(24000 if what.startswith("roll") else 11000)
+            g.wait_for_timeout(700); cut = ev("performance.now()"); s.next(); p.push(); g.wait_for_timeout(18000)  # telling an all in takes about fifteen seconds
+        else: g.wait_for_timeout(30000 if what.startswith("roll") else 17000)
         right(p, s, tab, need, "at the end")
         if what in ("rollcall", "rollfold", "once", "twice", "parts", "fold", "next"):
             seen = ev("window.__seen"); log = [x for x in seen if x["at"] >= mark]

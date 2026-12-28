@@ -244,7 +244,9 @@ def test_split_games_and_hands_run_twice(seed, monkeypatch):
     assert not got["count"], got["bad"]
     out, whole = got["out"], [h for h in truth.values() if not h["void"]]
     assert out["full"]["complete"] >= sum(bool(h["turns"]) for h in whole) and out["full"]["hands"] == len(truth)
-    assert out["ends"]["complete"] >= out["full"]["complete"] - sum(not h["turns"] for h in whole)
+    # Both blinds short: from the end alone nobody can tell what the stakes were. There may still be turns, to draw.
+    short = [h for h in whole if all(h["start"][e["seat"]] == e["amount"] for e in h["log"] if e["type"] == "blind")]
+    assert out["ends"]["complete"] >= out["full"]["complete"] - len(short)
     assert out["reload"] == out["full"] == out["blocked"] == out["late"]
 
 

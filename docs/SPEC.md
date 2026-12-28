@@ -140,6 +140,8 @@ who is not a member.
   Without a limit nobody who is there is folded by time; who is disconnected or sitting out has 30 seconds.
 - On expiry: check if free, else fold; stand pat on a draw. Disconnected plays the same timer, no longer
   and no shorter. Who runs out of time while disconnected is sat out, and sits in again by coming back.
+  Who runs out of time is away from the next hand, and has 5 seconds for each later turn in this one, until they act or say they are back. Two dealer's choices missed
+  in a row, with nothing done in between, put them away as well, after the hand they are dealt.
 - 8-game order: 2-7 Triple Draw, Limit Hold'em, Omaha 8, Razz, Stud, Stud 8, No Limit Hold'em, PLO. Host may choose a subset, Crazy Pineapple, PLO with 5 or 6 cards, Simultaneous Omaha Hold'em, Tic Tac Tomaha, Drawmaha, Drawmaha 49, Omahabac, Omahajack, Drawmabacc, Drawmajack and Tic Tac Drawmabacc.
 - Crazy Pineapple: three cards, no limit, betting before and on the flop as in Hold'em. Then everybody still in, also all in, throws one card away face down and gets none back; then turn, river
   and showdown with the two cards left. The discards go in turn from the left of the button, but nobody has to wait: pick and press before your turn, and the page sends it when that comes, a
@@ -168,6 +170,9 @@ who is not a member.
 - Run it twice: when players are all in with board cards to come, everyone still in the hand is asked, 10 seconds. All must say yes. The rest of the board
   is dealt twice from the same deck in order: all of run 1, then all of run 2, no reshuffle. Each pot is halved, odd chip to run 1. Host setting `run_twice`: `ask` or `off`.
 - Settle up: the ledger, sorted by net, says who pays whom so that everybody ends at 0, up to the last hand played. The page works it out from the ledger.
+- The end of a hand: the winner's best five come to the middle with the name of the hand and go back, one part, board or side pot after the other; then everybody who put chips in sees won minus put in
+  until the next deal (an uncalled bet is neither). Small marks at the plate say which parts you got. On the square a line goes through the winning three. Without motion the cards are only lit.
+- The line under your cards in the Tic Tac games says what you are sure of: with one card to come the worst that can still happen, after the corners what any two cards of a line already make.
 - EV: when every hand still in lies open and board cards are to come, each player's plate shows the chips they get back on average, over all parts of a split pot, each side pot they are in, and both boards.
   The browser works it out (`static/chances.js`) from the open cards alone: every board from the flop on, 20,000 sampled ones before it. Cards refused in an open draw are out of the deck.
   Never from the server or the deck. In the draw games nothing is shown before the last draw: the hands are still closed, and what somebody would throw away is their own decision.
@@ -188,14 +193,24 @@ who is not a member.
 - Side games, host settings, each off or an amount. Seated people see them on arrival, when they change and in the rules. Visitors do not (privacy rule 3). Flips never count.
   - 7-2 bounty, `bounty`: in hold'em, who wins a whole pot, main or side, with seven-deuce gets it from everyone else dealt in. A shared pot pays nothing. The cards must be seen: after a fold only the winner is told, and has until the
     next deal to show both.
-  - Stand-up, `side` `stand`: everybody dealt in starts standing, any share of a pot sits you down, the last one standing pays each other player in the round. If the last ones sit down in the same hand nobody pays.
-  - Squid, `side` `squid`: every pot won whole is a squid, run twice and won once each is shared, and so are two hands or two boards with a winner each. The only one without pays each other player the amount for each of their squids.
-  - Rounds need three players. Who joins later waits for the next one. Sitting out, away or broke, you keep your place, and pay if you are the last. Who leaves or is kicked is out: they pay and get nothing, and if that
-    leaves one the round is over without payment. A round keeps the amount it began with.
-  - Chips move between hands, never more than a player has; the table says what was missing and it is not owed. Short payments are split in proportion.
+  - Stand-up, `side` `stand`: everybody in the round starts standing, any share of a pot sits you down, the last one standing pays each other player in the round. If the last ones sit down in the same hand nobody pays.
+  - Squid, `side` `squid`: one squid a hand, in every game, for whoever collects the most chips over all pots, parts and boards. Shared exactly it stays, and the next hand is for one more. Nobody holds more than `side_cap`:
+    what they win beyond is gone. A hand won by somebody outside the round leaves the squid where it is. The round ends when one player has none: they pay each other player the amount for each of their squids.
+  - The money comes out first. When a round starts everybody's top loss is set aside from their stack: the amount x the other players, in squid also x the cap. It cannot be bet or flipped, is still theirs in the ledger, and comes back
+    with the first squid or on sitting down. The loser pays from it and gets back the rest. Who cannot cover it and keep a big blind is not in the round. Under three who can: no round. Both are said.
+  - Who joins later waits for the next round. Sitting out, away or broke, you keep your place, and pay if you are the last.
+  - Who leaves or is kicked before winning loses all they set aside: at the end it goes to the others, by their squids, or in equal parts in stand-up. If their leaving ends the round nobody else pays. Back in the same seat's name
+    and browser before that, they are in the round again. Who has won before leaving neither pays nor gets anything.
+  - Everything set aside goes back when one player is left, and when the host turns the game off or changes it or its amount or cap. A cancelled hand changes nothing.
+  - Chips move only between hands. A round from before chips were set aside ends as it began: no cap, the loser pays what they have.
 - Dealer's choice, host setting `choice`: `off`, `hand` or `orbit`. Before every hand, or once per round of the button, the player who gets the button picks one of the
   table's games. 20 seconds, counted from the end of the hand before; no choice, or away: the last game goes on. The game stays until the next choice. It holds up only
   the deal. Who leaves or sits out while choosing passes it on. A flip neither uses up a choice nor moves the button. Everybody sees who is choosing and what came of it.
+- A random game can be picked wherever a game is, also every time. The server draws it with `secrets`: first an entry of the menu, all as likely, then the number of cards if it has several. Only from games on the
+  table's list that those dealt in have cards for, never a round with a bank, and never what the same person had last, by choice or by chance, while there is something else (Omaha counts as one, whatever the number).
+  Bomb and double board are the person's own choice; a game that cannot have two boards is dealt with one. Nobody knows the game before it is drawn, 1.2 seconds before the deal (`DRAW`), or with the deal if the end of the hand
+  before still needs that time or the choice came late. The page lets the names run by for about a second. Nothing waits for it. Until then only the person knows that it will be a random one, and can change it. With once around it is drawn once.
+- Rounds with a bank cannot be picked ahead. Where the table has them (`house`), the dialog for picking ahead says so in one line, and pressing it goes back to "Ask me".
 - Where a game is picked (the question, picking ahead, the host's list) games that differ only in the number of cards are one entry, "Omaha", and then 4, 5 or 6, those this table has. The page remembers the
   last number, so one press is enough. Its key again, or the arrows, take the next number. `static/families.js` lists the families; everywhere else each game has its own name.
 - Throwing things: tap somebody's seat and pick one of eight. It flies there and leaves a mark on their plate for about a second. After a hand and during one, because friends react to a bet as well as to a result, and it
@@ -219,6 +234,7 @@ who is not a member.
   price changes. None of them ever puts a whole stack in without asking. Held in the browser and sent only when the turn
   comes, after a random delay of about 1 to 3 seconds, so others cannot tell.
 - Every action has a key. Sounds are layered from studio recordings (design/sounds/mix.py), never synthesized. A sound means "look here": your turn, time running low, bets, new board cards. Other players' folds, checks and calls are quiet. No sounds for dealing, collecting the pot or interface taps.
+- The host, or the stand-in, may sit somebody out from the next hand and deal them in again. They see who did it and can come back by themselves.
 - Kick or leave mid-hand folds first. Stack changes wait for the hand to end.
 
 ## Practice
@@ -234,7 +250,8 @@ One person against three bots, to try the table. Everything works as at a real t
 
 ## Ledger and rebuys
 - Chips enter or leave only by joining, an approved rebuy or `set_stack`. The nets in the ledger sum to 0 in every state.
-- People who leave, are kicked or are away stay in the ledger. Same browser asking for the same name again: same line. Otherwise a new one.
+- People who leave, are kicked or are away stay in the ledger. Same browser: same line, whatever the name. Otherwise a new one, which
+  the host can join with the old one, and take apart again. The server never decides that by a name, and the table is never told that two names share a browser.
 - Seated people see the whole ledger. A rebuy request is seen only by the player, the host and the co-host until its chips land.
 - A player asks, the host or co-host answers, chips land between hands. The host's own needs no answer.
 - Total bankroll: the most a player may buy in all. The host agrees once, with the seat, a rebuy or by itself, and rebuys within it need no yes. The player changes it on their own line of the ledger whenever they
@@ -243,14 +260,14 @@ One person against three bots, to try the table. Everything works as at a real t
 
 ## Game log
 So that chips can always be accounted for, whatever happens to a table. `gamelog.db`, next to the main database, mode 0600.
-- Kept, with server times: table settings and every change to them, requests for a seat, joining, leaving, kicks, moving to another device (only that
+- Kept, with server times: table settings and every change to them, requests for a seat, joining, leaving, kicks, who sat whom out, lines joined and taken apart, moving to another device (only that
   it happened, and how), roles, buy-ins, rebuys, `set_stack`, total bankrolls and the answers to them, all with who did it. Flips, whether they needed a majority, and who said yes or no. Rolls: who rolled,
   the percent, the number and what was played. Dealer's choices: who, which game, bomb or not,
-  and whether they, the clock or their being away decided. Per hand: number, game, blinds, button, seats, names,
+  and whether they, the clock, chance or their being away decided. Per hand: number, game, blinds, button, seats, names,
   starting stacks, every action with its amount and whether the player, the clock, a roll or their leaving did it, pots, refunds, whether it ran twice, who won how
   much (per run and pot), ending stacks, cancelled hands. Server starts.
 - Rounds with a bank: who, which game, the max bet, what the bank had (`cap`: the most it could lose), every bet, hit, stand, double and split with its amount, and the stacks after. No totals of hands.
-- Side games: when a round starts, who paid whom, and what was missing. A bounty tells that seven-deuce was shown; that is the only word about cards in it.
+- Side games: when a round starts and what each sets aside, who got the squid, what came back and why, who paid whom, and what was missing. A bounty tells that seven-deuce was shown; that is the only word about cards in it.
 - Never kept: see privacy rule 14. So, unlike the main database with its live decks, this file may be backed up.
 - Tables have a random id in it that has nothing to do with the table code. Names are in it.
 - Kept after the table closes, until the owner of the server deletes the file. Nothing deletes it by itself.

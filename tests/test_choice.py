@@ -231,7 +231,7 @@ def test_the_choice_waits_for_a_roll_to_be_shown():
     facing_a_bet(t)
     host(t, "settings", choice="hand")
     offer(t)
-    assert t.choosing["deadline"] == NOW + 31 and view(t)["table"]["choice"] == "hand"
+    assert t.choosing["deadline"] == round(t.own_until + 14, 6) and NOW + 34 < t.choosing["deadline"] < NOW + 36 and view(t)["table"]["choice"] == "hand"
 
 
 def test_settings_in_the_middle():

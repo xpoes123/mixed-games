@@ -365,14 +365,15 @@ def test_the_time_bank_pays_until_the_roll():
 def test_the_next_deal_waits_for_the_show():
     t = facing_a_bet(make(3))
     offer(t)
-    assert t.next_at == t.own_until == NOW + 17
-    due(t, NOW + 16.9)
+    at = t.next_at
+    assert at == t.own_until and NOW + 20 < at < NOW + 22
+    due(t, at - .1)
     assert not t.hand
-    due(t, NOW + 17)
+    due(t, at)
     assert t.hand and "roll" not in view(t)["hand"] and "roll" in view(t)["history"][-1]
     while t.hand:
-        move(t, "fold", NOW + 17)
-    assert t.next_at == NOW + 23
+        move(t, "fold", at)
+    assert t.next_at == at + 6
 
 
 def test_a_flip_waits_for_the_show_too():
@@ -382,9 +383,10 @@ def test_a_flip_waits_for_the_show_too():
     due(t)
     for p in list(t.people.values()):
         send(t, p, "flip_join", yes=True)
-    due(t, NOW + 16)
+    at = t.own_until
+    due(t, at - 1)
     assert not t.hand and t.history[-1].get("kind") != "flip"
-    due(t, NOW + 17)
+    due(t, at)
     assert t.history[-1]["kind"] == "flip" and "roll" not in t.history[-1]
 
 
@@ -492,7 +494,7 @@ def test_a_rolled_game_adds_up_in_the_log():
                 move(t, "check" if legal["check"] else "call", now)
         if n % 3 == 0:
             flip(t, rng.sample(range(4), rng.randint(0, 4)), rng.randint(1, 60), now)
-        now += 17
+        now += 22
         due(t, now)
         balanced(t)
     lines, wrong = replay(t.events)

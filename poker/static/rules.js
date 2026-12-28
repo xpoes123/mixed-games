@@ -61,15 +61,15 @@ const ROLL = ["On the river, if your call or fold would end the hand, you may le
 
 const SIDES = {
   "bounty": ["7-2 bounty", ["In hold'em, whoever wins a whole pot with a seven and a deuce gets this from everybody else who was dealt in.", "The two cards must be seen. If everybody folded, press Show cards before the next deal.", "Not in a flip."]],
-  "stand": ["Stand-up", ["Everybody dealt in starts standing. Win a pot, or a share of one, and you sit down.", "The last one standing pays this to each other player. Then a new round starts."]],
-  "squid": ["Squid", ["Every pot you win alone is a squid. A shared pot is none.", "When only one player has no squid, they pay everybody this much for each squid. Then a new round starts."]],
+  "stand": ["Stand-up", ["Everybody dealt in starts standing. Win a pot, or a share of one, and you sit down.", "The last one standing pays this to each other player. Then a new round starts.", "Before a round everybody's chips for losing it are set aside. You get them back when you sit down."]],
+  "squid": ["Squid", ["Each hand has one squid. It goes to whoever wins the most chips in it, over all pots, halves and boards.", "If the most is shared exactly, the squid stays and the next hand is for one more.", "The host sets how many one player can hold. After that they get no more.", "When only one player has no squid, they pay everybody this much for each squid. Then a new round starts.", "Before a round everybody's chips for losing it are set aside. You get them back with your first squid."]],
 };
-const ROUND = ["Three players or more. Who comes later waits for the next round. Sitting out, you stay in it.", "If you leave the table you pay nothing and get nothing.", "You never pay more than you have in front of you.", "Flips do not count."];
+const ROUND = ["Three players or more. Who comes later waits for the next round. Sitting out, you stay in it.", "Too few chips to set aside: you sit this round out.", "If you leave before you have won, what you set aside goes to the others.", "Flips do not count."];
 
 /** All of `games` in one list, one of them open. */
 export function showRules(games, open, bomb, straddle = false, table = {}) {
   const item = (title, lines, on) => el("details", { name: "rules", open: on }, el("summary", {}, title), el("ul", {}, lines.map((x) => el("li", {}, x))));
-  const side = (id, n) => !!n && item(SIDES[id][0] + (n > 0 && n !== true ? `, ${num(n)}` : ""), [...SIDES[id][1], ...(id === "bounty" ? ROUND.slice(2, 3) : ROUND)], false);
+  const side = (id, n) => !!n && item(SIDES[id][0] + (n > 0 && n !== true ? `, ${num(n)}` : ""), [...SIDES[id][1], ...(id === "bounty" ? ["You never pay more than you have in front of you."] : ROUND)], false);
   const all = { ...RULES, ...BANK };
   const d = dialog("Rules", el("div", { class: "rules" }, [...games, ...(table.all ? ["blackjack", "baccarat"] : [])].filter((g) => all[g]).map((g) => item(gameName(g), all[g], g === open)), bomb && item("Bomb pot", BOMB, false), (table.double || table.all) && item("Double board", DOUBLED, false), straddle && item("Straddle", STRADDLE, false), (table.all || table.roll === "ask") && item("Roll for it", ROLL, false),
     side("bounty", table.bounty), side("stand", table.side === "stand" && table.side_amount || table.all), side("squid", table.side === "squid" && table.side_amount || table.all)));

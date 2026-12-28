@@ -40,7 +40,7 @@ def one(job):
                 for m in g.locator(".msg:visible").all_inner_texts():
                     if m and m not in said:
                         said.add(m)
-                        if re.match("(Omaha|Bacc|Blackjack|Draw|.* wins? (all|every))", m) and re.search("win|split|bust", m, re.I): seen.append(m.replace("\n", " ")); len(seen) < 3 and snap("result")
+                        if re.match("(Omaha|Bacc|Blackjack|Draw|.* scoops?)", m) and re.search("win|split|bust|scoop", m, re.I): seen.append(m.replace("\n", " ")); len(seen) < 3 and snap("result")
                 dr = g.locator(".pills .dr:visible"); keep = g.locator(".pills").get_by_role("button", name=re.compile("^(Keep|Stand pat)"))
                 try:
                     if dr.count() and dr.first.is_enabled():

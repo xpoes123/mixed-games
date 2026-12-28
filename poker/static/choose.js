@@ -1,5 +1,5 @@
 // Dealer's choice: whoever gets the button picks the mode, and bomb or no bomb when the host allows it. The others read who is choosing, then what it became.
-import { DOUBLE, button, el, gameName, run, shortName } from "./panel.js";
+import { RANDOM, button, canDouble as doubles, el, gameName, run, shortName } from "./panel.js";
 import { entries, pressed, remember } from "./families.js";
 import { amount, keys, line as written, num } from "./money.js";
 import { showRules } from "./rules.js";
@@ -8,13 +8,16 @@ import { snd } from "./sound.js";
 const READ = 2500; // the result of the hand before stays readable this long
 const HURRY = 12; // seconds left: ask anyway
 const CHOSE = / chose | did not choose, so /;
+const DRAWN = /^.* chose a random game: /;
+const REEL = [50, 55, 60, 70, 80, 95, 115, 140, 165]; // a random game: how long each name stands before the one that was drawn. All of it fits in DRAW of poker/table.py
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
-/** now(): the server's time. table: {choose, highlight, note, busy}, see the end of table.js. */
-export function mountChoose(table, { send, now }) {
+/** now(): the server's time. done(): a random game is there to read. table: {choose, highlight, note, busy}, see the end of table.js. */
+export function mountChoose(table, { send, now, done = () => {} }) {
   const root = el("section", { class: "question", "aria-label": "Pick the game", hidden: true });
   table.choose?.append(root);
-  let state = null, asked = 0, free = 0, ticker = 0, game = "", bomb = false, double = false, most = 0, said = null, second = 0, lit = 0;
-  const canDouble = () => state.choosing.double && DOUBLE.includes(game);
+  let state = null, asked = 0, free = 0, ticker = 0, game = "", bomb = false, double = false, most = 0, said = null, second = 0, lit = 0, reel = 0;
+  const canDouble = () => state.choosing.double && doubles(game, state.choosing.games);
   const left = el("span", { class: "left" }), every = el("input", { type: "checkbox" }); // from now on without asking; the game's name at the top changes it
   const modes = el("div", { role: "group", "aria-label": "Mode" }), cards = el("div", { class: "cards", role: "group", "aria-label": "Number of cards" }), bombs = el("div", { class: "bombs", role: "group", "aria-label": "Bomb pot and boards" });
   // Or be the bank for a round, see house.js. Then `game` is one of those, and `most` the max bet for each player.
@@ -22,11 +25,12 @@ export function mountChoose(table, { send, now }) {
   const other = el("input", { type: "text", autocomplete: "off", maxlength: 10, placeholder: "Other", "aria-label": "Another max bet", oninput: () => { most = amount(other.value) || 0; draw(false); } });
   const house = () => state?.choosing?.house, bank = () => !!house()?.games.includes(game), fit = () => (game === "blackjack" ? most - most % 2 : most); // half of a blackjack bet must be payable
   const deal = button("Deal", () => bank() ? run(send("house_open", { game, max_bet: fit() }), deal, "", { forbidden: "Somebody else is choosing now.", illegal: "That cannot be dealt now. Pick another max bet or game." }) : run(send("choose_game", { game, ...(bomb && { bomb }), ...(double && canDouble() && { double }), ...(every.checked && { always: true }) }), deal, "", { forbidden: "Somebody else is choosing now.", illegal: "That mode cannot be dealt now. Pick another." }), "btn deal");
-  root.replaceChildren(el("p", {}, el("b", {}, el("i", {}, "Your button. "), "Pick the game"), button("Rules", () => showRules([...state.choosing.games, ...(house()?.games || [])], game, !!state.choosing.bomb, state.table.straddle, state.table), "link"), el("label", { class: "check", title: "Deal this whenever you get the button. The game's name at the top changes it." }, every, "Every time"), left), modes, cards, banks, caps, bombs, deal);
+  const random = el("button", { type: "button", class: "random", title: "Any of these games, drawn just before the deal", onclick: () => pick(RANDOM) }, "Random", el("kbd", {}, "R")); // up here: one more in the grid is one more row on a phone
+  root.replaceChildren(el("p", {}, el("b", {}, el("i", {}, "Your button. "), "Pick the game"), random, button("Rules", () => showRules([...state.choosing.games, ...(house()?.games || [])], game === RANDOM ? state.table.game : game, !!state.choosing.bomb, state.table.straddle, state.table), "link"), el("label", { class: "check", title: "Deal this whenever you get the button. The game's name at the top changes it." }, every, "Every time"), left), modes, cards, banks, caps, bombs, deal);
 
   const choice = (label, key, on, pick) => el("button", { type: "button", "aria-pressed": String(on), onclick: pick }, label, key && el("kbd", {}, key));
   const pick = (id) => { game = id; remember(id); draw(); };
-  const open = () => entries(state.choosing.games).find((e) => e.games.includes(game)); // the entry of the game that is on
+  const open = () => entries(state.choosing.games).find((e) => e.games.includes(game)) || { games: [], sizes: [] }; // the entry of the game that is on, if it is one
   function draw(fresh = true) {
     const c = state.choosing, h = house(), own = bank(), all = entries(c.games), { sizes } = own ? { sizes: [] } : open();
     root.classList.toggle("many", all.length > 4);
@@ -39,6 +43,8 @@ export function mountChoose(table, { send, now }) {
     modes.style.setProperty("--narrow", narrow);
     modes.style.setProperty("--wide", wide);
     modes.hidden = c.games.length < 2 && !h;
+    random.hidden = c.games.length < 2;
+    random.setAttribute("aria-pressed", String(game === RANDOM));
     modes.replaceChildren(el("span", {}, "Mode"), ...all.map((e, i) => Object.assign(choice(e.name, i < 9 && String(i + 1), e.games.includes(game), () => pick(pressed(e, game))), { title: e.title })));
     cards.hidden = !sizes.length;
     cards.replaceChildren(el("span", {}, "Cards"), ...sizes.map(([n, id]) => Object.assign(choice(String(n), "", id === game, () => pick(id)), { title: gameName(id) })), el("kbd", {}, "\u2190 \u2192"));
@@ -67,15 +73,44 @@ export function mountChoose(table, { send, now }) {
     if (!c.yours && secs !== second) table.note?.(`${state.people.find((p) => p.seat === c.seat)?.name || "The button"} is choosing the game. ${secs}`, 1400);
     second = secs;
   }
+  /** The names run by and stop at the game that was drawn. */
+  function spin(games, text) {
+    const all = entries(games), names = all.length > 1 ? all.map((e) => e.name) : games.map((g) => shortName(g));
+    let i = 0, name = "";
+    const step = () => {
+      if (i === REEL.length || document.hidden) return stop(true);
+      const others = names.filter((n) => n !== name && (i < REEL.length - 1 || !text.includes(n)));
+      table.note?.(name = others[Math.floor(Math.random() * others.length)] || name, 1400); // only the name: one line on every screen
+      reel = setTimeout(step, REEL[i++]);
+    };
+    step();
+  }
+  /** When it is drawn with the deal, the felt does not name the game before the names have stopped. */
+  const veil = () => root.closest(".ptable")?.classList.toggle("drawing", !!reel && !!state?.hand && !state.hand.done);
+  function stop(tell) {
+    if (!reel) return;
+    clearTimeout(reel);
+    reel = 0;
+    veil();
+    if (!tell) return;
+    if (said) table.note?.(said.text, said.till - performance.now());
+    done();
+  }
   const line = (s) => s?.log.findLast((l) => CHOSE.test(l.text));
 
   return {
     update(next) {
       const was = state, c = next.choosing, old = line(was), news = line(next);
       state = next;
-      if (was && news && (news.at !== old?.at || news.text !== old?.text)) said = { text: written(news), till: performance.now() + 2600 };
+      if (was && news && (news.at !== old?.at || news.text !== old?.text)) {
+        const drawn = DRAWN.test(news.text), runs = drawn && !calm.matches && !document.hidden && now() - news.at < 3000;
+        said = { text: written(news).replace(DRAWN, "Random game: "), till: performance.now() + (runs ? 3400 : 2600), drawn };
+        stop();
+        if (runs) spin(next.table.games, said.text);
+      }
+      veil();
       // Dealing clears the felt, so what was chosen is written again after it.
-      if (said && !next.house && performance.now() < said.till && (was.choosing || was.hand?.hand !== next.hand?.hand)) table.note?.(said.text, said.till - performance.now());
+      if (said && !reel && !next.house && performance.now() < said.till && (was.choosing || said.drawn || was.hand?.hand !== next.hand?.hand)) table.note?.(said.text, said.till - performance.now());
       if (said && next.house && !was?.house) { said = null; table.note?.("", 0); } // the round has its own words there
       if (!c) {
         if (asked) table.highlight?.();
@@ -85,7 +120,7 @@ export function mountChoose(table, { send, now }) {
         return;
       }
       if (c.deadline !== asked) { asked = c.deadline; root.hidden = true; game = next.table.game; bomb = double = every.checked = false; most = c.house?.usual || 0; other.value = ""; }
-      if (!c.games.includes(game) && !bank()) game = c.games[0];
+      if (!c.games.includes(game) && game !== RANDOM && !bank()) game = c.games[0];
       if (!c.yours) root.hidden = true;
       if (!root.hidden) draw(document.activeElement !== other);
       ticker ||= setInterval(tick, 200);
@@ -98,10 +133,11 @@ export function mountChoose(table, { send, now }) {
       if (e.target === other && k !== "enter") return false;
       if (k === "enter" && (e.target === document.body || root.contains(e.target))) deal.click();
       else if (c.house?.games["jk".indexOf(k)]) { game = c.house.games["jk".indexOf(k)]; draw(); }
+      else if (k === "r" && !random.hidden) pick(RANDOM);
       else if (k === "b" && c.bomb && !bank()) { bomb = !bomb; draw(); }
       else if (k === "d" && canDouble() && !bank()) { double = !double; draw(); }
       else {
-        const e2 = c.games.length > 1 && entries(c.games)[k - 1], e1 = bank() ? { games: [] } : open(), at = e1.games.indexOf(game), n = e1.games.length;
+        const e2 = c.games.length > 1 && entries(c.games)[k - 1], e1 = open(), at = e1.games.indexOf(game), n = e1.games.length;
         const step = k === "arrowright" ? 1 : k === "arrowleft" ? -1 : 0;
         if (e2) pick(e2.games.includes(game) ? e2.games[(at + 1) % n] : pressed(e2)); // the same key again: the next number
         else if (step && n > 1) pick(e1.games[(at + step + n) % n]);
@@ -109,6 +145,7 @@ export function mountChoose(table, { send, now }) {
       }
       return true;
     },
-    destroy() { clearInterval(ticker); root.remove(); },
+    drawing: () => !!reel,
+    destroy() { stop(); clearInterval(ticker); root.remove(); },
   };
 }

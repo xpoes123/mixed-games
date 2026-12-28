@@ -283,13 +283,14 @@ def test_short_stacks_and_everybody_all_in_at_a_table():
     for p in t.people.values():
         host(t, "set_stack", person=p.id, stack=30)
     due(t, NOW + 1)
-    bomb(t, "nlhe", NOW + 6)
+    at = t.next_at
+    bomb(t, "nlhe", at)
     assert t.hand.waiting == "runs" and view(t)["hand"]["board"] == [] and view(t)["hand"]["pot"] == 120
     for p in list(t.people.values()):
-        send(t, p, "run_twice", NOW + 6, yes=True)
-    due(t, NOW + 30)
+        send(t, p, "run_twice", at, yes=True)
+    due(t, at + 24)
     while t.hand:
-        due(t, t.next_event(NOW + 30))
+        due(t, t.next_event(at + 24))
     assert len(view(t)["hand"]["boards"]) == 2
     balanced(t)
     lines, wrong = replay(t.events)

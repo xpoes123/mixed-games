@@ -32,10 +32,11 @@ export const SEVEN_DEUCE = "7\u2060-\u20602"; // never broken at the end of a li
 
 /** One payment of a side game, in a line. `you`: whose words they are. */
 export function payLine(p, you, c = cents) {
+  if (p.left) return `${p.name} left without a win: ${num(p.moves.reduce((n, m) => n + m.amount, 0), c)} set aside goes to the others`;
   const me = p.person === you, s = me ? "" : "s", who = me ? "You" : p.name;
   return { bounty: `${who} win${s} with ${SEVEN_DEUCE}: ${num(p.each, c)} from each`, stand: `${who} ${me ? "are" : "is"} the last one standing: pay${s} ${num(p.each, c)} each`,
     squid: `${who} ${me ? "have" : "has"} no squid: pay${s} ${num(p.each, c)} for each squid` }[p.kind] + (p.missing ? `, ${num(p.missing, c)} missing` : "");
 }
 
 /** The side games of a table in a line, or nothing. */
-export const sidesLine = (t) => [t.bounty && `${SEVEN_DEUCE} bounty ${num(t.bounty)}`, t.side === "stand" && `Stand-up ${num(t.side_amount)}`, t.side === "squid" && `Squid ${num(t.side_amount)}`].filter(Boolean).join(", ");
+export const sidesLine = (t) => [t.bounty && `${SEVEN_DEUCE} bounty ${num(t.bounty)}`, t.side === "stand" && `Stand-up ${num(t.side_amount)}`, t.side === "squid" && `Squid ${num(t.side_amount)}, up to ${t.side_cap || 3} each`].filter(Boolean).join(", ");

@@ -1,5 +1,5 @@
-"""The total bankroll in the ledger, and the number of cards where a game is picked, on the real page.
-  ~/code/games/games/venv/bin/python tools/check_picks.py [--out DIR] [--only bankroll|cards] [--size WxH]
+"""The total bankroll in the ledger, and the number of cards where a game is picked, on the real page. And a random game: the choice, and the names that run by.
+  ~/code/games/games/venv/bin/python tools/check_picks.py [--out DIR] [--only bankroll|cards|chance] [--size WxH]
 Get 0 problems, then LOOK at the pictures."""
 import argparse
 import sys
@@ -240,6 +240,79 @@ def cards(pw, size, out):
     return bad
 
 
+def chance(pw, size, out):
+    """A random game: with everything on offer the question still fits, and the names stop at the game that is dealt."""
+    bad, mobile = [], int(size.split("x")[0]) < 1000
+    for calm in (False, True):
+        for late in (False, True):  # late: drawn with the deal, so the names run while the cards come
+            p = Page(pw, size, out, mobile)
+            g = p.g
+            if calm: g.emulate_media(reduced_motion="reduce"); g.reload(); g.wait_for_function("()=>!document.querySelector('#room').hidden"); g.wait_for_timeout(300)
+            label = f"{'calm' if calm else 'runs'}-{'with-the-deal' if late else 'before-the-deal'}"
+            s = p.sim = Sim(3, sides={"games": list(READY), "choice": "hand", "bomb": 10, "double": True, "house": True})
+            t = s.t
+            while not t.history or t.choosing["person"] != s.ids[0]:  # until it is your button, just after a hand
+                t.command(t.choosing["person"], {"type": "choose_game", "game": "nlhe"}, s.now)
+                s.now = max(s.now, t._deal_at())
+                t.tick(s.now)
+                while t.hand: s.act("fold")
+            if late: s.now += 7
+            p.still(s.view())
+            g.wait_for_selector(".question:not([hidden]) .deal", timeout=15000)
+            button, names = g.locator(".question .random"), g.locator(".question [aria-label=Mode] button").evaluate_all("L=>L.map(b=>b.firstChild.textContent)")
+            g.keyboard.press("r") if calm else button.click()
+            p.need(g.locator(".question [aria-pressed=true]").evaluate_all("L=>L.map(b=>b.firstChild.textContent)") == ["Random", "No bomb"], f"{label}: not only Random is on")
+            p.need(g.locator(".question").get_by_role("button", name="Double board").is_enabled() and not g.locator(".question .cards").is_visible(), f"{label}: two boards or numbers")
+            if not calm and not late:
+                p.fits(".choose", 4, "random-question")
+                height = g.evaluate("document.querySelector('.question').offsetHeight")
+                g.evaluate("document.querySelector('.question .random').hidden=true")
+                p.need(g.evaluate("document.querySelector('.question').offsetHeight") >= height - 4, f"{label}: the question is higher for it")
+                g.evaluate("document.querySelector('.question .random').hidden=false")
+                g.keyboard.press("j"); p.fits(".choose", 4, "random-off-for-the-bank"); g.keyboard.press("r")
+            g.evaluate("""()=>{window.said=[];const m=document.querySelector('.msg span'),f=()=>{const x=[performance.now(),m.textContent,document.querySelector('#game').textContent,getComputedStyle(document.querySelector('.mark')).opacity,m.getBoundingClientRect().height];if(m.textContent!==said.at(-1)?.[1])said.push(x)};new MutationObserver(f).observe(m,{childList:true,characterData:true,subtree:true})}""")
+            g.locator(".question .deal").click()
+            g.wait_for_timeout(200)
+            p.need(p.sent[-1]["type"] == "choose_game" and p.sent[-1]["game"] == "random" and (late or t.people[s.ids[0]].pick["game"] == "random"), f"{label}: Deal sends {p.sent[-1]}")
+            p.need("Next: Random" in g.locator("#game").inner_text(), f"{label}: the top says {g.locator('#game').inner_text()}")
+            def step(at):
+                p.catch_up(); s.now = max(s.now, at); t.tick(s.now); p.push()
+            step(t._draw_at())
+            p.need(bool(t.hand) == late, f"{label}: dealt {bool(t.hand)}")
+            for i in range(4):
+                g.wait_for_timeout(180)
+                g.screenshot(path=f"{out}/{size}-{label}-{i}.png")
+            if not late: g.wait_for_timeout(300); step(t._deal_at())
+            g.wait_for_timeout(700)
+            g.screenshot(path=f"{out}/{size}-{label}-dealt.png")
+            words, game = g.evaluate("said"), t.hand.game
+            runs = [w for w in words if w[1] in names or w[1].startswith("Random game: ")]
+            p.need(runs and runs[-1][1] == f"Random game: {GAMES[game]['name']}", f"{label}: it stops at {runs[-1:]}, dealt is {game}")
+            p.need(len(runs) == 1 if calm else len(runs) == 10, f"{label}: {len(runs)} names")
+            if not calm: p.need(.7 < (runs[-1][0] - runs[0][0]) / 1000 < 1.4, f"{label}: it took {(runs[-1][0] - runs[0][0]) / 1000:.2f} s")
+            if not calm: p.need(all("Random" in w[2] for w in runs[1:-1]), f"{label}: the top names it early: {runs[1][2]}")
+            if late and not calm: p.need(all(w[3] == "0" for w in runs[1:-1]), f"{label}: the felt names it early")
+            if not calm and not late:  # ahead of time
+                while t.hand: s.act("fold")
+                p.version = s.version = s.version + 1000
+                p.still(s.view())
+                g.keyboard.press("n")
+                g.wait_for_selector("dialog[open] .ahead")
+                p.need(g.locator("dialog[open] .ahead button").evaluate_all("L=>L.slice(0,2).map(b=>b.textContent)") == ["Ask me", "Random"], "Random does not come right after Ask me")
+                g.locator("dialog[open]").get_by_role("button", name="Random", exact=True).click()
+                g.locator("dialog[open]").get_by_role("button", name="Double board", exact=True).click()
+                g.locator("dialog[open] .check").click()
+                g.wait_for_timeout(300)
+                p.need(t.people[s.ids[0]].pick == {"game": "random", "bomb": False, "double": True, "always": True}, f"ahead: {t.people[s.ids[0]].pick}")
+                p.fits("dialog[open]", 4, "random-ahead")
+                g.locator("dialog[open] .bank").click()
+                g.wait_for_timeout(300)
+                p.need(t.people[s.ids[0]].pick is None and g.locator("dialog[open] [aria-pressed=true]:visible").all_inner_texts() == ["Ask me"], "the line about the bank games does not pick Ask me")
+                p.fits("dialog[open]", 4, "random-ahead-ask")
+            bad += p.end()
+    return bad
+
+
 if __name__ == "__main__":
     a = argparse.ArgumentParser()
     a.add_argument("--out", default="/tmp")
@@ -249,7 +322,7 @@ if __name__ == "__main__":
     Path(a.out).mkdir(parents=True, exist_ok=True)
     wrong = []
     with sync_playwright() as pw:
-        for check in (bankroll, cards):
+        for check in (bankroll, cards, chance):
             for w, h in FIVE:
                 if a.only in (None, check.__name__) and a.size in (None, f"{w}x{h}"):
                     found = check(pw, f"{w}x{h}", a.out)

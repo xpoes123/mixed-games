@@ -45,7 +45,7 @@ def balanced(t):
     assert sum(x["net"] for x in v["ledger"]) == 0
     assert all(x["net"] == x["stack"] - x["bought_in"] and x["stack"] >= 0 for x in v["ledger"])
     here = {p["id"] for p in v["people"]}
-    pot = v["hand"]["pot"] if t.hand else 0
+    pot = (v["hand"]["pot"] if t.hand else 0) + sum(p["aside"] for p in (v["round"] or {"people": []})["people"])
     assert sum(p["stack"] for p in v["people"]) + pot == sum(x["stack"] for x in v["ledger"] if x["person"] in here)
 
 
@@ -180,31 +180,29 @@ def test_coming_back_after_leaving_mid_hand():
     balanced(t)
 
 
-def test_another_name_or_another_browser_gets_a_new_line():
-    """A shared line would tell the table that two names are one browser."""
+def test_another_name_in_the_same_browser_is_the_same_line():
     t = make(3)
-    say(t, person(t, 1), "leave")
+    p = person(t, 1)
+    p.stack, person(t, 2).stack = 1090, 910
+    say(t, p, "leave")
     say(t, person(t, 2), "leave")
-    back(t, 1, "Stranger")
-    back(t, 7, "P2")
-    assert [(x["name"], x["left"]) for x in view(t)["ledger"]] == [("P0", False), ("Stranger", False), ("P2", False), ("P1", True), ("P2", True)]
-    assert "token" not in json.dumps(view(t)["ledger"]) and digest("1") not in json.dumps(view(t))
+    t.request(digest("1"), parse(SeatRequest, {"name": "Stranger", "stack": 1200}), None, NOW)
+    r = view(t)["requests"][0]
+    assert r["back"] == {"bought_in": 1000, "stack": 1090} and r["near"] == [] and "P1" not in json.dumps(r)
+    host(t, "approve", request=r["id"], name="Renamed")  # what the host types makes no difference
+    assert money(t, person(t, 1)) == (1110, 1200, 90)
+    back(t, 7, "P2")  # a name proves nothing
+    assert [(x["name"], x["left"]) for x in view(t)["ledger"]] == [("P0", False), ("Renamed", False), ("P2", False), ("P2", True)]
+    assert "token" not in json.dumps(view(t)["ledger"]) and not any(digest(str(i)) in json.dumps(view(t)) for i in (1, 2, 7))
     balanced(t)
 
 
-def test_the_approver_cannot_link_two_names_by_renaming():
-    """The old line is only for someone who gives their old name themselves."""
+def test_the_table_is_not_told_that_a_browser_came_back():
     t = make(3)
     say(t, person(t, 1), "leave")
-    for asked, given in (("Zed", "P1"), ("P1", "Zed")):
-        t.request(digest("1"), parse(SeatRequest, {"name": asked, "stack": 1000}), None, NOW)
-        host(t, "approve", request=list(t.requests)[-1], name=given)
-        assert [x["name"] for x in view(t)["ledger"]].count("P1") == (2 if given == "P1" else 1)
-        assert sum(x["left"] for x in view(t)["ledger"]) >= 1 and line(t, person(t, 1))["bought_in"] == 1000
-        balanced(t)
-        t.gone = t.gone[:1]
-        say(t, person(t, 1), "leave")
-        t.gone = t.gone[:1]
+    back(t, 1, "Stranger")
+    assert view(t)["log"][-1]["text"] == "Stranger joined with 1000"
+    assert "back" not in json.dumps(view(t, person(t, 2))) and "merged" not in view(t, person(t, 2))
 
 
 def test_ledger_is_bounded_and_still_sums_to_zero():
@@ -512,7 +510,7 @@ def test_random_evenings(seed):
     gone = {}  # browser -> (name, person id) of those who left
     browsers = {person(t, i).id: (str(i), f"P{i}") for i in range(4)}
     hands = 0
-    for _ in range(1500):
+    for step in range(1500):
         now += rng.choice([0, 0.5, 3])
         waiting = {p.id: [p.new_stack, p.rebuy["amount"] if p.rebuy and p.rebuy["approved"] else 0] for p in t.people.values()}
         here = [p for p in t.people.values() if p.token]
@@ -546,6 +544,9 @@ def test_random_evenings(seed):
                 if again:
                     browser = rng.choice(sorted(gone))
                     name, old = gone[browser]
+                    if step % 3 == 0 and old not in t.people:  # else the lines become one when the hand ends: see test_people.py
+                        names += 1
+                        name = f"N{names}x"
                 else:
                     names += 1
                     browser, name, old = str(names), f"N{names}x", None

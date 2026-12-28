@@ -13,7 +13,7 @@ from playwright.sync_api import sync_playwright
 
 from poker.games import GAMES, ONCE, READY
 
-ENDS = ("fold", "showdown", "river all in", "turn all in", "flop all in", "pre all in", "asked once", "twice", "flip", "roll")
+ENDS = ("fold", "showdown", "river all in", "turn all in", "flop all in", "pre all in", "asked once", "twice", "flip", "roll", "squid round")
 DRAWS = ("drawmaha", "drawmaha49", "drawmabacc", "drawmajack", "tictacbacc", "pineapple", "sohe")
 READING = 1.8  # what the page itself wants to keep free at the end
 
@@ -32,6 +32,15 @@ def ending(game, end, seed):
     """(sim, the state before the last step, the state of the ending) for person 0, who has folded before if somebody can be spared."""
     names = [name for name, *_, bet in GAMES[game]["streets"] if bet != "none"]
     twice, street, last = "ask" if end in ("asked once", "twice") else "off", names[{"river all in": 3, "turn all in": 2, "flop all in": 1}.get(end, 0)], names[-1]
+    if end == "squid round":  # the last but one gets a squid, and person 0 pays the five others
+        s = Sim(6, game, stacks=[9000] * 6, sides={"side": "squid", "side_amount": 50}, now=1_000_000.0 + seed)
+        for i in (1, 2, 4, 5):
+            s.t.round["people"][s.ids[i]] = 2
+            s.t._set_free([s.ids[i]], "won", s.now)
+        while s.t.hand:
+            before = s.view()
+            s.act("fold") if s.t._actor().id != s.ids[3] else move(s, False)
+        return s, before, s.view()
     while True:
         seed += 1
         s = Sim(3, game, stacks=[200] * 3 if "all in" in end or twice == "ask" else [2000] * 3, run_twice=twice, roll="ask" if end.startswith("roll") else "off", now=1_000_000.0 + seed)
@@ -68,7 +77,7 @@ def one(job):
         p = Browser(pw, "laptop"); g = p.g
         p.still(before)
         given = (s.t.own_until - s.now)
-        g.evaluate("()=>{window.__end=0;const f=()=>{if(performance.now()-window.__t>600&&document.querySelector('.seat.win'))window.__end=performance.now();else requestAnimationFrame(f)};window.__t=performance.now();const o=document.querySelectorAll('.seat.win');o.forEach(e=>e.classList.remove('win'));requestAnimationFrame(f)}")
+        g.evaluate("()=>{window.__end=0;const f=()=>{if(performance.now()-window.__t>600&&(LIT?document.querySelectorAll('.side.lit').length==5:document.querySelector('.seat.win')))window.__end=performance.now();else requestAnimationFrame(f)};window.__t=performance.now();const o=document.querySelectorAll('.seat.win');o.forEach(e=>e.classList.remove('win'));requestAnimationFrame(f)}".replace("LIT", str(int(end == "squid round"))))
         now = int(max(after["now"], p.last[1] + (time.time() - p.last[0]) * 1000))  # an old state would be drawn at once
         p.give({**after, "now": now, "next_hand_at": now + 120_000})  # so nothing has to hurry
         g.wait_for_function("()=>window.__end", timeout=60_000)

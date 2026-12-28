@@ -1,4 +1,5 @@
 """The games as plain data. engine.py turns an entry into a PokerKit state."""
+import secrets
 from dataclasses import dataclass, fields
 
 CAP = 4  # limit games: one bet and three raises per street, heads-up too
@@ -98,6 +99,20 @@ ONCE = {"tictac", "tictacbacc"}  # never run twice at a table: a phone has no ro
 # Can be dealt with two boards from the first flop on, each worth half of what the board decides. A deck for SEATS players has them. Then it is not run twice.
 DOUBLE = {"nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack"}
 READY = ["nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "tictac", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc"]  # tested. Hand refuses to start any other game; add one here when it has its own tests
+
+RANDOM = "random"  # what somebody may pick in place of a game: it is drawn just before the deal
+FAMILY = {"plo5": "plo", "plo6": "plo"}  # one entry where a game is picked, as in static/families.js
+
+
+def draw_game(games: list[str], last: str | None = None) -> str:
+    """One of `games`: every entry of the menu is as likely as any other, then every number of cards in it. Not the entry of `last` while there are others."""
+    entries: dict[str, list[str]] = {}
+    for game in games:
+        entries.setdefault(FAMILY.get(game, game), []).append(game)
+    if len(entries) > 1:
+        entries.pop(FAMILY.get(last, last), None)
+        return secrets.choice(secrets.choice(list(entries.values())))
+    return secrets.choice([g for g in games if g != last] or games)
 
 
 def name_of(game: str, double: bool = False) -> str:

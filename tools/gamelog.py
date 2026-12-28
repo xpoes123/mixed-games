@@ -34,6 +34,7 @@ def read(path, tbl=None):
 def replay(events):
     """(ledger lines as in state.ledger, problems found), from the events alone."""
     people, gone, wrong, hand, last = {}, [], [], None, 0
+    aside = {}  # person -> chips set aside for a side game. Not in their stack; a line in `gone` has them in it
 
     def check(ok, what):
         if not ok:
@@ -48,6 +49,8 @@ def replay(events):
             gone = [dict(g) for g in e["gone"]]
         elif kind == "join":
             gone = [g for g in gone if g["person"] != e["resumes"]]
+            if e["resumes"] in aside:
+                aside[e["person"]] = aside.pop(e["resumes"])
             people[e["person"]] = {**{k: e[k] for k in ("person", "name", "seat", "stack", "bought_in")}, "left": False}
         elif kind == "chips":
             p = people[e["person"]]
@@ -57,7 +60,23 @@ def replay(events):
             people[e["person"]]["left"] = True
         elif kind == "out":
             p = people.pop(e["person"])
-            check((p["stack"], p["bought_in"]) == (e["stack"], e["bought_in"]), "left with other chips than they had")
+            check((p["stack"] + aside.get(e["person"], 0), p["bought_in"]) == (e["stack"], e["bought_in"]), "left with other chips than they had")
+            gone.append({k: e[k] for k in ("person", "name", "stack", "bought_in")})
+        elif kind == "merge":
+            line = next(g for g in gone if g["person"] == e["person"])
+            gone = [g for g in gone if g is not line]
+            kept = aside.pop(e["person"], 0)
+            if kept:
+                aside[e["into"]] = aside.get(e["into"], 0) + kept
+            if e["into"] in people:  # what they left with comes off what they brought back
+                people[e["into"]]["bought_in"] += line["bought_in"] - line["stack"] + kept
+            else:
+                gone = [{**g, "bought_in": g["bought_in"] + line["bought_in"], "stack": g["stack"] + line["stack"]} if g["person"] == e["into"] else g for g in gone]
+        elif kind == "unmerge":
+            into = people.get(e["into"]) or next(g for g in gone if g["person"] == e["into"])
+            check(into["stack"] - into["bought_in"] == e["into_stack"] - e["into_bought_in"] + e["stack"] - e["bought_in"], "taking two lines apart changed their result")
+            check(e["into"] not in people or into["stack"] == e["into_stack"], "taking two lines apart moved chips at the table")
+            into.update(bought_in=e["into_bought_in"], stack=e["into_stack"])
             gone.append({k: e[k] for k in ("person", "name", "stack", "bought_in")})
         elif kind == "deal":
             hand = []
@@ -66,11 +85,28 @@ def replay(events):
             hand.append({"type": "street"})
         elif kind == "act" and hand is not None:
             hand.append({"type": e["action"], "seat": e["seat"], "amount": e["amount"]})
+        elif kind == "round":
+            for x in e["people"] if e.get("aside") else []:
+                people[x]["stack"] -= e["aside"]
+                aside[x] = e["aside"]
+                check(people[x]["stack"] >= 0, "more was set aside than there was")
+        elif kind == "aside_back":
+            for x in e["back"]:
+                check(aside.pop(x["person"], 0) == x["amount"], "other chips came back than were set aside")
+                if x["person"] in people:
+                    people[x["person"]]["stack"] += x["amount"]
         elif kind == "side":
+            left = e.get("aside", 0)  # this much of the payment was set aside before
+            if left:
+                aside[e["person"]] = aside.get(e["person"], 0) - left
+                check(aside[e["person"]] >= 0, "a side game took more than was set aside")
             for m in e["moves"]:
-                people[m["from"]]["stack"] -= m["amount"]
+                a, line = min(left, m["amount"]), people.get(m["from"]) or next(g for g in gone if g["person"] == m["from"])
+                left -= a
+                line["stack"] -= m["amount"] - a if m["from"] in people else m["amount"]
                 people[m["to"]]["stack"] += m["amount"]
-                check(people[m["from"]]["stack"] >= 0 <= m["amount"], "a side game took more chips than there were")
+                check(line["stack"] >= 0 <= m["amount"], "a side game took more chips than there were")
+            check(left == 0, "a side game took chips that nobody got")
         elif kind == "house_deal":  # a round against a bank: what each seat has on the table
             hand = {}
             check(all(people[p["person"]]["stack"] == p["stack"] for p in e["players"]), "dealt in with other chips than they had")
@@ -90,6 +126,15 @@ def replay(events):
                       and (bank or p["end"] >= p["start"] - p["staked"]), f"seat {p['seat']} does not add up")
                 people[p["person"]]["stack"] = p["end"]
             hand = None
+        elif kind == "restored":
+            # A version from before chips were set aside says nothing of them: it has given them back.
+            if e.get("aside") is None:
+                for x in aside:
+                    if x in people:
+                        people[x]["stack"] += aside[x]
+                aside = {}
+            else:
+                check({x["person"]: x["amount"] for x in e["aside"]} == {k: v for k, v in aside.items() if v}, "other chips are set aside than before the restart")
         elif kind == "void":
             hand = None
         elif kind == "end":
@@ -105,6 +150,8 @@ def replay(events):
                 people[p["person"]]["stack"] = p["end"]
             hand = None
     lines = sorted(people.values(), key=lambda p: p["seat"]) + [{**g, "left": True} for g in gone]
+    for p in people.values():
+        p["stack"] += aside.get(p["person"], 0)
     return [{"person": p["person"], "name": p["name"], "bought_in": p["bought_in"], "stack": p["stack"],
              "net": p["stack"] - p["bought_in"], "left": p["left"]} for p in lines], wrong
 
@@ -148,7 +195,7 @@ def main():
             for p in [e, *e.get("people", []), *e.get("gone", [])]:
                 if "person" in p and "name" in p:
                     names[p["person"]] = p["name"]
-            shown = " ".join(f"{k}={names.get(v, v) if k in ('person', 'by') else v if isinstance(v, (str, int)) else json.dumps(v)}"
+            shown = " ".join(f"{k}={names.get(v, v) if k in ('person', 'by', 'into', 'resumes') else v if isinstance(v, (str, int)) else json.dumps(v)}"
                              for k, v in e.items() if k not in ("seq", "at", "event") and v is not None)
             print(f"{e['seq']:6} {when(e)} {e['event']:14} {shown}")
     print("\n".join(["", "PROBLEMS", *wrong]) if wrong else "\nEvery chip accounted for, no events missing.")

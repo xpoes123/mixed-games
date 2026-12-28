@@ -17,7 +17,7 @@ def same(states):
     out = []
     for s in states:
         s = json.loads(json.dumps(s))
-        for k in ("version", "now", "you", "requests", "pin_locked"):
+        for k in ("version", "now", "you", "requests", "pin_locked", "merged"):  # the last three are for the host
             s.pop(k, None)
         for k in ("most", "legal"):
             s["house"].pop(k, None)

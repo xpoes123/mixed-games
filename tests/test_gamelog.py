@@ -21,13 +21,15 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "tools"))
 from gamelog import read, replay  # noqa: E402
 
 # Written out on purpose: a new field in the log must be added here, and so be looked at, before the suite passes.
-SETTINGS = {"title", "stakes", "games", "rotate_every", "run_twice", "roll", "choice", "act_seconds", "bank_seconds", "bank_hands", "bomb", "double", "straddle", "house", "bounty", "side", "side_amount", "throws"}
+SETTINGS = {"title", "stakes", "games", "rotate_every", "run_twice", "roll", "choice", "act_seconds", "bank_seconds", "bank_hands", "bomb", "double", "straddle", "house", "bounty", "side", "side_amount", "side_cap", "throws"}
 FIELDS = {
     "create": SETTINGS | {"starting_stack", "cents"}, "snapshot": SETTINGS | {"host", "people", "gone", "cents"}, "settings": SETTINGS | {"by"},
-    "settings_now": SETTINGS, "restored": {"number"}, "close": {"why"},
+    "settings_now": SETTINGS, "restored": {"number", "aside"}, "close": {"why"},
     "request": {"request", "name", "stack", "limit"}, "decline": {"request", "by"},
     "join": {"person", "name", "seat", "stack", "bought_in", "limit", "by", "resumes"}, "leave": {"person"}, "kick": {"person", "by"},
     "out": {"person", "name", "stack", "bought_in"}, "sit_out": {"person"}, "sit_in": {"person"},
+    "put_out": {"person", "by"}, "put_in": {"person", "by"}, "merge": {"person", "into", "by"},
+    "unmerge": {"person", "name", "bought_in", "stack", "into", "into_bought_in", "into_stack", "by"},
     "timeout": {"person", "connected"}, "device": {"person", "via"}, "device_approve": {"person", "by"},
     "device_answer": {"person", "mine"}, "host": {"person", "by"}, "cohost": {"person", "by"}, "lock": {"locked", "by"},
     "unlock_pin": {"person", "by"}, "start": {"by"}, "pause": {"by"},
@@ -40,11 +42,12 @@ FIELDS = {
     "end": {"number", "hand", "pots", "wins", "players"}, "void": {"number", "hand"},
     "house_choice": {"person", "game", "max_bet"}, "house_deal": {"number", "hand", "game", "cap", "max_bet", "bank", "players"},
     "house_act": {"number", "seat", "person", "action", "amount", "spot", "by"}, "house_end": {"number", "hand", "bank", "players"},
-    "round": {"kind", "amount", "people"}, "round_off": {"kind"}, "side": {"kind", "number", "person", "each", "missing", "moves"},
+    "round": {"kind", "amount", "cap", "aside", "people"}, "round_off": {"kind"}, "aside_back": {"why", "back"},
+    "side": {"kind", "number", "person", "each", "missing", "aside", "left", "moves"}, "squid": {"number", "person", "stake", "got", "held", "why"},
 }
 INNER = {"players": [{"seat", "person", "name", "stack"}, {"seat", "person", "start", "paid", "won", "refund", "end"}, {"seat", "person", "start", "staked", "end"}],
          "wins": [{"run", "pot", "half", "seat", "amount"}], "people": [{"person", "name", "seat", "stack", "bought_in", "left"}],
-         "gone": [{"person", "name", "stack", "bought_in"}]}
+         "gone": [{"person", "name", "stack", "bought_in"}], "back": [{"person", "amount"}]}
 HAND_NAMES = re.compile(r"pair|flush|straight|kind|full house|high card|quads|trips", re.I)
 
 
@@ -155,7 +158,7 @@ def test_ledger_from_the_log_alone(seed):
     rng = random.Random(seed)
     print("seed", seed)
     t, now, events, new = make(3, Clock(turn=30, bank=5, between_hands=6), games=["nlhe", "plo"], rotate_every=3, run_twice="ask",
-                             bounty=15, double=seed % 2 == 0, side=("off", "stand", "squid")[seed % 3], side_amount=(0, 40, 25)[seed % 3]), NOW, [], 3
+                             bounty=15, double=seed % 2 == 0, side=("off", "stand", "squid")[seed % 3], side_amount=(0, 40, 25)[seed % 3], side_cap=(1, 2, 3, 5)[seed % 4]), NOW, [], 3
     host(t, "start")
     for _ in range(500):
         now += 1
@@ -186,7 +189,13 @@ def test_ledger_from_the_log_alone(seed):
                 host(t, "kick", now, person=p.id)
             elif roll < 0.93:
                 new = new + 1 if rng.random() < 0.5 else rng.randrange(3, new + 1)
-                add(t, new, now)
+                gone = [g["person"] for g in t.gone]
+                add(t, new, now, **({"name": f"Q{now:.0f}"} if rng.random() < 0.5 else {}), **({"line": rng.choice(gone)} if gone and rng.random() < 0.3 else {}))
+            elif roll < 0.94 and t.gone:
+                into = rng.choice([*people, *t.gone])
+                host(t, "merge", now, line=rng.choice(t.gone)["person"], into=into["person"] if isinstance(into, dict) else into.id)
+            elif roll < 0.943 and t.merged:
+                host(t, "unmerge", now, line=rng.choice(t.merged)["line"]["person"])
             elif roll < 0.95:
                 now += rng.choice([6, 40])
             elif roll < 0.96:

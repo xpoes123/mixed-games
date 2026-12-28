@@ -202,6 +202,15 @@ function ended(more = {}) {
   return [a, { ...z, rebuys: [{ person: "x", amount: 5 }], log: [{ at: 2000, text: "rolled" }], history: [{ hand: "a" }], choosing: { yours: true }, ...more }];
 }
 
+test("payments of a side game are kept back too, also from those who were not in the hand", () => {
+  const { s, busy, pass } = setup(), [a, z] = ended({}), line = (stack) => ({ person: "gone", bought_in: 100, stack, net: stack - 100 });
+  a.ledger.push(line(100)); z.ledger.push(line(40)); z.pays = [{ person: "gone", moves: [] }];
+  s.state(a); busy(true); s.state(z);
+  assert.deepEqual(s.told().ledger, a.ledger);
+  busy(false); pass(200); s.idle();
+  assert.equal(s.told(), z);
+});
+
 test("the end is kept back while the table tells it, and nothing else is", () => {
   const { s, busy, pass } = setup(), [a, z] = ended({ chat: 7 }), copy = structuredClone(z);
   s.state(a);

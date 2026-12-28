@@ -384,7 +384,7 @@ class HouseTable:
 
     def _house_begin(self, now: float, players: list, plan: dict) -> None:
         bank = next(p for p in players if p.seat == self.button)
-        self.own, self.own_until, self.hunt, self.owed, self.rolled, self.house_last = {}, None, [], None, None, None
+        self.own, self.own_until, self.hunt, self.owed, self.rolled, self.house_last, self.quiet = {}, None, [], None, None, None, []
         self.dealt = {p.seat: p.id for p in players}
         self.names = {p.seat: p.name for p in players}
         self.hand_id = secrets.token_hex(8)
@@ -410,6 +410,7 @@ class HouseTable:
             r.bet(p.seat, m.amount, m.spot)
         except IllegalAction as e:
             raise _no(e.code) from None
+        self._present(p, now)
         self._record_actions(now, "player")
         self._advance(now, moved=False)
 
@@ -422,6 +423,7 @@ class HouseTable:
             self._play(now, "player", m.action)
         except IllegalAction:
             raise _no("illegal") from None
+        self._present(p, now)
         self._acted(p, now)
 
     def _house_go_on(self, now: float, moved: bool) -> None:
@@ -442,7 +444,7 @@ class HouseTable:
         if r.done:
             self._house_end(now)
         elif moved:
-            self.deadline = None if self.act_seconds is None else now + self.act_seconds + (PAUSE if r.turn == 1 else 0)
+            self.deadline = None if self.act_seconds is None else now + (self.clock.again if self._actor().id in self.quiet else self.act_seconds) + (PAUSE if r.turn == 1 else 0)
             self.watch(now)
 
     def _house_close(self, now: float) -> None:
@@ -475,8 +477,10 @@ class HouseTable:
             self._say(now, f"{GAMES[r.game]['name']}: the bank, {self.names[r.bank]}, {how}", *([abs(won)] if won else []))
         else:
             self._say(now, f"{GAMES[r.game]['name']}: nobody bet")
+        self._round_check(now)
         self._between(now, dealt=True)
         between = self.clock.between_hands
+        self.spare = 0  # a random game after it is drawn with the deal
         self.own_until = now + (between * max(1, (show_time(self.house_last, self.told) + 3.5) / 6) if nets else between / 2)
         self._schedule(now)
 

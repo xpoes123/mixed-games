@@ -670,6 +670,7 @@ def test_a_flip_asked_for_in_a_round_comes_after_it(vote):
     t = table(4)
     host(t, "start")
     open_bank(t)
+    rig(t.hand, "5h 5c 4c 9c 6h 5d 4d 8c Kd 2c 2d 2h 3c 3d Th Tc")  # nobody has a blackjack, which could end it at once
     for i in (1, 2, 3):
         bet(t, i, 10)
     send(t, person(t, 1 if vote else 0), "flip_start", amount=50)
@@ -727,6 +728,44 @@ def test_going_broke_in_a_round_holds_the_next_hand_for_a_rebuy():
     send(t, person(t, 1), "rebuy", now, amount=100)
     host(t, "rebuy_answer", now, person=person(t, 1).id, ok=True)
     assert person(t, 1).stack == 100 and t._deal_at() == end
+
+
+def test_who_runs_out_of_time_in_a_round_is_away_and_playing_brings_them_back():
+    t = table(3)
+    host(t, "start")
+    open_bank(t)
+    rig(t.hand, "5h 5c 9c 6h 5d 8c Kd 2c 2d 2h 3c 3d Th Tc")
+    bet(t, 1, 10)
+    bet(t, 2, 10)
+    now = NOW + 200
+    first = t._actor()
+    due(t, now)
+    assert first.id in t.quiet and view(t)["people"][first.seat]["away"]
+    other = t._actor()
+    assert other is not first and t.deadline - now >= t.act_seconds, "nobody else has less time for it"
+    due(t, now + 200)
+    assert t.round_now is None and other.timed_out
+    # both sit out, so nothing is dealt. A proposal for a flip is a sign of life as well
+    send(t, first, "flip_start", now + 201, amount=10)
+    assert not first.sitting_out and not first.timed_out and not view(t, now=now + 201)["people"][first.seat]["away"]
+
+
+def test_a_split_hand_after_the_time_ran_out_has_little_time_and_acting_gives_it_back():
+    t = table(3)
+    host(t, "start")
+    open_bank(t)
+    rig(t.hand, "8h 5c 8d 6h 2c 3c 4d 5d 6c 2d 2h 3h Th Tc")
+    bet(t, 1, 10)
+    bet(t, 2, 0)
+    act(t, "split")
+    p, now = t._actor(), NOW + 200
+    due(t, now)
+    assert p.timed_out and t._actor() is p and t.deadline == now + t.clock.again, "the second hand"
+    send(t, p, "house_act", now + 1, turn_id=t.turn_id, action="hit")
+    assert not p.timed_out and p.id not in t.quiet
+    if t._actor() is p:
+        assert t.deadline >= now + 1 + t.act_seconds
+    adds_up(t, now + 1)
 
 
 @pytest.mark.parametrize("game", house.GAMES)

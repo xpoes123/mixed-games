@@ -14,12 +14,12 @@ from test_server_helpers import act, actor, site, table, wait_for
 CARD = re.compile(r"[2-9TJQKA][cdhs]")
 HEX32, HEX64 = re.compile(r"[0-9a-f]{32}"), re.compile(r"[0-9a-f]{64}")
 ALLOWED_KEYS = {
-    "state": {"boot", "release", "updating", "turn_id", "flip", "flip_next", "flip_by", "rabbit", "run_twice", "choosing", "rebuy_wait", "ledger", "rebuys", "bankrolls", "type", "version", "now", "table", "you", "people", "hand", "legal", "timer", "shown", "next_hand_at", "chat", "pays", "round", "house", "house_past",
-              "history", "log", "requests", "pin_locked"},
+    "state": {"boot", "release", "updating", "turn_id", "flip", "flip_next", "flip_by", "rabbit", "run_twice", "choosing", "rebuy_wait", "ledger", "rebuys", "bankrolls", "type", "version", "now", "table", "you", "people", "hand", "legal", "timer", "shown", "next_hand_at", "chat", "pays", "round", "squid", "short", "house", "house_past",
+              "history", "log", "requests", "pin_locked", "merged"},
     "hand": {"hand", "game", "name", "button", "turn", "to_act", "done", "street", "pot", "pots", "board", "boards", "players", "wins",
              "seals", "log", "kind", "roll", "bomb", "double"},
     "player": {"seat", "person", "name", "stack", "bet", "folded", "all_in", "shown", "mucked", "drew", "cards"},
-    "person": {"id", "name", "seat", "stack", "sitting_out", "connected", "left", "bank"},
+    "person": {"id", "name", "seat", "stack", "sitting_out", "away", "connected", "left", "bank"},
     "log": {"type", "seat", "amount", "count", "name", "deck", "run", "pot", "half", "open", "keep"},
     "win": {"pot", "half", "seat", "amount", "hand"},
     "card": {"card", "deck", "i", "salt"},
@@ -29,7 +29,7 @@ ALLOWED_KEYS = {
     "house_hand": {"cards", "bet", "end", "doubled", "net"},
     "house_log": {"type", "seat", "amount", "spot", "hand"},
     "house_past": {"hand", "game", "at", "max_bet", "bank", "won", "after", "players"},
-    "pay": {"kind", "seat", "person", "name", "each", "missing", "moves"},
+    "pay": {"kind", "seat", "person", "name", "each", "missing", "left", "moves"},
     "line": {"person", "name", "bought_in", "stack", "net", "left"},
     "bankroll": {"person", "name", "limit", "at"},
     "rebuy": {"person", "name", "amount", "at", "approved", "limit"},
@@ -218,15 +218,18 @@ class Referee:
         assert set(m) <= ALLOWED_KEYS["state"]
         for hand in [m["hand"], *m["history"]]:
             if hand:
-                assert set(hand) <= ALLOWED_KEYS["hand"] | ({"shown", "rabbit", "pays"} if hand is not m["hand"] else set())
+                assert set(hand) <= ALLOWED_KEYS["hand"] | ({"shown", "rabbit", "pays", "squid"} if hand is not m["hand"] else set())
                 assert all(set(s) - {"split"} == ALLOWED_KEYS["player"] for s in hand["players"])  # split: that they have, not how
                 assert all(set(w) - {"run"} == ALLOWED_KEYS["win"] and ("run" in w) == ("boards" in hand and (not hand.get("double") or w["hand"] is not None)) for w in hand["wins"])
                 assert all(set(e) <= ALLOWED_KEYS["log"] or set(e) == {"type", "seat", "card"} and e["type"] == "draw_open"
                            and set(e["card"]) == ALLOWED_KEYS["card"] for e in hand.get("log", []))
                 assert all(w["hand"] is None or not re.search(rf"\b{CARD.pattern}\b", w["hand"]) for w in hand["wins"])
         for pay in [*m["pays"], *(x for h in m["history"] for x in h["pays"])]:
-            assert set(pay) == ALLOWED_KEYS["pay"] and all(set(x) == {"from", "to", "amount"} for x in pay["moves"])
-        assert m["round"] is None or set(m["round"]) == {"kind", "amount", "people"} and all(set(x) == {"person", "won"} for x in m["round"]["people"])
+            assert set(pay) == ALLOWED_KEYS["pay"] and all(set(x) == {"from", "to", "amount", "squids"} for x in pay["moves"])
+        assert m["round"] is None or set(m["round"]) == {"kind", "amount", "cap", "stake", "people", "left"} and all(set(x) == {"person", "won", "aside"} for x in m["round"]["people"]) \
+            and all(set(x) == {"person", "name", "aside"} for x in m["round"]["left"])
+        assert m["short"] is None or set(m["short"]) == {"need", "people"}
+        assert all(x is None or set(x) == {"seat", "person", "stake", "got", "held", "why"} for x in [m["squid"], *(h["squid"] for h in m["history"])])
         assert all(set(p) - {"bot"} == ALLOWED_KEYS["person"] for p in m["people"])
         assert all(set(x) == ALLOWED_KEYS["line"] for x in m["ledger"]) and sum(x["net"] for x in m["ledger"]) == 0
         assert all(set(r) == ALLOWED_KEYS["rebuy"] for r in m["rebuys"])
@@ -250,7 +253,7 @@ class Referee:
 def neutral(state, seat):
     """What is left after removing everything that is meant to differ between viewers."""
     s = json.loads(json.dumps(state))
-    for key in ("version", "now", "you", "legal", "requests", "pin_locked"):
+    for key in ("version", "now", "you", "legal", "requests", "pin_locked", "merged"):
         s.pop(key, None)
     (s["run_twice"] or {}).pop("yours", None)
     if s["hand"]:

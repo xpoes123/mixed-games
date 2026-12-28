@@ -49,15 +49,15 @@ def test_the_quick_ones_stay_quick(game):
     assert wait(*play(game, fold=True)) == 6
     t, now = play(game)
     if game in ONE:
-        assert wait(t, now) == 6
+        assert 6 < wait(t, now) < 9.5  # the winning cards are in the middle for four seconds
     else:
-        assert 6 <= wait(t, now) <= 9.4  # two or three parts are said one after the other
+        assert 9 <= wait(t, now) < 12  # two or three parts are told one after the other
 
 
 @pytest.mark.parametrize("game", READY)
 def test_what_has_more_to_show_gets_more(game):
     waits = [wait(*play(game, s)) for s in ("preflop", "edges" if game.startswith("tictac") else "turn")]
-    assert 6 < waits[1] and waits[0] < 18
+    assert 6 < waits[1] and waits[0] < 20
     if game in ONE:
         assert waits[0] > waits[1] + (0 if game == "pineapple" else 2)  # there the flop is out before the last decision, whatever came first
     if game in ONCE:
@@ -134,4 +134,4 @@ def test_a_roll_has_its_own_time_on_top():
     t = make(3)
     facing_a_bet(t)
     offer(t)
-    assert t.own_until - NOW == 17
+    assert 20 < t.own_until - NOW < 22
