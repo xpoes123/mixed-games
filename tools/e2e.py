@@ -585,7 +585,7 @@ async def split(w: World) -> str:
     for i, (game, pre) in enumerate(SPLIT):
         await asyncio.gather(*(w.play(people, 1), *(hears(p, f"{pre}: |both halves: |all three: " if pre else "wins? |split") for p in people)))
         h = people[0].state["hand"]
-        assert {x["half"] for x in h["wins"]} - {None, "omaha", "draw", "bacc", "blackjack", "holdem"} == set(), h["wins"]
+        assert {x["half"] for x in h["wins"]} - {None, "omaha", "draw", "bacc", "blackjack", "holdem", "points"} == set(), h["wins"]
         for p in people:
             await p.page.screenshot(path=SHOTS / f"split-{game}-{p.name}.png")
         said.append(h["game"])
