@@ -9,27 +9,27 @@ import pytest
 from poker import bots, house
 from poker.table import Clock
 from test_gamelog import cards_in
-from test_privacy_hands import Referee
+from test_privacy_hands import Referee, differing
 from test_server_helpers import Player, site, table, wait_for
 
 
-def same(states):
+def neutral(states):
     out = []
     for s in states:
         s = json.loads(json.dumps(s))
-        for k in ("version", "now", "you", "requests", "pin_locked", "merged"):  # the last three are for the host
+        for k in ("version", "now", "you", "requests", "pin_locked", "merged", "phones"):  # the last four are for the host
             s.pop(k, None)
         for k in ("most", "legal"):
             s["house"].pop(k, None)
         (s["choosing"] or {}).pop("yours", None)
         out.append(s)
-    return all(s == out[0] for s in out)
+    return out
 
 
-def settled(ps):
+def settled(ref, ps):
     v = [p.state for p in ps]
     marks = {(s["house"]["hand"], s["house"]["turn"], len(s["house"]["log"]), s["house"]["phase"]) if s["house"] else None for s in v}
-    return v if len(marks) == 1 and None not in marks else None
+    return v if len(marks) == 1 and None not in marks and ref.one_send(v) else None
 
 
 @pytest.mark.parametrize("game", house.GAMES)
@@ -44,8 +44,9 @@ def test_rounds_never_leak_a_card(tmp_path, monkeypatch, game):
             p.do("house_open", game=game, max_bet=p.state["choosing"]["house"]["usual"])
             wait_for(lambda: all(q.state["house"] and q.state["house"]["phase"] == "bets" for q in ps))
             while True:
-                states = wait_for(lambda: settled(ps))
-                assert same(states), "two players were told different things"
+                states = wait_for(lambda: settled(ref, ps))
+                views = neutral(states)
+                assert all(v == views[0] for v in views), f"two players were told different things: {sorted(set().union(*(differing(views[0], v) for v in views)))}"
                 looked += 1
                 if states[0]["house"]["phase"] == "done":
                     break

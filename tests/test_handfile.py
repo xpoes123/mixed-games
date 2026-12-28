@@ -16,7 +16,7 @@ from pokerkit import HandHistory
 from poker import handfile as hf
 from poker.engine import CARDS, Hand
 from poker.games import READY, Stakes
-from test_engine import choose_cards
+from test_engine import choose_cards, drawable
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
 ROOT = Path(__file__).parent.parent
@@ -77,7 +77,7 @@ def draw(hand, r):
         return True
     legal = hand.legal()
     if legal["draw"]:
-        away = r.sample(range(5), r.choice([0, 1, 1, 2, 5]))
+        away = r.sample(drawable(legal), r.choice([0, 1, 1, 2, 5]))
         hand.act(hand.to_act, "draw", None, away, len(away) == 1 and r.random() < .8)
     elif legal["draw_keep"]:
         hand.act(hand.to_act, "draw_keep", flag=r.random() < .5)
@@ -345,7 +345,7 @@ def test_records_of_stud_and_draw_hands():
 
 # ---- run twice: version 2, or that of the game
 
-SPLIT_V = dict.fromkeys(("drawmaha", "omahabac", "omahajack"), 3) | dict.fromkeys(("drawmabacc", "drawmajack"), 5) | {"tictac": 6, "tictacbacc": 12, "drawmaha49": 13, "tesseract": 14, "pineapple": 7, "sohe": 10}
+SPLIT_V = dict.fromkeys(("drawmaha", "omahabac", "omahajack"), 3) | dict.fromkeys(("drawmabacc", "drawmajack"), 5) | {"tictac": 6, "tictacbacc": 12, "drawmaha49": 13, "tesseract": 14, "pineapple": 7, "sohe": 10, "sobacc": 15, "sojack": 15, "sodraw": 15}
 
 
 def random_twice(seed):

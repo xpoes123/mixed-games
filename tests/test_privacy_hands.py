@@ -3,22 +3,25 @@ import json
 import random
 import re
 import time
+from collections import deque
 
 import pytest
 
 from poker import table as table_mod
-from poker.games import BOARD
+from poker.games import BOARD, SPLITS
+from poker.server import Server
 from poker.table import Clock
 from test_server_helpers import act, actor, site, table, wait_for
 
 CARD = re.compile(r"[2-9TJQKA][cdhs]")
 HEX32, HEX64 = re.compile(r"[0-9a-f]{32}"), re.compile(r"[0-9a-f]{64}")
 ALLOWED_KEYS = {
-    "state": {"boot", "release", "updating", "turn_id", "flip", "flip_next", "flip_by", "rabbit", "run_twice", "choosing", "rebuy_wait", "ledger", "rebuys", "bankrolls", "sweats", "type", "version", "now", "table", "you", "people", "hand", "legal", "timer", "shown", "next_hand_at", "chat", "pays", "round", "squid", "short", "house", "house_past",
-              "history", "log", "requests", "pin_locked", "merged"},
+    "state": {"boot", "release", "updating", "turn_id", "flip", "flip_next", "flip_by", "rabbit", "run_twice", "choosing", "rebuy_wait", "ledger", "rebuys", "bankrolls", "sweats", "type", "version", "now", "table", "you", "people", "watchers", "hand", "legal", "timer", "shown", "next_hand_at", "chat", "pays", "round", "squid", "winner", "short", "house", "house_past",
+              "history", "log", "requests", "pin_locked", "merged", "phones"},
     "hand": {"hand", "game", "name", "button", "turn", "to_act", "done", "street", "pot", "pots", "board", "boards", "players", "wins",
              "seals", "log", "kind", "roll", "bomb", "double"},
     "player": {"seat", "person", "name", "stack", "bet", "folded", "all_in", "shown", "mucked", "drew", "cards"},
+    "watcher": {"id", "name", "connected"},
     "person": {"id", "name", "seat", "stack", "sitting_out", "away", "connected", "left", "bank"},
     "log": {"type", "seat", "amount", "count", "name", "deck", "run", "pot", "half", "open", "keep"},
     "win": {"pot", "half", "seat", "amount", "hand"},
@@ -34,6 +37,7 @@ ALLOWED_KEYS = {
     "bankroll": {"person", "name", "limit", "at"},
     "rebuy": {"person", "name", "amount", "at", "approved", "limit"},
 }
+PLAYERS_ONLY = {"ledger", "rebuys", "bankrolls", "legal", "requests", "pin_locked", "merged", "phones"}  # of "state": never sent to somebody who watches
 
 
 def strings(x):
@@ -61,6 +65,7 @@ class Referee:
         self.hunted = {}  # hand id -> who asked for the cards that would have come
         self.rounds = {}  # round id -> (salt -> card, {(turn, is it over): salts that lie open})
         self.sweats = {}  # hand id -> (owner's person id, the other's) -> the turn on which the owner showed that one their cards
+        self.sends = deque(maxlen=200)  # after each time the server told everybody: person id -> the version they have since
 
     def watch(self, monkeypatch):
         """Look over the dealer's shoulder: the truth comes from the engine's secret dump, not from the server."""
@@ -108,6 +113,19 @@ class Referee:
             self.sweats[t.hand_id].setdefault((p.id, m.person), t.hand.turn)
 
         monkeypatch.setattr(table_mod.Table, "_do_sweat", sweat)
+        tell = Server._tell
+
+        def told(server, room, *rest):
+            tell(server, room, *rest)
+            self.sends.append({pid: version for pid, (_, version) in room.sent.items()})
+
+        monkeypatch.setattr(Server, "_tell", told)
+
+    def one_send(self, states):
+        """Are these what the players had after one and the same send? A version belongs to one person, and a send may leave the turn as it is
+        (somebody's connection, an answer to "run it twice?"), so neither says that two states are of the same moment."""
+        have = {st["you"]["id"]: st["version"] for st in states}
+        return any(have.items() <= sent.items() for sent in reversed(list(self.sends)))
 
     def look_round(self, r):
         """What was dealt, by the deck's own order. The last card of the first deal is the bank's second: shut until all is over."""
@@ -178,7 +196,7 @@ class Referee:
                     assert s["shown"] and not s["mucked"]
         for seat, cards in (shown or {}).items():
             assert {c["salt"] for c in cards} <= self.shown[hid].get(int(seat), set())
-            two = 2 if hand["game"] == "sohe" and next(s for s in hand["players"] if s["seat"] == int(seat)).get("split") else 0  # the two for Hold'em first
+            two = SPLITS[hand["game"]].cut if hand["game"] in SPLITS and next(s for s in hand["players"] if s["seat"] == int(seat)).get("split") else 0  # the picked ones first
             assert cards == [c for part in (cards[:two], cards[two:]) for c in sorted(part, key=lambda c: c["card"])] and all(set(c) == ALLOWED_KEYS["card"] for c in cards)
 
     def check_sweats(self, state, me):
@@ -245,9 +263,15 @@ class Referee:
             assert set(m) <= {"re", "ok", "error", "version"}, m
             return
         assert set(m) <= ALLOWED_KEYS["state"]
+        assert all(set(w) == ALLOWED_KEYS["watcher"] for w in m["watchers"])
+        if m["you"].get("watching"):  # as if nobody had asked: only what is public, and none of the parts for players
+            assert me is None and set(m["you"]) == {"id", "name", "watching", "can", "asked"}
+            assert set(m) == ALLOWED_KEYS["state"] - PLAYERS_ONLY
+            assert not any("yours" in (m[k] or {}) for k in ("flip", "run_twice", "choosing")) and not (m["house"] or {}).get("most") and not (m["house"] or {}).get("legal")
+            assert not any("visible" in c for h in [m["hand"], *m["history"]] if h for p in h["players"] for c in p["cards"])
         for hand in [m["hand"], *m["history"]]:
             if hand:
-                assert set(hand) <= ALLOWED_KEYS["hand"] | ({"shown", "rabbit", "pays", "squid"} if hand is not m["hand"] else set())
+                assert set(hand) <= ALLOWED_KEYS["hand"] | ({"shown", "rabbit", "pays", "squid", "winner"} if hand is not m["hand"] else set())
                 assert all(set(s) - {"split"} == ALLOWED_KEYS["player"] for s in hand["players"])  # split: that they have, not how
                 assert all(set(w) - {"run"} == ALLOWED_KEYS["win"] and ("run" in w) == ("boards" in hand and (not hand.get("double") or w["hand"] is not None)) for w in hand["wins"])
                 assert all(set(e) <= ALLOWED_KEYS["log"] or set(e) == {"type", "seat", "card"} and e["type"] == "draw_open"
@@ -260,9 +284,9 @@ class Referee:
         assert m["short"] is None or set(m["short"]) == {"need", "people"}
         assert all(x is None or set(x) == {"seat", "person", "stake", "got", "held", "why"} for x in [m["squid"], *(h["squid"] for h in m["history"])])
         assert all(set(p) - {"bot"} == ALLOWED_KEYS["person"] for p in m["people"])
-        assert all(set(x) == ALLOWED_KEYS["line"] for x in m["ledger"]) and sum(x["net"] for x in m["ledger"]) == 0
-        assert all(set(r) == ALLOWED_KEYS["rebuy"] for r in m["rebuys"])
-        assert all(set(r) == ALLOWED_KEYS["bankroll"] for r in m["bankrolls"])
+        assert all(set(x) == ALLOWED_KEYS["line"] for x in m.get("ledger", [])) and sum(x["net"] for x in m.get("ledger", [])) == 0
+        assert all(set(r) == ALLOWED_KEYS["rebuy"] for r in m.get("rebuys", []))
+        assert all(set(r) == ALLOWED_KEYS["bankroll"] for r in m.get("bankrolls", []))
         ok = self.entitled(m, me) | self.check_round(m["house"], m["house_past"])
         assert not (m["house"] and m["hand"])
         every = {salt: card for deck in [*self.secret.values(), *(r[0] for r in self.rounds.values())] for salt, card in deck.items()}
@@ -282,7 +306,7 @@ class Referee:
 def neutral(state, seat):
     """What is left after removing everything that is meant to differ between viewers."""
     s = json.loads(json.dumps(state))
-    for key in ("version", "now", "you", "legal", "requests", "pin_locked", "merged"):
+    for key in ("version", "now", "you", "legal", "requests", "pin_locked", "merged", "phones"):
         s.pop(key, None)
     (s["run_twice"] or {}).pop("yours", None)
     for x in s["sweats"]:
@@ -298,6 +322,15 @@ def neutral(state, seat):
     return s
 
 
+def differing(a, b, at=""):
+    """Where two states differ: the names of the fields, never what is in them."""
+    if type(a) is type(b) is dict:
+        return {x for k in {*a, *b} for x in (differing(a[k], b[k], f"{at}.{k}") if k in a and k in b else {f"{at}.{k}"})}
+    if type(a) is type(b) is list and len(a) == len(b):
+        return {x for c, d in zip(a, b) for x in differing(c, d, at + "[]")}
+    return set() if a == b else {at}
+
+
 def play_hand(ref, players, mood, rng, draw=None):
     """`draw`: takes the turn of a player who may draw, or has an open card to keep or refuse."""
     while True:
@@ -306,14 +339,14 @@ def play_hand(ref, players, mood, rng, draw=None):
             hands = [st["hand"] for st in states]
             if any(h is None for h in hands) or len({(h["hand"], h["turn"], h["done"]) for h in hands}) != 1:
                 return False
-            return hands[0]["hand"] != getattr(ref, "last", None) and states
+            return hands[0]["hand"] != getattr(ref, "last", None) and ref.one_send(states) and states
         states = wait_for(settled)
         hand = states[0]["hand"]
         if hand["done"]:
             ref.last = hand["hand"]
             return
         views = [neutral(st, st["you"]["seat"]) for st in states]
-        assert all(v == views[0] for v in views), "two players were told different things"
+        assert all(v == views[0] for v in views), f"two players were told different things: {sorted(set().union(*(differing(views[0], v) for v in views)))}"
         if hand["to_act"] is None:  # "run it twice?", or the rest of the board is coming
             assert not any("legal" in q.state for q in players)
             for q, st in zip(players, states):

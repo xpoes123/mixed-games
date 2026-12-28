@@ -1,5 +1,5 @@
 // Dealer's choice: whoever gets the button picks the mode, and bomb or no bomb when the host allows it. The others read who is choosing, then what it became.
-import { RANDOM, button, canDouble as doubles, el, gameName, run, shortName } from "./panel.js";
+import { RANDOM, button, canDouble as doubles, crowded, el, gameName, icon, onPhones, run, shortName } from "./panel.js";
 import { entries, pressed, remember } from "./families.js";
 import { amount, keys, line as written, num } from "./money.js";
 import { showRules } from "./rules.js";
@@ -7,8 +7,13 @@ import { snd } from "./sound.js";
 
 const READ = 2500; // the result of the hand before stays readable this long
 const HURRY = 12; // seconds left: ask anyway
-const CHOSE = / chose | did not choose, so /;
-const DRAWN = /^.* chose a random game: /;
+const CHOSE = / chose | did not choose, so |^Random game: /;
+const DRAWN = /^(.* chose a r|R)andom game: /; // with random games for everybody no name comes with it
+/** What was drawn, short enough for two lines on a phone: under them are your own cards. The log has the full name. */
+const short = (text, games) => {
+  const [name, ...more] = text.replace(DRAWN, "").split(", "), id = games.find((g) => gameName(g) === name), as = id && name.length > 20 ? shortName(id) : name;
+  return more.length ? [as, more.includes("double board") && "two boards", more.includes("bomb pot") && "bomb"].filter(Boolean).join(", ") : `Random game: ${as}`;
+};
 const REEL = [50, 55, 60, 70, 80, 95, 115, 140, 165]; // a random game: how long each name stands before the one that was drawn. All of it fits in DRAW of poker/table.py
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -19,20 +24,22 @@ export function mountChoose(table, { send, now, done = () => {} }) {
   let state = null, asked = 0, free = 0, ticker = 0, game = "", bomb = false, double = false, most = 0, said = null, second = 0, lit = 0, reel = 0;
   const canDouble = () => state.choosing.double && doubles(game, state.choosing.games);
   const left = el("span", { class: "left" }), every = el("input", { type: "checkbox" }); // from now on without asking; the game's name at the top changes it
-  const modes = el("div", { role: "group", "aria-label": "Mode" }), cards = el("div", { class: "cards", role: "group", "aria-label": "Number of cards" }), bombs = el("div", { class: "bombs", role: "group", "aria-label": "Bomb pot and boards" });
+  const modes = el("div", { role: "group", "aria-label": "Mode" }), cards = el("div", { class: "cards", role: "group", "aria-label": "Which kind" }), bombs = el("div", { class: "bombs", role: "group", "aria-label": "Bomb pot and boards" });
   // Or be the bank for a round, see house.js. Then `game` is one of those, and `most` the max bet for each player.
   const banks = el("div", { class: "banks", role: "group", "aria-label": "Be the bank" }), caps = el("div", { class: "caps", role: "group", "aria-label": "Max bet for each player" });
   const other = el("input", { type: "text", autocomplete: "off", maxlength: 10, placeholder: "Other", "aria-label": "Another max bet", oninput: () => { most = amount(other.value) || 0; draw(false); } });
   const house = () => state?.choosing?.house, bank = () => !!house()?.games.includes(game), fit = () => (game === "blackjack" ? most - most % 2 : most); // half of a blackjack bet must be payable
   const deal = button("Deal", () => bank() ? run(send("house_open", { game, max_bet: fit() }), deal, "", { forbidden: "Somebody else is choosing now.", illegal: "That cannot be dealt now. Pick another max bet or game." }) : run(send("choose_game", { game, ...(bomb && { bomb }), ...(double && canDouble() && { double }), ...(every.checked && { always: true }) }), deal, "", { forbidden: "Somebody else is choosing now.", illegal: "That mode cannot be dealt now. Pick another." }), "btn deal");
   const random = el("button", { type: "button", class: "random", title: "Any of these games, drawn just before the deal", onclick: () => pick(RANDOM) }, "Random", el("kbd", {}, "R")); // up here: one more in the grid is one more row on a phone
-  root.replaceChildren(el("p", {}, el("b", {}, el("i", {}, "Your button. "), "Pick the game"), random, button("Rules", () => showRules([...state.choosing.games, ...(house()?.games || [])], game === RANDOM ? state.table.game : game, !!state.choosing.bomb, state.table.straddle, state.table), "link"), el("label", { class: "check", title: "Deal this whenever you get the button. The game's name at the top changes it." }, every, "Every time"), left), modes, cards, banks, caps, bombs, deal);
+  const note = el("small", { role: "status" }); // on a phone it stands in the place of the title, so nothing moves
+  root.replaceChildren(el("p", {}, el("b", {}, el("i", {}, "Your button. "), "Pick the game"), note, random, button("Rules", () => showRules([...state.choosing.games, ...(house()?.games || [])], game === RANDOM ? state.table.game : game, !!state.choosing.bomb, state.table.straddle, state.table), "link"), el("label", { class: "check", title: "Deal this whenever you get the button. The game's name at the top changes it." }, every, "Every time"), left), modes, cards, banks, caps, bombs, deal);
 
+  const mark = (b, on) => { if (on && onPhones(state)) { b.classList.add("small"); b.append(icon("phone")); b.title = `${b.title ? `${b.title}. ` : ""}Small on phones`; } return b; };
   const choice = (label, key, on, pick) => el("button", { type: "button", "aria-pressed": String(on), onclick: pick }, label, key && el("kbd", {}, key));
   const pick = (id) => { game = id; remember(id); draw(); };
-  const open = () => entries(state.choosing.games).find((e) => e.games.includes(game)) || { games: [], sizes: [] }; // the entry of the game that is on, if it is one
+  const open = () => entries(state.choosing.games).find((e) => e.games.includes(game)) || { games: [], sizes: [], what: "" }; // the entry of the game that is on, if it is one
   function draw(fresh = true) {
-    const c = state.choosing, h = house(), own = bank(), all = entries(c.games), { sizes } = own ? { sizes: [] } : open();
+    const c = state.choosing, h = house(), own = bank(), all = entries(c.games), { sizes, what } = own ? { sizes: [] } : open();
     root.classList.toggle("many", all.length > 4);
     root.classList.toggle("both", Boolean(c.bomb && c.double));
     root.classList.toggle("house", !!h);
@@ -45,13 +52,15 @@ export function mountChoose(table, { send, now, done = () => {} }) {
     modes.hidden = c.games.length < 2 && !h;
     random.hidden = c.games.length < 2;
     random.setAttribute("aria-pressed", String(game === RANDOM));
-    modes.replaceChildren(el("span", {}, "Mode"), ...all.map((e, i) => Object.assign(choice(e.name, i < 9 && String(i + 1), e.games.includes(game), () => pick(pressed(e, game))), { title: e.title })));
+    modes.replaceChildren(el("span", {}, "Mode"), ...all.map((e, i) => mark(Object.assign(choice(e.name, i < 9 && String(i + 1), e.games.includes(game), () => pick(pressed(e, game))), { title: e.title }), e.games.some((g) => crowded(g)))));
     cards.hidden = !sizes.length;
-    cards.replaceChildren(el("span", {}, "Cards"), ...sizes.map(([n, id]) => Object.assign(choice(String(n), "", id === game, () => pick(id)), { title: gameName(id) })), el("kbd", {}, "\u2190 \u2192"));
+    cards.replaceChildren(el("span", {}, what || ""), ...sizes.map(([n, id]) => Object.assign(choice(String(n), "", id === game, () => pick(id)), { title: gameName(id) })), el("kbd", {}, "\u2190 \u2192"));
     every.parentNode.hidden = own;
     bombs.hidden = own || !c.bomb && !c.double;
     bombs.replaceChildren(el("span", {}, c.bomb ? "Bomb" : "Board"), ...(c.bomb ? [choice("No bomb", "", !bomb, () => { bomb = false; draw(); }), choice(`Bomb ${num(c.bomb)}`, "B", bomb, () => { bomb = !bomb; draw(); })] : []),
-      ...(c.double ? [Object.assign(choice("Double board", "D", double && canDouble(), () => { double = !double; draw(); }), { disabled: !canDouble(), title: "Two boards, half the pot on each" })] : []));
+      ...(c.double ? [mark(Object.assign(choice("Double board", "D", double && canDouble(), () => { double = !double; draw(); }), { disabled: !canDouble(), title: "Two boards, half the pot on each" }), true)] : []));
+    note.textContent = !own && crowded(game, double && canDouble()) ? onPhones(state) : "";
+    note.hidden = !note.textContent;
     banks.hidden = !h;
     caps.hidden = !own;
     if (h) banks.replaceChildren(el("span", {}, "Bank"), ...h.games.map((id, i) => choice(shortName(id), "JK"[i], id === game, () => { game = id; draw(); })));
@@ -103,8 +112,8 @@ export function mountChoose(table, { send, now, done = () => {} }) {
       const was = state, c = next.choosing, old = line(was), news = line(next);
       state = next;
       if (was && news && (news.at !== old?.at || news.text !== old?.text)) {
-        const drawn = DRAWN.test(news.text), runs = drawn && !calm.matches && !document.hidden && now() - news.at < 3000;
-        said = { text: written(news).replace(DRAWN, "Random game: "), till: performance.now() + (runs ? 3400 : 2600), drawn };
+        const drawn = DRAWN.test(news.text), runs = drawn && next.table.games.length > 1 && !calm.matches && !document.hidden && now() - news.at < 3000;
+        said = { text: drawn ? short(news.text, next.table.games) : written(news), till: performance.now() + (runs ? 3400 : 2600), drawn };
         stop();
         if (runs) spin(next.table.games, said.text);
       }

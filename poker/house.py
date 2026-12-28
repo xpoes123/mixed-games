@@ -496,7 +496,7 @@ class HouseTable:
             return self.house_last
         v = self._house_names(r.view())
         v["deadline"] = int(self.deadline * 1000) if r.betting else None
-        mine = self._in_hand(me)
+        mine = me and self._in_hand(me)
         v["most"] = {k: r.most(me.seat, k) for k in GAMES[r.game]["spots"]} if r.betting and mine and me.seat != r.bank else None
-        v["legal"] = r.legal() if self._actor() is me else None
+        v["legal"] = r.legal() if me and self._actor() is me else None
         return v

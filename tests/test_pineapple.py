@@ -224,7 +224,7 @@ def test_a_message_with_the_wrong_cards_changes_nothing():
     assert t.view_for(fold.id, NOW)["legal"]["pick"] == {"do": "discard", "count": 1}
 
 
-@pytest.mark.parametrize("game, seed", [("pineapple", 0), ("pineapple", 1), ("sohe", 2), ("sohe", 3), ("plo double", 4), ("pineapple double", 5), ("sohe double", 6)])
+@pytest.mark.parametrize("game, seed", [("pineapple", 0), ("pineapple", 1), ("sohe", 2), ("sohe", 3), ("plo double", 4), ("pineapple double", 5), ("sohe double", 6), ("sobacc", 7), ("sojack double", 8)])
 def test_over_real_sockets_nobody_learns_what_was_picked(tmp_path, monkeypatch, game, seed):
     """Rules 1 and 2 with everything a table does around them, checked by a referee that knows the deck."""
     ref, rng, tally, stack = Referee(), random.Random(seed), Counter(), 1000 if "pineapple" in game else 300  # pot limit: all in sooner

@@ -6,7 +6,7 @@ from collections import Counter
 import pytest
 
 from poker.engine import CARDS, Hand, IllegalAction
-from poker.games import Stakes
+from poker.games import SPLITS, Stakes
 from poker.hands import usual
 from poker.table import Table
 from test_bomb import settle
@@ -86,12 +86,12 @@ def test_out_of_time_keeps_the_best_pair_for_holdem(hole, want):
     assert len(got) == 2 and [c[0] for c in got] == [c[0] for c in want]
 
 
-def playout(seed, tally):
+def playout(seed, tally, game="sohe"):
     rng = random.Random(seed)
     seats = rng.sample(range(10), rng.randint(2, 6))
     sizes = rng.choice([[1000], [3, 8, 14, 60], [40, 100, 350]])
     start, button = {s: rng.choice(sizes) + rng.randint(0, 2) for s in seats}, rng.choice(seats)
-    d = Hand.new("h", "sohe", list(start.items()), button, Stakes(), ask_runs=rng.random() < .6).dump()
+    d = Hand.new("h", game, list(start.items()), button, Stakes(), ask_runs=rng.random() < .6).dump()
     d["decks"][0]["order"] = list(range(52))
     hand, ring = Hand.load(d), sorted(seats, key=lambda s: (s <= button, s))
     hole, folded, did = {s: own(hand, s) for s in ring}, set(), []
@@ -124,7 +124,7 @@ def playout(seed, tally):
     paid = paid_from_log(view["log"], ring)
     paid[max(paid, key=paid.get)] = sorted(paid.values())[-2]
     runs = {r: [c["card"] for c in b] for r, b in enumerate(view["boards"], 1)} if "boards" in view else {None: [c["card"] for c in view["board"]]}
-    got = settle("sohe", ring, paid, folded, hole, runs) if len(live) > 1 else {(None, 0, live[0]): sum(paid.values())}
+    got = settle(game, ring, paid, folded, hole, runs) if len(live) > 1 else {(None, 0, live[0]): sum(paid.values())}
     result = Counter()
     for w in view["wins"]:
         result[w.get("run"), w["pot"], w["seat"]] += w["amount"]
@@ -163,10 +163,11 @@ def test_the_clock_splits_and_who_left_too():
         choose_cards(t.hand) or move(t, "check" if t.hand.legal()["check"] else "call", now)
 
 
-def test_how_somebody_split_reaches_nobody():
+@pytest.mark.parametrize("game", ["sohe", "sobacc", "sojack"])
+def test_how_somebody_split_reaches_nobody(game):
     """The same hand played with another split gives everybody else the same bytes: states, log, history, game log, rabbit hunt, after folds and a restart."""
     def play(ways):
-        t = make(3, games=["sohe"])
+        t = make(3, games=[game])
         host(t, "start")
         d = t.hand.dump()  # the same cards every time
         d["decks"][0] |= {"cards": CARDS, "order": list(range(52)), "salts": [f"{i:032x}" for i in range(52)]}
@@ -179,7 +180,7 @@ def test_how_somebody_split_reaches_nobody():
                 told[i].append(t.view_for(person(t, i).id, NOW))
             told.setdefault("events", []).append(json.loads(json.dumps(t.events)))
         for n in range(3):
-            move(t, "split", cards=ways[t._actor().seat])
+            move(t, "split", cards=ways[t._actor().seat][:SPLITS[game].cut])
             look(t)
             state, hand = json.loads(json.dumps(t.dump()))
             t = Table.load(state, hand, t.clock, NOW)
@@ -199,10 +200,10 @@ def test_how_somebody_split_reaches_nobody():
         if isinstance(x, dict):
             return {k: scrub(v) for k, v in x.items() if not isinstance(v, str) or k not in ("turn_id", "boot", "person", "id", "by", "host", "request", "hand")}
         return [scrub(v) for v in x] if isinstance(x, list) else x
-    t0, a = play({s: [0, 1] for s in range(10)})
+    t0, a = play({s: [0, 1, 2] for s in range(10)})
     order = {i: person(t0, i).seat for i in range(3)}
     for i, seat in order.items():
-        ways = {s: [0, 1] if s == seat else [2, 5] for s in range(10)}
+        ways = {s: [0, 1, 2] if s == seat else [2, 5, 4] for s in range(10)}
         t1, b = play(ways)
         assert {j: person(t1, j).seat for j in range(3)} == order
         assert scrub(a[i]) == scrub(b[i]), "a state told how somebody else split"

@@ -32,7 +32,7 @@ def salts(x):
     return {s["salt"] for s in (json.loads(json.dumps(x))) if "salt" in s}
 
 
-@pytest.mark.parametrize("game", ["nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "nlhe double", "plo double", "sohe double"])
+@pytest.mark.parametrize("game", ["nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "sobacc", "nlhe double", "plo double", "sohe double"])
 @pytest.mark.parametrize("street, missing", [("preflop", 5), ("flop", 2), ("turn", 1), ("river", 0)])
 def test_the_cards_that_would_really_have_come(game, street, missing, most=5):
     """The same deck is dealt again with nobody folding: the board must be the real one plus the rabbit cards, in order."""
@@ -261,7 +261,7 @@ def test_a_request_without_a_stack_asks_for_the_starting_stack(tmp_path):
         leo = Player(s, "Leo")
         leo.code = maya.code
         r = leo.http("POST", f"/api/t/{maya.code}/request", {"name": "Leo"})
-        assert r.json() == {"status": "pending", "title": "Friday", "host": "Maya"} and "2500" not in r.text
+        assert r.json() == {"status": "pending", "title": "Friday", "host": "Maya", "watch": True} and "2500" not in r.text
         request = maya.wait(lambda st: st["requests"])["requests"][0]
         assert request["stack"] == 2500
         maya.do("approve", request=request["id"])

@@ -37,13 +37,14 @@
       <h1 id="ask-title"></h1>
       <p id="ask-host"></p>
       <form id="ask">
+        <div class="seg" id="ask-as" role="radiogroup" aria-label="Play or watch"><label><input type="radio" name="as" value="seat" checked><span>Play</span></label><label><input type="radio" name="as" value="watch"><span>Watch</span></label></div>
         <label class="field"><span>Your name</span><input name="name" required maxlength="20" autocomplete="nickname"></label>
-        <label class="field"><span>Buy-in <i>optional</i></span><input name="stack" inputmode="decimal" autocomplete="off" maxlength="10" placeholder="Table's usual buy-in"><small>The chips you sit down with. Leave it empty for the usual amount. The host can change it.</small></label>
-        <label class="field"><span>Total bankroll <i>optional</i></span><input name="limit" inputmode="decimal" autocomplete="off" maxlength="10" placeholder="No limit set"><small>The most chips you will buy in all. The host agrees once, then rebuys up to it need no asking.</small></label>
+        <label class="field seats"><span>Buy-in <i>optional</i></span><input name="stack" inputmode="decimal" autocomplete="off" maxlength="10" placeholder="Table's usual buy-in"><small>The chips you sit down with. Leave it empty for the usual amount. The host can change it.</small></label>
+        <label class="field seats"><span>Total bankroll <i>optional</i></span><input name="limit" inputmode="decimal" autocomplete="off" maxlength="10" placeholder="No limit set"><small>The most chips you will buy in all. The host agrees once, then rebuys up to it need no asking.</small></label>
         <label class="field"><span>Note to the host <i>optional</i></span><input name="note" maxlength="140" autocomplete="off"></label>
-        <label class="field"><span>6-digit PIN <i>optional</i></span><input name="pin" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" title="6 digits" autocomplete="off"><small>With your name, it gets your seat back on another device.</small></label>
+        <label class="field seats"><span>6-digit PIN <i>optional</i></span><input name="pin" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" title="6 digits" autocomplete="off"><small>With your name, it gets your seat back on another device.</small></label>
         <p class="error" role="alert"></p>
-        <button class="btn white wide">Ask for a seat</button>
+        <button class="btn white wide" id="ask-go">Ask for a seat</button>
       </form>
       <button type="button" class="btn wide" id="to-pin">I was already playing</button>
     </section>

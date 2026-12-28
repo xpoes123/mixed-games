@@ -14,7 +14,7 @@ from check_table import Browser, Sim, sync_playwright  # noqa: E402
 from poker.games import ONCE, READY  # noqa: E402
 
 BASE = {"folded", "showdown", "side pot", "twice", "bomb"}
-WANT = {g: BASE - ({"twice"} if g in ONCE else set()) | ({"kept", "refused", "stood pat"} if g.startswith("drawma") else set()) | ({"all bust"} if g.endswith("jack") else set()) for g in READY}
+WANT = {g: BASE - ({"twice"} if g in ONCE else set()) | ({"kept", "refused", "stood pat"} if g.startswith("drawma") or g == "sodraw" else set()) | ({"all bust"} if g.endswith("jack") else set()) for g in READY}
 
 
 def step(s, r, wild):
@@ -33,12 +33,12 @@ def step(s, r, wild):
         return False
     legal = t.hand.legal()
     if legal["draw"]:
-        cards = r.sample(range(5), r.choice([0, 1, 1, 2, 5]))
+        cards = r.sample(range(first := legal["draw"].get("from", 0), first + 5), r.choice([0, 1, 1, 2, 5]))
         s.act("draw", cards=cards, **({"open": True} if len(cards) == 1 else {}))
     elif legal["draw_keep"]:
         s.act("draw_keep", keep=r.random() < .5)
     elif pick := legal.get("pick"):
-        s.act(pick["do"], cards=r.sample(range(3 if pick["do"] == "discard" else 6), pick["count"]))
+        s.act(pick["do"], cards=r.sample(range(len(t.hand.held[t.hand._player])), pick["count"]))
     elif legal["raise"] and r.random() < wild:
         s.act(legal["raise"]["kind"], amount=legal["raise"]["max"])
     else:

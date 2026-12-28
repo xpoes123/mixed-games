@@ -46,6 +46,7 @@ def test_every_entry_of_the_menu_is_as_likely_and_then_every_number_of_cards():
     assert set(seen) == set(READY) and len(menu) == 13
     assert all(abs(k - n / 13) < 6 * (n / 13) ** .5 for k in menu.values())  # six standard deviations
     assert all(abs(seen[g] - n / 39) < 6 * (n / 39) ** .5 for g in ("plo", "plo5", "plo6"))
+    assert all(abs(seen[g] - n / 52) < 6 * (n / 52) ** .5 for g in ("sohe", "sobacc", "sojack", "sodraw"))
 
 
 def test_not_the_same_entry_twice_in_a_row():
@@ -65,7 +66,7 @@ def test_the_families_are_those_of_the_page():
     source = (Path(mod.__file__).parent / "static/families.js").read_text()
     page = {}
     for sizes in re.findall(r"sizes: \[(\[.*\])\] \}", source):
-        ids = re.findall(r'\[\d, "(\w+)"\]', sizes)
+        ids = re.findall(r'\[(?:\d|"[^"]+"), "(\w+)"\]', sizes)
         page |= dict.fromkeys(ids[1:], ids[0])
     assert page == FAMILY
 

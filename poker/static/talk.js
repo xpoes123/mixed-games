@@ -33,7 +33,7 @@ export function mountTalk(root, table, { send, now, chat, read }) {
     else if (bar.contains(document.activeElement)) document.activeElement.blur();
   }
   function recent() {
-    lines.replaceChildren(...state.chat.slice(-2).map((c) => el("p", {}, el("b", {}, c.name), ` ${c.text}`)));
+    lines.replaceChildren(...state.chat.slice(-2).map((c) => el("p", {}, el("b", {}, c.watching ? `${c.name} (watching)` : c.name), ` ${c.text}`)));
     read();
   }
 

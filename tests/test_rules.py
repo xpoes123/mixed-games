@@ -12,6 +12,6 @@ def test_every_game_has_rules():
     for game, text in told.items():
         cards = len(GAMES[game]["streets"][0][1])
         assert ("DRAW" in text or "FIVE" in text) == (len(GAMES[game]["hands"]) > 1 and cards == 5)  # both say five cards
-        word = {2: "two", 3: "three", 4: "four", 5: "five", 6: "six"}[cards]
+        word = {2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven"}[cards]
         assert "DRAW" in text or "FIVE" in text or word in text.split(".")[0]
         assert ("POT" in source.split(f"  {game}: ")[1].split("],\n")[0]) == (GAMES[game]["limit"] == "pot")

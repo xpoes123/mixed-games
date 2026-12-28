@@ -30,14 +30,15 @@ const makeKey = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b)
 
 /**
  * onState(state): every new state, in order. onOnline(bool): the connection went or came back.
- * onClosed({why, ...status}): it will not reconnect. why is "tabs", "gone" (no such table any more) or "out" (not seated any more).
+ * onClosed({why, ...status}): it will not reconnect. why is "tabs", "gone" (no such table any more) or "out" (no seat and not watching any more).
  * onThrow({from, to, item}): somebody threw something, now. Said once and never again.
+ * hello: messages without an answer that every new connection begins with, as a function that returns them. tell(message) sends one more.
  * clock: gets the server's time from pings and states, see sync.js.
  *
  * A command without an answer is sent again after a reconnect. Its key makes the server do it only once. What belongs to a turn
  * waits for the connection as long as it is the same turn; anything else is given up after 10 seconds.
  */
-export function connect(code, { onState, onClosed, onThrow = () => {}, onOnline = () => {}, clock }) {
+export function connect(code, { onState, onClosed, onThrow = () => {}, onOnline = () => {}, hello = () => [], clock }) {
   let ws = null, ready = false, opened = 0, heard = 0; // ready: this socket has given us its first state
   let version = 0, boot = null, nextId = 1, tries = 0, over = false, asking = false;
   let retry = 0, pinger = 0, checker = 0, pings = 0;
@@ -60,7 +61,7 @@ export function connect(code, { onState, onClosed, onThrow = () => {}, onOnline 
     const mine = ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}${base(code)}/ws`);
     opened = 0;
     retry = setTimeout(open, 5000); // a connection attempt that hangs
-    mine.onopen = () => { opened = now(); };
+    mine.onopen = () => { opened = now(); for (const m of hello()) mine.send(JSON.stringify(m)); };
     mine.onmessage = (e) => {
       heard = now();
       const m = JSON.parse(e.data);
@@ -122,7 +123,7 @@ export function connect(code, { onState, onClosed, onThrow = () => {}, onOnline 
     asking = true;
     try {
       const s = await status(code);
-      if (!over && !ready && s.status !== "member") finish({ why: "out", ...s });
+      if (!over && !ready && s.status !== "member" && s.status !== "watching") finish({ why: "out", ...s });
     } catch (e) {
       if (!over && !ready && e.message === "not_found") finish({ why: "gone" });
     } finally {
@@ -195,6 +196,8 @@ export function connect(code, { onState, onClosed, onThrow = () => {}, onOnline 
         if (ready) transmit(p);
       });
     },
+    /** Nothing comes back, and nothing is sent again: `hello` says it to the next connection. */
+    tell(message) { if (ws?.readyState === 1) ws.send(JSON.stringify(message)); },
     close: stop,
   };
 }

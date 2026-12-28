@@ -11,6 +11,7 @@ import pytest
 from poker import house
 from poker import store as store_mod
 from poker import table as mod
+from poker import watch
 from poker.store import GameLog
 from poker.table import Clock, Table
 from test_privacy_hands import CARD, strings
@@ -21,11 +22,11 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "tools"))
 from gamelog import read, replay  # noqa: E402
 
 # Written out on purpose: a new field in the log must be added here, and so be looked at, before the suite passes.
-SETTINGS = {"title", "stakes", "games", "rotate_every", "run_twice", "roll", "choice", "act_seconds", "bank_seconds", "bank_hands", "bomb", "double", "straddle", "house", "bounty", "side", "side_amount", "side_cap", "throws", "sweat"}
+SETTINGS = {"title", "stakes", "games", "rotate_every", "run_twice", "roll", "choice", "draw", "act_seconds", "bank_seconds", "bank_hands", "bomb", "double", "straddle", "house", "bounty", "side", "side_amount", "side_cap", "throws", "sweat", "watch"}
 FIELDS = {
     "create": SETTINGS | {"starting_stack", "cents"}, "snapshot": SETTINGS | {"host", "people", "gone", "cents"}, "settings": SETTINGS | {"by"},
     "settings_now": SETTINGS, "restored": {"number", "aside"}, "close": {"why"},
-    "request": {"request", "name", "stack", "limit"}, "decline": {"request", "by"},
+    "request": {"request", "name", "stack", "limit", "watch"}, "decline": {"request", "by"},
     "join": {"person", "name", "seat", "stack", "bought_in", "limit", "by", "resumes"}, "leave": {"person"}, "kick": {"person", "by"},
     "out": {"person", "name", "stack", "bought_in"}, "sit_out": {"person"}, "sit_in": {"person"},
     "put_out": {"person", "by"}, "put_in": {"person", "by"}, "merge": {"person", "into", "by"},
@@ -43,6 +44,7 @@ FIELDS = {
     "end": {"number", "hand", "pots", "wins", "players"}, "void": {"number", "hand"},
     "house_choice": {"person", "game", "max_bet"}, "house_deal": {"number", "hand", "game", "cap", "max_bet", "bank", "players"},
     "house_act": {"number", "seat", "person", "action", "amount", "spot", "by"}, "house_end": {"number", "hand", "bank", "players"},
+    "watch": {"person", "name", "by", "was"}, "watch_end": {"person", "why", "by"},
     "round": {"kind", "amount", "cap", "aside", "people"}, "round_off": {"kind"}, "aside_back": {"why", "back"},
     "side": {"kind", "number", "person", "each", "missing", "aside", "left", "moves"}, "squid": {"number", "person", "stake", "got", "held", "why"},
 }
@@ -66,7 +68,7 @@ def recorded(source):
 
 
 def test_every_kind_of_event_is_listed():
-    assert recorded(Path(mod.__file__).read_text()) | recorded(Path(house.__file__).read_text()) | {"join"} == set(FIELDS)
+    assert recorded(Path(mod.__file__).read_text()) | recorded(Path(house.__file__).read_text()) | recorded(Path(watch.__file__).read_text()) | {"join"} == set(FIELDS)
 
 
 def cards_in(text: str) -> list[str]:

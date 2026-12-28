@@ -155,7 +155,7 @@ def numbers(x):
 def test_hands_with_cents_add_up(seed):
     """Odd amounts, side pots, run twice and splits: whole numbers all the way, the ledger ends at 0 and the game log agrees."""
     rng = random.Random(seed)
-    t = cents(5, games=["nlhe", "pineapple", "plo", "sohe", "drawmabacc", "tictacbacc", "drawmaha49"], rotate_every=2, double=seed % 2 == 1, run_twice="ask", stakes={"small_blind": rng.choice([1, 10, 25]), "big_blind": rng.choice([26, 50])})
+    t = cents(5, games=["nlhe", "pineapple", "plo", "sohe", "sodraw", "sojack", "drawmabacc", "tictacbacc", "drawmaha49"], rotate_every=2, double=seed % 2 == 1, run_twice="ask", stakes={"small_blind": rng.choice([1, 10, 25]), "big_blind": rng.choice([26, 50])})
     now = NOW
     for p in t.people.values():
         host(t, "set_stack", person=p.id, stack=rng.randint(60, 4000))

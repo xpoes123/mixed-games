@@ -15,6 +15,7 @@ from poker.engine import CARDS, Hand
 from poker.handfile import TYPES
 from poker.hands import LineHand, describe, hand_type
 from poker.table import Clock, Refused
+from test_engine import drawable
 from test_table import NOW, host, make, person
 
 STATIC = Path(__file__).parents[1] / "poker" / "static"
@@ -160,10 +161,10 @@ def play(seed, monkeypatch, hands=45, **options):
             legal, p = t.hand.legal(), t._actor()
             one["turns"].append([p.seat, legal["call"]])
             if legal["draw"] or legal["draw_keep"] or legal.get("pick"):
-                cards = rng.sample(range(5), rng.choice([0, 1, 1, 2, 5]))
+                cards = rng.sample(drawable(legal), rng.choice([0, 1, 1, 2, 5])) if legal["draw"] else []
                 what = {"action": "draw", "cards": cards, "open": len(cards) == 1 and rng.random() < .8} if legal["draw"] else {"action": "draw_keep", "keep": rng.random() < .5}
                 if pick := legal.get("pick"):
-                    what = {"action": pick["do"], "cards": rng.sample(range(3 if pick["do"] == "discard" else 6), pick["count"])}
+                    what = {"action": pick["do"], "cards": rng.sample(range(len(hand.held[hand._player])), pick["count"])}
                 t.command(p.id, {"type": "act", "hand": t.hand_id, "turn": t.hand.turn, **what}, now)
                 if seat is not None:
                     one["last"] = [c["card"] for q in hand.view(seat)["players"] if q["seat"] == seat for c in q["cards"]] or one["last"]
@@ -239,7 +240,7 @@ def test_recorded_hands_match_the_table(seed, monkeypatch):
 @pytest.mark.parametrize("seed", range(1, 13))
 def test_split_games_and_hands_run_twice(seed, monkeypatch):
     """Every hand seen from start to end replays in full: draws, open cards, both boards, the halves."""
-    states, truth = play(seed, monkeypatch, 24, games=["drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc", "plo5", "tictac", "tesseract", "pineapple", "sohe", "nlhe"], rotate_every=1, double=seed % 3 == 0, run_twice="ask")
+    states, truth = play(seed, monkeypatch, 24, games=["drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc", "plo5", "tictac", "tesseract", "pineapple", "sohe", "sobacc", "sojack", "sodraw", "nlhe"], rotate_every=1, double=seed % 3 == 0, run_twice="ask")
     got = node(CHECK % {"static": STATIC}, {"states": states, "truth": truth, "seed": seed})
     assert not got["count"], got["bad"]
     out, whole = got["out"], [h for h in truth.values() if not h["void"]]
@@ -277,7 +278,7 @@ def test_straddles(seed, monkeypatch):
 
 @pytest.mark.parametrize("seed", range(1, 7))
 def test_bomb_pots(seed, monkeypatch):
-    states, truth = play(seed, monkeypatch, 20, games=["nlhe", "drawmaha", "drawmaha49", "omahajack", "tictac", "tesseract", "pineapple", "sohe", "drawmajack"], choice="hand", bomb=3, double=True, run_twice="ask")
+    states, truth = play(seed, monkeypatch, 20, games=["nlhe", "drawmaha", "drawmaha49", "omahajack", "tictac", "tesseract", "pineapple", "sohe", "sodraw", "sojack", "drawmajack"], choice="hand", bomb=3, double=True, run_twice="ask")
     got = node(CHECK % {"static": STATIC}, {"states": states, "truth": truth, "seed": seed})
     assert not got["count"], got["bad"]
     assert any(s["hand"] and s["hand"]["bomb"] for s in states)
@@ -396,3 +397,49 @@ def test_reviewer_never_builds_html_from_text():
         source = (STATIC / name).read_text()
         assert not re.search(r"innerHTML|insertAdjacentHTML|outerHTML|setAttribute\(\"style|fetch\(|WebSocket", source)
     assert "data:" not in (STATIC / "review.css").read_text()
+
+
+def test_a_hand_seen_again_after_the_next_one_was_cancelled():
+    """The page came back during the next hand, with new blinds, so it had the last one from the history alone, without its blinds.
+    Then that next hand is cancelled and the last one is on the table again, in full: its own blinds count, not the new ones."""
+    t = make(3)
+    me, now, states = person(t, 1), NOW, []
+
+    def snap():
+        states.append({**json.loads(json.dumps(t.view_for(me.id, now))), "now": int(now * 1000), "version": len(states)})
+
+    host(t, "start", now)
+    t.command(t._actor().id, {"type": "act", "hand": t.hand_id, "turn": t.hand.turn, "action": "fold"}, now)
+    t.command(t._actor().id, {"type": "act", "hand": t.hand_id, "turn": t.hand.turn, "action": "fold"}, now)
+    was = dict(t.stakes)
+    host(t, "settings", now, stakes={"small_blind": 3 * was["small_blind"], "big_blind": 3 * was["big_blind"]})
+    now = t.next_at
+    t.tick(now)
+    snap()  # the next hand is on
+    t.void_hand(now)
+    snap()
+    assert [bool(states[0]["hand"]["done"]), bool(states[1]["hand"]["done"]), len(states[1]["history"])] == [False, True, 1]
+    got = node("""
+import * as R from "%s/review.js";
+import { readFileSync } from "node:fs";
+const s = new R.Store(null); JSON.parse(readFileSync(0, "utf8")).forEach((x) => s.take(x));
+const h = s.sorted().map((x) => x.hand || R.compile(x.rec)).find((x) => x), f = R.facts(h);
+console.log(JSON.stringify([f.complete, h.stakes.small_blind, h.stakes.big_blind, f.states.filter((x) => x.to_act !== null).map((x) => x.to_call)]));
+""" % STATIC, states)
+    assert got == [True, was["small_blind"], was["big_blind"], [was["big_blind"], was["small_blind"]]]
+
+
+def test_cards_seen_before_the_split_do_not_spoil_a_hand(monkeypatch):
+    """SOHE Draw: whoever saw the hand once before the split and then only its end still gets all of it."""
+    states, truth = play(5, monkeypatch, 16, games=["sodraw"])
+    got = node("""
+import * as R from "%s/review.js";
+import { readFileSync } from "node:fs";
+const all = JSON.parse(readFileSync(0, "utf8")), ends = new Map(all.filter((x) => x.hand?.done).map((x) => [x.hand.hand, R.capture(x.hand, x)])), out = [];
+for (const x of all) if (x.hand && !x.hand.done && ends.has(x.hand.hand)) {
+  const end = ends.get(x.hand.hand), split = (r) => r.log.some((e) => e.type === "split" && e.seat === r.me), early = R.capture(x.hand, x);
+  if (R.compile(end)?.complete) out.push([!split(early) && split(end), R.compile(R.merge(early, end))?.complete ?? false]);
+}
+console.log(JSON.stringify(out));
+""" % STATIC, states)
+    assert sum(before for before, _ in got) > 10 and all(ok for _, ok in got)

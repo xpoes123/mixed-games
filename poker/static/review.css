@@ -87,6 +87,7 @@
 .rv-seat .many .rv-card { --w: calc(var(--cw) * .88); }
 .rv-seat:not(.me) .more .rv-card + .rv-card { margin-left: -5px; box-shadow: -1px 0 0 #0007; }
 .rv-seat:not(.me) .six .rv-card + .rv-card { margin-left: -7px; }
+.rv-seat:not(.me) .seven .rv-card + .rv-card { margin-left: -10px; } .rv-seat.me .seven .rv-card + .rv-card { margin-left: -6px; box-shadow: -1px 0 0 #0007; } /* no wider than six */
 .rv-seat.me .rv-card { --w: calc(var(--cw) * 1.65); }
 .rv-seat.me .many .rv-card { --w: calc(var(--cw) * 1.36); }
 .rv-seat.me.out .rv-card { filter: brightness(.55); }

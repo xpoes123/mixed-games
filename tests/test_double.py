@@ -9,6 +9,7 @@ from poker import handfile as hf
 from poker.engine import CARDS, Hand
 from poker.games import DOUBLE, GAMES, READY, SEATS, Stakes
 from poker.table import Table
+from test_engine import drawable
 from test_bomb import SCHEMA, settle, step
 from test_chances import js
 from test_engine_playouts import check_hidden_cards_change_nothing, check_views
@@ -217,7 +218,7 @@ def test_every_game_that_can(game, bomb):
         assert view["name"] == GAMES[game]["name"] + ", double board" and view["double"] is True
         me = rng.choice([None, *seats])
         obj = hf.dump_hand(hand, me)
-        assert (obj["v"], obj["game"]["key"], obj["game"]["boards"]) == (13 if game == "drawmaha49" else 11, f"{game}_double", 2)
+        assert (obj["v"], obj["game"]["key"], obj["game"]["boards"]) == (15 if game in ("sobacc", "sojack") else 13 if game == "drawmaha49" else 11, f"{game}_double", 2)
         assert fits(obj, SCHEMA, SCHEMA) and hf.loads(hf.dumps(obj)) == ([obj], []) and hf.compile_hand(obj).steps[-1]["stacks"] == hand.stacks()
         to_js.append((record(hand, start, me), obj))
         tally.update({"side pots": len({k[1] for k in got}) > 1, "fold": len(live) == 1, "shown": len(live) > 1})
@@ -328,7 +329,7 @@ def test_people_leave_and_the_server_starts_again_in_the_middle():
                 continue
             legal = t.hand.legal()
             if legal["draw"]:
-                move(t, "draw", now, cards=rng.sample(range(5), rng.randint(0, 5)))
+                move(t, "draw", now, cards=rng.sample(drawable(legal), rng.randint(0, 5)))
             elif legal["raise"] and rng.random() < .3:
                 move(t, legal["raise"]["kind"], now, amount=legal["raise"]["max"])
             else:

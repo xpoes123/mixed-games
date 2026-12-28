@@ -2,8 +2,8 @@
 
 `from poker.games import GAMES, ORDER, Stakes` and `from poker.engine import Hand, IllegalAction`
 
-- `ORDER` = `["td27", "lhe", "o8", "razz", "stud", "stud8", "nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "tictac", "tesseract", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc"]`. `GAMES[key]["name"]` is the display name.
-- **Only `READY` = `["nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "tictac", "tesseract", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc"]` can be played now.** Any other key raises `ValueError("game not ready")`, so offer `READY`, not
+- `ORDER` = `["td27", "lhe", "o8", "razz", "stud", "stud8", "nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "sobacc", "sojack", "sodraw", "tictac", "tesseract", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc"]`. `GAMES[key]["name"]` is the display name.
+- **Only `READY` = `["nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "sobacc", "sojack", "sodraw", "tictac", "tesseract", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc"]` can be played now.** Any other key raises `ValueError("game not ready")`, so offer `READY`, not
   `ORDER`. Everything below about limit, stud and draw games is the planned shape, coded but not tested.
 - `Stakes(small_bet=20, ante=4, bring_in=5, small_blind=5, big_blind=10)`. Whole chips.
   Limit games bet `small_bet` early and twice that late; their blinds are `small_bet // 2` and `small_bet`.
@@ -11,22 +11,25 @@
   `Stakes(**dict)` and `dataclasses.asdict(stakes)` convert. Bad values raise `ValueError` with a fixed message.
 - `Hand.new(...)` needs 2 to 6 distinct seats, every stack at least 1, button on one of the seats. Otherwise `ValueError`.
   `games.SEATS[key]` is how many players one deck serves with two whole boards, nothing burned: `(52 - 2 * BOARD[key]) // cards each`, so `nlhe` 21, `pineapple` 14, `plo` 10,
-  `plo5`, `omahabac` and `omahajack` 8, `plo6` and `sohe` 7, `tictac` 8. `tesseract` 9, with one board: two of sixteen cards do not go into a deck with six players. `drawmaha`, `drawmaha49`, `drawmabacc`, `drawmajack` and `tictacbacc` 6, because discards have to come back. More are refused too, whatever the table allows.
+  `plo5`, `omahabac` and `omahajack` 8, `plo6` and `sohe` 7, `tictac` 8. `tesseract` 9, with one board: two of sixteen cards do not go into a deck with six players. `drawmaha`, `drawmaha49`, `drawmabacc`, `drawmajack` and `tictacbacc` 6, because discards have to come back. `sobacc` and `sojack` 6: 42 cards and two boards are the whole deck. `sodraw` 6: 42 and a flop leave 7 for the draw, then discards come back. More are refused too, whatever the table allows.
   **A new hand can already be `done`** (blinds or antes put everyone all in). Check `done` after `new`, not only after `act`.
 
 ## Two boards all along: `double`
-- `Hand.new(..., double=True)`, for the games in `games.DOUBLE` (all but the square ones) and never in a flip: else `ValueError("bad double")`. `view()["double"]` is true then, and missing in every other hand. In the dump as `double`; dumps without it load as false.
+- `Hand.new(..., double=True)`, for the games in `games.DOUBLE` (all but the square ones and `sodraw`, where two flops would leave the last to draw only their own discards) and never in a flip: else `ValueError("bad double")`. `view()["double"]` is true then, and missing in every other hand. In the dump as `double`; dumps without it load as false.
 - PokerKit's `starting_board_count` is 2. Each street is dealt to the first board, then the second. `view()["boards"]` is always there, `wins[]` have `run` as after `run_twice`.
 - `waiting` is never `"runs"`. Each half of a pot is split into its parts as in a hand run twice, so the five cards you hold count once for each half: one part in all.
 - Enough cards: six players hold 30 and the flops take 6, so 16 are left for the draw, and then the discards of the others come back. A test has everybody throw all five away.
 - `rest_of_board()` gives the rest of the first board, then of the second.
 
-## Streets on which you pick: Crazy Pineapple and Simultaneous Omaha Hold'em
+## Streets on which you pick: Crazy Pineapple, Simultaneous Omaha Hold'em and its sisters
 - A street whose `draw` is a word, `"discard"`, instead of true: no betting, nobody gets a card, everybody in turn acts with `cards` = the positions picked. `engine.PICKS` says how many.
 - `legal()` then has a seventh key, `"pick": {"do": "discard", "count": 1}`; everything else is off. `Hand.usual_pick()` is what to send for somebody who does not choose (`hands.usual`). SECRET.
 - `log`: `{"type": "discard", "seat"}`, nothing more. The card leaves `held` and is in no view, its owner's included.
-- `"split"` is the other one, with two cards: the ones for Hold'em. They move to the front of `held`, and `players[].split` is true from then on. `_sorted` keeps the two parts apart, so an open hand
+- `"split"` is the other one, with the cards for one of the two hands: in `sohe` two for Hold'em. They move to the front of `held`, and `players[].split` is true from then on. `_sorted` keeps the two parts apart, so an open hand
   shows the split; until then nobody else is told more than that it was done. The hands are `HoldemTwoHand` and `OmahaFourHand`, `half` is `"holdem"` and `"omaha"`.
+- `games.SPLITS` = `{game: the hand type of the picked cards}`; its `cut` is how many are picked, and nothing else in the engine, the bots or the table knows the number. `sobacc` and `sojack` pick three
+  (`BaccFirstHand`, `BlackjackFirstHand`: without the board, so one part in all with two boards), `sodraw` two and keeps five for `OwnRestHand`. Its draw comes after the flop's betting:
+  `legal()["draw"]` is `{"max": 5, "open": True, "from": 2}`, and a position before `from` is `bad_cards`. If everybody is bust in `sojack`, the Omaha hand takes that part.
 - All-in hands are shown, and `ask_runs` asks, only after the last pick. `rest_of_board()` works, also before the pick: it uses no cards.
 
 ## Tic Tac Tomaha

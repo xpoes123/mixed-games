@@ -5,7 +5,7 @@ import shutil
 
 import pytest
 
-from poker.games import ONCE, READY  # ONCE: those on the square, which have no second board either
+from poker.games import DOUBLE, ONCE, READY  # ONCE: those on the square, which have no second board either
 from test_review import STATIC, node
 from test_table import NOW, host, make, move
 
@@ -53,7 +53,7 @@ def test_won_and_lost_is_what_the_stacks_say(game):
         assert all(n == 0 for s, n in want.items() if str(s) not in net) and sum(net.values()) == 0
 
 
-@pytest.mark.parametrize("game", [g for g in READY if g not in ONCE])
+@pytest.mark.parametrize("game", [g for g in READY if g in DOUBLE])
 def test_won_and_lost_and_the_parts_on_two_boards(game):
     hands = [h for h in (played(game, seed, False, True) for seed in range(16)) if any(w["hand"] for w in h[0]["wins"])]
     assert len(hands) > 3 and all(h["double"] and len(h["boards"]) == 2 for h, _ in hands)

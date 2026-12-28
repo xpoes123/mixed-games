@@ -10,11 +10,11 @@ import pytest
 
 from poker.engine import CARDS, Hand
 from poker.games import BOARD, Stakes
-from test_engine import choose_cards
+from test_engine import choose_cards, drawable
 from test_review import STATIC, node
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
-PARTS = {"nlhe": None, "pineapple": None, "plo": None, "plo5": None, "plo6": None, "tictac": ["line"], "tesseract": ["line4"], "drawmaha": ["omaha", "draw"], "drawmaha49": ["omaha", "points"], "omahabac": ["omaha", "bacc"], "omahajack": ["omaha", "blackjack"], "sohe": ["omaha", "holdem"],
+PARTS = {"nlhe": None, "pineapple": None, "plo": None, "plo5": None, "plo6": None, "tictac": ["line"], "tesseract": ["line4"], "drawmaha": ["omaha", "draw"], "drawmaha49": ["omaha", "points"], "omahabac": ["omaha", "bacc"], "omahajack": ["omaha", "blackjack"], "sohe": ["omaha", "holdem"], "sobacc": ["omaha", "bacc"], "sojack": ["omaha", "blackjack"], "sodraw": ["holdem", "draw"],
          "drawmabacc": ["omaha", "draw", "bacc"], "drawmajack": ["omaha", "draw", "blackjack"], "tictacbacc": ["line", "draw", "bacc"]}
 SQUARES = ("tictac", "tictacbacc", "tesseract")
 SPOTS = int(os.environ.get("SPOTS", 2))  # for each game and street
@@ -50,7 +50,7 @@ def all_in(game, street, rng, players=3, flip=None):
             if not flip and hand.view(None)["street"] != "draw" and rng.random() < .1 and legal["call"] and players > 2:
                 hand.act(hand.to_act, "fold")
             elif legal["draw"]:
-                away = rng.sample(range(5), rng.choice([0, 1, 1, 1, 2, 3]))
+                away = rng.sample(drawable(legal), rng.choice([0, 1, 1, 1, 2, 3]))
                 hand.act(hand.to_act, "draw", cards=away, flag=len(away) == 1)
             elif legal["draw_keep"]:
                 hand.act(hand.to_act, "draw_keep", flag=rng.random() < .5)
@@ -166,7 +166,7 @@ def test_it_only_has_what_it_is_given():
     assert not re.search(r"fetch|WebSocket|document|window|localStorage|globalThis|import\(|postMessage|seals|rabbit", source)
 
 
-@pytest.mark.parametrize("game", ["drawmaha", "drawmaha49", "drawmabacc", "drawmajack", "tictacbacc"])
+@pytest.mark.parametrize("game", ["drawmaha", "drawmaha49", "drawmabacc", "drawmajack", "tictacbacc", "sodraw"])
 def test_nothing_is_open_before_the_draw(game):
     """So there is no number either: until the last draw somebody's hand is closed, or it is somebody's turn."""
     for seed in range(8):
@@ -174,12 +174,14 @@ def test_nothing_is_open_before_the_draw(game):
         hand, draws = Hand.new("h", game, [(i, 40000) for i in range(3)], 0, BIG, ask_runs=True), 0
         while not hand.done and hand.waiting != "runs":
             view = hand.view(None)
-            if view["street"] in ("preflop", "flop", "corners", "draw"):
+            if view["street"] in ("preflop", "split", "flop", "corners", "draw"):
                 assert hand.to_act is not None and any(c.get("down") for p in view["players"] for c in p["cards"])
                 draws += view["street"] == "draw"
             legal = hand.legal()
+            if choose_cards(hand, rng):
+                continue
             if legal["draw"]:
-                hand.act(hand.to_act, "draw", cards=rng.sample(range(5), 1), flag=True)
+                hand.act(hand.to_act, "draw", cards=rng.sample(drawable(legal), 1), flag=True)
             elif legal["draw_keep"]:
                 hand.act(hand.to_act, "draw_keep", flag=False)
             elif legal["raise"]:

@@ -10,9 +10,11 @@ const rank = (c) => id(c) >> 2;
 
 /** One hand: the function fills `out` with a number for each part on a given board. More is better, below 0 is no hand (bust). */
 function player(cards, parts) {
-  if (parts.includes("holdem")) { // split: two for Hold'em, then four for Omaha
-    const two = player(cards.slice(0, 2), ["high"]), four = player(cards.slice(2), ["omaha"]);
-    return (b, out, threes) => { two(b, out); const v = out[0]; four(b, out, threes); out[1] = v; };
+  const cut = parts.includes("holdem") ? 2 : cards.length === 7 ? 3 : 0;
+  if (cut) { // split: the first cards are for Hold'em, baccarat or blackjack, the others for Omaha or a hand of their own
+    const one = cards.slice(0, cut), rest = cards.slice(cut), fixed = (v) => (b, out) => { out[0] = v; };
+    const plays = parts.map((p) => (p === "holdem" ? player(one, ["high"]) : p === "omaha" ? player(rest, ["omaha"]) : fixed(p === "draw" ? best(...masks(rest), 5) : LEFT[p](one.map(rank)))));
+    return (b, out, threes) => { const v = plays.map((play) => { play(b, out, threes); return out[0]; }); v.forEach((x, k) => { out[k] = x; }); };
   }
   if (cards.length === 2) {
     const [c, d, h, s] = masks(cards);

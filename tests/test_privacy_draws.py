@@ -22,12 +22,12 @@ def check_rest(ref, text):
     assert not [salt for deck in ref.secret.values() for salt in deck if salt in text], "a salt in an answer"
 
 
-@pytest.mark.parametrize("game, seed", [("drawmaha", 0), ("drawmaha49", 5), ("drawmabacc", 1), ("drawmajack", 2), ("tictacbacc", 3), ("drawmabacc double", 4)])
+@pytest.mark.parametrize("game, seed", [("drawmaha", 0), ("drawmaha49", 5), ("drawmabacc", 1), ("drawmajack", 2), ("tictacbacc", 3), ("drawmabacc double", 4), ("sodraw", 6)])
 def test_draws_never_leak_a_card(tmp_path, monkeypatch, game, seed):
     game, _, double = game.partition(" ")
     ref, rng, tally = Referee(), random.Random(seed), Counter()
     ref.watch(monkeypatch)
-    with site(tmp_path / "p.db", clock=Clock(turn=30, bank=30, between_hands=0.5, runout=0.05)) as s:
+    with site(tmp_path / "p.db", clock=Clock(turn=30, bank=30, between_hands=2, runout=0.05)) as s:
         players = table(s, 5, games=[game], double=bool(double), run_twice="ask")
         stranger, away = Player(s, "Zed"), players[3]
 
@@ -51,11 +51,16 @@ def test_draws_never_leak_a_card(tmp_path, monkeypatch, game, seed):
             def send(action, **fields):
                 assert p.send("act", hand=hand["hand"], turn=hand["turn"], action=action, **fields).get("ok")
                 wait_for(lambda: all(q.state["hand"]["turn"] > hand["turn"] for q in players))
+            if pick := p.state["legal"].get("pick"):
+                tally["split"] += 1
+                if tally["split"] % 5 == 0:
+                    back(rng.choice(players))
+                return send(pick["do"], cards=rng.sample(range(7), pick["count"]))
             if p.state["legal"]["draw_keep"]:
                 back(rng.choice(players))
                 keep = tally["keep"] <= tally["refuse"]
                 card, tally["keep" if keep else "refuse"] = cards(p)[-1], tally["keep" if keep else "refuse"] + 1
-                assert all(cards(q) == [None] * 4 + [card] for q in players if q is not p)
+                assert all(cards(q) == [None] * (len(cards(p)) - 1) + [card] for q in players if q is not p)
                 return send("draw_keep", keep=keep)
             what, count = DRAWS[tally["draws"] % 6] if plan != "throw" else DRAWS[-1]
             tally["draws"] += 1
@@ -63,17 +68,18 @@ def test_draws_never_leak_a_card(tmp_path, monkeypatch, game, seed):
                 back(p if tally["draws"] % 8 else rng.choice([q for q in players if q is not p]))
                 tally["reconnect"] += 1
                 ask_around()
-            before, out = cards(p), rng.sample(range(5), count)
+            before, first = cards(p), p.state["legal"]["draw"].get("from", 0)
+            out = rng.sample(range(first, first + 5), count)
             send("draw", cards=out, **({"open": True} if what in ("keep", "refuse") else {}))
             tally[what if count != 1 else "one"] += 1
             left = [c for i, c in enumerate(before) if i not in out]
-            assert cards(p)[:len(left)] == left and len(cards(p)) == 5 or p.state["hand"]["done"] or p.state["hand"]["to_act"] is None
+            assert cards(p)[:len(left)] == left and len(cards(p)) == len(before) or p.state["hand"]["done"] or p.state["hand"]["to_act"] is None
 
         def mood():
             hand = players[0].state["hand"]
             facing = any("legal" in q.state and q.state["legal"]["call"] is not None for q in players)
             return {"down": .9, "throw": .9, "all in": .1, "early": .4 if facing else .1, "random": rng.random(),
-                    "turn": .9 if hand["street"] in ("preflop", "flop", "corners") else .4 if facing else .1}[plan]
+                    "turn": .9 if hand["street"] in ("preflop", "split", "flop", "corners") else .4 if facing else .1}[plan]
 
         players[0].do("start")
         for number, plan in enumerate(PLANS):
@@ -91,7 +97,7 @@ def test_draws_never_leak_a_card(tmp_path, monkeypatch, game, seed):
             if len(done["board"]) < BOARD[game]:
                 ref.hunted[done["hand"]] = in_it[-1].id
                 reply = in_it[-1].send("rabbit", hand=done["hand"])
-                if done["street"] in ("preflop", "flop", "corners", "draw"):  # the draw would have changed the cards
+                if done["street"] in ("preflop", "split", "flop", "corners", "draw"):  # the draw would have changed the cards
                     assert reply["error"] == "too_late"
                 else:
                     assert reply.get("ok")

@@ -55,9 +55,9 @@ HEADERS = {
     "Cross-Origin-Resource-Policy": "same-origin",
     "X-Robots-Tag": "noindex, nofollow",
 }
-# burst, then this many per second. Everything is per IP except message, chat, throw and ping, which are per person.
+# burst, then this many per second. Everything is per IP except message, chat, throw, ping and screen, which are per person.
 LIMITS = {"status": (60, 5), "create": (10, 1 / 360), "practice": (6, 1 / 60), "request": (10, 1 / 30), "takeover": (10, 1 / 60),
-          "connect": (30, 1), "message": (20, 5), "chat": (5, 0.5), "throw": (3, 0.25), "ping": (40, 5)}
+          "connect": (30, 1), "message": (20, 5), "chat": (5, 0.5), "throw": (3, 0.25), "ping": (40, 5), "screen": (6, 0.2)}
 KEYS, KEY_SECONDS = 64, 120  # answers remembered per person, for commands sent again
 MAX_REPLIES = 100  # waiting for one slow socket
 HOLD_SECONDS = 240  # an update that takes longer has gone wrong: the tables go on
@@ -120,6 +120,7 @@ class Sock:
     def __init__(self, ws: WebSocket, token: str, person: str):
         self.ws, self.token, self.person = ws, token, person
         self.fresh = True  # has not been sent a state yet
+        self.small = False  # the page said that it is on a phone. Known only as long as this connection lives
         self.replies: list[str] = []
         self.state: str | None = None
         self.pong: str | None = None
@@ -168,6 +169,10 @@ class Room:
         self.stored_seq = 0  # the game log may take events up to here
         self.logging = False
         self.bots: dict[str, tuple[tuple, asyncio.TimerHandle]] = {}  # bot -> what it was asked last, and when it answers
+
+    def small(self) -> set[str]:
+        """Who plays on a phone: what counts is their newest connection."""
+        return {pid for pid, small in {s.person: s.small for s in self.socks}.items() if small}
 
     @asynccontextmanager
     async def turn(self):
@@ -373,14 +378,20 @@ class Server:
         """Send each person their own view, and only if it changed: a change you cannot see must not reach you
         as an identical message whose timing says something happened. `sender` gets a version even if their socket is gone."""
         for s in list(room.socks):
-            if (p := room.table.person(s.token)) is None or p.id != s.person:
+            if (p := room.table.who(s.token)) is None:
                 room.socks.remove(s)
                 s.kill(4001)
-        by_person: dict[str, list[Sock]] = {sender: []} if sender in room.table.people else {}
+            elif p.id != s.person:  # got up to watch, or got a seat: the same browser, so the same socket
+                room.sent[p.id] = "", room.sent.get(s.person, ("", 0))[1]  # their page only takes what is newer than what it has
+                s.person, s.fresh = p.id, True
+        for pid in room.table.online - {s.person for s in room.socks} - room.leaving.keys() - set(room.table.bots):
+            self._leaves(room, pid)  # it was connected under its other id, whose timer means nobody now
+        room.table.small = room.small()
+        by_person: dict[str, list[Sock]] = {sender: []} if sender in room.table.people or sender in room.table.watchers else {}
         for s in room.socks:
             by_person.setdefault(s.person, []).append(s)
         for pid, socks in by_person.items():
-            view = room.table.view_for(pid, now)
+            view = room.table.state_for(pid, now)
             text = json.dumps(view)
             last, version = room.sent.get(pid, ("", 0))
             if text != last or any(s.fresh for s in socks):
@@ -392,7 +403,7 @@ class Server:
                     s.push(message)
         # Without a socket only the version is kept: it must go on rising for them, but their cards need not stay here.
         room.sent = {pid: last if by_person.get(pid) else ("", last[1]) for pid, last in room.sent.items()
-                     if pid in room.table.people}
+                     if pid in room.table.people or pid in room.table.watchers}
         self._set_timer(room)
         self._wake_bots(room, now)
 
@@ -426,7 +437,7 @@ class Server:
                 _log_error("timer", e)
                 room.timer = asyncio.get_running_loop().call_later(1, self._ring, room)
                 return
-            if not room.socks:
+            if not any(s.person in room.table.people for s in room.socks):
                 room.active = active  # a table playing on by itself still expires
             self._tell(room, now)
 
@@ -726,7 +737,7 @@ class Server:
             self.limit("connect", ws)
             token = self.token(ws)
             room = self.room(code)
-            person = room.table.person(token)
+            person = room.table.who(token)
             if not person:
                 raise Refused("not_found")  # the same answer as for a table that does not exist
             if self.ips[ip] >= self.config.max_sockets_ip or self.ips.total() >= self.config.max_sockets:
@@ -740,6 +751,8 @@ class Server:
             await ws.accept()
             async with room.turn() as now:
                 self._alive(room)
+                person = room.table.who(token) or person  # they may have got a seat, or got up, since
+                sock.person = person.id
                 mine = [s for s in room.socks if s.person == person.id]
                 for old in mine[:max(0, len(mine) + 1 - self.config.max_tabs)]:
                     room.socks.remove(old)
@@ -747,7 +760,8 @@ class Server:
                 room.socks.append(sock)
                 if timer := room.leaving.pop(person.id, None):
                     timer.cancel()
-                room.active = now
+                if person.id in room.table.people:  # somebody who only watches does not keep a table alive that nobody plays at
+                    room.active = now
                 if room.table.set_online(person.id, True, now):
                     await self._save(room, now)
                 self._tell(room, now)  # also drops this socket if the person was removed meanwhile
@@ -772,8 +786,15 @@ class Server:
                 room.socks.remove(sock)
             if room.key in self.rooms and sock.person in room.table.online and not any(s.person == sock.person for s in room.socks):
                 self._leaves(room, sock.person)
+            elif room.key in self.rooms and room.small() != room.table.small:  # an older connection is their newest now
+                self._spawn("screen", self._screen(room))
             with suppress(Exception):  # already closed by the other side
                 await ws.close(sock.close_code)
+
+    async def _screen(self, room: Room) -> None:
+        async with room.turn() as now:
+            if room.key in self.rooms and room.small() != room.table.small:
+                self._tell(room, now)
 
     async def _read(self, room: Room, sock: Sock) -> None:
         strikes = 0
@@ -792,16 +813,21 @@ class Server:
             # Kept apart from commands: a ping waits for no lock, costs no message, and says nothing about being here.
             ping = type(raw) is dict and raw.keys() == {"type", "t"} and raw["type"] == "ping" \
                 and type(raw["t"]) in (int, float) and abs(raw["t"]) < 2**53
-            if not self.limiter.take("ping" if ping else "message", f"{room.key}{sock.person}"):
+            screen = type(raw) is dict and raw.keys() == {"type", "small"} and raw["type"] == "screen" and type(raw["small"]) is bool  # the same goes for this
+            if screen:
+                sock.small = raw["small"]  # in any case, so that what counts is the last word. Said too often, it is told with the next state
+            if not self.limiter.take("ping" if ping else "screen" if screen else "message", f"{room.key}{sock.person}"):
                 strikes += 1
                 if strikes > 50:
                     sock.close_code = 1008
                     return
-                if not ping:
+                if not ping and not screen:
                     sock.reply({"re": _id(raw), "error": "slow_down"})
             elif ping:
                 sock.pong = json.dumps({"type": "pong", "t": raw["t"], "now": int(time.time() * 1000)})
                 sock.wake.set()
+            elif screen:
+                self._spawn("screen", self._screen(room))
             else:
                 # Its own task, so that pings behind it need not wait, and it is finished even if this socket dies now.
                 # Tasks start in the order they were made, so commands keep their order.
@@ -809,7 +835,7 @@ class Server:
 
     async def _command(self, room: Room, sock: Sock, raw: object) -> None:
         async with room.turn() as now:
-            p = room.table.person(sock.token) if room.key in self.rooms else None
+            p = room.table.who(sock.token) if room.key in self.rooms else None
             if not p or p.id != sock.person:
                 return sock.kill(4001)
             re_id = _id(raw)
@@ -826,7 +852,8 @@ class Server:
             try:
                 room.table.tick(now)  # a turn that ran out a moment ago is over, whoever gets here first
                 try:
-                    answer = {"ok": True, **room.table.command(p.id, raw, now)}
+                    do = room.table.watch_command if p.id in room.table.watchers else room.table.command
+                    answer = {"ok": True, **do(p.id, raw, now)}
                 except Refused as e:
                     answer = {"error": e.code}
             except Exception as e:
@@ -841,12 +868,13 @@ class Server:
                     answer = {"error": "server"}
             if room.key not in self.rooms:
                 return
+            p = room.table.who(sock.token) or p  # with `watch` they are somebody else now
             try:
                 self._tell(room, now, p.id)
             except Exception:
                 sock.kill(1011)  # or the browser would wait for an answer that never comes
                 raise
-            if room.table.person(sock.token) is None:
+            if room.table.who(sock.token) is None:
                 return  # they left
             if "ok" in answer:
                 answer["version"] = room.sent[p.id][1]

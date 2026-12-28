@@ -58,7 +58,7 @@ def visit(browser, base, name, out, hands):
     g.keyboard.press("Escape"); g.keyboard.press("p"); g.wait_for_timeout(500); shot("4-players")
     need(g.locator("#view-players .who small", has_text="Bot").count() >= 1, "the bots are not marked in Players")
     need(not g.locator("#panel").get_by_role("button", name="Copy link").is_visible(), "Copy link in Players")
-    g.locator("#tab-settings").click(); g.wait_for_timeout(300)
+    g.locator("#tab-settings").click(); g.get_by_role("tab", name="Host").click(); g.wait_for_timeout(300)
     need(not g.get_by_role("button", name="Lock the table").is_visible(), "Lock at a practice table")
     g.locator("#tab-players").click()
     before = list(errs)  # after this the page may still ask about the table it has just closed, and hear 404

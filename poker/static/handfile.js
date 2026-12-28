@@ -1,7 +1,7 @@
-// The JSON hand format, versions 1 to 14: docs/HANDS.md. Same checks and same messages as poker/handfile.py.
+// The JSON hand format, versions 1 to 15: docs/HANDS.md. Same checks and same messages as poker/handfile.py.
 // Imported text is untrusted: everything returned is rebuilt field by field, and unknown fields are refused.
-export const VERSION = 1; // what is written, unless the hand needs a newer word. 2: a board run twice. 3: draws in turn, open cards, HANDS_3. 4: bomb pots. 5: three parts. 6: HANDS_6. 7: discard. 8: cents. 9: straddles. 10: split. 11: two boards all along. 12: HANDS_12. 13: HANDS_13. 14: HANDS_14
-const VERSIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
+export const VERSION = 1; // what is written, unless the hand needs a newer word. 2: a board run twice. 3: draws in turn, open cards, HANDS_3. 4: bomb pots. 5: three parts. 6: HANDS_6. 7: discard. 8: cents. 9: straddles. 10: split. 11: two boards all along. 12: HANDS_12. 13: HANDS_13. 14: HANDS_14. 15: HANDS_15, splits of three
+const VERSIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
 export const LIMITS = { bytes: 4194304, hands: 500, actions: 500, seats: 10, chips: 1000000000000, name: 40 };
 
 const LIMIT_TYPES = ["no", "pot", "fixed"], FORCED = ["blinds", "bring_in"];
@@ -12,7 +12,11 @@ const HANDS_10 = ["omaha_four", "holdem_two"]; // new in version 10
 const HANDS_12 = ["line_bacc"]; // new in version 12: bacc_left takes any three of the board
 const HANDS_13 = ["own_points"]; // new in version 13
 const HANDS_14 = ["line4_high"]; // new in version 14
-// `draw` of a street on which nobody gets new cards, the action it asks for: how many cards that names, and since which version.
+const HANDS_15 = ["bacc_first", "blackjack_first", "own_rest"]; // new in version 15
+/** How many cards a split picks, by the hand type they are for. They are the first of the hand from then on. 0 in a game without. */
+const CUT = { holdem_two: 2, bacc_first: 3, blackjack_first: 3 };
+export const cutOf = (g) => CUT[g.hands.find((h) => CUT[h])] || 0;
+// `draw` of a street on which nobody gets new cards, the action it asks for: how many cards that names, and since which version. A split names cutOf(game): three only since version 15.
 const PICKS = { discard: [1, 7], split: [2, 10] };
 const isPick = (x) => typeof x === "string" && Object.hasOwn(PICKS, x);
 const HALVES = ["high", "low", "omaha", "draw", "bacc", "blackjack", "holdem", "points"]; // the first two are all that versions 1 and 2 know
@@ -36,7 +40,7 @@ const triple = () => [street("before the draw", "ddddd", 0, false, "small"), str
   street("second draw", "", 0, true, "big"), street("third draw", "", 0, true, "big")];
 const drawFlop = () => flop("ddddd").toSpliced(2, 0, street("draw", "", 0, true, "none"));
 const pineapple = () => flop("ddd").toSpliced(2, 0, street("discard", "", 0, "discard", "none"));
-const halved = () => flop("dddddd").toSpliced(1, 0, street("split", "", 0, "split", "none"));
+const halved = (hole = "dddddd") => flop(hole).toSpliced(1, 0, street("split", "", 0, "split", "none"));
 const square = () => [street("preflop", "dddd", 0, false, "small"), street("corners", "", 4, false, "small"), street("edges", "", 4, false, "big"), street("centre", "", 1, false, "big")];
 const square4 = () => [...square().slice(0, 2), street("sides", "", 8, false, "big"), street("middle", "", 4, false, "big")];
 const drawSquare = () => square().with(0, street("preflop", "ddddd", 0, false, "small")).toSpliced(2, 0, street("draw", "", 0, true, "none"));
@@ -59,6 +63,9 @@ export const GAMES = new Map([
   rules("tictac", "Tic Tac Tomaha", "pot", "blinds", ["line_high"], POSITION, square()),
   rules("tesseract", "Tic Tac Tesseract", "pot", "blinds", ["line4_high"], POSITION, square4()),
   rules("sohe", "Simultaneous Omaha Hold'em", "pot", "blinds", ["omaha_four", "holdem_two"], POSITION, halved()),
+  rules("sobacc", "Simultaneous Omaha Baccarat", "pot", "blinds", ["omaha_four", "bacc_first"], POSITION, halved("ddddddd")),
+  rules("sojack", "Simultaneous Omaha Blackjack", "pot", "blinds", ["omaha_four", "blackjack_first"], POSITION, halved("ddddddd")),
+  rules("sodraw", "Simultaneous Hold'em Draw", "pot", "blinds", ["holdem_two", "own_rest"], POSITION, halved("ddddddd").toSpliced(3, 0, street("draw", "", 0, true, "none"))),
   rules("drawmaha", "Drawmaha", "pot", "blinds", ["omaha_high", "own_high"], POSITION, drawFlop()),
   rules("omahabac", "Omahabac", "pot", "blinds", ["omaha_high", "bacc_left"], POSITION, flop("ddddd")),
   rules("omahajack", "Omahajack", "pot", "blinds", ["omaha_high", "blackjack_left"], POSITION, flop("ddddd")),
@@ -121,9 +128,9 @@ function cards(x, path, low, high, unknown) {
 }
 const matches = (x, path, pattern, what) => (typeof x === "string" && pattern.test(x) ? x : fail(`${path}: ${what}`));
 
-const PART = { own_high: "draw", bacc_left: "bacc", line_bacc: "bacc", blackjack_left: "blackjack", holdem_two: "holdem", own_points: "points" };
+const PART = { own_high: "draw", bacc_left: "bacc", line_bacc: "bacc", blackjack_left: "blackjack", holdem_two: "holdem", own_points: "points", bacc_first: "bacc", blackjack_first: "blackjack", own_rest: "draw" };
 /** What the parts of a split pot are called, in the order of the game's hands: `half` in a win. */
-export const halves = ({ hands }) => (hands.length > 1 && hands.slice(1).every((h) => PART[h]) ? ["omaha", ...hands.slice(1).map((h) => PART[h])] : ["high", "low"].slice(0, hands.length));
+export const halves = ({ hands }) => (hands.length > 1 && hands.slice(1).every((h) => PART[h]) ? [PART[hands[0]] || "omaha", ...hands.slice(1).map((h) => PART[h])] : ["high", "low"].slice(0, hands.length));
 /** Does this game need version 3? */
 const newWords = (g) => g.hands.some((h) => HANDS_3.includes(h)) || g.streets.some((s) => s.bet === "none");
 
@@ -136,11 +143,11 @@ function readGame(o, v) {
   fields(o, "game", ["key", "name", "limit", "cap", "forced", "hands", "opens", "streets"], v > 10 ? ["boards"] : []);
   const g = {
     key: matches(o.key, "game.key", /^[a-z0-9_]{1,20}$/, "must be 1 to 20 of a-z, 0-9 and _"),
-    name: text(o.name, "game.name", LIMITS.name),
+    name: text(o.name, "game.name", v > 14 ? 48 : LIMITS.name),
     limit: oneOf(o.limit, "game.limit", LIMIT_TYPES),
     cap: o.cap === null ? null : int(o.cap, "game.cap", 1, 100),
     forced: oneOf(o.forced, "game.forced", FORCED),
-    hands: list(o.hands, "game.hands", 1, v > 4 ? 3 : 2).map((h) => oneOf(h, "game.hands", [...HANDS, ...(v > 2 ? HANDS_3 : []), ...(v > 5 ? HANDS_6 : []), ...(v > 9 ? HANDS_10 : []), ...(v > 11 ? HANDS_12 : []), ...(v > 12 ? HANDS_13 : []), ...(v > 13 ? HANDS_14 : [])])),
+    hands: list(o.hands, "game.hands", 1, v > 4 ? 3 : 2).map((h) => oneOf(h, "game.hands", [...HANDS, ...(v > 2 ? HANDS_3 : []), ...(v > 5 ? HANDS_6 : []), ...(v > 9 ? HANDS_10 : []), ...(v > 11 ? HANDS_12 : []), ...(v > 12 ? HANDS_13 : []), ...(v > 13 ? HANDS_14 : []), ...(v > 14 ? HANDS_15 : [])])),
     opens: list(o.opens, "game.opens", 2, 2).map((h) => oneOf(h, "game.opens", OPENS)),
     streets: list(o.streets, "game.streets", 1, 10).map((s, i) => {
       const path = `game.streets[${i}]`;
@@ -216,7 +223,7 @@ function readAction(o, v) {
     else if (k === "amount") a.amount = int(o.amount, "amount", 1, LIMITS.chips);
     else if (k === "name") a.name = text(o.name, "name", LIMITS.name);
     else if (k === "keep") a.keep = bool(o.keep, "keep");
-    else if (k === "cards") a.cards = cards(o.cards, "cards", PICKS[type]?.[0] ?? (type === "draw" ? 0 : 1), PICKS[type]?.[0] ?? (type === "board" && v > 13 ? 8 : 7), type === "draw" || isPick(type));
+    else if (k === "cards") a.cards = cards(o.cards, "cards", PICKS[type]?.[0] ?? (type === "draw" ? 0 : 1), type === "split" && v > 14 ? 3 : PICKS[type]?.[0] ?? (type === "board" && v > 13 ? 8 : 7), type === "draw" || isPick(type));
     else if (Object.hasOwn(o, k)) a[k] = cards(o[k], k, 1, 7, k === "down");
   }
   if (Object.hasOwn(o, "open")) a.open = bool(o.open, "open") || fail("open: must be true or left out"); // only written when it is
@@ -236,7 +243,7 @@ function numbered(i, run) {
 /** Shape only. Gives a clean copy with the fields in the documented order. */
 function read(o) {
   fields(o, "hand", ["v", "game", "stakes", "button", "me", "seats", "complete", "actions", "results"], ["id", "at", "bomb", "cents"]);
-  if (!VERSIONS.includes(o.v)) fail("hand: only versions 1 to 14 can be read");
+  if (!VERSIONS.includes(o.v)) fail("hand: only versions 1 to 15 can be read");
   if (Object.hasOwn(o, "bomb") && o.v < 4 || Object.hasOwn(o, "cents") && o.v < 8) fail("hand: unknown field");
   const h = { v: o.v };
   if (Object.hasOwn(o, "id")) h.id = matches(o.id, "id", /^[A-Za-z0-9_-]{1,40}$/, "must be 1 to 40 letters, digits, - or _");
@@ -283,8 +290,8 @@ class Table {
     this.hand = hand;
     this.players = hand.seats.map(({ seat, stack }) =>
       ({ seat, stack, bet: 0, put: 0, won: 0, folded: false, mucked: false, shown: false, cards: [], drew: [], split: false }));
-    this.halved = hand.game.hands.includes("holdem_two"); // then p.split: the first two cards are for Hold'em, the others for Omaha
-    if (this.halved && hand.game.streets.every((s) => s.draw !== "split")) for (const p of this.players) p.split = true; // in a flip nobody splits: the cards come like that
+    this.cut = cutOf(hand.game); // then p.split: the first `cut` cards are those that were picked, the others for the other hand
+    if (this.cut && hand.game.streets.every((s) => s.draw !== "split")) for (const p of this.players) p.split = true; // in a flip nobody splits: the cards come like that
     const right = this.players.filter((p) => p.seat <= hand.button);
     this.ring = [...this.players.filter((p) => p.seat > hand.button), ...right]; // left of the button first
     this.street = -1;
@@ -392,11 +399,11 @@ class Table {
   }
 
   /** Turn cards of this player face up, or name cards nobody knew. */
-  /** A whole hand that was split comes with the two for Hold'em first. */
+  /** A whole hand that was split comes with the picked cards first. */
   reveal(p, shown) {
     if (!p.split || shown.length !== p.cards.length) return this.turnUp(p, shown, p.cards);
-    this.turnUp(p, shown.slice(0, 2), p.cards.slice(0, 2));
-    this.turnUp(p, shown.slice(2), p.cards.slice(2));
+    this.turnUp(p, shown.slice(0, this.cut), p.cards.slice(0, this.cut));
+    this.turnUp(p, shown.slice(this.cut), p.cards.slice(this.cut));
   }
 
   turnUp(p, shown, cards) {
@@ -532,6 +539,7 @@ class Table {
     const pick = this.hand.game.streets[this.street].draw;
     if (isPick(a.type)) {
       if (pick !== a.type || this.toDraw[0] !== p.seat) fail(isPick(pick) && this.toDraw.length ? `seat ${this.toDraw[0]} must ${pick} first` : `there is no ${a.type} now`);
+      if (a.type === "split" && a.cards.length !== this.cut) fail(this.cut ? `a split names ${this.cut} cards in this game` : "nothing in this game says what a split is for");
       const picked = [];
       for (const card of a.cards) {
         const i = p.cards.findIndex((c) => c.card === (card === "??" ? null : card));
@@ -553,9 +561,10 @@ class Table {
       }
       if (this.toDraw[0] !== p.seat) fail(this.toDraw.length ? `seat ${this.toDraw[0]} must draw first` : "there is no draw now");
       if (a.open && (!this.inTurn || a.cards.length !== 1)) fail("only a single card can be drawn open, and only when players draw in turn");
+      const first = p.split ? this.cut : 0; // what was picked in a split stays
       for (const card of a.cards) {
-        const i = p.cards.findIndex((c) => c.card === (card === "??" ? null : card));
-        if (i < 0) fail(card === "??" ? `seat ${p.seat} has no unknown card to discard` : `seat ${p.seat} does not hold ${card}`);
+        const i = p.cards.findIndex((c, k) => k >= first && c.card === (card === "??" ? null : card));
+        if (i < 0) fail(card === "??" ? `seat ${p.seat} has no unknown card to discard` : `seat ${p.seat} does not hold ${card}${first ? " among the cards that can be drawn to" : ""}`);
         p.cards.splice(i, 1);
       }
       p.drew.push(a.cards.length);
@@ -671,7 +680,7 @@ class Table {
       p.cards = h.cards.map((c) => ({ card: c === "??" ? null : c, up: h.shown && c !== "??" }));
       p.folded = h.folded;
       p.shown = h.shown;
-      p.split ||= this.halved && h.shown;
+      p.split ||= this.cut > 0 && h.shown;
     }
     const second = a.board2 || [], apart = second.findIndex((c, i) => i < this.board.length && c !== this.board[i]);
     const shared = apart < 0 ? second.length : apart;
@@ -785,7 +794,7 @@ export function parse(source) {
     all = [data];
     if (data !== null && typeof data === "object" && !Array.isArray(data) && Object.hasOwn(data, "hands")) {
       fields(data, "file", ["v", "hands"]);
-      if (!VERSIONS.includes(data.v)) fail("file: only versions 1 to 14 can be read");
+      if (!VERSIONS.includes(data.v)) fail("file: only versions 1 to 15 can be read");
       all = list(data.hands, "hands", 1, LIMITS.hands);
     }
   } catch (e) {
@@ -865,7 +874,7 @@ export function fromRecord(rec) {
   const people = [...rec.players].sort((a, b) => a.seat - b.seat);
   const flip = rec.kind === "flip" ? (rec.log || []).find((e) => e.type === "ante")?.amount ?? 0 : 0; // the ante is all that a player has in it
   const boards = rec.boards ? rec.boards.map(faces) : [faces(rec.board)];
-  const hand = { v: Math.max(rec.cents ? 8 : 0, rec.log?.some((e) => e.type === "straddle") ? 9 : 0, game.hands.some((h) => HANDS_14.includes(h)) ? 14 : game.hands.some((h) => HANDS_13.includes(h)) ? 13 : game.hands.some((h) => HANDS_12.includes(h)) ? 12 : game.boards ? 11 : game.hands.some((h) => HANDS_10.includes(h)) ? 10 : picks(game) ? 7 : game.hands.some((h) => HANDS_6.includes(h)) ? 6 : game.hands.length > 2 ? 5 : rec.bomb ? 4 : newWords(game) ? 3 : boards.length) };
+  const hand = { v: Math.max(rec.cents ? 8 : 0, rec.log?.some((e) => e.type === "straddle") ? 9 : 0, game.hands.some((h) => HANDS_15.includes(h)) ? 15 : game.hands.some((h) => HANDS_14.includes(h)) ? 14 : game.hands.some((h) => HANDS_13.includes(h)) ? 13 : game.hands.some((h) => HANDS_12.includes(h)) ? 12 : game.boards ? 11 : game.hands.some((h) => HANDS_10.includes(h)) ? 10 : picks(game) ? 7 : game.hands.some((h) => HANDS_6.includes(h)) ? 6 : game.hands.length > 2 ? 5 : rec.bomb ? 4 : newWords(game) ? 3 : boards.length) };
   if (rec.id !== undefined && rec.id !== null) hand.id = rec.id;
   if (rec.at !== undefined && rec.at !== null) hand.at = rec.at;
   Object.assign(hand, {
@@ -877,7 +886,7 @@ export function fromRecord(rec) {
   const drawn = (seat) => log.filter((e) => e.type === "draw" && e.seat === seat).length;
   /** Your own cards after each draw. What was not seen follows from what was: kept cards stay in front, new ones come behind them. */
   const own = (p) => {
-    if (picks(game)) { // three cards before, two after
+    if (picks(game) && !draws) { // three cards before, two after
       const end = faces(p.cards);
       if (splits) return [end, end];
       return picked(p.seat) ? [p.held?.[0] || [...end, "??"], end] : [end];
@@ -911,7 +920,7 @@ export function fromRecord(rec) {
     const kept = seat === me && own(people.find((q) => q.seat === seat));
     return kept && kept[n] ? faces(kept[n]) : null;
   };
-  const passed = () => !draws ? 0 : game.streets.slice(0, table.street + 1).filter((s) => s.draw).length;
+  const passed = () => !draws ? 0 : game.streets.slice(0, table.street + 1).filter((s) => s.draw === true).length;
   const deal = () => {
     while (table.toDeal.length && (table.inTurn || !table.toDraw.length)) {
       if (table.opening) return; // the log ends before the open card
@@ -943,8 +952,8 @@ export function fromRecord(rec) {
       const thrown = before && after ? before.filter((c) => c === "??" || !after.includes(c)) : [];
       add({ type, seat, cards: thrown.length === e.count ? thrown : Array(e.count).fill("??"), ...(e.open ? { open: true } : {}) });
     } else if (isPick(type)) {
-      const before = held(seat, 0) || [], after = held(seat, 1) || [], thrown = before.filter((c) => !after.includes(c));
-      add({ type, seat, cards: type === "split" ? after.length ? after.slice(0, 2) : ["??", "??"] : thrown.length === 1 ? thrown : ["??"] });
+      const before = held(seat, 0) || [], after = held(seat, draws ? 0 : 1) || [], thrown = before.filter((c) => !after.includes(c));
+      add({ type, seat, cards: type === "split" ? after.length ? after.slice(0, cutOf(game)) : Array(cutOf(game)).fill("??") : thrown.length === 1 ? thrown : ["??"] });
     } else if (type === "draw_open") add({ type: "deal", seat, up: [face(e.card)] });
     else if (type === "draw_keep") add({ type, seat, keep: e.keep });
     else if (type === "reshuffle" || type === "run_twice") add({ type });

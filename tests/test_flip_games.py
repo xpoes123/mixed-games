@@ -43,7 +43,7 @@ def test_every_game_pays_right(game):
         assert hand.stacks() == {s: start[s] - amount + sum(x for k, x in got.items() if k[2] == s) for s in ring}
         obj = hf.dump_hand(hand, rng.choice([None, *seats]))
         assert fits(obj, SCHEMA, SCHEMA) and hf.loads(hf.dumps(obj)) == ([obj], [])
-    assert set(halves) >= ({"omaha", *SPLIT[game]} if game in SPLIT else {None})
+    assert set(halves) >= ({"holdem" if game == "sodraw" else "omaha", *SPLIT[game]} if game in SPLIT else {None})
 
 
 @pytest.mark.parametrize("choice", ["off", "hand", "orbit"])

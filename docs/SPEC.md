@@ -1,8 +1,8 @@
 # Mixed games poker: v1 spec
 
 Private tables for friends at poker.djiang.xyz. Play chips, no accounts, 2 to 6 seats, 8-game mix.
-The link only lets someone ask for a seat. The host approves every new person. UX reference: PokerNow, minus the clutter.
-Out of scope for v1: game builder, spectators, real money, public lobby, bots at real tables.
+The link only lets someone ask for a seat. The host approves every new person, also who only wants to watch. UX reference: PokerNow, minus the clutter.
+Out of scope for v1: game builder, real money, public lobby, bots at real tables.
 
 ## Lessons applied from the Dec 26 card-room review
 | Found there | Here |
@@ -26,6 +26,7 @@ One Python 3.12+ process, one uvicorn worker, FastAPI + WebSocket, SQLite, vanil
 | `poker/engine.py` | `Hand`: deck, seals, legal actions, apply, per-viewer view | games.py |
 | `poker/house.py` | a round of blackjack or baccarat with the button as the bank, and the table's side of it | engine.py |
 | `poker/table.py` | people, join requests, seats, stacks, rotation, timers, `view_for(person)`. No I/O | engine.py |
+| `poker/watch.py` | people who watch, the table's side of it: a list of their own, and what they are sent and may send | table.py |
 | `poker/bots.py` | what a bot does with the state its seat is sent. Also used by `tools/bots.py` | PokerKit |
 | `poker/store.py` | SQLite: the tables, and the game log | nothing |
 | `poker/server.py` | HTTP, WebSocket, cookies, headers, rate limits | table.py, store.py, bots.py |
@@ -47,14 +48,15 @@ hand.dump() -> dict ; Hand.load(d) -> Hand     # JSON-safe, SECRET, resumes exac
 HTTP
 - `POST /api/tables` `{title, name, stack, stakes, games, rotate_every}` creates a table, caller is host, returns `{code}`
 - `POST /api/practice` `{name?}` makes a table with three bots, see Practice, returns `{code}`
-- `GET /api/t/{code}` returns `{status: "none"|"pending"|"declined"|"member", title, host}` and nothing else
-- `POST /api/t/{code}/request` `{name, stack?}` asks for a seat
+- `GET /api/t/{code}` returns `{status: "none"|"pending"|"declined"|"member"|"watching", title, host, watch}` and nothing else. `watch`: may people watch here
+- `POST /api/t/{code}/request` `{name, stack?}` asks for a seat, `{name, watch: true}` to watch
 - `GET /`, `GET /t/{code}`, `/static/*`. The table page is identical whether or not the code exists.
 
 WebSocket `/api/t/{code}/ws`. Client sends `{id, type, ...}`, gets `{re: id, ok}` or `{re: id, error: "<code>"}`.
 - Any command may carry `key`, so that sending it again after a lost connection does not do it twice. `ping` measures the connection. Details in docs/API.md.
 - Player: `act {turn_id, action, amount?, cards?}`, `sit_out`, `sit_in`, `leave`, `show {cards}`, `rabbit {hand}`, `chat {text}`, `throw {person, item}`, `sweat {person, hand}`
 - Player: `run_twice {turn_id, yes}` and `flip_join {yes}`, only while it is asked. `flip_start {amount}`: from the host or co-host an offer, from anybody else a proposal that needs a majority. `flip_cancel`: whoever started it, the host or co-host. `roll_offer {turn_id, call}` in place of `act`: it rolls at once. `choose_game {game, bomb?, double?}` when it is your choice
+- Player: `watch`, to give up the seat and go on watching. Who watches: `chat {text}`, `ask_seat {stack?, limit?, note?}`, `move`, `leave`, and nothing else
 - Player: `rebuy {amount}`, `rebuy_cancel`, `bankroll {limit}`. Host and co-host: `rebuy_answer {person, ok, amount?}`, `bankroll_answer {person, ok, limit}`
 - Host: `approve {request, stack, seat, replaces?}`, `decline {request}`, `kick`, `set_stack`, `start`, `pause`, `settings`, `transfer`
 - A table with cents: the host types blinds, chips or a bomb size with a point, like 0.10. The host can also switch in the settings until the first hand. From then on it keeps whole numbers of hundredths, for good. Nothing uses
@@ -77,7 +79,7 @@ A street on which you only pick from your own cards adds a key, only then: `"pic
 1. A client never receives a card it may not see, nor anything derived from one: no hand strength, no hash input, no odd timing or size.
    Down cards are `{"down": true}`. Opponents' discards are a count, and no order or place of a card tells more. The one exception is a card drawn open: everybody saw it.
 2. At showdown only hands the rules require to be shown are sent. Mucked and folded hands stay private, in history too.
-3. Pending, declined and unknown visitors get the four fields above. No players, stacks, chat, game or seat count.
+3. Pending, declined and unknown visitors get the four fields above. No players, stacks, chat, game or seat count, nor whether anybody watches.
 4. Unknown table, malformed code and not permitted all give the same 404.
 5. Identity is a 256-bit random `__Host-` cookie: HttpOnly, Secure, SameSite=Lax. Only its SHA-256 is stored. People are
    referred to by a per-table random id that grants nothing.
@@ -105,6 +107,11 @@ A street on which you only pick from your own cards adds a key, only then: `"pic
     are at that moment, new ones after a draw too, sorted, with the number and salt any visible card has, in `sweats` and nowhere else: no early choice, mark for the draw or time bank. Everybody else is told
     who shows whom, never a card: not in state, log, history, game log, export or error. It ends with the hand and is in no history: what the other one's page keeps and exports holds these cards only if
     the whole table saw them. If the owner folds or leaves, it stays until the hand ends. A device move or a restart keeps it; somebody else in that seat gets nothing.
+21. Who watches is sent `public_view` and four things about themselves: their id and name, what they may send, and whether they have asked for a seat. `public_view` is built without a person: no
+    code in it knows who will read it, and `view_for` adds to it what a player may see besides. So a watcher gets no closed card in any game or phase, also not when a player shows theirs to somebody who folded: only who shows whom, as everybody is told. They get no legal actions, nobody's private state, no ledger, rebuys or
+    requests, and no message at all when something changes that only others see. This holds from the moment a player gets up to watch, also for the hand they were just in: their own cards are gone from their page like everybody's.
+22. Whether somebody plays on a phone (yes or no, said by their page from its size, never the device) is known to the host and co-host only, in `phones`. Whoever picks the game is told that somebody does, not who or how many. Nobody else's state holds a
+    word of it, or changes because of it. It lives as long as the connection: not stored, and in no log.
 
 ## Shuffle and seals
 - Shuffle with `secrets.SystemRandom`. Never `random`, never a stored or time seed.
@@ -123,7 +130,25 @@ none -> pending -> member, or declined. Host sees name and requested stack, may 
   A name uses one script, and no invisible or rare look-alike letters.
 - Declined twice blocks that cookie at that table. The host can lock the table to new requests.
 - The host may name a co-host, who can approve and decline new people, answer other players' rebuys (never their own, never more than was asked), and nothing else. Only the host can hand an existing seat to a new device. Nobody is ever approved automatically.
+- The settings have a part for what changes the table for everybody, "Host", next to "Yours" and "Appearance". Only the host and co-host have it, each with what they may do: for a co-host that is a flip at once.
+  Everybody else has only their own settings; the server refuses the rest whatever the page shows. Who may pause while the host is away finds that under "Yours".
 - Host away 5 minutes with no co-host: play continues, the longest-seated player may pause and resume, requests wait.
+
+### Watching
+- Who opens the link picks Play or Watch. To watch takes a name and the host's yes, by the same request, limits and refusals as a seat. It works at a full table too. At most 10 watch;
+  when it is full, who has been offline longest makes room.
+- They see the table as from outside: board, bets, stacks, names, hands that are open to all, chat and the table log. They have no seat, chips, ledger line or clock, nobody waits for them, and nothing asks for their attention.
+- They may chat (marked as watching), stop watching, move to another device by link, and ask for a seat, which the host approves as always. Until then they go on watching, and a no leaves them watching.
+  No throws: these fly from seat to seat. No PIN: who lost the cookie asks again.
+- A player may give up the seat and watch, with one press and no new yes, for the host has let them in once. The seat opens up as if they had left, a hand they are in is folded or played out in the same way, and their ledger line stays. With a seat again they go on
+  with the same line.
+- Everybody sees how many watch, and who, under Players. The table log says who comes and goes. The host may remove one: they are out at once, and may ask again after 5 minutes.
+- Host setting `watch`, on for every table, also for those from before there was one. Off: nobody can ask to, and who is watching is sent away, between hands like every setting.
+- A locked table takes no new requests to watch either: a lock means nobody new. Who is inside already may still change between seat and watching, with the host's yes for a seat.
+- A name is taken for as long as its watcher is connected; nobody can pose as one of them.
+- Reload, a restart and an update keep them watching. They do not keep a table alive: it closes when the last player leaves, and an idle one expires as if they were not there. No watching at practice tables.
+- Playing in one browser and watching in another, or a watcher telling a player things, gives nothing: all a watcher is sent is on every player's page at the same moment. That is why the host need not worry whom they let watch, and why rule 21
+  must never get an exception. Whatever is ever shown to some players only does not go into `public_view`.
 
 ### Taking your seat back
 Must take seconds. All three routes keep seat, chips, cards and host role, and sign out the old device.
@@ -159,6 +184,11 @@ who is not a member.
   It goes like the discard above, in turn and with no need to wait. Then flop, turn, river, one board. Half the pot for the best Hold'em hand, the best five of the two cards and the board; half for the
   best Omaha hand, exactly two of the four. The odd chip goes to the Omaha half. Others see that somebody has split, never how, until those cards are shown: then the two for Hold'em lie first, a little
   apart. All-in hands open after the last split. Out of time or gone: the highest pair is for Hold'em, or else the two highest cards. Seven players at most.
+- Its three sisters: seven cards, pot limit, split at the same moment and as secretly, half the pot for each hand, six players at most. Simultaneous Omaha Baccarat and Simultaneous Omaha Blackjack: three
+  for baccarat or blackjack, which the board does not touch, and four for Omaha; if all are bust the Omaha hand takes both halves. Simultaneous Hold'em Draw: two for Hold'em and five for a poker
+  hand of their own; after the flop betting one draw as in Drawmaha, to those five only. Out of time: the best three for baccarat or blackjack, and of those the ones that leave the best four; in the draw
+  nothing is thrown away. In the menu all four are one entry, SOHE, and then with what; a random game draws the entry first. The first two may have a double board and may be run twice, the
+  three cards then counting once. Simultaneous Hold'em Draw may be run twice but has no double board: with six players the deck would be too short for a fair draw.
 - Tic Tac Tomaha: four cards, pot limit, nine board cards in a square: bet, four corners, bet, four edges, bet, the centre, bet. A hand is exactly two of your own and the three of one row, column
   or diagonal. Best high hand wins. Never run twice.
 - Tic Tac Tesseract, short Tesseract: the same with sixteen board cards, four by four, so that every square of three by three in it is a Tic Tac Tomaha board. Bet, four corners, bet, the eight along the sides,
@@ -194,18 +224,19 @@ who is not a member.
 - The roll: on the river, facing a bet, when a call or a fold ends the hand, that player may roll for it: 5 to 95 percent call, the rest fold. Nobody is asked: the host setting `roll` allows it for the
   whole table. All hands still in are opened for everybody, the server rolls 1 to 100 with `secrets` and plays the result, in one stored step: no backing out, no second roll, no raises. The page shows the
   hands first and the number after them. The next deal waits until the page has shown it (`next_hand_at` in API.md). Host setting `roll`: `ask`, which means on, or `off`.
-- Bomb pots, host setting `bomb`: 0, or 1 to 50 big blinds. With dealer's choice the chooser also says bomb or no bomb, for that one hand. Everyone dealt in antes that much, or all
+- Bomb pots, host setting `bomb`: 0, or 1 to 50 big blinds. With dealer's choice the chooser also says bomb or no bomb, for that one hand; with random games the host says when, see there. Everyone dealt in antes that much, or all
   they have with side pots as usual; no blinds, no betting before the flop, then normal betting from the left of the button. The Drawmaha games draw and running it twice as always.
 - Straddle, host setting `straddle`, off or on. The player left of the big blind puts in twice as much before the cards and acts last before the flop. Said ahead with one switch, "Straddle when I can", so it never holds
   up the deal, and seen by nobody else until then. Not with two players, in a bomb pot or a flip, while disconnected, or without chips left after it. The first raise is to at least twice the straddle.
 - Side games, host settings, each off or an amount. Seated people see them on arrival, when they change and in the rules. Visitors do not (privacy rule 3). Flips never count.
   - 7-2 bounty, `bounty`: in hold'em, who wins a whole pot, main or side, with seven-deuce gets it from everyone else dealt in. A shared pot pays nothing. The cards must be seen: after a fold only the winner is told, and has until the
     next deal to show both.
-  - Stand-up, `side` `stand`: everybody in the round starts standing, who scoops a hand sits down (see below), the last one standing pays each other player in the round.
-  - Squid, `side` `squid`: one squid a hand, in every game, for who scoops it. Nobody did: it stays, and the next hand is for one more. Nobody holds more than `side_cap`:
+  - Stand-up, `side` `stand`: everybody in the round starts standing, who wins a hand sits down (see below), the last one standing pays each other player in the round.
+  - Squid, `side` `squid`: one squid a hand, in every game, for who wins it (see below). Nobody did: it stays, and the next hand is for one more. Nobody holds more than `side_cap`:
     what they win beyond is gone. A hand won by somebody outside the round leaves the squid where it is. The round ends when one player has none: they pay each other player the amount for each of their squids.
-  - To scoop is to win the whole hand alone: every pot that was paid, main and side, every part, both boards and both runs. Everybody else folding is a scoop, a tie or split of any kind is not. An uncalled bet goes back and is no pot.
-    `_scooped` decides, the page says "scoops" by the same rule, and after a hand without one it adds "No scoop, the squid stays" or "No scoop, nobody sits down" below the result. There is no limit to how long a round lasts.
+  - A hand is won by who gets more than half of the main pot, over all its parts, boards and runs together. Exactly half is nobody's. Side pots do not count, an uncalled bet goes back and is no pot, and when everybody else
+    folds the last one wins. It is counted in shares, not in chips: an odd chip never decides. `hand_winner` in poker/table.py is the one place for this; `state.winner` tells the page. After a hand nobody won the page adds
+    "No majority, the squid stays" or "No majority, nobody sits down" below the result. "Scoops" in the result means more: every pot, part, board and run. There is no limit to how long a round lasts.
   - The money comes out first. When a round starts everybody's top loss is set aside from their stack: the amount x the other players, in squid also x the cap. It cannot be bet or flipped, is still theirs in the ledger, and comes back
     with the first squid or on sitting down. The loser pays from it and gets back the rest. Who cannot cover it and keep a big blind is not in the round. Under three who can: no round. Both are said.
   - Who joins later waits for the next round. Sitting out, away or broke, you keep your place, and pay if you are the last.
@@ -213,13 +244,22 @@ who is not a member.
     and browser before that, they are in the round again. Who has won before leaving neither pays nor gets anything.
   - Everything set aside goes back when one player is left, and when the host turns the game off or changes it or its amount or cap. A cancelled hand changes nothing.
   - Chips move only between hands. A round from before chips were set aside ends as it began: no cap, the loser pays what they have.
-- Dealer's choice, host setting `choice`: `off`, `hand` or `orbit`. Before every hand, or once per round of the button, the player who gets the button picks one of the
+- The next game, host setting `choice`: `off` (the games in their order, `rotate_every` hands each), `random`, or dealer's choice, `hand` or `orbit`.
+- Random games, `choice` `random`: nobody picks and nobody is asked. The server draws a game for the table every `rotate_every` hands; the page starts that at 1, a new game for every hand. The draw is the one below, against the game of
+  the last hand in place of what one person had last. Only games of the table's list that those dealt in have cards for: if the one drawn does not fit any more when the cards come, another is drawn. It is told as a random game somebody picked is, 1.2 seconds
+  before the deal or with it, without a name; with only one game to draw from nothing is said. No rounds with a bank. A change counts from the next hand,
+  which has a new game. Picks people made ahead are kept, used only if dealer's choice comes back, and only their owner ever sees them. A flip draws nothing. A restart after the draw keeps the game.
+- What is drawn, host setting `draw`, one list of four: only the game (the default: one board, no bombs), full random (also a bomb 1 time in 5 and two boards 1 time in 4 where the game can), only bombs, only double board bombs. The page says the chances. Bombs have the
+  size of `bomb`. If no game of the list can have two boards, or no size is set, the server refuses the setting and the page says why at the list: nothing else is dealt in its place. What was drawn stays as long as its game, and is told with it: "Random game: Drawmabacc, double board, bomb pot".
+- Dealer's choice: before every hand, or once per round of the button, the player who gets the button picks one of the
   table's games. 20 seconds, counted from the end of the hand before; no choice, or away: the last game goes on. The game stays until the next choice. It holds up only
   the deal. Who leaves or sits out while choosing passes it on. A flip neither uses up a choice nor moves the button. Everybody sees who is choosing and what came of it.
 - A random game can be picked wherever a game is, also every time. The server draws it with `secrets`: first an entry of the menu, all as likely, then the number of cards if it has several. Only from games on the
   table's list that those dealt in have cards for, never a round with a bank, and never what the same person had last, by choice or by chance, while there is something else (Omaha counts as one, whatever the number).
   Bomb and double board are the person's own choice; a game that cannot have two boards is dealt with one. Nobody knows the game before it is drawn, 1.2 seconds before the deal (`DRAW`), or with the deal if the end of the hand
   before still needs that time or the choice came late. The page lets the names run by for about a second. Nothing waits for it. Until then only the person knows that it will be a random one, and can change it. With once around it is drawn once.
+- Small on phones: the square with the draw (`tictacbacc`) and every double board are crowded on a phone (`CROWDED` in static/panel.js, decided from pictures at 360x560). While somebody plays on one, the host's list of games and the question to the
+  button mark them, with a short line once one is chosen: "Small on 2 phones" for the host and co-host, "Small on phones" for anybody else. Nothing is held back, and the person on the phone is told nothing.
 - Rounds with a bank cannot be picked ahead. Where the table has them (`house`), the dialog for picking ahead says so in one line, and pressing it goes back to "Ask me".
 - Where a game is picked (the question, picking ahead, the host's list) games that differ only in the number of cards are one entry, "Omaha", and then 4, 5 or 6, those this table has. The page remembers the
   last number, so one press is enough. Its key again, or the arrows, take the next number. `static/families.js` lists the families; everywhere else each game has its own name.
@@ -274,7 +314,7 @@ One person against three bots, to try the table. Everything works as at a real t
 
 ## Game log
 So that chips can always be accounted for, whatever happens to a table. `gamelog.db`, next to the main database, mode 0600.
-- Kept, with server times: table settings and every change to them, requests for a seat, joining, leaving, kicks, who sat whom out, lines joined and taken apart, moving to another device (only that
+- Kept, with server times: table settings and every change to them, requests for a seat or to watch, joining, who watched from when to when and why it ended, leaving, kicks, who sat whom out, lines joined and taken apart, moving to another device (only that
   it happened, and how), roles, buy-ins, rebuys, `set_stack`, total bankrolls and the answers to them, all with who did it. Flips, whether they needed a majority, and who said yes or no. Rolls: who rolled,
   the percent, the number and what was played. Dealer's choices: who, which game, bomb or not,
   and whether they, the clock, chance or their being away decided. Per hand: number, game, blinds, button, seats, names,

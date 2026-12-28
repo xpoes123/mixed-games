@@ -30,7 +30,7 @@ from netproxy import PROFILES, Link, Profile, calm
 ROOT = Path(__file__).resolve().parent.parent
 OUT = Path.home() / "data/mixed-games/sync/netlab"
 NAMES = ["Ada", "Bruno", "Cleo", "Dmitri", "Esme", "Felix"]
-ALL_GAMES = ("nlhe", "pineapple", "plo", "plo6", "sohe", "tesseract", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc")
+ALL_GAMES = ("nlhe", "pineapple", "plo", "plo6", "sohe", "sobacc", "sojack", "sodraw", "tesseract", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc")
 BETS = ("fold", "check", "call", "bet", "raise", "complete", "draw", "draw_keep", "discard", "split")
 STACK = 1000
 SECRET = re.compile(r"(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])")  # salts are 32 hex digits, ids 16, seals 64
@@ -501,7 +501,7 @@ class Player:
     def _choose(self, m: dict) -> dict:
         legal, rng = m["legal"], self.rng
         if legal["draw"]:
-            cards = rng.sample(range(5), min(rng.choice((0, 1, 1, 2, 3, 5)), legal["draw"]["max"]))
+            cards = rng.sample(range(first := legal["draw"].get("from", 0), first + 5), min(rng.choice((0, 1, 1, 2, 3, 5)), legal["draw"]["max"]))
             return {"action": "draw", "cards": cards} | ({"open": True} if legal["draw"]["open"] and len(cards) == 1 and rng.random() < .6 else {})
         if legal["draw_keep"]:
             return {"action": "draw_keep", "keep": rng.random() < .5}

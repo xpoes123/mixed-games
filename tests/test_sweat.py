@@ -431,8 +431,8 @@ def test_whole_hands_with_shows_in_between_never_leak(tmp_path, monkeypatch, gam
             elif legal["draw_keep"]:
                 fields = {"action": "draw_keep", "keep": rng.random() < .5}
             else:
-                n = rng.randrange(6)
-                fields = {"action": "draw", "cards": rng.sample(range(5), n), **({"open": True} if n == 1 and rng.random() < .7 else {})}
+                n, first = rng.randrange(6), legal["draw"].get("from", 0)
+                fields = {"action": "draw", "cards": rng.sample(range(first, first + 5), n), **({"open": True} if n == 1 and rng.random() < .7 else {})}
                 tally["after"] += any(x["from"] == p.id for x in p.state["sweats"])
             assert p.send("act", hand=hand["hand"], turn=hand["turn"], **fields).get("ok")
 

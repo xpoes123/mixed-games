@@ -31,7 +31,7 @@ with sync_playwright() as p:
     def chat():
         if not g.locator(".talkbar input:visible").count(): g.get_by_role("button",name="Chat").first.click()
         g.locator(".talkbar input").fill("nice hand"); g.keyboard.press("Enter")
-    step("chat",chat); step("panel",lambda:(g.keyboard.press("Escape"),g.keyboard.press("Escape"),g.keyboard.press("s"),g.wait_for_timeout(500),g.locator("#panel .sections button").nth(2).click()))
+    step("chat",chat); step("panel",lambda:(g.keyboard.press("Escape"),g.keyboard.press("Escape"),g.keyboard.press("s"),g.wait_for_timeout(500),g.get_by_role("tab",name="Appearance").click()))
     def fold():
         g.keyboard.press("Escape"); turn(); c=g.locator(".card.mine").nth(1).bounding_box(); x,y=c["x"]+10,c["y"]+30; g.mouse.move(x,y); g.mouse.down(); g.mouse.move(x+10,y-190,steps=5); g.mouse.up(); g.wait_for_timeout(900); print("   cards faded:",g.locator(".card.laid").count())
     step("flick to fold, or no turn left",fold)

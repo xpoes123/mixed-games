@@ -31,6 +31,12 @@ def choose_cards(hand, rng=None):
     return True
 
 
+def drawable(legal):
+    """The places of the cards a draw may throw away. Two that were picked in a split stay."""
+    first = legal["draw"].get("from", 0)
+    return range(first, first + legal["draw"]["max"])
+
+
 def rig(holes, board=DRY, stacks=None, game="nlhe"):
     """A hand with a chosen deck. The only way in is a dump, which production never takes from outside."""
     n = len(holes)
@@ -302,7 +308,7 @@ def test_hidden_card_is_exactly_down_and_public_view_matches():
     assert h.view(1)["log"] == h.view(None)["log"]
 
 
-@pytest.mark.parametrize("game, cards, most", [("nlhe", 2, 21), ("pineapple", 3, 14), ("plo", 4, 10), ("plo5", 5, 8), ("plo6", 6, 7), ("plo double", 4, 10), ("sohe double", 6, 7), ("sohe", 6, 7), ("tictac", 4, 8)])
+@pytest.mark.parametrize("game, cards, most", [("nlhe", 2, 21), ("pineapple", 3, 14), ("plo", 4, 10), ("plo5", 5, 8), ("plo6", 6, 7), ("plo double", 4, 10), ("sohe double", 6, 7), ("sohe", 6, 7), ("sobacc", 7, 6), ("sojack", 7, 6), ("sobacc double", 7, 6), ("sojack double", 7, 6), ("tictac", 4, 8)])
 def test_the_deck_is_enough_for_a_full_table_and_two_boards(game, cards, most, monkeypatch):
     game, _, double = game.partition(" ")
     assert SEATS[game] == most and most * cards + 2 * BOARD[game] <= 52 < (most + 1) * cards + 2 * BOARD[game]
@@ -374,7 +380,7 @@ def test_dump_is_plain_json_and_resumes():
     assert all(twin.view(s) == h.view(s) for s in (None, 1, 2, 3))
 
 
-@pytest.mark.parametrize("game", [g for g in ORDER if g not in ("nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "tictac", "tesseract", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc")])
+@pytest.mark.parametrize("game", [g for g in ORDER if g not in ("nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "sobacc", "sojack", "sodraw", "tictac", "tesseract", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc")])
 def test_untested_games_refuse_to_start(game):
     assert game not in READY and game in GAMES
     with pytest.raises(ValueError, match="game not ready"):

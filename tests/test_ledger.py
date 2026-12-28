@@ -622,7 +622,7 @@ def test_who_sees_what_and_restart(tmp_path):
         priya.do("chat", text="x")  # something she does see, so that anything sent before it has arrived
         priya.wait(lambda st: st["chat"])
         assert len(priya.states) == n + 1 and "777" not in "".join(json.dumps(st["rebuys"]) + json.dumps([e["text"] for e in st["log"]]) for st in priya.states)
-        assert set(pending.status().json()) == {"status", "title", "host"}
+        assert set(pending.status().json()) == {"status", "title", "host", "watch"}
         cookies, room, leo_id = [p.cookie for p in (maya, leo, priya, sam)], maya.code, leo.id
         for p in (maya, leo, priya, sam):
             p.close()

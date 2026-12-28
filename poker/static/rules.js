@@ -22,6 +22,13 @@ const RULES = {
   plo6: ["Omaha with six cards.", HOLDEM, TWO, POT],
   sohe: ["You get six cards. Bet.", "Then everybody still in splits them, face down: two for Hold'em and four for Omaha.", "Three cards on the board, bet, a fourth, bet, a fifth, bet.",
     "Half the pot goes to the best Hold'em hand: the best five of your two cards and the board.", "The other half goes to the best Omaha hand: exactly two of your four cards and three from the board.", POT],
+  sobacc: ["You get seven cards. Bet.", "Then everybody still in splits them, face down: three for baccarat and four for Omaha.", "Three cards on the board, bet, a fourth, bet, a fifth, bet.",
+    "Half the pot goes to the best baccarat hand.", ...BACC, "The other half goes to the best Omaha hand: exactly two of your four cards and three from the board.", POT],
+  sojack: ["You get seven cards. Bet.", "Then everybody still in splits them, face down: three for blackjack and four for Omaha.", "Three cards on the board, bet, a fourth, bet, a fifth, bet.",
+    "Half the pot goes to the best blackjack hand.", ...JACK.slice(0, 2), "If everybody is bust, the best Omaha hand wins this half too.", "The other half goes to the best Omaha hand: exactly two of your four cards and three from the board.", POT],
+  sodraw: ["You get seven cards. Bet.", "Then everybody still in splits them, face down: two for Hold'em and five for the draw.", "Three cards on the board, bet.",
+    "Then the draw, in turn from the left of the button: throw away as many of your five as you like and get new ones. The two for Hold'em stay.", DRAW[3], DRAW[4], "Half the pot goes to the best Hold'em hand: the best five of your two cards and the board.",
+    "The other half goes to the best five cards in hand, without the board.", POT],
   tictac: ["You get four cards. The board is a square of nine.", "Bet, the four corners, bet, the four edges, bet, the centre, bet.",
     "Your hand is exactly two of your own cards and the three cards of one line: a row, a column or a diagonal.", POT],
   tesseract: ["You get four cards. The board is a square of sixteen, four by four.", "Bet, the four corners, bet, the eight cards along the sides, bet, the four in the middle, bet.",
@@ -55,7 +62,7 @@ const BANK = {
 const BOMB = ["Everybody puts in the same amount. There are no blinds.", "Nobody bets before the first board cards. Then the hand goes on as usual."];
 
 const DOUBLED = ["Two boards are dealt together, street by street.", "Each part of the pot that needs the board is halved: one half for the best hand with the top board, one for the bottom one.",
-  "The five cards you hold, in games with a draw, are one part as always.", "It is never run twice. Tic Tac games have no double board."];
+  "What needs no board, like five cards in hand, is one part as always.", "It is never run twice. Tic Tac games and SOHE Draw have no double board."];
 const STRADDLE = ["The player left of the big blind may put in twice the big blind before the cards are dealt.", "They act last before the flop. The first raise is to at least twice the straddle.",
   "Say so ahead: Settings, Straddle when I can.", "Not with two players, and not in a bomb pot."];
 
@@ -64,8 +71,8 @@ const ROLL = ["On the river, if your call or fold would end the hand, you may le
 
 const SIDES = {
   "bounty": ["7-2 bounty", ["In hold'em, whoever wins a whole pot with a seven and a deuce gets this from everybody else who was dealt in.", "The two cards must be seen. If everybody folded, press Show cards before the next deal.", "Not in a flip."]],
-  "stand": ["Stand-up", ["Everybody dealt in starts standing. Win the whole pot, every part of it, to sit down.", "Both boards, both runs and every side pot count. In a hand that is shared in any way nobody sits down.", "The last one standing pays this to each other player. Then a new round starts.", "Before a round everybody's chips for losing it are set aside. You get them back when you sit down."]],
-  "squid": ["Squid", ["Each hand has one squid. Win the whole pot, every part of it, to get the squid.", "Both boards, both runs and every side pot count. If the hand is shared in any way, the squid stays and the next hand is for one more.", "The host sets how many one player can hold. After that they get no more.", "When only one player has no squid, they pay everybody this much for each squid. Then a new round starts.", "Before a round everybody's chips for losing it are set aside. You get them back with your first squid."]],
+  "stand": ["Stand-up", ["Everybody dealt in starts standing. Win more than half of the main pot to sit down.", "All parts, boards and runs count together, side pots do not. With exactly half nobody sits down.", "The last one standing pays this to each other player. Then a new round starts.", "Before a round everybody's chips for losing it are set aside. You get them back when you sit down."]],
+  "squid": ["Squid", ["Each hand has one squid. Win more than half of the main pot to get the squid.", "All parts, boards and runs count together, side pots do not. With exactly half the squid stays, and the next hand is for one more.", "The host sets how many one player can hold. After that they get no more.", "When only one player has no squid, they pay everybody this much for each squid. Then a new round starts.", "Before a round everybody's chips for losing it are set aside. You get them back with your first squid."]],
 };
 const ROUND = ["Three players or more. Who comes later waits for the next round. Sitting out, you stay in it.", "Too few chips to set aside: you sit this round out.", "If you leave before you have won, what you set aside goes to the others.", "Flips do not count."];
 

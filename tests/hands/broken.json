@@ -1,5 +1,5 @@
 [
-{"why": "other version", "file": "nlhe-side-pot", "edits": [["set", ["v"], 15]], "error": "hand: only versions 1 to 14 can be read", "at": null},
+{"why": "other version", "file": "nlhe-side-pot", "edits": [["set", ["v"], 16]], "error": "hand: only versions 1 to 15 can be read", "at": null},
 {"why": "cents before version 8", "file": "nlhe-side-pot", "edits": [["set", ["cents"], true]], "error": "hand: unknown field", "at": null},
 {"why": "a straddle before version 9", "file": "nlhe-straddle", "edits": [["set", ["v"], 8]], "error": "unknown type", "at": 3},
 {"why": "a straddle of another size", "file": "nlhe-straddle", "edits": [["set", ["actions", 2, "amount"], 30]], "error": "a straddle is twice the big blind, 20", "at": 3},
@@ -106,5 +106,10 @@
 {"why": "the wrong bacc value of a line", "file": "tictacbacc-square", "edits": [["set", ["actions", 34, "hand"], "8"]], "error": "seat 1 has 9, not 8", "at": 35, "python_only": true},
 {"why": "points in version 12", "file": "drawmaha49-points", "edits": [["set", ["v"], 12]], "error": "game.hands: must be one of high, omaha_high, low8, omaha_low8, low_a5, low27, badugi, own_high, bacc_left, blackjack_left, line_high, omaha_four, holdem_two, line_bacc", "at": null},
 {"why": "the draw half in Drawmaha 49", "file": "drawmaha49-points", "edits": [["set", ["actions", 35, "half"], "draw"]], "error": "the halves of this game are omaha and points", "at": 36},
-{"why": "the wrong number of points", "file": "drawmaha49-points", "edits": [["set", ["actions", 35, "hand"], "43 points"]], "error": "seat 1 has 44 points, not 43 points", "at": 36, "python_only": true}
+{"why": "the wrong number of points", "file": "drawmaha49-points", "edits": [["set", ["actions", 35, "hand"], "43 points"]], "error": "seat 1 has 44 points, not 43 points", "at": 36, "python_only": true},
+{"why": "three cards for baccarat in version 14", "file": "sobacc-split", "edits": [["set", ["v"], 14]], "error": "game.hands: must be one of high, omaha_high, low8, omaha_low8, low_a5, low27, badugi, own_high, bacc_left, blackjack_left, line_high, omaha_four, holdem_two, line_bacc, own_points, line4_high", "at": null},
+{"why": "two cards for baccarat", "file": "sobacc-split", "edits": [["set", ["actions", 10, "cards"], ["4s", "5c"]]], "error": "a split names 3 cards in this game", "at": 11},
+{"why": "three cards for Hold'em", "file": "sodraw-draws", "edits": [["set", ["actions", 8, "cards"], ["Ah", "Kh", "Qc"]]], "error": "a split names 2 cards in this game", "at": 9},
+{"why": "a card for Hold'em is drawn to", "file": "sodraw-draws", "edits": [["set", ["actions", 15, "cards"], ["Qc", "Ah"]]], "error": "seat 1 does not hold Ah among the cards that can be drawn to", "at": 16},
+{"why": "the wrong half with a draw", "file": "sodraw-draws", "edits": [["set", ["actions", 29, "half"], "omaha"]], "error": "the halves of this game are holdem and draw", "at": 30}
 ]

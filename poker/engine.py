@@ -11,7 +11,7 @@ from dataclasses import asdict
 from pokerkit import Automation, BettingStructure, Card, Deck, Mode, Opening, RankOrder, State, Street
 from pokerkit import state as ops
 
-from poker.games import BOARD, CAP, DOUBLE, GAMES, READY, SEATS, Stakes, can_straddle, flip_streets, name_of
+from poker.games import BOARD, CAP, DOUBLE, GAMES, READY, SEATS, SPLITS, Stakes, can_straddle, flip_streets, name_of
 from poker.hands import RANKS, describe, halves, hand_type, usual
 
 # PokerKit's warnings can contain cards, and Python prints warnings to stderr.
@@ -20,7 +20,7 @@ warnings.filterwarnings("ignore", module=r"pokerkit\.")
 MAX_SEATS = 6
 CARDS = [r + s for r in RANKS for s in "cdhs"]
 ACTIONS = ("fold", "check", "call", "bet", "raise", "complete", "draw", "draw_keep", "discard", "split")
-PICKS = {"discard": 1, "split": 2}  # what a street without new cards asks for (games.py), and how many cards have to be named
+PICKS = ("discard", "split")  # what a street without new cards asks for (games.py): one card, or as many as SPLITS says
 LIMITS = {"fixed": BettingStructure.FIXED_LIMIT, "pot": BettingStructure.POT_LIMIT, "no": BettingStructure.NO_LIMIT}
 AUTOMATIONS = tuple(set(Automation) - {Automation.CARD_BURNING, Automation.HOLE_DEALING, Automation.BOARD_DEALING})
 
@@ -143,7 +143,7 @@ class _State(State):
             # One hand won everything, so PokerKit did not split the pot. Say what it won with, except in a high-low game.
             for board, part in _shares(self.board_indices, amount):
                 parts = [(None, part)]
-                if len(self.hand_types) > 1 and halves(self.hand_types)[0] == "omaha":
+                if len(self.hand_types) > 1 and halves(self.hand_types)[0] != "high":
                     parts = self._parts(part, lambda k: self._has(k, hole(i), board))
                 yield from ((board + 1 if two else None, k, i, x) for k, x in parts)
 
@@ -283,7 +283,8 @@ class Hand:
         self.street = self.run = None
         self.held = [[] for _ in ring]  # [card, is it up] per player, kept after folding
         self.drew = [[] for _ in ring]
-        # Who has put their cards in two parts: then the first two of `held` are for Hold'em. In a flip the cards come like that.
+        self.cut = SPLITS[game].cut if game in SPLITS else 0
+        # Who has put their cards in two parts: then the first `cut` of `held` are those that were picked. In a flip the cards come like that.
         self.split = set(range(n)) if flip and any(street[3] == "split" for street in GAMES[game]["streets"]) else set()
         self.tossed = [[] for _ in ring]  # discards of the current draw
         self.opening = False  # the next card is dealt face up, for the player to keep or refuse
@@ -504,9 +505,16 @@ class Hand:
         kind = self.rules["streets"][self.street][3]
         return kind if kind in PICKS and self.state.stand_patter_or_discarder_index is not None else None
 
+    def _count(self, pick):
+        return self.cut if pick == "split" else 1
+
+    def _cut(self, i):
+        """How many of the player's cards were picked in a split. They come first, and no draw changes them."""
+        return self.cut if i in self.split else 0
+
     def usual_pick(self) -> list[int]:
         """SECRET. The `cards` for somebody who does not choose in time: hands.usual says which."""
-        return usual(self._pick(), [c for c, _ in self.held[self._player]], *[self._board(run) for run in range(1, self.state.board_count + 1)])
+        return usual(self._pick(), [c for c, _ in self.held[self._player]], *[self._board(run) for run in range(1, self.state.board_count + 1)], first=SPLITS.get(self.game))
 
     def legal(self) -> dict:
         s = self.state
@@ -516,9 +524,10 @@ class Hand:
         if self.offer:
             return legal | {"draw_keep": True}
         if (pick := self._pick()) is not None:
-            return legal | {"pick": {"do": pick, "count": PICKS[pick]}}
+            return legal | {"pick": {"do": pick, "count": self._count(pick)}}
         if s.stand_patter_or_discarder_index is not None:
-            return legal | {"draw": {"max": len(self.held[self._player]), "open": s.street_index in s.quiet}}
+            cut = self._cut(self._player)
+            return legal | {"draw": {"max": len(self.held[self._player]) - cut, "open": s.street_index in s.quiet} | ({"from": cut} if cut else {})}
         if s.bring_in_status:
             legal["call"] = s.effective_bring_in_amount
         else:
@@ -558,11 +567,11 @@ class Hand:
             raise IllegalAction("bad_amount")
         if picking:
             ok = type(cards) is list and all(type(c) is int and 0 <= c < len(self.held[i]) for c in cards) \
-                and len(set(cards)) == len(cards) == PICKS[action] and flag is None
+                and len(set(cards)) == len(cards) == self._count(action) and flag is None
         elif action != "draw":
             ok = cards is None and (type(flag) is bool if action == "draw_keep" else flag is None)
         else:
-            ok = type(cards) is list and all(type(c) is int and 0 <= c < len(self.held[i]) for c in cards) \
+            ok = type(cards) is list and all(type(c) is int and self._cut(i) <= c < len(self.held[i]) for c in cards) \
                 and len(set(cards)) == len(cards) \
                 and (flag in (None, False) or flag is True and legal["draw"]["open"] and len(cards) == 1)
         if not ok:
@@ -614,8 +623,8 @@ class Hand:
         return {"card": card, "deck": self.deck, "i": i, "salt": self.decks[self.deck]["salts"][i]}
 
     def _sorted(self, i, cards, order=CARDS.index):
-        """In an order that tells nothing, but the two cards for Hold'em first when they were split."""
-        cut = 2 if i in self.split else 0
+        """In an order that tells nothing, but the picked cards first when they were split."""
+        cut = self._cut(i)
         return sorted(cards[:cut], key=order) + sorted(cards[cut:], key=order)
 
     def _cards_for(self, i, viewer, show=False):

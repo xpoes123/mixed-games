@@ -256,7 +256,12 @@ def test_action_and_timer_at_the_same_instant(tmp_path):
         a.do("start")
         outcomes = set()
         for _ in range(25):
-            p = wait_for(lambda: next((q for q in (a, b) if "legal" in q.state), None))
+            def turn():  # on a slow machine a turn is over before anybody looks: they sit in again, or nothing is dealt
+                for q in (a, b):
+                    if next(x["sitting_out"] for x in q.state["people"] if x["id"] == q.id):
+                        q.do("sit_in")
+                return next((q for q in (a, b) if "legal" in q.state), None)
+            p = wait_for(turn)
             st = p.state
             delay = st["timer"]["deadline"] / 1000 - time.time() + 0.002
             time.sleep(max(0, delay))

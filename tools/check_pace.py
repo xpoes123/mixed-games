@@ -14,7 +14,7 @@ from playwright.sync_api import sync_playwright
 from poker.games import GAMES, ONCE, READY
 
 ENDS = ("fold", "showdown", "river all in", "turn all in", "flop all in", "pre all in", "asked once", "twice", "flip", "roll", "squid round")
-DRAWS = ("drawmaha", "drawmaha49", "drawmabacc", "drawmajack", "tictacbacc", "pineapple", "sohe")
+DRAWS = ("drawmaha", "drawmaha49", "drawmabacc", "drawmajack", "tictacbacc", "pineapple", "sohe", "sobacc", "sojack", "sodraw")
 READING = 1.8  # what the page itself wants to keep free at the end
 
 

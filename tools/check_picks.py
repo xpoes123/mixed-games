@@ -8,7 +8,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_table  # noqa: E402
 from check_table import OUTSIDE, Browser, Sim  # noqa: E402
-from poker.games import DOUBLE, GAMES, READY  # noqa: E402
+from poker.games import DOUBLE, FAMILY, GAMES, READY  # noqa: E402
 from playwright.sync_api import sync_playwright  # noqa: E402
 
 FIVE = [(360, 560), (390, 664), (740, 360), (820, 1100), (1366, 768)]
@@ -113,6 +113,9 @@ def bankroll(pw, size, out):
     return bad
 
 
+SOHE = {"sohe": "Hold'em", "sobacc": "Baccarat", "sojack": "Blackjack", "sodraw": "Draw"}  # one entry, and then these words
+
+
 def cards(pw, size, out):
     bad, mobile = [], int(size.split("x")[0]) < 1000
     for label, games in (("all", list(READY)), ("few", ["nlhe", "plo", "plo5"]), ("one", ["nlhe", "plo6"]), ("only", ["plo", "plo5", "plo6"])):
@@ -132,7 +135,7 @@ def cards(pw, size, out):
         deal = lambda: (g.click(".question .deal"), g.wait_for_timeout(200), p.sent[-1]["game"])[-1]
         s = ask()
         want = {"all": ["Hold'em", "Pineapple", "Omaha"], "few": ["Hold'em", "Omaha"], "one": ["Hold'em", "PLO6"], "only": ["Omaha"]}[label]
-        p.need(named()[:len(want)] == want and len(named()) == len(games) - max(0, sum(x.startswith("plo") for x in games) - 1), f"{label}: the modes are {named()}")
+        p.need(named()[:len(want)] == want and len(named()) == len({FAMILY.get(x, x) for x in games}), f"{label}: the modes are {named()}")
         p.fits(".choose", 3, f"cards-{label}-start")
         if label == "one":
             p.need(not numbers(), "a menu with one number")
@@ -167,12 +170,19 @@ def cards(pw, size, out):
         if label == "all":  # two boards, for every game that can and with a bomb: by tap and by key
             for id in READY:
                 ask()
-                e = next(x for x in g.locator(".question [aria-label=Mode] button").all() if x.get_attribute("title") == ("Pot Limit Omaha" if id.startswith("plo") else GAMES[id]["name"]))
+                e = next(x for x in g.locator(".question [aria-label=Mode] button").all() if x.get_attribute("title") == ("Pot Limit Omaha" if id.startswith("plo") else "Two hands at once: you split your cards" if id in SOHE else GAMES[id]["name"]))
                 e.click()
                 if id.startswith("plo"): g.locator(".question .cards").get_by_role("button", name=id[3:] or "4").click()
+                if id in SOHE:
+                    g.locator(".question .cards").get_by_role("button", name=SOHE[id], exact=True).click()
+                    p.need(numbers() == list(SOHE.values()) and on()[:2] == ["SOHE", SOHE[id]], f"{id}: {numbers()}, on {on()}")
+                    p.need(g.locator(".question .cards [aria-pressed=true]").get_attribute("title") == GAMES[id]["name"], f"{id}: another name on the button")
+                    p.fits(".choose", 4, f"cards-with-{id}")
                 two, bomb = g.locator(".question").get_by_role("button", name="Double board"), g.locator(".question").get_by_role("button", name="Bomb 200")
                 p.need(two.is_enabled() == (id in DOUBLE), f"{id}: Double board is {'on' if two.is_enabled() else 'off'} offer")
-                if id not in DOUBLE: continue
+                if id not in DOUBLE:
+                    p.need(deal() == id, f"{id} sends {p.sent[-1]}")
+                    continue
                 two.click()
                 bomb.click()
                 if id in ("plo6", "drawmaha49"): p.fits(".choose", 4, f"cards-double-{id}")
@@ -207,6 +217,12 @@ def cards(pw, size, out):
                 pick = s.t.people[s.ids[0]].pick
                 p.need(pick["game"] == id and pick["double"], f"ahead {id}: {pick}")
             p.fits("dialog[open]", 4, "ahead-double")
+            g.locator("dialog[open]").get_by_role("button", name="SOHE", exact=True).click()
+            for id, word in SOHE.items():
+                g.locator("dialog[open] [aria-label=With]").get_by_role("button", name=word, exact=True).click()
+                g.wait_for_timeout(250)
+                p.need(s.t.people[s.ids[0]].pick["game"] == id, f"ahead {id}: {s.t.people[s.ids[0]].pick}")
+            p.fits("dialog[open]", 4, "ahead-with")
             g.locator("dialog[open]").get_by_role("button", name="Tic Tac", exact=True).click()
             g.wait_for_timeout(250)
             p.need(not s.t.people[s.ids[0]].pick["double"] and not g.locator("dialog[open]").get_by_role("button", name="Double board").is_visible(), "Tic Tac with two boards")
@@ -218,7 +234,8 @@ def cards(pw, size, out):
     p.still(s.view())
     g.keyboard.press("s")
     g.wait_for_timeout(400)
-    box, row = g.locator("#set-table .picks").first.locator("label"), g.locator("#set-table .sizes")
+    g.get_by_role("tab", name="Host").click()
+    box, row = g.locator("#set-host .picks").first.locator("label"), g.locator("#set-host .sizes[aria-label='Cards in Omaha']")
     omaha = box.filter(has=g.get_by_text("Omaha", exact=True))
     four, five, six = (row.locator("label").filter(has_text=n) for n in "456")
     p.need(not row.is_visible(), "numbers without Omaha")
@@ -231,7 +248,7 @@ def cards(pw, size, out):
     p.need(not row.is_visible(), "Omaha off keeps the numbers")
     omaha.click()
     four.click()
-    g.locator("#set-table .btn.white").click()
+    g.locator("#set-host .btn.white").click()
     g.wait_for_timeout(300)
     p.need(p.sent[-1].get("games") == ["nlhe", "plo6"], f"saving sends {p.sent[-1].get('games')}")
     six.click()
@@ -287,7 +304,7 @@ def chance(pw, size, out):
             g.screenshot(path=f"{out}/{size}-{label}-dealt.png")
             words, game = g.evaluate("said"), t.hand.game
             runs = [w for w in words if w[1] in names or w[1].startswith("Random game: ")]
-            p.need(runs and runs[-1][1] == f"Random game: {GAMES[game]['name']}", f"{label}: it stops at {runs[-1:]}, dealt is {game}")
+            p.need(runs and runs[-1][1] == f"Random game: {GAMES[game]['name']}" or runs and len(GAMES[game]["name"]) > 20 and runs[-1][1].startswith("Random game: "), f"{label}: it stops at {runs[-1:]}, dealt is {game}")
             p.need(len(runs) == 1 if calm else len(runs) == 10, f"{label}: {len(runs)} names")
             if not calm: p.need(.7 < (runs[-1][0] - runs[0][0]) / 1000 < 1.4, f"{label}: it took {(runs[-1][0] - runs[0][0]) / 1000:.2f} s")
             if not calm: p.need(all("Random" in w[2] for w in runs[1:-1]), f"{label}: the top names it early: {runs[1][2]}")

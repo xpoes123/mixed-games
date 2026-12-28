@@ -1,4 +1,4 @@
-# Hand files, versions 1 to 14
+# Hand files, versions 1 to 15
 
 One JSON format for a finished hand of any of our games: written by the reviewer, read back by the reviewer, by `python -m poker.handfile`
 or by anyone else. Shape: `docs/hand.schema.json`. Code: `poker/static/handfile.js` (browser) and `poker/handfile.py` (command line, full rules).
@@ -30,6 +30,8 @@ Every field below is required unless marked optional. **Unknown fields are refus
 **Version 13 adds Drawmaha 49**: the hand type `own_points`, what your own five cards add up to (ace 1, ten 10, pictures 0, most wins), and the `half` `points`. The `hand` of such a win is `"44 points"`, or `"1 point"`. Writers use `13` for every hand of such a game. All of version 12 is in it.
 **Version 14 adds Tic Tac Tesseract**: the hand type `line4_high`, a street with up to 8 `board` cards instead of 5, and up to 16 in the `gap`. Writers use `14` for every hand of such a game. All of version 13 is in it.
 
+**Version 15 adds the sisters of SOHE**: the hand types `bacc_first`, `blackjack_first` (what the first three cards are worth, without the board) and `own_rest` (the last five cards as a poker hand of their own). A `split` names as many cards as the game picks: two for `holdem_two`, three for the first two of these. A `draw` after a split never names a picked card. `game.name` may have 48 characters. Writers use `15` for every hand of such a game. All of version 14 is in it.
+
 | Field | |
 |---|---|
 | `v` | `1`, `2` if the hand was run twice, `3` for the games of version 3, `4` for a bomb pot, `5` for the games of version 5, `6` for those of version 6, `7` for those of version 7, `8` at a table with cents, `9` with a straddle, `10` for those of version 10, `11` for those of version 11, `12` for those of version 12, `13` for those of version 13, `14` for those of version 14. A hand has the highest version that any word in it needs |
@@ -56,7 +58,7 @@ Never in a file: salts, seals, deck positions, table codes, person ids. There is
 ```
 | Field | |
 |---|---|
-| `key` | `td27 lhe o8 razz stud stud8 nlhe pineapple plo plo5 plo6 sohe tictac tesseract drawmaha drawmaha49 omahabac omahajack drawmabacc drawmajack tictacbacc`, or a new one. For a key we know, all rules must be exactly ours. A hand with two boards has its own, like `plo_double` |
+| `key` | `td27 lhe o8 razz stud stud8 nlhe pineapple plo plo5 plo6 sohe sobacc sojack sodraw tictac tesseract drawmaha drawmaha49 omahabac omahajack drawmabacc drawmajack tictacbacc`, or a new one. For a key we know, all rules must be exactly ours. A hand with two boards has its own, like `plo_double` |
 | `limit`, `cap` | `no`, `pot` or `fixed`. `cap`: bets and raises per street in a fixed game, `null` for none |
 | `forced` | `blinds` or `bring_in` (with antes) |
 | `hands` | what wins: one entry, or two for a split pot, high first; from version 5 up to three. `high`, `omaha_high` and `omaha_low8` (exactly two hole cards), `low8`, `low_a5`, `low27`, `badugi`. Version 3: `own_high` (your own five cards), `bacc_left` and `blackjack_left` (what the three cards are worth that the Omaha hand does not use) Version 6: `line_high`: exactly two hole cards and the three of one row, column or diagonal of a square board of nine Version 12: `line_bacc` (as `bacc_left`, after the best line) Version 13: `own_points` (the sum of your own five cards) Version 14: `line4_high`: exactly two hole cards and any three neighbours of a square board of sixteen, across, down or diagonally |
@@ -154,7 +156,7 @@ python -m poker.handfile check FILE     every hand: ok, or the action number and
 python -m poker.handfile phh FILE       the first hand as PHH
 ```
 `compile_hand(obj) -> Compiled(hand, steps)`, `loads(text) -> (hands, errors)`, `dump_hand(engine_hand, seat=None, names=None, shown=None, anonymous=False, cents=False) -> obj`, `dumps(hand | hands)`, `to_phh(hand)`.
-PHH amounts are those of the file, so hundredths for a hand with cents. PHH knows only our games without `pineapple`, `plo5`, `plo6`, `sohe`, `tictac`, `tesseract`, `drawmaha`, `drawmaha49`, `omahabac`, `omahajack`, `drawmabacc`, `drawmajack` and `tictacbacc` and complete hands (none run twice or with two boards), gives all odd chips of a pot to one winner, and refuses a few limit hands with a raise after a short all-in.
+PHH amounts are those of the file, so hundredths for a hand with cents. PHH knows only our games without `pineapple`, `plo5`, `plo6`, `sohe`, `sobacc`, `sojack`, `sodraw`, `tictac`, `tesseract`, `drawmaha`, `drawmaha49`, `omahabac`, `omahajack`, `drawmabacc`, `drawmajack` and `tictacbacc` and complete hands (none run twice or with two boards), gives all odd chips of a pot to one winner, and refuses a few limit hands with a raise after a short all-in.
 The steps equal the JavaScript ones. On top it replays the hand through PokerKit and refuses what the shape and the chip counts cannot show: acting out of
 turn, a raise that is too small or not allowed, wrong blinds, a check nobody could make, a loser winning, a wrong split.
 It checks fixed-limit games with a cap of 4 only.
@@ -162,7 +164,7 @@ It checks fixed-limit games with a cap of 4 only.
 ## Flips
 **A flip** needs no new words: the version its game has, `stakes.ante` is the flip's amount, every `stack` in `seats` is that amount too, and `results` are what is left of
 it. The chips a player did not put in are not in the file. A flip has no draw,
-so in a game with one it is a variant: key `drawmaha_flip`, the rules of `drawmaha` without the `draw` street. The same for `drawmaha49_flip`, `drawmabacc_flip`, `drawmajack_flip` and `tictacbacc_flip`. In `pineapple_flip` everybody gets two cards, in `sohe_flip` six, the first two for Hold'em.
+so in a game with one it is a variant: key `drawmaha_flip`, the rules of `drawmaha` without the `draw` street. The same for `drawmaha49_flip`, `drawmabacc_flip`, `drawmajack_flip` and `tictacbacc_flip`. In `pineapple_flip` everybody gets two cards, in `sohe_flip` six, the first two for Hold'em, and in those of its sisters seven, the first ones as if picked.
 **A roll** needs none either: the call or fold it picked is an ordinary one, and the hands it opened are shown cards.
 
 **A bomb pot** has `"bomb": 50`. Then every seat posts an `ante` of that much, or its whole stack; there is no `blind`; and nobody acts on the first street, which is there
@@ -270,6 +272,22 @@ Then the shows, three streets with their boards, and one `win` per pot.
 ```json
 {"type":"split","seat":1,"cards":["Ah","Ad"]}, {"type":"split","seat":2,"cards":["??","??"]},
 {"type":"win","pot":0,"half":"omaha","seat":1,"amount":45,"hand":"Flush"}, {"type":"win","pot":0,"half":"holdem","seat":2,"amount":45,"hand":"Three of a kind"}
+```
+
+**Simultaneous Omaha Baccarat** (`sobacc-split.json`): seven cards, and three are named for baccarat. The four others are for Omaha.
+```json
+{"type":"split","seat":1,"cards":["4s","5c","Tc"]}, {"type":"win","pot":0,"half":"bacc","seat":1,"amount":45,"hand":"9"}
+```
+
+**Simultaneous Omaha Blackjack** (`sojack-bust.json`): both split so that they are over 21, so the Omaha hand takes both halves.
+```json
+{"type":"show","seat":1,"cards":["Kd","Qs","Tc","Ah","8h","4s","5c"]}, {"type":"win","pot":0,"half":"omaha","seat":1,"amount":60,"hand":"Flush"}
+```
+
+**Simultaneous Hold'em Draw** (`sodraw-draws.json`): two are named for Hold'em, and the other five may be drawn to after the flop.
+```json
+{"type":"split","seat":1,"cards":["Ah","Kh"]}, {"type":"draw","seat":1,"cards":["Qc","2s"]}, {"type":"deal","seat":1,"down":["7h","Ac"]},
+{"type":"win","pot":0,"half":"draw","seat":1,"amount":30,"hand":"Four of a kind"}
 ```
 
 ## Adding a game or an action

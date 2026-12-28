@@ -2,6 +2,8 @@
 import secrets
 from dataclasses import dataclass, fields
 
+from poker.hands import hand_type
+
 CAP = 4  # limit games: one bet and three raises per street, heads-up too
 
 
@@ -22,7 +24,7 @@ class Stakes:
 
 
 # street: (name, cards dealt to each player (d = down, u = up), board cards, is there a draw first, size of the bet)
-# "discard" for the draw: everybody in turn throws one card away and gets none back. "split": everybody in turn says which two of their cards are for Hold'em.
+# "discard" for the draw: everybody in turn throws one card away and gets none back. "split": everybody in turn says which of their cards are for which of two hands (SPLITS).
 # Bet "none", on a draw street: no betting. Everybody in turn draws and gets the new cards before the next one decides, and may take a
 # single card face up (Hand.act).
 def _flop_streets(hole):
@@ -74,6 +76,13 @@ GAMES = {
     # Two hands at once: everybody splits six cards in two for Hold'em and four for Omaha before the flop, and each is worth half the pot.
     "sohe": {"name": "Simultaneous Omaha Hold'em", "limit": "pot", "forced": "blinds", "hands": ["OmahaFourHand", "HoldemTwoHand"], "opens": ["POSITION", "POSITION"],
              "streets": [_flop_streets("dddddd")[0], ("split", "", 0, "split", "none"), *_flop_streets("")[1:]]},
+    # The same with seven cards: four for Omaha and three for baccarat or blackjack, or two for Hold'em and five for a hand of their own, which draw as in Drawmaha.
+    "sobacc": {"name": "Simultaneous Omaha Baccarat", "limit": "pot", "forced": "blinds", "hands": ["OmahaFourHand", "BaccFirstHand"], "opens": ["POSITION", "POSITION"],
+               "streets": [_flop_streets("ddddddd")[0], ("split", "", 0, "split", "none"), *_flop_streets("")[1:]]},
+    "sojack": {"name": "Simultaneous Omaha Blackjack", "limit": "pot", "forced": "blinds", "hands": ["OmahaFourHand", "BlackjackFirstHand"], "opens": ["POSITION", "POSITION"],
+               "streets": [_flop_streets("ddddddd")[0], ("split", "", 0, "split", "none"), *_flop_streets("")[1:]]},
+    "sodraw": {"name": "Simultaneous Hold'em Draw", "limit": "pot", "forced": "blinds", "hands": ["HoldemTwoHand", "OwnRestHand"], "opens": ["POSITION", "POSITION"],
+               "streets": [_flop_streets("ddddddd")[0], ("split", "", 0, "split", "none"), _flop_streets("")[1], ("draw", "", 0, True, "none"), *_flop_streets("")[2:]]},
     # Split pots, a part for each entry of `hands`: half for the best Omaha hand, half for the five cards you hold after the draw (also called Sviten Special), or for
     # what the three cards are worth that your best Omaha hand does not use.
     "drawmaha": {"name": "Drawmaha", "limit": "pot", "forced": "blinds", "hands": ["OmahaHoldemHand", "OwnHighHand"],
@@ -94,22 +103,25 @@ GAMES |= {key: GAMES["drawmaha"] | {"name": name, "hands": [*GAMES["drawmaha"]["
 GAMES["tictacbacc"] = {**GAMES["drawmabacc"], "name": "Tic Tac Drawmabacc", "hands": ["LineHand", "OwnHighHand", "LineBaccHand"],
                        "streets": [GAMES["drawmaha"]["streets"][0], GAMES["tictac"]["streets"][1], GAMES["drawmaha"]["streets"][2], *GAMES["tictac"]["streets"][2:]]}
 ORDER = list(GAMES)
+# Games in which everybody splits their cards: the hand type for the cards that are picked. Its `cut` is how many.
+SPLITS = {game: t for game, rules in GAMES.items() for t in map(hand_type, rules["hands"]) if hasattr(t, "cut")}
 BOARD = {game: sum(street[2] for street in rules["streets"]) for game, rules in GAMES.items()}  # cards on a full board
 # How many players one deck serves in a flop game: everyone's cards and two whole boards, for running it twice. No card is burned.
 SEATS = {game: (52 - 2 * BOARD[game]) // len(rules["streets"][0][1]) for game, rules in GAMES.items() if BOARD[game]}
-SEATS |= dict.fromkeys(("drawmaha", "drawmaha49", "drawmabacc", "drawmajack", "tictacbacc"), 6)  # the draw may use up the deck, then discards come back. Six leave enough of them for everyone
+SEATS |= dict.fromkeys(("drawmaha", "drawmaha49", "drawmabacc", "drawmajack", "tictacbacc", "sodraw"), 6)  # the draw may use up the deck, then discards come back. Six leave enough of them for everyone
 SEATS["tesseract"] = 9  # one board: a second one of sixteen cards would not leave enough, and it is never run twice
 ONCE = {"tictac", "tesseract", "tictacbacc"}  # never run twice at a table: a phone has no room for a second square
 # Can be dealt with two boards from the first flop on, each worth half of what the board decides. A deck for SEATS players has them. Then it is not run twice.
-DOUBLE = {"nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack"}
-READY = ["nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "tictac", "tesseract", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc"]  # tested. Hand refuses to start any other game; add one here when it has its own tests
+# Not sodraw: six players hold 42, so with two flops the last one to draw five would get one of their own back.
+DOUBLE = {"nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "sobacc", "sojack", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack"}
+READY = ["nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "sobacc", "sojack", "sodraw", "tictac", "tesseract", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc"]  # tested. Hand refuses to start any other game; add one here when it has its own tests
 
 RANDOM = "random"  # what somebody may pick in place of a game: it is drawn just before the deal
-FAMILY = {"plo5": "plo", "plo6": "plo"}  # one entry where a game is picked, as in static/families.js
+FAMILY = {"plo5": "plo", "plo6": "plo", "sobacc": "sohe", "sojack": "sohe", "sodraw": "sohe"}  # one entry where a game is picked, as in static/families.js
 
 
 def draw_game(games: list[str], last: str | None = None) -> str:
-    """One of `games`: every entry of the menu is as likely as any other, then every number of cards in it. Not the entry of `last` while there are others."""
+    """One of `games`: every entry of the menu is as likely as any other, then every game in it. Not the entry of `last` while there are others."""
     entries: dict[str, list[str]] = {}
     for game in games:
         entries.setdefault(FAMILY.get(game, game), []).append(game)
@@ -129,6 +141,6 @@ def can_straddle(game: str) -> bool:
 
 def flip_streets(game):
     """The streets of a flip, in which nobody decides anything: no draw, and no card to throw away either, so everyone gets only what they would keep.
-    Nor a split: the first two cards dealt are for Hold'em."""
+    Nor a split: the first cards dealt count as those picked."""
     streets = [street for street in GAMES[game]["streets"] if not street[3]]
     return [("preflop", "dd", *streets[0][2:]), *streets[1:]] if game == "pineapple" else streets

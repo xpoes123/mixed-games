@@ -12,7 +12,7 @@ from poker.table import COMMANDS, Clock
 from test_server_helpers import Player, act, actor, join, site, table, wait_for
 
 # Written out on purpose: a new command must be added here, and so be given a test, before the suite passes.
-MEMBER = {"pick_game", "house_open", "house_bet", "house_act", "straddle", "act", "sit_out", "sit_in", "leave", "show", "chat", "throw", "sweat", "move", "move_answer", "rebuy", "rebuy_cancel", "bankroll", "rabbit", "run_twice",
+MEMBER = {"pick_game", "house_open", "house_bet", "house_act", "straddle", "act", "sit_out", "sit_in", "leave", "watch", "show", "chat", "throw", "sweat", "move", "move_answer", "rebuy", "rebuy_cancel", "bankroll", "rabbit", "run_twice",
           "roll_offer", "roll_answer", "choose_game", "flip_join", "flip_start", "flip_cancel"}
 APPROVER = {"approve", "decline", "rebuy_answer", "bankroll_answer"}
 PAUSER = {"start", "pause", "put_out", "put_in"}
@@ -159,7 +159,7 @@ def test_outsiders_get_the_status_fields_and_nothing_else(s):
     for who, p in people.items():
         p.got.clear()
         r = p.status(host.code)
-        assert r.json() == {"status": want[who], "title": "Friday", "host": "Maya"}, who
+        assert r.json() == {"status": want[who], "title": "Friday", "host": "Maya", "watch": True}, who
         assert refused_ws(p, host.code) == unknown, who
         assert refused_ws(p, "B" * 16) == unknown, who
         assert "Leo" not in "".join(p.got) and "hello" not in "".join(p.got)
@@ -311,7 +311,7 @@ def test_takeover_mid_hand_keeps_everything(s, route):
         r = phone.http("POST", f"/api/t/{host.code}/move", {"secret": host.do("move")["secret"]})
     else:
         r = pin(phone, "maya", "135790")
-    assert r.json() == {"status": "member", "title": "Friday", "host": "Maya"}
+    assert r.json() == {"status": "member", "title": "Friday", "host": "Maya", "watch": True}
     assert wait_for(lambda: host.closed) == 4001 and wait_for(lambda: second_tab.closed) == 4001
     assert host.status().json()["status"] == "none" and refused_ws(host, host.code)[0] == 404
     phone.open()

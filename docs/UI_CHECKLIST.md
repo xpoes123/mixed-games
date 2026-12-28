@@ -32,14 +32,16 @@ Safari, Firefox, a real phone, sound (listen to it), and how motion feels.
 - Run `tools/check_extras.py`: roll for it, dealer's choice, flips, sitting out.
 - `check_table.py --only ends`: the end of a hand, part by part: nothing lies over the cards in the middle or their words, won and lost as the stacks say, marks as the server split the pot, and the same end for a page that went away halfway.
 - `check_table.py --only boards`: every game with two boards, big bets of all seats round two boards, and the result of each board.
-- `check_table.py --only picks`: throwing a card away in Crazy Pineapple and splitting in SOHE, by tap and key, before and on your turn, and when the clock does it.
+- `check_table.py --only picks`: throwing a card away in Crazy Pineapple and splitting in SOHE and its sisters, by tap and key, before and on your turn, and when the clock does it.
 - Run `tools/check_drawmaha.py` and `tools/check_sidegames.py`: the split pot games, with every payout worked out a second time in Python.
 - Run `tools/check_clock.py`: seconds to act, the time bank, how it refills, and the settings sections.
 - Run `tools/check_table.py --only throws`: tapping seats, what flies and lands, and that it covers nothing while a hand runs.
+- Run `tools/check_watch.py`: the page of somebody who watches, at five sizes: every phase of poker and of a round, nobody called "You", no buttons for players.
 - `tools/check_table.py --only sweats`: showing your cards to somebody who has folded: where the cards lie with bets out, and the button and question. `tools/check_sweat.py`: the same with three pages on a real server.
 - Run `tools/check_zoom.py`: a phone can never get stuck zoomed in.
+- Run `tools/check_settings.py`: how the next game is picked (in order, random, dealer's choice) in the settings, on the page for a new table, random games at the table, and what the host, a co-host and a player find in the settings, and the marks for people on phones.
 - Run `tools/check_people.py`: sitting somebody out, one ledger line for one person, what the host sees of somebody who comes back.
 - Keep the full output of a check, not only its last line: a problem that shows up once is lost otherwise.
 - Before a release that changes the table: `tools/check_engines.py firefox` and `webkit`, and look at the pictures.
 - `check_table.py --only notices`: with a seat request and your own rebuy open, no word of either lies on a seat, card, bet, pot, button or the top bar, at every size, with open draw cards at the top seats and at the showdown.
-- `check_table.py --only sides`: the side games. A hand that nobody scooped says so in a quiet line below the result, on no card, plate or mark; "scoops" stands only where one player won every pot, part and board.
+- `check_table.py --only sides`: the side games. A hand in which nobody won more than half of the main pot says so in a quiet line below the result, on no card, plate or mark; "scoops" stands only where one player won every pot, part and board.

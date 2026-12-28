@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Mixed games hand file, versions 1 to 14",
+  "title": "Mixed games hand file, versions 1 to 15",
   "description": "Shape only. What the fields mean and the rules between them: docs/HANDS.md.",
   "anyOf": [{"$ref": "#/$defs/hand"}, {"$ref": "#/$defs/session"}],
   "$defs": {
@@ -8,14 +8,14 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["v", "hands"],
-      "properties": {"v": {"enum": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]}, "hands": {"type": "array", "items": {"$ref": "#/$defs/hand"}, "minItems": 1, "maxItems": 500}}
+      "properties": {"v": {"enum": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]}, "hands": {"type": "array", "items": {"$ref": "#/$defs/hand"}, "minItems": 1, "maxItems": 500}}
     },
     "hand": {
       "type": "object",
       "additionalProperties": false,
       "required": ["v", "game", "stakes", "button", "me", "seats", "complete", "actions", "results"],
       "properties": {
-        "v": {"enum": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]},
+        "v": {"enum": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]},
         "id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,40}$"},
         "at": {"type": "integer", "minimum": 0, "maximum": 8640000000000000},
         "game": {"$ref": "#/$defs/game"},
@@ -72,13 +72,13 @@
       "properties": {
         "boards": {"const": 2, "description": "version 11: two boards from the first street with board cards on, each for half of every pot"},
         "key": {"type": "string", "pattern": "^[a-z0-9_]{1,20}$"},
-        "name": {"$ref": "#/$defs/text"},
+        "name": {"type": "string", "minLength": 1, "maxLength": 48, "description": "plain text, as elsewhere. 40 before version 15"},
         "limit": {"enum": ["no", "pot", "fixed"]},
         "cap": {"anyOf": [{"type": "integer", "minimum": 1, "maximum": 100}, {"type": "null"}]},
         "forced": {"enum": ["blinds", "bring_in"]},
         "hands": {
           "type": "array",
-          "items": {"enum": ["high", "omaha_high", "low8", "omaha_low8", "low_a5", "low27", "badugi", "own_high", "bacc_left", "blackjack_left", "line_high", "omaha_four", "holdem_two", "line_bacc", "own_points", "line4_high"]},
+          "items": {"enum": ["high", "omaha_high", "low8", "omaha_low8", "low_a5", "low27", "badugi", "own_high", "bacc_left", "blackjack_left", "line_high", "omaha_four", "holdem_two", "line_bacc", "own_points", "line4_high", "bacc_first", "blackjack_first", "own_rest"]},
           "minItems": 1,
           "maxItems": 3
         },
@@ -98,7 +98,7 @@
               "name": {"$ref": "#/$defs/text"},
               "deal": {"type": "string", "maxLength": 7, "pattern": "^d*u*$"},
               "board": {"description": "more than 5 from version 14", "type": "integer", "minimum": 0, "maximum": 8},
-              "draw": {"description": "a word: nobody gets new cards. discard, from version 7: players throw a card away. split, from version 10: they say which two are for Hold'em", "enum": [true, false, "discard", "split"]},
+              "draw": {"description": "a word: nobody gets new cards. discard, from version 7: players throw a card away. split, from version 10: they say which two are for Hold'em, or from version 15 which three for baccarat or blackjack", "enum": [true, false, "discard", "split"]},
               "bet": {"enum": ["small", "big", "none"]}
             }
           },
@@ -239,7 +239,7 @@
           "type": "object",
           "additionalProperties": false,
           "required": ["type", "seat", "cards"],
-          "properties": {"type": {"const": "split"}, "seat": {"$ref": "#/$defs/seat"}, "cards": {"type": "array", "items": {"$ref": "#/$defs/card_or_unknown"}, "minItems": 2, "maxItems": 2}}
+          "properties": {"type": {"const": "split"}, "seat": {"$ref": "#/$defs/seat"}, "cards": {"type": "array", "items": {"$ref": "#/$defs/card_or_unknown"}, "minItems": 2, "maxItems": 3}}
         },
         {
           "description": "Folded and discarded cards become the deck.",

@@ -11,22 +11,32 @@ import { EMOTES, isEmote } from "./talk.js";
 
 export { num };
 const clock = (at) => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-export const GAMES = { nlhe: "No Limit Hold'em", pineapple: "Crazy Pineapple", plo: "Pot Limit Omaha", plo5: "5-Card Pot Limit Omaha", plo6: "6-Card Pot Limit Omaha", sohe: "Simultaneous Omaha Hold'em", tictac: "Tic Tac Tomaha", tesseract: "Tic Tac Tesseract",
+export const GAMES = { nlhe: "No Limit Hold'em", pineapple: "Crazy Pineapple", plo: "Pot Limit Omaha", plo5: "5-Card Pot Limit Omaha", plo6: "6-Card Pot Limit Omaha", sohe: "Simultaneous Omaha Hold'em",
+  sobacc: "Simultaneous Omaha Baccarat", sojack: "Simultaneous Omaha Blackjack", sodraw: "Simultaneous Hold'em Draw", tictac: "Tic Tac Tomaha", tesseract: "Tic Tac Tesseract",
   drawmaha: "Drawmaha", drawmaha49: "Drawmaha 49", omahabac: "Omahabac", omahajack: "Omahajack", drawmabacc: "Drawmabacc", drawmajack: "Drawmajack", tictacbacc: "Tic Tac Drawmabacc" };
 const NOT_YET = []; // games the table cannot play yet
-const SHORT = { nlhe: "Hold'em", pineapple: "Pineapple", plo: "PLO", plo5: "PLO5", plo6: "PLO6", sohe: "SOHE", tictac: "Tic Tac", tesseract: "Tesseract", tictacbacc: "Tic Tac Bacc", blackjack: "Blackjack", baccarat: "Baccarat", random: "Random" };
+const SHORT = { nlhe: "Hold'em", pineapple: "Pineapple", plo: "PLO", plo5: "PLO5", plo6: "PLO6", sohe: "SOHE", sobacc: "SOHE Bacc", sojack: "SOHE Jack", sodraw: "SOHE Draw", tictac: "Tic Tac", tesseract: "Tesseract", tictacbacc: "Tic Tac Bacc", blackjack: "Blackjack", baccarat: "Baccarat", random: "Random" };
 export const RANDOM = "random"; // in place of a game: drawn just before the deal
-export const DOUBLE = ["nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack"]; // can be dealt with two boards, as in poker/games.py
+export const DOUBLE = ["nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "sobacc", "sojack", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack"]; // can be dealt with two boards, as in poker/games.py
+const NO_DOUBLE = [["Tic Tac games", ["tictac", "tesseract", "tictacbacc"]], ["SOHE Draw", ["sodraw"]]], listed = (L) => L.join(" or "); // the others, in words
 export const canDouble = (id, games) => DOUBLE.includes(id) || id === RANDOM && games.some((g) => DOUBLE.includes(g));
+const CROWDED = ["tesseract", "tictacbacc"]; // small on a phone, as is every game with two boards. Pictures at 360 by 560 decided
+export const crowded = (id, double) => !!double || CROWDED.includes(id);
+/** What to say at those while somebody plays on a phone, else nothing. The host learns how many, whoever else picks the game only that. */
+export const onPhones = (s) => s.phones ? (s.phones.length ? `Small on ${s.phones.length} phone${s.phones.length > 1 ? "s" : ""}` : "") : s.choosing?.small ? "Small on phones" : "";
 export const shortName = (id, double) => (SHORT[id] || gameName(id)) + (double ? " ×2" : "");
 export const gameName = (id, double) => (GAMES[id] || SHORT[id] || id) + (double ? ", double board" : "");
-/** With a fixed rotation the host's setting is for every hand of the games that can. */
-export const comesDouble = (t, id) => !!t.double && t.choice === "off" && DOUBLE.includes(id);
+export const dealersChoice = (t) => t.choice === "hand" || t.choice === "orbit"; // else nobody picks: "off" is in order, "random" by chance
+/** Random games, and the next one is not drawn yet. */
+export const undrawn = (t) => t.choice === "random" && t.games.length > 1 && !t.hands_left;
+/** Where nobody picks, the host's setting is for every hand of the games that can. */
+export const comesDouble = (t, id) => t.choice === "random" ? id === t.game && !!t.drawn?.double : !!t.double && !dealersChoice(t) && DOUBLE.includes(id);
 const chipsSay = () => (keys() === "decimal" ? `Type an amount like 20 or 0.50, up to ${num(MOST)}.` : "Type a number of chips, up to 10,000,000.");
 const CHIPS = { type: "text", get inputmode() { return keys(); }, autocomplete: "off", maxlength: 10, required: true }; // copied for each field, so each gets the keys of its table
 export const PIN = { type: "text", inputmode: "numeric", autocomplete: "off", maxlength: 6, pattern: "[0-9]{6}", title: "6 digits" };
 
 const WHY = {
+  no_double: "None of these games can have two boards.",
   cents_late: "This table has played with whole chips. For cents, open a new table.",
   offline: "No connection. Try again in a moment.", server: "That did not work. Nothing was changed.",
   invalid: "That was not accepted. Check what you typed.", forbidden: "Only the host can do that.",
@@ -36,7 +46,7 @@ const WHY = {
   no_line: "That line cannot be changed right now. If their hand is still running, wait for its end.",
   own_choice: "They sat out themselves. Only they can come back.",
   name_taken: "Someone at the table already has that name.", seat_taken: "That seat is taken.",
-  table_full: "All 6 seats are taken.", need_players: "Starting needs 2 players with chips.",
+  table_full: "All 6 seats are taken.", watch_full: "10 people are watching already.", need_players: "Starting needs 2 players with chips.",
   slow_down: "Too many tries. Wait a few seconds.", unknown_type: "This table cannot do that yet.",
   closed: "This table is not taking requests right now.", declined: "The host said no. Try again in 5 minutes.",
   rebuy_open: "You already asked. Wait for the host.", no_rebuy: "That was already answered or taken back.",
@@ -289,6 +299,7 @@ export const leavePractice = (send) => send("leave").catch(() => {}).finally(() 
 
 /** Dealer's choice, ahead of time: every press counts at once, so there is nothing to save. */
 export function askPick(send, now) {
+  const small = el("p", { class: "note", role: "status" }); // only the host knows of phones here
   const row = el("div"), cards = el("div", { role: "group", "aria-label": "Number of cards" }), bomb = el("div"), double = el("div"), t = now().table, all = entries(t.games);
   const always = el("input", { type: "checkbox", onchange: () => set({ always: always.checked })() }), every = el("label", { class: "check" }, always, "Every time I get the button");
   let pick = now().you.pick;
@@ -301,31 +312,51 @@ export function askPick(send, now) {
   const choice = (label, on, change, title) => el("button", { type: "button", "aria-pressed": String(on), onclick: set(change), title }, label);
   function draw() {
     row.replaceChildren(choice("Ask me", !pick, null), ...(t.games.length > 1 ? [choice("Random", pick?.game === RANDOM, { game: RANDOM }, "Any of these games, drawn just before the deal")] : []), ...all.map((e) => choice(e.name, e.games.includes(pick?.game), { game: pressed(e, pick?.game) }, e.title)));
-    const sizes = all.find((e) => e.games.includes(pick?.game))?.sizes || [];
+    const { sizes, what } = all.find((e) => e.games.includes(pick?.game)) || { sizes: [] };
     cards.hidden = !sizes.length;
-    cards.replaceChildren(el("span", {}, "Cards"), ...sizes.map(([n, game]) => choice(String(n), pick.game === game, { game }, gameName(game))));
+    if (what) cards.setAttribute("aria-label", what === "Cards" ? "Number of cards" : what);
+    cards.replaceChildren(el("span", {}, what || ""), ...sizes.map(([n, game]) => choice(String(n), pick.game === game, { game }, gameName(game))));
     bomb.hidden = !t.bomb || !pick;
     double.hidden = !t.double || !pick || !canDouble(pick.game, t.games);
     if (!double.hidden) double.replaceChildren(choice("One board", !pick.double, { double: false }), choice("Double board", pick.double, { double: true }));
+    small.textContent = pick && crowded(pick.game, pick.double) ? onPhones(now()) : "";
+    small.hidden = !small.textContent;
     every.hidden = !pick;
     always.checked = !!pick?.always;
     if (pick) bomb.replaceChildren(choice("No bomb", !pick.bomb, { bomb: false }), choice(`Bomb ${num(Math.max(1, Math.round(t.bomb * t.stakes.big_blind)))}`, pick.bomb, { bomb: true }));
   }
   draw();
   dialog("Your game", el("div", { class: "ahead" }, el("p", {}, "Dealt when you get the button. Change it any time before that. Nobody sees it until then."), row,
-    t.house && el("button", { type: "button", class: "bank", onclick: set(null) }, "For blackjack or baccarat, choose Ask me."), cards, bomb, double, every,
+    t.house && el("button", { type: "button", class: "bank", onclick: set(null) }, "For blackjack or baccarat, choose Ask me."), cards, bomb, double, small, every,
     button("Rules", () => showRules(t.games, !pick || pick.game === RANDOM ? t.game : pick.game, t.bomb > 0, t.straddle, t), "btn wide")));
 }
-export const canPick = (s) => s.table.choice !== "off" && s.you.can.includes("pick_game") && !s.choosing?.yours && (s.table.games.length > 1 || s.table.bomb > 0 || s.table.double && s.table.games.some((g) => DOUBLE.includes(g)));
+export const canPick = (s) => dealersChoice(s.table) && s.you.can.includes("pick_game") && !s.choosing?.yours && (s.table.games.length > 1 || s.table.bomb > 0 || s.table.double && s.table.games.some((g) => DOUBLE.includes(g)));
+
+/** From the page of somebody who watches: the normal request, for the host to say yes to. */
+export function askSeat(send, now) {
+  const s = now(), stack = el("input", { ...CHIPS, required: false, placeholder: "Table's usual buy-in" }), limit = el("input", { ...CHIPS, required: false, placeholder: "No limit set" }), note = el("input", { type: "text", maxlength: 140, autocomplete: "off" });
+  ask({
+    title: "Ask for a seat", ok: "Ask", body: s.people.length > 5 ? "All 6 seats are taken now. The host can let you in when one is free." : "The host has to say yes. Until then you go on watching.",
+    fields: [field("Buy-in", stack, "Leave it empty for the usual amount."), field("Total bankroll", limit, "The most chips you will buy in all. Rebuys up to it need no asking."), field("Note to the host", note)],
+    onOk: async () => {
+      const chips = amount(stack.value), most = amount(limit.value);
+      if (stack.value.trim() && !(chips > 0 && chips <= MOST) || limit.value.trim() && !(most > 0 && most <= MOST)) throw say(chipsSay());
+      if (limit.value.trim() && most < (chips || 1)) throw say("Your total bankroll cannot be less than what you start with.");
+      await send("ask_seat", { ...(stack.value.trim() && { stack: chips }), ...(limit.value.trim() && { limit: most }), ...(note.value.trim() && { note: note.value.trim() }) });
+    },
+  });
+}
+export const canWatch = (s) => s.table.watch && s.you.can.includes("watch") && s.people.filter((p) => !p.left).length > 1;
 
 export function askLeave(send, state) {
+  if (state.you.watching) return ask({ title: "Stop watching?", ok: "Stop watching", body: "To come back, the host has to let you in again.", onOk: () => send("leave").catch((e) => { if (e.message !== "closed") throw e; }) });
   if (state.table.practice) return leavePractice(send); // nothing to lose there
   const me = myself(state), alone = state.people.filter((p) => !p.left).length < 2;
   const live = dealtIn(state), left = !live ? "" : state.hand ? "Your hand is folded and chips already bet stay in the pot. "
     : state.house.phase === "bets" && state.house.players.at(-1).person !== me.id ? "Your bet comes back. " : "This round is played to its end, and your chips in it still count. ";
   const aside = state.round?.people.find((x) => x.person === me.id)?.aside;
-  ask({
-    title: "Leave the table?", ok: "Leave", danger: true,
+  const d = ask({
+    title: "Leave the table?", ok: "Leave", danger: true, fields: canWatch(state) ? [button("Leave the seat and watch", async (e) => { if (await run(send("watch"), e.currentTarget)) d.close(); }, "btn wide")] : [],
     body: alone ? "You are the last one here, so the table closes for good."
       : `${left}${aside ? `The ${num(aside)} you set aside for the ${state.round.kind === "stand" ? "stand-up" : "squid"} round goes to the others. ` : ""}You leave with ${num(me.stack)} chips and your seat opens up. The ledger keeps your result.`,
     onOk: () => send("leave").catch((e) => { if (e.message !== "closed") throw e; }),
@@ -411,8 +442,8 @@ export function mountPanel(root, { send, code }) {
   bar.onkeydown = (e) => {
     const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
     if (!step) return;
-    const i = TABS.findIndex(([id]) => id === tab);
-    open(TABS[(i + step + TABS.length) % TABS.length][0]);
+    const list = TABS.filter(([id]) => !tabs[id].hidden), i = list.findIndex(([id]) => id === tab);
+    open(list[(i + step + list.length) % list.length][0]);
     tabs[tab].focus();
   };
   const back = button("Your turn. Back to the table", () => close(), "btn white turn");
@@ -453,6 +484,8 @@ export function mountPanel(root, { send, code }) {
   }
   function draw() {
     if (!state) return;
+    tabs.ledger.hidden = !!state.you.watching;
+    if (state.you.watching && tab === "ledger") { tab = "players"; return show(); }
     const last = state.chat.at(-1)?.at || 0;
     if (seenChat === null || !shut && tab === "chat") seenChat = last;
     const dot = {
@@ -502,16 +535,19 @@ function playersView(send, code, now) {
   const head = el("h3", {}, "Asking for a seat"), count = el("h3");
   const link = button("Copy link", () => copyLink(code), "btn wide"), friends = button("New table with friends", () => leavePractice(send), "btn wide");
   const note = el("p", { class: "note" }, "Friends open the link and ask for a seat. Nobody sits down until the host approves.");
-  const node = el("div", {}, head, waiting, count, people, link, note, friends);
+  const eyes = el("h3"), watchers = el("div", { class: "rows" });
+  const node = el("div", {}, head, waiting, count, people, eyes, watchers, link, note, friends);
 
   function request(first) {
     const name = el("b"), about = el("p", { class: "note" }), info = el("p", { class: "note" });
-    const chips = el("input", { ...CHIPS, value: num(first.stack) }), seat = el("select"), top = el("input", { ...CHIPS, required: false, placeholder: "None", value: first.limit ? num(first.limit) : "" });
+    const chips = el("input", { ...CHIPS, value: num(first.stack || 0) }), seat = el("select"), top = el("input", { ...CHIPS, required: false, placeholder: "None", value: first.limit ? num(first.limit) : "" });
     const before = el("p", { class: "note result" }), same = el("select", { onchange: () => sums() }), sameField = field("Ledger", same);
     chips.oninput = () => sums();
     const rename = el("input", { type: "text", maxlength: 20, autocomplete: "off", value: first.name });
     const renameField = field("Name at the table", rename);
     const yes = button("Approve", (e) => {
+      const other = rename.value.trim() && rename.value.trim() !== r.name && { name: rename.value.trim() };
+      if (r.watch) return run(send("approve", { request: r.id, ...other }), e.currentTarget, "", other && { invalid: NAME });
       const stack = amount(chips.value);
       if (!(stack > 0 && stack <= MOST)) return toast(chipsSay());
       const extra = seat.value === "" ? {} : { seat: Number(seat.value) }, limit = top.value.trim() ? amount(top.value) : stack;
@@ -539,17 +575,18 @@ function playersView(send, code, now) {
         r = next;
         const s = now(), twin = s.people.find((p) => p.id === r.same_name_as);
         text(name, r.name);
-        text(about, [r.note && `"${r.note}"`, r.played_before && !r.back && "Has played at this table before."].filter(Boolean).join(" "));
+        text(about, [r.watch ? "Wants to watch." : r.watching && "Is watching.", r.note && `"${r.note}"`, r.played_before && !r.back && "Has played at this table before."].filter(Boolean).join(" "));
         about.hidden = !about.textContent;
         const host = s.you.can.includes("kick");
         text(info, r.replaces ? "Seat handed over. It moves when the hand ends and the old device has had its chance to say no."
           : r.refused ? `${twin ? twin.name : "The player"} said no from the current device.`
           : twin ? `${twin.name} is already seated. This may be ${twin.name} on a new device${host ? "." : ". Only the host can hand the seat over."}` : "");
         info.hidden = !info.textContent;
-        give.hidden = !twin || !host || !!r.replaces;
+        give.hidden = !twin || !host || !!r.replaces || r.watch;
         if (twin) text(give, `Give ${twin.name}'s seat back`);
         renameField.hidden = !twin || !!r.replaces;
-        form.hidden = yes.hidden = !!r.replaces;
+        yes.hidden = !!r.replaces;
+        form.hidden = yes.hidden || r.watch;
         const near = r.back ? [] : s.ledger.filter((x) => r.near?.includes(x.person)), key = JSON.stringify(near.map((x) => [x.person, x.name]));
         if (key !== lines) {
           const was = same.value;
@@ -557,7 +594,7 @@ function playersView(send, code, now) {
           same.value = near.some((x) => x.person === was) ? was : "";
           lines = key;
         }
-        sameField.hidden = !near.length;
+        sameField.hidden = !near.length || r.watch;
         sums();
         const open = [0, 1, 2, 3, 4, 5].filter((i) => !s.people.some((p) => p.seat === i));
         if (String(open) !== free) {
@@ -594,16 +631,18 @@ function playersView(send, code, now) {
       unlock,
       act("Remove", () => ask({ title: `Remove ${p.name}?`, ok: "Remove", danger: true,
         body: "They are signed out at once and lose the seat. They can ask again after 5 minutes.", onOk: () => send("kick", { person: p.id }) }), "btn redtext"));
+    const phone = el("span", { class: "phone", role: "img", "aria-label": "On a phone", title: "On a phone" }, icon("phone"));
     const more = button("Manage", () => { tools.hidden = !tools.hidden; more.setAttribute("aria-expanded", !tools.hidden); }, "btn small");
     more.setAttribute("aria-expanded", "false");
     return {
-      node: el("div", { class: "person" }, el("div", { class: "line" }, el("div", { class: "who" }, name, tags), stack, more), tools),
+      node: el("div", { class: "person" }, el("div", { class: "line" }, el("div", { class: "who" }, name, phone, tags), stack, more), tools),
       set(next) {
         p = next;
         const s = now(), self = p.id === s.you.id, locked = (s.pin_locked || []).includes(p.id);
         text(name, p.name);
         text(tags, [self && "You", p.bot && "Bot", p.id === s.table.host && "Host", p.id === s.table.cohost && "Co-host", p.left && "Left",
           !p.left && !p.connected && "Offline", p.away ? "Away" : p.sitting_out && "Sitting out", locked && "PIN locked"].filter(Boolean).join(", "));
+        phone.hidden = !s.phones?.includes(p.id);
         text(stack, num(p.stack));
         const all = s.you.can.includes("set_stack"), can = (all || s.you.can.includes("put_out") && !self) && !p.left && !s.table.practice; // a stand-in can only sit people out
         more.hidden = !can;
@@ -616,11 +655,28 @@ function playersView(send, code, now) {
       },
     };
   }
+  function watcher(first) {
+    let w = first;
+    const name = el("b"), tags = el("small"), out = button("Remove", () => ask({ title: `Remove ${w.name}?`, ok: "Remove", danger: true,
+      body: "They stop watching at once. They can ask again after 5 minutes.", onOk: () => send("kick", { person: w.id }) }), "btn small");
+    out.setAttribute("aria-label", `Remove ${w.name}`);
+    return { node: el("div", { class: "person" }, el("div", { class: "line" }, el("div", { class: "who" }, name, tags), out)), set(next) {
+      w = next;
+      const s = now();
+      text(name, w.name);
+      text(tags, [w.id === s.you.id && "You", !w.connected && "Offline"].filter(Boolean).join(", "));
+      out.hidden = !s.you.can.includes("kick");
+    } };
+  }
   return {
     node,
     update(s) {
+      text(eyes, `${s.watchers.length} watching`);
+      eyes.hidden = !s.watchers.length;
+      keyed(watchers, s.watchers, (w) => w.id, watcher);
       const requests = s.requests || [];
       head.hidden = !requests.length;
+      text(head, requests.some((r) => r.watch) ? "Asking to come in" : "Asking for a seat");
       keyed(waiting, requests, (r) => r.id, request);
       text(count, s.table.practice ? "Players" : `${s.people.length} of 6 seats taken`);
       link.hidden = note.hidden = !!s.table.practice;
@@ -753,7 +809,7 @@ function chatView(send) {
       empty.hidden = s.chat.length > 0;
       lines.replaceChildren(...s.chat.map((c, i) => {
         const same = i && s.chat[i - 1].person === c.person && c.at - s.chat[i - 1].at < 120_000;
-        return el("div", { class: c.person === s.you.id ? "me" : "" }, !same && el("small", {}, `${c.name} ${clock(c.at)}`), el("p", {}, c.text));
+        return el("div", { class: c.person === s.you.id ? "me" : "" }, !same && el("small", {}, `${c.name}${c.watching ? " (watching)" : ""} ${clock(c.at)}`), el("p", {}, c.text));
       }));
       if (low) lines.scrollTop = lines.scrollHeight;
     },
@@ -762,14 +818,29 @@ function chatView(send) {
 
 // ---------- which games, and who picks them: on the page for a new table and in the settings ----------
 
-const CHOICE = [["off", "Off"], ["hand", "Every hand"], ["orbit", "Once around"]];
-/** The big blind is an input beside this form. A bomb is kept in big blinds, but everybody reads and types chips. */
-export function gamesForm(prefix, big) {
+const HOW = [["off", "In order"], ["random", "Random"], ["dealer", "Dealer's choice"]], TURNS = [["hand", "Every hand"], ["orbit", "Once around"]];
+const DRAWS = [["game", "Only the game"], ["all", "Full random"], ["bombs", "Only bombs"], ["double_bombs", "Only double board bombs"]];
+/** The big blind is an input beside this form. A bomb is kept in big blinds, but everybody reads and types chips. `every`: the input for how many hands a game stays, if the page has one. */
+export function gamesForm(prefix, big, every) {
   const boxes = Object.keys(GAMES).filter((id) => !NOT_YET.includes(id)).map((id) => [id, el("input", { type: "checkbox", name: "games", value: id })]);
-  const radios = CHOICE.map(([id]) => el("input", { type: "radio", name: `${prefix}choice`, value: id }));
-  const legend = el("legend", {}, "Games"), note = el("small");
+  const kept = {}; // random games start with a new one for every hand, and what was there before comes back with the other two
+  const radio = (name, change) => ([id]) => el("input", { type: "radio", name: prefix + name, value: id, oninput: change });
+  const hows = HOW.map(radio("choice", (e) => {
+    const chance = e.target.value === RANDOM;
+    if (chance === (how === RANDOM)) { how = e.target.value; return; }
+    how = e.target.value;
+    kept[!chance] = [every?.value, bomb.value, own.value];
+    const [hands, size, chips] = kept[chance] || (chance ? ["1", bomb.value, own.value] : kept[!chance]);
+    if (every) every.value = hands;
+    bomb.value = size;
+    own.value = chips;
+  })), turns = TURNS.map(radio("turns")), on = (list) => list.find((r) => r.checked).value;
+  let how = "off", wasBomb = 0;
+  const draws = el("select", {}, DRAWS.map(([value, label]) => el("option", { value }, label))), drawField = field("What is drawn", draws);
+  const drawn = (...kinds) => how === RANDOM && kinds.includes(draws.value);
+  const legend = el("legend", {}, "Games"), note = el("small"), smalls = el("small", { role: "status" });
   const bomb = el("select"), own = el("input", { ...CHIPS, required: false, placeholder: "Chips each", "aria-label": "Chips each for a bomb pot" }), blind = () => amount(big.value) || 0;
-  const bombField = field("Bomb pots", el("div", { class: "bombsize" }, bomb, own), "The button may ask for one. Everybody puts this in, and betting starts on the flop.");
+  const bombField = field("Bomb pots", el("div", { class: "bombsize" }, bomb, own), " ");
   const twoBoards = el("input", { type: "checkbox" }), boardsText = document.createTextNode(""), doubleField = el("label", { class: "check" }, twoBoards, boardsText);
   const sizes = () => { // the same sizes in chips after the blinds change
     const was = bomb.value || "0", list = [["0", "Off"], ...[5, 10, 20].map((n) => [String(n), blind() ? `${num(n * blind())} each` : `${n} big blinds`]), ["own", "Custom"]];
@@ -782,7 +853,8 @@ export function gamesForm(prefix, big) {
   houseField.className = "check";
   houseField.replaceChildren(house, "The button may be the bank for blackjack or baccarat");
   const chip = (input, label, title) => el("label", { title }, input, el("span", {}, label));
-  // One box for a family of games, and one for each number of cards in it.
+  // One box for a family of games, and one for each game in it.
+  const whichOf = (e) => (e.what === "Cards" ? `Cards in ${e.name}` : `${e.name} ${e.what.toLowerCase()}`);
   const picks = el("div", { class: "picks" }), more = [], all = entries(boxes.map(([id]) => id)), boxOf = (id) => boxes.find(([x]) => x === id)[1];
   for (const e of all) {
     if (!e.sizes.length) { picks.append(chip(boxOf(e.games[0]), e.name, e.title)); continue; }
@@ -791,23 +863,28 @@ export function gamesForm(prefix, big) {
       if (any.checked) for (const b of was.length ? was : [boxOf(pressed(e))]) b.checked = true;
       else { was = own.filter((b) => b.checked); for (const b of own) b.checked = false; }
     } });
-    const row = el("div", { class: "picks sizes", role: "group", "aria-label": `Cards in ${e.name}` }, el("small", {}, `Cards in ${e.name}`), e.sizes.map(([n, id]) => chip(boxOf(id), String(n), gameName(id))));
+    const row = el("div", { class: "picks sizes", role: "group", "aria-label": whichOf(e) }, el("small", {}, whichOf(e)), e.sizes.map(([n, id]) => chip(boxOf(id), String(n), gameName(id))));
     picks.append(chip(any, e.name, e.title));
     more.push({ row, tidy() { any.checked = own.some((b) => b.checked); row.hidden = !any.checked; } });
   }
+  const turnsRow = el("div", { class: "seg", role: "group", "aria-label": "How often the button picks" }, turns.map((r, i) => chip(r, TURNS[i][1])));
   const form = {
     node: el("div", { class: "games" },
-      el("fieldset", {}, legend, picks, more.map((m) => m.row),
+      el("fieldset", {}, legend, picks, more.map((m) => m.row), smalls,
         button("Rules", () => showRules(boxes.map(([id]) => id), "", true, true, { bounty: true, all: true }), "link")),
-      el("fieldset", {}, el("legend", {}, "Dealer's choice"), el("div", { class: "seg" }, radios.map((r, i) => chip(r, CHOICE[i][1]))), note), bombField, doubleField, houseField),
+      el("fieldset", {}, el("legend", {}, "Next game"), el("div", { class: "seg how" }, hows.map((r, i) => chip(r, HOW[i][1]))), turnsRow, drawField, note), bombField, doubleField, houseField),
+    phones: "", // "Small on 2 phones", from the settings of a table
     get games() { return boxes.filter(([, box]) => box.checked).map(([id]) => id); },
-    get choice() { return radios.find((r) => r.checked).value; },
-    get house() { return form.choice !== "off" && house.checked; },
-    get bomb() { return bomb.value === "own" ? amount(own.value) / blind() : +bomb.value; },
-    get double() { return twoBoards.checked && !doubleField.hidden; },
+    get choice() { return on(hows) === "dealer" ? on(turns) : on(hows); },
+    get house() { return dealersChoice(form) && house.checked; },
+    get draw() { return draws.value; },
+    get bomb() { return drawn("game") ? wasBomb : bomb.value === "own" ? amount(own.value) / blind() : +bomb.value; },
+    get double() { return twoBoards.checked && (how === RANDOM || !doubleField.hidden); },
     /** The size typed here, if it is. */
-    get typed() { return bomb.value === "own" && radios.find((r) => r.checked).value !== "off" ? own.value : ""; },
-    set(games, choice, size = 0, double = false, bank = false) {
+    get typed() { return bomb.value === "own" && !bombField.hidden ? own.value : ""; },
+    set(games, choice, size = 0, double = false, bank = false, draw = "game") {
+      draws.value = draw;
+      wasBomb = size;
       house.checked = bank;
       own.inputMode = keys();
       sizes();
@@ -815,23 +892,39 @@ export function gamesForm(prefix, big) {
       if (bomb.value === "own") own.value = num(Math.round(size * blind()));
       twoBoards.checked = double;
       for (const [id, box] of boxes) box.checked = games.includes(id);
-      for (const r of radios) r.checked = r.value === choice;
+      how = dealersChoice({ choice }) ? "dealer" : choice;
+      delete kept.true;
+      delete kept.false;
+      for (const r of hows) r.checked = r.value === how;
+      for (const r of turns) r.checked = r.value === (how === "dealer" ? choice : "hand");
       form.tidy();
     },
+    /** Only double board bombs, and no game for them: said at once where that is set, and again on saving. */
+    get boardless() { return drawn("double_bombs") && !form.games.some((g) => DOUBLE.includes(g)) ? "None of these games can have two boards. Add one that can, or draw something else." : ""; },
     /** What is wrong with it, or nothing. */
-    get wrong() { return !form.games.length ? "Pick at least one game." : form.choice !== "off" && !(form.bomb >= 0 && form.bomb <= 200 && (bomb.value !== "own" || amount(own.value))) ? `Type how many chips a bomb pot costs each, up to ${num(200 * blind())}.`
-      : form.choice !== "off" && form.games.length < 2 && !form.bomb && !form.double && !form.house ? "Dealer's choice needs at least 2 games to pick from, bomb pots, double boards or a bank." : ""; },
+    get wrong() { return !form.games.length ? "Pick at least one game." : form.boardless ? form.boardless : !bombField.hidden && !(form.bomb >= 0 && form.bomb <= 200 && (bomb.value !== "own" || amount(own.value))) ? `Type how many chips a bomb pot costs each, up to ${num(200 * blind())}.`
+      : dealersChoice(form) && form.games.length < 2 && !form.bomb && !form.double && !form.house ? "Dealer's choice needs at least 2 games to pick from, bomb pots, double boards or a bank." : ""; },
     tidy() {
-      const { choice } = form;
+      const { choice } = form, dealer = dealersChoice(form), hands = whole(every?.value ?? "1");
       for (const m of more) m.tidy();
-      text(legend, choice === "off" ? "Games" : "Games to pick from");
-      text(note, { off: "", hand: "Whoever gets the button picks the game for that hand.", orbit: "The button picks a game, with or without bombs or two boards, and it stays until the button has gone once around." }[choice]);
+      text(legend, dealer ? "Games to pick from" : "Games");
+      turnsRow.hidden = !dealer;
+      text(note, form.boardless || { off: "", random: `Nobody picks. ${hands > 1 ? `Every ${hands} hands` : "For every hand"} a game is drawn by chance, never the same twice in a row.${{
+        game: "", all: " About 1 time in 5 it comes as a bomb pot, and 1 time in 4 with two boards.", bombs: " Always as a bomb pot.", double_bombs: " Always as a bomb pot with two boards, so only games that can have two are drawn." }[draws.value]}`, hand: "Whoever gets the button picks the game for that hand.", orbit: "The button picks a game, with or without bombs or two boards, and it stays until the button has gone once around." }[choice]);
       note.hidden = !note.textContent;
-      bombField.hidden = houseField.hidden = choice === "off";
+      drawField.hidden = how !== RANDOM;
+      bombField.hidden = choice === "off" || drawn("game");
+      if (how === RANDOM && !bombField.hidden && bomb.value === "0") bomb.value = "5";
+      houseField.hidden = !dealer;
+      text(bombField.lastChild, `${dealer ? "The button may ask for one. " : ""}Everybody puts this in, and betting starts on the flop.`);
       const can = form.games.filter((g) => DOUBLE.includes(g)).length;
-      doubleField.hidden = !can;
-      boardsText.data = choice !== "off" ? "Allow a double board: two boards, half the pot on each" : `Double board: two boards, half the pot on each${can < form.games.length ? ". Not in Tic Tac games" : ""}`;
+      doubleField.hidden = !can || how === RANDOM;
+      boardsText.data = dealer ? "Allow a double board: two boards, half the pot on each" : `Double board: two boards, half the pot on each${can < form.games.length ? `. Not in ${listed(NO_DOUBLE.filter(([, ids]) => ids.some((g) => form.games.includes(g))).map(([name]) => name))}` : ""}`;
+      const tight = [...form.games.filter((g) => crowded(g)).map((g) => shortName(g)), ...(how === RANDOM ? drawn("all", "double_bombs") : form.double) ? ["double boards"] : []];
+      text(smalls, form.phones && tight.length ? `${form.phones}: ${tight.join(", ")}` : "");
+      smalls.hidden = !smalls.textContent;
       sizes();
+      for (const o of bomb.options) o.hidden = o.disabled = o.value === "0" && how === RANDOM;
     },
   };
   form.set(["nlhe"], "off");
@@ -875,15 +968,21 @@ function pick(k, label) {
 function settingsView(send, now) {
   const title = el("input", { type: "text", maxlength: 40, required: true, autocomplete: "off" });
   const small = el("input", CHIPS), big = el("input", CHIPS), every = el("input", { ...CHIPS, inputmode: "numeric", maxlength: 3 });
-  const games = gamesForm("set-", big);
+  const games = gamesForm("set-", big, every);
   const twice = el("input", { type: "checkbox" }), roll = el("input", { type: "checkbox" }), straddle = el("input", { type: "checkbox" });
-  const throws = el("input", { type: "checkbox" }), sweat = el("input", { type: "checkbox" });
+  const throws = el("input", { type: "checkbox" }), watch = el("input", { type: "checkbox" }), sweat = el("input", { type: "checkbox" });
+  const watchRow = el("label", { class: "check" }, watch, el("span", {}, "Let people watch", el("small", {}, "You approve each of them. They see only what is open to the whole table. Off sends away who is watching.")));
   const bounty = el("input", { ...CHIPS, required: false, placeholder: "Off" }), cost = el("input", { ...CHIPS, required: false });
   const sides = [["off", "Off"], ["stand", "Stand-up"], ["squid", "Squid"]].map(([id, label]) => [el("input", { type: "radio", name: "set-side", value: id }), label]);
   const side = () => sides.find(([r]) => r.checked)?.[0].value || "off", costField = field("", cost);
   const caps = [1, 2, 3, 5].map((n) => [el("input", { type: "radio", name: "set-cap", value: n }), n]), cap = () => Number(caps.find(([r]) => r.checked)?.[0].value || 3);
   const capField = el("fieldset", {}, el("legend", {}, "Most squids for one player"), el("div", { class: "seg" }, caps.map(([r, n]) => el("label", {}, r, el("span", {}, String(n)))))), top = el("p", { class: "note" });
   const everyField = field("Hands before the game changes", every);
+  const secs = (n) => n >= 60 && n % 60 === 0 ? `${n / 60} min` : `${n} seconds`;
+  const act = menu([[15, "15 seconds"], [30, "30 seconds"], [60, "1 min"], [null, "No limit"]], secs);
+  const bank = menu([[0, "None"], [30, "30 seconds"], [60, "1 min"], [120, "2 min"]], secs);
+  const refill = menu([[10, "10 hands"], [20, "20 hands"], [50, "50 hands"]], (n) => `${n} hands`);
+  const bankField = field("Time bank", bank.node), refillField = field("Full again after", refill.node);
   /** A form of the host's. parts: its fields. keys: what it shows of state.table. fill(t), tidy(), and read(s): what to send, or what is wrong as text. */
   function hostForm(parts, keys, form) {
     const { fill, tidy } = form;
@@ -920,14 +1019,16 @@ function settingsView(send, now) {
   const noCents = el("p", { class: "note" }, "This table has played with whole chips. For cents, ", el("a", { href: "/" }, "open a new table"), "."), newCents = el("p", { class: "note" }, "The usual buy-in becomes 100 big blinds.");
   const toCents = () => !now().table.cents && [small.value, big.value, games.typed, bounty.value, cost.value].some(hasCents);
   const form = hostForm([nameField, usual.node, noCents, el("div", { class: "two" }, field("Small blind", small), field("Big blind", big)), newCents,
-    games.node, everyField, el("label", { class: "check" }, twice, "Ask to run it twice when players are all in"),
+    games.node, everyField,
+    el("h3", {}, "Time"), field("Time to act", act.node), el("div", { class: "two" }, bankField, refillField),
+    el("h3", {}, "At the table"), el("label", { class: "check" }, twice, "Ask to run it twice when players are all in"),
     el("label", { class: "check" }, roll, el("span", {}, "Roll for the last call", el("small", {}, "Anybody facing a bet on the river may open everybody's hand and let a number decide. Nobody is asked."))),
     el("label", { class: "check" }, straddle, "Allow straddles"),
     el("label", { class: "check" }, throws, "Let people throw things at each other"),
-    el("label", { class: "check" }, sweat, "Let players show their cards to who folded"),
-    field("7-2 bounty", bounty, "From each player, to whoever wins a hold'em pot with seven-deuce."),
+    el("label", { class: "check" }, sweat, "Let players show their cards to who folded"), watchRow,
+    el("h3", {}, "Extras"), field("7-2 bounty", bounty, "From each player, to whoever wins a hold'em pot with seven-deuce."),
     el("fieldset", {}, el("legend", {}, "Side game"), el("div", { class: "seg" }, sides.map(([r, label]) => el("label", {}, r, el("span", {}, label))))), costField, capField, top],
-  ["title", "stakes", "games", "rotate_every", "run_twice", "roll", "choice", "bomb", "double", "house", "straddle", "bounty", "side", "side_amount", "side_cap", "throws", "sweat", "cents"], {
+  ["title", "stakes", "games", "rotate_every", "run_twice", "roll", "choice", "draw", "bomb", "double", "house", "straddle", "bounty", "side", "side_amount", "side_cap", "throws", "sweat", "watch", "cents", "act_seconds", "bank_seconds", "bank_hands"], {
     fill(t) {
       title.value = t.title;
       small.inputMode = big.inputMode = "decimal";
@@ -938,23 +1039,26 @@ function settingsView(send, now) {
       roll.checked = t.roll !== "off";
       straddle.checked = !!t.straddle;
       throws.checked = t.throws;
+      watch.checked = t.watch;
       sweat.checked = t.sweat;
       bounty.inputMode = cost.inputMode = "decimal";
       bounty.value = t.bounty ? num(t.bounty) : "";
       cost.value = t.side_amount ? num(t.side_amount) : "";
       for (const [r] of sides) r.checked = r.value === t.side;
       for (const [r, n] of caps) r.checked = n === (t.side_cap || 3);
-      games.set(t.games, t.choice, t.bomb, t.double, t.house);
+      act.value = t.act_seconds; bank.value = t.bank_seconds; refill.value = t.bank_hands;
+      games.set(t.games, t.choice, t.bomb, t.double, t.house, t.draw);
     },
     tidy() {
       usual.tidy(tight()); noCents.hidden = !tight(); newCents.hidden = tight() || !toCents();
+      bankField.hidden = act.value === null; refillField.hidden = act.value === null || !bank.value;
       costField.hidden = side() === "off"; capField.hidden = side() !== "squid";
       const more = toCents(), table = now().table.cents; setCents(more || table);
       const each = amount(cost.value), n = Math.max(3, now().people.filter((p) => !p.left).length), most = each * (side() === "squid" ? cap() : 1) * (n - 1);
-      top.hidden = side() === "off"; text(top, top.hidden ? "" : `Win the whole pot, every part of it, to ${side() === "squid" ? "get the squid" : "sit down"}.` + (!(each > 0) ? "" : ` Most you can lose: ${num(most)} a round with ${n} players. It is set aside when the round starts. A change here ends the round, and everybody gets it back.`));
+      top.hidden = side() === "off"; text(top, top.hidden ? "" : `Win more than half of the main pot to ${side() === "squid" ? "get the squid" : "sit down"}.` + (!(each > 0) ? "" : ` Most you can lose: ${num(most)} a round with ${n} players. It is set aside when the round starts. A change here ends the round, and everybody gets it back.`));
       setCents(table);
       text(costField.firstChild, side() === "squid" ? "Per squid, from the one without" : "To each player, from the last one standing");
-      games.tidy(); everyField.hidden = games.games.length < 2 || games.choice !== "off";
+      games.tidy(); everyField.hidden = games.games.length < 2 || dealersChoice(games);
     },
     read(s) {
       const more = toCents();
@@ -972,20 +1076,11 @@ function settingsView(send, now) {
       if (games.wrong) return games.wrong;
       if (!(n >= 1 && n <= 100)) return "The game can change every 1 to 100 hands.";
       const order = [...s.table.games.filter((g) => games.games.includes(g)), ...games.games.filter((g) => !s.table.games.includes(g))];
-      return { title: title.value.trim(), games: order, rotate_every: n, run_twice: twice.checked ? "ask" : "off", choice: games.choice, bomb: games.choice === "off" ? games.bomb || 0 : games.bomb, double: games.double, house: games.house,
-        roll: roll.checked ? "ask" : "off", straddle: straddle.checked, throws: throws.checked, sweat: sweat.checked, bounty: from7, side: side(), side_amount: each, side_cap: cap(),
+      return { title: title.value.trim(), games: order, rotate_every: n, run_twice: twice.checked ? "ask" : "off", choice: games.choice, draw: games.draw, bomb: games.choice === "off" ? games.bomb || 0 : games.bomb, double: games.double, house: games.house,
+        roll: roll.checked ? "ask" : "off", straddle: straddle.checked, throws: throws.checked, sweat: sweat.checked, watch: watch.checked, bounty: from7, side: side(), side_amount: each, side_cap: cap(),
+        act_seconds: act.value, bank_seconds: bank.value, bank_hands: refill.value,
         stakes: { ...s.table.stakes, small_blind: sb, big_blind: bb } };
     },
-  });
-  const secs = (n) => n >= 60 && n % 60 === 0 ? `${n / 60} min` : `${n} seconds`;
-  const act = menu([[15, "15 seconds"], [30, "30 seconds"], [60, "1 min"], [null, "No limit"]], secs);
-  const bank = menu([[0, "None"], [30, "30 seconds"], [60, "1 min"], [120, "2 min"]], secs);
-  const refill = menu([[10, "10 hands"], [20, "20 hands"], [50, "50 hands"]], (n) => `${n} hands`);
-  const bankField = field("Time bank", bank.node), refillField = field("Full again after", refill.node);
-  const clocks = hostForm([field("Time to act", act.node), el("div", { class: "two" }, bankField, refillField)], ["act_seconds", "bank_seconds", "bank_hands"], {
-    fill(t) { act.value = t.act_seconds; bank.value = t.bank_seconds; refill.value = t.bank_hands; },
-    tidy() { bankField.hidden = act.value === null; refillField.hidden = act.value === null || !bank.value; },
-    read: () => ({ act_seconds: act.value, bank_seconds: bank.value, bank_hands: refill.value }),
   });
   const cmd = (type, fields) => (e) => run(send(type, typeof fields === "function" ? fields() : fields), e.currentTarget);
   const play = button("", (e) => cmd(now().table.status === "playing" ? "pause" : "start")(e), "btn wide");
@@ -995,24 +1090,22 @@ function settingsView(send, now) {
   const ahead = button("Pick your game", () => askPick(send, now), "btn wide");
   const leave = button("Leave table", () => askLeave(send, now()), "btn wide redtext");
   const flip = button("", () => askFlip(send, now), "btn wide"), noFlip = button("Call off the flip", cmd("flip_cancel"), "btn wide");
-  const host = el("div", {}, el("h3", {}, "Table"), play, lock, form.node);
-  const lockNote = el("p", { class: "note" });
-  lock.after(lockNote);
+  const lockNote = el("p", { class: "note" }), others = el("p", { class: "note" }, "The host sets the games, the blinds and the rest.");
   const vol = el("input", { type: "range", class: "vol", min: 0, max: 1, step: .05, oninput: (e) => setLook("vol", +e.target.value), onchange: () => snd.call() });
   const sound = el("input", { type: "checkbox", onchange: (e) => setLook("mute", !e.target.checked) });
   const under = el("input", { type: "checkbox", onchange: async () => { await run(send("straddle", { on: under.checked }), under); under.checked = now().you.straddle; } });
   const underRow = el("label", { class: "check", title: "Twice the big blind when you are left of it. You act last before the flop." }, under, "Straddle when I can");
   const talk = el("input", { type: "checkbox", onchange: (e) => setLook("talk", e.target.checked) });
   const things = el("input", { type: "checkbox", onchange: (e) => setLook("throws", e.target.checked) }), thingsRow = el("label", { class: "check" }, things, "Things people throw");
-  const pace = el("div", {}, el("h3", {}, "Time"), clocks.node);
   const amounts = pick("unit", "Amounts");
   const looks = [["cloth", "Felt"], ["felt", "Felt colour"], ["pat", "Card back"], ["back", "Back colour"], ["face", "Cards"], ["deck", "Suit colours"]].map(([k, label]) => pick(k, label));
+  // What is only yours, and what changes the table for everybody. The second is there for the host and co-host alone, each with what they may do.
   const parts = {
-    table: ["Table", el("section", {}, el("h3", {}, "You"), ahead, underRow, flip, noFlip, sit, move, leave, amounts(), el("label", { class: "check" }, talk, "Messages and emotes at the seats"), thingsRow, host)],
-    pace: ["Time, sound", el("section", {}, pace, el("h3", {}, "Sound"), el("label", { class: "check" }, sound, "Sound on"), field("Volume", vol))],
+    you: ["Yours", el("section", {}, ahead, underRow, sit, move, leave, amounts(), el("label", { class: "check" }, talk, "Messages and emotes at the seats"), thingsRow, el("h3", {}, "Sound"), el("label", { class: "check" }, sound, "Sound on"), field("Volume", vol))],
     look: ["Appearance", el("section", {}, looks.map((draw) => draw()))],
+    host: ["Host", el("section", {}, lock, lockNote, others, form.node)],
   };
-  let part = "table";
+  let part = "you", hosts = null; // hosts: is the part of the host there
   const heads = Object.entries(parts).map(([id, [label, node]]) => {
     Object.assign(node, { id: `set-${id}` }).setAttribute("role", "tabpanel");
     return el("button", { type: "button", role: "tab", "aria-controls": `set-${id}`, onclick: () => show(id) }, label);
@@ -1036,7 +1129,13 @@ function settingsView(send, now) {
     section(id) { if (id) show(id); return part; },
     destroy: onLook(paint),
     update(s) {
-      const can = (c) => s.you.can.includes(c), me = myself(s);
+      const can = (c) => s.you.can.includes(c), me = myself(s), was = hosts;
+      hosts = [s.table.host, s.table.cohost].includes(s.you.id);
+      if (hosts !== was) {
+        heads.at(-1).hidden = !hosts;
+        if (!hosts && part === "host") show("you");
+        if (hosts) { lock.before(play); others.before(flip, noFlip); } else sit.before(play, flip, noFlip); // a player may propose a flip, and pause while the host is away
+      }
       ahead.hidden = !canPick(s);
       underRow.hidden = !s.table.straddle || !can("straddle");
       under.checked = s.you.straddle;
@@ -1046,7 +1145,8 @@ function settingsView(send, now) {
       play.hidden = !can("start") || s.table.status === "waiting" && !can("settings");
       text(play, { waiting: "Start the game", playing: "Pause after this hand", paused: "Resume" }[s.table.status]);
       move.hidden = !can("move");
-      nameField.hidden = !!s.table.practice;
+      text(leave, s.you.watching ? "Stop watching" : "Leave table");
+      nameField.hidden = watchRow.hidden = !!s.table.practice;
       lock.hidden = lockNote.hidden = !can("lock") || !!s.table.practice;
       text(lock, s.table.locked ? "Unlock the table" : "Lock the table");
       text(lockNote, s.table.locked ? "Locked. Nobody new can ask for a seat." : "Open. Anyone with the link can ask for a seat.");
@@ -1054,10 +1154,10 @@ function settingsView(send, now) {
       flip.hidden = !!on || !can("flip_start");
       noFlip.hidden = !on || !myFlip(s);
       text(flip, offersFlips(s) ? "Start a flip" : "Propose a flip");
-      form.node.hidden = pace.hidden = !can("settings");
-      host.hidden = play.hidden && lock.hidden && form.node.hidden;
+      form.node.hidden = !can("settings");
+      others.hidden = !form.node.hidden;
+      if (games.phones !== onPhones(s)) { games.phones = onPhones(s); games.tidy(); }
       form.update(s.table);
-      clocks.update(s.table);
     },
   };
 }
@@ -1070,7 +1170,7 @@ export async function askMove(send, now) {
   const left = el("p", { class: "note" }), link = button("Copy link", () => copy(url, "Link copied. Open it on the other device."), "btn white wide");
   const again = button("Make a new one", () => { d.close(); askMove(send, now); }, "btn white wide");
   const code = qr(url);
-  const d = dialog("Move to another device", el("p", {}, "Scan this with the other device, or open the link there. You keep your seat, chips and cards. This device is signed out."),
+  const d = dialog("Move to another device", el("p", {}, `Scan this with the other device, or open the link there. ${now().you.watching ? "You go on watching there." : "You keep your seat, chips and cards."} This device is signed out.`),
     code, left, link, again);
   const tick = () => {
     const s = Math.max(0, Math.round((reply.expires_at - Date.now() - skew) / 1000));
@@ -1110,6 +1210,7 @@ const ICONS = {
   hands: "M4 5v5h5M4.5 10a8 8 0 1 1-.5 4M12 8v4.500l3 2", ledger: "M5 3h14v18H5zM9 8h6M9 12h6M9 16h4",
   settings: "M4 7h9M19 7h1M16 4.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5zM4 17h1M11 17h9M8 14.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5z",
   chat: "M4 5h16v11H10l-5 4v-4H4z", people: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-4 2.7-6 6.5-6s6.5 2 6.5 6M16 4.500a3.5 3.5 0 0 1 0 6.500M18 14.500c2.3.8 3.5 2.7 3.5 5.5",
+  phone: "M9 2h6a3 3 0 0 1 3 3v14a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3V5a3 3 0 0 1 3-3zM11 18h2",
   keys: "M2 6h20v12H2zM6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8",
 };
 const NS = "http://www.w3.org/2000/svg";

@@ -7,7 +7,7 @@ import pytest
 
 from poker.engine import Hand
 from poker.games import READY, SEATS, Stakes
-from test_engine import choose_cards
+from test_engine import choose_cards, drawable
 from test_review import STATIC, node
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
@@ -24,7 +24,7 @@ def facing_the_last_bet(game, rng):
         if choose_cards(hand, rng):
             pass
         elif legal["draw"]:
-            hand.act(hand.to_act, "draw", cards=rng.sample(range(5), rng.randint(0, 3)))
+            hand.act(hand.to_act, "draw", cards=rng.sample(drawable(legal), rng.randint(0, 3)))
         elif legal["raise"] and rng.random() < (.8 if hand.view(None)["street"] == "river" else .25):
             k = legal["raise"]
             hand.act(hand.to_act, k["kind"], rng.choice([k["min"], k["max"], rng.randint(k["min"], k["max"])]))

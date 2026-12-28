@@ -170,7 +170,7 @@ class Player:
         if "/api/" not in r.url:
             return
         try:
-            extra = set(await r.json()) - {"status", "title", "host", "code", "error"}
+            extra = set(await r.json()) - {"status", "title", "host", "watch", "code", "error"}
         except Exception:
             return  # the page moved on before the body was read
         if extra:
@@ -261,7 +261,8 @@ class Player:
             await asyncio.sleep(.6)
             pick = self.state["legal"].get("pick")
             n = pick["count"] if pick else 2 if self.view is PHONE else 1
-            for i in range(n):
+            first = 0 if pick else self.state["legal"]["draw"].get("from", 0)
+            for i in range(first, first + n):
                 box = sorted([await c.bounding_box() for c in await self.page.locator(".card.mine").all()], key=lambda b: b["x"])[i]
                 x, y = box["x"] + box["width"] * .3, box["y"] + box["height"] * .45
                 await (self.page.touchscreen.tap(x, y) if self.view is PHONE else self.page.mouse.click(x, y))
@@ -562,7 +563,7 @@ async def headsup(w: World) -> str:
     return "blinds, order and button right in 2 hands, all in run twice after a reload"
 
 
-SPLIT = (("pineapple", None), ("sohe", "Hold'em"), ("drawmaha", "Draw"), ("drawmaha49", "Points"), ("omahabac", "Bacc"), ("omahajack", "Blackjack"), ("drawmabacc", "Bacc"), ("drawmajack", "Blackjack"), ("tictacbacc", "Bacc"))
+SPLIT = (("pineapple", None), ("sohe", "Hold'em"), ("sobacc", "Bacc"), ("sojack", "Blackjack"), ("sodraw", "Draw"), ("drawmaha", "Draw"), ("drawmaha49", "Points"), ("omahabac", "Bacc"), ("omahajack", "Blackjack"), ("drawmabacc", "Bacc"), ("drawmajack", "Blackjack"), ("tictacbacc", "Bacc"))
 
 
 async def hears(p: Player, words: str, seconds: float = 45) -> None:
@@ -583,7 +584,7 @@ async def split(w: World) -> str:
     people = await w.table("Maya", "Leo", games=[g for g, _ in SPLIT], rotate_every=1)
     said = []
     for i, (game, pre) in enumerate(SPLIT):
-        await asyncio.gather(*(w.play(people, 1), *(hears(p, f"{pre}: |both halves: |all three: " if pre else "wins? |split") for p in people)))
+        await asyncio.gather(*(w.play(people, 1), *(hears(p, f"{pre}: |both halves: |all three: " if pre else "wins? |[Ss]plit") for p in people)))
         h = people[0].state["hand"]
         assert {x["half"] for x in h["wins"]} - {None, "omaha", "draw", "bacc", "blackjack", "holdem", "points"} == set(), h["wins"]
         for p in people:
@@ -679,13 +680,97 @@ async def alone(w: World) -> str:
     return "one left mid hand, the other won the pot, a new player sat down and they played"
 
 
+async def watching(w: World) -> str:
+    """Ask to watch, watch a hand, look at it again, reload, chat, take a seat, get up again in the middle of a hand, be removed."""
+    a, b = await w.table("Maya", "Leo")
+    c = await w.person("Ines", PHONE)
+    shot = lambda p, what: p.page.screenshot(path=SHOTS / f"watching-{what}.png")
+    await c.page.goto(f"/t/{w.code}")
+    await c.page.locator("#ask-as").get_by_text("Watch").click()
+    await expect(c.page.locator("#ask").get_by_label("Buy-in")).to_be_hidden()
+    await c.page.locator("#ask").get_by_label("Your name", exact=True).fill("Ines")
+    await shot(c, "1-ask")
+    await c.button("Ask to watch").click()
+    await expect(c.page.get_by_role("heading", name="Waiting for the host")).to_be_visible()
+    assert c.state is None, "a waiting person received a state"
+    await expect(a.page.locator(".notice", has_text="Ines wants to watch")).to_be_visible()
+    await shot(a, "2-host-is-asked")
+    await w.notice(a, "Ines wants to watch", "Approve")
+    await c.until("the table", lambda s: s["you"].get("watching"))
+
+    async def outside() -> None:
+        assert not c.cards() and "ledger" not in c.state and await c.page.locator(".card.mine").count() == 0, "a watcher has something of their own"
+        await expect(c.button("Stop watching")).to_be_visible()
+        await expect(c.page.locator(BAR)).to_be_hidden()
+
+    await outside()
+    await w.play([a, b], 1)
+    await outside()
+    await shot(c, "3-table")
+    n = c.states
+    await c.page.reload()
+    await c.until("a state after the reload", lambda s: c.states > n)
+    await expect(c.button("Stop watching")).to_be_visible()
+    await c.button("Hands", exact=True).click()
+    await expect(c.page.locator("#review")).to_be_visible()
+    await asyncio.sleep(.6)
+    await shot(c, "4-hands")
+    await c.page.keyboard.press("Escape")
+    await c.page.keyboard.press("t")
+    await c.page.locator("#panel").get_by_label("Message", exact=True).fill("Good evening")
+    await c.page.keyboard.press("Enter")
+    await a.until("the message", lambda s: s["chat"] and s["chat"][-1].get("watching"))
+    await c.page.keyboard.press("Escape")
+    await c.page.keyboard.press("Escape")
+    await open_panel(a, "Chat")
+    await expect(a.page.get_by_text("Ines (watching)").first).to_be_visible()
+    await open_panel(a, "Players")
+    await expect(a.page.get_by_role("heading", name="1 watching")).to_be_visible()
+    await shot(a, "5-players")
+    await a.page.keyboard.press("Escape")
+
+    await c.button("Ask for a seat").click()
+    await asyncio.sleep(.4)
+    await shot(c, "6-ask-for-a-seat")
+    await c.page.get_by_role("dialog").get_by_role("button", name="Ask", exact=True).click()
+    await expect(c.button("Asked for a seat")).to_be_disabled()
+    await shot(c, "7-asked")
+    await w.notice(a, "Ines, who is watching, wants a seat", "Approve")
+    await c.until("a seat", lambda s: s["you"].get("seat") == 2)
+    playing = asyncio.create_task(w.play([a, b], 2))  # Ines never acts, and gives the seat up as soon as there are cards
+    try:
+        await c.until("cards", lambda s: s["hand"] and len(c.cards()) == 2, 40)
+        await shot(c, "8-seated")
+        await expect(c.button("Stop watching")).to_be_hidden()
+        await open_panel(c, "Settings")
+        await c.button("Leave table").click()
+        await asyncio.sleep(.4)
+        await shot(c, "9-leave-or-watch")
+        await c.button("Leave the seat and watch").last.click()
+        await c.until("to watch again", lambda s: s["you"].get("watching"))
+        await c.page.keyboard.press("Escape")
+        await c.page.keyboard.press("Escape")
+        await outside()
+        await playing
+    finally:
+        playing.cancel()
+    await outside()
+    assert any(r["name"] == "Ines" for r in a.state["ledger"]), "the ledger line is gone"
+    await open_panel(a, "Players")
+    await a.button("Remove Ines").click()
+    await a.page.get_by_role("dialog").get_by_role("button", name="Remove", exact=True).click()
+    await expect(c.page.get_by_role("heading", name="You were removed")).to_be_visible()
+    await a.until("nobody to watch", lambda s: not s["watchers"])
+    return "asked, watched, reloaded, chatted, sat down, got up mid hand, was removed"
+
+
 async def open_panel(p: Player, tab: str) -> None:
     if not await p.page.get_by_role("tab", name=tab).is_visible():
         await p.page.get_by_role("button", name="Players").first.click()
     await p.page.get_by_role("tab", name=tab).click()
 
 
-STEPS = {f.__name__: f for f in (join, play, reload, pin, move, rebuy, leave, headsup, roll, alone, split)}
+STEPS = {f.__name__: f for f in (join, play, reload, pin, move, rebuy, leave, headsup, roll, alone, split, watching)}
 
 
 # --- running --------------------------------------------------------------------------------------

@@ -63,7 +63,7 @@ export function mountRound(k) {
   }
   function betAt(seat) {
     const g = k.geo(), i = k.P[seat].i, [x, y] = g.seats[i], d = Math.sign(g.cx - x), top = Math.abs(x - g.cx) < 20;
-    if (!i) return g.bets[0];
+    if (i % 6 === 0) return [g.bets[i][0], g.bets[i][1] - (i && g.big ? 24 : 0)];
     if (!g.big) return top ? [x - 17, y + 34] : [x + d * 52, y];
     if (py(y, g)) { const p = h.players.find((q) => q.seat === seat), two = p?.hands.length > 1, n = Math.max(2, p?.hands[0]?.cards.length || 0); return [x + (d || 1) * ((two ? 79 : Math.min(79, 23 + 12.7 * (n - 1))) + 22), y + 68]; }
     return [x + (d || 1) * 92, y];

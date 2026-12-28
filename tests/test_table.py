@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from poker import table as mod
-from poker.table import COMMANDS, Clock, NewTable, Refused, SeatRequest, Table, digest, fold_name, parse, same_name
+from poker.table import COMMANDS, WATCH_COMMANDS, Clock, NewTable, Refused, SeatRequest, Table, digest, fold_name, parse, same_name
 
 STAKES = {"small_blind": 5, "big_blind": 10}
 NOW = 1_000_000.0
@@ -496,9 +496,9 @@ def test_every_example_in_the_api_doc_is_accepted():
         raw = json.loads(example)
         kind = raw.pop("type")
         raw.pop("id")
-        parse(COMMANDS[kind][1], raw)
+        parse(COMMANDS[kind][1] if kind in COMMANDS else WATCH_COMMANDS[kind], raw)
         seen.add((kind, raw.get("action")))
-    assert {k for k, _ in seen} == set(COMMANDS) and {a for _, a in seen if a} == {"fold", "check", "call", "bet", "raise", "complete", "draw", "draw_keep", "discard", "split", "hit"}
+    assert {k for k, _ in seen} == set(COMMANDS) | set(WATCH_COMMANDS) and {a for _, a in seen if a} == {"fold", "check", "call", "bet", "raise", "complete", "draw", "draw_keep", "discard", "split", "hit"}
     state = json.loads(re.search(r'```json\n(\{"type": "state".*?)```', doc, re.S)[1])
     t = make(3)
     host(t, "start")

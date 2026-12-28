@@ -19,8 +19,9 @@ from test_table import NOW, code, host, make, move, person
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
 GAMES = {"drawmaha": ["draw"], "drawmaha49": ["points"], "omahabac": ["bacc"], "omahajack": ["blackjack"],
-         "drawmabacc": ["draw", "bacc"], "drawmajack": ["draw", "blackjack"], "tictacbacc": ["draw", "bacc"], "sohe": ["holdem"]}  # what is won next to "omaha", in order
-DRAWS = [g for g, parts in GAMES.items() if "draw" in parts or "points" in parts]
+         "drawmabacc": ["draw", "bacc"], "drawmajack": ["draw", "blackjack"], "tictacbacc": ["draw", "bacc"], "sohe": ["holdem"], "sobacc": ["bacc"], "sojack": ["blackjack"], "sodraw": ["draw"]}  # what is won next to "omaha" ("holdem" in sodraw), in order
+APART = {"sohe": 2, "sobacc": 3, "sojack": 3, "sodraw": 2}  # split in two hands: how many cards are picked. They have their own playouts: test_sohe.py, test_simul.py
+DRAWS = [g for g, parts in GAMES.items() if g not in APART and ("draw" in parts or "points" in parts)]
 PLAYOUTS, CHUNKS = int(os.environ.get("PLAYOUTS", 1210)), 11  # not a multiple of the number of games: every chunk plays them all
 
 
@@ -51,9 +52,12 @@ def blackjack(three):
 
 
 def hands_of(game, hole, board):
-    """[Omaha hand, the others]. None when bust. sohe: `hole` is after the split, the two for Hold'em first."""
-    if game == "sohe":
-        return [max(omaha(pair, board) for pair in itertools.combinations(hole[2:], 2)), max(map(rank5, itertools.combinations(hole[:2] + board, 5)))]
+    """[Omaha hand, the others]. None when bust. APART: `hole` is after the split, the picked cards first."""
+    if game in APART:
+        one, rest = hole[:APART[game]], hole[APART[game]:]
+        four = lambda: max(omaha(pair, board) for pair in itertools.combinations(rest, 2))
+        two = lambda: max(map(rank5, itertools.combinations(one + board, 5)))
+        return {"sohe": lambda: [four(), two()], "sobacc": lambda: [four(), bacc(one)], "sojack": lambda: [four(), blackjack(one)], "sodraw": lambda: [two(), rank5(rest)]}[game]()
     pairs = {pair: omaha(pair, board) for pair in itertools.combinations(hole, 2)}
     top = max(pairs.values())
     left = [[c for c in hole if c not in pair] for pair, x in pairs.items() if x == top]
@@ -96,8 +100,9 @@ class Dealer:
         self.hand, self.secret = hand, hand.dump()
         deck = self.secret["decks"][0]
         self.stub = [deck["cards"][i] for i in deck["order"]]
-        self.hole = {s: [self.stub[i] for i in range(k, 5 * len(ring), len(ring))] for k, s in enumerate(ring)}
-        del self.stub[:5 * len(ring)]
+        self.n = n = len(hand.held[0])
+        self.hole = {s: [self.stub[i] for i in range(k, n * len(ring), len(ring))] for k, s in enumerate(ring)}
+        del self.stub[:n * len(ring)]
         self.gone = {s: [] for s in ring}  # thrown away by each player, a refused card included
         self.open = {}  # seat -> card the table sees
         self.seen = set()  # every card that was ever dealt open
@@ -106,7 +111,7 @@ class Dealer:
     def new_cards(self, seat, kept):
         """The cards the engine gave out: the next ones of the deck, or after a reshuffle any that are free."""
         now = [c["card"] for p in self.hand.view(seat)["players"] if p["seat"] == seat for c in p["cards"]]
-        assert now[:len(kept)] == kept and len(now) == 5
+        assert now[:len(kept)] == kept and len(now) == self.n
         new = now[len(kept):]
         assert new[:len(self.stub)] == self.stub[:len(new)]
         assert len(new) <= len(self.stub) or len(self.hand.dump()["decks"]) > 1
@@ -150,11 +155,11 @@ class Dealer:
                 if p["seat"] == viewer:
                     assert got == self.hole[viewer]
                 elif p["seat"] in shown:
-                    assert sorted(got) == sorted(self.hole[p["seat"]]) and [CARDS.index(c) for c in got[:4]] == sorted(CARDS.index(c) for c in got[:4])
+                    assert sorted(got) == sorted(self.hole[p["seat"]]) and all(L == sorted(L) for L in ([CARDS.index(c) for c in got[a:b]] for a, b in ((0, self.n - 5), (self.n - 5, self.n - 1))))
                 elif p["folded"] or p["mucked"]:
                     assert not got
                 else:  # the open card is always the last, so its place says nothing
-                    assert got == ([None] * 4 + [self.open[p["seat"]]] if p["seat"] in self.open else [None] * 5)
+                    assert got == ([None] * (self.n - 1) + [self.open[p["seat"]]] if p["seat"] in self.open else [None] * self.n)
             for e in view["log"]:
                 assert set(e) <= {"type", "seat", "amount", "count", "name", "deck", "run", "pot", "half", "open", "keep"} or e["type"] == "draw_open"
                 if e["type"] == "draw_open":
@@ -165,7 +170,7 @@ class Dealer:
 
 def playout(seed, tally):
     rng = random.Random(seed)
-    games = [g for g in GAMES if g != "sohe"]  # that one has its own playouts: tests/test_sohe.py
+    games = [g for g in GAMES if g not in APART]
     game, n = games[seed % len(games)], 2 + seed // len(games) % 5
     seats = rng.sample(range(1, 10), n)
     sizes = rng.choice([[1000], [3, 8, 14, 60], [40, 100, 101, 350], [7, 200, 1000]])
