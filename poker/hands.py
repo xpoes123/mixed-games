@@ -3,7 +3,7 @@ from functools import total_ordering
 from itertools import combinations
 
 import pokerkit
-from pokerkit import Card, StandardHighHand, StandardLowHand
+from pokerkit import Card, OmahaHoldemHand, StandardHighHand, StandardLowHand
 
 RANKS = "23456789TJQKA"
 
@@ -20,16 +20,35 @@ class OwnHighHand(StandardHighHand):
 LINES = ((0, 4, 1), (5, 8, 6), (2, 7, 3), (0, 5, 2), (4, 8, 7), (1, 6, 3), (0, 8, 3), (1, 8, 2))
 
 
+def _lines(board):
+    return [tuple(board[i] for i in line) for line in LINES if max(line) < len(board)]
+
+
 class LineHand(StandardHighHand):
     """Two of your cards and the three of one row, column or diagonal."""
 
     @classmethod
     def from_game(cls, hole_cards, board_cards=()):
-        hole, board = Card.clean(hole_cards), Card.clean(board_cards)
-        lines = [tuple(board[i] for i in line) for line in LINES if max(line) < len(board)]
+        hole, lines = Card.clean(hole_cards), _lines(Card.clean(board_cards))
         if not lines:
             raise ValueError("no line")
         return max(cls(pair + line) for line in lines for pair in combinations(hole, 2))
+
+
+class HoldemTwoHand(StandardHighHand):
+    """Simultaneous Omaha Hold'em: the first two of your six cards, as in Hold'em."""
+
+    @classmethod
+    def from_game(cls, hole_cards, board_cards=()):
+        return super().from_game(Card.clean(hole_cards)[:2], board_cards)
+
+
+class OmahaFourHand(OmahaHoldemHand):
+    """And the other four, as in Omaha."""
+
+    @classmethod
+    def from_game(cls, hole_cards, board_cards=()):
+        return super().from_game(Card.clean(hole_cards)[2:], board_cards)
 
 
 @total_ordering
@@ -55,9 +74,13 @@ class _LeftHand:
         raise NotImplementedError
 
     @classmethod
+    def threes(cls, board):
+        return list(combinations(board, 3))
+
+    @classmethod
     def from_game(cls, hole_cards, board_cards=()):
         """ValueError, as from PokerKit's hands, when there is no such hand: no flop yet, or bust."""
-        hole, boards = Card.clean(hole_cards), list(combinations(Card.clean(board_cards), 3))
+        hole, boards = Card.clean(hole_cards), cls.threes(Card.clean(board_cards))
         if not boards or len(hole) != 5:
             raise ValueError("no hand")
         best = max((max(StandardHighHand(pair + three).entry.index for three in boards),
@@ -73,6 +96,14 @@ class BaccHand(_LeftHand):
         return sum(0 if r in "TJQK" else 1 if r == "A" else int(r) for r in ranks) % 10
 
 
+class LineBaccHand(BaccHand):
+    """The best hand is one of LineHand."""
+
+    @classmethod
+    def threes(cls, board):
+        return _lines(board)
+
+
 class BlackjackHand(_LeftHand):
     @staticmethod
     def worth(ranks):
@@ -82,17 +113,47 @@ class BlackjackHand(_LeftHand):
         return total if total <= 21 else -1
 
 
+class PointsHand(_LeftHand):
+    """Drawmaha 49: what your five cards add up to, whatever the board. Aces 1, pictures 0, so four tens and a nine are the most."""
+
+    @staticmethod
+    def worth(ranks):
+        return sum(1 if r == "A" else 10 if r == "T" else 0 if r in "JQK" else int(r) for r in ranks)
+
+    @classmethod
+    def from_game(cls, hole_cards, board_cards=()):
+        hole = Card.clean(hole_cards)
+        if len(hole) != 5:
+            raise ValueError("no hand")
+        return cls(cls.worth([c.rank.value for c in hole]))
+
+
+def usual(what: str, hole: list[str], *boards: list[str]) -> list[int]:
+    """What is done for somebody who runs out of time, as places in the hand. "discard": the card without which the other two make the
+    best hand with the flop, on the better of two flops first, and of equal ones the lowest. "split": the highest pair is for Hold'em, or else the two highest cards."""
+    if what == "split":
+        by = sorted(range(len(hole)), key=lambda i: RANKS.index(hole[i][0]), reverse=True)
+        pairs = [[i, j] for i, j in zip(by, by[1:]) if hole[i][0] == hole[j][0]]
+        return pairs[0] if pairs else by[:2]
+    def kept(i):
+        rest = [c for j, c in enumerate(hole) if j != i]
+        return sorted((StandardHighHand.from_game("".join(rest), "".join(b)) for b in boards), reverse=True), sorted((RANKS.index(c[0]) for c in rest), reverse=True)
+    return [max(range(len(hole)), key=kept)]
+
+
 def hand_type(name: str):
     return globals().get(name) or getattr(pokerkit, name)
 
 
 def halves(types) -> tuple[str, ...]:
     """What the parts of a split pot are called, in the order of the hand types: `half` in a win, also when there are three parts."""
-    ours = {OwnHighHand: "draw", BaccHand: "bacc", BlackjackHand: "blackjack"}
+    ours = {OwnHighHand: "draw", BaccHand: "bacc", LineBaccHand: "bacc", BlackjackHand: "blackjack", HoldemTwoHand: "holdem", PointsHand: "points"}
     return ("omaha", *(ours[t] for t in types[1:])) if len(types) > 1 and all(t in ours for t in types[1:]) else ("high", "low")[:len(types)]
 
 
 def describe(hand) -> str:
+    if isinstance(hand, PointsHand):
+        return f"{hand.value} point{'s' * (hand.value != 1)}"
     if isinstance(hand, _LeftHand):
         return str(hand.value)
     if not hand.low:

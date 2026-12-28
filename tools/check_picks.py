@@ -8,7 +8,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_table  # noqa: E402
 from check_table import OUTSIDE, Browser, Sim  # noqa: E402
-from poker.games import READY  # noqa: E402
+from poker.games import DOUBLE, GAMES, READY  # noqa: E402
 from playwright.sync_api import sync_playwright  # noqa: E402
 
 FIVE = [(360, 560), (390, 664), (740, 360), (820, 1100), (1366, 768)]
@@ -119,7 +119,7 @@ def cards(pw, size, out):
         p = Page(pw, size, out, mobile)
         g = p.g
         def ask():
-            s = p.sim = Sim(3, now=p.last[1] / 1000 + 100 if p.last[1] else 1_000_000.0, sides={"games": games, "choice": "hand", "bomb": 10})
+            s = p.sim = Sim(3, now=p.last[1] / 1000 + 100 if p.last[1] else 1_000_000.0, sides={"games": games, "choice": "hand", "bomb": 10, "double": label == "all"})
             p.version = getattr(p, "version", 0) + 1000
             s.version = p.version
             p.still(s.view())
@@ -131,7 +131,7 @@ def cards(pw, size, out):
         mode = lambda title: g.locator(f".question [aria-label=Mode] button[title='{title}']")
         deal = lambda: (g.click(".question .deal"), g.wait_for_timeout(200), p.sent[-1]["game"])[-1]
         s = ask()
-        want = {"all": ["Hold'em", "Omaha", "Tic Tac"], "few": ["Hold'em", "Omaha"], "one": ["Hold'em", "PLO6"], "only": ["Omaha"]}[label]
+        want = {"all": ["Hold'em", "Pineapple", "Omaha"], "few": ["Hold'em", "Omaha"], "one": ["Hold'em", "PLO6"], "only": ["Omaha"]}[label]
         p.need(named()[:len(want)] == want and len(named()) == len(games) - max(0, sum(x.startswith("plo") for x in games) - 1), f"{label}: the modes are {named()}")
         p.fits(".choose", 3, f"cards-{label}-start")
         if label == "one":
@@ -150,10 +150,11 @@ def cards(pw, size, out):
             mode("Pot Limit Omaha").click()
             p.need(on()[:2] == ["Omaha", "5"], f"{label}: the number is forgotten: {on()}")
             s = ask()
-            g.keyboard.press("2")
-            p.need(on()[:2] == ["Omaha", "5"], f"{label}: key 2: {on()}")
-            g.keyboard.press("2")
-            p.need(on()[1] == ("6" if label == "all" else "4"), f"{label}: key 2 again: {on()}")
+            key = str(want.index("Omaha") + 1)
+            g.keyboard.press(key)
+            p.need(on()[:2] == ["Omaha", "5"], f"{label}: key {key}: {on()}")
+            g.keyboard.press(key)
+            p.need(on()[1] == ("6" if label == "all" else "4"), f"{label}: key {key} again: {on()}")
         else:
             g.keyboard.press("ArrowRight")
         g.keyboard.press("ArrowRight")
@@ -163,6 +164,26 @@ def cards(pw, size, out):
         g.keyboard.press("Enter")
         g.wait_for_timeout(200)
         p.need(p.sent[-1]["type"] == "choose_game" and p.sent[-1]["game"].startswith("plo"), f"{label}: Enter sends {p.sent[-1]}")
+        if label == "all":  # two boards, for every game that can and with a bomb: by tap and by key
+            for id in READY:
+                ask()
+                e = next(x for x in g.locator(".question [aria-label=Mode] button").all() if x.get_attribute("title") == ("Pot Limit Omaha" if id.startswith("plo") else GAMES[id]["name"]))
+                e.click()
+                if id.startswith("plo"): g.locator(".question .cards").get_by_role("button", name=id[3:] or "4").click()
+                two, bomb = g.locator(".question").get_by_role("button", name="Double board"), g.locator(".question").get_by_role("button", name="Bomb 200")
+                p.need(two.is_enabled() == (id in DOUBLE), f"{id}: Double board is {'on' if two.is_enabled() else 'off'} offer")
+                if id not in DOUBLE: continue
+                two.click()
+                bomb.click()
+                if id in ("plo6", "drawmaha49"): p.fits(".choose", 4, f"cards-double-{id}")
+                p.need(deal() == id and p.sent[-1].get("double") is True and p.sent[-1].get("bomb") is True, f"{id} with two boards sends {p.sent[-1]}")
+                p.need(s.t.people and p.sim.t.hand and p.sim.t.hand.double and p.sim.t.hand.game == id or p.sim.t.doubling, f"{id}: the server deals no double board")
+            s = ask()
+            g.keyboard.press("d"); g.keyboard.press("b")
+            p.need({"Double board", "Bomb 200"} <= set(on()), f"keys D and B: {on()}")
+            g.keyboard.press("d"); g.keyboard.press("b")
+            p.need(not {"Double board", "Bomb 200"} & set(on()), f"keys D and B again: {on()}")
+            s = p.sim
         # Ahead of time. Every press counts at once.
         while s.t.hand: s.act("fold")
         s.t.command(s.ids[0], {"type": "pick_game"}, s.now)
@@ -178,6 +199,17 @@ def cards(pw, size, out):
         g.locator("dialog[open] [aria-label='Number of cards']").get_by_role("button", name="4").click()
         g.wait_for_timeout(250)
         p.need(s.t.people[s.ids[0]].pick["game"] == "plo", f"{label}: picked ahead {s.t.people[s.ids[0]].pick}")
+        if label == "all":
+            for name, id in (("Omaha", "plo"), ("Drawmaha 49", "drawmaha49"), ("Drawmabacc", "drawmabacc")):
+                g.locator("dialog[open]").get_by_role("button", name=name, exact=True).click()
+                g.locator("dialog[open]").get_by_role("button", name="Double board").click()
+                g.wait_for_timeout(250)
+                pick = s.t.people[s.ids[0]].pick
+                p.need(pick["game"] == id and pick["double"], f"ahead {id}: {pick}")
+            p.fits("dialog[open]", 4, "ahead-double")
+            g.locator("dialog[open]").get_by_role("button", name="Tic Tac", exact=True).click()
+            g.wait_for_timeout(250)
+            p.need(not s.t.people[s.ids[0]].pick["double"] and not g.locator("dialog[open]").get_by_role("button", name="Double board").is_visible(), "Tic Tac with two boards")
         bad += p.end()
     # The host's list, in the settings.
     p = Page(pw, size, out, mobile)

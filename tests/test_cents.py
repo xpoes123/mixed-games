@@ -155,7 +155,7 @@ def numbers(x):
 def test_hands_with_cents_add_up(seed):
     """Odd amounts, side pots, run twice and splits: whole numbers all the way, the ledger ends at 0 and the game log agrees."""
     rng = random.Random(seed)
-    t = cents(5, games=["nlhe", "plo", "drawmabacc"], rotate_every=2, run_twice="ask", stakes={"small_blind": rng.choice([1, 10, 25]), "big_blind": rng.choice([26, 50])})
+    t = cents(5, games=["nlhe", "pineapple", "plo", "sohe", "drawmabacc", "tictacbacc", "drawmaha49"], rotate_every=2, double=seed % 2 == 1, run_twice="ask", stakes={"small_blind": rng.choice([1, 10, 25]), "big_blind": rng.choice([26, 50])})
     now = NOW
     for p in t.people.values():
         host(t, "set_stack", person=p.id, stack=rng.randint(60, 4000))
@@ -181,7 +181,9 @@ def test_hands_with_cents_add_up(seed):
             t.tick(now)
         else:
             legal, r = t.hand.legal(), t.hand.legal()["raise"]
-            if legal["draw"]:
+            if pick := legal.get("pick"):
+                move(t, pick["do"], now, cards=list(range(pick["count"])))
+            elif legal["draw"]:
                 move(t, "draw", now, cards=[])
             elif r and rng.random() < .4:
                 move(t, r["kind"], now, amount=rng.randint(r["min"], r["max"]))
@@ -206,7 +208,7 @@ def test_hand_files_say_that_they_count_in_hundredths():
         hand, start, me = random_hand(seed)
         obj = hf.dump_hand(hand, me, cents=True)
         bare = hf.dump_hand(hand, me)
-        assert obj["v"] == (9 if hand.straddle else 8) and obj["cents"] is True and "cents" not in bare and bare["v"] != 8
+        assert obj["v"] == max(8, bare["v"]) and obj["cents"] is True and "cents" not in bare and bare["v"] != 8
         assert {**obj, "v": bare["v"]} == {**bare, "cents": True}
         text = hf.dumps(obj)
         assert hf.loads(text) == ([obj], []) and hf.anonymize(obj)["cents"] is True

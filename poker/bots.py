@@ -7,7 +7,8 @@ from itertools import combinations
 
 from pokerkit import OmahaHoldemHand, StandardHighHand
 
-from poker.hands import LineHand
+from poker.games import DOUBLE
+from poker.hands import LineHand, PointsHand, usual
 
 NAMES = ["Ada", "Bruno", "Cleo", "Dmitri", "Esme", "Felix"]
 RANKS = "23456789TJQKA"
@@ -35,7 +36,7 @@ def _starts(n: int) -> list[float]:
     return sorted(_start(rng.sample(deck, n)) for _ in range(500))
 
 
-STARTS = {n: _starts(n) for n in (2, 4, 5, 6)}
+STARTS = {n: _starts(n) for n in (2, 3, 4, 5, 6)}
 
 
 def _pairs(ranks: list[str]) -> int:
@@ -44,10 +45,14 @@ def _pairs(ranks: list[str]) -> int:
 
 def strength(game: str, hole: list[str], board: list[str]) -> float:
     """0 to 1: about how many random hands this one beats. Plausible, not good poker."""
+    if game == "sohe":  # two for Hold'em, then four for Omaha: half the pot each
+        return (strength("nlhe", hole[:2], board) + strength("plo", hole[2:], board)) / 2
     if len(board) < 3:
         return bisect(STARTS[len(hole)], _start(hole)) / 500
+    if len(hole) == 3:  # Crazy Pineapple before one goes: the best two of them
+        return max(strength(game, hole[:i] + hole[i + 1:], board) for i in range(3))
     ranks, suits = [c[0] for c in hole], [c[1] for c in hole]
-    omaha, line = game != "nlhe", game == "tictac"
+    omaha, line = game not in ("nlhe", "pineapple"), game.startswith("tictac")
     if line and len(board) < 8:
         return max(CORNERS[_pairs([*own, *two])] for own in combinations(ranks, 2) for two in combinations((c[0] for c in board), 2))
     label = (LineHand if line else OmahaHoldemHand if omaha else StandardHighHand).from_game("".join(hole), "".join(board)).entry.label.value
@@ -58,9 +63,21 @@ def strength(game: str, hole: list[str], board: list[str]) -> float:
         score *= .45  # everybody has it
     if not line and len(board) < 5 and any(sum(c[1] == s for c in board) == 2 and suits.count(s) >= 2 for s in "cdhs"):
         score = max(score, .6)  # may still be a flush
-    if game.startswith("drawma"):  # a part of the pot is for the five cards themselves
+    if game == "drawmaha49":  # half is for the points, and after a draw most have 20 to 40, the middle one 29
+        score = (score + min(1, max(0, (PointsHand.from_game("".join(hole)).value - 16) / 25))) / 2
+    elif game.startswith("drawma") or game == "tictacbacc":  # a part of the pot is for the five cards themselves
         score = (score + OWN[StandardHighHand("".join(hole)).entry.label.value]) / 2
     return min(1, score)
+
+
+def discard(cards: list[str], *boards: list[str]) -> list[int]:
+    """The card that costs least: made hand or flush draw first, then as for somebody who runs out of time."""
+    usual_one = usual("discard", cards, *boards)
+    return [max(range(3), key=lambda i: (sum(strength("nlhe", cards[:i] + cards[i + 1:], b) for b in boards), i in usual_one))]
+
+
+def _apart(cards: list[str], two: list[int]) -> list[str]:
+    return [cards[i] for i in two] + [c for i, c in enumerate(cards) if i not in two]
 
 
 def draw(cards: list[str], rng: random.Random) -> dict:
@@ -76,15 +93,37 @@ def draw(cards: list[str], rng: random.Random) -> dict:
     return {"action": "draw", "cards": away} | ({"open": True} if len(away) == 1 and rng.random() < .8 else {})
 
 
+def draw_points(cards: list[str], boards: list[list[str]], rng: random.Random) -> dict:
+    """Drawmaha 49: a new card is worth four points on average, so keep what has five or more, and the two cards of an Omaha hand from two pair up."""
+    keep = {i for i, c in enumerate(cards) if PointsHand.worth(c[0]) >= 5}
+    for board in boards:
+        made = {two: OmahaHoldemHand.from_game("".join(cards[i] for i in two), "".join(board)) for two in combinations(range(5), 2)}
+        two = max(made, key=made.get)
+        if MADE.index(made[two].entry.label.value) > 1:
+            keep.update(two)
+    away = [i for i in range(5) if i not in keep]
+    return {"action": "draw", "cards": away} | ({"open": True} if len(away) == 1 and rng.random() < .8 else {})
+
+
 def decide(state: dict, rng: random.Random) -> dict:
     """The fields of an `act` message, taken from what `legal` allows."""
     hand, legal, seat = state["hand"], state["legal"], state["you"]["seat"]
     me = next(p for p in hand["players"] if p["seat"] == seat)
+    mine = [c["card"] for c in me["cards"]]
+    boards = [[c["card"] for c in b] for b in hand.get("boards", [hand["board"]])]  # each is for half the pot
+    if pick := legal.get("pick"):
+        return {"action": pick["do"], "cards": usual("split", mine) if pick["do"] == "split" else discard(mine, *boards)}
+    if hand["game"] == "sohe" and not me.get("split"):  # what it is going to do
+        mine = _apart(mine, usual("split", mine))
+    if hand["game"] == "drawmaha49" and legal["draw"]:
+        return draw_points(mine, [[c["card"] for c in b] for b in hand.get("boards", [hand["board"]])], rng)
+    if hand["game"] == "drawmaha49" and legal["draw_keep"]:
+        return {"action": "draw_keep", "keep": PointsHand.worth(mine[-1][0]) >= 5}
     if legal["draw"]:
-        return draw([c["card"] for c in me["cards"]], rng)
+        return draw(mine, rng)
     if legal["draw_keep"]:  # the open card is the last one
         return {"action": "draw_keep", "keep": me["cards"][-1]["card"][0] in [c["card"][0] for c in me["cards"][:-1]] or rng.random() < .4}
-    s = strength(hand["game"], [c["card"] for c in me["cards"]], [c["card"] for c in hand["board"]]) + rng.gauss(0, .06)
+    s = sum(strength(hand["game"], mine, b) for b in boards) / len(boards) + rng.gauss(0, .06)
     call, raise_, pot, big = legal["call"] or 0, legal["raise"], max(1, hand["pot"]), state["table"]["stakes"]["big_blind"]
     streets = [i for i, e in enumerate(hand["log"]) if e["type"] == "street"]
     raises = sum(e["type"] in ("bet", "raise", "complete") for e in hand["log"][streets[-1]:])  # on this street
@@ -143,14 +182,17 @@ def reply(state: dict, rng: random.Random) -> dict:
         return {"type": "flip_join", "yes": rng.random() < .8}
     if what == "choose":
         q = state["choosing"]
-        return {"type": "choose_game", "game": rng.choice(q["games"]), **({"bomb": True} if q["bomb"] and rng.random() < .25 else {})}
+        game = rng.choice(q["games"])
+        return {"type": "choose_game", "game": game, **({"bomb": True} if q["bomb"] and rng.random() < .25 else {}),
+                **({"double": True} if q["double"] and game in DOUBLE and rng.random() < .25 else {})}
     return {"type": "rebuy", "amount": 100 * state["table"]["stakes"]["big_blind"]} if what == "rebuy" else {"type": "sit_in"}
 
 
 def safe(state: dict) -> dict:
     """For when thinking went wrong: stand pat, check or fold."""
     legal = state["legal"]
-    move = {"action": "draw", "cards": []} if legal["draw"] else {"action": "draw_keep", "keep": True} if legal["draw_keep"] \
+    pick = legal.get("pick")
+    move = {"action": pick["do"], "cards": list(range(pick["count"]))} if pick else {"action": "draw", "cards": []} if legal["draw"] else {"action": "draw_keep", "keep": True} if legal["draw_keep"] \
         else {"action": "check" if legal["check"] else "fold"}
     return {"type": "act", "turn_id": state["turn_id"], **move}
 

@@ -37,6 +37,8 @@ def step(s, r, wild):
         s.act("draw", cards=cards, **({"open": True} if len(cards) == 1 else {}))
     elif legal["draw_keep"]:
         s.act("draw_keep", keep=r.random() < .5)
+    elif pick := legal.get("pick"):
+        s.act(pick["do"], cards=r.sample(range(3 if pick["do"] == "discard" else 6), pick["count"]))
     elif legal["raise"] and r.random() < wild:
         s.act(legal["raise"]["kind"], amount=legal["raise"]["max"])
     else:

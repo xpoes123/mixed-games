@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "tools"))
 from gamelog import read, replay  # noqa: E402
 
 # Written out on purpose: a new field in the log must be added here, and so be looked at, before the suite passes.
-SETTINGS = {"title", "stakes", "games", "rotate_every", "run_twice", "roll", "choice", "act_seconds", "bank_seconds", "bank_hands", "bomb", "straddle", "bounty", "side", "side_amount", "throws"}
+SETTINGS = {"title", "stakes", "games", "rotate_every", "run_twice", "roll", "choice", "act_seconds", "bank_seconds", "bank_hands", "bomb", "double", "straddle", "bounty", "side", "side_amount", "throws"}
 FIELDS = {
     "create": SETTINGS | {"starting_stack", "cents"}, "snapshot": SETTINGS | {"host", "people", "gone", "cents"}, "settings": SETTINGS | {"by"},
     "settings_now": SETTINGS, "restored": {"number"}, "close": {"why"},
@@ -32,9 +32,9 @@ FIELDS = {
     "unlock_pin": {"person", "by"}, "start": {"by"}, "pause": {"by"},
     "set_stack": {"person", "stack", "by"}, "rebuy": {"person", "amount", "limit"}, "rebuy_cancel": {"person"}, "bankroll": {"person", "limit", "asks"}, "bankroll_answer": {"person", "ok", "limit", "by"},
     "rebuy_answer": {"person", "ok", "amount", "by"}, "chips": {"person", "why", "change", "stack", "bought_in"},
-    "flip": {"amount", "by"}, "flip_join": {"person", "yes"}, "flip_off": {"by"},
-    "choice": {"person", "game", "bomb", "by"}, "roll": {"number", "person", "call", "roll", "picked"},
-    "deal": {"number", "hand", "game", "flip", "bomb", "straddle", "button", "stakes", "players"}, "street": {"number", "name", "run"}, "runs": {"number", "count"},
+    "flip": {"amount", "by", "vote"}, "flip_join": {"person", "yes"}, "flip_off": {"by"},
+    "choice": {"person", "game", "bomb", "double", "by"}, "roll": {"number", "person", "call", "roll", "picked"},
+    "deal": {"number", "hand", "game", "flip", "bomb", "double", "straddle", "button", "stakes", "players"}, "street": {"number", "name", "run"}, "runs": {"number", "count"},
     "act": {"number", "seat", "person", "action", "amount", "count", "by"},
     "end": {"number", "hand", "pots", "wins", "players"}, "void": {"number", "hand"},
     "round": {"kind", "amount", "people"}, "round_off": {"kind"}, "side": {"kind", "number", "person", "each", "missing", "moves"},
@@ -152,7 +152,7 @@ def test_ledger_from_the_log_alone(seed):
     rng = random.Random(seed)
     print("seed", seed)
     t, now, events, new = make(3, Clock(turn=30, bank=5, between_hands=6), games=["nlhe", "plo"], rotate_every=3, run_twice="ask",
-                             bounty=15, side=("off", "stand", "squid")[seed % 3], side_amount=(0, 40, 25)[seed % 3]), NOW, [], 3
+                             bounty=15, double=seed % 2 == 0, side=("off", "stand", "squid")[seed % 3], side_amount=(0, 40, 25)[seed % 3]), NOW, [], 3
     host(t, "start")
     for _ in range(500):
         now += 1

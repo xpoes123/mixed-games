@@ -219,7 +219,7 @@ class Player:
         if not s or not s.get("legal"):
             return None
         key = s["hand"]["hand"], s["hand"]["turn"]
-        if s["legal"].get("draw") or s["legal"].get("draw_keep"):
+        if s["legal"].get("draw") or s["legal"].get("draw_keep") or s["legal"].get("pick"):
             return await self.draw(key)
         bar = self.page.locator(f"{BAR}:not(.wait)")
         end = time.monotonic() + 10
@@ -256,16 +256,17 @@ class Player:
 
     async def draw(self, key) -> str:
         """Drawmaha: one card face up and swapped on a computer, two cards on a phone."""
-        if self.state["legal"].get("draw"):
+        if self.state["legal"].get("draw") or self.state["legal"].get("pick"):
             await expect(self.page.locator(".pills .dr")).to_be_visible(timeout=10_000)
             await asyncio.sleep(.6)
-            n = 2 if self.view is PHONE else 1
+            pick = self.state["legal"].get("pick")
+            n = pick["count"] if pick else 2 if self.view is PHONE else 1
             for i in range(n):
                 box = sorted([await c.bounding_box() for c in await self.page.locator(".card.mine").all()], key=lambda b: b["x"])[i]
                 x, y = box["x"] + box["width"] * .3, box["y"] + box["height"] * .45
                 await (self.page.touchscreen.tap(x, y) if self.view is PHONE else self.page.mouse.click(x, y))
                 await asyncio.sleep(.35)
-            await expect(self.page.locator(".pills .dr span")).to_have_text("Draw 2" if n == 2 else "Draw 1 face up")
+            await expect(self.page.locator(".pills .dr span")).to_have_text({"discard": "Throw it away", "split": "Split them"}[pick["do"]] if pick else "Draw 2" if n == 2 else "Draw 1 face up")
             await self.page.locator(".pills .dr").click()
         else:
             await self.page.locator(".pills .swap").click()
@@ -487,7 +488,15 @@ async def rebuy(w: World) -> str:
         await a.until("the next hand", lambda s: s["hand"]["hand"] != done, 20)
     else:
         raise AssertionError("four all-ins and nobody is broke")
-    await w.notice(broke, "You are out of chips.", "Rebuy 1,000")
+    # Below the table while the next hand waits, as a notice after that.
+    below, notice = broke.page.locator(".pills .buy"), broke.page.locator(".notice").filter(has_text="You are out of chips.")
+    await expect(below.or_(notice).first).to_be_visible(timeout=20000)
+    if await below.is_visible():
+        await broke.page.wait_for_timeout(500)
+        assert not await notice.count(), "the rebuy is offered twice"
+        await below.click()
+    else:
+        await w.notice(broke, "You are out of chips.", "Rebuy 1,000")
     if broke is b:
         await w.notice(a, "Leo asks for 1,000 more chips", "Approve")
     await broke.until("the chips", lambda s: next(r for r in s["ledger"] if r["person"] == s["you"]["id"])["bought_in"] == 1300)
@@ -553,7 +562,7 @@ async def headsup(w: World) -> str:
     return "blinds, order and button right in 2 hands, all in run twice after a reload"
 
 
-SPLIT = (("drawmaha", "Draw"), ("omahabac", "Bacc"), ("omahajack", "Blackjack"), ("drawmabacc", "Bacc"), ("drawmajack", "Blackjack"))
+SPLIT = (("pineapple", None), ("sohe", "Hold'em"), ("drawmaha", "Draw"), ("drawmaha49", "Points"), ("omahabac", "Bacc"), ("omahajack", "Blackjack"), ("drawmabacc", "Bacc"), ("drawmajack", "Blackjack"), ("tictacbacc", "Bacc"))
 
 
 async def hears(p: Player, words: str, seconds: float = 45) -> None:
@@ -570,13 +579,13 @@ async def hears(p: Player, words: str, seconds: float = 45) -> None:
 
 
 async def split(w: World) -> str:
-    """Two people play a hand of each split pot game to the end, a computer and a phone. Both see each half said."""
+    """Two people play a hand of Crazy Pineapple and of each split pot game to the end, a computer and a phone. Both see each half said."""
     people = await w.table("Maya", "Leo", games=[g for g, _ in SPLIT], rotate_every=1)
     said = []
     for i, (game, pre) in enumerate(SPLIT):
-        await asyncio.gather(*(w.play(people, 1), *(hears(p, f"{pre}: |both halves: |all three: ") for p in people)))
+        await asyncio.gather(*(w.play(people, 1), *(hears(p, f"{pre}: |both halves: |all three: " if pre else "wins? |split") for p in people)))
         h = people[0].state["hand"]
-        assert {x["half"] for x in h["wins"]} - {"omaha", "draw", "bacc", "blackjack"} == set(), h["wins"]
+        assert {x["half"] for x in h["wins"]} - {None, "omaha", "draw", "bacc", "blackjack", "holdem"} == set(), h["wins"]
         for p in people:
             await p.page.screenshot(path=SHOTS / f"split-{game}-{p.name}.png")
         said.append(h["game"])
@@ -692,7 +701,7 @@ def project_python() -> str:
 async def run_step(browser, base: str, name: str, serial: int) -> bool:
     w, start, note = World(browser, base, name, serial), time.monotonic(), ""
     try:
-        note = await asyncio.wait_for(STEPS[name](w), 240 if name == "split" else 110)  # split is five games, about 20 s each
+        note = await asyncio.wait_for(STEPS[name](w), 280 if name == "split" else 110)  # split is eight games, about 20 s each
         failed = []
     except Exception as e:
         where = next((f"line {f.lineno}" for f in reversed(traceback.extract_tb(e.__traceback__)) if f.filename == __file__), "")

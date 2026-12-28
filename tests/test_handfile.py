@@ -16,6 +16,7 @@ from pokerkit import HandHistory
 from poker import handfile as hf
 from poker.engine import CARDS, Hand
 from poker.games import READY, Stakes
+from test_engine import choose_cards
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
 ROOT = Path(__file__).parent.parent
@@ -72,6 +73,8 @@ def broken_text(case):
 
 def draw(hand, r):
     """One step of a draw, if there is one."""
+    if choose_cards(hand, r):
+        return True
     legal = hand.legal()
     if legal["draw"]:
         away = r.sample(range(5), r.choice([0, 1, 1, 2, 5]))
@@ -121,7 +124,7 @@ def record(hand, start, me, shown=None):
     """What the browser has: the state's hand, with names and starting stacks added."""
     view = plain(hand.view(me))
     return {"id": view["hand"], "game": view["game"], "button": view["button"], "stakes": asdict(hand.stakes), "me": me,
-            "board": view["board"], **{k: view[k] for k in ("boards", "kind", "bomb") if k in view}, "log": view["log"], "wins": view["wins"], "shown": shown or {},
+            "board": view["board"], **{k: view[k] for k in ("boards", "kind", "bomb", "double") if k in view}, "log": view["log"], "wins": view["wins"], "shown": shown or {},
             "players": [{"seat": p["seat"], "name": f"Seat {p['seat']}", "stack_start": start[p["seat"]], "end": p["stack"],
                          "cards": p["cards"], "folded": p["folded"], "shown": p["shown"]} for p in view["players"]]}
 
@@ -220,7 +223,7 @@ def test_steps_match_the_engine_at_every_decision(played):
         assert len(states) == len(actions)
         for state, action in zip(states, actions):
             view = again.view(None)
-            assert state["to_act"] == again.to_act and state["to_call"] == (None if action[1].startswith("draw") else again.legal()["call"] or 0)
+            assert state["to_act"] == again.to_act and state["to_call"] == (None if action[1].startswith(("draw", "discard", "split")) else again.legal()["call"] or 0)
             assert state["pot"] == view["pot"] and state["street"] == view["street"]
             assert state["pots"] == [{**p, "seats": sorted(p["seats"])} for p in view["pots"]]
             assert state["board"] == [c["card"] for c in view["board"]]
@@ -308,7 +311,7 @@ def test_a_folded_card_may_be_dealt_again(seed, away):
 
 @needs_node
 def test_cards_shown_by_choice():
-    hand, start, _ = next(random_hand(n) for n in range(1000) if random_hand(n)[0].game in JS_GAMES and len(random_hand(n)[0].view(None)["wins"]) == 1
+    hand, start, _ = next(random_hand(n) for n in range(1000) if random_hand(n)[0].game in ("nlhe", "plo") and len(random_hand(n)[0].view(None)["wins"]) == 1
                           and not random_hand(n)[0].view(None)["wins"][0]["hand"])
     winner = hand.view(None)["wins"][0]["seat"]
     mine = [c["card"] for c in next(p for p in hand.view(winner)["players"] if p["seat"] == winner)["cards"]]
@@ -342,7 +345,7 @@ def test_records_of_stud_and_draw_hands():
 
 # ---- run twice: version 2, or that of the game
 
-SPLIT_V = dict.fromkeys(("drawmaha", "omahabac", "omahajack"), 3) | dict.fromkeys(("drawmabacc", "drawmajack"), 5) | {"tictac": 6}
+SPLIT_V = dict.fromkeys(("drawmaha", "omahabac", "omahajack"), 3) | dict.fromkeys(("drawmabacc", "drawmajack"), 5) | {"tictac": 6, "tictacbacc": 12, "drawmaha49": 13, "pineapple": 7, "sohe": 10}
 
 
 def random_twice(seed):
@@ -458,8 +461,8 @@ def test_exports_hold_only_what_the_seat_saw(played):
     for hand, _, me in played:
         secret = hand.dump()["decks"][0]
         view = hand.view(me)
-        seen = open_cards(hand) | {c["card"] for p in view["players"] for c in p["cards"] if "card" in c} | {c["card"] for c in view["board"]}
-        public = open_cards(hand) | {c["card"] for p in hand.view(None)["players"] for c in p["cards"] if "card" in c} | {c["card"] for c in view["board"]}
+        seen = open_cards(hand) | {c["card"] for p in view["players"] for c in p["cards"] if "card" in c} | {c["card"] for b in view.get("boards", [view["board"]]) for c in b}
+        public = open_cards(hand) | {c["card"] for p in hand.view(None)["players"] for c in p["cards"] if "card" in c} | {c["card"] for b in view.get("boards", [view["board"]]) for c in b}
         text = hf.dumps(hf.dump_hand(hand, me, names={s: "Maya Q" for s in hand.stacks()}))
         anonymous = hf.dumps(hf.dump_hand(hand, me, names={s: "Maya Q" for s in hand.stacks()}, anonymous=True))
         found = [set(re.findall(r'"([2-9TJQKA][cdhs])"', t)) for t in (text, anonymous)]
@@ -622,7 +625,7 @@ def test_command(tmp_path):
 def test_phh_plays_to_the_same_stacks(played):
     """PokerKit reads our export. It gives all odd chips of a pot to one winner, so hands with odd chips may differ by those."""
     hands = [hf.dump_hand(hand, me) for hand, _, me in played[:300] if hand.game in hf.VARIANTS]
-    hands += [h for name, t in FILES.items() if "new-game" not in name and "run-twice" not in name and not name.startswith(("plo5", "plo6", *SPLIT_V)) for h in hf.loads(t)[0] if h["complete"]]
+    hands += [h for name, t in FILES.items() if "new-game" not in name and "run-twice" not in name and not name.startswith(("discard", "plo5", "plo6", "plo-double", *SPLIT_V)) for h in hf.loads(t)[0] if h["complete"]]
     for hand in hands:
         if hand == json.loads(FILES["lhe-complete-after-short-raise"]):  # PokerKit's own limit games refuse the completion
             with pytest.raises(hf.HandError):

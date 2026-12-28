@@ -69,6 +69,7 @@ export function words(v) {
 /** What a hand is called, on any street. `lines`: the board is the square of nine. */
 export function strength(hole, board, lines) {
   if (lines && board.length) { const v = lineValue(hole, board); return v < 0 ? "No line yet" : words(v); }
+  if (board.length >= 3 && hole.length === 3) return words(Math.max(...hole.map((c) => value([...hole.filter((x) => x !== c), ...board])))); // Crazy Pineapple, before one goes
   if (board.length >= 3) return words(hole.length > 2 ? omahaValue(hole, board) : value([...hole, ...board]));
   const r = hole.map((c) => RANKS.indexOf(c[0])).sort((x, y) => y - x);
   const suits = Object.values(Object.groupBy(hole, (c) => c[1])).filter((g) => g.length > 1).length;
@@ -78,22 +79,29 @@ export function strength(hole, board, lines) {
     + (suits === 2 ? ", double suited" : suits ? ", suited" : "");
 }
 
+const bacc = (ranks) => ranks.reduce((sum, r) => sum + (r < 8 ? r + 2 : r === 12 ? 1 : 0), 0) % 10;
+const points = (ranks) => ranks.reduce((sum, r) => sum + (r < 9 ? r + 2 : r === 12 ? 1 : 0), 0);
 export const worth = {
-  bacc_left: (ranks) => ranks.reduce((sum, r) => sum + (r < 8 ? r + 2 : r === 12 ? 1 : 0), 0) % 10,
+  bacc_left: bacc,
+  line_bacc: bacc,
+  own_points: points,
   blackjack_left(ranks) { // -1 is bust
     const sum = ranks.reduce((n, r) => n + (r === 12 ? 1 : Math.min(10, r + 2)), 0), total = ranks.includes(12) && sum < 12 ? sum + 10 : sum;
     return total > 21 ? -1 : total;
   },
 };
-/** The second half of a split pot game (poker/hands.py): your own five, or what the best Omaha hand leaves over. If several pairs make that hand, the best rest. */
+/** The second half of a split pot game (poker/hands.py): your own five, the first two cards with the board, or what the best Omaha hand leaves over. If several pairs make that hand, the best rest. */
 export function sideHand(type, hole, board) {
   if (type === "own_high") return words(value(hole));
+  if (type === "own_points") { const n = points(hole.map((c) => RANKS.indexOf(c[0]))); return `${n} point${n === 1 ? "" : "s"}`; }
+  if (type === "holdem_two") return strength(hole.slice(0, 2), board);
   if (board.length < 3) return "";
   let top = -1, rest = -1;
   for (let a = 0; a < hole.length; a++) for (let b = a + 1; b < hole.length; b++) {
-    const v = omahaValue([hole[a], hole[b]], board), left = worth[type](hole.filter((_, i) => i !== a && i !== b).map((c) => RANKS.indexOf(c[0])));
+    const v = (type === "line_bacc" ? lineValue : omahaValue)([hole[a], hole[b]], board), left = worth[type](hole.filter((_, i) => i !== a && i !== b).map((c) => RANKS.indexOf(c[0])));
     if (v > top) [top, rest] = [v, left]; else if (v === top) rest = Math.max(rest, left);
   }
+  if (top < 0) return ""; // no line yet
   return rest < 0 ? "Bust" : String(rest);
 }
 

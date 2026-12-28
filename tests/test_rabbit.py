@@ -8,6 +8,7 @@ from poker import table as mod
 from poker.engine import Hand, seal
 from poker.games import BOARD
 from poker.table import Clock, Table
+from test_engine import choose_cards
 from test_privacy_hands import CARD, strings
 from test_privacy_traces import files
 from test_server_helpers import act, actor, site, table, wait_for
@@ -24,19 +25,19 @@ def view(t, p=None):
 
 def to_street(t, street):
     while t.hand.view(None)["street"] != street:
-        move(t, "check" if t.hand.legal()["check"] else "call")
+        choose_cards(t.hand) or move(t, "check" if t.hand.legal()["check"] else "call")
 
 
 def salts(x):
     return {s["salt"] for s in (json.loads(json.dumps(x))) if "salt" in s}
 
 
-@pytest.mark.parametrize("game", ["nlhe", "plo", "plo5", "plo6"])
+@pytest.mark.parametrize("game", ["nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "nlhe double", "plo double", "sohe double"])
 @pytest.mark.parametrize("street, missing", [("preflop", 5), ("flop", 2), ("turn", 1), ("river", 0)])
 def test_the_cards_that_would_really_have_come(game, street, missing, most=5):
     """The same deck is dealt again with nobody folding: the board must be the real one plus the rabbit cards, in order."""
     for _ in range(5):
-        t = make(4, games=[game])
+        t = make(4, games=[game.split()[0]], double="double" in game)
         host(t, "start")
         to_street(t, street)
         again = Hand.load(json.loads(json.dumps(t.hand.dump())))
@@ -48,10 +49,12 @@ def test_the_cards_that_would_really_have_come(game, street, missing, most=5):
             continue
         ask(t, person(t, 1))
         while not again.done:
-            again.act(again.to_act, "check" if again.legal()["check"] else "call")
+            choose_cards(again) or again.act(again.to_act, "check" if again.legal()["check"] else "call")
         v = view(t, person(t, 2))
         assert v["rabbit"]["by"] == person(t, 1).id and v["hand"]["board"] == last["board"]
-        assert v["hand"]["board"] + v["rabbit"]["cards"] == again.view(None)["board"]
+        full, came = again.view(None), v["rabbit"]["cards"]
+        rows = [came[:missing], came[missing:]] if "double" in game else [came]
+        assert [b + row for b, row in zip(v["hand"].get("boards", [v["hand"]["board"]]), rows, strict=True)] == full.get("boards", [full["board"]])
         for c in v["rabbit"]["cards"]:
             assert set(c) == {"card", "deck", "i", "salt"}
             assert v["hand"]["seals"][c["deck"]][c["i"]] == seal(c["salt"], c["i"], c["card"])

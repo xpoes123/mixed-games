@@ -35,7 +35,7 @@ def test_the_button_chooses_before_every_hand():
         p = chooser(t)
         for q in t.people.values():
             v = view(t, q, now)
-            assert v["choosing"] == {"seat": p.seat, "deadline": v["choosing"]["deadline"], "games": GAMES, "bomb": None, "yours": q is p}
+            assert v["choosing"] == {"seat": p.seat, "deadline": v["choosing"]["deadline"], "games": GAMES, "bomb": None, "double": False, "yours": q is p}
             assert v["next_hand_at"] is None and v["table"]["next_game"] is None and v["table"]["hands_left"] is None
         choose(t, game, now)
         assert t.log[-1]["text"] == f"{p.name} chose {mod.GAMES[game]['name']}"
@@ -141,7 +141,7 @@ def test_who_leaves_passes_it_on(how):
         send(t, p, "sit_in", NOW + 10)
         assert chooser(t) is person(t, 2)
     choose(t, "plo5", NOW + 11)
-    due(t, NOW + 11)
+    due(t, max(NOW + 11, t._deal_at()))  # who is broke gets time to ask for chips
     assert t.hand.game == "plo5" and t.button == 2
 
 
@@ -302,12 +302,12 @@ def test_a_game_picked_ahead_is_dealt_without_asking(always):
     other = next(p for p in t.people.values() if p is not nxt)
     send(t, nxt, "pick_game", NOW, game="nlhe")
     send(t, nxt, "pick_game", NOW, game="plo5", bomb=True, always=always)  # changed
-    assert view(t, nxt)["you"]["pick"] == {"game": "plo5", "bomb": True, "always": always} and view(t, other)["you"]["pick"] is None
+    assert view(t, nxt)["you"]["pick"] == {"game": "plo5", "bomb": True, "double": False, "always": always} and view(t, other)["you"]["pick"] is None
     fold_out(t)
     assert not t.choosing and "plo5" not in str({k: v for k, v in view(t, other).items() if k != "table"})
     due(t, t._deal_at())
     assert (t.hand.game, t.hand.bomb, t.people[t.dealt[t.button]]) == ("plo5", 50, nxt)
-    assert nxt.pick == ({"game": "plo5", "bomb": True, "always": True} if always else None) and "chose" in t.log[-1]["text"]
+    assert nxt.pick == ({"game": "plo5", "bomb": True, "double": False, "always": True} if always else None) and "chose" in t.log[-1]["text"]
 
 
 def test_taking_the_pick_back_asks_again_and_a_pick_answers_the_question():
@@ -323,7 +323,7 @@ def test_taking_the_pick_back_asks_again_and_a_pick_answers_the_question():
     send(t, nxt, "pick_game", NOW)
     assert chooser(t) is nxt and p.pick is None
     send(t, nxt, "choose_game", NOW, game="nlhe", always=True)
-    assert reload(t).people[nxt.id].pick == {"game": "nlhe", "bomb": False, "always": True}
+    assert reload(t).people[nxt.id].pick == {"game": "nlhe", "bomb": False, "double": False, "always": True}
 
 
 def test_picks_that_cannot_be():

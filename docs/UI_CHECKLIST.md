@@ -30,6 +30,8 @@ Safari, Firefox, a real phone, sound (listen to it), and how motion feels.
 - Run `tools/check_twice.py`: real all-ins, run once and twice.
 - Run `tools/check_picks.py`: the total bankroll in the ledger, and the number of cards where a game is picked.
 - Run `tools/check_extras.py`: roll for it, dealer's choice, flips, sitting out.
+- `check_table.py --only boards`: every game with two boards, big bets of all seats round two boards, and the result of each board.
+- `check_table.py --only picks`: throwing a card away in Crazy Pineapple and splitting in SOHE, by tap and key, before and on your turn, and when the clock does it.
 - Run `tools/check_drawmaha.py` and `tools/check_sidegames.py`: the split pot games, with every payout worked out a second time in Python.
 - Run `tools/check_clock.py`: seconds to act, the time bank, how it refills, and the settings sections.
 - Run `tools/check_table.py --only throws`: tapping seats, what flies and lands, and that it covers nothing while a hand runs.

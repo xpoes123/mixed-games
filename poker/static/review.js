@@ -58,7 +58,7 @@ export function capture(hand, state, shown = {}, rabbit = null, pays = []) {
   // Only from your own view: what everybody gets of a shown hand is sorted.
   if (log.length && me && hasDraw(hand.game) && me.cards.every((c) => "visible" in c) && me.cards.length === full && known(names(me.cards)) === full) held[log.filter((e) => e.type === "draw" && e.seat === me.seat).length] = names(me.cards);
   return {
-    id: hand.hand, at: state.now, game: hand.game, ...(hand.kind ? { kind: hand.kind } : {}), ...(hand.bomb ? { bomb: hand.bomb } : {}), ...(state.table.cents ? { cents: true } : {}), held: Array.from(held, (x) => x || null), button: hand.button, stakes, sure: !hand.done, vague,
+    id: hand.hand, at: state.now, game: hand.game, ...(hand.kind ? { kind: hand.kind } : {}), ...(hand.bomb ? { bomb: hand.bomb } : {}), ...(hand.double ? { double: true } : {}), ...(state.table.cents ? { cents: true } : {}), held: Array.from(held, (x) => x || null), button: hand.button, stakes, sure: !hand.done, vague,
     me: me?.seat ?? null,
     players: hand.players.map((p) => ({
       seat: p.seat, name: p.name, start: start[p.seat] ?? null, end: hand.done ? p.stack : null,
@@ -174,8 +174,8 @@ const percent = (x) => (x > 0 && x < .01 ? "under 1%" : x < 1 && x > .99 ? "over
 
 const SQUARE = [0, 4, 1, 5, 8, 6, 2, 7, 3]; // Tic Tac Tomaha: which card, in dealing order, lies in each place, row by row
 const isSquare = (game) => game.hands[0] === "line_high";
-const HALF = { high: "high", low: "low", omaha: "Omaha", draw: "draw", bacc: "baccarat", blackjack: "blackjack" };
-const PART = { high: " for high", low: " for low", omaha: " in Omaha", draw: " in the draw", bacc: " in baccarat", blackjack: " in blackjack" };
+const HALF = { high: "high", low: "low", omaha: "Omaha", draw: "draw", bacc: "baccarat", blackjack: "blackjack", holdem: "Hold'em", points: "points" };
+const PART = { high: " for high", low: " for low", omaha: " in Omaha", draw: " in the draw", bacc: " in baccarat", blackjack: " in blackjack", holdem: " in Hold'em", points: "" };
 /** What a pot was won with. Baccarat and blackjack hands are numbers. */
 const using = (w) => `${made(w.hand)}${PART[w.half] || ""}`;
 /** How it ended, in one line. you: hand.me is the person reading. */
@@ -200,6 +200,8 @@ export function result(f, you = true) {
 }
 
 const RUN = { 1: "first", 2: "second" };
+/** Cards that would have come, for each board. */
+const rabbitRows = ({ hand, rec, rabbit }) => (hand ? hand.game.boards : rec?.double) ? [rabbit.slice(0, rabbit.length / 2), rabbit.slice(rabbit.length / 2)] : [rabbit];
 /** What happened in one step. who(seat) gives a name, or null for you. */
 function sentence(s, hand, who) {
   const name = who(s.seat), say = (you, they, more = "") => `${name === null ? `You ${you}` : `${name} ${they}`}${more}${s.all_in ? ", all in" : ""}`;
@@ -214,6 +216,8 @@ function sentence(s, hand, who) {
     case "straddle": return say("straddle", "straddles", n);
     case "ante": case "blind": case "bring_in": return say("post", "posts", n);
     case "draw": return a.cards.length ? say("draw", "draws", ` ${a.cards.length}${a.open ? ", face up" : ""}`) : say("stand pat", "stands pat");
+    case "discard": return say("throw", "throws", a.cards[0] === "??" ? " a card away" : ` the ${a.cards[0]} away`);
+    case "split": return a.cards[0] === "??" ? say("split", "splits", " for Hold'em and Omaha") : say("keep", "keeps", ` ${a.cards.join(" ")} for Hold'em`);
     case "draw_keep": { // the card was dealt right before
       const card = hand.actions[s.n - 2].up[0];
       return a.keep ? say("keep", "keeps", ` the ${card}`) : say("refuse", "refuses", ` the ${card}`);
@@ -746,7 +750,7 @@ export function mountReview(root, { code, art: drawings }) {
       else if (f.board.length) line("Board", cardRow(f.board));
       if (f.cards.length) line("You", cardRow(f.cards));
       for (const p of f.players) if (p.seat !== f.me && known(p.cards)) line(p.name, cardRow(p.cards));
-      if (v.rabbit.length) line("Would have come", cardRow(v.rabbit));
+      for (const L of v.rabbit.length ? rabbitRows(v) : []) line("Would have come", cardRow(L));
       line("Result", result(f, v.own));
       for (const p of v.pays) line("Side game", payText(p, v));
       if (f.wins.some((w) => w.half || w.run)) for (const w of f.wins) line(seatOf(f.players, w.seat).name,
@@ -758,14 +762,14 @@ export function mountReview(root, { code, art: drawings }) {
     }
     seen = stops(f.states);
     const go = (n) => () => show(n()), end = () => seen.length - 1;
-    const street = (n) => seen.findIndex((i) => f.states[i].board.length >= n);
-    const draw = seen.findIndex((i) => f.states[i].street === "draw"), second = seen.findIndex((i) => hand.actions[i].run === 2);
+    const street = (n) => seen.findIndex((i) => (hand.game.boards ? f.states[i].boards?.[1] || [] : f.states[i].board).length >= n);
+    const draw = seen.findIndex((i) => f.states[i].street === "draw"), second = hand.game.boards ? -1 : seen.findIndex((i) => hand.actions[i].run === 2);
     const table = el("div", "rv-table"), caption = el("p", "rv-say"), price = el("p", "rv-price");
-    const rabbit = el("div", "rv-rabbit", null, el("span", "", "Would have come"), cardRow(v.rabbit));
+    const rabbit = el("div", "rv-rabbit", null, el("span", "", "Would have come"), ...rabbitRows(v).map((L) => cardRow(L)));
     const sides = el("p", "rv-price", v.pays.map((p) => payText(p, v)).join(". "));
     caption.setAttribute("aria-live", "polite");
     const jumps = [["Start", () => 0], ...(f.states.some((s) => s.type === "board" || s.type === "gap" && s.board.length)
-      ? isSquare(hand.game) ? [["Corners", () => street(4)], ["Edges", () => street(8)], ["Centre", () => street(9)], ...(second < 0 ? [] : [["2nd", () => second]])] : [["Flop", () => street(3)], ...(draw < 0 ? [] : [["Draw", () => draw]]), ["Turn", () => street(4)], ["River", () => street(5)], ...(second < 0 ? [] : [["2nd", () => second]])] : []), ["End", end]].map(([label, n]) => {
+      ? isSquare(hand.game) ? [["Corners", () => street(4)], ...(draw < 0 ? [] : [["Draw", () => draw]]), ["Edges", () => street(8)], ["Centre", () => street(9)], ...(second < 0 ? [] : [["2nd", () => second]])] : [["Flop", () => street(3)], ...(draw < 0 ? [] : [["Draw", () => draw]]), ["Turn", () => street(4)], ["River", () => street(5)], ...(second < 0 ? [] : [["2nd", () => second]])] : []), ["End", end]].map(([label, n]) => {
       const b = button("rv-jump", label, go(n));
       b.disabled = n() < 0;
       if (label === "2nd") b.setAttribute("aria-label", "Second board");
@@ -799,7 +803,7 @@ export function mountReview(root, { code, art: drawings }) {
     if (s.type === "board") text = `${cap(s.street)} dealt${hand.actions[i].run ? `, ${RUN[hand.actions[i].run]} board` : ""}`;
     if (s.type === "gap") text = `The betting after this was not seen. ${result(f, own)}`;
     parts.caption.textContent = text;
-    const next = hand.actions[i + 1]?.type, choice = { draw: "to draw", draw_keep: "to keep the open card or refuse it" }[next];
+    const next = hand.actions[i + 1]?.type, choice = { draw: "to draw", draw_keep: "to keep the open card or refuse it", discard: "to throw a card away", split: "to split the cards" }[next];
     const o = odds(s), actor = s.to_act === null ? null : who(s.to_act);
     parts.price.textContent = s.to_act === null ? "" : choice ? `${actor === null ? "Your turn" : `${actor} is`} ${choice}` : actor === null
       ? o ? `${num(o.call, f.cents)} to call, to win ${num(o.win, f.cents)}. A call breaks even if you win ${percent(o.need)} of the time.` : "Your turn, nothing to call."
@@ -812,7 +816,7 @@ export function mountReview(root, { code, art: drawings }) {
     parts.sides.hidden = !last || !view.pays.length;
     drawTable(s, last);
     const again = hand.actions.slice(0, i + 1).some((a) => a.run === 2);
-    parts.review.querySelectorAll("tr[data-board]").forEach((tr) => tr.classList.toggle("now", tr.dataset.street === s.street && Number(tr.dataset.run) === (again ? 2 : 1)));
+    parts.review.querySelectorAll("tr[data-board]").forEach((tr) => tr.classList.toggle("now", tr.dataset.street === s.street && (hand.game.boards || Number(tr.dataset.run) === (again ? 2 : 1))));
   }
 
   function drawTable(s, last) {
@@ -844,9 +848,9 @@ export function mountReview(root, { code, art: drawings }) {
   function drawReview() {
     const { hand, f, own, id } = view, { hands, streets } = hand.game, [first, ...rest] = hands;
     parts.review.hidden = parts.note.hidden = true;
-    if (!["high", "omaha_high", "line_high"].includes(first) || !streets.some((x) => x.board) || !f.cards.length || known(f.cards) < f.cards.length) return;
+    if (!["high", "omaha_high", "line_high", "omaha_four"].includes(first) || !streets.some((x) => x.board) || !f.cards.length || known(f.cards) < f.cards.length) return;
     if (f.folded && f.foldedOn === null) return; // folded while nobody was watching: which street is not known
-    const label = { own_high: "Five cards", bacc_left: "Baccarat", blackjack_left: "Blackjack" }, sides = rest.filter((x) => label[x]), gap = f.states.at(-1).type === "gap";
+    const label = { own_high: "Five cards", bacc_left: "Baccarat", line_bacc: "Baccarat", blackjack_left: "Blackjack", holdem_two: "Hold'em", own_points: "Points" }, sides = rest.filter((x) => label[x]), gap = f.states.at(-1).type === "gap";
     const versus = first === "high" && !rest.length && f.against.length > 0, end = f.states.at(-1), rows = [];
     // What you held on each street: in a game with a draw that is not the hand you ended with.
     for (const [run, board] of (f.boards || [f.board]).entries()) {
@@ -855,7 +859,7 @@ export function mountReview(root, { code, art: drawings }) {
         n += x.board;
         const now = f.states.findLast((y) => y.street === x.name && y.type !== "gap" && y.type !== "win"), mine = now?.cards[f.me].map((c) => c.card) || [];
         if (n > board.length || !now && !gap) break;
-        if (!run || board[n - 1] !== f.board[n - 1]) rows.push({ name: cap(x.name), run: run + 1, street: x.name, board: board.slice(0, n), cards: mine.length && !mine.includes(null) ? mine : f.cards });
+        if (!run || board[n - 1] !== f.board[n - 1]) rows.push({ name: cap(x.name), run: run + 1, street: x.name, board: board.slice(0, n), cards: mine.length && !mine.includes(null) ? mine : f.cards, split: (now || f.states.at(-1)).split.includes(f.me) });
         if (x.name === f.foldedOn) break;
       }
     }
@@ -863,8 +867,8 @@ export function mountReview(root, { code, art: drawings }) {
     const got = chances.get(id) || [];
     parts.review.classList.toggle("parts", sides.length > 0);
     parts.review.replaceChildren(el("thead", "", null, head), el("tbody", "", null, ...rows.map((x, i) => {
-      const cells = [el("th", "", x.run > 1 ? `${x.name} 2` : x.name), el("td", "", strength(x.cards, x.board, isSquare(hand.game)))];
-      for (const side of sides) cells.push(el("td", "", sideHand(side, x.cards, x.board)));
+      const cells = [el("th", "", x.run > 1 ? `${x.name} 2` : x.name), el("td", "", strength(x.split ? x.cards.slice(2) : x.cards, x.board, isSquare(hand.game)))];
+      for (const side of sides) cells.push(el("td", "", side === "holdem_two" && !x.split ? "" : sideHand(side, x.cards, x.board).replace(/ points?$/, ""))); // the column says points
       if (versus) cells.push(el("td", "rv-chance", got[i] ? percent(got[i].share) : "..."));
       const tr = el("tr", "", null, ...cells);
       tr.dataset.street = x.street;

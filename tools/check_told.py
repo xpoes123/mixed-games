@@ -29,6 +29,7 @@ def allin(s, until=None):
     while s.t.hand and s.t.hand.waiting != "runs":
         before, legal = s.view(), s.t.hand.legal()
         if legal.get("draw"): s.act("draw", cards=[]); continue
+        if legal.get("pick"): s.passive(); continue
         k = legal["raise"]
         s.act(k["kind"], amount=k["max"]) if k else s.passive()
     return before

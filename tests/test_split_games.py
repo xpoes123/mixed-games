@@ -10,28 +10,38 @@ import pytest
 
 from poker import table as mod
 from poker.engine import CARDS, Hand, IllegalAction
-from poker.games import Stakes
+from poker.games import BOARD, DOUBLE, ONCE, SEATS, Stakes
 from poker.table import Clock, Table
 from test_engine import OFF, play
-from test_engine_playouts import choose, paid_from_log, rank5
+from test_engine_playouts import choose, lines, paid_from_log, rank5
 from test_run_twice import boards, faces, finish, layers, rig, share, won
 from test_table import NOW, code, host, make, move, person
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
-GAMES = {"drawmaha": ["draw"], "omahabac": ["bacc"], "omahajack": ["blackjack"],
-         "drawmabacc": ["draw", "bacc"], "drawmajack": ["draw", "blackjack"]}  # what is won next to "omaha", in order
-DRAWS = [g for g, parts in GAMES.items() if "draw" in parts]
-PLAYOUTS, CHUNKS = int(os.environ.get("PLAYOUTS", 900)), 9  # not a multiple of the number of games: every chunk plays them all
+GAMES = {"drawmaha": ["draw"], "drawmaha49": ["points"], "omahabac": ["bacc"], "omahajack": ["blackjack"],
+         "drawmabacc": ["draw", "bacc"], "drawmajack": ["draw", "blackjack"], "tictacbacc": ["draw", "bacc"], "sohe": ["holdem"]}  # what is won next to "omaha", in order
+DRAWS = [g for g, parts in GAMES.items() if "draw" in parts or "points" in parts]
+PLAYOUTS, CHUNKS = int(os.environ.get("PLAYOUTS", 1210)), 11  # not a multiple of the number of games: every chunk plays them all
 
 
 # ---- the rules again
 
+SQUARE = "tictacbacc"
+FIRST = {g: 4 if g == SQUARE else 3 for g in GAMES}  # board cards before the draw
+
+
 def omaha(pair, board):
-    return max(rank5(list(pair) + list(three)) for three in itertools.combinations(board, 3))
+    """With nine board cards: the three of one line."""
+    return max(rank5(list(pair) + list(three)) for three in (lines(board) if len(board) == 9 else itertools.combinations(board, 3)))
 
 
 def bacc(three):
     return sum({"A": 1, "T": 0, "J": 0, "Q": 0, "K": 0}.get(c[0]) if c[0] in "ATJQK" else int(c[0]) for c in three) % 10
+
+
+def points(five):
+    """Pictures are not in the row or stand at its start."""
+    return sum(max(0, "KA23456789T".find(c[0])) for c in five)
 
 
 def blackjack(three):
@@ -41,11 +51,13 @@ def blackjack(three):
 
 
 def hands_of(game, hole, board):
-    """[Omaha hand, the others]. None when bust."""
+    """[Omaha hand, the others]. None when bust. sohe: `hole` is after the split, the two for Hold'em first."""
+    if game == "sohe":
+        return [max(omaha(pair, board) for pair in itertools.combinations(hole[2:], 2)), max(map(rank5, itertools.combinations(hole[:2] + board, 5)))]
     pairs = {pair: omaha(pair, board) for pair in itertools.combinations(hole, 2)}
     top = max(pairs.values())
     left = [[c for c in hole if c not in pair] for pair, x in pairs.items() if x == top]
-    side = {"draw": lambda: rank5(hole), "bacc": lambda: max(map(bacc, left)),
+    side = {"draw": lambda: rank5(hole), "points": lambda: points(hole), "bacc": lambda: max(map(bacc, left)),
             "blackjack": lambda: max((x for x in map(blackjack, left) if x is not None), default=None)}
     return [top, *(side[part]() for part in GAMES[game])]
 
@@ -153,7 +165,8 @@ class Dealer:
 
 def playout(seed, tally):
     rng = random.Random(seed)
-    game, n = list(GAMES)[seed % len(GAMES)], 2 + seed // len(GAMES) % 5
+    games = [g for g in GAMES if g != "sohe"]  # that one has its own playouts: tests/test_sohe.py
+    game, n = games[seed % len(games)], 2 + seed // len(games) % 5
     seats = rng.sample(range(1, 10), n)
     sizes = rng.choice([[1000], [3, 8, 14, 60], [40, 100, 101, 350], [7, 200, 1000]])
     start = {s: rng.choice(sizes) + rng.randint(0, 2) for s in seats}
@@ -194,7 +207,7 @@ def playout(seed, tally):
         assert not any(p["shown"] for p in view["players"])
         seat, legal = hand.to_act, hand.legal()
         if legal["draw"]:
-            assert legal == OFF | {"draw": {"max": 5, "open": True}} and view["street"] == "draw" and len(table) == 3
+            assert legal == OFF | {"draw": {"max": 5, "open": True}} and view["street"] == "draw" and len(table) == FIRST[game]
             away = rng.sample(range(5), rng.choice([0, 1, 1, 1, 2, 3, 5]))
             flag = rng.random() < .8 if len(away) == 1 else None
             dealer.draw(seat, away, flag)
@@ -218,7 +231,7 @@ def playout(seed, tally):
     if len(live) == 1:
         got = {(None, 0, live[0]): sum(paid.values())}
     else:
-        assert all(len(b) == 5 for b in full.values())
+        assert all(len(b) == BOARD[game] for b in full.values())
         got = settle(game, ring, paid, dealer.folded, dealer.hole, full)
         if game in DRAWS:
             assert [s for s in drawn if s in live] == live
@@ -229,6 +242,9 @@ def playout(seed, tally):
         assert w["half"] in (("omaha", *GAMES[game]) if len(live) > 1 else (None,))
         if w["hand"] and w["half"] in ("bacc", "blackjack"):
             assert w["hand"] == str(hands_of(game, dealer.hole[w["seat"]], full[w.get("run")])[-1])
+        if w["hand"] and w["half"] == "points":
+            n = points(dealer.hole[w["seat"]])
+            assert w["hand"] == (f"{n} points" if n != 1 else "1 point")
     assert result == got
     assert hand.stacks() == {s: start[s] - paid[s] + sum(x for k, x in got.items() if k[2] == s) for s in ring}
     for what, true in {"side pots": len({p for _, p, _ in got}) > 1 and len(live) > 1, "twice": "boards" in view, "fold": len(live) == 1,
@@ -252,29 +268,32 @@ def test_playouts(chunk):
     assert all(tally[k] for k in ("side pots", "twice", "fold", "refused", "kept", "scoop", "three")), tally
 
 
-@pytest.mark.parametrize("game", DRAWS)
-def test_the_deck_is_enough_when_six_players_throw_everything_away(game):
+@pytest.mark.parametrize("game, double", [(g, d) for g in DRAWS for d in (False, True) if not d or g in DOUBLE])
+def test_the_deck_is_enough_when_six_players_throw_everything_away(game, double):
+    """Also with two boards all along: 30 cards held and 6 on the flops, so 16 for 30 draws. Then the discards of the others."""
     for seed in range(60):
         rng = random.Random(seed)
-        hand = Hand.new("h", game, [(i, 30) for i in range(6)], 5, Stakes(), ask_runs=True)
+        hand = Hand.new("h", game, [(i, 30) for i in range(6)], 5, Stakes(), ask_runs=not double, double=double)
         dealer = Dealer(hand, list(range(6)))
         while not hand.done:
             legal = hand.legal()
             if legal["draw"]:
                 if hand.to_act == 0:
-                    del dealer.stub[:3]  # the flop
+                    del dealer.stub[:FIRST[game] * (1 + double)]  # the flop
                 n = 1 if hand.to_act == 5 and seed % 2 else 5
                 dealer.draw(hand.to_act, rng.sample(range(5), n), True if n == 1 else None)
             elif legal["draw_keep"]:
                 dealer.keep(hand.to_act, False)
             elif hand.waiting:
-                hand.choose_runs(2) if hand.waiting == "runs" else hand.deal_next()
+                hand.choose_runs(1 if game in ONCE else 2) if hand.waiting == "runs" else hand.deal_next()
             else:
                 hand.act(hand.to_act, legal["raise"]["kind"] if legal["raise"] else "call", legal["raise"] and legal["raise"]["max"])
-        view = hand.view(None)
-        assert len(hand.dump()["decks"]) == 2 and sum(e["type"] == "reshuffle" for e in view["log"]) == 1
-        dealer.check(list({c["card"]: 0 for b in view["boards"] for c in b}))
-        assert len({c["card"] for b in view["boards"] for c in b}) == 7
+        view, late = hand.view(None), sum(e["type"] == "reshuffle" for e in hand.view(None)["log"])
+        boards = view.get("boards", [view["board"]])
+        # On the square the deck may run out a second time, in the middle of the four edges.
+        assert len(hand.dump()["decks"]) == 1 + late and late in ((1, 2) if game == SQUARE else (1,))
+        dealer.check(list({c["card"]: 0 for b in boards for c in b}))
+        assert len({c["card"] for b in boards for c in b}) == (BOARD[game] if game in ONCE else 2 * BOARD[game] - FIRST[game] * (not double))
 
 
 # ---- by hand
@@ -384,6 +403,42 @@ def test_bacc_by_hand():
     assert hands_of("omahabac", ["5s", "5h", "5d", "4c", "9c"], ["Ks", "Kh", "Kd", "2c", "7s"])[1] == 8
 
 
+@pytest.mark.parametrize("five, value", [("TcTdThTs9c", 49), ("TcTdThTs8c", 48), ("AcAdAhAs2c", 6), ("JcQdKhJsQc", 0), ("AcJdQhKsKc", 1), ("2c3d4h5s6c", 20), ("7c8d9hTsAc", 35), ("AcKdQhJsTc", 11)])
+def test_points(five, value):
+    from poker.hands import PointsHand, describe
+    hand = PointsHand.from_game(five, "2s3s4s")
+    assert hand.value == value == points([five[i:i + 2] for i in range(0, 10, 2)]) and describe(hand) == ("1 point" if value == 1 else f"{value} points")
+    assert PointsHand.from_game("TcTdThTs9c") >= hand and (PointsHand.from_game("JcJdJhJsQc") < hand) == (value > 0)
+
+
+def test_no_hand_and_no_card_beats_the_most_points():
+    from poker.hands import PointsHand
+    for deck in (CARDS, [c for c in CARDS if c[0] in "AJQKT9"]):
+        for five in itertools.combinations(deck, 5) if len(deck) < 30 else (random.Random(i).sample(deck, 5) for i in range(3000)):
+            assert PointsHand.worth([c[0] for c in five]) == points(five) <= 49
+
+
+def test_points_by_hand():
+    def drawn(stacks, holes, board="3c4s6hJdJc"):
+        h = rig(holes, board, stacks, "drawmaha49")
+        while not h.done:
+            legal = h.legal()
+            if legal["draw"]:
+                h.act(h.to_act, "draw", None, [])
+            elif h.waiting:
+                h.choose_runs(1)
+            else:
+                h.act(h.to_act, legal["raise"]["kind"] if legal["raise"] else "call", legal["raise"] and legal["raise"]["max"])
+        return [(w["half"], w["seat"], w["amount"], w["hand"]) for w in h.wins]
+    # Aces win Omaha and count 1 each; kings count nothing.
+    assert drawn([21, 21], ["AsAh9cKdQd", "KsKhTd8h2c"]) == [("omaha", 1, 21, "Two pair"), ("points", 2, 21, "20 points")]
+    # The same total: that half is split, the odd chip to the first left of the button.
+    assert drawn([22, 22, 22], ["AsAh9cKdQd", "KsKhTdAdKc", "QsQhTs5h8c"]) == [("omaha", 1, 33, "Two pair"), ("points", 3, 33, "23 points")]
+    assert drawn([21, 21], ["AsAh9cKdQd", "KsKhTdAdKc"]) == [("omaha", 1, 21, "Two pair"), ("points", 1, 11, "11 points"), ("points", 2, 10, "11 points")]
+    # Nobody has a point: still a hand, so the half is shared and not given to the Omaha hand.
+    assert drawn([20, 20], ["KsKhQdJhJs", "QsQhJdJcQc"], "3c4s6h7d8c") == [("omaha", 1, 20, "One pair"), ("points", 1, 10, "0 points"), ("points", 2, 10, "0 points")]
+
+
 def test_blackjack_by_hand():
     # Kings leave 9 + 8 + 2 = 19; aces leave K, T, 9: bust. The one who is bust may still win the Omaha half.
     assert shown_down(["AsAh9cKdTd", "KsKh9d8h2c"], "3c4s6hJdJc", [21, 21], "omahajack") == [
@@ -418,6 +473,50 @@ def test_three_parts_by_hand():
     # Two odd chips, one each to Omaha and the draw. Both bust: the last third goes to the Omaha hand.
     assert drawn("drawmabacc", [22, 22], holes[:2]) == [("omaha", 1, 15, "Two pair"), ("draw", 2, 15, "Three of a kind"), ("bacc", 1, 14, "9")]
     assert drawn("drawmajack", [22, 22], holes[:2]) == [("omaha", 1, 29, "Two pair"), ("draw", 2, 15, "Three of a kind")]
+
+
+def test_three_parts_on_the_square():
+    """As the cards lie: Ks 7h Kd / 2c Ad 3d / 9h 8s 5c."""
+    h = rig(["KcKh4d5s2s", "QsQhQd9c8c", "AcAh9dTs6c"], "KsKd9h5c" + "7h2c3d8s" + "Ad", [22, 22, 22], SQUARE)
+    seen = []
+    while not h.done:
+        legal, v = h.legal(), h.view(None)
+        if not seen or seen[-1][0] != v["street"]:
+            seen.append((v["street"], len(v["board"]), h.to_act))
+        if legal["draw"]:
+            h.act(h.to_act, "draw", None, [])
+        else:
+            h.act(h.to_act, "check" if legal["check"] else "call")
+    assert seen == [("preflop", 0, 3), ("corners", 4, 1), ("draw", 4, 1), ("edges", 8, 1), ("centre", 9, 1)]  # the draw as in Drawmabacc: after the second betting, then the next cards at once
+    # Kings with the top row, and 4 5 2 left over: 1. Queens with the same row leave Q 9 8: 7. Aces with a diagonal leave 9 T 6: 5.
+    assert [(w["half"], w["seat"], w["amount"], w["hand"]) for w in h.wins] == [("omaha", 1, 10, "Four of a kind"), ("draw", 2, 10, "Three of a kind"), ("bacc", 2, 10, "7")]
+
+
+@pytest.mark.parametrize("left", range(6))
+def test_the_deck_may_run_out_in_the_middle_of_the_edges(left):
+    """Four cards are dealt at once, so what is already dealt of them must not come again after the shuffle."""
+    for seed in range(20):
+        rng = random.Random(seed)
+        h = Hand.new("h", SQUARE, [(i, 1000) for i in range(6)], 5, Stakes())
+        while not h.done:
+            legal = h.legal()
+            if legal["draw"]:
+                if h.to_act == 5:
+                    h.left = h.left[:left]
+                h.act(h.to_act, "draw", None, rng.sample(range(5), 2) if h.to_act < 5 else [])
+            else:
+                h.act(h.to_act, "check" if legal["check"] else "call")
+        v = h.view(None)
+        out = [c for held in h.held for c, _ in held] + [c["card"] for c in v["board"]]
+        assert len(out) == len(set(out)) == 39 and sum(e["type"] == "reshuffle" for e in v["log"]) == (left < 5)
+
+
+def test_the_square_has_no_hand_before_its_edges():
+    from poker.hands import LineBaccHand, LineHand
+    for kind in (LineHand, LineBaccHand):
+        with pytest.raises(ValueError):
+            kind.from_game("KcKh4d5s2s", "KsKd9h5c")
+    assert SQUARE in ONCE and SEATS[SQUARE] == 6
 
 
 @pytest.mark.parametrize("three, value", [("AsAhAd", 13), ("AsKd9c", 20), ("AsKdQc", 21), ("Ts9d2c", 21), ("Ts9d3c", None), ("As9dTc", 20), ("As5d5c", 21)])

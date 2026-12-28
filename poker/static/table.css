@@ -22,6 +22,7 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   .mark{width:0;height:0;display:grid;place-content:center}
   .mark span{font-size:17px;line-height:1;font-weight:700;letter-spacing:.09em;margin-right:-.09em;text-transform:uppercase;white-space:nowrap;color:color-mix(in oklab,var(--felt),#fff 70%);-webkit-text-stroke:5px var(--felt);paint-order:stroke fill;-webkit-text-stroke-color:color-mix(in srgb,var(--felt),#0000 25%)}
   &.large .mark span{font-size:20px}
+  &:not(.large) .mark.long span{font-size:15px;letter-spacing:.04em} /* Drawmabacc ×2: clear of open fans */
   .stage>.at{position:absolute;left:0;top:0;will-change:transform;pointer-events:none}
 
   .seat{width:104px;height:50px;margin:-25px 0 0 -52px;z-index:20}
@@ -95,8 +96,10 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   &.square .stage:not(.bare) .pot{display:grid;height:0;margin-top:0;align-content:center;justify-content:center;gap:0 7px}&.square .pot small{margin:0!important}
   &.square.large .pot.many{grid-template-columns:auto auto;justify-items:start}&.square:not(.large) .pot{width:90px;margin-left:-45px;font-size:18px;line-height:21px}
   &.square:not(.large) .pot small{line-height:16px}&.square:not(.large) .pot small:nth-of-type(2){padding-top:6px}&.square:not(.large) .mark span{font-size:14px;line-height:18px;white-space:normal;width:min-content;text-align:center;-webkit-text-stroke-width:4px}
+  &.square:not(.large) .pot.parts{grid-template:none/auto auto;grid-auto-flow:row;align-items:baseline;gap:0 5px;font-size:14px;line-height:19px}&.square:not(.large) .pot.parts small:nth-of-type(n){padding:0;font-size:11px;line-height:19px;text-align:right}
   .pot.off{visibility:hidden}
   .pot.beside.many{display:grid;grid-template-rows:auto auto;grid-auto-flow:column;justify-content:center;gap:0 16px;font-size:18px;line-height:22px}.pot.beside.many small{margin:0;line-height:18px}
+  .pot.beside.many:has(small:nth-of-type(3)){font-size:16px;gap:0 10px} /* clear of the cards of the right seat */
   .msg{z-index:26;width:320px;margin:-12px 0 0 -160px;text-align:center;font-weight:700;font-size:16px;opacity:0;transition:opacity .2s;text-wrap:balance}
   .msg.on{opacity:1}
   .msg span{text-shadow:0 1px 2px #000c,0 0 10px #0008}
@@ -159,7 +162,7 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   /* after the hand these take the place of the action buttons */
   .pills{position:absolute;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:40;display:flex;justify-content:center;gap:8px;pointer-events:none}&.large .pills{bottom:18px}
   .pills button{height:60px;flex:0 1 170px;min-width:0;padding:0 6px;border-radius:9px;background:var(--surface-2);font-size:17px;font-weight:650;white-space:nowrap;pointer-events:auto}
-  .pills :is(.yes,.join,.dr,.keep){background:#fff;color:#0d0e10}
+  .pills :is(.yes,.join,.dr,.keep,.buy){background:#fff;color:#0d0e10}.pills :is(.buy,.much){white-space:normal;line-height:1.2;text-wrap:balance}.pills .dr:disabled{opacity:.4;cursor:default}
   &:has(.pills button:not([hidden]),.choose>:not([hidden])) .bar{visibility:hidden}
   .choose{position:absolute;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:41}&.large .choose{bottom:18px}&:has(.choose>:not([hidden])) .pills{display:none}
 
@@ -182,7 +185,7 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
     .drew{font-size:11px;line-height:14px;padding:0 4px;left:2px}.seat:is([data-slot="4"],[data-slot="5"]) .drew{right:2px}.seat:is([data-slot="0"],[data-slot="3"]) .drew{right:calc(100% + 5px)}
     .felt:after{display:none}
     .msg{width:200px;margin-left:0;translate:-50% 0;font-size:15px;line-height:1.2}.msg.low{width:208px}
-    .stage.hush .msg{translate:-50% calc(1.2em - 100%)} /* a second line goes up: the roll's bar is right below */
+    .stage.hush .msg.low{translate:-50% calc(1.2em - 100%)} /* a second line goes up: the roll's bar is right below */
     .card.fan .r{font-size:calc(var(--w)*.46)}.card.fan .r.ten{transform:scaleX(.62)}
     /* sizing a raise: hidden until Raise is pressed, then it lies over the foot of the table and the table does not move */
     .rollit{padding:0 10px;font-size:14px}&:has(.rollit:not([hidden])):not(:has(.bar:is(.sizing,.mixing))) .made{padding-right:108px;text-align:left}&.split:has(.rollit:not([hidden])):not(:has(.bar:is(.sizing,.mixing))) .made{font-size:12px;line-height:12px}

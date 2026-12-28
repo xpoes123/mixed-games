@@ -1,4 +1,4 @@
-"""The JSON hand format, versions 1 to 9: docs/HANDS.md.
+"""The JSON hand format, versions 1 to 13: docs/HANDS.md.
 
 Reads and checks files, and writes them from an engine hand. The first part does the same checks, in the same order and with the
 same messages, as poker/static/handfile.js; change both together. The last part replays the hand through PokerKit.
@@ -17,11 +17,11 @@ from pokerkit import Automation, Deck, HandHistory, Mode, Opening, Street
 from pokerkit import state as ops
 
 from poker.engine import AUTOMATIONS, LIMITS as STRUCTURES, Hand, _State
-from poker.games import CAP, GAMES as ENGINE_GAMES
+from poker.games import CAP, GAMES as ENGINE_GAMES, flip_streets, name_of
 from poker.hands import describe, halves, hand_type
 
-VERSION = 1  # what is written, unless the hand needs a newer word. 2: a board run twice. 3: draws in turn, open cards, HANDS_3. 4: bomb pots. 5: three parts. 6: HANDS_6. 8: cents (7 is for games with a discard). 9: straddles
-VERSIONS = (1, 2, 3, 4, 5, 6, 8, 9)
+VERSION = 1  # what is written, unless the hand needs a newer word. 2: a board run twice. 3: draws in turn, open cards, HANDS_3. 4: bomb pots. 5: three parts. 6: HANDS_6. 7: discard. 8: cents. 9: straddles. 10: split. 11: two boards all along. 12: HANDS_12. 13: HANDS_13
+VERSIONS = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13)
 LIMITS = {"bytes": 4194304, "hands": 500, "actions": 500, "seats": 10, "chips": 10**12, "name": 40}
 
 # Hand type names in a file -> PokerKit classes.
@@ -29,23 +29,33 @@ HANDS = {"high": "StandardHighHand", "omaha_high": "OmahaHoldemHand", "low8": "E
          "omaha_low8": "OmahaEightOrBetterLowHand", "low_a5": "RegularLowHand", "low27": "StandardLowHand", "badugi": "BadugiHand"}
 HANDS_3 = {"own_high": "OwnHighHand", "bacc_left": "BaccHand", "blackjack_left": "BlackjackHand"}  # new in version 3
 HANDS_6 = {"line_high": "LineHand"}  # new in version 6
-TYPES = HANDS | HANDS_3 | HANDS_6
-HALVES = ["high", "low", "omaha", "draw", "bacc", "blackjack"]  # the first two are all that versions 1 and 2 know
+HANDS_10 = {"omaha_four": "OmahaFourHand", "holdem_two": "HoldemTwoHand"}  # new in version 10
+HANDS_12 = {"line_bacc": "LineBaccHand"}  # new in version 12: bacc_left takes any three of the board
+HANDS_13 = {"own_points": "PointsHand"}  # new in version 13
+TYPES = HANDS | HANDS_3 | HANDS_6 | HANDS_10 | HANDS_12 | HANDS_13
+# `draw` of a street on which nobody gets new cards, the action it asks for: how many cards that names, and since which version.
+PICKS = {"discard": (1, 7), "split": (2, 10)}
+HALVES = ["high", "low", "omaha", "draw", "bacc", "blackjack", "holdem", "points"]  # the first two are all that versions 1 and 2 know
 OPENS = ["position", "low_card", "high_card", "high_hand", "low_hand"]
 STAKES = ["ante", "small_blind", "big_blind", "bring_in", "small_bet", "big_bet"]
-DECISIONS = ["fold", "check", "call", "bet", "raise", "complete", "bring_in", "draw", "draw_keep"]
+DECISIONS = ["fold", "check", "call", "bet", "raise", "complete", "bring_in", "draw", "draw_keep", *PICKS]
 FIELDS = {
     "ante": ["seat", "amount"], "blind": ["seat", "amount"], "straddle": ["seat", "amount"], "bring_in": ["seat", "amount"], "street": ["name"],
     "deal": ["seat", "down", "up"], "board": ["cards"], "fold": ["seat"], "check": ["seat"], "call": ["seat", "amount"],
-    "bet": ["seat", "amount"], "raise": ["seat", "amount"], "complete": ["seat", "amount"], "draw": ["seat", "cards"], "draw_keep": ["seat", "keep"],
+    "bet": ["seat", "amount"], "raise": ["seat", "amount"], "complete": ["seat", "amount"], "draw": ["seat", "cards"], "draw_keep": ["seat", "keep"], "discard": ["seat", "cards"], "split": ["seat", "cards"],
     "reshuffle": [], "run_twice": [], "return": ["seat", "amount"], "show": ["seat", "cards"], "muck": ["seat"],
     "win": ["pot", "half", "seat", "amount", "hand"], "gap": ["board", "hands", "wins"],
 }
+
+
+def _streets(rows):
+    return [{"name": name, "deal": deal, "board": board, "draw": draw, "bet": bet} for name, deal, board, draw, bet in rows]
+
+
 GAMES = {key: {"key": key, "name": g["name"], "limit": g["limit"], "cap": CAP if g["limit"] == "fixed" else None,
                "forced": g["forced"], "hands": [next(k for k, v in TYPES.items() if v == h) for h in g["hands"]],
                "opens": [o.lower() for o in g["opens"]],
-               "streets": [{"name": name, "deal": deal, "board": board, "draw": draw, "bet": bet}
-                           for name, deal, board, draw, bet in g["streets"]]}
+               "streets": _streets(g["streets"])}
          for key, g in ENGINE_GAMES.items()}
 
 
@@ -123,6 +133,10 @@ def _cards(x, path, low, high, unknown):
     return list(x)
 
 
+def _draw(x, path, v):
+    return x if type(x) is str and x in PICKS and v >= PICKS[x][1] else _bool(x, path)
+
+
 def _types(g):
     return [hand_type(TYPES[h]) for h in g["hands"]]
 
@@ -132,15 +146,20 @@ def _new_words(g):
     return any(h in HANDS_3 for h in g["hands"]) or any(s["bet"] == "none" for s in g["streets"])
 
 
+def _picks(g):
+    """The version it needs for a street on which players throw a card away for good, or split their cards. 0 without one."""
+    return max(PICKS[s["draw"]][1] if s["draw"] in PICKS else 0 for s in g["streets"])
+
+
 def _read_game(o, v=3):
-    _fields(o, "game", ["key", "name", "limit", "cap", "forced", "hands", "opens", "streets"])
+    _fields(o, "game", ["key", "name", "limit", "cap", "forced", "hands", "opens", "streets"], ["boards"] if v > 10 else [])
     g = {
         "key": _match(o["key"], "game.key", "[a-z0-9_]{1,20}", "must be 1 to 20 of a-z, 0-9 and _"),
         "name": _text(o["name"], "game.name", LIMITS["name"]),
         "limit": _one_of(o["limit"], "game.limit", ["no", "pot", "fixed"]),
         "cap": None if o["cap"] is None else _int(o["cap"], "game.cap", 1, 100),
         "forced": _one_of(o["forced"], "game.forced", ["blinds", "bring_in"]),
-        "hands": [_one_of(h, "game.hands", list(TYPES if v > 5 else HANDS | HANDS_3 if v > 2 else HANDS)) for h in _list(o["hands"], "game.hands", 1, 3 if v > 4 else 2)],
+        "hands": [_one_of(h, "game.hands", list(TYPES if v > 12 else HANDS | HANDS_3 | HANDS_6 | HANDS_10 | HANDS_12 if v > 11 else HANDS | HANDS_3 | HANDS_6 | HANDS_10 if v > 9 else HANDS | HANDS_3 | HANDS_6 if v > 5 else HANDS | HANDS_3 if v > 2 else HANDS)) for h in _list(o["hands"], "game.hands", 1, 3 if v > 4 else 2)],
         "opens": [_one_of(h, "game.opens", OPENS) for h in _list(o["opens"], "game.opens", 2, 2)],
         "streets": [],
     }
@@ -150,11 +169,17 @@ def _read_game(o, v=3):
         g["streets"].append({
             "name": _text(s["name"], f"{path}.name", LIMITS["name"]),
             "deal": _match(s["deal"], f"{path}.deal", "(?=.{0,7}$)d*u*", "must be up to 7 letters, d for down, then u for up"),
-            "board": _int(s["board"], f"{path}.board", 0, 5), "draw": _bool(s["draw"], f"{path}.draw"),
+            "board": _int(s["board"], f"{path}.board", 0, 5), "draw": _draw(s["draw"], f"{path}.draw", v),
             "bet": _one_of(s["bet"], f"{path}.bet", ["small", "big"] + ["none"] * (v > 2)),
         })
+        if s["draw"] in PICKS and s["bet"] != "none":
+            fail(f"{path}.bet: there is no betting on a street with a {s['draw']}")
         if s["bet"] == "none" and (not s["draw"] or s["deal"] or s["board"]):
             fail(f"{path}.bet: only a street with nothing but a draw can go without betting")
+    if "boards" in o:
+        g["boards"] = _int(o["boards"], "game.boards", 2, 2)
+        if not any(s["board"] for s in g["streets"]):
+            fail("game.boards: this game has no board")
     if g["cap"] is not None and g["limit"] != "fixed":
         fail("game.cap: only a fixed game has a cap")
     if g["key"] in GAMES and GAMES[g["key"]] != g:
@@ -176,13 +201,13 @@ def _read_stakes(o, g):
 
 
 def _run(o, path=""):
-    """`run` is 1 or 2, on boards and wins after run_twice."""
+    """`run` is 1 or 2, on boards and wins after run_twice, and in a game with two boards."""
     return {"run": _int(o["run"], f"{path}run", 1, 2)} if "run" in o else {}
 
 
 def _read_win(o, path="", v=3):
     return {**_run(o, path), "pot": _int(o["pot"], f"{path}pot", 0, 9),
-            "half": None if o["half"] is None else _one_of(o["half"], f"{path}half", HALVES if v > 2 else HALVES[:2]),
+            "half": None if o["half"] is None else _one_of(o["half"], f"{path}half", HALVES[:8 if v > 12 else 7 if v > 9 else 6 if v > 2 else 2]),
             "seat": _int(o["seat"], f"{path}seat", 0, 9), "amount": _int(o["amount"], f"{path}amount", 1, LIMITS["chips"]),
             "hand": None if o["hand"] is None else _text(o["hand"], f"{path}hand", LIMITS["name"])}
 
@@ -191,7 +216,7 @@ def _read_action(o, v=3):
     if type(o) is not dict:
         fail("must be an object")
     kind = o.get("type")
-    if type(kind) is not str or kind not in FIELDS or kind == "run_twice" and v < 2 or kind == "draw_keep" and v < 3 or kind == "straddle" and v < 9:
+    if type(kind) is not str or kind not in FIELDS or kind == "run_twice" and v < 2 or kind == "draw_keep" and v < 3 or kind == "straddle" and v < 9 or kind in PICKS and v < PICKS[kind][1]:
         fail("unknown type")
     run = ["run"] if v > 1 else []
     if kind == "deal":
@@ -222,7 +247,7 @@ def _read_action(o, v=3):
         elif k == "keep":
             a[k] = _bool(o[k], k)
         elif k == "cards":
-            a[k] = _cards(o[k], k, 0 if kind == "draw" else 1, 7, kind == "draw")
+            a[k] = _cards(o[k], k, PICKS[kind][0] if kind in PICKS else int(kind != "draw"), PICKS[kind][0] if kind in PICKS else 7, kind == "draw" or kind in PICKS)
         elif k in o:
             a[k] = _cards(o[k], k, 1, 7, k == "down")
     if "open" in o:  # only written when it is
@@ -245,7 +270,7 @@ def _read(o) -> dict:
     """Shape only. Gives a clean copy with the fields in the documented order."""
     _fields(o, "hand", ["v", "game", "stakes", "button", "me", "seats", "complete", "actions", "results"], ["id", "at", "bomb", "cents"])
     if type(o["v"]) is not int or o["v"] not in VERSIONS:
-        fail("hand: only versions 1 to 9 can be read")
+        fail("hand: only versions 1 to 13 can be read")
     if "bomb" in o and o["v"] < 4 or "cents" in o and o["v"] < 8:
         fail("hand: unknown field")
     h = {"v": o["v"]}
@@ -304,6 +329,7 @@ class _Player:
     shown: bool = False
     cards: list = None  # [card or None, is it up]
     drew: list = None
+    split: bool = False  # the first two cards are for Hold'em, the others for Omaha
 
 
 class _Table:
@@ -314,8 +340,9 @@ class _Table:
         self.street = -1
         self.straddle = 0  # what was put in
         self.board = []
-        self.board2 = None  # the second board, once it runs twice
-        self.run = None  # 1 or 2, the board being dealt
+        self.both = "boards" in hand["game"]  # two boards from the start, dealt one after the other on each street
+        self.board2 = [] if self.both else None  # or the second board once it runs twice
+        self.run = 1 if self.both else None  # 1 or 2, the board being dealt
         self.first = 0  # the first street of each run
         self.out = set()  # known cards that are not in the deck
         self.reshuffled = False  # then a card of a folded hand may be out a second time
@@ -329,6 +356,9 @@ class _Table:
         self.showdown = False
         self.closed = False  # an uncalled bet went back: no more betting on this street
         self.done = False
+        self.halved = "holdem_two" in hand["game"]["hands"]
+        for p in self.players:  # in a flip nobody splits: the cards come like that
+            p.split = self.halved and all(s["draw"] != "split" for s in hand["game"]["streets"])
 
     @property
     def live(self):
@@ -393,7 +423,8 @@ class _Table:
         if self.in_turn and self.to_deal:
             fail(f"seat {self.to_deal[0][0]} must be dealt cards first")
         if self.to_draw:
-            fail(f"seat {self.to_draw[0]} must draw first")
+            pick = self.hand["game"]["streets"][self.street]["draw"]
+            fail(f"seat {self.to_draw[0]} must {pick if pick in PICKS else 'draw'} first")
         if self.to_deal:
             fail(f"seat {self.to_deal[0][0]} must be dealt cards first")
         if self.to_board:
@@ -423,14 +454,21 @@ class _Table:
                 fail(f"the betting is not over: seat {p.seat} still has to act")
 
     def reveal(self, p, shown):
-        """Turn cards of this player face up, or name cards nobody knew."""
+        """Turn cards of this player face up, or name cards nobody knew. A whole hand that was split comes with the two for Hold'em first."""
+        if p.split and len(shown) == len(p.cards):
+            self.turn_up(p, shown[:2], p.cards[:2])
+            self.turn_up(p, shown[2:], p.cards[2:])
+        else:
+            self.turn_up(p, shown, p.cards)
+
+    def turn_up(self, p, shown, cards):
         left = list(shown)
-        for c in p.cards:
+        for c in cards:
             if c[0] in left:
                 left.remove(c[0])
                 c[1] = True
         for card in left:
-            slot = next((c for c in p.cards if c[0] is None), None) or fail(f"seat {p.seat} does not hold {card}")
+            slot = next((c for c in cards if c[0] is None), None) or fail(f"seat {p.seat} does not hold {card}")
             again = self.reshuffled and p.folded and all(c != card for c, _ in p.cards)
             slot[:] = [card if again else self.take(card), True]
 
@@ -467,7 +505,7 @@ class _Table:
 
     def on_street(self, a, _):
         streets = self.hand["game"]["streets"]
-        again = self.run == 1 and self.last
+        again = self.run == 1 and self.last and not self.both
         if self.last and not again:
             fail("there are no more streets")
         street = self.first if again else self.street + 1
@@ -515,9 +553,15 @@ class _Table:
         self.check_run(a)
         board = self.board2 if self.run == 2 else self.board
         board += [self.take(c) for c in a["cards"]]
-        self.to_board = 0
+        if self.both:
+            self.run = 3 - self.run
+        self.to_board = self.to_board if self.both and self.run == 2 else 0
 
     def check_run(self, a):
+        if self.pots is not None and None in self.pots[0]["runs"] and self.both:
+            if "run" in a:
+                fail("everybody else folded, so the pot is not split by boards")
+            return
         if self.run is None and "run" in a:
             fail("the board has not been run twice")
         if self.run and "run" not in a:
@@ -526,6 +570,8 @@ class _Table:
             fail(f"these cards belong to run {self.run}")
 
     def on_run_twice(self, *_):
+        if self.both:
+            fail("a game with two boards is not run twice")
         if self.run:
             fail("it is run twice already")
         if self.pots is not None or not self.showdown or self.last:
@@ -559,7 +605,24 @@ class _Table:
                 p.cards.pop()
                 self.to_deal.append((p.seat, "d"))
             return
+        pick = self.hand["game"]["streets"][self.street]["draw"]
+        if kind in PICKS:
+            if pick != kind or self.to_draw[:1] != [p.seat]:
+                fail(f"seat {self.to_draw[0]} must {pick} first" if pick in PICKS and self.to_draw else f"there is no {kind} now")
+            picked = []
+            for card in a["cards"]:
+                held = [c for c, _ in p.cards]
+                known = None if card == "??" else card
+                if known not in held:
+                    fail(f"seat {p.seat} does not hold {card}" if known else f"seat {p.seat} has no unknown card to {kind}")
+                picked.append(p.cards.pop(held.index(known)))
+            if kind == "split":
+                p.cards, p.split = picked + p.cards, True
+            self.to_draw.pop(0)
+            return
         if kind == "draw":
+            if pick in PICKS:
+                fail("there is no draw now")
             if self.in_turn:
                 self.decided()
                 if self.to_deal:
@@ -666,13 +729,13 @@ class _Table:
         if self.pots is None:
             self.settle()
             if len(self.live) > 1 or self.showdown:
-                if not self.last or self.run == 1:
+                if not self.last or self.run == 1 and not self.both:
                     fail("there are streets to come")
                 if wait := next((q for q in self.live if not q.shown), None):
                     fail(f"seat {wait.seat} must show or muck first")
             self.pots = self.layers(lambda q: q.put)
             for pot in self.pots:  # an odd chip goes to run 1
-                pot["runs"] = {1: pot["amount"] - pot["amount"] // 2, 2: pot["amount"] // 2} if self.run else {None: pot["amount"]}
+                pot["runs"] = {1: pot["amount"] - pot["amount"] // 2, 2: pot["amount"] // 2} if self.run and (len(self.live) > 1 or self.showdown) else {None: pot["amount"]}
         self.check_run(a)
         if a["pot"] >= len(self.pots):
             fail(f"there is no pot {a['pot']}")
@@ -709,6 +772,7 @@ class _Table:
             p = self.player(h["seat"])
             p.cards = [[None if c == "??" else c, h["shown"] and c != "??"] for c in h["cards"]]
             p.folded, p.shown = h["folded"], h["shown"]
+            p.split = p.split or self.halved and h["shown"]
         shared = next((i for i, (x, y) in enumerate(zip(self.board, second or [])) if x != y), len(second or []))
         # In a game with draws the deck may run out: then folded cards are dealt again, to others or to the board.
         again = any(s["draw"] for s in self.hand["game"]["streets"])
@@ -756,7 +820,7 @@ class _Table:
         call = None
         if actor and following["type"] == "bring_in":
             call = min(actor.stack, self.hand["stakes"]["bring_in"])
-        elif actor and following["type"] not in ("draw", "draw_keep"):
+        elif actor and following["type"] not in ("draw", "draw_keep", *PICKS):
             call = self.price(actor)
         amount, seat = a.get("amount"), a.get("seat")
         pots = self.layers(lambda p: p.put - p.bet) if self.pots is None else [p for p in self.pots if p["amount"]]
@@ -771,7 +835,7 @@ class _Table:
             "put": {p.seat: p.put for p in players}, "won": {p.seat: p.won for p in players},
             "cards": {p.seat: [{"card": c, "up": up} for c, up in p.cards] for p in players},
             "drew": {p.seat: list(p.drew) for p in players}, "folded": [p.seat for p in players if p.folded],
-            "mucked": [p.seat for p in players if p.mucked], "revealed": [p.seat for p in players if p.shown],
+            "mucked": [p.seat for p in players if p.mucked], "revealed": [p.seat for p in players if p.shown], "split": [p.seat for p in players if p.split],
             "to_act": actor.seat if actor else None, "to_call": call, "done": self.done,
         }
 
@@ -806,10 +870,10 @@ class _Rules:
         self.types = _types(g)
         self.state = _State(
             tuple(a for a in AUTOMATIONS if a != Automation.HOLE_CARDS_SHOWING_OR_MUCKING), Deck.STANDARD, tuple(self.types),
-            tuple(Street(False, tuple(c == "u" for c in s["deal"]), s["board"], s["draw"], Opening[g["opens"][i > 0].upper()],
+            tuple(Street(False, tuple(c == "u" for c in s["deal"]), s["board"], bool(s["draw"]), Opening[g["opens"][i > 0].upper()],
                          2 * stakes["big_blind"] if straddle and not i else sizes[s["bet"]], None) for i, s in enumerate(g["streets"])),
             STRUCTURES[g["limit"]], True, (bomb or stakes["ante"],) * n, (stakes["small_blind"], stakes["big_blind"], *[straddle] * bool(straddle)) if blinds else (0, 0),
-            stakes["bring_in"], tuple(self.stacks[s] for s in self.seats), n, mode=Mode.TOURNAMENT, full_blind_or_straddle_status=True)
+            stakes["bring_in"], tuple(self.stacks[s] for s in self.seats), n, starting_board_count=g.get("boards", 1), mode=Mode.TOURNAMENT, full_blind_or_straddle_status=True)
         self.state.quiet = {i for i, street in enumerate(g["streets"]) if street["bet"] == "none"} | ({0} if bomb else set())
         self.opening, self.offer = False, None  # a card is offered to the player, not dealt, until it is kept
         self.posts = [("straddle" if straddle and kind == "blind" and op.player_index == 2 else kind, self.seats[op.player_index], op.amount) for op in self.state.operations
@@ -851,7 +915,7 @@ class _Rules:
             s.deal_hole("".join(a.get("down", []) + a.get("up", [])), self.seats.index(a["seat"]))
         elif kind == "board":
             s.deal_board("".join(a["cards"]))
-            for run in (1, 2) if s.run is None else (a["run"],):
+            for run in (a["run"],) if "run" in a else (1, 2):
                 self.boards[run] += a["cards"]
         elif kind == "run_twice":
             self.idle()
@@ -860,6 +924,13 @@ class _Rules:
             self.turn(a["seat"], s.stand_patter_or_discarder_index, "draw")
             s.stand_pat_or_discard("".join(a["cards"]))
             self.opening = "open" in a
+        elif kind in PICKS:
+            self.turn(a["seat"], s.stand_patter_or_discarder_index, kind)
+            held = [repr(c) for c in s.hole_cards[self.seats.index(a["seat"])]]
+            places = list(range(len(held)))
+            for card in a["cards"]:
+                places.remove(next(k for k in places if held[k] == card))
+            s.picked(places if kind == "discard" else [k for k in range(len(held)) if k not in places] + places)
         elif kind == "show" and self.wins is None:
             self.turn(a["seat"], s.showdown_index, "show")
             i, left = s.showdown_index, list(a["cards"])
@@ -1002,7 +1073,7 @@ def loads(text: str) -> tuple[list[dict], list[dict]]:
         if type(data) is dict and "hands" in data:
             _fields(data, "file", ["v", "hands"])
             if type(data["v"]) is not int or data["v"] not in VERSIONS:
-                fail("file: only versions 1 to 9 can be read")
+                fail("file: only versions 1 to 13 can be read")
             todo = _list(data["hands"], "hands", 1, LIMITS["hands"])
     except HandError as e:
         return file(e.message)
@@ -1026,7 +1097,7 @@ def anonymize(hand: dict) -> dict:
     for a in h["actions"]:
         if "down" in a:
             a["down"] = ["??"] * len(a["down"])
-        if a["type"] == "draw":
+        if a["type"] == "draw" or a["type"] in PICKS:
             a["cards"] = ["??"] * len(a["cards"])
         if a["type"] == "gap":
             for g in a["hands"]:
@@ -1059,7 +1130,9 @@ def dump_hand(hand: Hand, seat: int | None = None, names: dict[int, str] | None 
         raise ValueError("the hand is not over")
     view, rules, stakes = hand.view(seat), GAMES[hand.game], asdict(hand.stakes)
     if hand.flip and any(s["draw"] for s in rules["streets"]):  # other rules than the game's own, so another key
-        rules = {**rules, "key": f"{hand.game}_flip", "streets": [s for s in rules["streets"] if not s["draw"]]}
+        rules = {**rules, "key": f"{hand.game}_flip", "streets": _streets(flip_streets(hand.game))}
+    if hand.double:
+        rules = {**rules, "key": f"{hand.game}_double", "name": name_of(hand.game, True), "boards": 2}
     blinds, fixed = rules["forced"] == "blinds", rules["limit"] == "fixed"
     small, sb = stakes["small_bet"], stakes["small_blind"]
     # A flip is written as what it is: a hand in which the ante is everyone's whole stack. So files need no new words for it.
@@ -1068,7 +1141,7 @@ def dump_hand(hand: Hand, seat: int | None = None, names: dict[int, str] | None 
     cards = {p["seat"]: [c.get("card", "??") for c in p["cards"]] for p in view["players"]}
     boards = [[c["card"] for c in board] for board in view.get("boards", [view["board"]])]
     h = {
-        "v": 9 if hand.straddle else 8 if cents else 6 if any(k in HANDS_6 for k in rules["hands"]) else 5 if len(rules["hands"]) > 2 else 4 if hand.bomb else 3 if _new_words(rules) else len(boards), "id": hand.id, "game": rules,
+        "v": max(8 * cents, 9 * bool(hand.straddle), 13 if any(k in HANDS_13 for k in rules["hands"]) else 12 if any(k in HANDS_12 for k in rules["hands"]) else 11 if "boards" in rules else 10 if any(k in HANDS_10 for k in rules["hands"]) else 7 if _picks(rules) else 6 if any(k in HANDS_6 for k in rules["hands"]) else 5 if len(rules["hands"]) > 2 else 4 if hand.bomb else 3 if _new_words(rules) else len(boards)), "id": hand.id, "game": rules,
         "stakes": {"ante": hand.flip or 0 if blinds else stakes["ante"], "small_blind": (small // 2 if fixed else sb) if blinds else 0,
                    "big_blind": (small if fixed else stakes["big_blind"]) if blinds else 0,
                    "bring_in": 0 if blinds else stakes["bring_in"], "small_bet": small if fixed else 0,
@@ -1079,7 +1152,7 @@ def dump_hand(hand: Hand, seat: int | None = None, names: dict[int, str] | None 
         "complete": True, "actions": [], "results": [{"seat": s, "stack": stack} for s, stack in sorted(ends.items())],
     }
     table = _Table(h)
-    draws = any(s["draw"] for s in rules["streets"])
+    draws = any(s["draw"] is True for s in rules["streets"])
 
     def add(kind, **rest):
         a = {"type": kind, **rest}
@@ -1099,7 +1172,7 @@ def dump_hand(hand: Hand, seat: int | None = None, names: dict[int, str] | None 
             down = [c if s == seat else "??" for c, kind in zip(known, due) if kind == "d"]
             up = [c for c, kind in zip(known, due) if kind == "u"]
             add("deal", seat=s, **({"down": down} if down else {}), **({"up": up} if up else {}))
-        if table.to_board and not table.to_draw:
+        while table.to_board and not table.to_draw:
             before = len(table.board2 if table.run == 2 else table.board)
             add("board", **({"run": table.run} if table.run else {}), cards=boards[(table.run or 1) - 1][before:before + table.to_board])
 
@@ -1112,6 +1185,8 @@ def dump_hand(hand: Hand, seat: int | None = None, names: dict[int, str] | None 
             add(kind, name=e["name"])
         elif kind == "draw":
             add(kind, seat=e["seat"], cards=["??"] * e["count"], **({"open": True} if e.get("open") else {}))
+        elif kind in PICKS:
+            add(kind, seat=e["seat"], cards=[c if e["seat"] == seat else "??" for c in cards[e["seat"]][:2]] if kind == "split" and cards[e["seat"]] else ["??"] * PICKS[kind][0])
         elif kind == "draw_open":
             add("deal", seat=e["seat"], up=[e["card"]["card"]])
         elif kind == "draw_keep":

@@ -14,10 +14,10 @@ from test_server_helpers import act, actor, site, table, wait_for
 CARD = re.compile(r"[2-9TJQKA][cdhs]")
 HEX32, HEX64 = re.compile(r"[0-9a-f]{32}"), re.compile(r"[0-9a-f]{64}")
 ALLOWED_KEYS = {
-    "state": {"boot", "release", "updating", "turn_id", "flip", "flip_next", "rabbit", "run_twice", "choosing", "rebuy_wait", "ledger", "rebuys", "bankrolls", "type", "version", "now", "table", "you", "people", "hand", "legal", "timer", "shown", "next_hand_at", "chat", "pays", "round",
+    "state": {"boot", "release", "updating", "turn_id", "flip", "flip_next", "flip_by", "rabbit", "run_twice", "choosing", "rebuy_wait", "ledger", "rebuys", "bankrolls", "type", "version", "now", "table", "you", "people", "hand", "legal", "timer", "shown", "next_hand_at", "chat", "pays", "round",
               "history", "log", "requests", "pin_locked"},
     "hand": {"hand", "game", "name", "button", "turn", "to_act", "done", "street", "pot", "pots", "board", "boards", "players", "wins",
-             "seals", "log", "kind", "roll", "bomb"},
+             "seals", "log", "kind", "roll", "bomb", "double"},
     "player": {"seat", "person", "name", "stack", "bet", "folded", "all_in", "shown", "mucked", "drew", "cards"},
     "person": {"id", "name", "seat", "stack", "sitting_out", "connected", "left", "bank"},
     "log": {"type", "seat", "amount", "count", "name", "deck", "run", "pot", "half", "open", "keep"},
@@ -79,7 +79,7 @@ class Referee:
     def look(self, hand):
         self.secret[hand.id] = {salt: card for d in hand.decks for salt, card in zip(d["salts"], d["cards"], strict=True)}
         self.held[hand.id][hand.turn] = {seat: {c for c, _ in hand.held[i]} for i, seat in enumerate(hand.seats)}
-        self.board[hand.id][hand.turn] = {repr(c) for run in range(hand.runs or 1) for c in hand.state.get_board_cards(run)}
+        self.board[hand.id][hand.turn] = {repr(c) for run in range(2 if hand.double else hand.runs or 1) for c in hand.state.get_board_cards(run)}
         for i in hand.opened:  # by a roll, for which the host's setting is the consent; a fold does not take that back
             cards = {c for c, _ in hand.held[i]}
             self.shown[hand.id][hand.seats[i]] = {salt for salt, card in self.secret[hand.id].items() if card in cards}
@@ -121,7 +121,8 @@ class Referee:
                     assert s["shown"] and not s["mucked"]
         for seat, cards in (shown or {}).items():
             assert {c["salt"] for c in cards} <= self.shown[hid].get(int(seat), set())
-            assert cards == sorted(cards, key=lambda c: c["card"]) and all(set(c) == ALLOWED_KEYS["card"] for c in cards)
+            two = 2 if hand["game"] == "sohe" and next(s for s in hand["players"] if s["seat"] == int(seat)).get("split") else 0  # the two for Hold'em first
+            assert cards == [c for part in (cards[:two], cards[two:]) for c in sorted(part, key=lambda c: c["card"])] and all(set(c) == ALLOWED_KEYS["card"] for c in cards)
 
     def entitled(self, state, me):
         """Every salt this state may contain."""
@@ -134,8 +135,13 @@ class Referee:
             held, board, after = self.held[hid][hand["turn"]], [c["card"] for c in hand["board"]], self.dealt(hid)
             ok = self.board[hid][hand["turn"]] | self.seen_open(hand)
             assert {c["card"] for b in hand.get("boards", [hand["board"]]) for c in b} == self.board[hid][hand["turn"]]
-            assert after is None or board == after[:len(board)]
-            if "boards" in hand:
+            double = bool(hand.get("double"))
+            if double:  # dealt three to each board, then one to each, and one to each
+                full = after and [[after[i] for i in row] for row in ((0, 1, 2, 6, 8), (3, 4, 5, 7, 9))]
+                one, two = ([c["card"] for c in b] for b in hand["boards"])
+                assert board == one and len(one) == len(two) and (after is None or [one, two] == [row[:len(one)] for row in full])
+            assert double or after is None or board == after[:len(board)]
+            if "boards" in hand and not double:
                 one, two = ([c["card"] for c in b] for b in hand["boards"])
                 shared = next((i for i, (a, b) in enumerate(zip(one, two)) if a != b), len(two))
                 assert hand["boards"][0] == hand["board"] and (len(one) == 5 or two == one[:len(two)])
@@ -143,8 +149,9 @@ class Referee:
             if rabbit:
                 assert hand["done"] and set(rabbit) == {"by", "cards"} and rabbit["by"] == self.hunted[hid]
                 assert all(set(c) == ALLOWED_KEYS["card"] and self.secret[hid][c["salt"]] == c["card"] for c in rabbit["cards"])
-                assert after is None or board + [c["card"] for c in rabbit["cards"]] == after[:BOARD[hand["game"]]]
-                assert len(board) + len(rabbit["cards"]) == BOARD[hand["game"]]
+                came, lack = [c["card"] for c in rabbit["cards"]], BOARD[hand["game"]] - len(board)
+                assert len(came) == lack * (1 + double)
+                assert after is None or came == (sum((row[len(board):] for row in full), []) if double else after[len(board):len(board) + lack])
                 ok |= {c["card"] for c in rabbit["cards"]}
             live = [held[s["seat"]] for s in hand["players"] if not s["folded"]]
             assert not set(board) & set().union(*live, *(held.values() if after is not None else [])), "a hole card on the board"
@@ -164,8 +171,8 @@ class Referee:
         for hand in [m["hand"], *m["history"]]:
             if hand:
                 assert set(hand) <= ALLOWED_KEYS["hand"] | ({"shown", "rabbit", "pays"} if hand is not m["hand"] else set())
-                assert all(set(s) == ALLOWED_KEYS["player"] for s in hand["players"])
-                assert all(set(w) - {"run"} == ALLOWED_KEYS["win"] and ("run" in w) == ("boards" in hand) for w in hand["wins"])
+                assert all(set(s) - {"split"} == ALLOWED_KEYS["player"] for s in hand["players"])  # split: that they have, not how
+                assert all(set(w) - {"run"} == ALLOWED_KEYS["win"] and ("run" in w) == ("boards" in hand and (not hand.get("double") or w["hand"] is not None)) for w in hand["wins"])
                 assert all(set(e) <= ALLOWED_KEYS["log"] or set(e) == {"type", "seat", "card"} and e["type"] == "draw_open"
                            and set(e["card"]) == ALLOWED_KEYS["card"] for e in hand.get("log", []))
                 assert all(w["hand"] is None or not re.search(rf"\b{CARD.pattern}\b", w["hand"]) for w in hand["wins"])
@@ -234,7 +241,7 @@ def play_hand(ref, players, mood, rng, draw=None):
         p = actor(players)
         legal = p.state["legal"]
         assert sum("legal" in q.state for q in players) == 1
-        if legal["draw"] or legal["draw_keep"]:
+        if legal["draw"] or legal["draw_keep"] or legal.get("pick"):
             draw(p)
             continue
         roll = mood()

@@ -72,6 +72,10 @@ legend { padding: 0 0 5px; }
 .view :is(.seg, .picks) :not(:checked) + span { background: var(--surface-2); color: #d5d8dd; }
 .seg span, .picks span { display: grid; place-items: center; height: 44px; border-radius: 8px; background: var(--surface); color: var(--muted); font-weight: 650; cursor: pointer; }
 .seg :checked + span, .picks :checked + span { background: #fff; color: #0d0e10; }
+.seg :disabled + span { opacity: .4; cursor: default; }
+.flips { grid-auto-flow: row; grid-template-columns: repeat(4, 1fr); }
+.flips.long { grid-template-columns: 1fr 1fr; }
+dialog .flips :not(:checked) + span { background: var(--surface-2); color: #d5d8dd; }
 .seg :focus-visible + span, .picks :focus-visible + span { outline: 3px solid #fff; outline-offset: 2px; }
 .check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 600; cursor: pointer; }
 .check small { display: block; }
@@ -259,6 +263,9 @@ nav [aria-expanded=true] { color: #fff; background: var(--surface); }
   .question.many div:last-of-type button { padding: 0 11px; }
   .question.many .deal { min-height: 44px; }
 }
+@media (max-width: 899px) { .question.many.both div:last-of-type button:first-of-type { display: none; } } /* bomb and double board are switches there: with Deal they fit in one row */
+@media (max-width: 429px) { .question.many .narrow { display: grid; grid-template-columns: repeat(var(--narrow), minmax(0, 1fr)); } }
+@media (min-width: 430px) and (max-width: 899px) { .question.many .wide { display: grid; grid-template-columns: repeat(var(--wide), minmax(0, 1fr)); } }
 #review { position: relative; grid-area: 2 / 1 / 4 / 2; z-index: 42; background: var(--room); min-height: 0; overflow: auto; }
 .missing { display: grid; place-items: center; height: 100%; color: var(--muted); padding: 20px; text-align: center; }
 

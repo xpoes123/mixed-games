@@ -150,7 +150,7 @@ def test_a_slow_first_connection_loses_nothing(tmp_path):
 def test_other_cards_change_nothing():
     """The second half: the same seat with other cards in every place it cannot see thinks, and takes time, exactly the same."""
     assert {n.name for x in ast.walk(ast.parse(Path(bots.__file__).read_text())) if isinstance(x, ast.Import) for n in x.names} \
-        | {x.module for x in ast.walk(ast.parse(Path(bots.__file__).read_text())) if isinstance(x, ast.ImportFrom)} == {"random", "bisect", "collections", "itertools", "pokerkit", "poker.hands"}
+        | {x.module for x in ast.walk(ast.parse(Path(bots.__file__).read_text())) if isinstance(x, ast.ImportFrom)} == {"random", "bisect", "collections", "itertools", "pokerkit", "poker.hands", "poker.games"}  # none of these has a hand or a table in it
     checked = 0
     for seed in range(60):
         rng = random.Random(seed)
@@ -160,6 +160,8 @@ def test_other_cards_change_nothing():
             if not t.hand or not t._actor():
                 break
             state = t.view_for(t._actor().id, 1001.0)
+            if not bots.asked(state):  # they said yes to running it twice and wait for the others
+                break
             t.command(t._actor().id, bots.reply(state, rng), 1001.0)
         for pid in t.bots:
             if not t.hand:
@@ -295,6 +297,17 @@ def test_tables_left_before_a_restart_make_room_after_it(tmp_path):
         wait_for(lambda: all(r.table.asleep and r.table.hand for r in s.server._practice()), 10)
     with site(tmp_path / "p.db", max_practice=2, clock=clock, away_after=.02, bot_pace=.01) as s:
         assert len(s.server._practice()) == 2 and not hasattr(practice(s, "Cat"), "error")
+
+
+def test_bots_draw_for_points():
+    def away(cards, board):
+        got = bots.draw_points(cards.split(), [b.split() for b in board], random.Random(1))["cards"]
+        return " ".join(cards.split()[i] for i in got)
+    assert away("Tc 9d Kh 2s Jc", ["3h 4s 6d"]) == "Kh 2s Jc"  # tens and nines stay, pictures and small cards go
+    assert away("Tc 9d 8h 7s 5c", ["3h 4s Kd"]) == ""
+    assert away("Kc Kd Th 9s 2c", ["Kh 4s 6d"]) == "2c"  # three kings are worth the other half
+    assert away("Kc Kd Th 9s 2c", ["Qh 4s 6d"]) == "Kc Kd 2c"
+    assert bots.strength("drawmaha49", "Tc Td 9h 9s 8c".split(), "3h 4s 6d".split()) > bots.strength("drawmaha49", "Kc Kd Qh Js 2c".split(), "3h 4s 6d".split()) + .3
 
 
 @pytest.mark.parametrize("game", ["nlhe", "plo6"])

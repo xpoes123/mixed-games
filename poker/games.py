@@ -21,6 +21,7 @@ class Stakes:
 
 
 # street: (name, cards dealt to each player (d = down, u = up), board cards, is there a draw first, size of the bet)
+# "discard" for the draw: everybody in turn throws one card away and gets none back. "split": everybody in turn says which two of their cards are for Hold'em.
 # Bet "none", on a draw street: no betting. Everybody in turn draws and gets the new cards before the next one decides, and may take a
 # single card face up (Hand.act).
 def _flop_streets(hole):
@@ -53,9 +54,12 @@ GAMES = {
               "opens": ["LOW_CARD", "HIGH_HAND"], "streets": _STUD},
     "nlhe": {"name": "No Limit Hold'em", "limit": "no", "forced": "blinds", "hands": ["StandardHighHand"],
              "opens": ["POSITION", "POSITION"], "streets": _flop_streets("dd")},
+    # Hold'em with a third card, thrown away after the flop betting.
+    "pineapple": {"name": "Crazy Pineapple", "limit": "no", "forced": "blinds", "hands": ["StandardHighHand"], "opens": ["POSITION", "POSITION"],
+                  "streets": [*_flop_streets("ddd")[:2], ("discard", "", 0, "discard", "none"), *_flop_streets("")[2:]]},
     "plo": {"name": "Pot Limit Omaha", "limit": "pot", "forced": "blinds", "hands": ["OmahaHoldemHand"],
             "opens": ["POSITION", "POSITION"], "streets": _flop_streets("dddd")},
-    # The same with more cards to choose from: still exactly two of your own and three of the board.
+    # Omaha with more cards to choose from: still exactly two of your own and three of the board.
     "plo5": {"name": "5-Card Pot Limit Omaha", "limit": "pot", "forced": "blinds", "hands": ["OmahaHoldemHand"],
              "opens": ["POSITION", "POSITION"], "streets": _flop_streets("ddddd")},
     "plo6": {"name": "6-Card Pot Limit Omaha", "limit": "pot", "forced": "blinds", "hands": ["OmahaHoldemHand"],
@@ -63,6 +67,9 @@ GAMES = {
     # Nine board cards in a square: the corners, then the edges, then the centre. Two of your own and the three of one line. hands.LINES says where each lies.
     "tictac": {"name": "Tic Tac Tomaha", "limit": "pot", "forced": "blinds", "hands": ["LineHand"], "opens": ["POSITION", "POSITION"],
                "streets": [("preflop", "dddd", 0, False, "small"), ("corners", "", 4, False, "small"), ("edges", "", 4, False, "big"), ("centre", "", 1, False, "big")]},
+    # Two hands at once: everybody splits six cards in two for Hold'em and four for Omaha before the flop, and each is worth half the pot.
+    "sohe": {"name": "Simultaneous Omaha Hold'em", "limit": "pot", "forced": "blinds", "hands": ["OmahaFourHand", "HoldemTwoHand"], "opens": ["POSITION", "POSITION"],
+             "streets": [_flop_streets("dddddd")[0], ("split", "", 0, "split", "none"), *_flop_streets("")[1:]]},
     # Split pots, a part for each entry of `hands`: half for the best Omaha hand, half for the five cards you hold after the draw (also called Sviten Special), or for
     # what the three cards are worth that your best Omaha hand does not use.
     "drawmaha": {"name": "Drawmaha", "limit": "pot", "forced": "blinds", "hands": ["OmahaHoldemHand", "OwnHighHand"],
@@ -73,19 +80,36 @@ GAMES = {
     "omahajack": {"name": "Omahajack", "limit": "pot", "forced": "blinds", "hands": ["OmahaHoldemHand", "BlackjackHand"],
                   "opens": ["POSITION", "POSITION"], "streets": _flop_streets("ddddd")},
 }
+# Drawmaha with another half for the five cards: what they add up to. A line for each way to count them.
+GAMES |= {key: GAMES["drawmaha"] | {"name": name, "hands": ["OmahaHoldemHand", points]}
+          for key, name, points in (("drawmaha49", "Drawmaha 49", "PointsHand"),)}
 # Drawmaha with a third part: what the best Omaha hand leaves of the five cards after the draw.
 GAMES |= {key: GAMES["drawmaha"] | {"name": name, "hands": [*GAMES["drawmaha"]["hands"], side]}
           for key, name, side in (("drawmabacc", "Drawmabacc", "BaccHand"), ("drawmajack", "Drawmajack", "BlackjackHand"))}
+# And the same on the square of Tic Tac Tomaha: the draw comes after the corners.
+GAMES["tictacbacc"] = {**GAMES["drawmabacc"], "name": "Tic Tac Drawmabacc", "hands": ["LineHand", "OwnHighHand", "LineBaccHand"],
+                       "streets": [GAMES["drawmaha"]["streets"][0], GAMES["tictac"]["streets"][1], GAMES["drawmaha"]["streets"][2], *GAMES["tictac"]["streets"][2:]]}
 ORDER = list(GAMES)
 BOARD = {game: sum(street[2] for street in rules["streets"]) for game, rules in GAMES.items()}  # cards on a full board
 # How many players one deck serves in a flop game: everyone's cards and two whole boards, for running it twice. No card is burned.
 SEATS = {game: (52 - 2 * BOARD[game]) // len(rules["streets"][0][1]) for game, rules in GAMES.items() if BOARD[game]}
-SEATS |= dict.fromkeys(("drawmaha", "drawmabacc", "drawmajack"), 6)  # the draw may use up the deck, then discards come back. Six leave enough of them for everyone
+SEATS |= dict.fromkeys(("drawmaha", "drawmaha49", "drawmabacc", "drawmajack", "tictacbacc"), 6)  # the draw may use up the deck, then discards come back. Six leave enough of them for everyone
+ONCE = {"tictac", "tictacbacc"}  # never run twice at a table: a phone has no room for a second square
+# Can be dealt with two boards from the first flop on, each worth half of what the board decides. A deck for SEATS players has them. Then it is not run twice.
+DOUBLE = {"nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack"}
+READY = ["nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "tictac", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc"]  # tested. Hand refuses to start any other game; add one here when it has its own tests
+
+
+def name_of(game: str, double: bool = False) -> str:
+    return GAMES[game]["name"] + (", double board" if double else "")
 
 
 def can_straddle(game: str) -> bool:
     return GAMES[game]["forced"] == "blinds" and GAMES[game]["limit"] != "fixed"
 
 
-ONCE = {"tictac"}  # never run twice at a table: a phone has no room for a second square
-READY = ["nlhe", "plo", "plo5", "plo6", "tictac", "drawmaha", "omahabac", "omahajack", "drawmabacc", "drawmajack"]  # tested. Hand refuses to start any other game; add one here when it has its own tests
+def flip_streets(game):
+    """The streets of a flip, in which nobody decides anything: no draw, and no card to throw away either, so everyone gets only what they would keep.
+    Nor a split: the first two cards dealt are for Hold'em."""
+    streets = [street for street in GAMES[game]["streets"] if not street[3]]
+    return [("preflop", "dd", *streets[0][2:]), *streets[1:]] if game == "pineapple" else streets

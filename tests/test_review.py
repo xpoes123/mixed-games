@@ -12,7 +12,7 @@ import pytest
 from pokerkit import OmahaHoldemHand, StandardHighHand
 
 from poker.engine import CARDS, Hand
-from poker.handfile import HANDS_3
+from poker.handfile import TYPES
 from poker.hands import LineHand, describe, hand_type
 from poker.table import Clock, Refused
 from test_table import NOW, host, make, person
@@ -159,9 +159,11 @@ def play(seed, monkeypatch, hands=45, **options):
                 continue
             legal, p = t.hand.legal(), t._actor()
             one["turns"].append([p.seat, legal["call"]])
-            if legal["draw"] or legal["draw_keep"]:
+            if legal["draw"] or legal["draw_keep"] or legal.get("pick"):
                 cards = rng.sample(range(5), rng.choice([0, 1, 1, 2, 5]))
                 what = {"action": "draw", "cards": cards, "open": len(cards) == 1 and rng.random() < .8} if legal["draw"] else {"action": "draw_keep", "keep": rng.random() < .5}
+                if pick := legal.get("pick"):
+                    what = {"action": pick["do"], "cards": rng.sample(range(3 if pick["do"] == "discard" else 6), pick["count"])}
                 t.command(p.id, {"type": "act", "hand": t.hand_id, "turn": t.hand.turn, **what}, now)
                 if seat is not None:
                     one["last"] = [c["card"] for q in hand.view(seat)["players"] if q["seat"] == seat for c in q["cards"]] or one["last"]
@@ -237,7 +239,7 @@ def test_recorded_hands_match_the_table(seed, monkeypatch):
 @pytest.mark.parametrize("seed", range(1, 13))
 def test_split_games_and_hands_run_twice(seed, monkeypatch):
     """Every hand seen from start to end replays in full: draws, open cards, both boards, the halves."""
-    states, truth = play(seed, monkeypatch, 24, games=["drawmaha", "omahabac", "omahajack", "drawmabacc", "drawmajack", "plo5", "tictac", "nlhe"], rotate_every=1, run_twice="ask")
+    states, truth = play(seed, monkeypatch, 24, games=["drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc", "plo5", "tictac", "pineapple", "sohe", "nlhe"], rotate_every=1, double=seed % 3 == 0, run_twice="ask")
     got = node(CHECK % {"static": STATIC}, {"states": states, "truth": truth, "seed": seed})
     assert not got["count"], got["bad"]
     out, whole = got["out"], [h for h in truth.values() if not h["void"]]
@@ -273,7 +275,7 @@ def test_straddles(seed, monkeypatch):
 
 @pytest.mark.parametrize("seed", range(1, 7))
 def test_bomb_pots(seed, monkeypatch):
-    states, truth = play(seed, monkeypatch, 20, games=["nlhe", "drawmaha", "omahajack", "tictac", "drawmajack"], choice="hand", bomb=3, run_twice="ask")
+    states, truth = play(seed, monkeypatch, 20, games=["nlhe", "drawmaha", "drawmaha49", "omahajack", "tictac", "pineapple", "sohe", "drawmajack"], choice="hand", bomb=3, double=True, run_twice="ask")
     got = node(CHECK % {"static": STATIC}, {"states": states, "truth": truth, "seed": seed})
     assert not got["count"], got["bad"]
     assert any(s["hand"] and s["hand"]["bomb"] for s in states)
@@ -285,11 +287,13 @@ def test_second_hands_match_the_server():
     for _ in range(300):
         deal = rng.sample(CARDS, 10)
         hole, board = deal[:5], deal[5:5 + rng.choice([3, 4, 5])]
-        for name in ("bacc_left", "blackjack_left"):
+        for name in ("bacc_left", "blackjack_left", "line_bacc", "own_points"):
+            if name == "line_bacc":  # its own square, with four, eight or nine cards out
+                board = rng.sample([c for c in CARDS if c not in hole], rng.choice([4, 8, 9]))
             try:
-                want = describe(hand_type(HANDS_3[name]).from_game("".join(hole), "".join(board)))
+                want = describe(hand_type(TYPES[name]).from_game("".join(hole), "".join(board)))
             except ValueError:
-                want = "Bust"
+                want = "Bust" if name != "line_bacc" else ""
             cases.append([name, hole, board, want])
     got = node("""
 import * as W from "%s/review-worker.js";

@@ -10,7 +10,7 @@ from poker import table as mod
 from poker.engine import CARDS, Hand
 from poker.games import READY, Stakes
 from test_choice import choose
-from test_engine import OFF
+from test_engine import OFF, choose_cards
 from test_engine_playouts import choose as pick, paid_from_log
 from test_flip_roll import due, flip, reload, send, view
 from test_gamelog import check_fields, replay
@@ -42,6 +42,8 @@ def step(hand, rng, fold=.2, push=1):
         hand.choose_runs(rng.choice([1, 2]))
     elif hand.waiting:
         hand.deal_next()
+    elif choose_cards(hand, rng):
+        pass
     elif legal["draw"]:
         hand.act(seat, "draw", cards=rng.sample(range(5), rng.randint(0, 5)))
     else:
@@ -64,13 +66,14 @@ def test_random_bomb_pots(game):
         ring = sorted(seats, key=lambda s: (s <= button, s))
         log, behind = hand.view(None)["log"], [s for s in ring if start[s] > bomb]
         assert log[:len(ring) + 1] == [{"type": "ante", "seat": s, "amount": min(bomb, start[s])} for s in ring] + [{"type": "street", "name": "preflop"}]
-        assert log[len(ring) + 1]["type"] == ("street" if game in DRAWS or len(behind) > 1 else "show"), "no betting before the flop"
-        if len(behind) > 1:
+        assert log[len(ring) + 1]["type"] == ("street" if game in (*DRAWS, "pineapple", "sohe") or len(behind) > 1 else "show"), "no betting before the flop"
+        if game == "sohe":  # the first thing anybody decides
+            assert hand.view(None)["street"] == "split" and hand.to_act == ring[0]
+        elif len(behind) > 1:
             view = hand.view(None)
-            assert (view["street"], len(view["board"]), hand.to_act) == (("corners", 4) if game == "tictac" else ("flop", 3)) + (behind[0],) and view["pot"] == sum(min(bomb, x) for x in start.values())
+            assert (view["street"], len(view["board"]), hand.to_act) == (("corners", 4) if game.startswith("tictac") else ("flop", 3)) + (behind[0],) and view["pot"] == sum(min(bomb, x) for x in start.values())
             assert hand.legal()["check"] and hand.legal()["raise"]["min"] == min(10, start[behind[0]] - bomb)
-        else:
-            tally["all in from the ante"] += 1
+        tally["all in from the ante"] += len(behind) < 2
         while not hand.done:
             view = hand.view(None)
             assert sum(p["stack"] for p in view["players"]) + view["pot"] == sum(start.values())
@@ -98,7 +101,7 @@ def test_random_bomb_pots(game):
 
         me = rng.choice([None, *seats])
         obj = hf.dump_hand(hand, me)
-        assert (obj["v"], obj["bomb"]) == (6 if game == "tictac" else 5 if len(SPLIT.get(game, "")) == 2 else 4, bomb) and fits(obj, SCHEMA, SCHEMA) and hf.loads(hf.dumps(obj)) == ([obj], [])
+        assert (obj["v"], obj["bomb"]) == (13 if game == "drawmaha49" else 12 if game == "tictacbacc" else 10 if game == "sohe" else 7 if game == "pineapple" else 6 if game == "tictac" else 5 if len(SPLIT.get(game, "")) == 2 else 4, bomb) and fits(obj, SCHEMA, SCHEMA) and hf.loads(hf.dumps(obj)) == ([obj], [])
         assert hf.compile_hand(obj).steps[-1]["stacks"] == hand.stacks()
         to_js.append((record(hand, start, me) | {"bomb": bomb}, obj))
     assert all(tally[k] for k in ("all in from the ante", "side pots", "twice", "fold", "short", "everybody")) and bool(tally["draw"]) == (game in DRAWS), tally
@@ -158,7 +161,7 @@ def test_the_chooser_picks_bomb_or_no_bomb():
     host(t, "start")
     p = t.people[t.choosing["person"]]
     for q in t.people.values():
-        assert view(t, q)["choosing"] == {"seat": 0, "deadline": mod._ms(NOW + 20), "games": ["nlhe", "plo"], "bomb": 50, "yours": q is p}
+        assert view(t, q)["choosing"] == {"seat": 0, "deadline": mod._ms(NOW + 20), "games": ["nlhe", "plo"], "bomb": 50, "double": False, "yours": q is p}
     bomb(t)
     assert "bomb pot" in t.log[-1]["text"] and t.hand.bomb == view(t)["hand"]["bomb"] == 50 and t.button == p.seat
     assert t._actor().seat == 1 and view(t)["hand"]["street"] == "flop" and view(t)["hand"]["pot"] == 150

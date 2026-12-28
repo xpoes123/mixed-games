@@ -9,11 +9,15 @@ const rank = (c) => id(c) >> 2;
 
 /** One hand: the function fills `out` with a number for each part on a given board. More is better, below 0 is no hand (bust). */
 function player(cards, parts) {
+  if (parts.includes("holdem")) { // split: two for Hold'em, then four for Omaha
+    const two = player(cards.slice(0, 2), ["high"]), four = player(cards.slice(2), ["omaha"]);
+    return (b, out, threes) => { two(b, out); const v = out[0]; four(b, out, threes); out[1] = v; };
+  }
   if (cards.length === 2) {
     const [c, d, h, s] = masks(cards);
     return (b, out) => { const m = [c, d, h, s]; for (const x of b) m[x & 3] |= 1 << (x >> 2); out[0] = best(...m, 7); };
   }
-  const pairs = [], own = parts.includes("draw") ? best(...masks(cards), 5) : 0, left = parts.findIndex((p) => LEFT[p]);
+  const pairs = [], own = parts.includes("draw") ? best(...masks(cards), 5) : parts.includes("points") ? worth.own_points(cards.map(rank)) : 0, left = parts.findIndex((p) => LEFT[p]);
   cards.forEach((x, i) => cards.slice(i + 1).forEach((y) =>
     pairs.push([...masks([x, y]), left < 0 ? 0 : LEFT[parts[left]](cards.filter((c) => c !== x && c !== y).map(rank))])));
   return (b, out, threes) => {
@@ -23,14 +27,14 @@ function player(cards, parts) {
       for (const t of threes) v = Math.max(v, best(c | t[0], d | t[1], h | t[2], s | t[3], 5));
       if (v > top) { top = v; rest = value; } else if (v === top && value > rest) rest = value; // cards speak: the pair that leaves most
     }
-    parts.forEach((p, k) => { out[k] = k === 0 ? top : p === "draw" ? own : rest; });
+    parts.forEach((p, k) => { out[k] = k === 0 ? top : p === "draw" || p === "points" ? own : rest; });
   };
 }
 
 const THREES = [];
 for (let i = 0; i < 5; i++) for (let j = i + 1; j < 5; j++) for (let k = j + 1; k < 5; k++) THREES.push([i, j, k]);
 
-/** `parts`: as in wins[].half, for a pot that is not split nothing, and ["line"] for the square of Tic Tac Tomaha. `dead`: open cards that cannot come any more. Cards are "Ah".
+/** `parts`: as in wins[].half, for a pot that is not split nothing, and "line" first for the square of Tic Tac Tomaha. `dead`: open cards that cannot come any more. Cards are "Ah".
  *  `pots`: [{amount, who}], who: the hands that can win it. Without them one pot of 1, so shares from 0 to 1.
  *  Returns the average for each hand, or null once `wanted()` is false. Every board is counted when at most two cards are to come. */
 export async function chances(parts, hands, board, dead, wanted = () => true, pots = [{ amount: 1, who: hands.map((_, i) => i) }]) {

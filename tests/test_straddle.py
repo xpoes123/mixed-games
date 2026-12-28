@@ -1,5 +1,6 @@
 """Straddles: twice the big blind from the player left of it, said ahead. Seats of `rig` are 1 to n, button on n, blinds 5 and 10."""
 import json
+import random
 import sys
 from pathlib import Path
 
@@ -7,9 +8,11 @@ import pytest
 
 from poker import handfile as hf
 from poker.engine import Hand
-from poker.games import Stakes, can_straddle
+from poker.games import READY, Stakes, can_straddle
 from poker.table import Clock, Table
+from test_bomb import step
 from test_engine import check_down, play, rig
+from test_handfile import node, plain, record
 from test_table import NOW, code, host, make, move, person
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "tools"))
@@ -101,6 +104,29 @@ def test_the_file_of_it():
     assert obj["v"] == 9 and [a["type"] for a in obj["actions"][:4]] == ["blind", "blind", "straddle", "street"]
     assert hf.loads(hf.dumps(obj)) == ([obj], []) and hf.dump_hand(h, 3, cents=True)["cents"] is True
     assert "blinds_or_straddles = [5, 10, 20, 0]" in hf.to_phh(hf.dump_hand(h, 3))
+
+
+@pytest.mark.filterwarnings("ignore::UserWarning")
+@pytest.mark.parametrize("game", READY)
+def test_random_hands_of_every_game_with_one(game):
+    """The chips add up, and both writers give the file the highest version that a word in it needs."""
+    records, want = [], []
+    for seed in range(30):
+        rng = random.Random(f"{game}{seed}")
+        start = {s: rng.choice([30, 150, 1000]) + rng.randint(0, 9) for s in range(rng.randint(3, 6))}
+        start[3 % len(start)] += 50  # left of the big blind: enough for one
+        h = Hand.new("h", game, list(start.items()), 0, Stakes(), straddle=True)
+        while not h.done:
+            step(h, rng, .1)
+        assert sum(h.stacks().values()) == sum(start.values())
+        me = rng.choice(list(start))
+        obj = hf.dump_hand(h, me)
+        assert obj["v"] == {"sohe": 10, "tictacbacc": 12, "drawmaha49": 13}.get(game, 9) and hf.loads(hf.dumps(obj)) == ([obj], [])
+        assert hf.compile_hand(obj).steps[-1]["stacks"] == h.stacks()
+        records.append(record(h, start, me))
+        want.append(obj)
+    got = node("return data.map((r) => h.fromRecord(r));", records)
+    assert [{k: v for k, v in g.items() if k != "actions"} for g in got] == [{k: v for k, v in w.items() if k != "actions"} for w in plain(want)]
 
 
 # --- the table ---

@@ -9,7 +9,9 @@ import pytest
 
 from poker import table as mod
 from poker.engine import Hand
+from poker.games import Stakes
 from poker.table import Clock, Table
+from test_bomb import step
 from test_engine import DRY, rig
 from test_table import NOW, add, code, host, make, move, person
 
@@ -188,6 +190,44 @@ def test_squid():
 
 # --- people who come and go ---
 
+@pytest.mark.filterwarnings("ignore::UserWarning")
+@pytest.mark.parametrize("game", ["sohe", "plo double", "sohe double", "tictacbacc"])
+def test_two_hands_or_two_boards_are_one_pot(game):
+    game, _, double = game.partition(" ")
+    """A squid only for who takes every part of a pot. Half of one, or one board, still sits you down in stand-up."""
+    seen = {"shared": 0, "whole": 0, "nobody": 0}
+    for seed in range(1000):
+        if seed >= 60 and all(seen.values()):  # with four parts one player takes a whole pot in only 1 of 23 hands, so 60 are often too few
+            break
+        rng = random.Random(seed)
+        got = {}
+        for kind in ("squid", "stand"):
+            t = table(3, side=kind, side_amount=20, games=[game])
+            t.hand = None
+            t.history = [{"pays": [], "shown": {}, "game": game, "players": []}]
+            if kind == "squid":
+                hand = Hand.new("h", game, [(s, 200) for s in t.dealt], t.button, Stakes(), double=bool(double))
+                while not hand.done:
+                    step(hand, rng, .02)
+                parts = {}
+                for w in hand.wins:
+                    parts.setdefault(w["pot"], []).append(w["seat"])
+            t._side_games(hand, NOW)
+            got[kind] = {t.people[pid].seat: n for pid, n in t.round["people"].items()} if t.round else None
+        whole = [s[0] for s in parts.values() if len(set(s)) == 1]
+        if got["squid"]:
+            assert got["squid"] == {s: whole.count(s) for s in got["squid"]}
+        else:  # it ended at once: two of the three have one
+            assert len(set(whole)) == 2
+        if got["stand"]:
+            assert got["stand"] == {s: int(any(s in x for x in parts.values())) for s in got["stand"]}
+        halves = any(len({w.get("half"), w.get("run")} - {None}) for w in hand.wins)
+        seen["shared"] += halves and any(len(set(s)) > 1 for s in parts.values())
+        seen["whole"] += halves and bool(whole)
+        seen["nobody"] += not whole
+    assert all(seen.values()), seen
+
+
 def test_who_comes_later_waits_for_the_next_round():
     t = table(3, side="stand", side_amount=20)
     new = add(t, 3)
@@ -288,14 +328,18 @@ def test_visitors_learn_nothing_and_old_tables_load():
 @pytest.mark.parametrize("seed", range(6))
 def test_real_hands_add_up(seed):
     rng, now = random.Random(seed), NOW
-    t = make(5, Clock(between_hands=6), games=["nlhe", "plo"], rotate_every=2, bounty=30, run_twice="ask", side=["stand", "squid"][seed % 2], side_amount=15)
+    t = make(5, Clock(between_hands=6), games=["nlhe", "plo", "sohe", "pineapple", "tictacbacc", "drawmaha49"], rotate_every=2, double=seed % 3 == 1, bounty=30, run_twice="ask", side=["stand", "squid"][seed % 2], side_amount=15)
     host(t, "start")
     for _ in range(600):
         now += 1
         if t.hand and t._actor():
             legal = t.hand.legal()
             r = legal["raise"]
-            if r and rng.random() < .15:
+            if pick := legal.get("pick"):
+                move(t, pick["do"], now, cards=list(range(pick["count"])))
+            elif legal["draw"]:
+                move(t, "draw", now, cards=rng.sample(range(5), rng.randint(0, 5)))
+            elif r and rng.random() < .15:
                 move(t, r["kind"], now, amount=r["max"])
             else:
                 move(t, "check" if legal["check"] else rng.choice(["fold", "fold", "call"]), now)

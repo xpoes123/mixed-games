@@ -9,27 +9,38 @@ const FIVE = ["You get five cards.", HOLDEM, "Your best Omaha hand wins half the
 const DRAW = ["You get five cards.", "Bet, three cards on the board, bet.",
   "Then the draw, in turn from the left of the button: throw away as many as you like and get new ones.",
   "If you draw one card you may take it face up. Keep it, or turn it down for a last one face down.",
-  "Bet, a fourth card on the board, bet, a fifth, bet."];
+  "A fourth card on the board, bet, a fifth, bet."];
 const BACC = ["Add up the three cards. Aces count 1, tens and pictures 0. Only the last digit counts: 7 + 8 + K is 15, so 5.", "9 is the best."];
 const JACK = ["Add up the three cards. Aces count 1 or 11, pictures 10.", "21 is the best. Over 21 is bust.", "If everybody is bust, the best Omaha hand wins this part too."];
 
 const RULES = {
   nlhe: ["You get two cards.", HOLDEM, "Best five of the seven cards win.", "You can bet everything at any time."],
+  pineapple: ["You get three cards.", "Bet, three cards on the board, bet.", "Then everybody still in throws one card away, face down.", "A fourth card on the board, bet, a fifth, bet.",
+    "Best five of your two cards and the board win.", "You can bet everything at any time."],
   plo: ["You get four cards.", HOLDEM, TWO, POT],
   plo5: ["Omaha with five cards.", HOLDEM, TWO, POT],
   plo6: ["Omaha with six cards.", HOLDEM, TWO, POT],
+  sohe: ["You get six cards. Bet.", "Then everybody still in splits them, face down: two for Hold'em and four for Omaha.", "Three cards on the board, bet, a fourth, bet, a fifth, bet.",
+    "Half the pot goes to the best Hold'em hand: the best five of your two cards and the board.", "The other half goes to the best Omaha hand: exactly two of your four cards and three from the board.", POT],
   tictac: ["You get four cards. The board is a square of nine.", "Bet, the four corners, bet, the four edges, bet, the centre, bet.",
     "Your hand is exactly two of your own cards and the three cards of one line: a row, a column or a diagonal.", POT],
   drawmaha: [...DRAW, "Half the pot goes to the best Omaha hand: exactly two of your cards and three from the board.", "The other half goes to the best five cards in hand, without the board.", POT],
+  drawmaha49: [...DRAW, "Half the pot goes to the best Omaha hand: exactly two of your cards and three from the board.", "The other half goes to the most points in hand: add up your five cards, without the board.",
+    "Aces count 1, two to ten their number, pictures 0. The most is 49: four tens and a nine.", POT],
   omahabac: [...FIVE, "Your other three cards play baccarat for the other half.", ...BACC, POT],
   omahajack: [...FIVE, "Your other three cards play blackjack for the other half.", ...JACK, POT],
   drawmabacc: [...DRAW, "The pot is split in three.", "One part for the best Omaha hand: exactly two of your cards and three from the board.", "One part for the best five cards in hand, without the board.",
+    "One part for baccarat, with the three cards your Omaha hand does not use.", ...BACC, POT],
+  tictacbacc: ["You get five cards. The board is a square of nine.", "Bet, the four corners, bet.", ...DRAW.slice(2, 4), "The four edges, bet, the centre, bet.", "The pot is split in three.",
+    "One part for the best Omaha hand: exactly two of your cards and the three of one line, a row, a column or a diagonal.", "One part for the best five cards in hand, without the board.",
     "One part for baccarat, with the three cards your Omaha hand does not use.", ...BACC, POT],
   drawmajack: [...DRAW, "The pot is split in three.", "One part for the best Omaha hand: exactly two of your cards and three from the board.", "One part for the best five cards in hand, without the board.",
     "One part for blackjack, with the three cards your Omaha hand does not use.", ...JACK, POT],
 };
 const BOMB = ["Everybody puts in the same amount. There are no blinds.", "Nobody bets before the first board cards. Then the hand goes on as usual."];
 
+const DOUBLED = ["Two boards are dealt together, street by street.", "Each part of the pot that needs the board is halved: one half for the best hand with the top board, one for the bottom one.",
+  "The five cards you hold, in games with a draw, are one part as always.", "It is never run twice. Tic Tac games have no double board."];
 const STRADDLE = ["The player left of the big blind may put in twice the big blind before the cards are dealt.", "They act last before the flop. The first raise is to at least twice the straddle.",
   "Say so ahead: Settings, Straddle when I can.", "Not with two players, and not in a bomb pot."];
 
@@ -47,7 +58,7 @@ const ROUND = ["Three players or more. Who comes later waits for the next round.
 export function showRules(games, open, bomb, straddle = false, table = {}) {
   const item = (title, lines, on) => el("details", { name: "rules", open: on }, el("summary", {}, title), el("ul", {}, lines.map((x) => el("li", {}, x))));
   const side = (id, n) => !!n && item(SIDES[id][0] + (n > 0 && n !== true ? `, ${num(n)}` : ""), [...SIDES[id][1], ...(id === "bounty" ? ROUND.slice(2, 3) : ROUND)], false);
-  const d = dialog("Rules", el("div", { class: "rules" }, games.filter((g) => RULES[g]).map((g) => item(gameName(g), RULES[g], g === open)), bomb && item("Bomb pot", BOMB, false), straddle && item("Straddle", STRADDLE, false), (table.all || table.roll === "ask") && item("Roll for it", ROLL, false),
+  const d = dialog("Rules", el("div", { class: "rules" }, games.filter((g) => RULES[g]).map((g) => item(gameName(g), RULES[g], g === open)), bomb && item("Bomb pot", BOMB, false), (table.double || table.all) && item("Double board", DOUBLED, false), straddle && item("Straddle", STRADDLE, false), (table.all || table.roll === "ask") && item("Roll for it", ROLL, false),
     side("bounty", table.bounty), side("stand", table.side === "stand" && table.side_amount || table.all), side("squid", table.side === "squid" && table.side_amount || table.all)));
   d.querySelector("[open]")?.scrollIntoView({ block: "nearest" });
 }

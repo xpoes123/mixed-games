@@ -59,7 +59,7 @@ def won(hand):
 def high(game, hole, board):
     if game == "tictac":
         return best(game, hole, board)
-    if HOLE[game] == 2:
+    if game == "pineapple" or HOLE.get(game) == 2:
         return max(rank5(c) for c in itertools.combinations(hole + board, 5))
     return max(rank5(a + b) for a in itertools.combinations(hole, 2) for b in itertools.combinations(board, 3))
 

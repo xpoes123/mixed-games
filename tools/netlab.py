@@ -30,8 +30,8 @@ from netproxy import PROFILES, Link, Profile, calm
 ROOT = Path(__file__).resolve().parent.parent
 OUT = Path.home() / "data/mixed-games/sync/netlab"
 NAMES = ["Ada", "Bruno", "Cleo", "Dmitri", "Esme", "Felix"]
-ALL_GAMES = ("nlhe", "plo", "plo6", "drawmaha", "omahabac", "omahajack", "drawmabacc", "drawmajack")
-BETS = ("fold", "check", "call", "bet", "raise", "complete", "draw", "draw_keep")
+ALL_GAMES = ("nlhe", "pineapple", "plo", "plo6", "sohe", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc")
+BETS = ("fold", "check", "call", "bet", "raise", "complete", "draw", "draw_keep", "discard", "split")
 STACK = 1000
 SECRET = re.compile(r"(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])")  # salts are 32 hex digits, ids 16, seals 64
 WS_ERRORS = (WebSocketException, InvalidHandshake, OSError, TimeoutError, EOFError)
@@ -474,7 +474,7 @@ class Player:
             self._spawn(self.want("flip_start", amount=50))
         elif (choice := m["choosing"]) and choice["yours"] and not self.waiting("choose_game") and rng.random() < .9:
             self._spawn(self.want("choose_game", wait=pause(.1, 2), times=rng.choice((1, 2)), game=rng.choice(choice["games"]),
-                                  bomb=bool(choice["bomb"]) and rng.random() < .3))
+                                  bomb=bool(choice["bomb"]) and rng.random() < .3))  # two boards come by the fixed rotation: see `double`
         elif hand and not hand["done"] and not m.get("legal") and rng.random() < .02:
             self._spawn(self.want("act", "not my turn", **self._token(m), action="fold"))
         if rng.random() < .02:
@@ -505,6 +505,8 @@ class Player:
             return {"action": "draw", "cards": cards} | ({"open": True} if legal["draw"]["open"] and len(cards) == 1 and rng.random() < .6 else {})
         if legal["draw_keep"]:
             return {"action": "draw_keep", "keep": rng.random() < .5}
+        if pick := legal.get("pick"):
+            return {"action": pick["do"], "cards": rng.sample(range(3 if pick["do"] == "discard" else 6), pick["count"])}
         raise_, dice = legal["raise"], rng.random()
         if raise_ and dice < .2:
             amount = rng.choice((raise_["min"], raise_["min"], raise_["max"], rng.randint(raise_["min"], raise_["max"])))
@@ -567,7 +569,7 @@ class LabTable:
     def public(self, player: Player, hand: dict) -> None:
         """Everybody must be told the same story, and it is never rewritten."""
         old, new = self.logs.get(hand["hand"], []), hand["log"]
-        self.games[hand["hand"]] = f"{hand['game']}{' flip' if hand.get('kind') else ''}{' bomb' if hand['bomb'] else ''}{' rolled' if hand.get('roll') else ''}"
+        self.games[hand["hand"]] = f"{hand['game']}{' flip' if hand.get('kind') else ''}{' bomb' if hand['bomb'] else ''}{' double' if hand.get('double') else ''}{' rolled' if hand.get('roll') else ''}"
         n = min(len(old), len(new))
         if old[:n] != new[:n]:
             player.bad("history was rewritten")
@@ -576,7 +578,7 @@ class LabTable:
 
     async def open(self, number: int) -> "LabTable":
         seats = [Seat(self.server, NAMES[i], f"10.{number // 200}.{number % 200}.{i + 1}") for i in range(len(self.profiles))]
-        code = await seats[0].create(ALL_GAMES, rotate_every=2, bomb=2, choice=("off", "hand", "orbit")[number % 3])
+        code = await seats[0].create(ALL_GAMES, rotate_every=2, bomb=2, double=True, choice=("off", "hand", "orbit")[number % 3])
         for s in seats[1:]:
             await s.ask(code)
         async with seats[0].direct() as host:

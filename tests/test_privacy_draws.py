@@ -7,6 +7,7 @@ from collections import Counter
 import pytest
 from websockets.exceptions import InvalidStatus
 
+from poker.games import BOARD, ONCE
 from poker.table import Clock
 from test_privacy_hands import Referee, neutral, play_hand
 from test_server_helpers import Player, site, table, wait_for
@@ -21,12 +22,13 @@ def check_rest(ref, text):
     assert not [salt for deck in ref.secret.values() for salt in deck if salt in text], "a salt in an answer"
 
 
-@pytest.mark.parametrize("game, seed", [("drawmaha", 0), ("drawmabacc", 1), ("drawmajack", 2)])
+@pytest.mark.parametrize("game, seed", [("drawmaha", 0), ("drawmaha49", 5), ("drawmabacc", 1), ("drawmajack", 2), ("tictacbacc", 3), ("drawmabacc double", 4)])
 def test_draws_never_leak_a_card(tmp_path, monkeypatch, game, seed):
+    game, _, double = game.partition(" ")
     ref, rng, tally = Referee(), random.Random(seed), Counter()
     ref.watch(monkeypatch)
     with site(tmp_path / "p.db", clock=Clock(turn=30, bank=30, between_hands=0.5, runout=0.05)) as s:
-        players = table(s, 5, games=[game], run_twice="ask")
+        players = table(s, 5, games=[game], double=bool(double), run_twice="ask")
         stranger, away = Player(s, "Zed"), players[3]
 
         def back(p):
@@ -71,13 +73,13 @@ def test_draws_never_leak_a_card(tmp_path, monkeypatch, game, seed):
             hand = players[0].state["hand"]
             facing = any("legal" in q.state and q.state["legal"]["call"] is not None for q in players)
             return {"down": .9, "throw": .9, "all in": .1, "early": .4 if facing else .1, "random": rng.random(),
-                    "turn": .9 if hand["street"] in ("preflop", "flop") else .4 if facing else .1}[plan]
+                    "turn": .9 if hand["street"] in ("preflop", "flop", "corners") else .4 if facing else .1}[plan]
 
         players[0].do("start")
         for number, plan in enumerate(PLANS):
             play_hand(ref, players, mood, rng, draw)
             done = players[0].state["hand"]
-            tally.update({"twice": "boards" in done, "folds": any(p["folded"] for p in done["players"]),
+            tally.update({"twice": "boards" in done or game in ONCE, "folds": any(p["folded"] for p in done["players"]),
                           "showdown": any(p["shown"] for p in done["players"]), "reshuffle": len(done["seals"]) > 1})
             in_it = [p for p in players if p.state["you"]["seat"] in {x["seat"] for x in done["players"]}]
             tally["watching"] += len(in_it) < 5
@@ -86,10 +88,10 @@ def test_draws_never_leak_a_card(tmp_path, monkeypatch, game, seed):
                 own = next(q for q in p.state["hand"]["players"] if q["seat"] == p.state["you"]["seat"])
                 ref.shown[done["hand"]].setdefault(own["seat"], set()).add(own["cards"][1]["salt"])
                 assert p.send("show", cards=[1]).get("ok")
-            if len(done["board"]) < 5:
+            if len(done["board"]) < BOARD[game]:
                 ref.hunted[done["hand"]] = in_it[-1].id
                 reply = in_it[-1].send("rabbit", hand=done["hand"])
-                if done["street"] in ("preflop", "flop", "draw"):  # the draw would have changed the cards
+                if done["street"] in ("preflop", "flop", "corners", "draw"):  # the draw would have changed the cards
                     assert reply["error"] == "too_late"
                 else:
                     assert reply.get("ok")

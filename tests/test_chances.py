@@ -10,11 +10,12 @@ import pytest
 
 from poker.engine import CARDS, Hand
 from poker.games import BOARD, Stakes
+from test_engine import choose_cards
 from test_review import STATIC, node
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
-PARTS = {"nlhe": None, "plo": None, "plo5": None, "plo6": None, "tictac": ["line"], "drawmaha": ["omaha", "draw"], "omahabac": ["omaha", "bacc"], "omahajack": ["omaha", "blackjack"],
-         "drawmabacc": ["omaha", "draw", "bacc"], "drawmajack": ["omaha", "draw", "blackjack"]}
+PARTS = {"nlhe": None, "pineapple": None, "plo": None, "plo5": None, "plo6": None, "tictac": ["line"], "drawmaha": ["omaha", "draw"], "drawmaha49": ["omaha", "points"], "omahabac": ["omaha", "bacc"], "omahajack": ["omaha", "blackjack"], "sohe": ["omaha", "holdem"],
+         "drawmabacc": ["omaha", "draw", "bacc"], "drawmajack": ["omaha", "draw", "blackjack"], "tictacbacc": ["line", "draw", "bacc"]}
 SPOTS = int(os.environ.get("SPOTS", 2))  # for each game and street
 BIG = Stakes(small_blind=500, big_blind=1000)  # so that odd chips do not show
 
@@ -41,6 +42,8 @@ def all_in(game, street, rng, players=3, flip=None):
     while True:
         hand = Hand.new("h", game, [(i, 40000) for i in range(players)], 0, BIG, ask_runs=True, flip=flip)
         while not hand.done and hand.waiting != "runs":
+            if choose_cards(hand, rng):
+                continue
             legal = hand.legal()
             if not flip and hand.view(None)["street"] != "draw" and rng.random() < .1 and legal["call"] and players > 2:
                 hand.act(hand.to_act, "fold")
@@ -88,7 +91,7 @@ def played(hands, seats):
     return [won[s] / n for s in seats]
 
 
-@pytest.mark.parametrize("game", [g for g in PARTS if g != "tictac"])
+@pytest.mark.parametrize("game", [g for g in PARTS if not g.startswith("tictac")])
 def test_every_ending_as_the_engine_pays_it(game):
     rng, spots, want = random.Random(game), [], []
     for street in ("flop", "turn"):
@@ -105,11 +108,12 @@ def test_every_ending_as_the_engine_pays_it(game):
         assert far < .0005
 
 
-def test_the_square():
-    """Tic Tac Tomaha: with only the centre to come every ending counts, with the edges to come as well it is a large sample."""
-    rng = random.Random("square")
+@pytest.mark.parametrize("game", ["tictac", "tictacbacc"])
+def test_the_square(game):
+    """With only the centre to come every ending counts, with the edges to come as well it is a large sample."""
+    rng = random.Random("square" + game)
     for street, some in (("edges", None), ("edges", None), ("edges", None), ("corners", int(os.environ.get("PLAYOUTS", 700)))):
-        hand = all_in("tictac", street, rng)
+        hand = all_in(game, street, rng)
         spot, seats = open_cards(hand.view(None))
         assert len(spot[2]) == (8 if street == "edges" else 4)
         got, want = js([spot])[0], played(endings(hand, some, rng) if some else endings(hand), seats)
@@ -132,7 +136,7 @@ def test_before_the_flop(game):
 def test_the_next_cards_change_nothing(game):
     """Hands with the same open cards and other cards to come are the same to every viewer, and so are the numbers."""
     rng = random.Random(game + "x")
-    hand = all_in(game, "corners" if game == "tictac" else "flop", rng)
+    hand = all_in(game, "corners" if game.startswith("tictac") else "flop", rng)
     others = list(endings(hand, 6, rng))
     assert all(public(o) == public(hand) for o in others)
     assert len({json.dumps(x) for x in js([open_cards(o.view(None))[0] for o in others])}) == 1
@@ -149,7 +153,7 @@ def test_it_only_has_what_it_is_given():
     assert not re.search(r"fetch|WebSocket|document|window|localStorage|globalThis|import\(|postMessage|seals|rabbit", source)
 
 
-@pytest.mark.parametrize("game", ["drawmaha", "drawmabacc", "drawmajack"])
+@pytest.mark.parametrize("game", ["drawmaha", "drawmaha49", "drawmabacc", "drawmajack", "tictacbacc"])
 def test_nothing_is_open_before_the_draw(game):
     """So there is no number either: until the last draw somebody's hand is closed, or it is somebody's turn."""
     for seed in range(8):
@@ -157,7 +161,7 @@ def test_nothing_is_open_before_the_draw(game):
         hand, draws = Hand.new("h", game, [(i, 40000) for i in range(3)], 0, BIG, ask_runs=True), 0
         while not hand.done and hand.waiting != "runs":
             view = hand.view(None)
-            if view["street"] in ("preflop", "flop", "draw"):
+            if view["street"] in ("preflop", "flop", "corners", "draw"):
                 assert hand.to_act is not None and any(c.get("down") for p in view["players"] for c in p["cards"])
                 draws += view["street"] == "draw"
             legal = hand.legal()

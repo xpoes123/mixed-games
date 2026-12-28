@@ -34,10 +34,10 @@ def test_every_game_pays_right(game):
         ring = sorted(seats, key=lambda s: (s <= button, s))
         assert hand.done and view["kind"] == "flip" and view["game"] == game and "draw" not in {e.get("name") for e in view["log"]}
         hole = {p["seat"]: [c["card"] for c in hand.view(p["seat"])["players"][i]["cards"]] for i, p in enumerate(view["players"])}
-        got = settle(game, ring, dict.fromkeys(ring, amount), set(), hole, {None: [c["card"] for c in view["board"]]})
+        got = settle(game, ring, dict.fromkeys(ring, amount), set(), hole, {r: [c["card"] for c in b] for r, b in enumerate(view["boards"], 1)} if "boards" in view else {None: [c["card"] for c in view["board"]]})
         result = Counter()
         for w in view["wins"]:
-            result[None, w["pot"], w["seat"]] += w["amount"]
+            result[w.get("run"), w["pot"], w["seat"]] += w["amount"]
             halves[w["half"]] += 1
         assert result == got
         assert hand.stacks() == {s: start[s] - amount + sum(x for k, x in got.items() if k[2] == s) for s in ring}

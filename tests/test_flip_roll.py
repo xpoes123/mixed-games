@@ -10,8 +10,9 @@ import pytest
 from poker import handfile
 from poker import table as mod
 from poker.engine import Hand
-from poker.games import READY, Stakes
+from poker.games import DOUBLE, READY, Stakes
 from poker.table import Clock, Refused, Table
+from test_engine import choose_cards
 from test_gamelog import check_fields, replay
 from test_handfile import JS_GAMES, node, record
 from test_ledger import balanced
@@ -54,7 +55,7 @@ def test_a_flip_from_start_to_end():
     assert view(t)["flip"] is None and view(t)["flip_next"] == 300
     due(t)
     ids = [person(t, i).id for i in range(4)]
-    assert view(t)["flip"] == {"amount": 300, "game": "nlhe", "deadline": int((NOW + 15) * 1000), "in": [], "yours": None, "eligible": ids}
+    assert view(t)["flip"] == {"amount": 300, "game": "nlhe", "deadline": int((NOW + 15) * 1000), "in": [], "needs": None, "yours": None, "eligible": ids}
     send(t, person(t, 1), "flip_join", yes=True)
     send(t, person(t, 0), "flip_join", yes=True)
     send(t, person(t, 2), "flip_join", yes=True)
@@ -318,9 +319,9 @@ def test_an_answer_from_an_old_page_changes_nothing():
 def test_last_call_is_when_a_call_or_a_fold_ends_the_hand():
     """Against trying it on a copy, in every game, with stacks of all sizes."""
     rng, met = random.Random(1), Counter()
-    for n in range(600):
+    for n in range(150 * len(READY)):
         game = rng.choice(list(READY))
-        hand = Hand.new(f"h{n}", game, [(i, rng.randint(1, 400)) for i in range(rng.randint(2, 4))], 0, Stakes())
+        hand = Hand.new(f"h{n}", game, [(i, rng.randint(1, 400)) for i in range(rng.randint(2, 4))], 0, Stakes(), double=game in DOUBLE and rng.random() < .3)
         while not hand.done:
             legal, seat = hand.legal(), hand.to_act
             ends = []
@@ -333,7 +334,9 @@ def test_last_call_is_when_a_call_or_a_fold_ends_the_hand():
             assert hand.last_call == (on_river and ends == [True, True]), game
             met[game, hand.last_call] += 1
             r = legal["raise"]
-            if legal["draw"]:
+            if choose_cards(hand, rng):
+                pass
+            elif legal["draw"]:
                 hand.act(seat, "draw", cards=[])
             elif r and rng.random() < 0.3:
                 hand.act(seat, r["kind"], rng.choice([r["min"], r["max"]]))

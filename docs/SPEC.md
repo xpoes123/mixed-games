@@ -53,14 +53,13 @@ HTTP
 WebSocket `/api/t/{code}/ws`. Client sends `{id, type, ...}`, gets `{re: id, ok}` or `{re: id, error: "<code>"}`.
 - Any command may carry `key`, so that sending it again after a lost connection does not do it twice. `ping` measures the connection. Details in docs/API.md.
 - Player: `act {turn_id, action, amount?, cards?}`, `sit_out`, `sit_in`, `leave`, `show {cards}`, `rabbit {hand}`, `chat {text}`, `throw {person, item}`
-- Player: `run_twice {turn_id, yes}` and `flip_join {yes}`, only while it is asked. `roll_offer {turn_id, call}` in place of `act`: it rolls at once. `choose_game {game, bomb?}` when it is your choice
-- Host and co-host: `flip_start {amount}`, `flip_cancel`
+- Player: `run_twice {turn_id, yes}` and `flip_join {yes}`, only while it is asked. `flip_start {amount}`: from the host or co-host an offer, from anybody else a proposal that needs a majority. `flip_cancel`: whoever started it, the host or co-host. `roll_offer {turn_id, call}` in place of `act`: it rolls at once. `choose_game {game, bomb?, double?}` when it is your choice
 - Player: `rebuy {amount}`, `rebuy_cancel`, `bankroll {limit}`. Host and co-host: `rebuy_answer {person, ok, amount?}`, `bankroll_answer {person, ok, limit}`
 - Host: `approve {request, stack, seat, replaces?}`, `decline {request}`, `kick`, `set_stack`, `start`, `pause`, `settings`, `transfer`
 - A table with cents: the host types blinds, chips or a bomb size with a point, like 0.10. The host can also switch in the settings until the first hand. From then on it keeps whole numbers of hundredths, for good. Nothing uses
   floats for money. Whole amounts show no decimals, all others two: 20, 0.20, 1,234.75. Somebody asking for a seat is not told which kind it is: a
   request says in which unit it is meant, and the server brings it into the table's, rounding down where there are no cents.
-- `action` is one of `fold check call bet raise complete draw draw_keep`. `amount` is the TOTAL bet for the street, integer chips.
+- `action` is one of `fold check call bet raise complete draw draw_keep discard split`. `amount` is the TOTAL bet for the street, integer chips.
 - Server pushes one message type, `state`: a complete snapshot for that person with a rising `version`. No deltas. The one exception is `throw`, three known words that
   say nothing about the hand.
   One projection function means one place a card could leak, and one place to test.
@@ -71,6 +70,7 @@ WebSocket `/api/t/{code}/ws`. Client sends `{id, type, ...}`, gets `{re: id, ok}
  "raise": {"kind": "raise", "min": 80, "max": 80, "pot": null}, "draw": null, "draw_keep": false}
 ```
 Fixed limit has min == max. Draw rounds send `"draw": {"max": 5, "open": true}`; `cards` are positions in your own hand.
+A street on which you only pick from your own cards adds a key, only then: `"pick": {"do": "discard", "count": 1}`, or `"split"` and 2.
 
 ## Privacy rules (each has a test)
 1. A client never receives a card it may not see, nor anything derived from one: no hand strength, no hash input, no odd timing or size.
@@ -87,7 +87,7 @@ Fixed limit has min == max. Draw rounds send `"draw": {"max": 5, "open": true}`;
 10. Headers everywhere: CSP `default-src 'self'` with no inline script, HSTS, nosniff, frame-ancestors 'none',
     Referrer-Policy no-referrer, Cache-Control no-store on API, X-Robots-Tag noindex.
 11. The database is mode 0600. When a hand ends, the deck, salts and never-shown cards are erased.
-12. The one exception to 1 and 11 is rabbit hunting: when a hand ends before the board is complete, the missing board cards (at most 5, in Tic Tac Tomaha 9, no
+12. The one exception to 1 and 11 is rabbit hunting: when a hand ends before the board is complete, the missing board cards (at most 5, in Tic Tac Tomaha 9, on two boards 10, no
     others) stay in memory, never on disk, until the next deal. If someone who was dealt in asks, everyone sees them, marked apart from the
     board. Nobody asks: nobody ever gets them. Never while the hand is running, and never a folded or mucked card.
 13. Run it twice: nobody learns who said no, or who has answered; only once or twice. A card of either run is sent when its street is dealt, never before.
@@ -138,13 +138,28 @@ who is not a member.
   Without a limit nobody who is there is folded by time; who is disconnected or sitting out has 30 seconds.
 - On expiry: check if free, else fold; stand pat on a draw. Disconnected plays the same timer, no longer
   and no shorter. Who runs out of time while disconnected is sat out, and sits in again by coming back.
-- 8-game order: 2-7 Triple Draw, Limit Hold'em, Omaha 8, Razz, Stud, Stud 8, No Limit Hold'em, PLO. Host may choose a subset, PLO with 5 or 6 cards, Tic Tac Tomaha, Drawmaha, Omahabac, Omahajack, Drawmabacc and Drawmajack.
+- 8-game order: 2-7 Triple Draw, Limit Hold'em, Omaha 8, Razz, Stud, Stud 8, No Limit Hold'em, PLO. Host may choose a subset, Crazy Pineapple, PLO with 5 or 6 cards, Simultaneous Omaha Hold'em, Tic Tac Tomaha, Drawmaha, Drawmaha 49, Omahabac, Omahajack, Drawmabacc, Drawmajack and Tic Tac Drawmabacc.
+- Crazy Pineapple: three cards, no limit, betting before and on the flop as in Hold'em. Then everybody still in, also all in, throws one card away face down and gets none back; then turn, river
+  and showdown with the two cards left. The discards go in turn from the left of the button, but nobody has to wait: pick and press before your turn, and the page sends it when that comes, a
+  moment later (250 to 700 ms, so nobody sees who had decided). Others see that somebody has thrown a card away, no more; the card is as private as a folded hand. All-in hands
+  open after the last discard. Out of time or gone: the card goes without which the other two make the best hand with the flop, of equal ones the lowest.
+- Double board, host setting `double`, off or on: every game but the two on a square. With dealer's choice whoever picks the game switches it on, also ahead of time, for as long as a bomb: that hand, or once around with the game; with a fixed rotation it is on in
+  every hand of the games that can. Two boards lie one above the other from the flop on, dealt together street by street. Every part of a pot that needs the board is halved between them, the odd chip to the top one;
+  the five cards you hold in the Drawmaha games stay one part. Never run twice on top of that, whatever the host's setting, and never in a flip. Goes with a bomb pot. Rabbit hunting shows the rest of both.
+- Simultaneous Omaha Hold'em, short SOHE: six cards, pot limit. After the first betting round, before the flop, everybody still in, also all in, splits them face down: two for Hold'em, four for Omaha.
+  It goes like the discard above, in turn and with no need to wait. Then flop, turn, river, one board. Half the pot for the best Hold'em hand, the best five of the two cards and the board; half for the
+  best Omaha hand, exactly two of the four. The odd chip goes to the Omaha half. Others see that somebody has split, never how, until those cards are shown: then the two for Hold'em lie first, a little
+  apart. All-in hands open after the last split. Out of time or gone: the highest pair is for Hold'em, or else the two highest cards. Seven players at most.
 - Tic Tac Tomaha: four cards, pot limit, nine board cards in a square: bet, four corners, bet, four edges, bet, the centre, bet. A hand is exactly two of your own and the three of one row, column
   or diagonal. Best high hand wins. Never run twice.
 - Split pot games: half to the best Omaha hand, half to the second hand, odd chips to the first parts, side pots layer by layer. Drawmaha (Sviten Special): your own five
   cards after one draw. Omahabac and Omahajack: the three cards your best Omaha hand leaves, as baccarat or blackjack; cards speak, equal values split, and if all are bust the
   Omaha hand takes that part too. Drawmabacc and Drawmajack: Drawmaha in three equal parts, Omaha, the five cards, and the three cards left over.
-- Draw in Drawmaha, Drawmabacc and Drawmajack: once, after the flop betting, in turn from the left of the button, also all in. A single card may be taken open: keep it, or refuse it for a final one
+- Drawmaha 49 (also spelled Dramaha 49): Drawmaha, but the second half goes to the highest total of your own five cards after the draw: ace 1, two to ten their number, pictures 0. Four tens and a nine
+  are the most, 49. No qualifier: 0 points is a hand too, and equal totals split. The draw is that of our Drawmaha, not the three cards at most of some rule books.
+- Tic Tac Drawmabacc: Drawmabacc on the square. Five cards, pot limit: bet, four corners, bet, the draw, four edges, bet, the centre, bet. A third each for the best two cards with one line, the five cards
+  held, and baccarat with the three cards that line hand leaves. Nobody can be bust. Never run twice, six players at most.
+- Draw in these five games: once, after the betting on the flop or the corners, in turn from the left of the button, also all in. A single card may be taken open: keep it, or refuse it for a final one
   face down. All-in hands stay closed until the last draw, and running it twice is asked after it. Out of time: stand pat, keep the open card. Six players at most.
 - An action the server read before the deadline counts, even if the table was busy and got to it later.
 - Others see someone as away after 5 seconds without a connection.
@@ -154,21 +169,25 @@ who is not a member.
 - EV: when every hand still in lies open and board cards are to come, each player's plate shows the chips they get back on average, over all parts of a split pot, each side pot they are in, and both boards.
   The browser works it out (`static/chances.js`) from the open cards alone: every board from the flop on, 20,000 sampled ones before it. Cards refused in an open draw are out of the deck.
   Never from the server or the deck. In the draw games nothing is shown before the last draw: the hands are still closed, and what somebody would throw away is their own decision.
-- Flip: the host or co-host names an amount, 15 seconds to say yes. Nobody is in without their own yes; sitting out does not matter. Everyone in puts
-  in exactly that much, the game of the hand before (or the last one chosen), hands face up, no betting and no draw, one board, ties split. A real hand: sealed deck, ledger, history, game log. In a
+- Flip: anybody names an amount, any that two connected players have, 15 seconds to say yes. Nobody is in without their own yes; sitting out does not matter. Everyone in puts
+  in exactly that much, the game of the hand before (or the last one chosen), hands face up, no betting and no draw (Crazy Pineapple: two cards each; Simultaneous Omaha Hold'em: the first two of six are for Hold'em), one board, ties split. A real hand: sealed deck, ledger, history, game log. In a
   hand file it is a hand whose ante is everyone's whole stack. The button, blinds and rotation do not move. Works while paused.
+  - The host's or co-host's needs two who say yes. Anybody else's is a proposal: more than half of those who are asked (connected, with the chips) must say yes, else there is none. One question, one tap: yes means "do it" and "I'm in".
+    Proposing is the proposer's own yes, so they need the chips. Who said no, or nothing, is not in it even if the majority wins.
+  - Everybody sees who proposes it, the amount, who is in and how many are needed, never who said no while it is open. It ends early once all have answered or no majority is left. Who goes away is not counted; if the proposer leaves the table it is off.
+  - One at a time. The proposer can take it back, the host and co-host can call it off. After a proposal that came to nothing that person waits 60 seconds for the next one, 10 if nobody had been asked yet. The host never waits.
 - The roll: on the river, facing a bet, when a call or a fold ends the hand, that player may roll for it: 5 to 95 percent call, the rest fold. Nobody is asked: the host setting `roll` allows it for the
   whole table. All hands still in are opened for everybody, the server rolls 1 to 100 with `secrets` and plays the result, in one stored step: no backing out, no second roll, no raises. The page shows the
   hands first and the number after them. The next deal waits until the page has shown it (`next_hand_at` in API.md). Host setting `roll`: `ask`, which means on, or `off`.
 - Bomb pots, host setting `bomb`: 0, or 1 to 50 big blinds. With dealer's choice the chooser also says bomb or no bomb, for that one hand. Everyone dealt in antes that much, or all
-  they have with side pots as usual; no blinds, no betting before the flop, then normal betting from the left of the button. One board. The Drawmaha games draw and running it twice as always.
+  they have with side pots as usual; no blinds, no betting before the flop, then normal betting from the left of the button. The Drawmaha games draw and running it twice as always.
 - Straddle, host setting `straddle`, off or on. The player left of the big blind puts in twice as much before the cards and acts last before the flop. Said ahead with one switch, "Straddle when I can", so it never holds
   up the deal, and seen by nobody else until then. Not with two players, in a bomb pot or a flip, while disconnected, or without chips left after it. The first raise is to at least twice the straddle.
 - Side games, host settings, each off or an amount. Seated people see them on arrival, when they change and in the rules. Visitors do not (privacy rule 3). Flips never count.
   - 7-2 bounty, `bounty`: in hold'em, who wins a whole pot, main or side, with seven-deuce gets it from everyone else dealt in. A shared pot pays nothing. The cards must be seen: after a fold only the winner is told, and has until the
     next deal to show both.
   - Stand-up, `side` `stand`: everybody dealt in starts standing, any share of a pot sits you down, the last one standing pays each other player in the round. If the last ones sit down in the same hand nobody pays.
-  - Squid, `side` `squid`: every pot won whole is a squid, run twice and won once each is shared. The only one without pays each other player the amount for each of their squids.
+  - Squid, `side` `squid`: every pot won whole is a squid, run twice and won once each is shared, and so are two hands or two boards with a winner each. The only one without pays each other player the amount for each of their squids.
   - Rounds need three players. Who joins later waits for the next one. Sitting out, away or broke, you keep your place, and pay if you are the last. Who leaves or is kicked is out: they pay and get nothing, and if that
     leaves one the round is over without payment. A round keeps the amount it began with.
   - Chips move between hands, never more than a player has; the table says what was missing and it is not owed. Short payments are split in proportion.
@@ -210,7 +229,7 @@ One person against three bots, to try the table. Everything works as at a real t
 ## Game log
 So that chips can always be accounted for, whatever happens to a table. `gamelog.db`, next to the main database, mode 0600.
 - Kept, with server times: table settings and every change to them, requests for a seat, joining, leaving, kicks, moving to another device (only that
-  it happened, and how), roles, buy-ins, rebuys, `set_stack`, total bankrolls and the answers to them, all with who did it. Flips and who said yes. Rolls: who rolled,
+  it happened, and how), roles, buy-ins, rebuys, `set_stack`, total bankrolls and the answers to them, all with who did it. Flips, whether they needed a majority, and who said yes or no. Rolls: who rolled,
   the percent, the number and what was played. Dealer's choices: who, which game, bomb or not,
   and whether they, the clock or their being away decided. Per hand: number, game, blinds, button, seats, names,
   starting stacks, every action with its amount and whether the player, the clock, a roll or their leaving did it, pots, refunds, whether it ran twice, who won how

@@ -1,6 +1,6 @@
 """Does the table wait long enough after a hand? Plays each kind of ending in the real page with nothing to hurry it, and compares the time
 with what the server gives (poker/table.py, _show_time and Clock.roll).
-  ~/code/games/games/venv/bin/python tools/check_pace.py [--games nlhe,plo] [--ends fold,flip] [--workers 3]
+  ~/code/games/games/venv/bin/python tools/check_pace.py [--games nlhe,plo,plo+2] [--ends fold,flip] [--workers 3]
 Run after a change to the steps of static/table.js."""
 import argparse
 import random
@@ -8,13 +8,13 @@ import sys
 import time
 from concurrent.futures import ProcessPoolExecutor
 
-from check_table import Browser, Sim
+from check_table import Browser, Sim, Two
 from playwright.sync_api import sync_playwright
 
 from poker.games import GAMES, ONCE, READY
 
 ENDS = ("fold", "showdown", "river all in", "turn all in", "flop all in", "pre all in", "asked once", "twice", "flip", "roll")
-DRAWS = ("drawmaha", "drawmabacc", "drawmajack")
+DRAWS = ("drawmaha", "drawmaha49", "drawmabacc", "drawmajack", "tictacbacc", "pineapple", "sohe")
 READING = 1.8  # what the page itself wants to keep free at the end
 
 
@@ -23,6 +23,7 @@ def move(s, push):
     q = s.t.hand.legal()
     if q["draw"]: return s.act("draw", cards=[4], open=True) if s.now % 2 else s.act("draw", cards=[3, 4])
     if q["draw_keep"]: return s.act("draw_keep", keep=False)
+    if q.get("pick"): return s.passive()
     if push and q["raise"]: return s.act(q["raise"]["kind"], amount=q["raise"]["max"])
     s.act("check" if q["check"] else "call")
 
@@ -80,10 +81,10 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--games", default=",".join(READY)); ap.add_argument("--ends", default=",".join(ENDS)); ap.add_argument("--workers", type=int, default=3)
     a = ap.parse_args(); bad = 0
-    jobs = [(g, e, random.randrange(10**6)) for g in a.games.split(",") for e in a.ends.split(",") if g not in ONCE or e not in ("asked once", "twice")]
+    jobs = [(g, e, random.randrange(10**6)) for g in [Two(x[:-2]) if x.endswith("+2") else x for x in a.games.split(",")] for e in a.ends.split(",") if g not in ONCE and not isinstance(g, Two) or e not in ("asked once", "twice")]
     print(f"{'':26}page s  given s  left to read it")
     with ProcessPoolExecutor(a.workers) as ex:
         for game, end, took, given, wins, errs in ex.map(one, jobs):
             left = given - took; fail = left < READING or errs or given > 6.01 and left > READING + 1.6; bad += bool(fail)
-            print(f"{'FAIL' if fail else 'ok  '} {game:10} {end:12} {took:5.1f}   {given:5.1f}   {left:5.1f}  {wins} wins {errs or ''}", flush=True)
+            print(f"{'FAIL' if fail else 'ok  '} {f'{game}':17} {end:12} {took:5.1f}   {given:5.1f}   {left:5.1f}  {wins} wins {errs or ''}", flush=True)
     print(f"{bad} problems"); sys.exit(bool(bad))

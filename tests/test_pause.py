@@ -10,7 +10,7 @@ from test_flip_roll import due, facing_a_bet, flip, offer, reload, send, view
 from test_table import NOW, host, make, move, person
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
-ONE = {"nlhe", "plo", "plo5", "plo6", "tictac"}  # the pot is not split
+ONE = {"nlhe", "pineapple", "plo", "plo5", "plo6", "tictac"}  # the pot is not split
 
 
 def play(game, street=None, answers=None, fold=False, players=3):
@@ -26,7 +26,9 @@ def play(game, street=None, answers=None, fold=False, players=3):
             t.tick(now)
         else:
             legal = t.hand.legal()
-            if legal["draw"]:
+            if legal.get("pick"):
+                move(t, legal["pick"]["do"], now, cards=t.hand.usual_pick())
+            elif legal["draw"]:
                 move(t, "draw", now, cards=[])
             elif fold and legal["call"]:
                 move(t, "fold", now)
@@ -54,10 +56,10 @@ def test_the_quick_ones_stay_quick(game):
 
 @pytest.mark.parametrize("game", READY)
 def test_what_has_more_to_show_gets_more(game):
-    waits = [wait(*play(game, s)) for s in ("preflop", "edges" if game == "tictac" else "turn")]
+    waits = [wait(*play(game, s)) for s in ("preflop", "edges" if game.startswith("tictac") else "turn")]
     assert 6 < waits[1] and waits[0] < 18
     if game in ONE:
-        assert waits[0] > waits[1] + 2
+        assert waits[0] > waits[1] + (0 if game == "pineapple" else 2)  # there the flop is out before the last decision, whatever came first
     if game in ONCE:
         return
     # Each street of two runs is sent alone, and shown while the server waits for the next. Only the last one is left at the end.
