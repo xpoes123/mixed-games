@@ -67,3 +67,9 @@ systemd starts the server again when it dies, and kills it when it has not answe
 
 ## Rate limits need the real client address
 poker.djiang.xyz must stay a DNS-only record. If it is ever proxied, see "Running it" in docs/API.md first.
+
+## Told about new tables
+`poker-new-tables.timer` runs `tools/new_tables.py` from the checkout in `/opt/mixed-games` every minute. It reads the game log and passes who opened
+which table to `/usr/local/bin/sage-notify TITLE TEXT`. Once, after `git pull`:
+`cp deploy/poker-new-tables.* /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now poker-new-tables.timer`.
+Off: `systemctl disable --now poker-new-tables.timer`.

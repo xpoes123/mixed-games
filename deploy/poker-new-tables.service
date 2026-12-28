@@ -1,0 +1,18 @@
+# Installed by hand, once: see deploy/README.md. Runs every minute by poker-new-tables.timer.
+[Unit]
+Description=Tell the owner about new poker tables
+ConditionPathExists=/var/lib/poker/gamelog.db
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /opt/mixed-games/tools/new_tables.py /var/lib/poker/gamelog.db /var/lib/poker-new-tables/told /usr/local/bin/sage-notify
+StateDirectory=poker-new-tables
+TimeoutStartSec=50
+Nice=10
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadOnlyPaths=/var/lib/poker
+InaccessiblePaths=-/var/lib/poker/poker.db -/var/lib/poker/backups
+ProtectHome=yes
+PrivateTmp=yes

@@ -1,0 +1,9 @@
+[Unit]
+Description=Look for new poker tables every minute
+
+[Timer]
+OnCalendar=*-*-* *:*:20
+AccuracySec=5
+
+[Install]
+WantedBy=timers.target
