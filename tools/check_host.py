@@ -30,7 +30,7 @@ def one(job):
                         try: x.first.click(timeout=800)
                         except Exception: pass
             draws = 0; end = time.time() + 98; q = g.locator("section.question:visible"); shown = set(); hand = None
-            go = g.locator("section[aria-label='Your action']:not(.wait) .go").get_by_role("button", name=re.compile("^(Check|Call|All in)"))
+            go = g.locator("section.bar[aria-label='Your action']:not(.wait) .go").get_by_role("button", name=re.compile("^(Check|Call|All in)"))
             while time.time() < end and (len(seen) < HANDS or mine < 1 or any(x.startswith('drawma') for x in GAMES) and not draws):
                 host()
                 if q.count():

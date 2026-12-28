@@ -22,7 +22,7 @@ def play(until, seconds):
     end = time.time() + seconds
     while time.time() < end:
         if until(): return True
-        b = page.locator("section[aria-label='Your action']:not(.wait) .go").get_by_role("button", name=re.compile("^(Check|Call|All in)"))
+        b = page.locator("section.bar[aria-label='Your action']:not(.wait) .go").get_by_role("button", name=re.compile("^(Check|Call|All in)"))
         try:
             if b.count() and b.first.is_visible(): page.wait_for_timeout(500); b.first.click(timeout=800)
         except Exception: pass
@@ -48,7 +48,7 @@ with tempfile.TemporaryDirectory(dir=out) as d:
                 if not i: snap("first-approved")
             page.wait_for_timeout(700); snap("everyone-seated")
             page.locator(".notice").get_by_role("button", name="Start").click(); page.wait_for_timeout(900); snap("dealing")
-            mine = page.locator("section[aria-label='Your action']:not(.wait)")
+            mine = page.locator("section.bar[aria-label='Your action']:not(.wait)")
             try: mine.wait_for(timeout=25000)
             except Exception: snap("STUCK"); print(page.evaluate("[document.querySelector('.bar').className, document.querySelector('.made').textContent, [...document.querySelectorAll('.seat')].map(e=>e.innerText.replace(/\\n/g,' ')).join(' | ')]")); raise
             page.wait_for_timeout(500); snap("my-turn")

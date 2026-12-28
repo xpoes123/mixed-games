@@ -25,7 +25,7 @@ from playwright.async_api import async_playwright, expect
 ROOT = Path(__file__).resolve().parent.parent
 SHOTS = Path.home() / "data/mixed-games/e2e"
 DESKTOP, PHONE = {"width": 1280, "height": 800}, {"width": 390, "height": 844}
-BAR = "section[aria-label='Your action']"
+BAR = "section.bar[aria-label='Your action']"
 WATCH = """
 window.__bad = [];
 document.addEventListener('securitypolicyviolation', e => console.error('CSP: ' + e.violatedDirective + ' ' + (e.sourceFile || '').split('/').pop() + ':' + e.lineNumber));
@@ -36,7 +36,7 @@ document.addEventListener('securitypolicyviolation', e => console.error('CSP: ' 
     return getComputedStyle(b).visibility == 'visible' && o > .05 ? r : null;
   };
   const look = () => {
-    const all = q => [...document.querySelectorAll(q)].map(seen).filter(Boolean), bar = "section[aria-label='Your action'] ";
+    const all = q => [...document.querySelectorAll(q)].map(seen).filter(Boolean), bar = "section.bar[aria-label='Your action'] ";
     const act = all(bar + '.go button'), size = all(bar + '.size button'), pre = all("[aria-label='Decide in advance'] button");
     window.__looks = (window.__looks || 0) + 1;
     // Fold, Call and Raise may never be there together with the others. The bet sizes above them may fade out, but not under a button.

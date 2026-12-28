@@ -18,7 +18,7 @@ with sync_playwright() as p:
     def step(t,f):
         try: f(); snap(t)
         except Exception as e: globals()["bad"]+=1; print("  FAIL",t,str(e).split("\n")[0][:200])
-    bar=g.locator("section[aria-label='Your action']:not(.wait)")
+    bar=g.locator("section.bar[aria-label='Your action']:not(.wait)")
     def turn(): bar.locator(".go").first.wait_for(timeout=25000); g.wait_for_timeout(700)
     step("my turn",turn)
     def raise_():
