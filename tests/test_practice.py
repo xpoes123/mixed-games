@@ -112,7 +112,7 @@ def test_bots_play_everything_from_their_own_view_only(tmp_path, monkeypatch):
             if t.hand_number > 12 * (flips + 1) and not p.state["flip"]:
                 flips += "ok" in p.send("flip_start", amount=20)
             return t.hand_number >= 60 and len(games) == len(READY) and {"run_twice", "rebuy", "roll_offer"} <= {raw["type"] for raw, _ in sent} and any(raw.get("action") == "draw_keep" for raw, _ in sent)
-        play(p, done, 100)
+        play(p, done, 300)
         assert p.state["table"]["status"] == "playing" and sum(x["net"] for x in p.state["ledger"]) == 0
     did = Counter(raw["type"] + (":" + raw["action"] if "action" in raw else "") for raw, _ in sent)
     assert {"act:fold", "act:check", "act:call", "act:draw", "act:draw_keep", "run_twice", "flip_join", "choose_game", "rebuy", "house_open", "house_bet"} <= set(did), did

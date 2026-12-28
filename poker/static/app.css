@@ -40,6 +40,14 @@ kbd { font: 600 11px/1 var(--font); opacity: .6; margin-left: 7px; }
 @media (hover: none) { kbd { display: none; } dialog kbd { display: inline-block; } }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .pair > :only-child, .pair > [hidden] + :last-child, .pair > :first-child:has(+ [hidden]) { grid-column: 1 / -1; }
+.laterrow { display: grid; gap: 8px; }
+.laterrow div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.laterrow .btn { padding: 0 4px; }
+@media (max-height: 499px) { .laterrow { grid-template-columns: 1fr 2fr; align-items: center; } }
+.saves:has(> :enabled) { position: sticky; bottom: -16px; z-index: 2; padding: 8px 0 calc(16px + env(safe-area-inset-bottom)); margin-bottom: -16px; background: var(--surface); } /* something was changed: Save stays in sight */
+#ask-more summary { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; font-weight: 600; color: var(--muted); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; list-style: none; }
+#ask-more summary::-webkit-details-marker { display: none; }
+#ask-more .field { margin: 4px 0 14px; }
 .trio { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; }
 
 /* fields */
@@ -217,6 +225,7 @@ nav [aria-expanded=true] { color: #fff; background: var(--surface); }
 .notice div { display: flex; gap: 4px; }
 .notice .btn { flex: 1 1 0; min-width: 0; min-height: 0; height: 44px; padding: 0 4px; font-size: 13px; line-height: 15px; white-space: normal; }
 .notice:nth-child(n+2) { display: none; }
+.notice.first { font-weight: 500; font-size: 12px; line-height: 14px; cursor: pointer; } .notice.first p { -webkit-line-clamp: 7; pointer-events: auto; }
 .notice::after { content: attr(data-more); position: absolute; left: 6px; top: calc(100% + 3px); padding: 0 8px; border-radius: 6px; background: var(--surface); font-size: 12px; color: var(--muted); }
 .notice:not([data-more]:not([data-more=""]))::after { content: none; }
 #room:has(.ptable.large) {
@@ -230,7 +239,7 @@ nav [aria-expanded=true] { color: #fff; background: var(--surface); }
   @media (max-height: 499px) { /* a phone on its side: down to the buttons, left of Sit out next hand */
     & #notices { margin-bottom: var(--low); }
     & .notice { width: min(200px, 50% - 208px); margin: 0 0 0 6px; padding: 5px 6px; gap: 3px; font-size: 12px; line-height: 15px; }
-    & .notice p { -webkit-line-clamp: 2; } & .notice .btn { height: 32px; font-size: 12px; line-height: 14px; }
+    & .notice p { -webkit-line-clamp: 2; } & .notice.first { display: block; margin-bottom: -14px; line-height: 13px; font-size: 11.5px; } & .notice.first p { display: inline; } & .notice.first p + p::before { content: " "; } & .notice .btn { height: 32px; font-size: 12px; line-height: 14px; }
     & .notice::after { content: none; } & .notice:not([data-more=""]) p { padding-right: 0; } /* no room to count: the dot on Players says it */
   }
 }
@@ -354,6 +363,7 @@ nav [aria-expanded=true] { color: #fff; background: var(--surface); }
 @media (max-width: 899px) { .question.many.both div:last-of-type button:first-of-type { display: none; } } /* bomb and double board are switches there: with Deal they fit in one row */
 @media (max-width: 379px) { .question.many div:first-of-type button { white-space: normal; font-size: 12px; line-height: 14px; } } /* Drawmaha 49 and Tic Tac Bacc in two lines */
 @media (max-width: 599px) { .question.many .narrow { display: grid; grid-template-columns: repeat(var(--narrow), minmax(0, 1fr)); } }
+@media (max-width: 1359px) { #nav-leave { display: none; } } /* the bar would reach under the cards of the seat at the top. Settings begins with it */
 @media (min-width: 600px) and (max-width: 899px) { .question.many .wide { display: grid; grid-template-columns: repeat(var(--wide), minmax(0, 1fr)); } }
 #review { position: relative; grid-area: 2 / 1 / 4 / 2; z-index: 42; background: var(--room); min-height: 0; overflow: auto; }
 .missing { display: grid; place-items: center; height: 100%; color: var(--muted); padding: 20px; text-align: center; }
@@ -430,11 +440,12 @@ tr.mine div { display: flex; align-items: center; justify-content: space-between
   #game { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #game span { margin-left: 6px; }
   #game small { display: block; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #game.last.low span { display: none; } #game.last.low small::before { content: none !important; } /* so many more hands: that is what must not be cut. The blinds lie on the felt */
   #game.low b { display: block; overflow: hidden; text-overflow: ellipsis; } /* the blinds do not fit beside the name of the game */
   #game.low:not(:disabled) { padding-right: 24px; } #game.low b { font-size: 14px; } #game.low span { margin: 0; font-size: 13px; } #game.low small { display: inline; margin: 0; font-size: 13px; } #game.low span:not(:empty) + small::before { content: "\00b7"; margin: 0 5px; }
   #top { padding-left: 12px; }
   nav button { padding: 0; }
-  nav span, #nav-keys, #nav-ledger { display: none; }
+  nav span, #nav-keys, #nav-ledger, #nav-leave { display: none; }
   nav svg { display: block; }
   nav .new { padding: 0 8px; gap: 6px; }
   nav .new span { display: block; }

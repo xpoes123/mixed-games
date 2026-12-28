@@ -654,7 +654,7 @@ def test_bots_play_a_whole_evening():
             v = json.loads(json.dumps(view(t, p, now)))
             if bots.asked(v):
                 m = bots.reply(v, rng)
-                if (v["choosing"] or {}).get("yours") and rng.random() < .8:
+                if (v["choosing"] or {}).get("yours") and v["choosing"]["house"] and rng.random() < .8:  # none for who has too few chips to host
                     m = {"type": "house_open", "game": rng.choice(v["choosing"]["house"]["games"]), "max_bet": v["choosing"]["house"]["usual"]}
                     games.append(m["game"])
                 t.command(p.id, m, now)

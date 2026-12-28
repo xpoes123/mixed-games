@@ -26,6 +26,7 @@ KINDS = {  # what else can be going on: (Sim, Browser)
     "": ({}, {}), "blind": ({}, {}), "calm": ({}, {}), "keys": ({}, {}), "watch": ({}, {"status": "watching"}),
     "cents": ({"cents": True, "blinds": (2500, 5000), "stacks": [1234575] * 6}, {}), "bb": ({}, {"unit": "bb", "panel": True}),
     "bomb": ({"sides": {"bomb": 5, "choice": "random", "draw": "bombs"}}, {}), "double": ({}, {}),
+    "bounty": ({"sides": {"bounty_card": 5}}, {}),  # its tag moves the lots down, and the last lot stays: beside the cards that the seats below have taken
 }
 
 
@@ -60,7 +61,7 @@ def run(pw, size, game, out, n=6, kind=""):
 
     def pick(best=True):
         s.now += .5
-        t.command(t._actor().id, {"type": "act", "hand": t.hand_id, "turn": t.hand.turn, "action": "take", "cards": [t.hand.usual_lot()]}, s.now)
+        t.command(t._actor().id, {"type": "act", "hand": t.hand_id, "turn": t.hand.turn, "action": "take", "cards": [min(set(range(n + 1)) - set(t.hand.auction["taken"])) if kind == "bounty" else t.hand.usual_lot()]}, s.now)
 
     br.still(s.view(), 200)
     shot("1-bids")

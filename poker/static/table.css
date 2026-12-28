@@ -261,3 +261,4 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   }
   @media (prefers-reduced-motion:reduce){.card .in,.a{transition-duration:.01s}.shake{animation:none}}
 }
+.seat.empty .under { display: none; } /* somebody left after the hand: its result is not the seat's */

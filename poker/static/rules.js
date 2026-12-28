@@ -5,7 +5,7 @@ import { dialog, el, gameName } from "./panel.js";
 const HOLDEM = "Bet, three cards on the board, bet, a fourth, bet, a fifth, bet.";
 const POT = "The most you can bet is the size of the pot.";
 const TWO = "Your hand is exactly two of your own cards and three from the board.";
-const FIVE = ["You get five cards.", HOLDEM, "Your best Omaha hand wins half the pot. It uses exactly two of your cards and three from the board."];
+const FIVE = ["You get five cards.", HOLDEM, "Your best Omaha hand wins half the pot.", "It uses exactly two of your cards and three from the board."];
 const DRAW = ["You get five cards.", "Bet, three cards on the board, bet.",
   "Then the draw, in turn from the left of the button: throw away as many as you like and get new ones.",
   "If you draw one card you may take it face up. Keep it, or turn it down for a last one face down.",
@@ -13,38 +13,38 @@ const DRAW = ["You get five cards.", "Bet, three cards on the board, bet.",
 const BACC = ["Add up the three cards. Aces count 1, tens and pictures 0. Only the last digit counts: 7 + 8 + K is 15, so 5.", "9 is the best."];
 const JACK = ["Add up the three cards. Aces count 1 or 11, pictures 10.", "21 is the best. Over 21 is bust.", "If everybody is bust, the best Omaha hand wins this part too."];
 
-const AUCTION = (own) => [`You get ${own}.`, `Cards lie open in the middle, one more than there are players.`, "Everybody bids at the same time, in secret, from nothing up to ten big blinds. All bids go into the pot and stay there.",
-  `The highest bid picks a card first, then the next. Equal bids are drawn by lot. The last one is out of the hand.`, "All picks stay open for five seconds. Then they turn over: remember who has what."];
+const AUCTION = (own) => [`You get ${own}.`, "Cards lie open in the middle, one more than there are players.", "Everybody bids in secret, at the same time, to pick first.", "All bids stay in the pot. You can bid nothing, or up to ten big blinds.",
+  "The highest bid picks a card first, then the next. Equal bids are drawn by lot. The last one is out of the hand.", "All picks stay open for five seconds. Then they turn over: remember who has what."];
 
 const RULES = {
   auction: [...AUCTION("one card"), HOLDEM, "Best five of your two cards and the board win.", "You can bet everything at any time. Who is all in with a bid still picks, and plays for all bids."],
   auctionplo: [...AUCTION("three cards"), HOLDEM, TWO, POT, "Who is all in with a bid still picks, and plays for all bids."],
   nlhe: ["You get two cards.", HOLDEM, "Best five of the seven cards win.", "You can bet everything at any time."],
-  pineapple: ["You get three cards.", "Bet, three cards on the board, bet.", "Then everybody still in throws one card away, face down.", "A fourth card on the board, bet, a fifth, bet.",
+  pineapple: ["You get three cards.", "Bet, three cards on the board, bet.", "After the flop bet you throw one card away, face down.", "A fourth card on the board, bet, a fifth, bet.",
     "Best five of your two cards and the board win.", "You can bet everything at any time."],
   plo: ["You get four cards.", HOLDEM, TWO, POT],
   plo5: ["Omaha with five cards.", HOLDEM, TWO, POT],
   plo6: ["Omaha with six cards.", HOLDEM, TWO, POT],
-  sohe: ["You get six cards. Bet.", "Then everybody still in splits them, face down: two for Hold'em and four for Omaha.", "Three cards on the board, bet, a fourth, bet, a fifth, bet.",
+  sohe: ["You get six cards. Bet.", "After the first bet you split your cards: two for Hold'em, four for Omaha.", "Three cards on the board, bet, a fourth, bet, a fifth, bet.",
     "Half the pot goes to the best Hold'em hand: the best five of your two cards and the board.", "The other half goes to the best Omaha hand: exactly two of your four cards and three from the board.", POT],
-  sobacc: ["You get seven cards. Bet.", "Then everybody still in splits them, face down: three for baccarat and four for Omaha.", "Three cards on the board, bet, a fourth, bet, a fifth, bet.",
+  sobacc: ["You get seven cards. Bet.", "After the first bet you split your cards: three for baccarat, four for Omaha.", "Three cards on the board, bet, a fourth, bet, a fifth, bet.",
     "Half the pot goes to the best baccarat hand.", ...BACC, "The other half goes to the best Omaha hand: exactly two of your four cards and three from the board.", POT],
-  sojack: ["You get seven cards. Bet.", "Then everybody still in splits them, face down: three for blackjack and four for Omaha.", "Three cards on the board, bet, a fourth, bet, a fifth, bet.",
+  sojack: ["You get seven cards. Bet.", "After the first bet you split your cards: three for blackjack, four for Omaha.", "Three cards on the board, bet, a fourth, bet, a fifth, bet.",
     "Half the pot goes to the best blackjack hand.", ...JACK.slice(0, 2), "If everybody is bust, the best Omaha hand wins this half too.", "The other half goes to the best Omaha hand: exactly two of your four cards and three from the board.", POT],
-  sodraw: ["You get seven cards. Bet.", "Then everybody still in splits them, face down: two for Hold'em and five for the draw.", "Three cards on the board, bet.",
+  sodraw: ["You get seven cards. Bet.", "After the first bet you split your cards: two for Hold'em, five for the draw.", "Three cards on the board, bet.",
     "Then the draw, in turn from the left of the button: throw away as many of your five as you like and get new ones. The two for Hold'em stay.", DRAW[3], DRAW[4], "Half the pot goes to the best Hold'em hand: the best five of your two cards and the board.",
     "The other half goes to the best five cards in hand, without the board.", POT],
   tictac: ["You get four cards. The board is a square of nine.", "Bet, the four corners, bet, the four edges, bet, the centre, bet.",
-    "Your hand is exactly two of your own cards and the three cards of one line: a row, a column or a diagonal.", POT],
+    TWO, "The three are one line: a row, a column or a diagonal.", POT],
   tesseract: ["You get four cards. The board is a square of sixteen, four by four.", "Bet, the four corners, bet, the eight cards along the sides, bet, the four in the middle, bet.",
-    "Your hand is exactly two of your own cards and three cards of the board that lie next to each other in a row: across, down or diagonally.",
+    TWO, "The three lie side by side: across, down or diagonally.",
     "So every square of three by three on the board is a Tic Tac Tomaha board. Three of a row of four count, but not with a gap between them.", POT],
-  drawmaha: [...DRAW, "Half the pot goes to the best Omaha hand: exactly two of your cards and three from the board.", "The other half goes to the best five cards in hand, without the board.", POT],
-  drawmaha49: [...DRAW, "Half the pot goes to the best Omaha hand: exactly two of your cards and three from the board.", "The other half goes to the most points in hand: add up your five cards, without the board.",
+  drawmaha: [...DRAW, "Half the pot goes to the best Omaha hand.", "It is exactly two of your cards and three from the board.", "The other half goes to the best five cards in hand, without the board.", POT],
+  drawmaha49: [...DRAW, "Half the pot goes to the best Omaha hand.", "It is exactly two of your cards and three from the board.", "The other half goes to the most points in hand.", "Add up your five cards, without the board.",
     "Aces count 1, two to ten their number, pictures 0. The most is 49: four tens and a nine.", POT],
-  pass49: ["You get five cards. Bet.", "Then everybody still in passes three cards to the left, face down and all at the same time: to the next player still in.", "Three cards on the board, bet, pass two. A fourth, bet, pass one. A fifth, bet.",
-    "You choose before you see what you are given.", "Who is all in passes too.", "Half the pot goes to the best Omaha hand: exactly two of your cards and three from the board.",
-    "The other half goes to the most points in hand: add up your five cards, without the board.", "Aces count 1, two to ten their number, pictures 0. The most is 49: four tens and a nine.", POT],
+  pass49: ["You get five cards. Bet.", "After the first bet you pass three cards to the left, face down.", "All pass at the same time, to the next player still in.", "Three cards on the board, bet, pass two. A fourth, bet, pass one. A fifth, bet.",
+    "You choose before you see what you are given.", "Who is all in passes too.", "Half the pot goes to the best Omaha hand.", "It is exactly two of your cards and three from the board.",
+    "The other half goes to the most points in hand.", "Add up your five cards, without the board.", "Aces count 1, two to ten their number, pictures 0. The most is 49: four tens and a nine.", POT],
   omahabac: [...FIVE, "Your other three cards play baccarat for the other half.", ...BACC, POT],
   omahajack: [...FIVE, "Your other three cards play blackjack for the other half.", ...JACK, POT],
   drawmabacc: [...DRAW, "The pot is split in three.", "One part for the best Omaha hand: exactly two of your cards and three from the board.", "One part for the best five cards in hand, without the board.",
@@ -55,6 +55,10 @@ const RULES = {
   drawmajack: [...DRAW, "The pot is split in three.", "One part for the best Omaha hand: exactly two of your cards and three from the board.", "One part for the best five cards in hand, without the board.",
     "One part for blackjack, with the three cards your Omaha hand does not use.", ...JACK, POT],
 };
+/** The one or two lines that make a game different from what somebody knows, for the first time they are dealt it. Hold'em needs none. Short ones: on a small phone they stand beside a seat. */
+const FIRST = { auction: [2, 3], auctionplo: [2, 3], pineapple: [2, 4], plo: [2, 3], plo5: [2, 3], plo6: [2, 3], sohe: [1], sobacc: [1, 3], sojack: [1, 3], sodraw: [1], tictac: [2, 3], tesseract: [2, 3], drawmaha: [5, 7], drawmaha49: [5, 7], pass49: [1, 8], omahabac: [2, 4], omahajack: [2, 4], drawmabacc: [5, 8], drawmajack: [5, 8], tictacbacc: [5, 8] };
+export const firstLines = (game) => FIRST[game]?.map((i) => RULES[game][i]);
+
 const ENOUGH = "Nobody can win more than the bank has in front of it.";
 /** What the button may deal instead, as the bank: house.js. */
 const BANK = {

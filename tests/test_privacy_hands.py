@@ -16,14 +16,14 @@ from test_server_helpers import act, actor, site, table, wait_for
 CARD = re.compile(r"[2-9TJQKA][cdhs]")
 HEX32, HEX64 = re.compile(r"[0-9a-f]{32}"), re.compile(r"[0-9a-f]{64}")
 ALLOWED_KEYS = {
-    "state": {"boot", "release", "updating", "turn_id", "flip", "flip_next", "flip_by", "rabbit", "run_twice", "choosing", "rebuy_wait", "bid", "ledger", "rebuys", "bankrolls", "sweats", "type", "version", "now", "table", "you", "people", "watchers", "hand", "legal", "timer", "shown", "next_hand_at", "chat", "pays", "round", "squid", "winner", "short", "streak", "house", "house_past",
+    "state": {"boot", "release", "updating", "last_round", "turn_id", "flip", "flip_next", "flip_by", "rabbit", "run_twice", "choosing", "rebuy_wait", "bid", "ledger", "rebuys", "bankrolls", "sweats", "type", "version", "now", "table", "you", "people", "watchers", "hand", "legal", "timer", "shown", "next_hand_at", "chat", "pays", "round", "squid", "winner", "short", "streak", "house", "house_past",
               "history", "log", "requests", "pin_locked", "merged", "phones", "credits", "comes_back", "passing"},
     "hand": {"hand", "game", "name", "button", "turn", "to_act", "done", "street", "pot", "pots", "board", "boards", "players", "wins",
              "seals", "log", "kind", "roll", "bomb", "double", "rake", "each", "bounty_card", "auction"},
     "auction": {"phase", "most", "said", "bids", "tied", "lots", "deadline"},
     "player": {"seat", "person", "name", "stack", "bet", "folded", "all_in", "shown", "mucked", "drew", "cards"},
     "watcher": {"id", "name", "connected"},
-    "person": {"id", "name", "seat", "stack", "sitting_out", "away", "connected", "left", "bank"},
+    "person": {"id", "name", "seat", "stack", "sitting_out", "away", "connected", "left", "bank", "leaving"},
     "log": {"type", "seat", "amount", "count", "name", "deck", "run", "pot", "half", "open", "keep", "to"},
     "win": {"pot", "half", "seat", "amount", "hand"},
     "card": {"card", "deck", "i", "salt"},
@@ -356,7 +356,7 @@ class Referee:
         assert m["streak"] is None or set(m["streak"]) == {"person", "won", "next"}
         assert m["short"] is None or set(m["short"]) == {"need", "people"}
         assert all(x is None or set(x) == {"seat", "person", "stake", "got", "held", "why"} for x in [m["squid"], *(h["squid"] for h in m["history"])])
-        assert all(set(p) - {"bot"} == ALLOWED_KEYS["person"] for p in m["people"])
+        assert all(set(p) - {"bot", "leaving"} == ALLOWED_KEYS["person"] - {"leaving"} for p in m["people"])
         assert all(set(x) == ALLOWED_KEYS["line"] for x in m.get("ledger", [])) and sum(x["net"] for x in m.get("ledger", [])) == 0
         assert all(set(r) == ALLOWED_KEYS["rebuy"] for r in m.get("rebuys", []))
         assert all(set(r) == ALLOWED_KEYS["bankroll"] for r in m.get("bankrolls", []))

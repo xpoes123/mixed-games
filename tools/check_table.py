@@ -838,6 +838,7 @@ def ends(a):
                 if late > 8: break
                 g.wait_for_timeout(100)
             g.wait_for_timeout(400); need(seen, f"{n}: nothing was told"); found = ev(SAME, v) + [x for x in ev(MEASURE, v) if "over notice" not in x]; bad += [f"{n}, after it: {x}" for x in found]
+            under = ev("""[...document.querySelectorAll('nav button')].filter(b=>{const r=document.createRange();r.selectNodeContents(b);const a=r.getBoundingClientRect();return a.width&&[...document.querySelectorAll('.stage>.card')].some(c=>{const b=c.getBoundingClientRect();return a.left<b.right-1&&b.left<a.right-1&&a.top<b.bottom-1&&b.top<a.bottom-5})}).map(b=>b.textContent)"""); need(not under, f"{n}: cards lie on {under} in the bar")
             # chips won or lost, counted from the stacks
             fmt = lambda x: ("+" if x > 0 else "\u2212" if x < 0 else "") + f"{abs(x):,}"; now = {(i - me) % 6: s.t.people[x].stack - had[i] for i, x in enumerate(s.ids)}
             got = {slot: net for slot, net, _ in ev(SEATS)}; paid = {(e["seat"] - me) % 6 for e in h["log"] if e.get("amount") and e["type"] != "win"}
@@ -852,6 +853,9 @@ def ends(a):
                     x = L[(q["seat"] - me) % 6]; need(len(x) == len(want) and all(abs(a - b) <= o for a, b, o in zip(x, want, odd)), f"{n}: marks {x} at seat {q['seat']}, should be {want}")
             look = "[document.querySelector('#table').querySelectorAll('.lit').length,document.querySelector('.msg.on')?.textContent," + SEATS + ",[...document.querySelectorAll('.card')].map(e=>{const r=e.getBoundingClientRect();return[e.code,Math.round(r.x),Math.round(r.y),Math.round(r.width)]}).sort()]"
             end = ev(look); g.screenshot(path=f"{out}/{name}-ends-{game}-{n}-end{'-BAD' * bool(found)}.png")
+            if n == 0:  # somebody who paid leaves: the empty seat keeps no result, the others keep theirs
+                gone = next(i for i in range(1, 6) if i in paid); s.t.command(s.ids[gone], {"type": "leave"}, s.now); p.give({**s.view(), "next_hand_at": int(at * 1000) + 120000}); g.wait_for_timeout(500)
+                need(not ev("[...document.querySelectorAll('.seat.empty .under *')].some(e=>e.textContent&&e.checkVisibility())"), "a seat somebody left has a result"); need({x[0]: x[1:] for x in ev(SEATS) if x[0] != gone and x[1]} == {x[0]: x[1:] for x in end[2] if x[0] != gone and x[1]}, "somebody left, and the results of the others changed"); g.screenshot(path=f"{out}/{name}-ends-{game}-left.png")
             errs = p.errs; p.b.close(); p = Browser(pw, name); p.version = 1; p.still(before); g = p.g  # comes back in the middle of it
             p.give({**v, "now": int(p.last[1] + 2000), "next_hand_at": int(at * 1000) + 120000}); g.wait_for_timeout(2600); g.evaluate("window.__still=true;document.dispatchEvent(new Event('visibilitychange'))"); g.wait_for_timeout(50); g.evaluate("window.__still=false"); g.wait_for_timeout(500)
             other = g.evaluate(look); broke = any("out of chips" in (x[1] or "") for x in (end, other)); need(all(abs(a - b) < 3 for x, y in zip(end[3], other[3]) for a, b in zip(x[1:], y[1:])) and [end[0], broke or end[1], end[2]] == [other[0], broke or other[1], other[2]], f"{n}: a page that went away in the middle shows {other[:3]}, the others {end[:3]}")

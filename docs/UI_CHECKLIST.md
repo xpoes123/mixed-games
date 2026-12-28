@@ -53,4 +53,5 @@ Safari, Firefox, a real phone, sound (listen to it), and how motion feels.
 - Run `tools/check_history.py`: the hand history after 1,000 hands, at five sizes and on a processor four times slower: every number beside a filter worked out a second time, filters together,
 - After every merge: `tools/check_together.py` (rake, side games, bounties and bombs all on; a flip for a stack; coming back with a credit line) and `tools/check_history.py --all-on`. A new thing a table can have on goes into both.
   the order, back to the same place, all hands into a file and in again.
+- Run `tools/check_evening.py`: the first lines of every game's rules lie on nothing and go with a tap or an action; leaving in half an hour, the mark at the seats and the question when it is over; the last round to Settle up; a pause as a guest sees it.
 - Run `tools/check_back.py`: every way back to a seat on a real server, at five sizes: tab closed, new device with and without a PIN, a name nobody has, a no from the old device, left, removed, and a PIN set from the seat.

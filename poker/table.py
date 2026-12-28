@@ -14,6 +14,7 @@ from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from poker.evening import EveningTable, LastRound, Leaving
 from poker.engine import CARDS, Hand, IllegalAction
 from poker.games import AUCTIONS, BOARD, DOUBLE, GAMES, ONCE, RANDOM, READY, SEATS as GAME_SEATS, SPLITS, Stakes, can_straddle, draw_game, name_of
 from poker.house import GAMES as HOUSE_GAMES, HouseTable, Round, cover as house_cover
@@ -480,6 +481,7 @@ COMMANDS: dict[str, tuple[str, type[Msg]]] = {
     "sit_out": ("member", Empty),
     "sit_in": ("member", Empty),
     "leave": ("member", Empty),
+    "leaving": ("member", Leaving),
     "watch": ("member", Empty),
     "show": ("member", Show),
     "rabbit": ("member", Rabbit),
@@ -510,6 +512,7 @@ COMMANDS: dict[str, tuple[str, type[Msg]]] = {
     "transfer": ("host", Target),
     "cohost": ("host", CoHost),
     "lock": ("host", Lock),
+    "last_round": ("host", LastRound),
     "unlock_pin": ("host", Target),
 }
 # All that somebody who watches may send, see watch.py.
@@ -623,8 +626,11 @@ class Clock:
     alone: float = 60  # after this long without the person, no more hands are dealt at a practice table
 
 
-class Table(HouseTable, WatchTable):
+class Table(HouseTable, WatchTable, EveningTable):
+    no = Refused
+
     def __init__(self, clock: Clock):
+        self._evening()
         self.clock = clock
         self.people: dict[str, Person] = {}
         self.gone: list[dict] = []  # ledger lines of people who left, oldest first
@@ -1595,6 +1601,8 @@ class Table(HouseTable, WatchTable):
         if len(self._ready()) < 2:
             raise Refused("need_players")
         self.status = "playing"
+        if self.closing and self.closing["over"]:
+            self.closing = None  # they play on
         self._record(now, "start", by=p.id)
         if not self.hand and not self.held:
             self._deal(now)
@@ -1874,6 +1882,7 @@ class Table(HouseTable, WatchTable):
         self.online.discard(p.id)
         self.own.pop(p.id, None)
         self.put_out = _without(self.put_out, p.id)
+        self.leaving = _without(self.leaving, p.id)
         self.missed = _without(self.missed, p.id)
         self.runs = _without(self.runs, p.id)
         if self.cohost == p.id:
@@ -1961,6 +1970,7 @@ class Table(HouseTable, WatchTable):
 
     def _schedule(self, now: float, at: float | None = None) -> None:
         """`at`: when a hand has just ended, the time it needs to be seen. Otherwise the usual pause."""
+        self._close_round(now)
         if self.status == "playing" and not self.hand and not self.flip and self.next_at is None and len(self._ready()) >= 2:
             self.next_at = at or max(now + self.clock.between_hands, self.own_until or 0)
         self._ask_choice(now)
@@ -2186,7 +2196,8 @@ class Table(HouseTable, WatchTable):
         if len(players) < 2:
             return
         dealer = next((p for p in players if p.id == self.chooser), self._next_button(players))
-        self.button = dealer.seat
+        was, self.button = self.button, dealer.seat
+        self._button_moved(was)
         if self.missed.get(dealer.id, 0) > 1:
             # Everybody waited for them twice and heard nothing. They still get this hand, and playing it brings them back.
             self.missed = _without(self.missed, dealer.id)
@@ -2881,7 +2892,7 @@ class Table(HouseTable, WatchTable):
             "people": [
                 {"id": p.id, "name": p.name, "seat": p.seat, "stack": chips[p.seat] if self._in_hand(p) else p.stack,
                  "sitting_out": p.sitting_out, "away": p.sitting_out and p.timed_out, "connected": p.id in self.online, "left": p.token is None,
-                 **({"bot": True} if p.id in self.bots else {}),
+                 **({"bot": True} if p.id in self.bots else {}), **({"leaving": _ms(self.leaving[p.id])} if p.id in self.leaving else {}),
                  "bank": int(p.bank + 0.001)}  # before the turn that is running; its own part is in the timer
                 for p in sorted(self.people.values(), key=lambda p: p.seat)],
             "watchers": [{"id": w.id, "name": w.name, "connected": w.id in self.online} for w in self.watchers.values()],
@@ -2917,6 +2928,7 @@ class Table(HouseTable, WatchTable):
             "choosing": self.choosing and {"seat": self.people[self.choosing["person"]].seat, "deadline": _ms(self.choosing["deadline"]),
                                            "games": self._choices(), "bomb": self._bomb_size(), "double": self.double, "house": self._house_offer()},
             "updating": self.held,
+            "last_round": self._last_round_view(),
             "next_hand_at": None if self.choosing or self.held and now >= (self._deal_at() or 0) else self.next_at and _ms(self._deal_at()),
             # The next hand is held up for these people, who are out of chips. It does not say whether they asked for more.
             "rebuy_wait": {"people": [p.id for p in self._broke()], "from": _ms(self.next_at)}
@@ -3056,7 +3068,7 @@ class Table(HouseTable, WatchTable):
               "choice", "draw", "choosing", "chooser", "orbit", "kept", "picked",
               "act_seconds", "bank_seconds", "bank_hands", "bomb", "bombing", "double", "doubling", "practice", "bots", "asleep", "cents", "straddle",
               "bounty", "bounty_card", "hot_streak", "named", "streak", "side", "side_amount", "side_cap", "rake", "rake_cap", "raked", "round", "aside", "short", "raises", "throws", "flip_wait",
-              "house", "house_next", "house_last", "house_past", "merged", "browsers", "put_out", "quiet", "missed", "sweat", "sweats", "runs", "credit", "credits", "coming", "passing")
+              "house", "house_next", "house_last", "house_past", "merged", "browsers", "put_out", "quiet", "missed", "sweat", "sweats", "runs", "credit", "credits", "coming", "passing", "closing", "leaving")
 
     def dump(self) -> tuple[dict, dict | None]:
         state = {k: getattr(self, k) for k in self._SAVED}
@@ -3095,7 +3107,7 @@ class Table(HouseTable, WatchTable):
                  "bomb": 0, "bombing": False, "double": False, "doubling": False, "practice": False, "bots": [], "asleep": False, "cents": False, "straddle": False,
                  "bounty": 0, "bounty_card": 0, "hot_streak": 0, "named": None, "streak": None, "side": "off", "side_amount": 0, "side_cap": 3, "rake": 0, "rake_cap": 0, "raked": 0, "round": None, "aside": {}, "short": None, "raises": {}, "throws": True, "flip_wait": {},
                  "house": False, "house_next": None, "house_last": None, "house_past": [],
-                 "merged": [], "browsers": {}, "put_out": {}, "quiet": [], "missed": {}, "sweat": True, "sweats": {}, "runs": {}, "credit": 0, "coming": {}, "passing": None,
+                 "merged": [], "browsers": {}, "put_out": {}, "quiet": [], "missed": {}, "sweat": True, "sweats": {}, "runs": {}, "credit": 0, "coming": {}, "passing": None, "closing": None, "leaving": {},
                  # Until Dec 28 2026 every limit was one that the host had agreed to.
                  "credits": {p["id"]: p["limit"] for p in state["people"] if p.get("limit")}, **state}
         if "auctions" in state:

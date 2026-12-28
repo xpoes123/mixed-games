@@ -6,6 +6,7 @@ import { entries, pressed, remember } from "./families.js";
 import { amount, hasCents, keys, line, num, setCents, signed, whole } from "./money.js";
 import { dealtIn, midway, wantsBet } from "./house.js";
 import { showRules } from "./rules.js";
+import { laterRow } from "./evening.js";
 import { snd } from "./sound.js";
 import { EMOTES, isEmote } from "./talk.js";
 
@@ -194,7 +195,7 @@ export async function run(promise, btn, done, words) {
 
 // ---------- questions used from more than one place ----------
 
-const myself = (s) => s.people.find((p) => p.id === s.you.id);
+export const myself = (s) => s.people.find((p) => p.id === s.you.id);
 const flipSizes = (s) => [5, 25, 50].map((n) => n * (s.table.stakes.big_blind || 10));
 const offersFlips = (s) => s.you.can.includes("approve"); // host and co-host. Anybody else's flip is a proposal, for the majority to decide
 const myFlip = (s) => offersFlips(s) || s.flip_by?.person === s.you.id; // may this person call off the one that is on
@@ -449,7 +450,7 @@ export function askLeave(send, state) {
     : state.house.phase === "bets" && state.house.players.at(-1).person !== me.id ? "Your bet comes back. " : "This round is played to its end, and your chips in it still count. ";
   const aside = state.round?.people.find((x) => x.person === me.id)?.aside;
   const d = ask({
-    title: "Leave the table?", ok: "Leave", danger: true, fields: canWatch(state) ? [button("Leave the seat and watch", async (e) => { if (await run(send("watch"), e.currentTarget)) d.close(); }, "btn wide")] : [],
+    title: "Leave the table?", ok: "Leave", danger: true, fields: [!alone && laterRow(send, state, Date.now() + skew, () => d.close()), canWatch(state) && button("Leave the seat and watch", async (e) => { if (await run(send("watch"), e.currentTarget)) d.close(); }, "btn wide")].filter(Boolean),
     body: alone ? "You are the last one here, so the table closes for good."
       : `${left}${aside ? `The ${num(aside)} you set aside for the ${state.round.kind === "stand" ? "stand-up" : "squid"} round goes to the others. ` : ""}You leave with ${num(me.stack)} chips and your seat opens up. The ledger keeps your result${me.stack ? ", and if you come back you come back with these chips" : ""}.`,
     onOk: () => send("leave").catch((e) => { if (e.message !== "closed") throw e; }),
@@ -524,11 +525,11 @@ export function settle(ledger) {
   }
 }
 const settleText = (s) => settle(s.ledger).map((p) => `${p.from} pays ${p.to} ${num(p.amount)}`);
-function showSettle(s) {
+export function showSettle(s) {
   const lines = settle(s.ledger);
   dialog("Settle up", lines.length ? el("ul", { class: "settle" }, lines.map((p) => el("li", {}, el("span", {}, el("b", {}, p.from), " pays ", el("b", {}, p.to)), el("b", {}, num(p.amount))))) : el("p", {}, "Nobody owes anything."),
     s.ledger.some((r) => r.person === "rake") && el("p", { class: "note" }, "The rake is nobody's at the table. Agree on who keeps it."),
-    el("p", { class: "note" }, s.hand ? "Up to the last hand. The one being played is not in it yet." : "Up to the last hand."), lines.length && button("Copy", () => copy(settleText(s).join("\n"), "Payments copied."), "btn wide"));
+    el("p", { class: "note" }, midway(s) ? "Up to the last hand. The one being played is not in it yet." : "Up to the last hand."), lines.length > 0 && button("Copy", () => copy(settleText(s).join("\n"), "Payments copied."), "btn wide"));
 }
 
 const byNet = (ledger) => [...ledger].sort((a, b) => (a.person === "rake") - (b.person === "rake") || b.net - a.net || a.name.localeCompare(b.name));
@@ -1144,7 +1145,7 @@ function settingsView(send, now) {
     let dirty = false, shown = "";
     const error = el("p", { class: "error", role: "alert" }), save = el("button", { class: "btn white wide", disabled: true }, "Save");
     const still = () => { tidy(); save.disabled = !dirty; };
-    const node = el("form", { oninput: () => { dirty = true; error.textContent = ""; still(); } }, parts, error, save, el("p", { class: "note" }, "Changes start with the next hand."));
+    const node = el("form", { oninput: () => { dirty = true; error.textContent = ""; still(); } }, parts, error, el("p", { class: "note" }, "Changes start with the next hand."), el("div", { class: "saves" }, save));
     node.onsubmit = async (e) => {
       e.preventDefault();
       const s = now(), fields = form.read(s);
@@ -1251,9 +1252,10 @@ function settingsView(send, now) {
   const move = button("Move to another device", () => askMove(send, now), "btn wide");
   const pin = button("", () => askPin(send, now()), "btn wide");
   const ahead = button("Pick your game", () => askPick(send, now), "btn wide");
-  const leave = button("Leave table", () => askLeave(send, now()), "btn wide redtext");
+  const leave = button("Leave table", () => askLeave(send, now()), "btn wide redtext"), exits = el("div", { class: "pair" }, sit, leave), round = button("", (e) => cmd("last_round", { on: !lastOn(now()) })(e), "btn wide");
   const flip = button("", () => askFlip(send, now), "btn wide"), noFlip = button("Call off the flip", cmd("flip_cancel"), "btn wide"), okFlip = button("Approve the flip", cmd("flip_ok"), "btn wide");
   const lockNote = el("p", { class: "note" }), others = el("p", { class: "note" }, "The host sets the games, the blinds and the rest.");
+  const lastOn = (s) => !!s.last_round && !s.last_round.over;
   const vol = el("input", { type: "range", class: "vol", min: 0, max: 1, step: .05, oninput: (e) => setLook("vol", +e.target.value), onchange: () => snd.call() });
   const sound = el("input", { type: "checkbox", onchange: (e) => setLook("mute", !e.target.checked) });
   const under = el("input", { type: "checkbox", onchange: async () => { await run(send("straddle", { on: under.checked }), under); under.checked = now().you.straddle; } });
@@ -1265,7 +1267,7 @@ function settingsView(send, now) {
   const looks = [["cloth", "Felt"], ["felt", "Felt colour"], ["pat", "Card back"], ["back", "Back colour"], ["face", "Cards"], ["deck", "Suit colours"]].map(([k, label]) => pick(k, label));
   // What is only yours, and what changes the table for everybody. The second is there for the host and co-host alone, each with what they may do.
   const parts = {
-    you: ["Yours", el("section", {}, ahead, runs.node, underRow, sit, move, pin, leave, amounts(), el("label", { class: "check" }, talk, "Messages and emotes at the seats"), thingsRow, el("h3", {}, "Sound"), el("label", { class: "check" }, sound, "Sound on"), field("Volume", vol))],
+    you: ["Yours", el("section", {}, exits, ahead, runs.node, underRow, move, pin, amounts(), el("label", { class: "check" }, talk, "Messages and emotes at the seats"), thingsRow, el("h3", {}, "Sound"), el("label", { class: "check" }, sound, "Sound on"), field("Volume", vol))],
     look: ["Appearance", el("section", {}, looks.map((draw) => draw()))],
     host: ["Host", el("section", {}, lock, lockNote, others, form.node)],
   };
@@ -1298,7 +1300,7 @@ function settingsView(send, now) {
       if (hosts !== was) {
         heads.at(-1).hidden = !hosts;
         if (!hosts && part === "host") show("you");
-        if (hosts) { lock.before(play); others.before(flip, okFlip, noFlip); } else sit.before(play, flip, noFlip); // a player may propose a flip, and pause while the host is away
+        if (hosts) { lock.before(play, round); others.before(flip, okFlip, noFlip); } else exits.after(play, flip, noFlip); // a player may propose a flip, and pause while the host is away
       }
       ahead.hidden = !canPick(s);
       underRow.hidden = !s.table.straddle || !can("straddle");
@@ -1309,6 +1311,8 @@ function settingsView(send, now) {
       text(sit, me?.sitting_out ? "Deal me in" : "Sit out next hand");
       play.hidden = !can("start") || s.table.status === "waiting" && !can("settings");
       text(play, { waiting: "Start the game", playing: "Pause after this hand", paused: "Resume" }[s.table.status]);
+      round.hidden = !can("last_round") || !!s.table.practice || s.table.status === "waiting" || !!s.last_round?.over;
+      text(round, lastOn(s) ? "Take the last round back" : "Last round");
       move.hidden = !can("move");
       pin.hidden = !can("set_pin") || !!s.table.practice;
       text(pin, s.you.has_pin ? "Change your PIN" : "Set a PIN");

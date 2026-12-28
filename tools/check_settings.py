@@ -17,7 +17,7 @@ CUT = """(root)=>[...document.querySelectorAll(root+' :is(.seg span,.sections bu
 
 def gameshort(t):
     """The name of the game as the felt has it, as far as it is the same on every screen."""
-    return {"nlhe": "HOLD'EM", "sohe": "SOHE", "sobacc": "SOHE BACC", "sojack": "SOHE JACK", "sodraw": "SOHE DRAW", "tictac": "TIC TAC", "tictacbacc": "TIC TAC BACC", "plo": "PLO", "plo5": "PLO", "plo6": "PLO", "drawmaha49": "49"}.get(g := t.games[t.game_index], g.upper())
+    return {"nlhe": "HOLD'EM", "sohe": "SOHE", "sobacc": "SOHE BACC", "sojack": "SOHE JACK", "sodraw": "SOHE DRAW", "tictac": "TIC TAC", "tictacbacc": "TIC TAC BACC", "plo": "PLO", "plo5": "PLO", "plo6": "PLO", "drawmaha49": "49", "pass49": "49", "auctionplo": "AUCTION"}.get(g := t.games[t.game_index], g.upper())
 
 
 def random_games(pw, size, out):

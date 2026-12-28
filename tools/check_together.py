@@ -37,6 +37,7 @@ def table(**kw):
 
 
 def deal(s, game="nlhe", bomb=False):
+    for on in (False, True): s.t.command(s.t.host, {"type": "last_round", "on": on}, s.now)  # it runs all along, and starts over so that it does not end the check
     for _ in range(60):
         if s.t.hand: return
         if s.t.choosing: s.t.command(s.t.choosing["person"], {"type": "choose_game", "game": game, "bomb": bomb}, s.now)
@@ -170,7 +171,7 @@ def back(p, g, ev, need, shot, words, settled, fits, host, shut):
     # The browser's files come from the first page's routes.
     q.route("**/*", p._file); q.route("**/api/**", lambda r: r.fulfill(json=t.status_for(digest("1"), s.now))); q.goto("http://table.test/t/" + "x" * 16); q.wait_for_timeout(700)
     if q.locator("#gate button:visible", has_text="Take a seat").count(): q.locator("#gate button:visible", has_text="Take a seat").first.click(); q.wait_for_timeout(200)
-    text = q.locator("#gate").inner_text(); need(f"You come back with {has:,}" in text, "their page does not name the chips"); need(not q.locator("#ask [name=stack]").is_visible(), "their page asks for a buy-in"); need(q.locator("#ask [name=limit]").is_visible(), "their page has no limit"); q.screenshot(path=f"{OUT}/{SIZE}-back-their-page.png"); q.close()
+    q.evaluate("document.getElementById('ask-more').open=true"); text = q.locator("#gate").inner_text(); need(f"You come back with {has:,}" in text, "their page does not name the chips"); need(not q.locator("#ask [name=stack]").is_visible(), "their page asks for a buy-in"); need(q.locator("#ask [name=limit]").is_visible(), "their page has no limit"); q.screenshot(path=f"{OUT}/{SIZE}-back-their-page.png"); q.close()
     t.request(digest("1"), parse(SeatRequest, {"name": name, "limit": 4000}), None, s.now); p.push(); g.wait_for_timeout(500)
     need(f"{name} is back with {has:,}, what they left with" in words("#notices"), "the host reads " + words("#notices")); shot("notice")
     g.keyboard.press("p"); g.wait_for_timeout(450); fits("request"); card = g.locator(".request"); need(f"Comes back with the {has:,}" in card.inner_text() and card.get_by_label("Chips").is_disabled() and card.get_by_label("Chips").input_value() == f"{has:,}", "the request: " + card.inner_text()); shot("request")

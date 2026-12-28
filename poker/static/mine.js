@@ -15,3 +15,5 @@ export const recall = (code) => all().find((t) => t.code === code) || {};
 export const keep = (code, what) => save([{ ...recall(code), code, ...what }, ...all().filter((t) => t.code !== code)]);
 export const forget = (code) => save(all().filter((t) => t.code !== code));
 export const seatedAt = () => all().filter((t) => t.seated).map((t) => t.code);
+/** What they called themselves last, for the next table. */
+export const lastName = () => all().find((t) => t.name)?.name || "";

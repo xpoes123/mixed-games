@@ -44,6 +44,8 @@ def about(state):
 def test_only_the_host_and_co_host_learn_who(s):
     a, b, c = table(s, 3)
     assert a.state["phones"] == [] and not about(b.state) and not about(c.state)
+    for p in (a, b, c):
+        p.wait(lambda x: all(q["connected"] for q in x["people"]))  # that somebody has just connected is told too, and must not be counted
     frames = len(b.got), len(c.got)
     says(c, True)
     a.wait(lambda x: x["phones"] == [c.id])

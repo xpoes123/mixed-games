@@ -8,6 +8,7 @@ import {askLeave, askRebuy, askSeat, canWatch, comesDouble, flipAgain, justBroke
 import {midway, mountRound} from './house.js';
 import {auctioning, mountAuction, wantsBid} from './auction.js';
 import {mountSides} from './sides.js';
+import {minutes} from './evening.js';
 import {chances, refused} from './chances.js';
 import {countOf, nets, partsWon, rakeOf, rakeShares} from './ending.js';
 import {FOUR, LINES, LINES4} from './review-worker.js';
@@ -917,7 +918,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
       const L = [...won].sort((a, b) => (b[0] == S.you.seat) - (a[0] == S.you.seat) || b[1] - a[1]), hands = new Map(live.map(p => [p.seat, of(part, p, n || 1)]));
       const same = new Set(L.map(([s]) => hands.get(s)?.k)).size == 1, word = s => { const v = hands.get(s); return !v ? '' : part == 'points' ? ' with ' + v.k : (VALUE[part] ? ' with ' : ', ') + partWord(part, v); }, takes = ([s, a]) => who(s) + fmt(a);
       out.push({text: at + (L.length == 1 ? takes(L[0]) + word(L[0][0]) : same ? 'split pot' + word(L[0][0]) : L.map(takes).join(', ')),
-        top: `${PART[part]}${run ? (double(h) ? SIDES(h).map(x => ', ' + x) : [', first', ', second'])[run - 1] : ''}` + (same && hands.get(L[0][0]) ? ': ' + (part == 'points' ? hands.get(L[0][0]).k : partWord(part, hands.get(L[0][0]))) : ''), below: L.length > 1 && same ? 'Split pot' : !g.big && L.length > 1 && L.map(takes).join(', ').length > 30 ? takes(L[0]) + others(L.length - 1) : L.map(takes).join(', '),
+        top: `${PART[part]}${run ? (double(h) ? SIDES(h).map(x => ', ' + x) : [', first', ', second'])[run - 1] : ''}` + (same && hands.get(L[0][0]) ? ': ' + (part == 'points' ? hands.get(L[0][0]).k : partWord(part, hands.get(L[0][0]))) : ''), below: L.length > 1 && same ? 'Split pot' : L.length > 1 && L.map(takes).join(', ').length > (g.big ? 62 : 30) ? takes(L[0]) + others(L.length - 1) : L.map(takes).join(', '),
         use: new Set(L.flatMap(([s]) => hands.get(s)?.use || [])), from: L[0][0], five: hands.get(L[0][0])?.use, run, split: true, part, won, takes: won});
     };
     const own = names.find(x => boardless(h.game, x));
@@ -1161,7 +1162,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
       const hp = S.hand && S.hand.players.some(x => x.seat == p.seat && x.person == who.id), playing = hp && !S.hand.done || S.house && S.house.phase != 'done' && S.house.players.some(x => x.person == who.id);
       const showing = S.hand?.done && S.hand.players.some(x => x.seat == p.seat && x.person == who.id && !x.folded) || S.house?.players.some(x => x.person == who.id && x.hands.length); // their cards are there
       p.tag.classList.toggle('late', !who.connected); // someone just let in needs a moment to connect
-      p.tag.textContent = showing ? '' : who.left ? 'Left' : !who.stack && !playing ? 'No chips' : who.sitting_out && !who.away && !playing ? 'Sitting out' : who.away && (p.i || !playing) || !who.connected && p.i ? 'Away' : S.hand && !S.hand.done && !hp ? 'Next hand' : sees(who.id);
+      p.tag.textContent = showing ? '' : who.left ? 'Left' : !who.stack && !playing ? 'No chips' : who.sitting_out && !who.away && !playing ? 'Sitting out' : who.away && (p.i || !playing) || !who.connected && p.i ? 'Away' : S.hand && !S.hand.done && !hp ? 'Next hand' : sees(who.id) || p.i && who.leaving && (minutes(who.leaving, serverNow()) ? minutes(who.leaving, serverNow()) + ' min left' : 'Leaving') || '';
     }
     root.classList.toggle('siding', !S.house && (S.table.side != 'off' || !!S.round || !!S.table.hot_streak)); side.stake();
   }

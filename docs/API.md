@@ -446,6 +446,9 @@ Error `no_double`: see Random games. Error `too_many_players`: more people are s
 **`cohost`** `{"id": 29, "type": "cohost", "person": "c96fe4c7b93eb33c"}`, or `null` for nobody. A co-host may `approve`, `decline` and `rebuy_answer` only.
 **`lock`** `{"id": 30, "type": "lock", "locked": true}`: no new requests. Those already waiting stay. Taking a seat back by
 link or PIN still works.
+**`last_round`** (host) `{"id": 60, "type": "last_round", "on": true}`: the button comes to everybody who plays once more, then the table pauses, see `state.last_round`. The hand that runs does not count. `false` takes it back. `start` after it
+is over goes on as usual. Error `invalid` before the first hand and at a practice table.
+**`leaving`** `{"id": 61, "type": "leaving", "minutes": 30}`: 15, 30 or 60 from now, `null` to take it back. Only a mark for the others, see `people[].leaving`. The server does nothing when the time is over; the person's own page asks them.
 **`set_pin`** `{"id": 47, "type": "set_pin", "pin": "864209", "old": "135790"}`: sets or changes your own PIN. `old` is needed when `you.has_pin`, else `invalid`. A wrong one is `wrong_pin` and counts as one of the 5 tries; `pin_locked` once they
 are used up, also with the right one. `forbidden` at a practice table. 5, then 1 every 30 seconds. It takes a tenth of a second or more. The table is not told.
 **`unlock_pin`** `{"id": 31, "type": "unlock_pin", "person": "c96fe4c7b93eb33c"}`: clears a locked PIN, see `pin_locked`.
@@ -483,7 +486,7 @@ If your connection is slow, states in between are skipped. For animation and sou
  "ledger": [{"person": "9c40d0b4f9c16bb9", "name": "Maya", "bought_in": 1000, "stack": 1000, "net": 0, "left": false},
             {"person": "c96fe4c7b93eb33c", "name": "Leo", "bought_in": 1000, "stack": 1000, "net": 0, "left": false},
             {"person": "8316f8df63c0b658", "name": "Priya", "bought_in": 1000, "stack": 1000, "net": 0, "left": false}],
- "rebuys": [], "bankrolls": [], "rebuy_wait": null, "pays": [], "round": null, "streak": null, "squid": null, "winner": null, "short": null,
+ "rebuys": [], "bankrolls": [], "rebuy_wait": null, "pays": [], "round": null, "streak": null, "squid": null, "winner": null, "last_round": null, "short": null,
  "house": null, "house_past": [],
  "hand": {"hand": "8066b58c309b3501", "game": "nlhe", "name": "No Limit Hold'em", "bomb": null, "button": 0, "turn": 0, "to_act": 0,
           "done": false, "street": "preflop", "pot": 15, "board": [], "pots": [], "wins": [],
@@ -516,9 +519,10 @@ If your connection is slow, states in between are skipped. For animation and sou
 | `table.status` | `waiting` (never started), `playing`, `paused`. A hand can still be finishing while `paused` |
 | `table.game`, `hands_left`, `next_game` | the current game, hands left in it counting this one, and what follows. With dealer's choice `hands_left` and `next_game` are `null` and `rotate_every` is not used. With random games `next_game` is `null`, and `hands_left` is 0 while the game of the next hand is still to be drawn |
 | `you.can` | types you may send at all. `act` is always there; whether it is your turn is `legal` |
+| `last_round` | `null`, or `{"at", "hands", "over"}`: called at `at`, so many hands after the one that runs. `over`: it has been played, and `table.status` is `"paused"`; the page opens the ledger once. For everybody, also who watches |
 | `you.put_out` | `null`, or the name of the host who sat you out. `null` again when you are back in or say `sit_out` yourself |
 | `you.move_request` | `null` or `{"request": "...", "until": 1798334260595}`: ask "Is this you on a new device?" |
-| `people` | in seat order. `connected` turns false only after 5 seconds without any socket, so a phone that changes network does not flicker. `away`: `sitting_out`, and only because their time ran out. `left`: gone, seat held until the hand ends. `stack`: chips behind, bets already taken off. 0 means broke or all in: offer `rebuy` when no hand is running or they are not in it |
+| `people` | in seat order. `connected` turns false only after 5 seconds without any socket, so a phone that changes network does not flicker. `away`: `sitting_out`, and only because their time ran out. `left`: gone, seat held until the hand ends. `leaving`: only there if they said when they must go, in ms; it stays when that time is over. `stack`: chips behind, bets already taken off. 0 means broke or all in: offer `rebuy` when no hand is running or they are not in it |
 | `watchers` | who is watching, in the order they came. Everybody sees it |
 | `ledger` | everyone who ever sat, see below. The sum of `net` is always 0 |
 | `rebuys` | open and approved-but-waiting requests, oldest first: `{"person", "name", "amount", "at", "approved", "limit"}`. Host and co-host see all, a player only their own, so for them it is `[]` or one entry |

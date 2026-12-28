@@ -26,6 +26,7 @@ One Python 3.12+ process, one uvicorn worker, FastAPI + WebSocket, SQLite, vanil
 | `poker/engine.py` | `Hand`: deck, seals, legal actions, apply, per-viewer view | games.py |
 | `poker/house.py` | a round of blackjack or baccarat with the button as the bank, and the table's side of it | engine.py |
 | `poker/table.py` | people, join requests, seats, stacks, rotation, timers, `view_for(person)`. No I/O | engine.py |
+| `poker/evening.py` | the end of an evening, the table's side of it: the last round, and who must go when | table.py |
 | `poker/watch.py` | people who watch, the table's side of it: a list of their own, and what they are sent and may send | table.py |
 | `poker/bots.py` | what a bot does with the state its seat is sent. Also used by `tools/bots.py` | PokerKit |
 | `poker/store.py` | SQLite: the tables, and the game log | nothing |
@@ -340,6 +341,10 @@ who is not a member.
 - Showing your cards to somebody who has folded: tap their seat. "Show Leo my cards" stands above the things to throw, apart from them, and asks once more in another place, because it cannot be taken back.
   Shift C goes straight to the question. They see the cards at your seat with what they make and "Only you"; the others see a short note and "Sees Maya" at the seat. Win chances are not worked out from these cards.
   When the hand ends they turn face down again, unless they are shown to all. On by default; the host can switch it off for the table (`sweat`).
+- Last round: the host says it, everybody sees it once on the felt and then how many hands are left beside the name of the game. The hand that runs does not count. After it the button goes to or past everybody who could be dealt in when it was
+  said; who sits down later is not counted, who leaves or sits out is not waited for. Then the table pauses, and each page opens the ledger with Settle up, once in a browser. A flip that was asked for is played first. The host can take it back, or play on after it.
+- Leaving in 15, 30 or 60 minutes, from the dialog of Leave: the others see the minutes at the seat, then "Leaving". When the time is over only that person is asked, Leave or Stay. Nobody is ever sat out or removed by it.
+- The first time a browser is dealt a game, one or two lines of its rules (`FIRST` in static/rules.js) stand where the notices stand, until a tap, their first action or the end of the hand; in an auction until all bids are in. Not for Hold'em, in a flip or while watching.
 - Sitting out starts with the next hand and never folds the one you are in. It holds up no deal.
 - Everyone sees whose turn it is, never whether they have queued an action.
 - Before your turn: Check / fold, Check, Call any. Once someone bets they read Fold, Call 40, Call any. Call 40 clears if the

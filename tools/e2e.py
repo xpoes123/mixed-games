@@ -374,6 +374,7 @@ async def join(w: World) -> str:
     await expect(g.get_by_text("Maya is hosting.")).to_be_visible()
     await g.get_by_role("button", name="Take a seat").click()
     await g.locator("#ask").get_by_label("Your name", exact=True).fill("Leo")
+    await g.locator("#ask-more summary").click()
     await g.get_by_label("Note to the host").fill("Sam's brother")
     await g.get_by_role("button", name="Ask for a seat").click()
     await expect(g.get_by_role("heading", name="Asking Maya")).to_be_visible()
@@ -527,6 +528,7 @@ async def leave(w: World) -> str:
     chips = f"{line['stack']:,}"
     await b.button("Ask for a seat").click()
     await expect(b.page.locator("#ask-back")).to_contain_text(f"You come back with {chips}")
+    await b.page.evaluate("document.getElementById('ask-more').open=true")
     await expect(b.page.locator("#ask [name=stack]")).to_be_hidden()
     await b.page.screenshot(path=SHOTS / "back-ask.png")
     await b.page.locator("#ask").get_by_label("Your name", exact=True).fill("Leo")
@@ -701,6 +703,7 @@ async def watching(w: World) -> str:
     shot = lambda p, what: p.page.screenshot(path=SHOTS / f"watching-{what}.png")
     await c.page.goto(f"/t/{w.code}")
     await c.page.locator("#to-watch").click()
+    await c.page.evaluate("document.getElementById('ask-more').open=true")
     await expect(c.page.locator("#ask [name=stack]")).to_be_hidden()
     await c.page.locator("#ask").get_by_label("Your name", exact=True).fill("Ines")
     await shot(c, "1-ask")

@@ -7,12 +7,13 @@ import { mountTalk } from "./talk.js";
 import { mountThrows } from "./throw.js";
 import { dealtIn, midway, wantsBet } from "./house.js";
 import { showRules } from "./rules.js";
+import { lastRound, lastWords, mountFirst, timeUp } from "./evening.js";
 import { amount, hasCents, num, setCents, signed } from "./money.js";
 import { makeClock, makeSync } from "./sync.js";
 import { snd } from "./sound.js";
-import { forget, keep, recall, seatedAt } from "./mine.js";
+import { forget, keep, lastName, recall, seatedAt } from "./mine.js";
 import { askFlip, askBankroll, askGiveSeat, askLeave, askMove, askPick, askRebuy, bankrollAsk, canPick, comesDouble, copyLink, dealersChoice, dialog, el, gameName, gamesForm, blindsRow, hush, icon, mountPanel, MOST, NAME, openBankrolls, openRebuys, run, toast, undrawn,
-  rebuyBelow, shortName, leftToBuy, usualRebuy, usualStack, why } from "./panel.js";
+  rebuyBelow, shortName, showSettle, leftToBuy, usualRebuy, usualStack, why } from "./panel.js";
 
 const $ = (id) => document.getElementById(id);
 const code = location.pathname.startsWith("/t/") ? location.pathname.slice(3) : null;
@@ -55,7 +56,7 @@ function screen(name) {
   $("pin-note").textContent = `With it you are in at once. Without it ${info.host} is asked.`;
   $("no-pin").hidden = true;
   $("no-pin").textContent = `Ask ${info.host} instead`;
-  if (code && ["ask", "pin"].includes(name)) $(name).elements.name.value ||= recall(code).name || "";
+  if (code && ["ask", "pin"].includes(name)) $(name).elements.name.value ||= recall(code).name || lastName();
   if (name === "ask") sameStack();
   preview();
   const first = $(`s-${name}`).querySelector("input");
@@ -261,6 +262,7 @@ submit("pin", async (f) => {
   }
   await refresh();
 });
+$("ask").addEventListener("invalid", () => { $("ask-more").open = true; }, true); // or the browser cannot show which field it means
 $("no-pin").onclick = () => { $("pin").elements.pin.value = ""; $("pin").requestSubmit(); };
 $("to-ask").onclick = () => askFor();
 $("to-pin").onclick = () => screen("pin");
@@ -327,15 +329,17 @@ async function enter() {
   $("room").hidden = false;
   document.title = info.title;
   keep(code, { seated: true, asked: null, left: null, until: 0 });
-  const r = room = { state: null, leaving: false, parts: [], away: 0, later: 0, told: null, kept: [] };
+  const r = room = { state: null, leaving: false, parts: [], away: 0, later: 0, told: null, kept: [], first: mountFirst() };
   const send = (type, fields) => {
     if (type === "leave") r.leaving = true;
+    if (type === "act" || type === "bid") r.first.done();
     return r.conn.send(type, fields).catch((e) => { if (e.message !== "closed") r.leaving = false; throw e; });
   };
   r.send = send;
   r.panel = mountPanel($("panel"), { send, code });
   if (innerWidth >= 1200 && localStorage.getItem("poker.panel") === "open") r.panel.open("players");
   const clock = makeClock();
+  r.clock = clock;
   r.sync = makeSync({ send });
   r.table = r.sync.table = mount(table.mountTable, $("table"), { send: r.sync.send, now: clock.now, idle: () => { r.sync.idle(); if (room === r && r.state) tellRest(); } }, "The table did not load. Reload the page.");
   r.choose = mountChoose(r.table, { send, now: clock.now, done: () => room === r && r.told && drawTop(r.told) });
@@ -357,6 +361,7 @@ function closeRoom() {
   if (!room) return;
   clearTimeout(room.away);
   clearTimeout(room.later);
+  clearTimeout(room.timeUp);
   record();
   room.conn.close();
   room.sync.stop();
@@ -411,6 +416,7 @@ function tellRest() {
   const s = room.sync.told(), behind = room.sync.behind();
   if (s !== room.told || behind !== room.behind) {
     if (s !== room.told) try { room.panel.update(s); } catch (e) { broke("panel", e); }
+    if (s !== room.told) lastRound(code, room.told, s, room.table.note || (() => {}), () => { room.panel.open("ledger"); if (!document.querySelector("dialog[open]")) showSettle(s); });
     room.told = s;
     room.behind = behind;
     if (s === room.state) record();
@@ -434,6 +440,7 @@ const NAV = [ // id, label, key, icon, action
   ["players", "Players", "P", "people", () => room.panel.toggle("players")],
   ["settings", "Settings", "S", "settings", () => room.panel.toggle("settings")],
   ["keys", "Keys", "?", "keys", () => showKeys()],
+  ["leave", "Leave", "\u21e7X", "close", () => askLeave(room.send, room.state)],
 ];
 /** Phones get the small bar, so the table stays in sight. The word stands beside the button until it was used once. */
 function talk() {
@@ -459,8 +466,10 @@ function drawTop(s) {
   stakes.textContent = flip ? "" : `${num(t.stakes.small_blind)}/${num(t.stakes.big_blind)}`;
   const soon = !s.house && !drawing && t.game !== id, next = drawing ? id !== "random" && "random" : soon ? t.game : chance ? id !== "random" && "random" : t.choice === "off" && t.games.length > 1 && t.next_game !== t.game && t.next_game;
   more.textContent = next ? `${say(next)}${soon && t.drawn?.bomb ? ", bomb" : ""} ${!soon && t.hands_left > 1 ? `in ${t.hands_left} hands` : "next hand"}` : t.practice ? "Practice" : t.title;
+  if (lastWords(s)) more.textContent = lastWords(s);
+  $("game").classList.toggle("last", !!lastWords(s));
   const picks = canPick(s), mine = s.you.pick;
-  if (picks && !next) more.textContent = mine ? `${mine.always ? "Always" : "Next"}: ${shortName(mine.game, mine.double)}${mine.bomb ? ", bomb" : ""}` : "Pick your game";
+  if (picks && !next && !lastWords(s)) more.textContent = mine ? `${mine.always ? "Always" : "Next"}: ${shortName(mine.game, mine.double)}${mine.bomb ? ", bomb" : ""}` : "Pick your game";
   $("game").disabled = false;
   $("game").title = picks ? "Pick your game for when you get the button (N)" : "Rules (W)";
   $("nav-link").hidden = !!t.practice;
@@ -547,14 +556,23 @@ function noticesFor(s) {
   if (s.you.put_out && !inHand) add("out", `${s.you.put_out} sat you out.`); // "I'm back" is the big button below
   if (me?.away) add("away", inHand ? "You ran out of time. From the next hand you are away." : "You ran out of time, so you are away.");
   if (s.updating) add("update", midway(s) ? "Updating the site after this hand." : "Updating the site. The next hand comes in a moment.");
-  if (s.you.watching) return out; // the felt says what the table waits for
+  const paused = () => (midway(s) || s.hand?.board.length || s.house) && add("paused", midway(s) ? "Pausing after this hand." : "The game is paused."); // else the felt says it
+  if (s.you.watching) { if (s.table.status === "paused" && !s.last_round?.over) paused(); return out; } // the felt says what else the table waits for
+  const now = room.clock.now();
+  if (timeUp(s, now)) add("time", "It is time to leave, as you said.", ["Stay", go("leaving", { minutes: null })], ["Leave", () => askLeave(send, room.state), "white"]);
+  clearTimeout(room.timeUp);
+  if (me?.leaving > now) room.timeUp = setTimeout(() => room?.told && drawNotices(room.told), Math.min(me.leaving - now + 200, 2 ** 31 - 1));
   const ready = s.people.filter((p) => !p.left && !p.sitting_out && p.stack > 0).length, copy = !s.table.practice && ["Copy link", () => copyLink(code)];
   if (s.table.status === "waiting") {
     if (!can("settings")) { /* the felt says who we are waiting for */ }
     else if (ready < 2) out.length || add("alone", "Send friends the link. Starting needs 2 players.", ["Copy link", () => copyLink(code), "white"]);
     else add("start", `${ready} players are ready.`, copy, ["Start", go("start"), "white"]);
-  } else if (s.table.status === "paused" && can("start")) add("paused", midway(s) ? "Pausing after this hand." : "The game is paused.", ["Resume", go("start"), "white"]);
+  } else if (s.last_round?.over && s.table.status === "paused") midway(s) || add("over", "The last round is over.", ["Settle up", () => showSettle(room.state)], can("start") && ["Play on", go("start")]);
+  else if (s.table.status === "paused" && can("start")) add("paused", midway(s) ? "Pausing after this hand." : "The game is paused.", ["Resume", go("start"), "white"]);
+  else if (s.table.status === "paused") paused();
   else if (s.table.status === "playing" && !s.table.practice && ready < 2 && !midway(s)) add("few", "Dealing needs 2 players with chips.", copy);
+  const lines = room.first.get(s);
+  if (lines) out.push({ key: "first", words: lines.join(" "), lines, actions: [], tap: () => { room.first.done(); drawNotices(room.told); } });
   return out;
 }
 
@@ -568,11 +586,12 @@ function drawNotices(s) {
     const node = el("div", { class: "notice", id }, el("p", { title: n.words }, n.words), n.actions.length > 0 && el("div", {}, n.actions.map(([label, fn, cls = "", role]) =>
       // A second tap meant for the last notice must not land on the one that took its place.
       el("button", { type: "button", class: `btn ${cls}`, "data-role": role, onclick: (e) => { if (Date.now() - born > 400) fn(e); } }, label))));
+    if (n.lines) { node.classList.add("first"); node.onclick = n.tap; node.firstChild.replaceWith(...n.lines.map((x) => el("p", {}, x))); }
     node.shape = shape;
     return node;
   });
   if (nodes.length !== box.children.length || nodes.some((n, i) => n !== box.children[i])) box.replaceChildren(...nodes);
-  const more = list.slice(1).filter((n) => n.key !== "start").length; // people waiting, not our own Start button
+  const more = list.slice(1).filter((n) => n.key !== "start" && n.key !== "first").length; // people waiting, not our own Start button
   if (nodes[0]) nodes[0].dataset.more = more ? `${more} more` : "";
 }
 
@@ -694,6 +713,7 @@ addEventListener("hashchange", async () => {
 
 (async () => {
   if (!code) {
+    $("create").elements.name.value = lastName();
     $("create").elements.title.value = `${new Date().toLocaleDateString("en-US", { weekday: "long" })} night`;
     screen("create");
     return drawMine();
