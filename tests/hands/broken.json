@@ -1,5 +1,5 @@
 [
-{"why": "other version", "file": "nlhe-side-pot", "edits": [["set", ["v"], 14]], "error": "hand: only versions 1 to 13 can be read", "at": null},
+{"why": "other version", "file": "nlhe-side-pot", "edits": [["set", ["v"], 15]], "error": "hand: only versions 1 to 14 can be read", "at": null},
 {"why": "cents before version 8", "file": "nlhe-side-pot", "edits": [["set", ["cents"], true]], "error": "hand: unknown field", "at": null},
 {"why": "a straddle before version 9", "file": "nlhe-straddle", "edits": [["set", ["v"], 8]], "error": "unknown type", "at": 3},
 {"why": "a straddle of another size", "file": "nlhe-straddle", "edits": [["set", ["actions", 2, "amount"], 30]], "error": "a straddle is twice the big blind, 20", "at": 3},
@@ -98,6 +98,10 @@
 {"why": "a card on both boards", "file": "plo-double-showdown", "edits": [["set", ["actions", 11, "cards"], ["Ad", "2s", "9d"]]], "error": "Ad is already out", "at": 12},
 {"why": "no board named in a win", "file": "plo-double-showdown", "edits": [["cut", ["actions", 27, "run"]]], "error": "run is missing", "at": 28},
 {"why": "a double board game run twice", "file": "plo-double-showdown", "edits": [["set", ["actions", 16], {"type": "run_twice"}]], "error": "a game with two boards is not run twice", "at": 17},
+{"why": "a line of the big square in version 13", "file": "tesseract-lines", "edits": [["set", ["v"], 13]], "error": "game.hands: must be one of high, omaha_high, low8, omaha_low8, low_a5, low27, badugi, own_high, bacc_left, blackjack_left, line_high, omaha_four, holdem_two, line_bacc, own_points", "at": null},
+{"why": "seven side cards", "file": "tesseract-lines", "edits": [["cut", ["actions", 12, "cards", 7]]], "error": "8 board cards are due", "at": 13},
+{"why": "eight board cards in version 12", "file": "tictac-lines", "edits": [["set", ["v"], 12], ["set", ["game", "streets", 2, "board"], 8]], "error": "game.streets[2].board: must be a whole number from 0 to 5", "at": null},
+{"why": "the wrong hand on the big square", "file": "tesseract-lines", "edits": [["set", ["actions", 21, "hand"], "Full house"]], "error": "seat 1 has Four of a kind, not Full house", "at": 22, "python_only": true},
 {"why": "what a line leaves over in version 11", "file": "tictacbacc-square", "edits": [["set", ["v"], 11]], "error": "game.hands: must be one of high, omaha_high, low8, omaha_low8, low_a5, low27, badugi, own_high, bacc_left, blackjack_left, line_high, omaha_four, holdem_two", "at": null},
 {"why": "the wrong bacc value of a line", "file": "tictacbacc-square", "edits": [["set", ["actions", 34, "hand"], "8"]], "error": "seat 1 has 9, not 8", "at": 35, "python_only": true},
 {"why": "points in version 12", "file": "drawmaha49-points", "edits": [["set", ["v"], 12]], "error": "game.hands: must be one of high, omaha_high, low8, omaha_low8, low_a5, low27, badugi, own_high, bacc_left, blackjack_left, line_high, omaha_four, holdem_two, line_bacc", "at": null},

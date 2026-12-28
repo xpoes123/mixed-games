@@ -339,7 +339,7 @@ def play_hand(ref, players, mood, rng, draw=None):
         assert reply.get("ok"), reply
 
 
-@pytest.mark.parametrize("game, seed", [*((g, s) for g in ("nlhe", "plo") for s in range(4)), ("plo5", 2), ("plo6", 3), ("omahabac", 1), ("omahajack", 2), ("tictac", 1), ("tictac", 3)])
+@pytest.mark.parametrize("game, seed", [*((g, s) for g in ("nlhe", "plo") for s in range(4)), ("plo5", 2), ("plo6", 3), ("omahabac", 1), ("omahajack", 2), ("tictac", 1), ("tictac", 3), ("tesseract", 0), ("tesseract", 1)])
 def test_full_hands_never_leak_a_card(tmp_path, monkeypatch, game, seed):
     ref = Referee()
     ref.watch(monkeypatch)

@@ -2,7 +2,7 @@
 
 What the browser sends and gets. Card, legal and hand shapes come from docs/ENGINE.md; everything needed for a UI is repeated here.
 Games open now: `nlhe` No Limit Hold'em, `pineapple` Crazy Pineapple, `plo` Pot Limit Omaha, `plo5` 5-Card Pot Limit Omaha, `plo6` 6-Card Pot Limit Omaha (exactly two from
-the hand and three from the board, as in `plo`), `sohe` Simultaneous Omaha Hold'em, `tictac` Tic Tac Tomaha, and six split pot games with five cards each: `drawmaha` Drawmaha, `drawmaha49` Drawmaha 49, `omahabac` Omahabac,
+the hand and three from the board, as in `plo`), `sohe` Simultaneous Omaha Hold'em, `tictac` Tic Tac Tomaha, `tesseract` Tic Tac Tesseract, and six split pot games with five cards each: `drawmaha` Drawmaha, `drawmaha49` Drawmaha 49, `omahabac` Omahabac,
 `omahajack` Omahajack, `drawmabacc` Drawmabacc, `drawmajack` Drawmajack, and `tictacbacc` Tic Tac Drawmabacc, the same with a square.
 The API does not change when the others arrive; `complete` is already in it.
 
@@ -11,6 +11,10 @@ The API does not change when the others arrive; `complete` is already in it.
 **Tic Tac Tomaha.** Four cards each, pot limit, nine board cards that lie in a square. The streets are `"preflop"`, `"corners"` (4 board cards), `"edges"` (4) and `"centre"` (1), with a
 betting round after each. `hand.board` is in dealing order: top left, top right, bottom left, bottom right; top, left, right, bottom; centre. A hand is exactly two of the player's cards and the
 three of one row, column or diagonal, so there is none before the edges are out. It is never run twice: `run_twice` is not asked.
+
+**Tic Tac Tesseract.** The same with sixteen board cards, four by four. The streets are `"preflop"`, `"corners"` (4 board cards), `"sides"` (8) and `"middle"` (4), with a betting round after each.
+`hand.board` is in dealing order: top left, top right, bottom left, bottom right; then the eight on the sides in reading order; then the four in the middle, also in reading order. A hand is exactly two of the player's cards and any
+three neighbours in a row, a column or a diagonal: 24 lines. It is never run twice.
 
 **Split pot games.** Every pot is split in equal parts: one for the best Omaha hand, the others as below. Odd chips go one each to the first parts. `hand.wins[].half` says
 which part, whether there are two or three: `"omaha"`, `"draw"`, `"bacc"`, `"blackjack"`, `"holdem"`, `"points"`, in this order. One player can win several, and then has a win for each. Run twice, each
@@ -183,7 +187,7 @@ the button, also who is all in; the new cards come before the next player decide
 - When the deck runs out, folded hands and other players' discards are shuffled into a new one: `reshuffle` in the log. All open cards then have a new `deck`, `i` and `salt`.
 - No rabbit hunt if the hand ended before the draw: `too_late`.
 
-**Double board.** With the host setting `double`, every hand of a game that can (all but `tictac` and `tictacbacc`) has two boards, or with dealer's choice when the chooser says so: that hand, or with `"orbit"` every hand until the next choice. `hand.double` is `true` then, and missing otherwise; `hand.name` ends in ", double board". Never in a flip. `hand.boards` is there from the deal, both boards, and grows by a street on each at once; `hand.board` is the first of them. The streets in the log have no `run`, but the wins do,
+**Double board.** With the host setting `double`, every hand of a game that can (all but `tictac`, `tesseract` and `tictacbacc`) has two boards, or with dealer's choice when the chooser says so: that hand, or with `"orbit"` every hand until the next choice. `hand.double` is `true` then, and missing otherwise; `hand.name` ends in ", double board". Never in a flip. `hand.boards` is there from the deal, both boards, and grows by a street on each at once; `hand.board` is the first of them. The streets in the log have no `run`, but the wins do,
 1 or 2, as when a hand is run twice: each board is half of every pot, the odd chip on the first, and in split games each half has its parts. If everybody else folds there is one win without `run`. It is never run twice. `rabbit.cards` has first what the
 first board lacks, then as many for the second.
 

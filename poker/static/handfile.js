@@ -1,7 +1,7 @@
-// The JSON hand format, versions 1 to 13: docs/HANDS.md. Same checks and same messages as poker/handfile.py.
+// The JSON hand format, versions 1 to 14: docs/HANDS.md. Same checks and same messages as poker/handfile.py.
 // Imported text is untrusted: everything returned is rebuilt field by field, and unknown fields are refused.
-export const VERSION = 1; // what is written, unless the hand needs a newer word. 2: a board run twice. 3: draws in turn, open cards, HANDS_3. 4: bomb pots. 5: three parts. 6: HANDS_6. 7: discard. 8: cents. 9: straddles. 10: split. 11: two boards all along. 12: HANDS_12. 13: HANDS_13
-const VERSIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
+export const VERSION = 1; // what is written, unless the hand needs a newer word. 2: a board run twice. 3: draws in turn, open cards, HANDS_3. 4: bomb pots. 5: three parts. 6: HANDS_6. 7: discard. 8: cents. 9: straddles. 10: split. 11: two boards all along. 12: HANDS_12. 13: HANDS_13. 14: HANDS_14
+const VERSIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
 export const LIMITS = { bytes: 4194304, hands: 500, actions: 500, seats: 10, chips: 1000000000000, name: 40 };
 
 const LIMIT_TYPES = ["no", "pot", "fixed"], FORCED = ["blinds", "bring_in"];
@@ -11,6 +11,7 @@ const HANDS_6 = ["line_high"]; // new in version 6
 const HANDS_10 = ["omaha_four", "holdem_two"]; // new in version 10
 const HANDS_12 = ["line_bacc"]; // new in version 12: bacc_left takes any three of the board
 const HANDS_13 = ["own_points"]; // new in version 13
+const HANDS_14 = ["line4_high"]; // new in version 14
 // `draw` of a street on which nobody gets new cards, the action it asks for: how many cards that names, and since which version.
 const PICKS = { discard: [1, 7], split: [2, 10] };
 const isPick = (x) => typeof x === "string" && Object.hasOwn(PICKS, x);
@@ -37,6 +38,7 @@ const drawFlop = () => flop("ddddd").toSpliced(2, 0, street("draw", "", 0, true,
 const pineapple = () => flop("ddd").toSpliced(2, 0, street("discard", "", 0, "discard", "none"));
 const halved = () => flop("dddddd").toSpliced(1, 0, street("split", "", 0, "split", "none"));
 const square = () => [street("preflop", "dddd", 0, false, "small"), street("corners", "", 4, false, "small"), street("edges", "", 4, false, "big"), street("centre", "", 1, false, "big")];
+const square4 = () => [...square().slice(0, 2), street("sides", "", 8, false, "big"), street("middle", "", 4, false, "big")];
 const drawSquare = () => square().with(0, street("preflop", "ddddd", 0, false, "small")).toSpliced(2, 0, street("draw", "", 0, true, "none"));
 const rules = (key, name, limit, forced, hands, opens, streets, boards) =>
   ({ key, name, limit, cap: limit === "fixed" ? 4 : null, forced, hands, opens, streets, ...(boards ? { boards } : {}) });
@@ -55,6 +57,7 @@ export const GAMES = new Map([
   rules("plo5", "5-Card Pot Limit Omaha", "pot", "blinds", ["omaha_high"], POSITION, flop("ddddd")),
   rules("plo6", "6-Card Pot Limit Omaha", "pot", "blinds", ["omaha_high"], POSITION, flop("dddddd")),
   rules("tictac", "Tic Tac Tomaha", "pot", "blinds", ["line_high"], POSITION, square()),
+  rules("tesseract", "Tic Tac Tesseract", "pot", "blinds", ["line4_high"], POSITION, square4()),
   rules("sohe", "Simultaneous Omaha Hold'em", "pot", "blinds", ["omaha_four", "holdem_two"], POSITION, halved()),
   rules("drawmaha", "Drawmaha", "pot", "blinds", ["omaha_high", "own_high"], POSITION, drawFlop()),
   rules("omahabac", "Omahabac", "pot", "blinds", ["omaha_high", "bacc_left"], POSITION, flop("ddddd")),
@@ -137,7 +140,7 @@ function readGame(o, v) {
     limit: oneOf(o.limit, "game.limit", LIMIT_TYPES),
     cap: o.cap === null ? null : int(o.cap, "game.cap", 1, 100),
     forced: oneOf(o.forced, "game.forced", FORCED),
-    hands: list(o.hands, "game.hands", 1, v > 4 ? 3 : 2).map((h) => oneOf(h, "game.hands", [...HANDS, ...(v > 2 ? HANDS_3 : []), ...(v > 5 ? HANDS_6 : []), ...(v > 9 ? HANDS_10 : []), ...(v > 11 ? HANDS_12 : []), ...(v > 12 ? HANDS_13 : [])])),
+    hands: list(o.hands, "game.hands", 1, v > 4 ? 3 : 2).map((h) => oneOf(h, "game.hands", [...HANDS, ...(v > 2 ? HANDS_3 : []), ...(v > 5 ? HANDS_6 : []), ...(v > 9 ? HANDS_10 : []), ...(v > 11 ? HANDS_12 : []), ...(v > 12 ? HANDS_13 : []), ...(v > 13 ? HANDS_14 : [])])),
     opens: list(o.opens, "game.opens", 2, 2).map((h) => oneOf(h, "game.opens", OPENS)),
     streets: list(o.streets, "game.streets", 1, 10).map((s, i) => {
       const path = `game.streets[${i}]`;
@@ -145,7 +148,7 @@ function readGame(o, v) {
       const out = {
         name: text(s.name, `${path}.name`, LIMITS.name),
         deal: matches(s.deal, `${path}.deal`, /^(?=.{0,7}$)d*u*$/, "must be up to 7 letters, d for down, then u for up"),
-        board: int(s.board, `${path}.board`, 0, 5), draw: isPick(s.draw) && v >= PICKS[s.draw][1] ? s.draw : bool(s.draw, `${path}.draw`),
+        board: int(s.board, `${path}.board`, 0, v > 13 ? 8 : 5), draw: isPick(s.draw) && v >= PICKS[s.draw][1] ? s.draw : bool(s.draw, `${path}.draw`),
         bet: oneOf(s.bet, `${path}.bet`, v > 2 ? ["small", "big", "none"] : ["small", "big"]),
       };
       if (isPick(s.draw) && s.bet !== "none") fail(`${path}.bet: there is no betting on a street with a ${s.draw}`);
@@ -198,7 +201,7 @@ function readAction(o, v) {
   if (type === "win") return { type, ...readWin(o, v) };
   if (type === "gap") {
     return {
-      type, board: cards(o.board, "board", 0, v > 5 ? 9 : 5, false), ...(Object.hasOwn(o, "board2") ? { board2: cards(o.board2, "board2", 0, v > 5 ? 9 : 5, false) } : {}),
+      type, board: cards(o.board, "board", 0, v > 13 ? 16 : v > 5 ? 9 : 5, false), ...(Object.hasOwn(o, "board2") ? { board2: cards(o.board2, "board2", 0, v > 13 ? 16 : v > 5 ? 9 : 5, false) } : {}),
       hands: list(o.hands, "hands", 0, LIMITS.seats).map((h) => {
         fields(h, "hands", ["seat", "cards", "folded", "shown"]);
         return { seat: int(h.seat, "seat", 0, 9), cards: cards(h.cards, "cards", 0, 7, true),
@@ -213,7 +216,7 @@ function readAction(o, v) {
     else if (k === "amount") a.amount = int(o.amount, "amount", 1, LIMITS.chips);
     else if (k === "name") a.name = text(o.name, "name", LIMITS.name);
     else if (k === "keep") a.keep = bool(o.keep, "keep");
-    else if (k === "cards") a.cards = cards(o.cards, "cards", PICKS[type]?.[0] ?? (type === "draw" ? 0 : 1), PICKS[type]?.[0] ?? 7, type === "draw" || isPick(type));
+    else if (k === "cards") a.cards = cards(o.cards, "cards", PICKS[type]?.[0] ?? (type === "draw" ? 0 : 1), PICKS[type]?.[0] ?? (type === "board" && v > 13 ? 8 : 7), type === "draw" || isPick(type));
     else if (Object.hasOwn(o, k)) a[k] = cards(o[k], k, 1, 7, k === "down");
   }
   if (Object.hasOwn(o, "open")) a.open = bool(o.open, "open") || fail("open: must be true or left out"); // only written when it is
@@ -233,7 +236,7 @@ function numbered(i, run) {
 /** Shape only. Gives a clean copy with the fields in the documented order. */
 function read(o) {
   fields(o, "hand", ["v", "game", "stakes", "button", "me", "seats", "complete", "actions", "results"], ["id", "at", "bomb", "cents"]);
-  if (!VERSIONS.includes(o.v)) fail("hand: only versions 1 to 13 can be read");
+  if (!VERSIONS.includes(o.v)) fail("hand: only versions 1 to 14 can be read");
   if (Object.hasOwn(o, "bomb") && o.v < 4 || Object.hasOwn(o, "cents") && o.v < 8) fail("hand: unknown field");
   const h = { v: o.v };
   if (Object.hasOwn(o, "id")) h.id = matches(o.id, "id", /^[A-Za-z0-9_-]{1,40}$/, "must be 1 to 40 letters, digits, - or _");
@@ -782,7 +785,7 @@ export function parse(source) {
     all = [data];
     if (data !== null && typeof data === "object" && !Array.isArray(data) && Object.hasOwn(data, "hands")) {
       fields(data, "file", ["v", "hands"]);
-      if (!VERSIONS.includes(data.v)) fail("file: only versions 1 to 13 can be read");
+      if (!VERSIONS.includes(data.v)) fail("file: only versions 1 to 14 can be read");
       all = list(data.hands, "hands", 1, LIMITS.hands);
     }
   } catch (e) {
@@ -862,7 +865,7 @@ export function fromRecord(rec) {
   const people = [...rec.players].sort((a, b) => a.seat - b.seat);
   const flip = rec.kind === "flip" ? (rec.log || []).find((e) => e.type === "ante")?.amount ?? 0 : 0; // the ante is all that a player has in it
   const boards = rec.boards ? rec.boards.map(faces) : [faces(rec.board)];
-  const hand = { v: Math.max(rec.cents ? 8 : 0, rec.log?.some((e) => e.type === "straddle") ? 9 : 0, game.hands.some((h) => HANDS_13.includes(h)) ? 13 : game.hands.some((h) => HANDS_12.includes(h)) ? 12 : game.boards ? 11 : game.hands.some((h) => HANDS_10.includes(h)) ? 10 : picks(game) ? 7 : game.hands.some((h) => HANDS_6.includes(h)) ? 6 : game.hands.length > 2 ? 5 : rec.bomb ? 4 : newWords(game) ? 3 : boards.length) };
+  const hand = { v: Math.max(rec.cents ? 8 : 0, rec.log?.some((e) => e.type === "straddle") ? 9 : 0, game.hands.some((h) => HANDS_14.includes(h)) ? 14 : game.hands.some((h) => HANDS_13.includes(h)) ? 13 : game.hands.some((h) => HANDS_12.includes(h)) ? 12 : game.boards ? 11 : game.hands.some((h) => HANDS_10.includes(h)) ? 10 : picks(game) ? 7 : game.hands.some((h) => HANDS_6.includes(h)) ? 6 : game.hands.length > 2 ? 5 : rec.bomb ? 4 : newWords(game) ? 3 : boards.length) };
   if (rec.id !== undefined && rec.id !== null) hand.id = rec.id;
   if (rec.at !== undefined && rec.at !== null) hand.at = rec.at;
   Object.assign(hand, {

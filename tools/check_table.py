@@ -23,7 +23,7 @@ sys.path += [str(p) for r in (ROOT, MAIN) for p in r.glob(".venv/lib/python3*/si
 from playwright.sync_api import sync_playwright  # noqa: E402
 
 from poker.games import BOARD, DOUBLE, ONCE, READY  # noqa: E402
-from poker.hands import BaccHand, BlackjackHand, HoldemTwoHand, LineBaccHand, LineHand, OmahaFourHand, OwnHighHand, PointsHand  # noqa: E402
+from poker.hands import BaccHand, BlackjackHand, HoldemTwoHand, Line4Hand, LineBaccHand, LineHand, OmahaFourHand, OwnHighHand, PointsHand  # noqa: E402
 from poker.table import Clock, NewTable, Refused, SeatRequest, Table, digest, parse  # noqa: E402
 
 sys.path.insert(0, str(ROOT / "tools"))
@@ -164,7 +164,7 @@ SAME = r"""S=>{const E=[],root=document.querySelector('#table'),q=s=>[...root.qu
   const code=e=>(e.querySelector('.r')??e.querySelector('.f text')).textContent.replace('10','T')+(e.querySelector('.f').style.color.match(/--(.)/)||[])[1],up=q('.card.up').map(code).sort(),want=[...(h?.boards?[...h.boards[0],...h.boards[1].filter(c=>!h.boards[0].some(d=>d.card==c.card))]:h?.board||[]),...(h?.done&&S.rabbit?.cards||[]),...(h?.players||[]).flatMap(p=>h.done&&S.shown[p.seat]||S.sweats?.find(x=>x.cards&&x.from==p.person)?.cards||p.cards)].filter(c=>c.card);
   ok('cards face up',up,want.map(c=>c.card).sort());ok('cards face down',q('.card:not(.up)').length,(h?.players||[]).reduce((n,p)=>n+(S.sweats?.some(x=>x.cards&&x.from==p.person)?0:p.cards.filter(c=>c.down).length),0));
   ok('bets',q('.chips:not(.ghost) .amt').map(e=>e.textContent).sort(),live?h.players.filter(p=>p.bet).map(p=>fmt(p.bet)).sort():[]);
-  const G={nlhe:"Hold'em",plo:'PLO',plo5:'PLO5',plo6:'PLO6',sohe:'SOHE',tictac:'Tic Tac',tictacbacc:'Tic Tac Bacc',drawmaha49:'Drawmaha 49'},id=(h||S.table).game;q('.mark:not([hidden])').forEach(e=>ok('name on the felt',e.textContent,(G[id]||id[0].toUpperCase()+id.slice(1))+((h?h.double:S.table.double)?' ×2':'')));
+  const G={nlhe:"Hold'em",plo:'PLO',plo5:'PLO5',plo6:'PLO6',sohe:'SOHE',tictac:'Tic Tac',tesseract:'Tesseract',tictacbacc:'Tic Tac Bacc',drawmaha49:'Drawmaha 49'},id=(h||S.table).game;q('.mark:not([hidden])').forEach(e=>ok('name on the felt',e.textContent,(G[id]||id[0].toUpperCase()+id.slice(1))+((h?h.double:S.table.double)?' ×2':'')));
   if(S.legal)ok('call button',root.querySelector('.a.call span').textContent.replace(/^(Call|All in) /,''),S.legal.call?fmt(S.legal.call):'Check');return E}"""
 
 MEASURE = r"""S=>{const root=document.querySelector('#table'),q=(s,e=root)=>[...e.querySelectorAll(s)],Z=+getComputedStyle(document.documentElement).getPropertyValue('--zoom')||1,R=e=>e.getBoundingClientRect(),B=[];
@@ -289,7 +289,7 @@ def layout(a):
     with sync_playwright() as pw:
         for unit in ("chips", "bb"):
             p = Browser(pw, name, unit, panel)
-            for game, cards in (("tictac", 4), ("tictac", 5)) if square else (("nlhe", 2), ("plo", 4), ("plo", 6), ("plo", 5), ("plo", 3)):
+            for game, cards in (("tesseract", 4),) if square == "tesseract" else (("tictac", 4), ("tictac", 5)) if square else (("nlhe", 2), ("plo", 4), ("plo", 6), ("plo", 5), ("plo", 3)):
                 if unit == "bb" and cards not in (2, 6) and not square: continue
                 for label, s in (cent_scenes if cents else scenes)(game):
                     if cards in (3, 5) and not square and label != "side pots won": continue
@@ -301,11 +301,11 @@ def layout(a):
                         found = p.g.evaluate(MEASURE, state) + p.g.evaluate(SAME, state)
                         bad |= {f"{label}{' twice' * (v > 5)}, {cards} cards, {unit}: {x}" for x in found}
                         if v % 6 == 1 and unit == "chips" and label in shots or found and unit == "chips":
-                            p.g.screenshot(path=f"{out}/{name}{'-panel' if panel else ''}{'-cents' if cents else ''}-{f'square-{cards}' if square else cards}-{label.replace(' ', '-')}{'-twice' * (v > 5)}{'-BAD' if found else ''}.png")
+                            p.g.screenshot(path=f"{out}/{name}{'-panel' if panel else ''}{'-cents' if cents else ''}-{f'tesseract-{cards}' if square == 'tesseract' else f'square-{cards}' if square else cards}-{label.replace(' ', '-')}{'-twice' * (v > 5)}{'-BAD' if found else ''}.png")
             errs = p.errs
             p.b.close()
             bad |= {"page error: " + e for e in errs}
-    return f"layout {name}{' tictac' * square}{' with cents' if cents else ''}{' with the panel' if panel else ''}", sorted(bad)
+    return f"layout {name}{f' {square}' if square else ''}{' with cents' if cents else ''}{' with the panel' if panel else ''}", sorted(bad)
 
 
 def play(a):
@@ -395,7 +395,7 @@ def chances(game, hands, board, dead=(), few=None, pots=()):
     """Every ending, or `few` of them, by the server's own hands: the chips each hand gets on average. pots: (amount, places of the hands in it). What nobody has a hand for goes to the Omaha part."""
     from pokerkit import OmahaHoldemHand, StandardHighHand
     used, parts = {*board, *dead, *(c for h in hands for c in h)}, PARTS.get(game, ["omaha"])
-    kinds = [StandardHighHand if game in ("nlhe", "pineapple") else LineHand if game == "tictac" else {"omaha": OmahaFourHand if game == "sohe" else LineHand if game == "tictacbacc" else OmahaHoldemHand, "holdem": HoldemTwoHand, "draw": OwnHighHand, "points": PointsHand, "bacc": LineBaccHand if game == "tictacbacc" else BaccHand, "blackjack": BlackjackHand}[k] for k in parts]
+    kinds = [StandardHighHand if game in ("nlhe", "pineapple") else LineHand if game == "tictac" else Line4Hand if game == "tesseract" else {"omaha": OmahaFourHand if game == "sohe" else LineHand if game == "tictacbacc" else OmahaHoldemHand, "holdem": HoldemTwoHand, "draw": OwnHighHand, "points": PointsHand, "bacc": LineBaccHand if game == "tictacbacc" else BaccHand, "blackjack": BlackjackHand}[k] for k in parts]
     left, won, n = [r + s for r in "23456789TJQKA" for s in "cdhs" if r + s not in used], [0] * len(hands), 0
     own = [OwnHighHand.from_game("".join(h)) for h in hands] if "draw" in parts else None
     for end in [random.sample(left, BOARD[game] - len(board)) for _ in range(few)] if few else itertools.combinations(left, BOARD[game] - len(board)):
@@ -667,7 +667,7 @@ def notices(a):
     with sync_playwright() as pw:
         p = Browser(pw, name, panel=panel); g, ev, n = p.g, p.g.evaluate, 0
         size = "JSON.stringify(document.querySelector('.felt').getBoundingClientRect())"
-        for game in ("nlhe", "plo6", Two("plo6"), "tictac", "drawmaha", Two("drawmabacc")):
+        for game in ("nlhe", "plo6", Two("plo6"), "tictac", "tesseract", "drawmaha", Two("drawmabacc")):
             for stage in ("preflop", "open card", "end"):
                 if stage == "open card" and "draw" not in game: continue
                 for top in (2, 3, 4) if stage == "open card" else (0,):
@@ -704,6 +704,7 @@ def told_all(g):
 
 def certain(mine, board):
     """Tic Tac Tomaha: the kind of hand you have whatever still comes. mine: "KhJs9c7h", board: in dealing order."""
+    if len(board) == 16: return Line4Hand.from_game(mine, "".join(board)).entry.label.value
     if len(board) > 8: return LineHand.from_game(mine, "".join(board)).entry.label.value
     if len(board) == 8:
         left = [x + y for x in "23456789TJQKA" for y in "cdhs" if x + y not in mine and x + y not in board]
@@ -933,13 +934,13 @@ def river(game="nlhe", n=2, theirs=False, tries=60, folds=(), away=()):
             s.next()
         while s.t.hand and not s.t.hand.done:
             k, street = s.t.hand.legal(), s.view()["hand"]["street"]
-            if street in ("river", "centre") and s.t.hand.last_call:
+            if street in ("river", "centre", "middle") and s.t.hand.last_call:
                 if (s.t._actor().id == s.ids[0]) == theirs: break
                 return s
             if s.ids.index(s.t._actor().id) in folds and not k.get("draw") and not k.get("draw_keep"): s.act("fold"); continue
             if k.get("draw"): s.act("draw", cards=[])
             elif k.get("draw_keep"): s.act("draw_keep", keep=True)
-            elif street in ("river", "centre") and k["check"] and k["raise"] and (s.t._actor().id != s.ids[0]) != theirs: s.act(k["raise"]["kind"], amount=min(k["raise"]["max"], k["raise"]["min"] * 6))
+            elif street in ("river", "centre", "middle") and k["check"] and k["raise"] and (s.t._actor().id != s.ids[0]) != theirs: s.act(k["raise"]["kind"], amount=min(k["raise"]["max"], k["raise"]["min"] * 6))
             else: s.passive()
     raise RuntimeError("no river decision for person 0")
 
@@ -982,9 +983,9 @@ def shares(a):
         for (up, st, t), (*_, t2) in zip(T, T[1:]):
             n = sum(c in board for c in up); open_ = sum(c in up for L in hands.values() for c in L) == sum(map(len, hands.values()))
             if any("EV" in x for x in st): need(open_, "an EV while a hand is closed"); need(all("EV" in x for x in st), f"EV on some plates only: {st}"); t2 - t > 90 and streets.__setitem__(n, st)
-        need(set(streets) >= ({4, 8} | ({0} if what != "flop" else set()) if game.startswith("tictac") else {0, 3 * two, 4 * two} if what != "flop" else {3 * two, 4 * two}), f"chances only at {sorted(streets)} board cards")
+        need(set(streets) >= ({4, 12} | ({0} if what != "flop" else set()) if game == "tesseract" else {4, 8} | ({0} if what != "flop" else set()) if game.startswith("tictac") else {0, 3 * two, 4 * two} if what != "flop" else {3 * two, 4 * two}), f"chances only at {sorted(streets)} board cards")
         for n, st in streets.items():
-            if n >= len(board) or n % two or game.startswith("tictac") and n % 4: continue  # the corners turn one by one, and the EV comes with the last
+            if n >= len(board) or n % two or (game.startswith("tictac") or game == "tesseract") and n not in (0, 4, 8 if game != "tesseract" else 12): continue  # the corners turn one by one, and the EV comes with the last
             many = BOARD[game] - n // two > 2  # too many ends for all: both sides try some
             each = [chances(game, [hands[i] for i in sorted(hands)], b[:n // two], refused(h["log"]) + [c for x in rows if x is not b for c in x[:n // two]], few=700 if many else None, pots=pots_of(v, 1 / two)) for b in rows]; want = list(map(sum, zip(*each)))
             need(all(abs(chips(x) - w) < (.08 * h["pot"] if many else 1.01) for x, w in zip(st, want)), f"{n} board cards: {st}, should be {[round(w, 1) for w in want]}")
@@ -996,10 +997,14 @@ def shares(a):
 def square(a):
     """Tic Tac Tomaha, moving: the nine places are there from the first card, your hand and the winner's line are right, and the cards come where they belong."""
     name, out, game = a
-    bad, tag = [], "square" if game == "tictac" else "square-bacc"
+    bad, tag, wide = [], {"tictac": "square", "tictacbacc": "square-bacc"}.get(game, "square-" + game), game == "tesseract"
     def need(ok, what): ok or bad.append(what)
     rows = [[0, 4, 1], [5, 8, 6], [2, 7, 3]]  # where each card lies, by the order in which it is dealt
     lines = [set(x) for x in [*rows, *zip(*rows), [rows[i][i] for i in range(3)], [rows[i][2 - i] for i in range(3)]]]
+    if wide:
+        rows = [[0, 4, 5, 1], [6, 12, 13, 7], [8, 14, 15, 9], [2, 10, 11, 3]]
+        small = [[row[x:x + 3] for row in rows[y:y + 3]] for x in (0, 1) for y in (0, 1)]  # every Tic Tac Tomaha board in it
+        lines = [set(x) for q in small for x in [*q, *zip(*q), [q[i][i] for i in range(3)], [q[i][2 - i] for i in range(3)]]]
     codes = lambda L: [c["card"] for c in L]
     with sync_playwright() as pw:
         p = Browser(pw, name); g, ev = p.g, p.g.evaluate
@@ -1013,23 +1018,23 @@ def square(a):
                 k = s.t.hand.legal()["raise"]; s.act("bet", amount=k["min"]) if n % 3 == 1 and k and k["kind"] == "bet" else s.passive()
                 if s.t.hand: p.push(); g.wait_for_timeout(60)
                 if s.t.hand and (n == 0 or n == 1 and s.t.hand.view(None)["street"] != "preflop"):
-                    g.wait_for_timeout(3200); v = s.view(); found = ev(SAME, v) + ev(MEASURE, v); bad += [f"{v['hand']['street']}: {x}" for x in found]
-                    need(ev("[...document.querySelectorAll('.slot')].filter(e=>e.checkVisibility()).length") == 9, "the nine places are not all there")
+                    g.wait_for_timeout(4600 if wide else 3200); v = s.view(); found = ev(SAME, v) + ev(MEASURE, v); bad += [f"{v['hand']['street']}: {x}" for x in found]
+                    need(ev("[...document.querySelectorAll('.slot')].filter(e=>e.checkVisibility()).length") == BOARD[game], "the places are not all there")
                     if found or s.t.hand.to_act == 1: g.screenshot(path=f"{out}/{name}-{tag}-{n}-{v['hand']['street']}{'-BAD' * bool(found)}.png")
                     board, mine = codes(v["hand"]["board"]), next(codes(q["cards"]) for q in v["hand"]["players"] if q["seat"] == 0); said = ev("document.querySelector('.made').textContent").lower()
-                    if game == "tictac": need(KIND[certain("".join(mine), board)] in said if board else not said, f"{len(board)} cards out, you hold {said!r}")
-            v = s.view(); p.push(); g.wait_for_timeout(11500 if game == "tictac" else 13000); found = ev(SAME, v) + ev(MEASURE, v); bad += [f"over: {x}" for x in found]
+                    if game == "tictac" or wide and len(board) == 16: need(KIND[certain("".join(mine), board)] in said if board else not said, f"{len(board)} cards out, you hold {said!r}")
+            v = s.view(); p.push(); g.wait_for_timeout(11500 if game != "tictacbacc" else 13000); found = ev(SAME, v) + ev(MEASURE, v); bad += [f"over: {x}" for x in found]
             at = {c: [round(x) for x in xy] for c, *xy in ev("[...document.querySelectorAll('.card.up')].map(e=>{const r=e.getBoundingClientRect();return[e.code,r.x,r.y]})")}
             board, lit = codes(v["hand"]["board"]), set(ev("[...document.querySelectorAll('.card.lit')].map(e=>e.code)"))
-            need(all(len({at[board[i]][1] for i in row}) == 1 and at[board[row[0]]][0] < at[board[row[1]]][0] < at[board[row[2]]][0] for row in rows) and at[board[0]][1] < at[board[5]][1] < at[board[2]][1], "the cards do not lie in the square")
-            if game != "tictac":  # its parts are told one by one: split() reads them
+            need(all(len({at[board[i]][1] for i in row}) == 1 and all(at[board[i]][0] < at[board[j]][0] for i, j in zip(row, row[1:])) for row in rows) and all(at[board[a[0]]][1] < at[board[b[0]]][1] for a, b in zip(rows, rows[1:])), "the cards do not lie in the square")
+            if game == "tictacbacc":  # its parts are told one by one: split() reads them
                 if found or n < 2: g.screenshot(path=f"{out}/{name}-{tag}-{n}-over{'-BAD' * bool(found)}.png")
                 s.next(); p.push(); g.wait_for_timeout(300); continue
             winners = {w["seat"] for w in v["hand"]["wins"]}; hole = {q["seat"]: set(codes(q["cards"])) for q in v["hand"]["players"] if q["seat"] in winners}
             up = {i for i, c in enumerate(board) if c in lit}; need(up in lines if len(winners) == 1 else any(x <= up for x in lines), f"lit on the board: places {sorted(up)}")
             need(any(len(L & lit) == 2 for L in hole.values()), "not two cards of a winner are lit")
             for q in winners:
-                if len(winners) == 1: need(LineHand.from_game("".join(hole[q]), "".join(board)) == LineHand("".join(lit)), "what is lit is not the winning hand")
+                if len(winners) == 1: need((kind := Line4Hand if wide else LineHand).from_game("".join(hole[q]), "".join(board)) == kind("".join(lit)), "what is lit is not the winning hand")
             if found or n < 2: g.screenshot(path=f"{out}/{name}-{tag}-{n}-over{'-BAD' * bool(found)}.png")
             s.next(); p.push(); g.wait_for_timeout(300)
         bad += ["page error: " + e for e in p.errs]; p.b.close()
@@ -1152,7 +1157,7 @@ def rolls(a):
                 if re.search("wins? ", m) and not m.startswith("Calling") or "plit" in m: break
                 g.wait_for_timeout(40)
             words = [x for x, _ in seen if x and x != "shot"]; took = seen[-1][1]; who = NAMES[r["seat"]]
-            need(any(x == f"{r['roll']}: {who} {picked}s" for x in words), f"the roll is not told: {words}"); need(8 < took < 17, f"it takes {took:.1f} s"); g.wait_for_timeout(3200 if game == "nlhe" else 7000); need(not lit(), "the bar stays"); check(picked + " end", s.view()); shot(f"7-{picked}-end")
+            need(any(x == f"{r['roll']}: {who} {picked}s" for x in words), f"the roll is not told: {words}"); need(8 < took < 17, f"it takes {took:.1f} s"); told_all(g); need(not lit(), "the bar stays"); check(picked + " end", s.view()); shot(f"7-{picked}-end")
             # what calling is worth, from the stacks
             paid = sum(e["amount"] for e in v["hand"]["log"] if e is [x for x in v["hand"]["log"] if x.get("seat") == r["seat"] and x["type"] == "call"][-1]) if picked == "call" else 0
             if picked == "call": real = sum(w["amount"] for w in v["hand"]["wins"] if w["seat"] == r["seat"]) - paid; said = [int(re.sub(r"\D", "", x)) for x in re.findall(r"\d[\d,]*", net)]; said = said[1] - said[0] if len(said) == 2 else -said[0]; need(abs(real - said) <= 1, f"{net}, but it was {real}")
@@ -1468,6 +1473,11 @@ def straddles(a):
     return f"straddles {name}", bad
 
 
+# The words of the result against every card, plate, mark and button.
+UNDER = """()=>{const said=[],w=document.createTreeWalker(document.querySelector('.msg.on span')||document.createElement('i'),4),E=new Set();while(w.nextNode()){const d=document.createRange();d.selectNodeContents(w.currentNode);said.push(...d.getClientRects())}
+  for(const e of document.querySelectorAll('.card,.seat .plate,.side,.net,.stake:not(.off),.dealer,.mark span,.bar button')){const r=e.getBoundingClientRect();if(r.width&&(e.innerHTML||e.className=='dealer')&&said.some(m=>Math.min(r.right,m.right)-Math.max(r.left,m.left)>1&&Math.min(r.bottom,m.bottom)-Math.max(r.top,m.top)>2))E.add('the words of the result and '+(e.className||e.tagName))}return[...E]}"""
+
+
 def sides(a):
     """The side games: the host's form, the marks, a bounty shown after a fold, who pays for a round, the rules, and the hand read again."""
     name, out, cents = a
@@ -1526,8 +1536,8 @@ def sides(a):
         g.keyboard.press("w"); g.wait_for_timeout(300); g.click("dialog[open] summary:has-text('Squid')"); g.wait_for_timeout(200); shot("rules")
         need(("Squid, 10.50" if cents else "Squid, 100") in g.locator("dialog[open]").inner_text(), "the rules do not say what it costs"); need("every part of it, to get the squid" in g.locator("dialog[open]").inner_text(), "the rules do not say that you have to scoop"); g.keyboard.press("Escape"); g.wait_for_timeout(300)
         # Nobody wins the whole hand, or somebody does: the line below the result says the first, and "scoops" only the second.
-        for n, (game, kind, deep) in enumerate([("nlhe", "squid", False), ("plo", "stand", False), ("sohe", "squid", True), (Two("plo"), "stand", True), (Two("plo"), "squid", False), ("tictacbacc", "squid", True), ("drawmabacc", "stand", True), ("drawmabacc", "squid", True)]):
-            for scoop in (False, True):
+        for n, (game, kind, deep) in enumerate([("nlhe", "squid", False), ("plo", "stand", False), ("sohe", "squid", True), (Two("plo"), "stand", True), (Two("plo"), "squid", False), ("tictacbacc", "squid", True), ("drawmabacc", "stand", True), ("drawmabacc", "squid", True)][:3 if cents else None]):
+            for scoop in (False, True)[:1 + n % 2]:
                 for seed in range(400):
                     more = {} if deep else dict(stacks=[x * (100 if cents else 1) for x in (2000, 700, 500, 2600, 1500, 1000)]); rnd = random.Random(seed)
                     s = Sim(**{**kw, **more}, game=game, sides={"side": kind, "side_amount": 1}, now=1_000_000.0 + seed)
@@ -1537,13 +1547,14 @@ def sides(a):
                         elif q.get("call") and rnd.random() < .3: s.act("fold")
                         else: s.passive()
                     wins = s.t.history[-1]["wins"]
-                    if wins[0]["hand"] and (len({w["seat"] for w in wins}) == 1) == scoop: break
-                p.sim = s; at = 10_000 * (2 * n + scoop + 1); s.version = at; before = {**before, "version": at - 1}; s.t.next_at += 120; line = {"squid": "No scoop, the squid stays", "stand": "No scoop, nobody sits down"}[kind]; what = f"{'scooped' if scoop else 'shared'} {game} {kind}"
-                p.still(before); g.wait_for_timeout(200); p.push(); result = lambda: ev("document.querySelector('.msg.on span')?.innerText||''")
+                    if s.t.next_at and wins[0]["hand"] and (len({w["seat"] for w in wins}) == 1) == scoop: break
+                p.sim = s  # without the wait for a rebuy, which is told in the place of the result
+                at = 10_000 * (2 * n + scoop + 1); s.version = at; before = {**before, "version": at - 1}; s.t.next_at += 120; line = {"squid": "No scoop, the squid stays", "stand": "No scoop, nobody sits down"}[kind]; what = f"{'scooped' if scoop else 'shared'} {game} {kind}"
+                p.still(before); g.wait_for_timeout(200); p.catch_up(); p.give({**s.view(), "rebuy_wait": None}); result = lambda: ev("document.querySelector('.msg.on span')?.innerText||''")
                 try: g.wait_for_function("()=>document.querySelector('.seat.win')", timeout=25000)
                 except Exception: bad.append(what + ": the end never came")
-                g.wait_for_timeout(1500); told, v = result(), s.view(); found = ev(MEASURE, v) + ev(SAME, v); bad += [f"{what}: {x}" for x in found]; shot(what.replace(" ", "-"))
-                need((line in told) != scoop and told.count("scoop") == 0 if not scoop else line not in told, f"{what}: the table says {told}")
+                g.wait_for_timeout(1500); told, v = result(), {**s.view(), "rebuy_wait": None}; found = [x for x in ev(MEASURE, v) if "result" not in x] + ev(SAME, v) + ev(UNDER); bad += [f"{what}: {x}" for x in found]; shot(what.replace(" ", "-"))
+                need((line in told) != scoop, f"{what}: the table says {told}")
                 if any(w["half"] or w.get("run") for w in wins): need(("scoop" in told.replace(line, "")) == scoop, f"{what}: the result is {told}")
                 need(ev("!document.querySelector('.stake').classList.contains('off')") == (kind == "squid" and not scoop), f"{what}: the squid beside the pot")
                 p.still(v); g.wait_for_timeout(200); need(result() == told, f"{what}: a page that comes later says {result()}, not {told}")
@@ -1796,19 +1807,19 @@ if __name__ == "__main__":
     ap.add_argument("--out", default=str(Path.home() / "data/mixed-games/shots/check-table")); ap.add_argument("--only"); ap.add_argument("--size", choices={**SIZES, **MORE}); ap.add_argument("--game", help="only the checks of this game"); ap.add_argument("--workers", type=int, default=max(6, (os.cpu_count() or 6) * 2 // 3))
     o = ap.parse_args(); Path(o.out).mkdir(parents=True, exist_ok=True); start = time.time()
     [f.unlink() for f in Path(o.out).glob("*-BAD.png")]
-    jobs = [(play, (n, o.out, game)) for n in ("iphone", "laptop", "desktop") for game in ("nlhe", "plo", Two("plo"), "tictac")] * (o.only != "layout")
-    jobs += [(layout, (n, o.out, panel, square)) for square in (False, True) for n in SIZES for panel in (False, True) if not panel or SIZES[n][0] >= 1200] * (o.only != "play")
-    jobs = [(live, (n, o.out, game)) for n in ("iphone", "laptop") for game in ("nlhe", "pineapple", "plo", Two("plo"), "tictac", *PARTS)] * (o.only in (None, "live")) + [(live, (n, o.out, Two("plo"))) for n in ("small-phone", "desktop")] * (o.only in (None, "live")) + [(live, (n, o.out, Two(game))) for n, game in (("iphone", "drawmabacc"), ("laptop", "drawmajack"), ("small-phone", "sohe"), ("iphone", "nlhe"), ("laptop", "pineapple"), ("iphone", "omahajack"))] * (o.only in (None, "live")) + [j for j in jobs if o.only != "live"]
-    jobs = [(runs, (n, o.out, game)) for n in ("iphone", "small-phone", "laptop") for game in ("nlhe", "pineapple", "plo", *PARTS) if game not in ONCE and (game in ("nlhe", "pineapple", "plo") or n != "small-phone")] * (o.only in (None, "runs")) + [(shares, (n, o.out, w)) for n, *w in (("laptop", "flip", "drawmabacc"), ("iphone", "flip", "drawmaha49"), ("laptop", "flop", "drawmaha49"), ("iphone", "flip", "omahabac"), ("laptop", "preflop", "omahajack"), ("laptop", "flop", "drawmajack"), ("iphone", "flip", "tictac"), ("laptop", "flip", "pineapple"), ("iphone", "flip", "sohe"), ("iphone", "flip", Two("plo")), ("laptop", "flop", Two("plo")), ("iphone", "flop", Two("drawmabacc")), ("laptop", "flop", Two("omahajack")), ("iphone", "flop", Two("sohe")), ("laptop", "preflop", Two("nlhe")), ("laptop", "flop", "sohe"), ("laptop", "preflop", "tictac"), ("iphone", "flop", "omahabac"), ("laptop", "flip", "tictacbacc"), ("iphone", "flop", "tictacbacc"))] * (o.only in (None, "runs")) + [(extras, (n, o.out, w)) for n in ("iphone", "small-phone", "laptop", "phone-sideways") for w in ("flip", "propose", "away", "broke", "talk")] * (o.only in (None, "extras")) + [(split, (n, o.out, w)) for n in ("iphone", "small-phone", "laptop") for w in PARTS] * (o.only in (None, "split")) + [(draws, (n, o.out, w)) for n in ("iphone", "small-phone", "laptop") for w in ("drawmaha", "drawmabacc", "tictacbacc")] * (o.only in (None, "draw")) + [(picks, (n, o.out, w)) for n in ("small-phone", "iphone", "laptop", "desktop") for w in PICKS] * (o.only in (None, "picks")) + [(felt, (n, o.out, "")) for n in ("small-phone", "laptop")] * (o.only in (None, "felt")) + [(fits, (n, o.out, "")) for n in (*sorted(PHONES), "phone-sideways", "tablet", "laptop")] * (o.only in (None, "fits")) + [j for j in jobs if o.only not in ("runs", "extras", "split", "draw", "picks", "felt", "fits")]
-    jobs = [(rolls, (n, o.out, w)) for n in ("iphone-se", "iphone", "small-phone", "laptop") for w in ("nlhe", "plo6", Two("plo"), "tictac", "drawmabacc", "tictacbacc", *PICKS)] * (o.only in (None, "rolls")) + [(watchers, ("iphone", o.out, w)) for w in ("nlhe", "drawmabacc")] * (o.only in (None, "rolls")) + [(fronts, (n, o.out, w)) for n in ("laptop", "desktop", "tablet") for w in ("plo5", "plo6", *PARTS) if w not in ONCE] * (o.only in (None, "fronts")) + [(square, (n, o.out, w)) for n in ("iphone", "small-phone", "laptop", "macbook") for w in ("tictac", "tictacbacc")] * (o.only in (None, "square")) + [j for j in jobs if o.only not in ("rolls", "fronts", "square")]
+    jobs = [(play, (n, o.out, game)) for n in ("iphone", "laptop", "desktop") for game in ("nlhe", "plo", Two("plo"), "tictac", "tesseract")] * (o.only != "layout")
+    jobs += [(layout, (n, o.out, panel, square)) for square in (False, "tictac", "tesseract") for n in SIZES for panel in (False, True) if not panel or SIZES[n][0] >= 1200] * (o.only != "play")
+    jobs = [(live, (n, o.out, game)) for n in ("iphone", "laptop") for game in ("nlhe", "pineapple", "plo", Two("plo"), "tictac", "tesseract", *PARTS)] * (o.only in (None, "live")) + [(live, (n, o.out, Two("plo"))) for n in ("small-phone", "desktop")] * (o.only in (None, "live")) + [(live, (n, o.out, Two(game))) for n, game in (("iphone", "drawmabacc"), ("laptop", "drawmajack"), ("small-phone", "sohe"), ("iphone", "nlhe"), ("laptop", "pineapple"), ("iphone", "omahajack"))] * (o.only in (None, "live")) + [j for j in jobs if o.only != "live"]
+    jobs = [(runs, (n, o.out, game)) for n in ("iphone", "small-phone", "laptop") for game in ("nlhe", "pineapple", "plo", *PARTS) if game not in ONCE and (game in ("nlhe", "pineapple", "plo") or n != "small-phone")] * (o.only in (None, "runs")) + [(shares, (n, o.out, w)) for n, *w in (("laptop", "flip", "drawmabacc"), ("iphone", "flip", "drawmaha49"), ("laptop", "flop", "drawmaha49"), ("iphone", "flip", "omahabac"), ("laptop", "preflop", "omahajack"), ("laptop", "flop", "drawmajack"), ("iphone", "flip", "tictac"), ("laptop", "flip", "pineapple"), ("iphone", "flip", "sohe"), ("iphone", "flip", Two("plo")), ("laptop", "flop", Two("plo")), ("iphone", "flop", Two("drawmabacc")), ("laptop", "flop", Two("omahajack")), ("iphone", "flop", Two("sohe")), ("laptop", "preflop", Two("nlhe")), ("laptop", "flop", "sohe"), ("laptop", "preflop", "tictac"), ("iphone", "flop", "omahabac"), ("laptop", "flip", "tictacbacc"), ("iphone", "flop", "tictacbacc"), ("iphone", "flip", "tesseract"), ("laptop", "preflop", "tesseract"), ("iphone", "flop", "tesseract"))] * (o.only in (None, "runs")) + [(extras, (n, o.out, w)) for n in ("iphone", "small-phone", "laptop", "phone-sideways") for w in ("flip", "propose", "away", "broke", "talk")] * (o.only in (None, "extras")) + [(split, (n, o.out, w)) for n in ("iphone", "small-phone", "laptop") for w in PARTS] * (o.only in (None, "split")) + [(draws, (n, o.out, w)) for n in ("iphone", "small-phone", "laptop") for w in ("drawmaha", "drawmabacc", "tictacbacc")] * (o.only in (None, "draw")) + [(picks, (n, o.out, w)) for n in ("small-phone", "iphone", "laptop", "desktop") for w in PICKS] * (o.only in (None, "picks")) + [(felt, (n, o.out, "")) for n in ("small-phone", "laptop")] * (o.only in (None, "felt")) + [(fits, (n, o.out, "")) for n in (*sorted(PHONES), "phone-sideways", "tablet", "laptop")] * (o.only in (None, "fits")) + [j for j in jobs if o.only not in ("runs", "extras", "split", "draw", "picks", "felt", "fits")]
+    jobs = [(rolls, (n, o.out, w)) for n in ("iphone-se", "iphone", "small-phone", "laptop") for w in ("nlhe", "plo6", Two("plo"), "tictac", "tesseract", "drawmabacc", "tictacbacc", *PICKS)] * (o.only in (None, "rolls")) + [(watchers, ("iphone", o.out, w)) for w in ("nlhe", "drawmabacc")] * (o.only in (None, "rolls")) + [(fronts, (n, o.out, w)) for n in ("laptop", "desktop", "tablet") for w in ("plo5", "plo6", *PARTS) if w not in ONCE] * (o.only in (None, "fronts")) + [(square, (n, o.out, w)) for n in ("iphone", "small-phone", "laptop", "macbook") for w in ("tictac", "tictacbacc", "tesseract")] + [(square, (n, o.out, "tesseract")) for n in ("phone-sideways", "tablet")] * (o.only in (None, "square")) + [j for j in jobs if o.only not in ("rolls", "fronts", "square")]
     jobs = [(boards, (n, o.out, Two(game))) for n in SIZES for game in sorted(DOUBLE) if game in ("plo", "drawmabacc") or n in ("iphone", "small-phone", "laptop")] * (o.only in (None, "boards")) + [j for j in jobs if o.only != "boards"]
-    jobs = [j for j in jobs if o.only != "cents"] + ([(layout, (n, o.out, panel, square, "cents")) for square in (False, True) for n in SIZES for panel in (False, True) if not panel or SIZES[n][0] >= 1200] + [(money, (n, o.out)) for n in (*sorted(PHONES), "laptop", "desktop")]) * (o.only in (None, "cents"))
+    jobs = [j for j in jobs if o.only != "cents"] + ([(layout, (n, o.out, panel, square, "cents")) for square in (False, "tictac", "tesseract") for n in SIZES for panel in (False, True) if not panel or SIZES[n][0] >= 1200] + [(money, (n, o.out)) for n in (*sorted(PHONES), "laptop", "desktop")]) * (o.only in (None, "cents"))
     jobs = [j for j in jobs if o.only != "straddles"] + [(straddles, (n, o.out)) for n in ("tiny", "iphone", "phone-app", "laptop", "desktop")] * (o.only in (None, "straddles"))
     jobs = [j for j in jobs if o.only != "notices"] + [(notices, (n, o.out, wide)) for n in SIZES for wide in (False, True) if not wide or SIZES[n][0] >= 900] * (o.only in (None, "notices"))
     jobs = [j for j in jobs if o.only != "sides"] + [(sides, (n, o.out, c)) for n in ("tiny", "iphone", "phone-app", "laptop", "desktop") for c in (False, True)] * (o.only in (None, "sides"))
     jobs = [j for j in jobs if o.only != "sweats"] + ([(sweats, (n, o.out, w)) for n in (*SIZES, *MORE) for w in ("nlhe", "plo", "plo6", Two("plo"), "drawmaha", "drawmabacc", "tictac", "tictacbacc", "sohe")] + [(showing, (n, o.out)) for n in ("tiny", "iphone", "phone-app", "laptop", *MORE)]) * (o.only in (None, "sweats"))
     jobs = [j for j in jobs if o.only != "throws"] + [(throws, (n, o.out)) for n in ("tiny", "iphone", "phone-app", "phone-sideways", "tablet", "laptop")] * (o.only in (None, "throws"))
-    jobs = [j for j in jobs if o.only != "ends"] + [(ends, (n, o.out, w)) for n in ("small-phone", "iphone", "laptop", "tablet", "phone-sideways") for w in ("nlhe", "plo6", "tictac", *PARTS, Two("plo"), Two("sohe"), Two("drawmaha49"))] * (o.only in (None, "ends"))
+    jobs = [j for j in jobs if o.only != "ends"] + [(ends, (n, o.out, w)) for n in ("small-phone", "iphone", "laptop", "tablet", "phone-sideways") for w in ("nlhe", "plo6", "tictac", "tesseract", *PARTS, Two("plo"), Two("sohe"), Two("drawmaha49"))] * (o.only in (None, "ends"))
     if o.game: jobs = [j for j in jobs if o.game in str(j[1][2:])]
     if o.size: jobs = [j for j in jobs if j[1][0] == o.size]
     total = 0

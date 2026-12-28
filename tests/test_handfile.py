@@ -345,7 +345,7 @@ def test_records_of_stud_and_draw_hands():
 
 # ---- run twice: version 2, or that of the game
 
-SPLIT_V = dict.fromkeys(("drawmaha", "omahabac", "omahajack"), 3) | dict.fromkeys(("drawmabacc", "drawmajack"), 5) | {"tictac": 6, "tictacbacc": 12, "drawmaha49": 13, "pineapple": 7, "sohe": 10}
+SPLIT_V = dict.fromkeys(("drawmaha", "omahabac", "omahajack"), 3) | dict.fromkeys(("drawmabacc", "drawmajack"), 5) | {"tictac": 6, "tictacbacc": 12, "drawmaha49": 13, "tesseract": 14, "pineapple": 7, "sohe": 10}
 
 
 def random_twice(seed):

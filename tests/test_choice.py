@@ -338,12 +338,17 @@ def test_picks_that_cannot_be():
     assert chooser(t)
 
 
-def test_a_table_with_every_game_gets_the_new_ones_once():
-    old = ["nlhe", "plo", "plo5", "plo6", "tictac", "drawmaha", "omahabac", "omahajack", "drawmabacc", "drawmajack"]
+FIRST = ["nlhe", "plo", "plo5", "plo6", "tictac", "drawmaha", "omahabac", "omahajack", "drawmabacc", "drawmajack"]  # before double boards
+SECOND = ["nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "tictac", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc"]  # before Tic Tac Tesseract
 
-    def again(t, before):  # before: stored by the version that had no double boards
+
+@pytest.mark.parametrize("version, old", [(1, FIRST), (2, SECOND)])
+def test_a_table_with_every_game_gets_the_new_ones_once(version, old):
+    def again(t, version=3):  # version: which one stored it
         state, hand = json.loads(json.dumps(t.dump()))
-        if before:
+        if version < 3:
+            del state["known"]
+        if version < 2:
             del state["double"], state["doubling"]
         t = Table.load(state, hand, t.clock, NOW)
         t.restored(NOW, t.seq)
@@ -354,12 +359,23 @@ def test_a_table_with_every_game_gets_the_new_ones_once():
     choose(t, "drawmaha", NOW)
     due(t, NOW)
     assert t.hand.game == "drawmaha"
-    new = again(t, True)
+    new = again(t, version)
     assert new.games == list(READY) and new.games[new.game_index] == "drawmaha" and new.hand.game == "drawmaha"
     assert [e["event"] for e in new.events[-2:]] == ["restored", "settings_now"] and new.events[-1]["games"] == list(READY)
     assert view(new)["table"]["games"] == list(READY) and _seats(READY) >= 6
     new.games = old  # the host takes them off again: they stay off
     new.game_index = old.index("drawmaha")
-    assert again(new, False).games == old
+    assert again(again(new)).games == old
     for t in (table(3, "hand", games=old[:-1]), table(3, "off", games=old)):  # the host left one out, or the games take turns
-        assert again(t, True).games == t.games
+        assert again(t, version).games == t.games
+    if version == 2:  # the host has kept the ten from before double boards
+        assert again(table(3, "hand", games=FIRST), 2).games == FIRST
+
+
+def test_the_next_new_game_reaches_a_table_with_all_of_these():
+    t = table(3, "hand", games=list(READY))
+    state, _ = json.loads(json.dumps(t.dump()))
+    assert state["known"] == list(READY)
+    state["known"] = state["games"] = [g for g in READY if g != "plo5"]
+    state["game_index"] = 0
+    assert Table.load(state, None, t.clock, NOW).games == list(READY)

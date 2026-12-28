@@ -30,7 +30,7 @@ from netproxy import PROFILES, Link, Profile, calm
 ROOT = Path(__file__).resolve().parent.parent
 OUT = Path.home() / "data/mixed-games/sync/netlab"
 NAMES = ["Ada", "Bruno", "Cleo", "Dmitri", "Esme", "Felix"]
-ALL_GAMES = ("nlhe", "pineapple", "plo", "plo6", "sohe", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc")
+ALL_GAMES = ("nlhe", "pineapple", "plo", "plo6", "sohe", "tesseract", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc")
 BETS = ("fold", "check", "call", "bet", "raise", "complete", "draw", "draw_keep", "discard", "split")
 STACK = 1000
 SECRET = re.compile(r"(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])")  # salts are 32 hex digits, ids 16, seals 64

@@ -20,19 +20,32 @@ class OwnHighHand(StandardHighHand):
 LINES = ((0, 4, 1), (5, 8, 6), (2, 7, 3), (0, 5, 2), (4, 8, 7), (1, 6, 3), (0, 8, 3), (1, 8, 2))
 
 
-def _lines(board):
-    return [tuple(board[i] for i in line) for line in LINES if max(line) < len(board)]
+# Tic Tac Tesseract, 4x4: the corners as above, the eight of the edges in reading order, then the four in the middle, in reading order too.
+# The lines are those of its four squares of 3x3, each once: three neighbours across, down or diagonally, so never three with a gap.
+FOUR = ((0, 0), (3, 0), (0, 3), (3, 3), (1, 0), (2, 0), (0, 1), (3, 1), (0, 2), (3, 2), (1, 3), (2, 3), (1, 1), (2, 1), (1, 2), (2, 2))  # column and row of each card
+LINES4 = tuple(tuple(FOUR.index((x + i * dx, y + i * dy)) for i in range(3)) for dx, dy in ((1, 0), (0, 1), (1, 1), (-1, 1))
+               for y in range(4) for x in range(4) if 0 <= x + 2 * dx < 4 and y + 2 * dy < 4)
+
+
+def _lines(board, lines=LINES):
+    return [tuple(board[i] for i in line) for line in lines if max(line) < len(board)]
 
 
 class LineHand(StandardHighHand):
     """Two of your cards and the three of one row, column or diagonal."""
+    LINES = LINES
 
     @classmethod
     def from_game(cls, hole_cards, board_cards=()):
-        hole, lines = Card.clean(hole_cards), _lines(Card.clean(board_cards))
+        hole, lines = Card.clean(hole_cards), _lines(Card.clean(board_cards), cls.LINES)
         if not lines:
             raise ValueError("no line")
         return max(cls(pair + line) for line in lines for pair in combinations(hole, 2))
+
+
+class Line4Hand(LineHand):
+    """The same on the square of sixteen."""
+    LINES = LINES4
 
 
 class HoldemTwoHand(StandardHighHand):

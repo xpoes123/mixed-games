@@ -405,7 +405,7 @@ def test_a_scoop_is_the_whole_pot_of_a_real_hand(game):
         rng, start = random.Random(seed), {s: n for s, n in enumerate((200, 90, 330, 200))}
         hand = Hand.new("h", game, list(start.items()), 0, Stakes(), double=bool(double))
         while not hand.done:
-            step(hand, rng, .04)
+            step(hand, rng, (.04, .7)[seed % 2])  # few folds, or enough that hands are won whole in every game
         paid, end = paid_from_log(hand.log, start), hand.stacks()
         top, next_ = sorted(paid.values())[::-1][:2]
         got = {s: end[s] - start[s] + paid.get(s, 0) for s in start}
@@ -413,7 +413,7 @@ def test_a_scoop_is_the_whole_pot_of_a_real_hand(game):
         takers = [s for s, n in got.items() if n]
         assert played(hand) == (SCOOP(takers[0]) if len(takers) == 1 else NOBODY), (seed, got)
         seen[len(takers) == 1] += 1
-    assert seen[False] and (seen[True] or double), seen  # on two boards of a split game a scoop is one hand in 100 to 200
+    assert all(seen.values()), seen
 
 
 def test_who_comes_later_waits_for_the_next_round():

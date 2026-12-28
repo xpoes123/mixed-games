@@ -15,7 +15,7 @@ from poker.games import Stakes
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
 PLAYOUTS, CHUNKS = int(os.environ.get("PLAYOUTS", 1500)), 23  # 23 shares no factor with the seed pattern
-HOLE = {"nlhe": 2, "plo": 4, "plo5": 5, "plo6": 6, "tictac": 4}
+HOLE = {"nlhe": 2, "plo": 4, "plo5": 5, "plo6": 6, "tictac": 4, "tesseract": 4}
 SEED = int(os.environ.get("SEED", 0))
 
 
@@ -39,7 +39,17 @@ def lines(b):
     return [*square, *map(list, zip(*square)), [square[i][i] for i in range(3)], [square[i][2 - i] for i in range(3)]]
 
 
+def rows_of_three(b):
+    """Tic Tac Tesseract: every line of every 3 by 3 square in the 4 by 4 one, from the sixteen board cards in dealing order."""
+    grid = [[b[0], b[4], b[5], b[1]], [b[6], b[12], b[13], b[7]], [b[8], b[14], b[15], b[9]], [b[2], b[10], b[11], b[3]]]
+    for y, x in itertools.product(range(2), repeat=2):
+        s = [row[x:x + 3] for row in grid[y:y + 3]]
+        yield from [*s, *map(list, zip(*s)), [s[i][i] for i in range(3)], [s[i][2 - i] for i in range(3)]]
+
+
 def best(game, hole, board):
+    if game == "tesseract":
+        return max(rank5(list(a) + b) for a in itertools.combinations(hole, 2) for b in rows_of_three(board))
     if game == "tictac":
         return max(rank5(list(a) + b) for a in itertools.combinations(hole, 2) for b in lines(board))
     if game == "nlhe":
@@ -206,7 +216,7 @@ def playout(seed):
     ring = sorted(seats, key=lambda s: (s <= button, s))
     size = HOLE[game]
     hole = {s: dealt[i:n * size:n] for i, s in enumerate(ring)}
-    runout = dealt[n * size:n * size + (9 if game == "tictac" else 5)]
+    runout = dealt[n * size:n * size + {"tictac": 9, "tesseract": 16}.get(game, 5)]
     fork, twin, folded, swap = rng.randint(0, 8), None, set(), rng.randint(0, 8)
     fold, push = rng.choice([.1, .4, .9]), rng.choice([0, 1, 1, 3])
     while True:
@@ -257,7 +267,7 @@ def playout(seed):
         return "all-in"
     first, on_river = None, False
     for e in view["log"]:
-        on_river |= e.get("name") in ("river", "centre")
+        on_river |= e.get("name") in ("river", "centre", "middle")
         if on_river and e["type"] == "bet" or on_river and e["type"] == "raise":
             first = ring.index(e["seat"])
     order = ring[first or 0:] + ring[:first or 0]

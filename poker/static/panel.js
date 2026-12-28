@@ -11,10 +11,10 @@ import { EMOTES, isEmote } from "./talk.js";
 
 export { num };
 const clock = (at) => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-export const GAMES = { nlhe: "No Limit Hold'em", pineapple: "Crazy Pineapple", plo: "Pot Limit Omaha", plo5: "5-Card Pot Limit Omaha", plo6: "6-Card Pot Limit Omaha", sohe: "Simultaneous Omaha Hold'em", tictac: "Tic Tac Tomaha",
+export const GAMES = { nlhe: "No Limit Hold'em", pineapple: "Crazy Pineapple", plo: "Pot Limit Omaha", plo5: "5-Card Pot Limit Omaha", plo6: "6-Card Pot Limit Omaha", sohe: "Simultaneous Omaha Hold'em", tictac: "Tic Tac Tomaha", tesseract: "Tic Tac Tesseract",
   drawmaha: "Drawmaha", drawmaha49: "Drawmaha 49", omahabac: "Omahabac", omahajack: "Omahajack", drawmabacc: "Drawmabacc", drawmajack: "Drawmajack", tictacbacc: "Tic Tac Drawmabacc" };
 const NOT_YET = []; // games the table cannot play yet
-const SHORT = { nlhe: "Hold'em", pineapple: "Pineapple", plo: "PLO", plo5: "PLO5", plo6: "PLO6", sohe: "SOHE", tictac: "Tic Tac", tictacbacc: "Tic Tac Bacc", blackjack: "Blackjack", baccarat: "Baccarat", random: "Random" };
+const SHORT = { nlhe: "Hold'em", pineapple: "Pineapple", plo: "PLO", plo5: "PLO5", plo6: "PLO6", sohe: "SOHE", tictac: "Tic Tac", tesseract: "Tesseract", tictacbacc: "Tic Tac Bacc", blackjack: "Blackjack", baccarat: "Baccarat", random: "Random" };
 export const RANDOM = "random"; // in place of a game: drawn just before the deal
 export const DOUBLE = ["nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack"]; // can be dealt with two boards, as in poker/games.py
 export const canDouble = (id, games) => DOUBLE.includes(id) || id === RANDOM && games.some((g) => DOUBLE.includes(g));

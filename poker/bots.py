@@ -8,7 +8,7 @@ from itertools import combinations
 from pokerkit import OmahaHoldemHand, StandardHighHand
 
 from poker.games import DOUBLE
-from poker.hands import BlackjackHand, LineHand, PointsHand, usual
+from poker.hands import BlackjackHand, Line4Hand, LineHand, PointsHand, usual
 
 SHOWS = .07  # of the hands in which a bot is left when a person has folded
 NAMES = ["Ada", "Bruno", "Cleo", "Dmitri", "Esme", "Felix"]
@@ -19,8 +19,10 @@ BEATS = {(2, 3): (.25, .71, .95, .98, .99, 1, 1, 1, 1), (2, 4): (.16, .55, .85, 
          (4, 3): (.10, .46, .83, .94, .97, .99, .99, 1, 1), (4, 4): (.04, .30, .66, .83, .90, .95, .98, 1, 1), (4, 5): (.01, .16, .48, .70, .80, .89, .96, 1, 1),
          (5, 3): (.05, .37, .76, .91, .96, .98, .99, 1, 1), (5, 4): (.02, .22, .56, .77, .86, .93, .97, 1, 1), (5, 5): (0, .10, .37, .61, .74, .86, .95, .99, 1),
          (6, 3): (.02, .30, .68, .86, .93, .96, .98, 1, 1), (6, 4): (.01, .15, .47, .70, .81, .90, .96, 1, 1), (6, 5): (0, .05, .27, .50, .65, .80, .93, .99, 1)}
-LINE = {8: (.01, .19, .53, .78, .9, .95, .98, 1, 1), 9: (0, .09, .36, .65, .81, .9, .96, 1, 1)}  # the same on the square of Tic Tac Tomaha
+LINE = {8: (.01, .19, .53, .78, .9, .95, .98, 1, 1), 9: (0, .09, .36, .65, .81, .9, .96, 1, 1),  # the same on the square of Tic Tac Tomaha
+        12: (0, .1, .38, .67, .86, .88, .96, 1, 1), 16: (0, .01, .14, .32, .53, .73, .88, .99, 1)}  # and with the sixteen cards of Tic Tac Tesseract
 CORNERS = {0: .06, 1: .39, 2: .78, 3: .95, 6: 1}  # any two corners are in a line: by how many pairs two own cards make with them
+CORNER = {1: .42, 2: .53, 3: .72}  # Tesseract: no line has two corners, so this many of a rank with two own cards and one of them
 OWN = dict(zip(MADE, (.15, .5, .8, .9, .96, .97, .99, 1, 1)))  # the five cards themselves, against others who drew too
 
 
@@ -53,10 +55,12 @@ def strength(game: str, hole: list[str], board: list[str]) -> float:
     if len(hole) == 3:  # Crazy Pineapple before one goes: the best two of them
         return max(strength(game, hole[:i] + hole[i + 1:], board) for i in range(3))
     ranks, suits = [c[0] for c in hole], [c[1] for c in hole]
-    omaha, line = game not in ("nlhe", "pineapple"), game.startswith("tictac")
+    omaha, line = game not in ("nlhe", "pineapple"), game.startswith("tictac") or game == "tesseract"
+    if game == "tesseract" and len(board) < 12:
+        return max(CORNER[max(Counter([*own, c[0]]).values())] for own in combinations(ranks, 2) for c in board)
     if line and len(board) < 8:
         return max(CORNERS[_pairs([*own, *two])] for own in combinations(ranks, 2) for two in combinations((c[0] for c in board), 2))
-    label = (LineHand if line else OmahaHoldemHand if omaha else StandardHighHand).from_game("".join(hole), "".join(board)).entry.label.value
+    label = (Line4Hand if game == "tesseract" else LineHand if line else OmahaHoldemHand if omaha else StandardHighHand).from_game("".join(hole), "".join(board)).entry.label.value
     score = (LINE[len(board)] if line else BEATS[len(hole), len(board)])[MADE.index(label)]
     if label == "One pair":
         score += .1 if max((c[0] for c in board), key=RANKS.index) in ranks else -.08

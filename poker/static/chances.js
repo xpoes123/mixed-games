@@ -1,9 +1,10 @@
 // The value of an all in: what each player gets on average, over the boards that can still come.
 // It is given only cards that lie open on the table, never a state. So it cannot know, or give away, what comes next.
-import { LINES, best, masks, worth } from "./review-worker.js";
+import { LINES, LINES4, best, masks, paired, worth } from "./review-worker.js";
 
 const MANY = 20000, TIME = 900; // boards to try when there are too many for all; milliseconds of work at most, on a slow phone
 const LEFT = { bacc: worth.bacc_left, blackjack: worth.blackjack_left };
+const TWO_PAIR = 2 << 20; // the lowest value of it, see best()
 const DECK = [...Array(52).keys()], id = (c) => "23456789TJQKA".indexOf(c[0]) * 4 + "cdhs".indexOf(c[1]);
 const rank = (c) => id(c) >> 2;
 
@@ -19,12 +20,15 @@ function player(cards, parts) {
   }
   const pairs = [], own = parts.includes("draw") ? best(...masks(cards), 5) : parts.includes("points") ? worth.own_points(cards.map(rank)) : 0, left = parts.findIndex((p) => LEFT[p]);
   cards.forEach((x, i) => cards.slice(i + 1).forEach((y) =>
-    pairs.push([...masks([x, y]), left < 0 ? 0 : LEFT[parts[left]](cards.filter((c) => c !== x && c !== y).map(rank))])));
+    pairs.push([...masks([x, y]), 1 << rank(x) | 1 << rank(y), (id(x) & 3) === (id(y) & 3) ? id(x) & 3 : -1, left < 0 ? 0 : LEFT[parts[left]](cards.filter((c) => c !== x && c !== y).map(rank))])));
   return (b, out, threes) => {
     let top = -1, rest = -1;
-    for (const [c, d, h, s, value] of pairs) {
+    for (const [c, d, h, s, ranks, suit, value] of pairs) {
       let v = 0;
-      for (const t of threes) v = Math.max(v, best(c | t[0], d | t[1], h | t[2], s | t[3], 5));
+      for (const t of threes) {
+        if (suit !== t[5] && (v >= TWO_PAIR || top >= TWO_PAIR) && !paired(ranks | t[4])) continue; // a pair at most: most of them, with 24 lines to look at
+        v = Math.max(v, best(c | t[0], d | t[1], h | t[2], s | t[3], 5));
+      }
       if (v > top) { top = v; rest = value; } else if (v === top && value > rest) rest = value; // cards speak: the pair that leaves most
     }
     parts.forEach((p, k) => { out[k] = k === 0 ? top : p === "draw" || p === "points" ? own : rest; });
@@ -34,12 +38,12 @@ function player(cards, parts) {
 const THREES = [];
 for (let i = 0; i < 5; i++) for (let j = i + 1; j < 5; j++) for (let k = j + 1; k < 5; k++) THREES.push([i, j, k]);
 
-/** `parts`: as in wins[].half, for a pot that is not split nothing, and "line" first for the square of Tic Tac Tomaha. `dead`: open cards that cannot come any more. Cards are "Ah".
+/** `parts`: as in wins[].half, for a pot that is not split nothing, and "line" first for the square of Tic Tac Tomaha, "line4" for that of sixteen. `dead`: open cards that cannot come any more. Cards are "Ah".
  *  `pots`: [{amount, who}], who: the hands that can win it. Without them one pot of 1, so shares from 0 to 1.
  *  Returns the average for each hand, or null once `wanted()` is false. Every board is counted when at most two cards are to come. */
 export async function chances(parts, hands, board, dead, wanted = () => true, pots = [{ amount: 1, who: hands.map((_, i) => i) }]) {
   const games = parts || ["high"], start = board.map(id), out = new Set([...hands.flat(), ...board, ...dead].map(id));
-  const deck = DECK.filter((c) => !out.has(c)), lines = games[0] === "line", need = (lines ? 9 : 5) - board.length, sum = hands.map(() => 0);
+  const deck = DECK.filter((c) => !out.has(c)), lines = { line: LINES, line4: LINES4 }[games[0]], need = (lines ? lines === LINES4 ? 16 : 9 : 5) - board.length, sum = hands.map(() => 0);
   const players = hands.map((h) => player(h, games)), got = hands.map(() => games.map(() => 0));
   // The same open cards give the same numbers on every screen.
   let seed = [...hands.flat(), ...board, ...dead].reduce((n, c) => Math.imul(n ^ id(c) + 1, 16777619), -2128831035);
@@ -49,7 +53,7 @@ export async function chances(parts, hands, board, dead, wanted = () => true, po
   let n = 0, used = 0, t = performance.now();
   for (const many = all ? all.length : MANY; n < many && used < TIME;) {
     const b = start.concat(all ? swap(all, n) : Array.from({ length: need }, (_, i) => swap(deck, i)));
-    const threes = hands[0].length > 2 && (lines ? LINES : THREES).map((x) => { const m = [0, 0, 0, 0]; for (const i of x) m[b[i] & 3] |= 1 << (b[i] >> 2); return m; });
+    const threes = hands[0].length > 2 && (lines || THREES).map((x) => { const m = [0, 0, 0, 0]; for (const i of x) m[b[i] & 3] |= 1 << (b[i] >> 2); m.push(m[0] | m[1] | m[2] | m[3], x.every((i) => (b[i] & 3) === (b[x[0]] & 3)) ? b[x[0]] & 3 : -2); return m; });
     players.forEach((play, i) => play(b, got[i], threes));
     for (const { amount, who } of pots) {
       let first = 1; // what nobody has a hand for goes to the first part

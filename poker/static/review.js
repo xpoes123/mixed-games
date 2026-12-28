@@ -3,9 +3,9 @@
 import { countOf, paid, partsWon } from "./ending.js";
 import { GAMES, LIMITS, anonymize, fromRecord, halves, parse, steps, stringify } from "./handfile.js";
 import { num, payLine, signed } from "./money.js";
-import { equity, sideHand, strength } from "./review-worker.js";
+import { FOUR, LINES, LINES4, equity, sideHand, strength } from "./review-worker.js";
 
-const KEEP = 200; // hands per table
+const KEEP = 1000; // hands per table: a long evening. About 2,000 characters each
 const ROOM = 2_500_000; // characters for all tables together, so other parts of the page can still save things
 const PREFIX = "poker.review."; // then a hash of the table code, never the code itself
 const OLD = "poker.hands."; // the first version put the code here
@@ -160,7 +160,8 @@ const made = (t) => (/^(Straight|Flush|Full house)/.test(t) ? `a ${lower(t)}` : 
 const percent = (x) => (x > 0 && x < .01 ? "under 1%" : x < 1 && x > .99 ? "over 99%" : `${Math.round(100 * x)}%`);
 
 const SQUARE = [0, 4, 1, 5, 8, 6, 2, 7, 3]; // Tic Tac Tomaha: which card, in dealing order, lies in each place, row by row
-const isSquare = (game) => game.hands[0] === "line_high";
+const SQUARE4 = FOUR.map((_, i) => FOUR.findIndex(([x, y]) => y * 4 + x === i)); // Tic Tac Tesseract
+const isWide = (game) => game.hands[0] === "line4_high", isSquare = (game) => game.hands[0] === "line_high" || isWide(game);
 const HALF = { high: "high", low: "low", omaha: "Omaha", draw: "draw", bacc: "baccarat", blackjack: "blackjack", holdem: "Hold'em", points: "points" };
 const PART = { high: " for high", low: " for low", omaha: " in Omaha", draw: " in the draw", bacc: " in baccarat", blackjack: " in blackjack", holdem: " in Hold'em", points: "" };
 /** What a pot was won with. Baccarat and blackjack hands are numbers. */
@@ -381,6 +382,13 @@ export class Store {
         return;
       } catch { /* full: make room and try again */ }
     }
+    try { // only this table is left: its oldest hands go from the browser. The open page still has them, and a browser that saves nothing loses none
+      const mine = this.sorted().map((x) => this.key + x.id).filter((k) => k !== key && this.storage.getItem(k) !== null);
+      for (const old of mine.slice(0, 50)) {
+        this.storage.removeItem(old);
+        try { this.storage.setItem(key, text); this.saving = true; return; } catch { /* one more */ }
+      }
+    } catch { /* blocked */ }
     this.saving = false;
   }
 
@@ -760,7 +768,7 @@ export function mountReview(root, { code, art: drawings }) {
     const sides = el("p", "rv-price", v.pays.map((p) => payText(p, v)).join(". "));
     caption.setAttribute("aria-live", "polite");
     const jumps = [["Start", () => 0], ...(f.states.some((s) => s.type === "board" || s.type === "gap" && s.board.length)
-      ? isSquare(hand.game) ? [["Corners", () => street(4)], ...(draw < 0 ? [] : [["Draw", () => draw]]), ["Edges", () => street(8)], ["Centre", () => street(9)], ...(second < 0 ? [] : [["2nd", () => second]])] : [["Flop", () => street(3)], ...(draw < 0 ? [] : [["Draw", () => draw]]), ["Turn", () => street(4)], ["River", () => street(5)], ...(second < 0 ? [] : [["2nd", () => second]])] : []), ["End", end]].map(([label, n]) => {
+      ? isSquare(hand.game) ? [["Corners", () => street(4)], ...(draw < 0 ? [] : [["Draw", () => draw]]), ...(isWide(hand.game) ? [["Sides", () => street(12)], ["Middle", () => street(16)]] : [["Edges", () => street(8)], ["Centre", () => street(9)]]), ...(second < 0 ? [] : [["2nd", () => second]])] : [["Flop", () => street(3)], ...(draw < 0 ? [] : [["Draw", () => draw]]), ["Turn", () => street(4)], ["River", () => street(5)], ...(second < 0 ? [] : [["2nd", () => second]])] : []), ["End", end]].map(([label, n]) => {
       const b = button("rv-jump", label, go(n));
       b.disabled = n() < 0;
       if (label === "2nd") b.setAttribute("aria-label", "Second board");
@@ -816,8 +824,8 @@ export function mountReview(root, { code, art: drawings }) {
     const spots = hand.seats.length > 6 ? null : [...hand.seats].sort((a, b) => (a.seat - base + size) % size - (b.seat - base + size) % size);
     const place = (seat) => (size === 6 ? (seat - base + 6) % 6 : spots ? spots.findIndex((x) => x.seat === seat) : hand.seats.findIndex((x) => x.seat === seat));
     const rows = hand.game.streets.some((x) => x.board) ? s.boards || [s.board] : [];
-    const square = isSquare(hand.game), places = square ? SQUARE : [0, 1, 2, 3, 4], slot = (b) => places.map((i) => (b[i] ? cardEl(b[i]) : el("span", "rv-slot")));
-    const board = el("div", `rv-board${square ? " square" : ""}${rows.length > 1 ? " two" : ""}`, null, ...(square ? rows.map((b) => el("div", "", null, ...slot(b))) : rows.flatMap(slot)));
+    const square = isSquare(hand.game), places = isWide(hand.game) ? SQUARE4 : square ? SQUARE : [0, 1, 2, 3, 4], slot = (b) => places.map((i) => (b[i] ? cardEl(b[i]) : el("span", "rv-slot")));
+    const board = el("div", `rv-board${square ? " square" : ""}${isWide(hand.game) ? " wide" : ""}${rows.length > 1 ? " two" : ""}`, null, ...(square ? rows.map((b) => el("div", "", null, ...slot(b))) : rows.flatMap(slot)));
     const over = s.type === "win" || last && f.wins.length > 0;
     const pot = el("div", "rv-pot", null, ...(over ? [] : [el("small", "", "Pot"), ` ${num(s.pot, f.cents)}`]));
     const seats = hand.seats.map(({ seat, name }) => {
@@ -839,7 +847,7 @@ export function mountReview(root, { code, art: drawings }) {
   function drawReview() {
     const { hand, f, own, id } = view, { hands, streets } = hand.game, [first, ...rest] = hands;
     parts.review.hidden = parts.note.hidden = true;
-    if (!["high", "omaha_high", "line_high", "omaha_four"].includes(first) || !streets.some((x) => x.board) || !f.cards.length || known(f.cards) < f.cards.length) return;
+    if (!["high", "omaha_high", "line_high", "line4_high", "omaha_four"].includes(first) || !streets.some((x) => x.board) || !f.cards.length || known(f.cards) < f.cards.length) return;
     if (f.folded && f.foldedOn === null) return; // folded while nobody was watching: which street is not known
     const label = { own_high: "Five cards", bacc_left: "Baccarat", line_bacc: "Baccarat", blackjack_left: "Blackjack", holdem_two: "Hold'em", own_points: "Points" }, sides = rest.filter((x) => label[x]), gap = f.states.at(-1).type === "gap";
     const versus = first === "high" && !rest.length && f.against.length > 0, end = f.states.at(-1), rows = [];
@@ -858,7 +866,7 @@ export function mountReview(root, { code, art: drawings }) {
     const got = chances.get(id) || [];
     parts.review.classList.toggle("parts", sides.length > 0);
     parts.review.replaceChildren(el("thead", "", null, head), el("tbody", "", null, ...rows.map((x, i) => {
-      const cells = [el("th", "", x.run > 1 ? `${x.name} 2` : x.name), el("td", "", strength(x.split ? x.cards.slice(2) : x.cards, x.board, isSquare(hand.game)))];
+      const cells = [el("th", "", x.run > 1 ? `${x.name} 2` : x.name), el("td", "", strength(x.split ? x.cards.slice(2) : x.cards, x.board, isWide(hand.game) ? LINES4 : isSquare(hand.game) && LINES))];
       for (const side of sides) cells.push(el("td", "", side === "holdem_two" && !x.split ? "" : sideHand(side, x.cards, x.board).replace(/ points?$/, ""))); // the column says points
       if (versus) cells.push(el("td", "rv-chance", got[i] ? percent(got[i].share) : "..."));
       const tr = el("tr", "", null, ...cells);

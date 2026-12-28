@@ -36,7 +36,7 @@ PAY = 2.6  # how long the page says each payment of a side game
 PAY_SQUIDS = .5  # and more for everybody who is paid for squids: static/sides.js counts them out one after the other
 READ = 2.1  # after the end of a hand has been shown, before the next deal. Of it .3 is for the way to the browser and its timers
 DRAW = 1.2  # a random game is drawn this long before the deal, if the end of the hand before leaves that much. static/choose.js runs the names by
-RUNOUT = {"flop": 1.39, "turn": 2.0, "river": 2.7, "corners": 2.04, "edges": 3.04, "centre": 3.2}  # how long the browser takes over each when nobody can bet any more
+RUNOUT = {"flop": 1.39, "turn": 2.0, "river": 2.7, "corners": 2.04, "edges": 3.04, "centre": 3.2, "sides": 3.6, "middle": 4.2}  # how long the browser takes over each when nobody can bet any more
 PIN_TRIES = 5
 ROUNDS = {"stand": "stand-up", "squid": "squid"}
 PIN_LOCK = 3600
@@ -2404,6 +2404,7 @@ class Table(HouseTable):
         state["online"] = sorted(self.online)
         state["away"] = self.host_away_since
         state["dealt"] = [[seat, pid, self.names[seat]] for seat, pid in self.dealt.items()]
+        state["known"] = list(READY)
         return state, self.hand.dump() if self.hand else None
 
     @classmethod
@@ -2419,10 +2420,11 @@ class Table(HouseTable):
                  "bounty": 0, "side": "off", "side_amount": 0, "side_cap": 3, "round": None, "aside": {}, "short": None, "raises": {}, "throws": True, "flip_wait": {},
                  "house": False, "house_next": None, "house_last": None, "house_past": [],
                  "merged": [], "browsers": {}, "put_out": {}, "quiet": [], "missed": {}, "sweat": True, "sweats": {}, **state}
-        t.wider = "double" not in stored and state["choice"] != "off" and set(state["games"]) == _FIRST_GAMES
+        known = set(stored.get("known") or (_FIRST_GAMES if "double" not in stored else _FIRST_GAMES | _SECOND_GAMES))  # every game of the version that stored it
+        t.wider = state["choice"] != "off" and known < set(READY) and set(state["games"]) == known
         for k in cls._SAVED:
             setattr(t, k, state[k])
-        if t.wider:  # had every game of the version before double boards: the host chose "all", so the new ones are in as well. Once
+        if t.wider:  # had every game there was: the host chose "all", so the new ones are in as well. Once
             t.games, t.game_index = list(READY), READY.index(t.games[t.game_index])
         t.people = {p["id"]: Person(**p) for p in state["people"]}
         for pid in t.people:
@@ -2449,7 +2451,8 @@ class Table(HouseTable):
         return t
 
 
-_FIRST_GAMES = {"nlhe", "plo", "plo5", "plo6", "tictac", "drawmaha", "omahabac", "omahajack", "drawmabacc", "drawmajack"}  # every game there was before
+_FIRST_GAMES = {"nlhe", "plo", "plo5", "plo6", "tictac", "drawmaha", "omahabac", "omahajack", "drawmabacc", "drawmajack"}  # every game there was before double boards
+_SECOND_GAMES = {"pineapple", "sohe", "drawmaha49", "tictacbacc"}  # and those that came with them. Later versions store what they know
 
 
 def _seats(games: list[str]) -> int:

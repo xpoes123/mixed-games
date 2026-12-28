@@ -220,7 +220,7 @@ def test_both_writers_agree():
     records, want = [], []
     for seed in range(min(60, HANDS)):
         hand, start, me = random_hand(seed)
-        if hand.game in ("nlhe", "plo", "plo5", "plo6", "drawmaha", "tictac"):
+        if hand.game in ("nlhe", "plo", "plo5", "plo6", "drawmaha", "tictac", "tesseract"):
             records.append(record(hand, start, me) | {"cents": True})
             want.append(hf.dump_hand(hand, me, cents=True))
     got = js_file("return data.map((r) => h.fromRecord(r));", records)

@@ -57,7 +57,7 @@ def won(hand):
 # ---- the rules again
 
 def high(game, hole, board):
-    if game == "tictac":
+    if game in ("tictac", "tesseract"):
         return best(game, hole, board)
     if game == "pineapple" or HOLE.get(game) == 2:
         return max(rank5(c) for c in itertools.combinations(hole + board, 5))

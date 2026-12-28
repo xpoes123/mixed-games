@@ -271,7 +271,7 @@ class Hand:
 
         self.decks = list(decks)
         self._use_deck(0, CARDS)
-        self.ask_runs = ask_runs
+        self.ask_runs = ask_runs and n * len(GAMES[game]["streets"][0][1]) + 2 * BOARD[game] <= len(CARDS)  # is there a second board in the deck?
         # A flip is a hand in which the ante is all that anybody has. The chips beside it never enter PokerKit.
         self.flip = flip
         self.aside = [0 if flip is None else stack - flip for _, stack in ring]

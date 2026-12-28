@@ -11,10 +11,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 from check_table import Browser, Sim, sync_playwright  # noqa: E402
 
-from poker.games import READY  # noqa: E402
+from poker.games import ONCE, READY  # noqa: E402
 
 BASE = {"folded", "showdown", "side pot", "twice", "bomb"}
-WANT = {g: BASE | ({"kept", "refused", "stood pat"} if g.startswith("drawma") else set()) | ({"all bust"} if g.endswith("jack") else set()) for g in READY}
+WANT = {g: BASE - ({"twice"} if g in ONCE else set()) | ({"kept", "refused", "stood pat"} if g.startswith("drawma") else set()) | ({"all bust"} if g.endswith("jack") else set()) for g in READY}
 
 
 def step(s, r, wild):
@@ -147,10 +147,11 @@ if __name__ == "__main__":
     a = argparse.ArgumentParser()
     a.add_argument("--out", default=str(Path.home() / "data/mixed-games/shots/hands"))
     a.add_argument("--games", default=",".join(READY))
+    a.add_argument("--workers", type=int, default=4)
     a = a.parse_args()
     Path(a.out).mkdir(parents=True, exist_ok=True)
     failed = 0
-    with ProcessPoolExecutor(4) as ex:
+    with ProcessPoolExecutor(a.workers) as ex:
         for name, bad in ex.map(one, [(g, size, a.out) for g in a.games.split(",") for size in ("iphone", "laptop")]):
             print("BAD" if bad else "ok ", name)
             for x in bad[:12]: print("     ", x)

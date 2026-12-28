@@ -14,8 +14,9 @@ from test_engine import choose_cards
 from test_review import STATIC, node
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
-PARTS = {"nlhe": None, "pineapple": None, "plo": None, "plo5": None, "plo6": None, "tictac": ["line"], "drawmaha": ["omaha", "draw"], "drawmaha49": ["omaha", "points"], "omahabac": ["omaha", "bacc"], "omahajack": ["omaha", "blackjack"], "sohe": ["omaha", "holdem"],
+PARTS = {"nlhe": None, "pineapple": None, "plo": None, "plo5": None, "plo6": None, "tictac": ["line"], "tesseract": ["line4"], "drawmaha": ["omaha", "draw"], "drawmaha49": ["omaha", "points"], "omahabac": ["omaha", "bacc"], "omahajack": ["omaha", "blackjack"], "sohe": ["omaha", "holdem"],
          "drawmabacc": ["omaha", "draw", "bacc"], "drawmajack": ["omaha", "draw", "blackjack"], "tictacbacc": ["line", "draw", "bacc"]}
+SQUARES = ("tictac", "tictacbacc", "tesseract")
 SPOTS = int(os.environ.get("SPOTS", 2))  # for each game and street
 BIG = Stakes(small_blind=500, big_blind=1000)  # so that odd chips do not show
 
@@ -91,7 +92,7 @@ def played(hands, seats):
     return [won[s] / n for s in seats]
 
 
-@pytest.mark.parametrize("game", [g for g in PARTS if not g.startswith("tictac")])
+@pytest.mark.parametrize("game", [g for g in PARTS if g not in SQUARES])
 def test_every_ending_as_the_engine_pays_it(game):
     rng, spots, want = random.Random(game), [], []
     for street in ("flop", "turn"):
@@ -120,6 +121,17 @@ def test_the_square(game):
         assert sum(got) == pytest.approx(1) and max(abs(a - b) for a, b in zip(got, want, strict=True)) < (.09 if some else .0005)
 
 
+def test_the_square_of_sixteen():
+    """Four cards or twelve are to come: too many ways to count them all, here and in the page."""
+    rng = random.Random("tesseract")
+    for street, out in (("sides", 12), ("sides", 12), ("corners", 4)):
+        hand = all_in("tesseract", street, rng)
+        spot, seats = open_cards(hand.view(None))
+        assert len(spot[2]) == out
+        got, want = js([spot])[0], played(endings(hand, int(os.environ.get("PLAYOUTS", 500)), rng), seats)
+        assert sum(got) == pytest.approx(1) and max(abs(a - b) for a, b in zip(got, want, strict=True)) < .1
+
+
 @pytest.mark.parametrize("game", ["omahabac", "drawmajack"])
 def test_before_the_flop(game):
     """Too many boards to count them all, here and in the page. A flip is the only way to see drawmajack hands open before the flop."""
@@ -136,7 +148,7 @@ def test_before_the_flop(game):
 def test_the_next_cards_change_nothing(game):
     """Hands with the same open cards and other cards to come are the same to every viewer, and so are the numbers."""
     rng = random.Random(game + "x")
-    hand = all_in(game, "corners" if game.startswith("tictac") else "flop", rng)
+    hand = all_in(game, "corners" if game in SQUARES else "flop", rng)
     others = list(endings(hand, 6, rng))
     assert all(public(o) == public(hand) for o in others)
     assert len({json.dumps(x) for x in js([open_cards(o.view(None))[0] for o in others])}) == 1

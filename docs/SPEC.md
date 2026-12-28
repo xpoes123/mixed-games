@@ -88,7 +88,7 @@ A street on which you only pick from your own cards adds a key, only then: `"pic
 10. Headers everywhere: CSP `default-src 'self'` with no inline script, HSTS, nosniff, frame-ancestors 'none',
     Referrer-Policy no-referrer, Cache-Control no-store on API, X-Robots-Tag noindex.
 11. The database is mode 0600. When a hand ends, the deck, salts and never-shown cards are erased.
-12. The one exception to 1 and 11 is rabbit hunting: when a hand ends before the board is complete, the missing board cards (at most 5, in Tic Tac Tomaha 9, on two boards 10, no
+12. The one exception to 1 and 11 is rabbit hunting: when a hand ends before the board is complete, the missing board cards (at most 5, in Tic Tac Tomaha 9, in Tic Tac Tesseract 16, on two boards 10, no
     others) stay in memory, never on disk, until the next deal. If someone who was dealt in asks, everyone sees them, marked apart from the
     board. Nobody asks: nobody ever gets them. Never while the hand is running, and never a folded or mucked card.
 13. Run it twice: nobody learns who said no, or who has answered; only once or twice. A card of either run is sent when its street is dealt, never before.
@@ -147,12 +147,12 @@ who is not a member.
   and no shorter. Who runs out of time while disconnected is sat out, and sits in again by coming back.
   Who runs out of time is away from the next hand, and has 5 seconds for each later turn in this one, until they act or say they are back. Two dealer's choices missed
   in a row, with nothing done in between, put them away as well, after the hand they are dealt.
-- 8-game order: 2-7 Triple Draw, Limit Hold'em, Omaha 8, Razz, Stud, Stud 8, No Limit Hold'em, PLO. Host may choose a subset, Crazy Pineapple, PLO with 5 or 6 cards, Simultaneous Omaha Hold'em, Tic Tac Tomaha, Drawmaha, Drawmaha 49, Omahabac, Omahajack, Drawmabacc, Drawmajack and Tic Tac Drawmabacc.
+- 8-game order: 2-7 Triple Draw, Limit Hold'em, Omaha 8, Razz, Stud, Stud 8, No Limit Hold'em, PLO. Host may choose a subset, Crazy Pineapple, PLO with 5 or 6 cards, Simultaneous Omaha Hold'em, Tic Tac Tomaha, Tic Tac Tesseract, Drawmaha, Drawmaha 49, Omahabac, Omahajack, Drawmabacc, Drawmajack and Tic Tac Drawmabacc.
 - Crazy Pineapple: three cards, no limit, betting before and on the flop as in Hold'em. Then everybody still in, also all in, throws one card away face down and gets none back; then turn, river
   and showdown with the two cards left. The discards go in turn from the left of the button, but nobody has to wait: pick and press before your turn, and the page sends it when that comes, a
   moment later (250 to 700 ms, so nobody sees who had decided). Others see that somebody has thrown a card away, no more; the card is as private as a folded hand. All-in hands
   open after the last discard. Out of time or gone: the card goes without which the other two make the best hand with the flop, of equal ones the lowest.
-- Double board, host setting `double`, off or on: every game but the two on a square. With dealer's choice whoever picks the game switches it on, also ahead of time, for as long as a bomb: that hand, or once around with the game; with a fixed rotation it is on in
+- Double board, host setting `double`, off or on: every game but the three on a square. With dealer's choice whoever picks the game switches it on, also ahead of time, for as long as a bomb: that hand, or once around with the game; with a fixed rotation it is on in
   every hand of the games that can. Two boards lie one above the other from the flop on, dealt together street by street. Every part of a pot that needs the board is halved between them, the odd chip to the top one;
   the five cards you hold in the Drawmaha games stay one part. Never run twice on top of that, whatever the host's setting, and never in a flip. Goes with a bomb pot. Rabbit hunting shows the rest of both.
 - Simultaneous Omaha Hold'em, short SOHE: six cards, pot limit. After the first betting round, before the flop, everybody still in, also all in, splits them face down: two for Hold'em, four for Omaha.
@@ -161,6 +161,9 @@ who is not a member.
   apart. All-in hands open after the last split. Out of time or gone: the highest pair is for Hold'em, or else the two highest cards. Seven players at most.
 - Tic Tac Tomaha: four cards, pot limit, nine board cards in a square: bet, four corners, bet, four edges, bet, the centre, bet. A hand is exactly two of your own and the three of one row, column
   or diagonal. Best high hand wins. Never run twice.
+- Tic Tac Tesseract, short Tesseract: the same with sixteen board cards, four by four, so that every square of three by three in it is a Tic Tac Tomaha board. Bet, four corners, bet, the eight along the sides,
+  bet, the four in the middle, bet. A hand is exactly two of your own and any three neighbours across, down or diagonally: 24 lines, none with a gap. Never run twice, no double board. No card is burned.
+- A table that has every game of the version that saved it gets the games of a newer version once, when that starts. What the host takes off after that stays off.
 - Split pot games: half to the best Omaha hand, half to the second hand, odd chips to the first parts, side pots layer by layer. Drawmaha (Sviten Special): your own five
   cards after one draw. Omahabac and Omahajack: the three cards your best Omaha hand leaves, as baccarat or blackjack; cards speak, equal values split, and if all are bust the
   Omaha hand takes that part too. Drawmabacc and Drawmajack: Drawmaha in three equal parts, Omaha, the five cards, and the three cards left over.

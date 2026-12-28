@@ -65,6 +65,7 @@ def page(cases):
     [codes] = re.findall(r"^  const codes = .*$", source, re.M)
     [street] = re.findall(r"^  const STREET = .*$", source, re.M)
     return node(f"""import {{ readFileSync }} from "node:fs";
+import {{ FOUR, LINES, LINES4 }} from "{(STATIC / 'review-worker.js').as_uri()}";
 {rules}
 let S;
 {codes}

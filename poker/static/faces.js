@@ -34,12 +34,14 @@ function rank(text, x, top, size, fill, { anchor = 'start', weight = 700, stretc
 }
 const turned = (...kids) => el('g', { transform: 'rotate(180 50 70)' }, ...kids);
 
+// On the square of sixteen cards are cut short (100:115): only rank and suit, in every design.
+const cut = (r, s, c) => [rank(r, 8, 11, 66, c), pip(s, 68, 84, 44, c)];
 function face(paint) {
   return (card, deck, fanned) => {
     const r = card[0] === 'T' ? '10' : card[0], s = card[1], colour = COLOURS[deck][s];
-    const svg = el('svg', { viewBox: '0 0 100 140', width: '100%', height: '100%', 'aria-hidden': 'true' });
+    const short = fanned === 'short', svg = el('svg', { viewBox: short ? '0 0 100 115' : '0 0 100 140', width: '100%', height: '100%', 'aria-hidden': 'true' });
     svg.style.inset = '0';
-    svg.append(...paint(r, s, colour, fanned));
+    svg.append(...(short ? (paint.short || cut)(r, s, colour) : paint(r, s, colour, fanned)));
     return svg;
   };
 }
@@ -53,6 +55,8 @@ const solid = (r, s, c, fanned) => [
   el('rect', { x: 3.5, y: 3.5, width: 93, height: 133, rx: 5.5, fill: c }),
   ...(fanned ? corner(r, s, '#fff') : [rank(r, 11, 14, 66, '#fff')]), pip(s, 66, 105, 46, '#fff'),
 ];
+
+solid.short = (r, s, c) => [el('rect', { x: 0, y: 0, width: 100, height: 115, fill: '#fff' }), el('rect', { x: 3.5, y: 3.5, width: 93, height: 108, rx: 5.5, fill: c }), ...cut(r, s, '#fff')];
 
 const big = (r, s, c, fanned) => fanned ? corner(r, s, c) : [
   rank(r, r === '10' ? 48 : 50, 13, 98, c, { anchor: 'middle', stretch: 84 }), pip(s, 50, 112, 36, c),

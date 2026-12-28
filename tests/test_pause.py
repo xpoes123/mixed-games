@@ -10,7 +10,7 @@ from test_flip_roll import due, facing_a_bet, flip, offer, reload, send, view
 from test_table import NOW, host, make, move, person
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
-ONE = {"nlhe", "pineapple", "plo", "plo5", "plo6", "tictac"}  # the pot is not split
+ONE = {"nlhe", "pineapple", "plo", "plo5", "plo6", "tictac", "tesseract"}  # the pot is not split
 
 
 def play(game, street=None, answers=None, fold=False, players=3):
@@ -56,8 +56,8 @@ def test_the_quick_ones_stay_quick(game):
 
 @pytest.mark.parametrize("game", READY)
 def test_what_has_more_to_show_gets_more(game):
-    waits = [wait(*play(game, s)) for s in ("preflop", "edges" if game.startswith("tictac") else "turn")]
-    assert 6 < waits[1] and waits[0] < 20
+    waits = [wait(*play(game, s)) for s in ("preflop", "edges" if game.startswith("tictac") else "sides" if game == "tesseract" else "turn")]
+    assert 6 < waits[1] and waits[0] < (22 if game == "tesseract" else 20)  # sixteen board cards take their time
     if game in ONE:
         assert waits[0] > waits[1] + (0 if game == "pineapple" else 2)  # there the flop is out before the last decision, whatever came first
     if game in ONCE:

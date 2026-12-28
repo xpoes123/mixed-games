@@ -65,6 +65,11 @@ def test_the_rest_of_the_square(street, missing):
     test_the_cards_that_would_really_have_come("tictac", street, missing, 9)
 
 
+@pytest.mark.parametrize("street, missing", [("preflop", 16), ("corners", 12), ("sides", 4), ("middle", 0)])
+def test_the_rest_of_the_square_of_sixteen(street, missing):
+    test_the_cards_that_would_really_have_come("tesseract", street, missing, 16)
+
+
 def test_everyone_sees_the_first_ask_and_a_second_changes_nothing():
     t = make(3)
     host(t, "start")
@@ -188,7 +193,7 @@ def test_tables_stored_before_there_was_a_rabbit():
 
 # --- over the wire ---
 
-@pytest.mark.parametrize("game", ["nlhe", "plo", "plo5", "plo6", "tictac"])
+@pytest.mark.parametrize("game", ["nlhe", "plo", "plo5", "plo6", "tictac", "tesseract"])
 def test_folded_hands_and_the_rest_of_the_deck_stay_secret(tmp_path, game):
     folder = tmp_path / "data"
     with site(folder / "p.db", clock=Clock(between_hands=30)) as s:

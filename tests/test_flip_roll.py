@@ -200,7 +200,7 @@ def test_flip_chips_files_and_storage(seed):
 def facing_a_bet(t, bet=100):
     """On the river, everyone but the last has bet or called."""
     host(t, "start")
-    while t.hand.street is None or t.hand.view(None)["street"] not in ("river", "centre"):
+    while t.hand.street is None or t.hand.view(None)["street"] not in ("river", "centre", "middle"):
         move(t, "check" if t.hand.legal()["check"] else "call")
     move(t, "bet", amount=bet)
     while not t.hand.last_call:
@@ -330,7 +330,7 @@ def test_last_call_is_when_a_call_or_a_fold_ends_the_hand():
                     copy = Hand.load(json.loads(json.dumps(hand.dump())))
                     copy.act(seat, action)
                     ends.append(copy.done)
-            on_river = hand.view(None)["street"] in ("river", "centre")
+            on_river = hand.view(None)["street"] in ("river", "centre", "middle")
             assert hand.last_call == (on_river and ends == [True, True]), game
             met[game, hand.last_call] += 1
             r = legal["raise"]
@@ -391,7 +391,7 @@ def test_a_flip_waits_for_the_show_too():
 
 
 @pytest.mark.parametrize("roll", [1, 100])
-@pytest.mark.parametrize("game", ["nlhe", "plo", "plo6", "tictac"])
+@pytest.mark.parametrize("game", ["nlhe", "plo", "plo6", "tictac", "tesseract"])
 def test_a_rolled_hand_in_a_file(monkeypatch, roll, game):
     t = facing_a_bet(make(3, games=[game]), 30)
     copy = Hand.load(json.loads(json.dumps(t.hand.dump())))

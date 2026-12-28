@@ -53,7 +53,7 @@ const runs = {
   },
   late() { const box = new Box(), s = new R.Store(box); states.forEach((x, i) => { if (i === 60) s.open("t"); s.take(x); }); return open(box); }, // the hash of the code takes a moment
   blocked() { const s = open(new Proxy({}, { get() { throw new Error("no"); } })); states.forEach((x) => s.take(x)); must(!s.saving, "says it saves"); return s; },
-  small() { const box = new Box(40000); box.m.set("poker.review.old.x", "{}"); box.m.set("other", "keep"); const s = open(box); states.forEach((x) => s.take(x)); must(box.getItem("other") === "keep", "deleted a stranger"); return s; },
+  small() { const box = new Box(40000); box.m.set("poker.review.old.x", "{}"); box.m.set("other", "keep"); const s = open(box); states.forEach((x) => s.take(x)); must(box.getItem("other") === "keep", "deleted a stranger"); const kept = open(box).sorted(), all = s.sorted(); must(s.saving && kept.length && kept.at(-1).id === all.at(-1).id && (kept.length === all.length || kept[0].id !== all[0].id), "not the newest hands are saved"); return s; },
 };
 const cardsIn = (t) => t.match(/\\b[2-9TJQKA][cdhs]\\b/g) || [], out = {};
 for (const [name, run] of Object.entries(runs)) {
@@ -239,7 +239,7 @@ def test_recorded_hands_match_the_table(seed, monkeypatch):
 @pytest.mark.parametrize("seed", range(1, 13))
 def test_split_games_and_hands_run_twice(seed, monkeypatch):
     """Every hand seen from start to end replays in full: draws, open cards, both boards, the halves."""
-    states, truth = play(seed, monkeypatch, 24, games=["drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc", "plo5", "tictac", "pineapple", "sohe", "nlhe"], rotate_every=1, double=seed % 3 == 0, run_twice="ask")
+    states, truth = play(seed, monkeypatch, 24, games=["drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc", "plo5", "tictac", "tesseract", "pineapple", "sohe", "nlhe"], rotate_every=1, double=seed % 3 == 0, run_twice="ask")
     got = node(CHECK % {"static": STATIC}, {"states": states, "truth": truth, "seed": seed})
     assert not got["count"], got["bad"]
     out, whole = got["out"], [h for h in truth.values() if not h["void"]]
@@ -277,7 +277,7 @@ def test_straddles(seed, monkeypatch):
 
 @pytest.mark.parametrize("seed", range(1, 7))
 def test_bomb_pots(seed, monkeypatch):
-    states, truth = play(seed, monkeypatch, 20, games=["nlhe", "drawmaha", "drawmaha49", "omahajack", "tictac", "pineapple", "sohe", "drawmajack"], choice="hand", bomb=3, double=True, run_twice="ask")
+    states, truth = play(seed, monkeypatch, 20, games=["nlhe", "drawmaha", "drawmaha49", "omahajack", "tictac", "tesseract", "pineapple", "sohe", "drawmajack"], choice="hand", bomb=3, double=True, run_twice="ask")
     got = node(CHECK % {"static": STATIC}, {"states": states, "truth": truth, "seed": seed})
     assert not got["count"], got["bad"]
     assert any(s["hand"] and s["hand"]["bomb"] for s in states)
@@ -319,7 +319,7 @@ def test_lines_match_the_server():
     got = node("""
 import * as W from "%s/review-worker.js";
 import { readFileSync } from "node:fs";
-console.log(JSON.stringify(JSON.parse(readFileSync(0, "utf8")).map(([h, b]) => [W.lineValue(h, b) >> 20, W.strength(h, b, true)])));
+console.log(JSON.stringify(JSON.parse(readFileSync(0, "utf8")).map(([h, b]) => [W.lineValue(h, b) >> 20, W.strength(h, b, W.LINES)])));
 """ % STATIC, cases)
     labels = ["High card", "One pair", "Two pair", "Three of a kind", "Straight", "Flush", "Full house", "Four of a kind", "Straight flush"]
     assert all((v, said) == (-1, "No line yet") if c[2] is None else labels[v] == c[2] for c, (v, said) in zip(cases, got, strict=True))

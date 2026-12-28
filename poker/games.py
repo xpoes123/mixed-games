@@ -68,6 +68,9 @@ GAMES = {
     # Nine board cards in a square: the corners, then the edges, then the centre. Two of your own and the three of one line. hands.LINES says where each lies.
     "tictac": {"name": "Tic Tac Tomaha", "limit": "pot", "forced": "blinds", "hands": ["LineHand"], "opens": ["POSITION", "POSITION"],
                "streets": [("preflop", "dddd", 0, False, "small"), ("corners", "", 4, False, "small"), ("edges", "", 4, False, "big"), ("centre", "", 1, False, "big")]},
+    # Sixteen board cards, four by four: the corners, the eight along the edges, the four in the middle. Two of your own and three in a row, see hands.LINES4.
+    "tesseract": {"name": "Tic Tac Tesseract", "limit": "pot", "forced": "blinds", "hands": ["Line4Hand"], "opens": ["POSITION", "POSITION"],
+                  "streets": [("preflop", "dddd", 0, False, "small"), ("corners", "", 4, False, "small"), ("sides", "", 8, False, "big"), ("middle", "", 4, False, "big")]},
     # Two hands at once: everybody splits six cards in two for Hold'em and four for Omaha before the flop, and each is worth half the pot.
     "sohe": {"name": "Simultaneous Omaha Hold'em", "limit": "pot", "forced": "blinds", "hands": ["OmahaFourHand", "HoldemTwoHand"], "opens": ["POSITION", "POSITION"],
              "streets": [_flop_streets("dddddd")[0], ("split", "", 0, "split", "none"), *_flop_streets("")[1:]]},
@@ -95,10 +98,11 @@ BOARD = {game: sum(street[2] for street in rules["streets"]) for game, rules in 
 # How many players one deck serves in a flop game: everyone's cards and two whole boards, for running it twice. No card is burned.
 SEATS = {game: (52 - 2 * BOARD[game]) // len(rules["streets"][0][1]) for game, rules in GAMES.items() if BOARD[game]}
 SEATS |= dict.fromkeys(("drawmaha", "drawmaha49", "drawmabacc", "drawmajack", "tictacbacc"), 6)  # the draw may use up the deck, then discards come back. Six leave enough of them for everyone
-ONCE = {"tictac", "tictacbacc"}  # never run twice at a table: a phone has no room for a second square
+SEATS["tesseract"] = 9  # one board: a second one of sixteen cards would not leave enough, and it is never run twice
+ONCE = {"tictac", "tesseract", "tictacbacc"}  # never run twice at a table: a phone has no room for a second square
 # Can be dealt with two boards from the first flop on, each worth half of what the board decides. A deck for SEATS players has them. Then it is not run twice.
 DOUBLE = {"nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack"}
-READY = ["nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "tictac", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc"]  # tested. Hand refuses to start any other game; add one here when it has its own tests
+READY = ["nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "tictac", "tesseract", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc"]  # tested. Hand refuses to start any other game; add one here when it has its own tests
 
 RANDOM = "random"  # what somebody may pick in place of a game: it is drawn just before the deal
 FAMILY = {"plo5": "plo", "plo6": "plo"}  # one entry where a game is picked, as in static/families.js

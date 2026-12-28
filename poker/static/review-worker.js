@@ -9,6 +9,8 @@ for (let m = 1; m < 8192; m++) {
   for (let r = 12; r >= 4 && !STRAIGHT[m]; r--) if ((m >> r - 4 & 31) === 31) STRAIGHT[m] = r;
   if (!STRAIGHT[m] && (m & 0x100f) === 0x100f) STRAIGHT[m] = 3; // ace to five
 }
+/** Can five cards with these ranks be two pair or more? Flushes aside. */
+export const paired = (ranks) => POP[ranks] < 4 || STRAIGHT[ranks] > 0;
 const kind = (k, a = 0, b = 0, rest = 0) => k << 20 | a << 16 | b << 12 | rest;
 
 /** Best five of 5 to 7 cards, given one 13-bit mask per suit. A higher number is a better hand; equal is a tie. */
@@ -53,7 +55,10 @@ export function omahaValue(hole, board) {
 
 /** Tic Tac Tomaha: the lines of the square, as places in dealing order (poker/hands.py). Two from the hand and one whole line, or -1. */
 export const LINES = [[0, 4, 1], [5, 8, 6], [2, 7, 3], [0, 5, 2], [4, 8, 7], [1, 6, 3], [0, 8, 3], [1, 8, 2]];
-export const lineValue = (hole, board) => Math.max(-1, ...LINES.filter((l) => l.every((i) => i < board.length)).map((l) => omahaValue(hole, l.map((i) => board[i]))));
+/** Tic Tac Tesseract: the same on sixteen, any three neighbours. The page's one list of them: table.js and review.js take it from here. FOUR: column and row of each card. */
+export const FOUR = [[0, 0], [3, 0], [0, 3], [3, 3], [1, 0], [2, 0], [0, 1], [3, 1], [0, 2], [3, 2], [1, 3], [2, 3], [1, 1], [2, 1], [1, 2], [2, 2]];
+export const LINES4 = [[1, 0], [0, 1], [1, 1], [-1, 1]].flatMap(([dx, dy]) => FOUR.map(([x, y]) => [0, 1, 2].map((i) => FOUR.findIndex(([a, b]) => a === x + i * dx && b === y + i * dy))).filter((l) => !l.includes(-1)));
+export const lineValue = (hole, board, lines = LINES) => Math.max(-1, ...lines.filter((l) => l.every((i) => i < board.length)).map((l) => omahaValue(hole, l.map((i) => board[i]))));
 
 const ONE = ["two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "jack", "queen", "king", "ace"];
 const many = (r) => ONE[r] === "six" ? "sixes" : ONE[r] + "s";
@@ -66,9 +71,9 @@ export function words(v) {
     `${lead(a)} high flush`, `${cap(many(a))} full of ${many(b)}`, `Four ${many(a)}`, a === 12 ? "Royal flush" : `${lead(a)} high straight flush`][v >> 20];
 }
 
-/** What a hand is called, on any street. `lines`: the board is the square of nine. */
+/** What a hand is called, on any street. `lines`: the board is a square, and these are its lines. */
 export function strength(hole, board, lines) {
-  if (lines && board.length) { const v = lineValue(hole, board); return v < 0 ? "No line yet" : words(v); }
+  if (lines && board.length) { const v = lineValue(hole, board, lines); return v < 0 ? "No line yet" : words(v); }
   if (board.length >= 3 && hole.length === 3) return words(Math.max(...hole.map((c) => value([...hole.filter((x) => x !== c), ...board])))); // Crazy Pineapple, before one goes
   if (board.length >= 3) return words(hole.length > 2 ? omahaValue(hole, board) : value([...hole, ...board]));
   const r = hole.map((c) => RANKS.indexOf(c[0])).sort((x, y) => y - x);

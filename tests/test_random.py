@@ -43,9 +43,9 @@ def test_every_entry_of_the_menu_is_as_likely_and_then_every_number_of_cards():
     n = 24_000
     seen = Counter(draw_game(list(READY)) for _ in range(n))
     menu = Counter(entry(g) for g in seen.elements())
-    assert set(seen) == set(READY) and len(menu) == 12
-    assert all(abs(k - n / 12) < 6 * (n / 12) ** .5 for k in menu.values())  # six standard deviations
-    assert all(abs(seen[g] - n / 36) < 6 * (n / 36) ** .5 for g in ("plo", "plo5", "plo6"))
+    assert set(seen) == set(READY) and len(menu) == 13
+    assert all(abs(k - n / 13) < 6 * (n / 13) ** .5 for k in menu.values())  # six standard deviations
+    assert all(abs(seen[g] - n / 39) < 6 * (n / 39) ** .5 for g in ("plo", "plo5", "plo6"))
 
 
 def test_not_the_same_entry_twice_in_a_row():
