@@ -101,7 +101,7 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   /* on the square: the line and the two cards that the words under the table speak of, and the line that won */
   .card.sure .f:before{opacity:.75;box-shadow:inset 0 0 0 1.5px #d9a520}.slot.sure{box-shadow:inset 0 0 0 1.5px #f5c542b0}
   .strike{z-index:9;width:0;height:0;display:none}.strike.on{display:block}.strike.over{z-index:27;mix-blend-mode:multiply}.strike i{position:absolute;left:0;top:-3.5px;height:7px;border-radius:4px;background:#f5b92e;transform-origin:0 50%}
-  &:not(.large) .telling.twice .pot{opacity:0} /* no room for more than the words under two boards on a phone */
+  &:not(.large) .telling.doubled .pot{opacity:0} /* no room for more than the words under two boards on a phone */
   .telling.lined .mark,&.square:not(.large) .telling:not(.lined) :is(.mark,.pot){opacity:0}
   .stage>.card.mine{z-index:30;cursor:grab;touch-action:none;pointer-events:auto}
 

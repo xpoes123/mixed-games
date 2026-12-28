@@ -876,7 +876,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     if (!still) home(); if (rush || calm || document.hidden || !r.five || r.from == null) return;
     const p = P[r.from], here = [...p.ce, ...bEl.filter(c => !c.run || !r.run || c.run == r.run)], els = inOrder(r.five).map(n => here.find(c => c.code && id(c.code) == n)); if (els.includes(undefined)) return;
     const line = lined(r); mid ??= {r, els, z: new Map(els.map(c => [c, [c.style.zIndex, c.classList.contains('fan')]]))};
-    stage.classList.add('telling'); stage.classList.toggle('lined', !!line); stage.classList.toggle('twice', double(H)); p.el.classList.add('tells');
+    stage.classList.add('telling'); stage.classList.toggle('lined', !!line); stage.classList.toggle('doubled', double(H)); p.el.classList.add('tells');
     const at = new Map();
     if (line) { // the three stay in the square, and the two of the winner come to its right, where only the name of the game is
       const own = els.filter(c => p.ce.includes(c)), z = g.big ? 1.12 : 1, h = g.bw * 1.4 * z, step = g.big ? h + 8 : Math.min(h + 4, 62);
