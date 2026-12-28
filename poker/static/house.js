@@ -126,12 +126,12 @@ export function mountRound(k) {
       on.textContent = h.sides ? spotName(p.spot) : "";
     }
   }
-  /** What the bank is good for, in the middle until its cards lie there. Then its name, where no cards of the top seat are: its plate says it too. */
+  /** Who is the bank and the max bet, in the middle until its cards lie there. Then its name, where no cards of the top seat are: its plate says it too. */
   function caption() {
-    const g = k.geo(), betting = h.phase === "bets", room = betting && Math.max(...Object.entries(h.room).filter(([s]) => s !== "tie").map(([, n]) => n));
+    const g = k.geo(), betting = h.phase === "bets";
     cap.classList.toggle("bets", betting);
     cap.hidden = !betting && (!!h.sides || g.big && k.root.classList.contains("topped") || h.phase === "done" && S.table.status !== "playing");
-    cap.replaceChildren(el("b", {}, h.bank === S.you.seat ? "You are the bank" : `${nameOf(h.bank)} is the bank`), !betting ? "" : el("span", {}, `Pays up to ${k.fmt(h.cap)}. Room for bets: ${k.fmt(room)}`));
+    cap.replaceChildren(el("b", {}, h.bank === S.you.seat ? "You are the bank" : `${nameOf(h.bank)} is the bank`), !betting ? "" : el("span", {}, h.max_bet ? `Max bet ${k.fmt(h.max_bet)}` : `Pays up to ${k.fmt(h.cap)}`)); // no max bet: a round from before there was one
     k.put(cap, g.cx, betting ? g.board : g.pot);
   }
 
@@ -242,13 +242,13 @@ export function mountRound(k) {
       own.inputMode = keys();
     } else for (const b of sizes.querySelectorAll("button")) b.setAttribute("aria-pressed", "false");
     const b = (label, small, key, n, spot) => el("button", { type: "button", class: `a ${n === 0 ? "no" : spot || "hand"}`, disabled: n !== 0 && !(bet > 0 && bet <= h.most[spot || "hand"]), onclick: () => place(n, spot) }, el("span", {}, label), small && el("small", {}, small), el("kbd", {}, key));
-    const why = !m ? "No room left" : bet > m ? `The most is ${num(m)}` : `Bet ${num(bet)}`;
-    spots.replaceChildren(b("No bet", "", "N", 0), ...(h.sides ? Object.entries(SPOTS).map(([id, [name, pays, key]]) => b(name, bet > h.most[id] && h.most[id] < m ? `max ${num(h.most[id])}` : pays, key, null, id)) : [b(why, "", "\u21b5", null)]));
+    const bets = m && bet <= m ? `Bet ${num(bet)}` : m === h.max_bet ? `Max bet ${num(m)}` : h.max_bet ? `You have ${num(me.stack + me.bet)}` : `The most is ${num(m)}`;
+    spots.replaceChildren(b("No bet", "", "N", 0), ...(h.sides ? Object.entries(SPOTS).map(([id, [name, pays, key]]) => b(name, bet > h.most[id] ? `max ${num(h.most[id])}` : pays, key, null, id)) : [b(bets, "", "\u21b5", null)]));
   }
   /** n: 0 for no bet, else what is chosen. */
   async function place(n, spot) {
     if (form.hidden || !done.hidden || performance.now() - since < EARLY || n !== 0 && !(bet > 0 && bet <= h.most[spot || "hand"])) return;
-    const reply = await run(k.send("house_bet", { hand: h.hand, amount: n ?? bet, ...(spot && { spot }) }), null, "", { no_room: "Others took that room. Pick a smaller bet.", stale: "The cards are out already.", illegal: "That bet cannot be placed." });
+    const reply = await run(k.send("house_bet", { hand: h.hand, amount: n ?? bet, ...(spot && { spot }) }), null, "", { no_room: "The bank cannot pay that any more. Pick a smaller bet.", stale: "The cards are out already.", illegal: "That bet cannot be placed." });
     if (reply) { changing = false; own.value = ""; own.blur(); if (h) ask(); }
   }
   const moves = [["stand", "Stand", "S"], ["hit", "Hit", "H"], ["double", "Double", "D"], ["split", "Split", "P"]].map(([id, name, kbd]) => {
@@ -267,6 +267,8 @@ export function mountRound(k) {
       ask();
     });
   }
+  /** Would this be a split, if the bank could pay it? */
+  const pair = () => { const L = mine().hands; return L.length === 1 && worth([L[0].cards[0].card])[0] === worth([L[0].cards[1].card])[0]; };
   /** Shows what you can do now, once everything has been dealt. */
   function ask() {
     const busy = !!timer, me = mine(), betting = !busy && h?.phase === "bets" && !!h.most && !!me, act = !busy && !!h?.legal && sent !== S.turn_id;
@@ -285,7 +287,7 @@ export function mountRound(k) {
       for (const [id, b] of moves) {
         const cost = id === "double" || id === "split" ? l[id] : 0;
         b.disabled = !l[id];
-        b.children[1].textContent = cost ? `+${k.fmt(cost)}` : id === "double" && l.full ? "Bank is full" : "";
+        b.children[1].textContent = cost ? `+${k.fmt(cost)}` : l.full && (id === "double" || id === "split" && pair()) ? "Bank is short" : "";
       }
       if (asked !== S.turn_id) { const same = asked.startsWith?.(h.hand + ":"); asked = S.turn_id; if (!same) { snd.turn(); k.buzz([12, 60, 12]); } k.live("Your turn"); }
     }
@@ -331,7 +333,7 @@ export function mountRound(k) {
   clear();
   function tell(state) {
     if (told || !h || h.phase !== "done") return state;
-    const before = new Map(h.players.map((p) => [p.person, p.seat === h.bank ? p.stack - p.net - h.cap : p.stack - p.net - p.bet]));
+    const before = new Map(h.players.map((p) => [p.person, p.seat === h.bank ? p.stack - p.net - (h.max_bet ? 0 : h.cap) : p.stack - p.net - p.bet]));
     return { ...state, people: state.people.map((p) => (before.has(p.id) ? { ...p, stack: before.get(p.id) } : p)) };
   }
 

@@ -13,7 +13,9 @@ card does not.
 Baccarat: punto banco, one pack. Player and banker pay 1 to 1. On a tie they get their bets back, but one at 0, 1 or 2 counts as a win for the
 player's side: that makes up for the banker drawing last. A tie pays 9 to 1, or 11 to 1 when both sides took a third card.
 
-The cap: whatever comes, all bets together never win more than it. Bets that lose do not make room for others.
+The bank sets the max bet, the most that one player may bet, and stands behind the bets with all its chips. Nobody can win more than those: `cap` in here. The max is
+never higher than what they pay to everybody at once (`cover`), so a bet up to it is always good, whatever the others do. Only a tie, a double or a split can be too much.
+Bets that lose do not make room for others. Rounds from before there was a max bet have no `max_bet`, and a `cap` that the bank had set and all share.
 """
 import secrets
 
@@ -62,17 +64,22 @@ def _bet_for(spot: str, room: int) -> int:
     return max(0, 2 * room // 3 // 2 * 2 if spot == "hand" else room // LONG_TIE if spot == "tie" else room)
 
 
+def cover(game: str, stack: int, others: int) -> int:
+    """The highest max bet with which a bank with this stack can pay all the others at once: in blackjack a blackjack for each."""
+    return _bet_for(GAMES[game]["spots"][0], stack // others)
+
+
 class Round:
     """As much like engine.Hand as the table needs. `seats`: everybody dealt in with their stack, the bank too."""
     last_call = False
 
     @classmethod
-    def new(cls, round_id: str, game: str, seats: list[tuple[int, int]], bank: int, cap: int) -> "Round":
-        if game not in GAMES or not 1 <= cap <= dict(seats)[bank] or len(seats) < 2:
+    def new(cls, round_id: str, game: str, seats: list[tuple[int, int]], bank: int, cap: int, max_bet: int | None = None) -> "Round":
+        if game not in GAMES or not 1 <= cap <= dict(seats)[bank] or len(seats) < 2 or max_bet is not None and not 1 <= max_bet <= cover(game, cap, len(seats) - 1):
             raise ValueError("bad round")
         r = cls()
         ring = sorted(seats, key=lambda s: (s[0] <= bank, s[0]))  # left of the bank first, the bank last
-        r.id, r.game, r.bank, r.cap, r.start = round_id, game, bank, cap, [list(s) for s in ring]
+        r.id, r.game, r.bank, r.cap, r.max_bet, r.start = round_id, game, bank, cap, max_bet, [list(s) for s in ring]
         r.deck, r.used = _new_deck(GAMES[game]["packs"]), 0
         r.bets = {}  # seat -> [amount, spot], or None: not this time
         r.hands = {}  # blackjack: seat -> [{"cards": positions, "bet", "end": None while it is played, "split", "doubled"}]
@@ -82,7 +89,7 @@ class Round:
         r.betting, r.done, r.turn, r.log = True, False, 0, []
         return r
 
-    _KEPT = ("id", "game", "bank", "cap", "start", "deck", "used", "sides", "hidden", "at", "betting", "done", "turn", "log")
+    _KEPT = ("id", "game", "bank", "cap", "max_bet", "start", "deck", "used", "sides", "hidden", "at", "betting", "done", "turn", "log")
 
     def dump(self) -> dict:
         """SECRET. JSON has no numbers as keys, hence the lists."""
@@ -93,7 +100,7 @@ class Round:
     def load(cls, d: dict) -> "Round":
         r, d = cls(), d["house"]
         for k in cls._KEPT:
-            setattr(r, k, d[k])
+            setattr(r, k, d.get(k) if k == "max_bet" else d[k])  # a round of the version before has none
         r.bets, r.hands = {s: b for s, b in d["bets"]}, {s: h for s, h in d["hands"]}
         return r
 
@@ -119,10 +126,15 @@ class Round:
                               if b and (b[1] == "banker") == (spot == "banker") and s != but)  # a low tie pays player and tie at once
 
     def most(self, seat: int, spot: str) -> int:
-        """The biggest bet of this seat now. Everybody who has not said yet is sure of an equal share of the cap."""
-        waiting = sum(s not in self.bets and s != seat for s in self.players)
+        """The biggest bet of this seat now. The max bet of everybody else is set aside, whatever they have said so far, so only a tie can be limited by the bank."""
         stack = dict(self.start)[seat]
-        return min(stack - stack % 2 if spot == "hand" else stack, _bet_for(spot, self.room(spot, seat) - self.cap // len(self.players) * waiting))
+        own = min(stack, self.max_bet or stack)
+        if self.max_bet:
+            main = GAMES[self.game]["spots"][0]
+            room = self.cap - sum(max(_pay(main, self.max_bet), _pay(b[1], b[0]) if (b := self.bets.get(s)) else 0) for s in self.players if s != seat)
+        else:
+            room = self.room(spot, seat) - self.cap // len(self.players) * sum(s not in self.bets and s != seat for s in self.players)
+        return min(own - own % 2 if spot == "hand" else own, _bet_for(spot, room))
 
     def bet(self, seat: int, amount: int, spot: str | None) -> None:
         """0: not this time. May be changed until the cards come."""
@@ -283,8 +295,9 @@ class Round:
         return {s: stack - sum(nets.values()) if s == self.bank else stack + nets.get(s, 0) for s, stack in self.start}
 
     def left(self) -> dict[int, int]:
-        """Stacks without what is on the table, for as long as it runs."""
-        return {s: stack - (self.cap if s == self.bank else self._staked(s)) for s, stack in self.start}
+        """Stacks without what is on the table, for as long as it runs. The bank bets nothing; before there was a max bet it put its cap aside."""
+        aside = 0 if self.max_bet else self.cap
+        return {s: stack - (aside if s == self.bank else self._staked(s)) for s, stack in self.start}
 
     # ---- what people see: the same for everybody
 
@@ -298,7 +311,7 @@ class Round:
         left, spots = self.stacks() if over else self.left(), GAMES[self.game]["spots"]
         return {
             "hand": self.id, "game": self.game, "name": GAMES[self.game]["name"], "phase": "bets" if self.betting else "done" if over else "play",
-            "turn": self.turn, "to_act": self.to_act, "at": self.at and self.at[1], "bank": self.bank, "cap": self.cap, "cards": bank,
+            "turn": self.turn, "to_act": self.to_act, "at": self.at and self.at[1], "bank": self.bank, "cap": self.cap, "max_bet": self.max_bet, "cards": bank,
             "sides": {k: [self._face(i) for i in self.sides[k]] for k in ("player", "banker")} if self.game == "baccarat" else None,
             "won": self.winner() if over and self.bets and self.game == "baccarat" else None,
             # what could be bet in all. Each player's own limit is in `most`
@@ -336,18 +349,23 @@ class HouseTable:
     def round_now(self) -> Round | None:
         return self.hand if isinstance(self.hand, Round) else None
 
-    def _caps(self, stack: int, others: int) -> dict:
-        """What the button may set aside. At least a big blind for each other player, so that there is something to bet on."""
-        big = max(3, self.stakes["big_blind"])  # 3 is what the smallest bet in blackjack can win
-        low = min(stack, big * others)
-        return {"min": low, "max": stack, "usual": max(low, min(stack, 50 * big)), "quick": sorted({max(low, min(stack, n * big)) for n in (25, 50, 100)})}
-
     def _house_offer(self) -> dict | None:
-        """For whoever is choosing the game."""
+        """For whoever is choosing the game: what they may set as the max bet. `most` by game, which `max` is the least of."""
         if not self.house:
             return None
-        others = len(self._ready()) - 1
-        return {"games": list(GAMES), **self._caps(self.people[self.choosing["person"]].stack, max(1, others))}
+        return self._max_bets(self.people[self.choosing["person"]].stack, max(1, len(self._ready()) - 1))
+
+    def _max_bets(self, stack: int, others: int) -> dict | None:
+        """The usual one is so small that the stack also pays when everybody splits, doubles both hands and wins."""
+        most = {g: n for g in GAMES if (n := cover(g, stack, others))}
+        if not most:
+            return None
+        big, high = self.stakes["big_blind"], min(most.values())
+        even = big * (1 + big % 2)  # blackjack takes only even bets
+        sizes = [n * even for n in (1, 2, 5, 10, 25, 50, 100) if n * even <= high] or [high]
+        usual = max([n for n in sizes if n <= min(25 * even, stack // (4 * others))], default=sizes[0])
+        first = max(0, min(sizes.index(usual) - 1, len(sizes) - 3))
+        return {"games": list(most), "min": min(max(2, big), high), "max": high, "most": most, "usual": usual, "quick": sizes[first:first + 3]}
 
     def _do_house_open(self, p, m, now: float) -> None:
         """In place of a poker game: one round with this player as the bank."""
@@ -356,13 +374,13 @@ class HouseTable:
         if p.id != self.choosing["person"]:
             raise _no("forbidden")
         offer = self._house_offer()
-        if not offer or not offer["min"] <= m.cap <= offer["max"]:
+        if not offer or not offer["min"] <= m.max_bet <= offer["most"].get(m.game, 0) or m.game == "blackjack" and m.max_bet % 2:
             raise _no("illegal")
-        self.house_next = {"game": m.game, "cap": m.cap}
+        self.house_next = {"game": m.game, "max_bet": m.max_bet, "cap": p.stack}  # the cap is for the version before, after a rollback
         self.choosing, self.bombing, self.doubling, self.chooser = None, False, False, p.id
         self.orbit = None  # the round is not a game for once around: the next one with the button is asked
-        self._record(now, "house_choice", person=p.id, game=m.game, cap=m.cap)
-        self._say(now, f"{p.name} chose {GAMES[m.game]['name']} and is the bank for up to ¤", m.cap)
+        self._record(now, "house_choice", person=p.id, game=m.game, max_bet=m.max_bet)
+        self._say(now, f"{p.name} chose {GAMES[m.game]['name']} and is the bank. Max bet ¤", m.max_bet)
 
     def _house_begin(self, now: float, players: list, plan: dict) -> None:
         bank = next(p for p in players if p.seat == self.button)
@@ -370,10 +388,14 @@ class HouseTable:
         self.dealt = {p.seat: p.id for p in players}
         self.names = {p.seat: p.name for p in players}
         self.hand_id = secrets.token_hex(8)
-        self.hand = Round.new(self.hand_id, plan["game"], [(p.seat, p.stack) for p in players], bank.seat, min(plan["cap"], bank.stack))
+        most = plan.get("max_bet")  # chosen before the update: only a cap
+        if most and (now_covers := cover(plan["game"], bank.stack, len(players) - 1)) < most:  # people came, or chips went
+            most = now_covers
+            self._say(now, "The max bet is ¤ now, so that the bank can pay everybody", most)
+        self.hand = Round.new(self.hand_id, plan["game"], [(p.seat, p.stack) for p in players], bank.seat, bank.stack if most else min(plan["cap"], bank.stack), most)
         self.hand_number += 1
         self.logged = self.told = 0
-        self._record(now, "house_deal", number=self.hand_number, hand=self.hand_id, game=plan["game"], cap=self.hand.cap, bank=bank.id,
+        self._record(now, "house_deal", number=self.hand_number, hand=self.hand_id, game=plan["game"], cap=self.hand.cap, max_bet=most, bank=bank.id,
                      players=[{"seat": p.seat, "person": p.id, "name": p.name, "stack": p.stack} for p in players])
         self.deadline = now + self.clock.bets
         self._advance(now, moved=True)
@@ -446,7 +468,7 @@ class HouseTable:
         self.house_last = self._house_names(r.view())
         if nets:
             self.house_past = [*self.house_past, {
-                "hand": r.id, "game": r.game, "at": int(now * 1000), "cap": r.cap, "bank": self.names[r.bank], "won": won,
+                "hand": r.id, "game": r.game, "at": int(now * 1000), "max_bet": r.max_bet, "bank": self.names[r.bank], "won": won,
                 "after": self.history[-1]["hand"] if self.history else None,  # the poker hand it came after
                 "players": [{"person": self.dealt[s], "name": self.names[s], "bet": r._staked(s), "net": n} for s, n in nets.items()]}][-MAX_PAST:]
             how = "wins ¤" if won > 0 else "loses ¤" if won else "breaks even"

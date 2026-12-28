@@ -40,11 +40,11 @@ CHECK = """() => {
 class House(Sim):
     """A table where seat `bank` is the bank. deck: the cards in the order they come."""
 
-    def __init__(self, game="blackjack", n=6, bank=3, cap=None, deck=None, cents=False, stack=2000, games=("nlhe", "plo"), double=False, stacks=None):
+    def __init__(self, game="blackjack", n=6, bank=3, max_bet=None, deck=None, cents=False, stack=2000, games=("nlhe", "plo"), double=False, stacks=None):
         super().__init__(n, stacks=stacks or [stack] * n, cents=cents)
         t = self.t
         t.command(t.host, {"type": "settings", "choice": "hand", "house": True, "games": list(games), "bomb": 5, "double": double, "title": "Friday"}, self.now)
-        self.game, self.cap, self.deck = game, cap, deck
+        self.game, self.max_bet, self.deck = game, max_bet, deck
         for _ in range(60):
             self.now += 1
             if t.choosing and t.choosing["person"] == self.ids[bank]:
@@ -57,6 +57,11 @@ class House(Sim):
                 self.now = max(self.now, t.next_at or 0)
                 t.tick(self.now)
         self.bank = bank
+
+    def poor(self, stack):
+        """The bank has only this much."""
+        self.t.people[self.ids[self.bank]].stack = stack
+        return self
 
     def at(self, seat):
         return self.ids[seat]
@@ -75,7 +80,7 @@ class House(Sim):
 
         house._new_deck = rig
         try:
-            self.t.command(self.at(self.bank), {"type": "house_open", "game": self.game, "cap": self.cap or offer["usual"]}, self.now)
+            self.t.command(self.at(self.bank), {"type": "house_open", "game": self.game, "max_bet": self.max_bet or offer["usual"]}, self.now)
             for _ in range(20):
                 if self.t.hand and self.t.round_now:
                     break
@@ -110,8 +115,8 @@ def bets(n=6, me=False, bank=3, cents=False, game="blackjack"):
     return s
 
 
-def play(deck, n=6, bank=3, amount=40, cents=False, cap=2000):
-    s = House("blackjack", n, bank, cap=cap, deck=deck, cents=cents).open()
+def play(deck, n=6, bank=3, amount=40, cents=False, max_bet=50):
+    s = House("blackjack", n, bank, max_bet=max_bet, deck=deck, cents=cents).open()
     for i in range(n):
         if i != bank:
             s.bet(i, amount)
@@ -156,11 +161,14 @@ def rounds():
     yield "choose-bank", lambda: House("blackjack", 6, 0, games=("nlhe", "plo", "plo5", "tictac", "drawmaha", "omahabac", "omahajack", "drawmabacc", "drawmajack"))
     for name in ("all", "all-omaha", "all-bank"):  # every game and every option at once
         yield f"choose-{name}", lambda: House("blackjack", 6, 0, games=READY, double=True)
+    yield "choose-over", lambda: House("blackjack", 6, 0, cents=True)  # the last question, as the page keeps what was typed
     yield "bets", lambda: bets()
     yield "bets-in", lambda: bets(me=True)
     yield "bets-bank", lambda: (lambda s: (s.bet(4, 40), s.bet(5, 0), s)[-1])(House("blackjack", 6, 0).open())
     yield "bets-cents", lambda: bets(cents=True)
     yield "bacc-bets", lambda: bets(game="baccarat")
+    yield "bacc-tie-short", lambda: House("baccarat", 6, 3, max_bet=200).poor(1000).open()
+    yield "play-short", lambda: _short()
     yield "play", lambda: play("Kh 7d 9c 8s Tc 6h 5d 7s 9h 8c Td Th 2c 9s 3h").do("hit", "stand") and _to_me(play("Kh 7d 8c 8s Tc 6h 5d 7s 8h 8c Td Th 2c 3s 3h 4c 5c"))
     yield "play-other", lambda: play("Kh 7d 8c 8s Tc 6h Ad 7s 8h 8c Td Th 2c 3s 3h 4c 5c")
     yield "split", lambda: split_all(play(MANY), True) and _splits()
@@ -173,7 +181,15 @@ def rounds():
     yield "after-broke", lambda: _broke()
     yield "after-flip", lambda: _flip()
     yield "after-vote", lambda: _flip(vote=True)
-    yield "two", lambda: _stand(play("Kh Td 6c 7d", n=3, bank=1, cap=500))
+    yield "two", lambda: _stand(play("Kh Td 6c 7d", n=3, bank=1))
+
+
+def _short():
+    """Two have doubled, and now the bank cannot pay another double or a split."""
+    s = House("blackjack", 6, 3, deck="Kh 7d 9c 8s Tc 6h 5d 7s 9h 8c Td Th 2c 3s 3h 4c 5c").poor(150).open()
+    for i in (0, 1, 2, 4, 5):
+        s.bet(i, 20)
+    return s.do("double", "double")
 
 
 def _to_me(s):
@@ -355,6 +371,9 @@ def main():
                     b.g.wait_for_selector(".question:not([hidden])", timeout=8000)
                     if name.endswith("-bank"):
                         b.g.click("[aria-label='Be the bank'] button")
+                    if name.endswith("-over"):  # more than the chips cover
+                        b.g.click("[aria-label='Be the bank'] button")
+                        b.g.fill("[aria-label='Another max bet']", "1900")
                     if name.endswith("-omaha"):
                         b.g.click("[aria-label=Mode] button[title='Pot Limit Omaha']")
                 found = b.g.evaluate(CHECK) + b.errs

@@ -13,15 +13,15 @@ const CHOSE = / chose | did not choose, so /;
 export function mountChoose(table, { send, now }) {
   const root = el("section", { class: "question", "aria-label": "Pick the game", hidden: true });
   table.choose?.append(root);
-  let state = null, asked = 0, free = 0, ticker = 0, game = "", bomb = false, double = false, cap = 0, said = null, second = 0, lit = 0;
+  let state = null, asked = 0, free = 0, ticker = 0, game = "", bomb = false, double = false, most = 0, said = null, second = 0, lit = 0;
   const canDouble = () => state.choosing.double && DOUBLE.includes(game);
   const left = el("span", { class: "left" }), every = el("input", { type: "checkbox" }); // from now on without asking; the game's name at the top changes it
   const modes = el("div", { role: "group", "aria-label": "Mode" }), cards = el("div", { class: "cards", role: "group", "aria-label": "Number of cards" }), bombs = el("div", { class: "bombs", role: "group", "aria-label": "Bomb pot and boards" });
-  // Or be the bank for a round, see house.js. Then `game` is one of those, and `cap` what the bank can lose at most.
-  const banks = el("div", { class: "banks", role: "group", "aria-label": "Be the bank" }), caps = el("div", { class: "caps", role: "group", "aria-label": "The most you can lose" });
-  const other = el("input", { type: "text", autocomplete: "off", maxlength: 10, placeholder: "Other", "aria-label": "Another limit", oninput: () => { cap = amount(other.value) || 0; draw(false); } });
-  const house = () => state?.choosing?.house, bank = () => !!house()?.games.includes(game);
-  const deal = button("Deal", () => bank() ? run(send("house_open", { game, cap }), deal, "", { forbidden: "Somebody else is choosing now.", illegal: "That cannot be dealt now. Pick another limit or game." }) : run(send("choose_game", { game, ...(bomb && { bomb }), ...(double && canDouble() && { double }), ...(every.checked && { always: true }) }), deal, "", { forbidden: "Somebody else is choosing now.", illegal: "That mode cannot be dealt now. Pick another." }), "btn deal");
+  // Or be the bank for a round, see house.js. Then `game` is one of those, and `most` the max bet for each player.
+  const banks = el("div", { class: "banks", role: "group", "aria-label": "Be the bank" }), caps = el("div", { class: "caps", role: "group", "aria-label": "Max bet for each player" });
+  const other = el("input", { type: "text", autocomplete: "off", maxlength: 10, placeholder: "Other", "aria-label": "Another max bet", oninput: () => { most = amount(other.value) || 0; draw(false); } });
+  const house = () => state?.choosing?.house, bank = () => !!house()?.games.includes(game), fit = () => (game === "blackjack" ? most - most % 2 : most); // half of a blackjack bet must be payable
+  const deal = button("Deal", () => bank() ? run(send("house_open", { game, max_bet: fit() }), deal, "", { forbidden: "Somebody else is choosing now.", illegal: "That cannot be dealt now. Pick another max bet or game." }) : run(send("choose_game", { game, ...(bomb && { bomb }), ...(double && canDouble() && { double }), ...(every.checked && { always: true }) }), deal, "", { forbidden: "Somebody else is choosing now.", illegal: "That mode cannot be dealt now. Pick another." }), "btn deal");
   root.replaceChildren(el("p", {}, el("b", {}, el("i", {}, "Your button. "), "Pick the game"), button("Rules", () => showRules([...state.choosing.games, ...(house()?.games || [])], game, !!state.choosing.bomb, state.table.straddle, state.table), "link"), el("label", { class: "check", title: "Deal this whenever you get the button. The game's name at the top changes it." }, every, "Every time"), left), modes, cards, banks, caps, bombs, deal);
 
   const choice = (label, key, on, pick) => el("button", { type: "button", "aria-pressed": String(on), onclick: pick }, label, key && el("kbd", {}, key));
@@ -51,11 +51,11 @@ export function mountChoose(table, { send, now }) {
     if (h) banks.replaceChildren(el("span", {}, "Bank"), ...h.games.map((id, i) => choice(shortName(id), "JK"[i], id === game, () => { game = id; draw(); })));
     if (own && fresh) {
       other.inputMode = keys();
-      const list = [...new Set([...h.quick, h.max])].filter((n) => n >= h.min && n <= h.max);
-      caps.replaceChildren(el("span", {}, "Limit"), ...list.map((n) => choice(n === h.max ? `All ${num(n)}` : num(n), "", n === cap, () => { cap = n; other.value = ""; draw(); })), other);
+      caps.replaceChildren(el("span", {}, "Max bet"), ...h.quick.map((n) => choice(num(n), "", n === most, () => { most = n; other.value = ""; draw(); })), other);
     } else if (own) for (const b of caps.querySelectorAll("button")) b.setAttribute("aria-pressed", "false");
-    deal.disabled = own && !(cap >= h.min && cap <= h.max);
-    deal.replaceChildren(!own ? "Deal" : cap > h.max ? `You have ${num(h.max)}` : cap < h.min ? `At least ${num(h.min)}` : `Be the bank, lose ${num(cap)} at most`, el("kbd", {}, "\u21b5"));
+    const max = fit(), high = own && h.most[game];
+    deal.disabled = own && !(max >= h.min && max <= high);
+    deal.replaceChildren(!own ? "Deal" : max > high ? `Your chips cover up to ${num(high)} each` : max < h.min ? `At least ${num(h.min)}` : `Be the bank, max bet ${num(max)}`, el("kbd", {}, "\u21b5"));
   }
   function tick() {
     const c = state.choosing, t = performance.now(), secs = Math.max(0, Math.ceil((c.deadline - now()) / 1000));
@@ -84,7 +84,7 @@ export function mountChoose(table, { send, now }) {
         root.hidden = true;
         return;
       }
-      if (c.deadline !== asked) { asked = c.deadline; root.hidden = true; game = next.table.game; bomb = double = every.checked = false; cap = c.house?.usual || 0; other.value = ""; }
+      if (c.deadline !== asked) { asked = c.deadline; root.hidden = true; game = next.table.game; bomb = double = every.checked = false; most = c.house?.usual || 0; other.value = ""; }
       if (!c.games.includes(game) && !bank()) game = c.games[0];
       if (!c.yours) root.hidden = true;
       if (!root.hidden) draw(document.activeElement !== other);

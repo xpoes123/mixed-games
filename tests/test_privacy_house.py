@@ -41,7 +41,7 @@ def test_rounds_never_leak_a_card(tmp_path, monkeypatch, game):
         ps[0].do("start")
         for _ in range(10):
             p = wait_for(lambda: next((p for p in ps if (p.state["choosing"] or {}).get("yours")), None))
-            p.do("house_open", game=game, cap=p.state["choosing"]["house"]["usual"])
+            p.do("house_open", game=game, max_bet=p.state["choosing"]["house"]["usual"])
             wait_for(lambda: all(q.state["house"] and q.state["house"]["phase"] == "bets" for q in ps))
             while True:
                 states = wait_for(lambda: settled(ps))

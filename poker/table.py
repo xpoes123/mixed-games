@@ -14,7 +14,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationErr
 
 from poker.engine import Hand, IllegalAction
 from poker.games import BOARD, DOUBLE, GAMES, ONCE, READY, SEATS as GAME_SEATS, Stakes, can_straddle, name_of
-from poker.house import GAMES as HOUSE_GAMES, HouseTable, Round
+from poker.house import GAMES as HOUSE_GAMES, HouseTable, Round, cover as house_cover
 
 SEATS = 6
 MAX_CHIPS = 10_000_000
@@ -248,7 +248,7 @@ class ChooseGame(Msg):
 
 class HouseOpen(Msg):
     game: Literal[tuple(HOUSE_GAMES)]
-    cap: Stack  # the most the bank can lose in this round
+    max_bet: Stack  # for each player
 
 
 class HouseBet(Msg):
@@ -533,7 +533,7 @@ class Table(HouseTable):
         self.bomb = 0  # big blinds everyone antes in a bomb pot, 0: there are none
         self.straddle = False  # is it allowed
         self.house = False  # may the button be the bank, see house.py
-        self.house_next: dict | None = None  # {"game", "cap"}: chosen for the next deal in place of a poker game
+        self.house_next: dict | None = None  # {"game", "max_bet", "cap"}: chosen for the next deal in place of a poker game
         self.house_last: dict | None = None  # the last round as everybody saw it, until something else begins
         self.house_past: list[dict] = []  # a line for each round
         self.bounty = 0
@@ -1135,7 +1135,7 @@ class Table(HouseTable):
         self.stakes = {k: v * 100 for k, v in self.stakes.items()}
         self.bounty, self.side_amount = min(MAX_CHIPS, self.bounty * 100), min(MAX_CHIPS, self.side_amount * 100)
         if self.house_next:
-            self.house_next = {**self.house_next, "cap": self.house_next["cap"] * 100}
+            self.house_next = {k: v if k == "game" else v * 100 for k, v in self.house_next.items()}
         self.starting_stack, self.cents = new, True
         self._record_snapshot(now)
         self._say(now, "The table plays with cents now. The usual buy-in is ¤", new)
@@ -1464,7 +1464,8 @@ class Table(HouseTable):
             return
         self.button = next((p for p in players if p.id == self.chooser), self._next_button(players)).seat
         plan, self.house_next = self.house_next, None
-        if plan and self.house and any(p.id == self.chooser for p in players):
+        bank = next((p for p in players if p.id == self.chooser), None)
+        if plan and self.house and bank and ("max_bet" not in plan or house_cover(plan["game"], bank.stack, len(players) - 1)):  # else they cannot pay anybody
             self.chooser = None
             return self._house_begin(now, players, plan)
         bomb, self.chooser, self.bombing = self._bomb_size() if self.bombing else None, None, self.bombing and self.choice == "orbit"

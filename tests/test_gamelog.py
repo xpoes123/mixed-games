@@ -38,7 +38,7 @@ FIELDS = {
     "deal": {"number", "hand", "game", "flip", "bomb", "double", "straddle", "button", "stakes", "players"}, "street": {"number", "name", "run"}, "runs": {"number", "count"},
     "act": {"number", "seat", "person", "action", "amount", "count", "by"},
     "end": {"number", "hand", "pots", "wins", "players"}, "void": {"number", "hand"},
-    "house_choice": {"person", "game", "cap"}, "house_deal": {"number", "hand", "game", "cap", "bank", "players"},
+    "house_choice": {"person", "game", "max_bet"}, "house_deal": {"number", "hand", "game", "cap", "max_bet", "bank", "players"},
     "house_act": {"number", "seat", "person", "action", "amount", "spot", "by"}, "house_end": {"number", "hand", "bank", "players"},
     "round": {"kind", "amount", "people"}, "round_off": {"kind"}, "side": {"kind", "number", "person", "each", "missing", "moves"},
 }

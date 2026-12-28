@@ -200,9 +200,9 @@ who is not a member.
   last number, so one press is enough. Its key again, or the arrows, take the next number. `static/families.js` lists the families; everywhere else each game has its own name.
 - Throwing things: tap somebody's seat and pick one of eight. It flies there and leaves a mark on their plate for about a second. After a hand and during one, because friends react to a bet as well as to a result, and it
   holds up nothing: while a hand runs it passes under cards, chips and plates, and the name and chips on a plate that is hit stay readable. No sound. Each person can switch it off, the host for the table (`throws`).
-- The bank, host setting `house`, off or on, only with dealer's choice. In place of a poker game the player with the button may be the bank for one round of blackjack or baccarat (`poker/house.py`), and says the most they can
-  lose: at least a big blind for each other player, at most their stack, 50 big blinds to start with. That cap is set aside, and the round can never cost the bank more. Then the button moves on, and with once around the next player is asked.
-  - Bets: 20 seconds, or until everybody connected has bet or passed. They are open and can be changed until then. Everybody is sure of an equal share of the cap; more only from what the others leave, so no bet is ever cut. What counts
+- The bank, host setting `house`, off or on, only with dealer's choice. In place of a poker game the player with the button may be the bank for one round of blackjack or baccarat (`poker/house.py`), and sets the max bet
+  for each player: at least a big blind, at most what their stack pays to everybody at once, a blackjack each or an even bet each in baccarat. This is checked again at the deal. The page offers three even sizes; the one chosen to start with is small enough that everybody can also split, double and win. The page shows no other limit. The bank stands behind the bets with its whole stack, which stays on its plate, and the round can never cost it more. Then the button moves on, and with once around the next player is asked.
+  - Bets: 20 seconds, or until everybody connected has bet or passed. They are open and can be changed until then. One bet each, up to the max bet. A bet up to it is always taken, whatever the others do. Only a tie has a smaller max when the bank could not pay it on top of a max bet for everybody else; its button says so. No bet is ever cut. What counts
     is what a bet can win: a blackjack 3 to 2, a tie 11 to 1, and player and tie together, as a low tie pays both. Bets that lose make no room for others.
   - Blackjack: two packs, shuffled for each round. Players' cards lie open, the bank's second one not. The bank looks for a blackjack at once, and stands on every 17. A blackjack pays 3 to 2, and bets are even amounts so that nothing is rounded. Double on any first two cards,
     also after a split; split once, any two cards of the same worth, split aces are played on, and 21 after a split is no blackjack. A double or split only while the bank could still pay it. No insurance, no surrender, no part doubles.
@@ -249,7 +249,7 @@ So that chips can always be accounted for, whatever happens to a table. `gamelog
   and whether they, the clock or their being away decided. Per hand: number, game, blinds, button, seats, names,
   starting stacks, every action with its amount and whether the player, the clock, a roll or their leaving did it, pots, refunds, whether it ran twice, who won how
   much (per run and pot), ending stacks, cancelled hands. Server starts.
-- Rounds with a bank: who, which game, the cap, every bet, hit, stand, double and split with its amount, and the stacks after. No totals of hands.
+- Rounds with a bank: who, which game, the max bet, what the bank had (`cap`: the most it could lose), every bet, hit, stand, double and split with its amount, and the stacks after. No totals of hands.
 - Side games: when a round starts, who paid whom, and what was missing. A bounty tells that seven-deuce was shown; that is the only word about cards in it.
 - Never kept: see privacy rule 14. So, unlike the main database with its live decks, this file may be backed up.
 - Tables have a random id in it that has nothing to do with the table code. Names are in it.

@@ -216,7 +216,7 @@ def reply(state: dict, rng: random.Random) -> dict:
     if what == "choose":
         q = state["choosing"]
         if (h := q.get("house")) and rng.random() < .15:
-            return {"type": "house_open", "game": rng.choice(h["games"]), "cap": h["usual"]}
+            return {"type": "house_open", "game": rng.choice(h["games"]), "max_bet": h["usual"]}
         game = rng.choice(q["games"])
         return {"type": "choose_game", "game": game, **({"bomb": True} if q["bomb"] and rng.random() < .25 else {}),
                 **({"double": True} if q["double"] and game in DOUBLE and rng.random() < .25 else {})}

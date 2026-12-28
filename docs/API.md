@@ -233,24 +233,24 @@ number from 5 to 95. Draw the button when `legal.roll` is true. `hand` is option
 ### Being the bank
 With the host setting `house` (default `false`), whoever chooses the game may be the bank for one round of blackjack or baccarat in its place. The rules are in docs/SPEC.md, Play rules.
 
-**`house_open`** `{"id": 41, "type": "house_open", "game": "blackjack", "cap": 300}`: in place of `choose_game`, by the same person at the same time. `game` is one of `choosing.house.games`,
-`cap` the most they can lose, from `choosing.house.min` to `.max` (all they have). `usual` is a sensible start, `quick` some to tap. Errors as for `choose_game`; `illegal` also for another cap.
+**`house_open`** `{"id": 41, "type": "house_open", "game": "blackjack", "max_bet": 50}`: in place of `choose_game`, by the same person at the same time. `game` is one of `choosing.house.games`,
+`max_bet` what each player may bet at most, from `choosing.house.min` to `.most[game]`, an even amount in blackjack. `most` is what the bank's stack pays to everybody at once: a blackjack each, or player or banker each in baccarat. `max` is the least of them, `usual` a sensible start, `quick` some to tap. `games` lacks one with which the bank could not pay everybody the smallest bet, and `house` is `null` without any. The max bet can be less when the cards come, if more people play or the bank has fewer chips by then. Errors as for `choose_game`; `illegal` also for another max bet. Before December 28 this was `cap`, now `invalid`.
 
 **`house_bet`** `{"id": 42, "type": "house_bet", "hand": "8066b58c309b3501", "amount": 20, "spot": "player"}`: while `house.phase` is `bets`, by anybody dealt in but the bank. 0 is "not this time".
 Can be changed until the cards come: when everybody who is connected has said, or at `house.deadline`, 20 seconds. `spot` in baccarat only: `player`, `banker` or `tie`. `house.most` is your limit
-for each spot. It never goes below an equal share of the cap; more is what the others left. In blackjack only even amounts, as a blackjack pays half as much again. Errors: `no_room` (over the limit, which may have moved), `illegal`, `forbidden`, `stale`.
+for each spot: the max bet or your stack, whatever the others do. Only for `tie` it can be less, as much as the bank could still pay. In blackjack only even amounts, as a blackjack pays half as much again. Errors: `no_room` (over the limit, which may have moved), `illegal`, `forbidden`, `stale`.
 
 **`house_act`** `{"id": 43, "type": "house_act", "turn_id": "8066b58c309b3501:1", "action": "hit"}`: blackjack, when `house.legal` is there. `action`: `hit`, `stand`, `double` or `split`. Errors as `act`.
 
 `state.house`: the round, also after its end until something else begins, else `null`. While it is there `hand` is `null`. Everybody gets the same but `most` and `legal`.
-- `phase` `bets`, `play` or `done`. `bank` is a seat, `cap` its limit. `cards` are the bank's in blackjack, the second one `{"down": true}` until the players are done. `sides` `{"player": [], "banker": []}`, `won` a spot: baccarat.
+- `phase` `bets`, `play` or `done`. `bank` is a seat, `max_bet` the most each player may bet, `cap` the most the bank can lose: its stack. `max_bet` is `null` in a round from before there was one, whose bank had set `cap`. `cards` are the bank's in blackjack, the second one `{"down": true}` until the players are done. `sides` `{"player": [], "banker": []}`, `won` a spot: baccarat.
 - `players`, from the left of the bank, the bank last: `bet` in all, `spot`, `said` (they have bet or passed), `hands` `[{"cards", "bet", "end": null | "stand" | "bust" | "blackjack", "doubled", "net"}]`. `net` once it is over.
 - `to_act` a seat, `at` which of its hands. `legal`: `double` and `split` are what they cost or `null`; `full`: not possible only because the bank could not pay it. `room`: what could be bet in all, for each spot.
-- `people[].stack` is without what is on the table, for the bank without the cap. `timer` works as in a hand.
+- `people[].stack` is without what is on the table, for the bank all it has (without the cap when `max_bet` is `null`). `timer` works as in a hand.
 - `seals`: one list. A card's `i` is its place in it (0 to 103 in blackjack, two packs) and the check is the same.
 - The `log` has `bet`, `skip`, `deal`, `hit`, `stand`, `double`, `split` and `bank`: from there on the bank played. All its cards come in one state; the page takes its time.
 
-`state.house_past`: the last 20 rounds, a line each: `{"hand", "game", "at", "cap", "bank": name, "won": the bank's, "after": the poker hand before it, "players": [{"person", "name", "bet", "net"}]}`. They are not in `history`.
+`state.house_past`: the last 20 rounds, a line each: `{"hand", "game", "at", "max_bet", "bank": name, "won": the bank's, "after": the poker hand before it, "players": [{"person", "name", "bet", "net"}]}`. They are not in `history`.
 
 
 **`straddle`** `{"id": 40, "type": "straddle", "on": true}`: straddle whenever I can, until taken back. By anybody at any time, so the deal never waits for it; it counts from the next deal. `illegal` while the host

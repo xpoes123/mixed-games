@@ -37,13 +37,14 @@ const RULES = {
   drawmajack: [...DRAW, "The pot is split in three.", "One part for the best Omaha hand: exactly two of your cards and three from the board.", "One part for the best five cards in hand, without the board.",
     "One part for blackjack, with the three cards your Omaha hand does not use.", ...JACK, POT],
 };
+const ENOUGH = "Nobody can win more than the bank has in front of it.";
 /** What the button may deal instead, as the bank: house.js. */
 const BANK = {
-  "blackjack": ["The player with the button is the bank, for one round, and says how much they can lose at most.", "Everybody else bets within 20 seconds, or not. Bets are even amounts. Each is sure of an equal share of the bank's limit; more only while others leave room.",
+  "blackjack": ["The player with the button is the bank, for one round, and sets the max bet.", "Everybody else bets up to that within 20 seconds, or not. Bets are even amounts.", ENOUGH,
     "Get closer to 21 than the bank, without going over. Aces count 1 or 11, pictures 10.", "Double: twice the bet for one more card, on any first two cards.", "Split: two cards of the same worth become two hands, once. 21 after a split is no blackjack.",
-    "Both only while the bank can still pay them.", "The bank looks for a blackjack first. It stands on 17 and more, also with an ace as 11.", "Equal totals: the bet comes back. No insurance.",
+    "The bank looks for a blackjack first. It stands on 17 and more, also with an ace as 11.", "Equal totals: the bet comes back. No insurance.",
     "Pays 1 to 1, and 3 to 2 for an ace and a ten on the first two cards.", "About even: with perfect play the bank keeps 0.06 % of your bet, playing by feel about 1 %."],
-  "baccarat": ["The player with the button is the bank, for one round, and says how much they can lose at most.", "Bet on the player's hand, the banker's hand or a tie. You play no cards yourself.", "Aces count 1, tens and pictures 0. Only the last digit of the total counts. 9 is the best.",
+  "baccarat": ["The player with the button is the bank, for one round, and sets the max bet.", "Bet up to that, once, on the player's hand, the banker's hand or a tie. You play no cards yourself.", ENOUGH, "Aces count 1, tens and pictures 0. Only the last digit of the total counts. 9 is the best.",
     "Both hands get two cards. With 8 or 9 on either side, that is all.", "Otherwise the player draws a third card on 0 to 5, and the banker by the usual fixed rules.",
     "On a tie, bets on player and banker come back. But a tie at 0, 1 or 2 wins for the player: this makes up for the banker drawing last.",
     "Player and banker pay 1 to 1. A tie pays 9 to 1, or 11 to 1 when both sides have three cards.", "Even: no bet gains or loses more than 0.05 % on average."],
