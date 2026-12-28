@@ -8,7 +8,7 @@ from itertools import combinations
 from pokerkit import OmahaHoldemHand, StandardHighHand
 
 from poker.games import DOUBLE
-from poker.hands import LineHand, PointsHand, usual
+from poker.hands import BlackjackHand, LineHand, PointsHand, usual
 
 NAMES = ["Ada", "Bruno", "Cleo", "Dmitri", "Esme", "Felix"]
 RANKS = "23456789TJQKA"
@@ -148,12 +148,41 @@ def decide(state: dict, rng: random.Random) -> dict:
     return {"action": "call" if s > need else "fold"}
 
 
+def house_bet(state: dict, rng: random.Random) -> dict:
+    """Against a bank: one to five big blinds, now and then nothing."""
+    h, big = state["house"], state["table"]["stakes"]["big_blind"]
+    spot = "hand" if h["game"] == "blackjack" else rng.choice(["player", "player", "banker", "banker", "banker", "tie"])
+    amount = 0 if rng.random() < .1 else min(h["most"][spot], big * (1 if spot == "tie" else rng.choice([1, 2, 2, 3, 5])))
+    amount -= amount % 2 if spot == "hand" else 0
+    return {"hand": h["hand"], "amount": amount, **({"spot": spot} if amount and spot != "hand" else {})}
+
+
+def house_act(state: dict) -> str:
+    """Blackjack, about as the book says."""
+    h, seat = state["house"], state["you"]["seat"]
+    mine = [c["card"][0] for c in next(p for p in h["players"] if p["seat"] == seat)["hands"][h["at"]]["cards"]]
+    total, up, legal = BlackjackHand.worth(mine), BlackjackHand.worth([h["cards"][0]["card"][0]]), h["legal"]
+    soft = "A" in mine and total == 11 + BlackjackHand.worth([*mine[:mine.index("A")], *mine[mine.index("A") + 1:]])
+    if legal["split"] and mine[0] in "A8":
+        return "split"
+    if legal["double"] and total in (10, 11) and up < 10:
+        return "double"
+    if soft:
+        return "stand" if total > 17 else "hit"
+    return "stand" if total > 16 or total > 11 and 1 < up < 7 else "hit"
+
+
 def asked(state: dict) -> tuple | None:
     """What this seat has to answer now, and a mark that changes with every new question."""
     hand, you = state["hand"], state["you"]
     me = next((p for p in state["people"] if p["id"] == you["id"]), None)
     if state.get("legal"):
         return "act", state["turn_id"]
+    if (h := state.get("house")) and h["phase"] != "done":
+        if h["legal"]:
+            return "house_act", state["turn_id"]
+        said = any(p["seat"] == you["seat"] and p["said"] for p in h["players"])
+        return ("house_bet", h["hand"]) if h["most"] and not said else None
     if (q := state["run_twice"]) and q.get("yours", 0) is None:
         return "run_twice", state["turn_id"]
     if (q := state["flip"]) and you["id"] in q["eligible"] and q["yours"] is None:
@@ -176,12 +205,18 @@ def reply(state: dict, rng: random.Random) -> dict:
         if state["legal"].get("roll") and rng.random() < .15:
             return {"type": "roll_offer", **turn, "call": rng.choice([25, 50, 75])}
         return {"type": "act", **turn, **decide(state, rng)}
+    if what == "house_bet":
+        return {"type": what, **house_bet(state, rng)}
+    if what == "house_act":
+        return {"type": what, **turn, "action": house_act(state)}
     if what == "run_twice":
         return {"type": "run_twice", **turn, "yes": rng.random() < .85}
     if what == "flip":
         return {"type": "flip_join", "yes": rng.random() < .8}
     if what == "choose":
         q = state["choosing"]
+        if (h := q.get("house")) and rng.random() < .15:
+            return {"type": "house_open", "game": rng.choice(h["games"]), "cap": h["usual"]}
         game = rng.choice(q["games"])
         return {"type": "choose_game", "game": game, **({"bomb": True} if q["bomb"] and rng.random() < .25 else {}),
                 **({"double": True} if q["double"] and game in DOUBLE and rng.random() < .25 else {})}

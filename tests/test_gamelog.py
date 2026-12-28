@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from poker import house
 from poker import store as store_mod
 from poker import table as mod
 from poker.store import GameLog
@@ -20,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "tools"))
 from gamelog import read, replay  # noqa: E402
 
 # Written out on purpose: a new field in the log must be added here, and so be looked at, before the suite passes.
-SETTINGS = {"title", "stakes", "games", "rotate_every", "run_twice", "roll", "choice", "act_seconds", "bank_seconds", "bank_hands", "bomb", "double", "straddle", "bounty", "side", "side_amount", "throws"}
+SETTINGS = {"title", "stakes", "games", "rotate_every", "run_twice", "roll", "choice", "act_seconds", "bank_seconds", "bank_hands", "bomb", "double", "straddle", "house", "bounty", "side", "side_amount", "throws"}
 FIELDS = {
     "create": SETTINGS | {"starting_stack", "cents"}, "snapshot": SETTINGS | {"host", "people", "gone", "cents"}, "settings": SETTINGS | {"by"},
     "settings_now": SETTINGS, "restored": {"number"}, "close": {"why"},
@@ -37,9 +38,11 @@ FIELDS = {
     "deal": {"number", "hand", "game", "flip", "bomb", "double", "straddle", "button", "stakes", "players"}, "street": {"number", "name", "run"}, "runs": {"number", "count"},
     "act": {"number", "seat", "person", "action", "amount", "count", "by"},
     "end": {"number", "hand", "pots", "wins", "players"}, "void": {"number", "hand"},
+    "house_choice": {"person", "game", "cap"}, "house_deal": {"number", "hand", "game", "cap", "bank", "players"},
+    "house_act": {"number", "seat", "person", "action", "amount", "spot", "by"}, "house_end": {"number", "hand", "bank", "players"},
     "round": {"kind", "amount", "people"}, "round_off": {"kind"}, "side": {"kind", "number", "person", "each", "missing", "moves"},
 }
-INNER = {"players": [{"seat", "person", "name", "stack"}, {"seat", "person", "start", "paid", "won", "refund", "end"}],
+INNER = {"players": [{"seat", "person", "name", "stack"}, {"seat", "person", "start", "paid", "won", "refund", "end"}, {"seat", "person", "start", "staked", "end"}],
          "wins": [{"run", "pot", "half", "seat", "amount"}], "people": [{"person", "name", "seat", "stack", "bought_in", "left"}],
          "gone": [{"person", "name", "stack", "bought_in"}]}
 HAND_NAMES = re.compile(r"pair|flush|straight|kind|full house|high card|quads|trips", re.I)
@@ -59,7 +62,7 @@ def recorded(source):
 
 
 def test_every_kind_of_event_is_listed():
-    assert recorded(Path(mod.__file__).read_text()) | {"join"} == set(FIELDS)
+    assert recorded(Path(mod.__file__).read_text()) | recorded(Path(house.__file__).read_text()) | {"join"} == set(FIELDS)
 
 
 def cards_in(text: str) -> list[str]:

@@ -115,7 +115,7 @@ def test_bots_play_everything_from_their_own_view_only(tmp_path, monkeypatch):
         play(p, done, 100)
         assert p.state["table"]["status"] == "playing" and sum(x["net"] for x in p.state["ledger"]) == 0
     did = Counter(raw["type"] + (":" + raw["action"] if "action" in raw else "") for raw, _ in sent)
-    assert {"act:fold", "act:check", "act:call", "act:draw", "act:draw_keep", "run_twice", "flip_join", "choose_game", "rebuy"} <= set(did), did
+    assert {"act:fold", "act:check", "act:call", "act:draw", "act:draw_keep", "run_twice", "flip_join", "choose_game", "rebuy", "house_open", "house_bet"} <= set(did), did
     assert "roll_offer" in did and "roll_answer" not in did, did
     assert any(raw.get("bomb") for raw, _ in sent) and not {why for _, why in sent} - {None, "table_full"}
     states = [m for m in map(json.loads, dict.fromkeys(heads)) if any(x["id"] == m["you"]["id"] and x.get("bot") for x in m["people"])]

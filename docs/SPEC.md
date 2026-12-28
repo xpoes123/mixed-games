@@ -24,6 +24,7 @@ One Python 3.12+ process, one uvicorn worker, FastAPI + WebSocket, SQLite, vanil
 | `poker/games.py` | the game definitions as data | PokerKit |
 | `poker/hands.py` | the hands for the other parts of the split pot games | PokerKit |
 | `poker/engine.py` | `Hand`: deck, seals, legal actions, apply, per-viewer view | games.py |
+| `poker/house.py` | a round of blackjack or baccarat with the button as the bank, and the table's side of it | engine.py |
 | `poker/table.py` | people, join requests, seats, stacks, rotation, timers, `view_for(person)`. No I/O | engine.py |
 | `poker/bots.py` | what a bot does with the state its seat is sent. Also used by `tools/bots.py` | PokerKit |
 | `poker/store.py` | SQLite: the tables, and the game log | nothing |
@@ -98,6 +99,7 @@ A street on which you only pick from your own cards adds a key, only then: `"pic
     still in open in the same stored step as the roll and its result, never earlier, and never a folded hand. The setting says so in plain words where the host turns it on, and in the rules.
 17. A bot decides, and takes its time, only from the state its own seat would be sent, never from the hand. `poker/bots.py` does not import the table or the engine.
 18. A throw is who, at whom and one of eight items, checked against fixed lists, limited per person. It is sent once to who is connected, changes no state and no version, and is not stored, logged or replayed.
+19. A round with a bank: nobody, the bank included, is sent the bank's second card before the last player is done, or anything from it but what the rules say aloud: that it is no blackjack. The seals are there before the first bet.
 
 ## Shuffle and seals
 - Shuffle with `secrets.SystemRandom`. Never `random`, never a stored or time seed.
@@ -198,6 +200,19 @@ who is not a member.
   last number, so one press is enough. Its key again, or the arrows, take the next number. `static/families.js` lists the families; everywhere else each game has its own name.
 - Throwing things: tap somebody's seat and pick one of eight. It flies there and leaves a mark on their plate for about a second. After a hand and during one, because friends react to a bet as well as to a result, and it
   holds up nothing: while a hand runs it passes under cards, chips and plates, and the name and chips on a plate that is hit stay readable. No sound. Each person can switch it off, the host for the table (`throws`).
+- The bank, host setting `house`, off or on, only with dealer's choice. In place of a poker game the player with the button may be the bank for one round of blackjack or baccarat (`poker/house.py`), and says the most they can
+  lose: at least a big blind for each other player, at most their stack, 50 big blinds to start with. That cap is set aside, and the round can never cost the bank more. Then the button moves on, and with once around the next player is asked.
+  - Bets: 20 seconds, or until everybody connected has bet or passed. They are open and can be changed until then. Everybody is sure of an equal share of the cap; more only from what the others leave, so no bet is ever cut. What counts
+    is what a bet can win: a blackjack 3 to 2, a tie 11 to 1, and player and tie together, as a low tie pays both. Bets that lose make no room for others.
+  - Blackjack: two packs, shuffled for each round. Players' cards lie open, the bank's second one not. The bank looks for a blackjack at once, and stands on every 17. A blackjack pays 3 to 2, and bets are even amounts so that nothing is rounded. Double on any first two cards,
+    also after a split; split once, any two cards of the same worth, split aces are played on, and 21 after a split is no blackjack. A double or split only while the bank could still pay it. No insurance, no surrender, no part doubles.
+    One after another from the left of the button with the usual clock; out of time or gone: stand, and as in a hand they sit out. The bank decides nothing.
+  - Baccarat: punto banco with one pack and the usual third cards. One bet each. Player and banker pay 1 to 1. A tie gives them back, but at 0, 1 or 2 it wins for the player's side, against the banker's. A tie
+    pays 9 to 1, or 11 to 1 with three cards on both sides.
+  - Both are as even as standard rules in whole chips allow. The player's edge, by `tools/bank_odds.py`: baccarat player +0.03 %, banker -0.03 %, tie -0.05 %, at every size of bet; blackjack -0.06 % with the best play.
+    `tests/test_house_odds.py` fails when a rule moves this.
+  - Side games, rotation and hand files know nothing of a round. Ledger, game log, seals, restart and holding for an update are as for a hand; `state.house_past` has a line for each. Who leaves before the cards takes the bet back. If the bank
+    leaves, the round goes on and their chips are in it.
 - Sitting out starts with the next hand and never folds the one you are in. It holds up no deal.
 - Everyone sees whose turn it is, never whether they have queued an action.
 - Before your turn: Check / fold, Check, Call any. Once someone bets they read Fold, Call 40, Call any. Call 40 clears if the
@@ -234,6 +249,7 @@ So that chips can always be accounted for, whatever happens to a table. `gamelog
   and whether they, the clock or their being away decided. Per hand: number, game, blinds, button, seats, names,
   starting stacks, every action with its amount and whether the player, the clock, a roll or their leaving did it, pots, refunds, whether it ran twice, who won how
   much (per run and pot), ending stacks, cancelled hands. Server starts.
+- Rounds with a bank: who, which game, the cap, every bet, hit, stand, double and split with its amount, and the stacks after. No totals of hands.
 - Side games: when a round starts, who paid whom, and what was missing. A bounty tells that seven-deuce was shown; that is the only word about cards in it.
 - Never kept: see privacy rule 14. So, unlike the main database with its live decks, this file may be backed up.
 - Tables have a random id in it that has nothing to do with the table code. Names are in it.

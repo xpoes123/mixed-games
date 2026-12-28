@@ -37,6 +37,17 @@ const RULES = {
   drawmajack: [...DRAW, "The pot is split in three.", "One part for the best Omaha hand: exactly two of your cards and three from the board.", "One part for the best five cards in hand, without the board.",
     "One part for blackjack, with the three cards your Omaha hand does not use.", ...JACK, POT],
 };
+/** What the button may deal instead, as the bank: house.js. */
+const BANK = {
+  "blackjack": ["The player with the button is the bank, for one round, and says how much they can lose at most.", "Everybody else bets within 20 seconds, or not. Bets are even amounts. Each is sure of an equal share of the bank's limit; more only while others leave room.",
+    "Get closer to 21 than the bank, without going over. Aces count 1 or 11, pictures 10.", "Double: twice the bet for one more card, on any first two cards.", "Split: two cards of the same worth become two hands, once. 21 after a split is no blackjack.",
+    "Both only while the bank can still pay them.", "The bank looks for a blackjack first. It stands on 17 and more, also with an ace as 11.", "Equal totals: the bet comes back. No insurance.",
+    "Pays 1 to 1, and 3 to 2 for an ace and a ten on the first two cards.", "About even: with perfect play the bank keeps 0.06 % of your bet, playing by feel about 1 %."],
+  "baccarat": ["The player with the button is the bank, for one round, and says how much they can lose at most.", "Bet on the player's hand, the banker's hand or a tie. You play no cards yourself.", "Aces count 1, tens and pictures 0. Only the last digit of the total counts. 9 is the best.",
+    "Both hands get two cards. With 8 or 9 on either side, that is all.", "Otherwise the player draws a third card on 0 to 5, and the banker by the usual fixed rules.",
+    "On a tie, bets on player and banker come back. But a tie at 0, 1 or 2 wins for the player: this makes up for the banker drawing last.",
+    "Player and banker pay 1 to 1. A tie pays 9 to 1, or 11 to 1 when both sides have three cards.", "Even: no bet gains or loses more than 0.05 % on average."],
+};
 const BOMB = ["Everybody puts in the same amount. There are no blinds.", "Nobody bets before the first board cards. Then the hand goes on as usual."];
 
 const DOUBLED = ["Two boards are dealt together, street by street.", "Each part of the pot that needs the board is halved: one half for the best hand with the top board, one for the bottom one.",
@@ -58,7 +69,8 @@ const ROUND = ["Three players or more. Who comes later waits for the next round.
 export function showRules(games, open, bomb, straddle = false, table = {}) {
   const item = (title, lines, on) => el("details", { name: "rules", open: on }, el("summary", {}, title), el("ul", {}, lines.map((x) => el("li", {}, x))));
   const side = (id, n) => !!n && item(SIDES[id][0] + (n > 0 && n !== true ? `, ${num(n)}` : ""), [...SIDES[id][1], ...(id === "bounty" ? ROUND.slice(2, 3) : ROUND)], false);
-  const d = dialog("Rules", el("div", { class: "rules" }, games.filter((g) => RULES[g]).map((g) => item(gameName(g), RULES[g], g === open)), bomb && item("Bomb pot", BOMB, false), (table.double || table.all) && item("Double board", DOUBLED, false), straddle && item("Straddle", STRADDLE, false), (table.all || table.roll === "ask") && item("Roll for it", ROLL, false),
+  const all = { ...RULES, ...BANK };
+  const d = dialog("Rules", el("div", { class: "rules" }, [...games, ...(table.all ? ["blackjack", "baccarat"] : [])].filter((g) => all[g]).map((g) => item(gameName(g), all[g], g === open)), bomb && item("Bomb pot", BOMB, false), (table.double || table.all) && item("Double board", DOUBLED, false), straddle && item("Straddle", STRADDLE, false), (table.all || table.roll === "ask") && item("Roll for it", ROLL, false),
     side("bounty", table.bounty), side("stand", table.side === "stand" && table.side_amount || table.all), side("squid", table.side === "squid" && table.side_amount || table.all)));
   d.querySelector("[open]")?.scrollIntoView({ block: "nearest" });
 }

@@ -257,3 +257,20 @@ test("a roll is not told early, whether it ends the hand or not", () => {
   assert.equal(s.told(), end);
   s.stop();
 });
+
+test("the end of a round with a bank is not told beside the table before the table has shown it", () => {
+  const { s, busy } = setup(), a = state({ legal: null });
+  const round = (phase, turn) => ({ hand: "r", turn, phase, won: null, log: [], players: [{ seat: 0, person: "me" }, { seat: 1, person: "x" }] });
+  const at = (version, phase, stack, more = {}) => ({ ...a, version, hand: null, turn_id: null, house: round(phase, version), house_past: [], choosing: null, table: { status: "playing" }, log: [], history: [],
+    people: [{ id: "me", seat: 0, stack, sitting_out: false }, { id: "x", seat: 1, stack: 90, sitting_out: false }], ledger: [{ person: "me", bought_in: 100, stack, net: stack - 100 }], now: version, ...more });
+  s.state(at(1, "play", 80));
+  busy(true);
+  s.state(at(2, "done", 120, { house_past: [{ hand: "r" }], log: [{ at: 2, text: "the bank loses 20" }], chat: 5 }));
+  const early = s.told();
+  assert.deepEqual([early.people[0].stack, early.ledger[0].stack, early.house_past.length, early.log.length, early.chat], [80, 80, 0, 0, 5]);
+  assert.equal(early.house.phase, "play");
+  busy(false);
+  s.idle();
+  assert.equal(s.told().people[0].stack, 120);
+  assert.equal(s.told().house.phase, "done");
+});

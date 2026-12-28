@@ -12,7 +12,7 @@ from poker.table import COMMANDS, Clock
 from test_server_helpers import Player, act, actor, join, site, table, wait_for
 
 # Written out on purpose: a new command must be added here, and so be given a test, before the suite passes.
-MEMBER = {"pick_game", "straddle", "act", "sit_out", "sit_in", "leave", "show", "chat", "throw", "move", "move_answer", "rebuy", "rebuy_cancel", "bankroll", "rabbit", "run_twice",
+MEMBER = {"pick_game", "house_open", "house_bet", "house_act", "straddle", "act", "sit_out", "sit_in", "leave", "show", "chat", "throw", "move", "move_answer", "rebuy", "rebuy_cancel", "bankroll", "rabbit", "run_twice",
           "roll_offer", "roll_answer", "choose_game", "flip_join", "flip_start", "flip_cancel"}
 APPROVER = {"approve", "decline", "rebuy_answer", "bankroll_answer"}
 PAUSER = {"start", "pause"}

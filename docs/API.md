@@ -230,6 +230,28 @@ number from 5 to 95. Draw the button when `legal.roll` is true. `hand` is option
 - The choice is final. The table log says "Maya chose Pot Limit Omaha", or "Maya did not choose, so Pot Limit Omaha goes on". `table.game` is the chosen game at once.
 **`pick_game`** `{"id": 39, "type": "pick_game", "game": "plo", "bomb": false, "double": false, "always": false}`: the same ahead of time, by anybody, whenever they like. Without `game` it is taken back. Whoever gets the button with a pick is not asked: it is used at the deal, and until then it can change. Only its owner sees it, as `you.pick`. It counts once, or with `always` every time. `choose_game` takes `always` too and then leaves such a pick; without it, an old pick is gone. A pick that cannot be dealt now is skipped and the question comes. Error `illegal`.
 
+### Being the bank
+With the host setting `house` (default `false`), whoever chooses the game may be the bank for one round of blackjack or baccarat in its place. The rules are in docs/SPEC.md, Play rules.
+
+**`house_open`** `{"id": 41, "type": "house_open", "game": "blackjack", "cap": 300}`: in place of `choose_game`, by the same person at the same time. `game` is one of `choosing.house.games`,
+`cap` the most they can lose, from `choosing.house.min` to `.max` (all they have). `usual` is a sensible start, `quick` some to tap. Errors as for `choose_game`; `illegal` also for another cap.
+
+**`house_bet`** `{"id": 42, "type": "house_bet", "hand": "8066b58c309b3501", "amount": 20, "spot": "player"}`: while `house.phase` is `bets`, by anybody dealt in but the bank. 0 is "not this time".
+Can be changed until the cards come: when everybody who is connected has said, or at `house.deadline`, 20 seconds. `spot` in baccarat only: `player`, `banker` or `tie`. `house.most` is your limit
+for each spot. It never goes below an equal share of the cap; more is what the others left. In blackjack only even amounts, as a blackjack pays half as much again. Errors: `no_room` (over the limit, which may have moved), `illegal`, `forbidden`, `stale`.
+
+**`house_act`** `{"id": 43, "type": "house_act", "turn_id": "8066b58c309b3501:1", "action": "hit"}`: blackjack, when `house.legal` is there. `action`: `hit`, `stand`, `double` or `split`. Errors as `act`.
+
+`state.house`: the round, also after its end until something else begins, else `null`. While it is there `hand` is `null`. Everybody gets the same but `most` and `legal`.
+- `phase` `bets`, `play` or `done`. `bank` is a seat, `cap` its limit. `cards` are the bank's in blackjack, the second one `{"down": true}` until the players are done. `sides` `{"player": [], "banker": []}`, `won` a spot: baccarat.
+- `players`, from the left of the bank, the bank last: `bet` in all, `spot`, `said` (they have bet or passed), `hands` `[{"cards", "bet", "end": null | "stand" | "bust" | "blackjack", "doubled", "net"}]`. `net` once it is over.
+- `to_act` a seat, `at` which of its hands. `legal`: `double` and `split` are what they cost or `null`; `full`: not possible only because the bank could not pay it. `room`: what could be bet in all, for each spot.
+- `people[].stack` is without what is on the table, for the bank without the cap. `timer` works as in a hand.
+- `seals`: one list. A card's `i` is its place in it (0 to 103 in blackjack, two packs) and the check is the same.
+- The `log` has `bet`, `skip`, `deal`, `hit`, `stand`, `double`, `split` and `bank`: from there on the bank played. All its cards come in one state; the page takes its time.
+
+`state.house_past`: the last 20 rounds, a line each: `{"hand", "game", "at", "cap", "bank": name, "won": the bank's, "after": the poker hand before it, "players": [{"person", "name", "bet", "net"}]}`. They are not in `history`.
+
 
 **`straddle`** `{"id": 40, "type": "straddle", "on": true}`: straddle whenever I can, until taken back. By anybody at any time, so the deal never waits for it; it counts from the next deal. `illegal` while the host
 has `straddle` off (taking it back always works). `you.straddle` is your own answer; nobody else is told before the deal. At the deal it is used if three or more are dealt in, the hand is no bomb pot or
@@ -336,7 +358,7 @@ proposer's own `flip_join` with `"yes": false` does the same.
 In the ledger it changes `bought_in`, not `net`. If a rebuy is waiting too, the stack is set first and the rebuy added.
 **`settings`** `{"id": 27, "type": "settings", "stakes": {"small_blind": 10, "big_blind": 20}}`: any of `title`, `stakes`, `games`,
 `rotate_every`, `run_twice` and `roll` (both `"ask"` or `"off"`; for `roll` `"ask"` means on, see The roll), `choice` (`"off"`, `"hand"` or `"orbit"`), `act_seconds`, `bank_seconds`,
-`bank_hands`, `bomb` (0 for none, or up to 200 big blinds, also a fraction: 7.5 at 5/10 is 75 chips; only used with `choice` on), `double` (`true` or `false`), `straddle` (`true` or `false`), `bounty`, `side` and `side_amount` (see Side games), `throws` (`true` or `false`: may people throw things). Here `"act_seconds": null` means no limit; to leave it as it is, do not send it.
+`bank_hands`, `bomb` (0 for none, or up to 200 big blinds, also a fraction: 7.5 at 5/10 is 75 chips; only used with `choice` on), `double` (`true` or `false`), `straddle` and `house` (`true` or `false`), `bounty`, `side` and `side_amount` (see Side games), `throws` (`true` or `false`: may people throw things). Here `"act_seconds": null` means no limit; to leave it as it is, do not send it.
 Error `too_many_players`: more people are seated than one of the `games` has cards for (`plo5` 8, `plo6` 7), so it cannot happen with six seats. Applied when the hand ends. `stakes` is replaced whole; keys left out go back to the defaults.
 **`transfer`** `{"id": 28, "type": "transfer", "person": "c96fe4c7b93eb33c"}`: they become host at once.
 **`cohost`** `{"id": 29, "type": "cohost", "person": "c96fe4c7b93eb33c"}`, or `null` for nobody. A co-host may `approve`, `decline` and `rebuy_answer` only.
@@ -358,9 +380,9 @@ If your connection is slow, states in between are skipped. For animation and sou
            "stakes": {"small_bet": 20, "ante": 4, "bring_in": 5, "small_blind": 5, "big_blind": 10},
            "games": ["nlhe"], "rotate_every": 6, "run_twice": "ask", "roll": "ask", "choice": "off",
            "act_seconds": 30, "bank_seconds": 60, "bank_hands": 20, "bomb": 0, "double": false, "straddle": false,
-           "bounty": 0, "side": "off", "side_amount": 0, "throws": true, "game": "nlhe", "next_game": "nlhe", "hands_left": 6},
+           "house": false, "bounty": 0, "side": "off", "side_amount": 0, "throws": true, "game": "nlhe", "next_game": "nlhe", "hands_left": 6},
  "you": {"id": "9c40d0b4f9c16bb9", "seat": 0, "sitting_out": false, "has_pin": true, "limit": null, "pick": null, "straddle": false, "bounty": null, "flip_wait": null,
-         "can": ["act", "roll_offer", "roll_answer", "run_twice", "choose_game", "flip_join", "flip_start", "flip_cancel", "sit_out", "sit_in", "leave", "show", "rabbit", "chat", "throw", "move", "move_answer", "rebuy", "rebuy_cancel", "bankroll", "approve", "decline",
+         "can": ["act", "roll_offer", "roll_answer", "run_twice", "choose_game", "house_open", "house_bet", "house_act", "flip_join", "flip_start", "flip_cancel", "sit_out", "sit_in", "leave", "show", "rabbit", "chat", "throw", "move", "move_answer", "rebuy", "rebuy_cancel", "bankroll", "approve", "decline",
                  "rebuy_answer", "bankroll_answer", "start", "pause", "kick", "set_stack", "settings", "transfer", "cohost", "lock", "unlock_pin"],
          "move_request": null},
  "people": [{"id": "9c40d0b4f9c16bb9", "name": "Maya", "seat": 0, "stack": 1000, "sitting_out": false, "connected": true, "left": false, "bank": 60},
@@ -370,6 +392,7 @@ If your connection is slow, states in between are skipped. For animation and sou
             {"person": "c96fe4c7b93eb33c", "name": "Leo", "bought_in": 1000, "stack": 1000, "net": 0, "left": false},
             {"person": "8316f8df63c0b658", "name": "Priya", "bought_in": 1000, "stack": 1000, "net": 0, "left": false}],
  "rebuys": [], "bankrolls": [], "rebuy_wait": null, "pays": [], "round": null,
+ "house": null, "house_past": [],
  "hand": {"hand": "8066b58c309b3501", "game": "nlhe", "name": "No Limit Hold'em", "bomb": null, "button": 0, "turn": 0, "to_act": 0,
           "done": false, "street": "preflop", "pot": 15, "board": [], "pots": [], "wins": [],
           "players": [
@@ -432,7 +455,7 @@ If your connection is slow, states in between are skipped. For animation and sou
 | `shown` | cards shown by choice after the hand: `{"0": [{"card", "deck", "i", "salt"}]}`, keyed by seat as a string, sorted, not in hand order |
 | `rabbit` | `null`, or `{"by": <person id>, "cards": [{"card", "deck", "i", "salt"}]}`: the missing board cards in the order they would have come, each with its seal to check against `hand.seals`. Never part of `hand.board` or the result, so draw them apart. `null` again once the next hand is dealt |
 | `rebuy_wait` | `null`, or `{"people": [ids], "from": ms}`: these lost everything in the last hand, so the next one waits up to 10 seconds from `from` for them to ask for chips, and up to 15 more for the answer. It goes on as soon as all of them have chips or sit out. `next_hand_at` is when it starts at the latest. Those who sit out, are away or were broke before do not hold it up |
-| `choosing` | `null`, or while the table waits for a choice `{"seat": 0, "deadline": 1798334250595, "games": ["nlhe", "plo"], "bomb": 50, "double": false, "yours": true}`: who gets the button and picks the game. `bomb`: chips each for a bomb pot, `null` when the host has them off. `double`: may the chooser ask for two boards. Everybody gets the same but `yours` |
+| `choosing` | `null`, or while the table waits for a choice `{"seat": 0, "deadline": 1798334250595, "games": ["nlhe", "plo"], "bomb": 50, "double": false, "house": null, "yours": true}`: who gets the button and picks the game. `bomb`: chips each for a bomb pot, `null` when the host has them off. `double`: may the chooser ask for two boards. `house`: see Being the bank. Everybody gets the same but `yours` |
 | `next_hand_at` | when the next hand is dealt, or `null`, also while somebody is choosing the game. At least 6 seconds after the hand: a fold, a plain showdown and an all in on the river take no more. Otherwise as long as the page needs to show the end, and 2.1 seconds to look at it: board cards that came at once, a flip, several parts or runs, a roll. That is 9 to 15 seconds for an all in, 13 to 18 for a flip, 17 to 22 for a roll. Worked out from the public view of the hand; a rabbit hunt does not change it |
 | `history` | the last 10 hands: `hand` as the public saw it, plus `shown`, `rabbit` and `pays` (all as above), without `seals` and `log`. Oldest first |
 | `chat` | last 50: `{"at", "person", "name", "text"}` |

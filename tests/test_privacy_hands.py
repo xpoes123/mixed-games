@@ -14,7 +14,7 @@ from test_server_helpers import act, actor, site, table, wait_for
 CARD = re.compile(r"[2-9TJQKA][cdhs]")
 HEX32, HEX64 = re.compile(r"[0-9a-f]{32}"), re.compile(r"[0-9a-f]{64}")
 ALLOWED_KEYS = {
-    "state": {"boot", "release", "updating", "turn_id", "flip", "flip_next", "flip_by", "rabbit", "run_twice", "choosing", "rebuy_wait", "ledger", "rebuys", "bankrolls", "type", "version", "now", "table", "you", "people", "hand", "legal", "timer", "shown", "next_hand_at", "chat", "pays", "round",
+    "state": {"boot", "release", "updating", "turn_id", "flip", "flip_next", "flip_by", "rabbit", "run_twice", "choosing", "rebuy_wait", "ledger", "rebuys", "bankrolls", "type", "version", "now", "table", "you", "people", "hand", "legal", "timer", "shown", "next_hand_at", "chat", "pays", "round", "house", "house_past",
               "history", "log", "requests", "pin_locked"},
     "hand": {"hand", "game", "name", "button", "turn", "to_act", "done", "street", "pot", "pots", "board", "boards", "players", "wins",
              "seals", "log", "kind", "roll", "bomb", "double"},
@@ -23,6 +23,12 @@ ALLOWED_KEYS = {
     "log": {"type", "seat", "amount", "count", "name", "deck", "run", "pot", "half", "open", "keep"},
     "win": {"pot", "half", "seat", "amount", "hand"},
     "card": {"card", "deck", "i", "salt"},
+    "house": {"hand", "game", "name", "phase", "turn", "to_act", "at", "bank", "cap", "cards", "sides", "won", "room", "players", "log", "seals",
+              "deadline", "most", "legal"},
+    "house_player": {"seat", "person", "name", "stack", "bet", "spot", "said", "net", "hands"},
+    "house_hand": {"cards", "bet", "end", "doubled", "net"},
+    "house_log": {"type", "seat", "amount", "spot", "hand"},
+    "house_past": {"hand", "game", "at", "cap", "bank", "won", "after", "players"},
     "pay": {"kind", "seat", "person", "name", "each", "missing", "moves"},
     "line": {"person", "name", "bought_in", "stack", "net", "left"},
     "bankroll": {"person", "name", "limit", "at"},
@@ -53,6 +59,7 @@ class Referee:
         self.shown = {}  # hand id -> seat -> salts shown by choice
         self.order = {}  # hand id -> cards in the order the deck is dealt
         self.hunted = {}  # hand id -> who asked for the cards that would have come
+        self.rounds = {}  # round id -> (salt -> card, {(turn, is it over): salts that lie open})
 
     def watch(self, monkeypatch):
         """Look over the dealer's shoulder: the truth comes from the engine's secret dump, not from the server."""
@@ -73,8 +80,49 @@ class Referee:
             return run
 
         monkeypatch.setattr(table_mod.Hand, "new", spy)
+        real = table_mod.Round.new
+
+        def spy_round(round_id, *rest):
+            r = real(round_id, *rest)
+            self.rounds[round_id] = dict(zip(r.deck["salts"], r.deck["cards"])), {}
+            self.look_round(r)
+            return r
+
+        def after_round(step):
+            def run(r, *args, **more):
+                step(r, *args, **more)
+                self.look_round(r)
+            return run
+
+        monkeypatch.setattr(table_mod.Round, "new", spy_round)
+        for name in ("bet", "deal_next", "act"):
+            monkeypatch.setattr(table_mod.Round, name, after_round(getattr(table_mod.Round, name)))
         for name in ("act", "choose_runs", "deal_next", "open_hands"):
             monkeypatch.setattr(table_mod.Hand, name, after(getattr(table_mod.Hand, name)))
+
+    def look_round(self, r):
+        """What was dealt, by the deck's own order. The last card of the first deal is the bank's second: shut until all is over."""
+        out = r.deck["order"][:r.used]
+        if not r.done and r.used:
+            del out[2 * (len(r.bets) + 1) - 1]
+        self.rounds[r.id][1][r.turn, r.done] = {r.deck["salts"][i] for i in out}
+
+    def check_round(self, h, past):
+        """The salts it may contain. Everything in it is named here."""
+        for x in past:
+            assert set(x) == ALLOWED_KEYS["house_past"] and all(set(p) == {"person", "name", "bet", "net"} for p in x["players"])
+        if not h:
+            return set()
+        cards, open_ = self.rounds[h["hand"]][0], self.rounds[h["hand"]][1][h["turn"], h["phase"] == "done"]
+        assert set(h) <= ALLOWED_KEYS["house"] and all(set(p) == ALLOWED_KEYS["house_player"] for p in h["players"])
+        assert all(set(e) <= ALLOWED_KEYS["house_log"] for e in h["log"])
+        assert all(set(x) == ALLOWED_KEYS["house_hand"] for p in h["players"] for x in p["hands"])
+        assert h["phase"] == "done" or all(p["net"] is None and all(x["net"] is None for x in p["hands"]) for p in h["players"]) and h["won"] is None
+        sent = [*h["cards"], *(c for L in (h["sides"] or {}).values() for c in L), *(c for p in h["players"] for x in p["hands"] for c in x["cards"])]
+        down = [c for c in sent if c == {"down": True}]
+        assert len(down) == (h["phase"] == "play") and all(set(c) == ALLOWED_KEYS["card"] and cards[c["salt"]] == c["card"] for c in sent if c not in down)
+        assert {c["salt"] for c in sent if c not in down} == open_
+        return open_
 
     def look(self, hand):
         self.secret[hand.id] = {salt: card for d in hand.decks for salt, card in zip(d["salts"], d["cards"], strict=True)}
@@ -183,11 +231,12 @@ class Referee:
         assert all(set(x) == ALLOWED_KEYS["line"] for x in m["ledger"]) and sum(x["net"] for x in m["ledger"]) == 0
         assert all(set(r) == ALLOWED_KEYS["rebuy"] for r in m["rebuys"])
         assert all(set(r) == ALLOWED_KEYS["bankroll"] for r in m["bankrolls"])
-        ok = self.entitled(m, me)
-        every = {salt: card for deck in self.secret.values() for salt, card in deck.items()}
+        ok = self.entitled(m, me) | self.check_round(m["house"], m["house_past"])
+        assert not (m["house"] and m["hand"])
+        every = {salt: card for deck in [*self.secret.values(), *(r[0] for r in self.rounds.values())] for salt, card in deck.items()}
         ok_cards = {every[s] for s in ok}
         # Whatever the field, however it got there:
-        seals = {s for deck in (m["hand"] or {}).get("seals", []) for s in deck}
+        seals = {s for deck in (m["hand"] or {}).get("seals", []) for s in deck} | set((m["house"] or {}).get("seals", []))
         for s in strings(m):
             if CARD.fullmatch(s):
                 assert s in ok_cards, "a card that is not theirs to see"

@@ -1,5 +1,5 @@
 """Front-end checks for the real table: the page itself, header and panel included, with a table running in this process behind its socket.
-  ~/code/games/games/venv/bin/python tools/check_table.py [--out DIR] [--only layout|play|live|runs|extras|split|draw|picks|boards|felt|fits|rolls|fronts|square|cents|straddles|sides|throws] [--size NAME] [--workers N]
+  ~/code/games/games/venv/bin/python tools/check_table.py [--out DIR] [--only layout|play|live|runs|extras|split|draw|picks|boards|felt|fits|rolls|fronts|square|cents|straddles|sides|throws|notices] [--size NAME] [--workers N]
 Run after every change to how the table looks or responds, get 0 problems, then LOOK at the pictures. Same sizes and rules as
 tools/check_ui.py, which checks the prototype; docs/UI_CHECKLIST.md says what and why."""
 import argparse
@@ -176,10 +176,10 @@ MEASURE = r"""S=>{const root=document.querySelector('#table'),q=(s,e=root)=>[...
   q('.chips').forEach(c=>{if(getComputedStyle(c).opacity=='0')return;const s=R(c.querySelector('svg')),m=3*Z,i=near(s);B.push({n:'chips '+i,o:'c'+i,x:s.left+m,y:s.top+m,X:s.right-m,Y:s.bottom-m*2});text('amount '+i,'c'+i,c.querySelector('.amt'))});
   if(seen(root.querySelector('.pot')))text('pot','pot',root.querySelector('.pot'));if(root.querySelector('.msg.on'))text('result','msg',root.querySelector('.msg span'));text('hand name','made',root.querySelector('.made'));q('.mark span').forEach(e=>{const n=B.length;text('name on the felt','mark',e);if(B[n]){const r=B[n],k=(r.Y-r.y)*.22;r.y+=k;r.Y-=k}}); // capitals: the letters, not the line
  push('dealer button','btn',R(root.querySelector('.dealer')));
-  q('b,span,small',document.querySelector('#game')).forEach(e=>text('title','h',e));q('nav button',document).forEach(e=>{const s=e.querySelector('svg');if(seen(s))push('top icons','h',R(s))});q('.notice',document).forEach(e=>push('notice','n',R(e)));
+  q('b,span,small',document.querySelector('#game')).forEach(e=>text('title','h',e));q('nav button',document).forEach(e=>{const s=e.querySelector('svg');if(seen(s))push('top icons','h',R(s))});{const own=root.querySelector('.later .mine');if(own&&seen(own))push('your rebuy','own',R(own));const next=root.querySelector('.later button');text('sit out next hand','next',next?.querySelector('span'))}q('.notice',document).forEach(e=>{if(!seen(e))return;if(root.classList.contains('large'))push('notice','n',R(e));else for(const k of e.children)push('notice','n',R(k))});
   const bad=new Set(),T=2.5;{const t=document.querySelector('#top').getBoundingClientRect();if(t.top>2)bad.add('the top bar is not at the top: '+Math.round(t.top))}for(let i=0;i<B.length;i++)for(let j=i+1;j<B.length;j++){const a=B[i],c=B[j];if(a.o==c.o)continue;const w=Math.min(a.X,c.X)-Math.max(a.x,c.x),h=Math.min(a.Y,c.Y)-Math.max(a.y,c.y);if(w>T&&h>T)bad.add(a.n+' over '+c.n+' by '+Math.round(w)+'x'+Math.round(h))}
   const bar=R(root.querySelector('.bar')).top,panel=document.querySelector('#panel.open'),edge=panel&&innerWidth>=900?R(panel).left:innerWidth;
-  for(const a of B){if(a.x<3||a.X>(a.o=='h'?innerWidth:edge)-3||a.y<0)bad.add(a.n+' runs off the screen');if(a.Y>bar+1&&a.o!='h')bad.add(a.n+' runs into the buttons')}
+  for(const a of B){if(a.x<3||a.X>(a.o=='h'?innerWidth:edge)-3||a.y<0)bad.add(a.n+' runs off the screen');if(a.o=='n'){for(const e of q('.bar button,.pills button,.choose button')){const r=R(e);if(seen(e)&&Math.min(r.right,a.X)-Math.max(r.left,a.x)>T&&Math.min(r.bottom,a.Y)-Math.max(r.top,a.y)>T)bad.add('notice over the button '+e.textContent)}}else if(a.Y>bar+1&&a.o!='h')bad.add(a.n+' runs into the buttons')}
   q('.card').forEach(c=>{if(!c.querySelector('.in').getClientRects().length)bad.add('a card is not drawn')});if(getComputedStyle(root.querySelector('.pot')).backgroundColor!='rgba(0, 0, 0, 0)')bad.add('the pot has a box behind it');
   const F=R(root.querySelector('.felt'));for(const a of B)if(a.o=='mark'&&(a.x<F.left+6||a.X>F.right-6))bad.add('the name runs off the felt');
   const f=F,k=f.width/f.height;if(root.classList.contains('large')?k<1.6||k>2.6:k<.48||k>.85)bad.add('table shape is '+k.toFixed(2));if(f.left<edge*.05)bad.add('table touches the sides');
@@ -657,6 +657,39 @@ def extras(a):
         bad += ["page error: " + e for e in p.errs]
         p.b.close()
     return f"{what} {name}", bad
+
+
+def notices(a):
+    """Somebody asks for a seat and you wait for chips while a hand is played: no word of it lies on a seat, a card, a bet, the pot or the top bar, and the table does not move."""
+    name, out, panel = a
+    bad = set()
+    with sync_playwright() as pw:
+        p = Browser(pw, name, panel=panel); g, ev, n = p.g, p.g.evaluate, 0
+        size = "JSON.stringify(document.querySelector('.felt').getBoundingClientRect())"
+        for game in ("nlhe", "plo6", Two("plo6"), "tictac", "drawmaha", Two("drawmabacc")):
+            for stage in ("preflop", "open card", "end"):
+                if stage == "open card" and "draw" not in game: continue
+                for top in (2, 3, 4) if stage == "open card" else (0,):
+                    s = p.sim = Sim(6, game=game, now=1_000_000.0 + 1000 * n); n += 1; h = s.t.hand; drew = False
+                    s.t.command(s.ids[0], {"type": "rebuy", "amount": 40}, s.now) if s.t.host != s.ids[0] or stage != "end" else None
+                    while s.t.hand and stage != "preflop":
+                        if h.legal().get("draw"):
+                            seat = [x.seat for x in s.t.people.values() if x.id == s.t._actor().id][0]
+                            if stage == "open card" and (seat - s.t.people[s.ids[0]].seat) % 6 == top: s.act("draw", cards=[0], open=True); drew = True; break
+                            s.act("draw", cards=[])
+                        else: s.passive()
+                    if stage == "open card" and not drew: bad.add(f"{game}: no open card at seat {top}"); continue
+                    p.version = getattr(p, "version", 0) + 1000; v = s.view(); v["version"] = p.version; p.still(v); g.wait_for_timeout(350); had = ev(size)
+                    for who, note in ((NAMES[1], None), ("Zoe", None), ("Bartholomew the 2nd!", "It is me, from the other phone, the one with the broken screen")):
+                        s.t.requests.clear() if hasattr(s.t.requests, "clear") else None
+                        s.t.request(digest(f"r{who}{n}"), parse(SeatRequest, {"name": who, "stack": 2000, **({"note": note} if note else {})}), None, s.now)
+                        v = s.view(); p.version += 1; v["version"] = p.version; p.still(v); g.wait_for_timeout(120)
+                        found = {x for x in ev(MEASURE, v) if re.search("notice|your rebuy", x)} | ({"the table moves for a notice"} if ev(size) != had else set()) | (set() if ev("!!document.querySelector('.notice')?.checkVisibility()") else {"no notice"})
+                        found |= set(ev("[...document.querySelectorAll('.notice .btn')].filter(e=>e.offsetWidth&&(e.scrollWidth>e.clientWidth+1||e.scrollHeight>e.clientHeight+1)).map(e=>'text cut off: '+e.textContent)"))
+                        bad |= {f"{game} {stage}{' ' + str(top) * bool(top)}: {x}" for x in found}
+                        if found or who == NAMES[1] or note: g.screenshot(path=f"{out}/{name}{'-panel' * panel}-notices-{game}{'-two' * isinstance(game, Two)}-{stage.replace(' ', '')}{top or ''}-{who[:3]}{'-BAD' * bool(found)}.png")
+        bad |= {"page error: " + e for e in p.errs}; p.b.close()
+    return f"notices {name}{' with the panel' if panel else ''}", sorted(bad)
 
 
 PARTS = {"drawmaha": ["omaha", "draw"], "drawmaha49": ["omaha", "points"], "omahabac": ["omaha", "bacc"], "omahajack": ["omaha", "blackjack"], "drawmabacc": ["omaha", "draw", "bacc"], "drawmajack": ["omaha", "draw", "blackjack"], "tictacbacc": ["omaha", "draw", "bacc"], "sohe": ["omaha", "holdem"]}
@@ -1558,6 +1591,7 @@ if __name__ == "__main__":
     jobs = [(boards, (n, o.out, Two(game))) for n in SIZES for game in sorted(DOUBLE) if game in ("plo", "drawmabacc") or n in ("iphone", "small-phone", "laptop")] * (o.only in (None, "boards")) + [j for j in jobs if o.only != "boards"]
     jobs = [j for j in jobs if o.only != "cents"] + ([(layout, (n, o.out, panel, square, "cents")) for square in (False, True) for n in SIZES for panel in (False, True) if not panel or SIZES[n][0] >= 1200] + [(money, (n, o.out)) for n in (*sorted(PHONES), "laptop", "desktop")]) * (o.only in (None, "cents"))
     jobs = [j for j in jobs if o.only != "straddles"] + [(straddles, (n, o.out)) for n in ("tiny", "iphone", "phone-app", "laptop", "desktop")] * (o.only in (None, "straddles"))
+    jobs = [j for j in jobs if o.only != "notices"] + [(notices, (n, o.out, wide)) for n in SIZES for wide in (False, True) if not wide or SIZES[n][0] >= 900] * (o.only in (None, "notices"))
     jobs = [j for j in jobs if o.only != "sides"] + [(sides, (n, o.out, c)) for n in ("tiny", "iphone", "phone-app", "laptop", "desktop") for c in (False, True)] * (o.only in (None, "sides"))
     jobs = [j for j in jobs if o.only != "throws"] + [(throws, (n, o.out)) for n in ("tiny", "iphone", "phone-app", "phone-sideways", "tablet", "laptop")] * (o.only in (None, "throws"))
     if o.game: jobs = [j for j in jobs if o.game in str(j[1][2:])]

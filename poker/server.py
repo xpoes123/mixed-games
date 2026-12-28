@@ -63,7 +63,7 @@ MAX_REPLIES = 100  # waiting for one slow socket
 HOLD_SECONDS = 240  # an update that takes longer has gone wrong: the tables go on
 # Pages from another release load themselves again. Only what a browser gets counts.
 RELEASE = hashlib.sha256(b"".join(f.name.encode() + f.read_bytes() for f in sorted(STATIC.rglob("*")) if f.is_file())).hexdigest()[:12]
-PRACTICE = {"title": "Practice", "stack": 1000, "pin": "000000", "games": READY, "choice": "hand", "bomb": 5, "double": True,
+PRACTICE = {"title": "Practice", "stack": 1000, "pin": "000000", "games": READY, "choice": "hand", "bomb": 5, "double": True, "house": True,
             "stakes": {"small_blind": 5, "big_blind": 10}}  # the PIN is asked for by NewTable, and then not used
 
 

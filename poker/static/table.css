@@ -35,10 +35,12 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   /* cards drawn: under the plate, away from the dealer button and the bet; beside it at the top and at your own place, where there is no room below */
   .drew{position:absolute;top:calc(100% - 3px);left:4px;z-index:2;padding:0 6px;border-radius:4px;background:#0d0e10;color:#d5d8dd;box-shadow:0 0 0 1px #ffffff26;font-size:12px;font-weight:650;line-height:17px;white-space:nowrap}
   .seat:is([data-slot="4"],[data-slot="5"]) .drew{left:auto;right:4px}.seat:is([data-slot="0"],[data-slot="3"]) .drew{top:calc(50% - 8px);left:auto;right:calc(100% + 7px)}
+  #room:has(.notice) &:not(.large) .seat[data-slot="3"] .drew{top:auto;right:auto;bottom:calc(100% - 3px);left:4px} /* a notice stands beside that plate */
   /* side games: standing, or squids. In the other corner at the foot of the plate */
   .side{position:absolute;bottom:-14px;right:4px;z-index:2;display:flex;align-items:center;gap:3px;padding:0 4px;height:16px;border-radius:4px;background:#0d0e10;color:#d5d8dd;box-shadow:0 0 0 1px #ffffff26;font-size:11px;font-weight:700}
   .side:empty{display:none}.side svg{height:11px;fill:currentColor}.seat:is([data-slot="4"],[data-slot="5"]) .side{right:auto;left:4px}.seat[data-slot="3"] .side{bottom:-13px}
   &.large .side{bottom:-10px}&.large .seat:is([data-slot="2"],[data-slot="3"]) .side{right:auto;left:4px;bottom:-10px}&.large .seat[data-slot="4"] .side{left:auto;right:4px} /* away from the bets */
+  &:not(.large):has(.later button:not(.mine,[hidden])) .seat[data-slot="0"] .drew{display:none} /* a phone has room for one: Sit out next hand. You know what you drew */
   .drew:empty{display:none}.drew.best{background:#f5c542;color:#17130a;box-shadow:none}
   /* Cards shown by the two top corners may go below their plate, so on a big screen their label is beside it, away from the dealer button. */
   &.large .seat:is([data-slot="2"],[data-slot="4"]) .drew{top:calc(50% - 8px);left:auto;right:calc(100% + 7px)}&.large .seat[data-slot="4"] .drew{right:auto;left:calc(100% + 7px)}
@@ -106,6 +108,7 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   /* what you hold, off the felt. Its line is always there, so nothing moves when it comes and goes, with room for a high and a low in split games */
   .later{position:relative;height:0;z-index:30;width:100%;max-width:760px;margin:0 auto}
   .later button{position:absolute;left:4px;bottom:0;display:flex;align-items:center;gap:6px;height:36px;padding:0 8px;font-size:13px;font-weight:600;color:#ffffffa8;white-space:nowrap}.later button[hidden]{display:none}
+  .later .mine{left:auto;right:4px;flex-direction:column;align-items:flex-end;justify-content:center;gap:0;line-height:16px;font-size:12px;text-align:right}&:not(.large) .later .mine{max-width:86px;height:32px;bottom:-4px;padding:0;white-space:normal}.later .mine u{color:#fff}
   .later i{width:14px;height:14px;border:1.5px solid currentColor;border-radius:4px}.later button[aria-pressed=true]{color:#fff}.later button[aria-pressed=true] i{background:#fff;box-shadow:inset 0 0 0 2px var(--room)}
   .made{height:20px;margin-top:4px;padding:0 12px;text-align:center;font-size:14px;line-height:20px;font-weight:600;color:#ffffffd0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.made.past{opacity:.6}
   &.split .made span{display:inline-block}&.split:not(.large) .made{height:36px;line-height:18px;white-space:normal;text-wrap:balance} /* two or three hands to read: two lines on a phone, also while there is little to say */
@@ -200,6 +203,7 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
     .size{grid-template-columns:1.1fr 1fr;align-items:center}.dice{height:28px;margin-top:-14px}.dice div{font-size:15px;line-height:28px}
     dialog.type{margin:auto}
     @media (max-height:499px){ /* a phone on its side: sizes and buttons share one row */
+      .later .mine{height:40px;font-size:16px;line-height:19px}
       .bar{grid-template-columns:1fr 1fr;max-width:none;padding:4px 12px calc(6px + env(safe-area-inset-bottom));align-items:center}
       .size{grid-area:1/1;grid-template-columns:1fr;gap:0}.pre{min-height:0}.go{grid-area:1/2}.adv{grid-row:1}.mix{grid-area:1/2}.made{margin-top:0}.pills{bottom:14px}
     }

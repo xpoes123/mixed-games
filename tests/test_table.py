@@ -498,7 +498,7 @@ def test_every_example_in_the_api_doc_is_accepted():
         raw.pop("id")
         parse(COMMANDS[kind][1], raw)
         seen.add((kind, raw.get("action")))
-    assert {k for k, _ in seen} == set(COMMANDS) and {a for _, a in seen if a} == {"fold", "check", "call", "bet", "raise", "complete", "draw", "draw_keep", "discard", "split"}
+    assert {k for k, _ in seen} == set(COMMANDS) and {a for _, a in seen if a} == {"fold", "check", "call", "bet", "raise", "complete", "draw", "draw_keep", "discard", "split", "hit"}
     state = json.loads(re.search(r'```json\n(\{"type": "state".*?)```', doc, re.S)[1])
     t = make(3)
     host(t, "start")

@@ -71,6 +71,25 @@ def replay(events):
                 people[m["from"]]["stack"] -= m["amount"]
                 people[m["to"]]["stack"] += m["amount"]
                 check(people[m["from"]]["stack"] >= 0 <= m["amount"], "a side game took more chips than there were")
+        elif kind == "house_deal":  # a round against a bank: what each seat has on the table
+            hand = {}
+            check(all(people[p["person"]]["stack"] == p["stack"] for p in e["players"]), "dealt in with other chips than they had")
+            cap = e["cap"]
+        elif kind == "house_act" and hand is not None:
+            if e["action"] in ("bet", "skip"):
+                hand[e["seat"]] = e["amount"]
+            else:
+                hand[e["seat"]] = hand.get(e["seat"], 0) + (e["amount"] or 0)
+        elif kind == "house_end":
+            ps = e["players"]
+            check(hand is None or all(p["staked"] == hand.get(p["seat"], 0) for p in ps), "the bets and the chips on the table differ")
+            check(sum(p["start"] for p in ps) == sum(p["end"] for p in ps), "chips appeared or vanished")
+            for p in ps:
+                bank = p["person"] == e["bank"]
+                check(people[p["person"]]["stack"] == p["start"] and p["end"] >= 0 and (hand is None or not bank or p["start"] - p["end"] <= cap)
+                      and (bank or p["end"] >= p["start"] - p["staked"]), f"seat {p['seat']} does not add up")
+                people[p["person"]]["stack"] = p["end"]
+            hand = None
         elif kind == "void":
             hand = None
         elif kind == "end":

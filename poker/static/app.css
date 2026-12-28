@@ -164,16 +164,32 @@ nav svg { display: none; }
 nav [aria-expanded=true] { color: #fff; background: var(--surface); }
 @media (hover: hover) { nav button:hover { color: #fff; } }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); margin-left: 6px; flex: none; }
-/* Notices lie over the room and take no space of their own: the table never moves for one. On a wide screen they stand in the empty middle of the top bar. */
-#notices { grid-area: 2 / 1; height: 0; position: relative; display: grid; align-content: start; justify-items: center; padding: 0 12px; z-index: 41; pointer-events: none; }
-@media (min-width: 1200px) { #notices { grid-area: 1 / 1 / 2 / -1; margin-top: 4px; justify-items: start; padding: 0 0 0 290px; } #notices .notice { max-width: min(470px, 100% - 540px); } } /* between the title and the menu */
-.notice { display: flex; align-items: center; justify-content: space-between; gap: 6px 16px; width: 100%; max-width: 620px; padding: 6px 6px 6px 16px; border-radius: 8px;
-  background: var(--surface); font-weight: 600; pointer-events: auto; box-shadow: 0 0 0 1px #ffffff14, 0 6px 20px #0008; }
-.notice p { min-width: 0; overflow-wrap: anywhere; }
-.notice div { display: flex; gap: 6px; flex: none; }
-.notice:not(:has(button)) { width: auto; padding: 10px 16px; }
+/* Notices take no space of their own: the table never moves for one, and they lie on no seat, card or bet.
+   A phone: the words left of the top seat, the buttons right of it. The wide table: the corner at the lower left, below the first seat and beside your cards. */
+#notices { grid-area: 3 / 1; align-self: start; height: 0; position: relative; z-index: 41; pointer-events: none; container-type: inline-size; }
+.notice { position: relative; display: flex; align-items: flex-start; justify-content: space-between; padding: 0 6px; font-weight: 600; font-size: 13px; line-height: 16px; }
+.notice > * { width: calc(50% - 62px); pointer-events: auto; border-radius: 8px; background: var(--surface); }
+.notice p { border: solid var(--surface); border-width: 5px 8px; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.notice div { display: flex; gap: 4px; }
+.notice .btn { flex: 1 1 0; min-width: 0; min-height: 0; height: 44px; padding: 0 4px; font-size: 13px; line-height: 15px; white-space: normal; }
 .notice:nth-child(n+2) { display: none; }
-#notices.many::after { content: attr(data-more); margin-top: 3px; padding: 1px 8px; border-radius: 6px; background: var(--surface); font-size: 12px; font-weight: 600; color: var(--muted); }
+.notice::after { content: attr(data-more); position: absolute; left: 6px; top: calc(100% + 3px); padding: 0 8px; border-radius: 6px; background: var(--surface); font-size: 12px; color: var(--muted); }
+.notice:not([data-more]:not([data-more=""]))::after { content: none; }
+#room:has(.ptable.large) {
+  & #notices { align-self: end; height: auto; margin-bottom: calc((var(--low) + 6px) / var(--grow)); }
+  & .notice { flex-direction: column; gap: 8px; width: min(270px, 50% - 225px); margin: 0 0 calc(38px * var(--zoom, 1) / var(--grow)) 12px; padding: 10px; border-radius: 8px; background: var(--surface); box-shadow: 0 0 0 1px #ffffff14; pointer-events: auto; font-size: 14px; line-height: 18px; }
+  & .notice > * { width: 100%; border: 0; border-radius: 0; background: none; }
+  & .notice .btn { border-radius: 8px; }
+  & .notice .btn { height: 40px; }
+  @container (min-width: 1270px) { & .notice { width: min(270px, 50% - 400px); margin-bottom: calc(12px - var(--low) / var(--grow)); } } /* room beside the buttons */
+  & .notice::after { position: static; padding: 0; background: none; }
+  @media (max-height: 499px) { /* a phone on its side: down to the buttons, left of Sit out next hand */
+    & #notices { margin-bottom: var(--low); }
+    & .notice { width: min(200px, 50% - 208px); margin: 0 0 -3px 6px; padding: 6px; gap: 4px; font-size: 12px; line-height: 15px; }
+    & .notice p { -webkit-line-clamp: 2; } & .notice .btn { height: 32px; font-size: 12px; line-height: 14px; }
+    & .notice::after { content: none; } /* no room to count: the dot on Players says it */
+  }
+}
 #table { grid-area: 3 / 1; position: relative; min-height: 0; min-width: 0; }
 /* what people say, at their seats, and the bar to say something */
 .talk { position: fixed; inset: 0; z-index: 30; pointer-events: none; }
@@ -264,8 +280,9 @@ nav [aria-expanded=true] { color: #fff; background: var(--surface); }
   .question.many .deal { min-height: 44px; }
 }
 @media (max-width: 899px) { .question.many.both div:last-of-type button:first-of-type { display: none; } } /* bomb and double board are switches there: with Deal they fit in one row */
-@media (max-width: 429px) { .question.many .narrow { display: grid; grid-template-columns: repeat(var(--narrow), minmax(0, 1fr)); } }
-@media (min-width: 430px) and (max-width: 899px) { .question.many .wide { display: grid; grid-template-columns: repeat(var(--wide), minmax(0, 1fr)); } }
+@media (max-width: 379px) { .question.many div:first-of-type button { white-space: normal; font-size: 12px; line-height: 14px; } } /* Drawmaha 49 and Tic Tac Bacc in two lines */
+@media (max-width: 599px) { .question.many .narrow { display: grid; grid-template-columns: repeat(var(--narrow), minmax(0, 1fr)); } }
+@media (min-width: 600px) and (max-width: 899px) { .question.many .wide { display: grid; grid-template-columns: repeat(var(--wide), minmax(0, 1fr)); } }
 #review { position: relative; grid-area: 2 / 1 / 4 / 2; z-index: 42; background: var(--room); min-height: 0; overflow: auto; }
 .missing { display: grid; place-items: center; height: 100%; color: var(--muted); padding: 20px; text-align: center; }
 
@@ -345,9 +362,6 @@ td:last-child { font-weight: 750; }
   @media (max-width: 429px) { nav .new { padding: 0; } nav .new span { display: none; } nav .new .dot { right: 7px; left: auto; } }
   @media (max-width: 379px) { nav button { min-width: 38px; } }
   nav .dot { position: absolute; right: 7px; top: 8px; margin: 0; box-shadow: 0 0 0 2px var(--room); }
-  #notices { padding: 0 8px; }
-  .notice { padding: 4px 4px 4px 12px; font-size: 14px; line-height: 1.25; }
-  .notice .btn { height: 38px; min-height: 0; padding: 0 12px; font-size: 14px; }
   #panel { position: fixed; inset: auto 0 0; height: min(76dvh, 640px); border-radius: 12px 12px 0 0; z-index: 60; box-shadow: 0 -12px 40px #000a; animation: up .26s cubic-bezier(.2, 1, .3, 1); transition: translate .2s; }
   #panel.drag { transition: none; }
   .grip { display: block; height: 22px; margin-bottom: -6px; touch-action: none; cursor: grab; flex: none; }
@@ -360,14 +374,7 @@ td:last-child { font-weight: 750; }
   .grip { display: none; }
   @keyframes side { from { translate: 100% 0; } }
 }
-@media (max-width: 374px) { #game { font-size: 14px; } #game.cents span, #game.cents small { font-size: 12px; } #game.cents:not(:disabled) { padding-right: 24px; } .notice, .notice .btn { font-size: 13px; } .notice .btn { padding: 0 8px; } }
-@media (max-width: 460px) {
-  .notice.long { flex-wrap: wrap; padding: 10px; }
-  .notice.long p { flex: 1 0 100%; }
-  .notice.long div { flex: 1; }
-  .notice.long .btn { flex: 1; }
-}
-
+@media (max-width: 374px) { #game { font-size: 14px; } #game.cents span, #game.cents small { font-size: 12px; } #game.cents:not(:disabled) { padding-right: 24px; } .notice > * { width: calc(50% - 58px); } .notice .btn { font-size: 12px; padding: 0 2px; } }
 #toast { position: fixed; inset: 5px 0 auto; margin: 0 auto; width: fit-content; max-width: min(480px, calc(100vw - 24px)); border: 0; border-radius: 8px; padding: 11px 16px; z-index: 90;
   background: #fff; color: #0d0e10; font-weight: 650; overflow-wrap: anywhere; pointer-events: none; }
 #toast:not(.on) { display: none; }

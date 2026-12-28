@@ -38,3 +38,4 @@ Safari, Firefox, a real phone, sound (listen to it), and how motion feels.
 - Run `tools/check_zoom.py`: a phone can never get stuck zoomed in.
 - Keep the full output of a check, not only its last line: a problem that shows up once is lost otherwise.
 - Before a release that changes the table: `tools/check_engines.py firefox` and `webkit`, and look at the pictures.
+- `check_table.py --only notices`: with a seat request and your own rebuy open, no word of either lies on a seat, card, bet, pot, button or the top bar, at every size, with open draw cards at the top seats and at the showdown.

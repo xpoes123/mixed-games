@@ -3,6 +3,7 @@ import { connect, createTable, practice, post, status } from "./net.js";
 import { mountChoose } from "./choose.js";
 import { mountTalk } from "./talk.js";
 import { mountThrows } from "./throw.js";
+import { dealtIn, midway, wantsBet } from "./house.js";
 import { showRules } from "./rules.js";
 import { amount, hasCents, num, setCents, signed } from "./money.js";
 import { makeClock, makeSync } from "./sync.js";
@@ -92,9 +93,10 @@ function ended(why) {
   if (why.title) info = why;
   if (why.why === "tabs") return tell("Open in too many tabs", "This table is open in more than 4 tabs. This one was closed.", ["Use this tab", enter]);
   if (leaving) {
+    const round = state && midway(state) && state.house?.players.find((p) => p.person === state.you.id && p.said !== null && p.bet);
     const mine = state?.hand && !state.hand.done && state.hand.players.find((p) => p.person === state.you.id);
     const left = mine ? me?.stack : row?.stack ?? me?.stack, net = row && left - row.bought_in; // chips bet in this hand are gone
-    const words = !me ? "" : mine?.all_in ? "You were all in. The ledger at the table shows your result when the hand ends."
+    const words = !me ? "" : round ? "Your chips in this round still count. The ledger at the table shows your result when it ends." : mine?.all_in ? "You were all in. The ledger at the table shows your result when the hand ends."
       : `You left with ${num(left)} chips.${row ? ` Net ${signed(net)}.` : ""}`;
     return tell("You left the table", words, ...(why.why === "gone" ? [NEW] : [ASK, NEW]));
   }
@@ -152,7 +154,7 @@ submit("create", async (f) => {
   if (big > MOST) return "That big blind is too big.";
   if (!(small > 0 && big >= small)) return "The small blind cannot be bigger than the big blind.";
   if (games.wrong) return games.wrong;
-  const made = await createTable({ title: f.title, name: f.name, stack, pin: f.pin, roll: "off", choice: games.choice, bomb: games.bomb || 0, double: games.double, games: games.games,
+  const made = await createTable({ title: f.title, name: f.name, stack, pin: f.pin, roll: "off", choice: games.choice, bomb: games.bomb || 0, double: games.double, house: games.house, games: games.games,
     stakes: { small_blind: small, big_blind: big }, ...(cents && { cents }) });
   location.href = `/t/${made.code}`;
 });
@@ -287,7 +289,7 @@ function hearAsks(state) {
 function onState(state) {
   // The server runs another version than this page. Load it, but not in the middle of a hand. The seat is in the cookie.
   release ??= state.release;
-  if (state.release !== release && (!state.hand || state.hand.done)) return location.reload();
+  if (state.release !== release && !midway(state)) return location.reload();
   room.state = state;
   setCents(state.table.cents);
   for (const [name, part] of [["table", room.table], ["choose", room.choose], ["talk", room.talk], ["throw", room.throws]])
@@ -340,16 +342,16 @@ for (const [id, label, key, pic, onclick] of NAV)
 try { $("nav-chat").classList.toggle("new", !localStorage.getItem("poker.talk")); } catch { /* storage blocked */ }
 const dot = (id, on) => { $(`nav-${id}`).lastChild.hidden = !on; };
 
-const rules = () => { const s = room?.state; if (s) showRules(s.table.games, s.hand ? s.hand.game : s.table.game, s.table.bomb > 0 || s.hand?.bomb, s.table.straddle, { ...s.table, double: s.table.double || s.hand?.double }); };
+const rules = () => { const s = room?.state; if (s) showRules([...s.table.games, ...(s.table.house ? ["blackjack", "baccarat"] : [])], (s.hand || s.house || s.table).game, s.table.bomb > 0 || s.hand?.bomb, s.table.straddle, { ...s.table, double: s.table.double || s.hand?.double }); };
 $("game").onclick = () => { if (room?.state && canPick(room.state)) askPick(room.send, () => room.state); else rules(); };
 
 function drawTop(s) {
-  const [name, stakes, more] = $("game").children, t = s.table, id = s.hand ? s.hand.game : t.game; // the result on the table belongs to the hand before
+  const [name, stakes, more] = $("game").children, t = s.table, id = (s.hand || s.house || t).game; // the result on the table belongs to the hand before
   const say = (g, double = comesDouble(t, g)) => g === "drawmaha49" && innerWidth < 500 ? `Maha 49${double ? " ×2" : ""}` : innerWidth < 900 || canPick(s) || gameName(g, double).length > 20 ? shortName(g, double) : gameName(g, double); // notices stand right of it. On a phone the 49 would be cut off
   const flip = s.hand?.kind === "flip" && s.hand.log.find((e) => e.type === "ante")?.amount;
   name.textContent = flip ? `Flip for ${num(flip)}` : say(id, s.hand ? s.hand.double : comesDouble(t, id));
   stakes.textContent = flip ? "" : `${num(t.stakes.small_blind)}/${num(t.stakes.big_blind)}`;
-  const soon = t.game !== id, next = soon ? t.game : t.choice === "off" && t.games.length > 1 && t.next_game !== t.game && t.next_game;
+  const soon = !s.house && t.game !== id, next = soon ? t.game : t.choice === "off" && t.games.length > 1 && t.next_game !== t.game && t.next_game;
   more.textContent = next ? `${say(next)} ${!soon && t.hands_left > 1 ? `in ${t.hands_left} hands` : "next hand"}` : t.practice ? "Practice" : t.title;
   const picks = canPick(s), mine = s.you.pick;
   if (picks && !next) more.textContent = mine ? `${mine.always ? "Always" : "Next"}: ${shortName(mine.game, mine.double)}${mine.bomb ? ", bomb" : ""}` : "Pick your game";
@@ -362,7 +364,7 @@ function drawTop(s) {
   dot("players", wants);
   dot("ledger", chips);
   dot("chat", room.panel.unread());
-  document.title = (wants + chips ? `(${wants + chips}) ` : s.legal ? "Your turn: " : s.choosing?.yours ? "Pick the game: " : "") + t.title;
+  document.title = (wants + chips ? `(${wants + chips}) ` : s.legal || s.house?.legal ? "Your turn: " : wantsBet(s) ? "Place your bet: " : s.choosing?.yours ? "Pick the game: " : "") + t.title;
 }
 
 $("panel").addEventListener("panel", () => {
@@ -379,7 +381,7 @@ function toggleReview(open = $("review").hidden) {
   if (open && room.review.open) room.review.open();
 }
 
-// ---------- notices: they lie over the room, away from the buttons, and never move the table ----------
+// ---------- notices: they stand where nothing is played, and never move the table. Your own open rebuy is a line beside your seat (table.js) ----------
 
 function noticesFor(s) {
   const can = (c) => s.you.can.includes(c), out = [], { send } = room;
@@ -413,24 +415,22 @@ function noticesFor(s) {
   }
 
   const mine = (s.rebuys || []).find((r) => r.person === s.you.id);
-  const inHand = s.hand && !s.hand.done && s.hand.players.some((p) => p.person === s.you.id && !p.folded);
-  if (mine) add("mine", mine.approved ? `${num(mine.amount)} chips arrive when the hand ends.` : `You asked for ${num(mine.amount)} chips. ${host?.name || "The host"} has to approve.`,
-    can("rebuy_cancel") && ["Take it back", go("rebuy_cancel")]);
-  else if (me && !me.stack && !inHand && !rebuyBelow(s)) {
+  const inHand = dealtIn(s);
+  if (me && !mine && !me.stack && !inHand && !rebuyBelow(s)) {
     const left = leftToBuy(s), amount = usualRebuy(s);
     if (can("rebuy")) add("broke", left === 0 ? `You have used your total bankroll of ${num(s.you.limit)}.` : "You are out of chips.", ["Other amount", () => askRebuy(send, s)], [`Rebuy ${num(amount)}`, go("rebuy", { amount }), "white"]);
     else if (can("set_stack")) add("broke", "You are out of chips.", ["Set chips", () => room.panel.open("players"), "white"]);
     else add("broke", "You are out of chips. Ask the host for more.");
   }
 
-  if (s.updating) add("update", s.hand && !s.hand.done ? "Updating the site after this hand." : "Updating the site. The next hand comes in a moment.");
+  if (s.updating) add("update", midway(s) ? "Updating the site after this hand." : "Updating the site. The next hand comes in a moment.");
   const ready = s.people.filter((p) => !p.left && !p.sitting_out && p.stack > 0).length, copy = !s.table.practice && ["Copy link", () => copyLink(code)];
   if (s.table.status === "waiting") {
     if (!can("settings")) { /* the felt says who we are waiting for */ }
     else if (ready < 2) out.length || add("alone", "Send friends the link. Starting needs 2 players.", ["Copy link", () => copyLink(code), "white"]);
     else add("start", `${ready} players are ready.`, copy, ["Start", go("start"), "white"]);
-  } else if (s.table.status === "paused" && can("start")) add("paused", s.hand && !s.hand.done ? "Pausing after this hand." : "The game is paused.", ["Resume", go("start"), "white"]);
-  else if (s.table.status === "playing" && !s.table.practice && ready < 2 && (!s.hand || s.hand.done)) add("few", "Dealing needs 2 players with chips.", copy);
+  } else if (s.table.status === "paused" && can("start")) add("paused", midway(s) ? "Pausing after this hand." : "The game is paused.", ["Resume", go("start"), "white"]);
+  else if (s.table.status === "playing" && !s.table.practice && ready < 2 && !midway(s)) add("few", "Dealing needs 2 players with chips.", copy);
   return out;
 }
 
@@ -441,7 +441,7 @@ function drawNotices(s) {
     const shape = JSON.stringify([n.words, n.actions.map((a) => a[0])]), id = `n-${n.key}`, was = old.get(id);
     if (was?.shape === shape) return was;
     const born = Date.now();
-    const node = el("div", { class: `notice${n.words.length > 56 ? " long" : ""}`, id }, el("p", {}, n.words), n.actions.length > 0 && el("div", {}, n.actions.map(([label, fn, cls = "", role]) =>
+    const node = el("div", { class: "notice", id }, el("p", { title: n.words }, n.words), n.actions.length > 0 && el("div", {}, n.actions.map(([label, fn, cls = "", role]) =>
       // A second tap meant for the last notice must not land on the one that took its place.
       el("button", { type: "button", class: `btn ${cls}`, "data-role": role, onclick: (e) => { if (Date.now() - born > 400) fn(e); } }, label))));
     node.shape = shape;
@@ -449,8 +449,7 @@ function drawNotices(s) {
   });
   if (nodes.length !== box.children.length || nodes.some((n, i) => n !== box.children[i])) box.replaceChildren(...nodes);
   const more = list.slice(1).filter((n) => n.key !== "start").length; // people waiting, not our own Start button
-  box.dataset.more = more ? `${more} more` : "";
-  box.classList.toggle("many", more > 0);
+  if (nodes[0]) nodes[0].dataset.more = more ? `${more} more` : "";
 }
 
 // ---------- the sealed deck: every card we can see is checked against the hash published before the deal ----------
@@ -458,7 +457,7 @@ function drawNotices(s) {
 const checked = new Map(); // hand, deck, position, card -> true or false
 let checkedHand = "";
 async function checkSeals(s) {
-  const hand = s.hand;
+  const hand = s.hand || s.house && { ...s.house, seals: [s.house.seals], board: [...s.house.cards, ...Object.values(s.house.sides || {}).flat()], players: s.house.players.map((p) => ({ cards: p.hands.flatMap((x) => x.cards) })) };
   if (!hand?.seals?.length || !crypto.subtle) return;
   if (hand.hand !== checkedHand) { checked.clear(); checkedHand = hand.hand; }
   const cards = [...hand.board, ...hand.players.flatMap((p) => p.cards), ...Object.values(s.shown || {}).flat(), ...(s.rabbit?.cards || [])].filter((c) => c.card && c.salt);
@@ -484,7 +483,7 @@ async function checkSeals(s) {
 const KEYS = [
   ["Your action", [["F", "Fold"], ["C", "Check or call"], ["R", "Bet or raise, rabbit hunt after a hand"], ["Y", "Call any, before your turn"], ["1 to 5", "Bet sizes"], ["\u2190 \u2192", "Change the size"], ["Enter", "Type an exact size"], ["O", "Roll for it, on the last call"], ["1 2", "Answer when the table asks"], ["Swipe", "Flick your cards up to fold"], ["Tap", "Double-tap the felt to check"]]],
   ["Table", [["P", "Players"], ["L", "Ledger"], ["T", "Chat"], ["Q", "Emotes, then 1 to 8"], ["Shift T", "Throw something, then 1 to 8. \u2190 \u2192 change who"], ["S", "Settings"], ["E", "Log"], ["V", "Appearance"], ["H", "Hand history"], ["I", "Copy the link"], ["W", "Rules of the games"], ["Esc", "Close"], ["?", "This list"]]],
-  ["Dealer's choice", [["N", "Pick your game ahead of time"], ["1 to 9", "Pick the game"], ["← →", "Number of cards"], ["B", "Bomb or no bomb"], ["Enter", "Deal"]]],
+  ["Dealer's choice", [["N", "Pick your game ahead of time"], ["1 to 9", "Pick the game"], ["← →", "Number of cards"], ["B", "Bomb or no bomb"], ["J K", "Be the bank: blackjack or baccarat"], ["Enter", "Deal"]]],
   ["You", [["Shift O", "Sit out, or back in"], ["Shift B", "Rebuy"], ["Shift F", "Start or propose a flip"], ["Shift M", "Move to another device"], ["Shift X", "Leave"]]],
   ["Look and sound", [["M", "Sound on or off"], ["G B X", "Felt, card back, card style"], ["Shift G", "Felt colour"], ["D", "Two or four suit colours"], ["U", "Chips or big blinds"]]],
   ["Host", [["Shift A", "Approve the first request"], ["Shift D", "Decline it"], ["Shift S", "Start, pause or resume"]]],
@@ -526,7 +525,7 @@ addEventListener("keydown", (e) => {
     return;
   }
   if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
-  if (!e.shiftKey && !e.repeat && $("review").hidden && room.choose.key(e)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+  if (!e.shiftKey && !e.repeat && $("review").hidden && (room.choose.key(e) || room.table.key?.(e))) { e.preventDefault(); e.stopImmediatePropagation(); return; }
   const key = e.key.toLowerCase(), fn = key === "?" ? showKeys : e.shiftKey ? SHIFT[key] : PLAIN[key];
   if (!fn || !room.state) return;
   e.preventDefault();
