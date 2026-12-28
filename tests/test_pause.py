@@ -7,7 +7,7 @@ from poker import table as mod
 from poker.games import ONCE, READY
 from test_choice import choose
 from test_flip_roll import due, facing_a_bet, flip, offer, reload, send, view
-from test_table import NOW, host, make, move, person
+from test_table import NOW, all_pass, host, make, move, person
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
 ONE = {"nlhe", "pineapple", "plo", "plo5", "plo6", "tictac", "tesseract"}  # the pot is not split
@@ -24,7 +24,7 @@ def play(game, street=None, answers=None, fold=False, players=3):
         elif t.hand.waiting == "deal":
             now = t.next_event(now)
             t.tick(now)
-        else:
+        elif not all_pass(t, now):
             legal = t.hand.legal()
             if legal.get("pick"):
                 move(t, legal["pick"]["do"], now, cards=t.hand.usual_pick())

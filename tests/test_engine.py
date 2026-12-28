@@ -24,6 +24,11 @@ def split(cards):
 
 def choose_cards(hand, rng=None):
     """The step of a street on which players only pick from their own cards. True if it was one. Without `rng` the first cards go."""
+    if hand.to_pass:  # any of them, in any order
+        seat = rng.choice(hand.to_pass) if rng else hand.to_pass[0]
+        count = hand.legal(seat)["pick"]["count"]
+        hand.act(seat, "pass", cards=rng.sample(range(5), count) if rng else list(range(count)))
+        return True
     if not (pick := hand.legal().get("pick")):
         return False
     many = len(next(p for p in hand.view(None)["players"] if p["seat"] == hand.to_act)["cards"])
@@ -308,13 +313,13 @@ def test_hidden_card_is_exactly_down_and_public_view_matches():
     assert h.view(1)["log"] == h.view(None)["log"]
 
 
-@pytest.mark.parametrize("game, cards, most", [("nlhe", 2, 21), ("pineapple", 3, 14), ("plo", 4, 10), ("plo5", 5, 8), ("plo6", 6, 7), ("plo double", 4, 10), ("sohe double", 6, 7), ("sohe", 6, 7), ("sobacc", 7, 6), ("sojack", 7, 6), ("sobacc double", 7, 6), ("sojack double", 7, 6), ("tictac", 4, 8)])
+@pytest.mark.parametrize("game, cards, most", [("nlhe", 2, 21), ("pineapple", 3, 14), ("plo", 4, 10), ("plo5", 5, 8), ("plo6", 6, 7), ("plo double", 4, 10), ("sohe double", 6, 7), ("sohe", 6, 7), ("sobacc", 7, 6), ("sojack", 7, 6), ("sobacc double", 7, 6), ("sojack double", 7, 6), ("tictac", 4, 8), ("pass49", 5, 8), ("pass49 double", 5, 8)])
 def test_the_deck_is_enough_for_a_full_table_and_two_boards(game, cards, most, monkeypatch):
     game, _, double = game.partition(" ")
     assert SEATS[game] == most and most * cards + 2 * BOARD[game] <= 52 < (most + 1) * cards + 2 * BOARD[game]
     monkeypatch.setattr(engine, "MAX_SEATS", 99)
     h = Hand.new("h", game, [(i, 5) for i in range(most)], 0, Stakes(), ask_runs=not double, double=bool(double))
-    while h.to_act is not None:
+    while h.to_act is not None or h.to_pass:
         choose_cards(h) or h.act(h.to_act, "call" if h.legal()["call"] else "check")
     if not double:  # which has its two already
         h.choose_runs(2)
@@ -322,8 +327,8 @@ def test_the_deck_is_enough_for_a_full_table_and_two_boards(game, cards, most, m
         h.deal_next()
     v = h.view(None)
     faces = [c["card"] for x in [*v["boards"], *(p["cards"] for p in v["players"])] for c in x]
-    asked_late = game == "pineapple"  # all in or not, everybody throws one away after the flop first: both boards share it
-    assert len(faces) - 3 * asked_late == len(set(faces)) == most * (cards - asked_late) + 2 * BOARD[game] - 3 * asked_late and len(v["seals"]) == 1  # never a second deck
+    asked_late = 3 * (game == "pineapple") or 4 * (game == "pass49" and not double)  # all in or not, everybody throws one away or passes first: both boards share what lay there
+    assert len(faces) - asked_late == len(set(faces)) == most * (cards - (game == "pineapple")) + 2 * BOARD[game] - asked_late and len(v["seals"]) == 1  # never a second deck
     assert sum(h.stacks().values()) == 5 * most
     with pytest.raises(ValueError, match="bad seats"):
         Hand.new("h", game, [(i, 5) for i in range(most + 1)], 0, Stakes())
@@ -380,7 +385,7 @@ def test_dump_is_plain_json_and_resumes():
     assert all(twin.view(s) == h.view(s) for s in (None, 1, 2, 3))
 
 
-@pytest.mark.parametrize("game", [g for g in ORDER if g not in ("nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "sobacc", "sojack", "sodraw", "tictac", "tesseract", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc")])
+@pytest.mark.parametrize("game", [g for g in ORDER if g not in ("nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "sobacc", "sojack", "sodraw", "tictac", "tesseract", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc", "pass49")])
 def test_untested_games_refuse_to_start(game):
     assert game not in READY and game in GAMES
     with pytest.raises(ValueError, match="game not ready"):

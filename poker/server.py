@@ -21,6 +21,7 @@ import socket
 import sqlite3
 import time
 from collections import Counter, OrderedDict
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass, field
@@ -35,7 +36,7 @@ from starlette.exceptions import HTTPException
 from poker import bots
 from poker.games import READY
 from poker.store import GameLog, Store
-from poker.table import (Clock, MoveTakeover, NewPractice, NewTable, PinTakeover, Refused, SeatRequest, Table, Thing, digest, hash_pin,
+from poker.table import (Clock, MoveTakeover, NewPractice, NewTable, PinTakeover, Refused, SeatRequest, SetPin, Table, Thing, digest, hash_pin,
                          parse, same_name)
 
 log = logging.getLogger("poker")
@@ -55,9 +56,9 @@ HEADERS = {
     "Cross-Origin-Resource-Policy": "same-origin",
     "X-Robots-Tag": "noindex, nofollow",
 }
-# burst, then this many per second. Everything is per IP except message, chat, throw, ping and screen, which are per person.
+# burst, then this many per second. Everything is per IP except message, chat, throw, set_pin, ping and screen, which are per person.
 LIMITS = {"status": (60, 5), "create": (10, 1 / 360), "practice": (6, 1 / 60), "request": (10, 1 / 30), "takeover": (10, 1 / 60),
-          "connect": (30, 1), "message": (20, 5), "chat": (5, 0.5), "throw": (3, 0.25), "ping": (40, 5), "screen": (6, 0.2)}
+          "connect": (30, 1), "message": (20, 5), "chat": (5, 0.5), "throw": (3, 0.25), "set_pin": (5, 1 / 30), "ping": (40, 5), "screen": (6, 0.2)}
 KEYS, KEY_SECONDS = 64, 120  # answers remembered per person, for commands sent again
 MAX_REPLIES = 100  # waiting for one slow socket
 HOLD_SECONDS = 240  # an update that takes longer has gone wrong: the tables go on
@@ -353,7 +354,7 @@ class Server:
         state, hand = stored
         old, room.table = room.table, self._load(state, hand, now)
         room.table.online, room.table.host_away_since = old.online, old.host_away_since
-        room.table.deadline = state["deadline"]
+        room.table.deadline, room.table.passing = state["deadline"], state.get("passing")
         room.table.watch(now)  # who is connected is not from the store
 
     def _log(self, room: Room) -> None:
@@ -833,7 +834,33 @@ class Server:
                 # Tasks start in the order they were made, so commands keep their order.
                 self._spawn("command", self._command(room, sock, raw))
 
+    async def _check_pin(self, room: Room, sock: Sock, raw: dict) -> Callable | Refused | None:
+        """`set_pin` before its turn as a command: the try is counted and stored, and the slow hashing holds up nobody. Returns what is left to do."""
+        async with room.turn() as now:
+            p = room.table.person(sock.token) if room.key in self.rooms else None
+            key = raw.get("key")
+            if not p or p.id != sock.person or type(key) is str and room.remembered(sock.token, key, now):
+                return None  # _command says what there is to say
+            if not self.limiter.take("set_pin", f"{room.key}{sock.person}"):
+                return Refused("slow_down")
+            try:
+                m = parse(SetPin, {k: v for k, v in raw.items() if k not in ("id", "key", "type")})
+                was = room.table.pin_change(p.id, m, now)
+            except Refused as e:
+                return e
+            if was:
+                try:
+                    await self._save(room, now)
+                except Exception as e:
+                    _log_error("command", e)
+                    return Refused("server")
+                self._tell(room, now)
+        hashed = await self.scrypt(m.old, was[0]) if was else None
+        pin = await self.new_pin(m.pin)
+        return lambda person, raw, now: room.table.pin_changed(person, was, hashed, pin, now) or {}
+
     async def _command(self, room: Room, sock: Sock, raw: object) -> None:
+        checked = await self._check_pin(room, sock, raw) if type(raw) is dict and raw.get("type") == "set_pin" else None
         async with room.turn() as now:
             p = room.table.who(sock.token) if room.key in self.rooms else None
             if not p or p.id != sock.person:
@@ -852,7 +879,9 @@ class Server:
             try:
                 room.table.tick(now)  # a turn that ran out a moment ago is over, whoever gets here first
                 try:
-                    do = room.table.watch_command if p.id in room.table.watchers else room.table.command
+                    if isinstance(checked, Refused):
+                        raise checked
+                    do = checked or (room.table.watch_command if p.id in room.table.watchers else room.table.command)
                     answer = {"ok": True, **do(p.id, raw, now)}
                 except Refused as e:
                     answer = {"error": e.code}

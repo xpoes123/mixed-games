@@ -22,9 +22,10 @@ PLAYOUTS, SEED = int(os.environ.get("PLAYOUTS", 840)), int(os.environ.get("SEED"
 
 def step(hand, rng, wild):
     """One random legal action, as what Hand.act takes."""
-    legal, seat = hand.legal(), hand.to_act
+    seat = hand.to_act if not hand.to_pass else rng.choice(hand.to_pass)
+    legal = hand.legal(seat)
     if pick := legal.get("pick"):
-        return seat, pick["do"], None, hand.usual_pick()
+        return seat, pick["do"], None, hand.usual_pick(seat)
     if legal["draw_keep"]:
         return seat, "draw_keep", None, None, rng.random() < .5
     if legal["draw"]:

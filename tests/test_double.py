@@ -152,21 +152,21 @@ def test_a_rabbit_hunt_at_a_table_shows_only_the_two_boards():
     assert len(seen) == 4 and not seen & (hole | dealt)
 
 
-@pytest.mark.parametrize("game, parts", [("plo", None), ("drawmaha49", ["omaha", "points"]), ("drawmabacc", ["omaha", "draw", "bacc"])])
+@pytest.mark.parametrize("game, parts", [("plo", None), ("drawmaha49", ["omaha", "points"]), ("drawmabacc", ["omaha", "draw", "bacc"]), ("tictac", ["line"]), ("tictacbacc", ["line", "draw", "bacc"])])
 def test_the_chances_are_what_the_engine_pays(game, parts):
-    """All in on the turn. Each board is worth half, and the cards of the other one cannot come. Every closed card comes once on each board."""
+    """All in with one card to come on each board. Each board is worth half, and the cards of the other one cannot come. Every closed card comes once on each board."""
     for seed in range(6):
         rng = random.Random(seed)
         d = Hand.new("h", game, [(i, 40000) for i in range(3)], 0, Stakes(50, 100), double=True).dump()
         d["decks"][0] |= {"cards": rng.sample(CARDS, 52), "order": list(range(52))}
         hand = Hand.load(d)
-        while hand.view(None)["street"] != "turn":
+        while hand.view(None)["street"] != ("edges" if game.startswith("tictac") else "turn"):
             hand.act(hand.to_act, "draw", cards=[]) if hand.legal()["draw"] else hand.act(hand.to_act, "check" if hand.legal()["check"] else "call")
         while not hand.done:
             before, legal = hand.dump(), hand.legal()
             hand.act(hand.to_act, *([legal["raise"]["kind"], legal["raise"]["max"]] if legal["raise"] else ["call"]))
         view = hand.view(None)
-        hands, boards = [[c["card"] for c in p["cards"]] for p in view["players"]], [[c["card"] for c in b[:4]] for b in view["boards"]]
+        hands, boards = [[c["card"] for c in p["cards"]] for p in view["players"]], [[c["card"] for c in b[:-1]] for b in view["boards"]]
         gone = lambda b: [e for c in b for e in ({"type": "draw_open", "card": {"card": c}}, {"type": "draw_keep", "keep": False})]
         got = [sum(x) / 2 for x in zip(*js([[parts, hands, boards[0], gone(boards[1])], [parts, hands, boards[1], gone(boards[0])]]))]
         places, closed = Hand.load(before).left[:2], [c for c in CARDS if c not in sum(hands + boards, [])]
@@ -179,7 +179,7 @@ def test_the_chances_are_what_the_engine_pays(game, parts):
                 cards[i], cards[j] = cards[j], cards[i]
             end = Hand.load(twin)
             end.act(end.to_act, "call")
-            assert [b[4]["card"] for b in end.view(None)["boards"]] == list(pair)
+            assert [b[-1]["card"] for b in end.view(None)["boards"]] == list(pair)
             for w in end.wins:
                 want[[p["seat"] for p in view["players"]].index(w["seat"])] += w["amount"] / 120000 / len(closed)
         assert got == pytest.approx(want, abs=.0005)
@@ -218,7 +218,7 @@ def test_every_game_that_can(game, bomb):
         assert view["name"] == GAMES[game]["name"] + ", double board" and view["double"] is True
         me = rng.choice([None, *seats])
         obj = hf.dump_hand(hand, me)
-        assert (obj["v"], obj["game"]["key"], obj["game"]["boards"]) == (15 if game in ("sobacc", "sojack") else 13 if game == "drawmaha49" else 11, f"{game}_double", 2)
+        assert (obj["v"], obj["game"]["key"], obj["game"]["boards"]) == ({"pass49": 16, "drawmaha49": 13, "tictacbacc": 12, "sobacc": 15, "sojack": 15}.get(game, 11), f"{game}_double", 2)
         assert fits(obj, SCHEMA, SCHEMA) and hf.loads(hf.dumps(obj)) == ([obj], []) and hf.compile_hand(obj).steps[-1]["stacks"] == hand.stacks()
         to_js.append((record(hand, start, me), obj))
         tally.update({"side pots": len({k[1] for k in got}) > 1, "fold": len(live) == 1, "shown": len(live) > 1})
@@ -232,7 +232,7 @@ def test_which_games_can():
             Hand.new("h", game, [(1, 100), (2, 100)], 1, Stakes(), double=True)
     with pytest.raises(ValueError, match="bad double"):
         Hand.new("h", "plo", [(1, 100), (2, 100)], 1, Stakes(), flip=5, double=True)
-    assert all((52 - 2 * 5) // 7 >= 6 <= SEATS[g] for g in DOUBLE)
+    assert all(SEATS[g] >= 6 for g in DOUBLE)
     page = (ROOT / "poker/static/panel.js").read_text()
     assert set(json.loads(page.split("export const DOUBLE = ")[1].split(";")[0])) == DOUBLE
 
@@ -240,7 +240,7 @@ def test_which_games_can():
 # ---- at a table
 
 def test_a_fixed_rotation_has_it_in_every_hand_that_can():
-    t = make(3, games=["plo", "tictac"], rotate_every=1, double=True)
+    t = make(3, games=["plo", "tesseract"], rotate_every=1, double=True)
     host(t, "start")
     seen = []
     for _ in range(4):
@@ -248,7 +248,7 @@ def test_a_fixed_rotation_has_it_in_every_hand_that_can():
         seen.append((v["game"], v.get("double", False), "boards" in v))
         fold_out(t)
         t.tick(t.next_at)
-    assert seen == [("plo", True, True), ("tictac", False, False)] * 2
+    assert seen == [("plo", True, True), ("tesseract", False, False)] * 2
     host(t, "settings", double=False)
     while t.hand:
         fold_out(t)
@@ -257,11 +257,11 @@ def test_a_fixed_rotation_has_it_in_every_hand_that_can():
 
 
 def test_the_button_asks_for_one():
-    t = asked(3, games=["plo", "tictac"], double=True)
+    t = asked(3, games=["plo", "tesseract"], double=True)
     host(t, "start")
     assert t.view_for(t.host, NOW)["choosing"]["double"] is True
     p = chooser(t)
-    assert code(t.command, p.id, {"type": "choose_game", "game": "tictac", "double": True}, NOW) == "illegal"
+    assert code(t.command, p.id, {"type": "choose_game", "game": "tesseract", "double": True}, NOW) == "illegal"
     t.command(p.id, {"type": "choose_game", "game": "plo", "double": True}, NOW)
     t = reload(t)  # between the choice and the deal
     t.tick(t.next_at or NOW)
@@ -274,15 +274,15 @@ def test_the_button_asks_for_one():
 
 
 def test_off_means_off_and_a_pick_ahead_keeps_it():
-    t = asked(3, games=["plo", "tictac"])
+    t = asked(3, games=["plo", "tesseract"])
     host(t, "start")
     assert code(t.command, chooser(t).id, {"type": "choose_game", "game": "plo", "double": True}, NOW) == "illegal"
     p = next(x for x in t.people.values() if x is not chooser(t))
     assert code(t.command, p.id, {"type": "pick_game", "game": "plo", "double": True}, NOW) == "illegal"
-    t = asked(3, games=["plo", "tictac"], double=True)
+    t = asked(3, games=["plo", "tesseract"], double=True)
     host(t, "start")
     p = chooser(t)
-    assert code(t.command, p.id, {"type": "pick_game", "game": "tictac", "double": True}, NOW) == "illegal"
+    assert code(t.command, p.id, {"type": "pick_game", "game": "tesseract", "double": True}, NOW) == "illegal"
     assert code(t.command, p.id, {"type": "pick_game", "double": True}, NOW) == "illegal"
     t.command(p.id, {"type": "pick_game", "game": "plo", "double": True, "always": True}, NOW)
     others = [t.view_for(x.id, NOW) for x in t.people.values() if x.id != p.id]
@@ -301,7 +301,7 @@ def test_a_table_saved_before_there_were_two_boards():
 
 
 def test_switched_off_between_the_pick_and_the_deal():
-    t = asked(3, games=["plo", "tictac"], double=True)
+    t = asked(3, games=["plo", "tesseract"], double=True)
     host(t, "start")
     t.command(chooser(t).id, {"type": "pick_game", "game": "plo", "double": True, "always": True}, NOW)
     host(t, "settings", double=False)
@@ -339,7 +339,7 @@ def test_people_leave_and_the_server_starts_again_in_the_middle():
 
 def test_it_stays_for_the_whole_orbit():
     """As bombs do: once around keeps what was chosen, and when the clock runs out only the game goes on."""
-    t, now, seen = asked(3, "orbit", games=["plo", "tictac"], double=True), NOW, []
+    t, now, seen = asked(3, "orbit", games=["plo", "tesseract"], double=True), NOW, []
     host(t, "start")
     for _ in range(7):
         due(t, now)

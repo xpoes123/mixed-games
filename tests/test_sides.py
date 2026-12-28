@@ -15,7 +15,7 @@ from poker.table import Clock, SeatRequest, Table, parse
 from test_bomb import settle, step
 from test_engine import DRY, drawable, rig
 from test_engine_playouts import paid_from_log
-from test_table import NOW, add, code, host, make, move, person
+from test_table import NOW, add, all_pass, code, host, make, move, person
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "tools"))
 from gamelog import replay  # noqa: E402
@@ -734,13 +734,15 @@ def test_the_end_of_a_round_gets_its_time():
 @pytest.mark.parametrize("seed", range(6))
 def test_real_hands_add_up(seed):
     rng, now = random.Random(seed), NOW
-    t = make(5, Clock(between_hands=6), games=["nlhe", "plo", "sohe", "pineapple", "tictacbacc", "drawmaha49"], rotate_every=2, double=seed % 3 == 1, bounty=30, run_twice="ask", side=["stand", "squid"][seed % 2], side_amount=15, side_cap=[1, 2, 3, 5][seed % 4])
+    t = make(5, Clock(between_hands=6), games=["nlhe", "plo", "sohe", "pineapple", "tictacbacc", "drawmaha49", "pass49"], rotate_every=2, double=seed % 3 == 1, bounty=30, run_twice="ask", side=["stand", "squid"][seed % 2], side_amount=15, side_cap=[1, 2, 3, 5][seed % 4])
     host(t, "start")
     events = []
     for _ in range(1500):
         now += 1
         events, t.events = [*events, *t.events], []  # the server writes them down
-        if t.hand and t._actor():
+        if t.hand and all_pass(t, now, rng):
+            pass
+        elif t.hand and t._actor():
             legal = t.hand.legal()
             r = legal["raise"]
             if pick := legal.get("pick"):

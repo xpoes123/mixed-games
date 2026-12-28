@@ -33,6 +33,7 @@ Safari, Firefox, a real phone, sound (listen to it), and how motion feels.
 - `check_table.py --only ends`: the end of a hand, part by part: nothing lies over the cards in the middle or their words, won and lost as the stacks say, marks as the server split the pot, and the same end for a page that went away halfway.
 - `check_table.py --only boards`: every game with two boards, big bets of all seats round two boards, and the result of each board.
 - `check_table.py --only picks`: throwing a card away in Crazy Pineapple and splitting in SOHE and its sisters, by tap and key, before and on your turn, and when the clock does it.
+- `check_table.py --only passes`: Omaha 49 Pass: choosing by tap and key, marked ahead, after a reload, by the clock; the cards on their way, and your hand in order at every moment. Look at `*-on-the-way.png`.
 - Run `tools/check_drawmaha.py` and `tools/check_sidegames.py`: the split pot games, with every payout worked out a second time in Python.
 - Run `tools/check_clock.py`: seconds to act, the time bank, how it refills, and the settings sections.
 - Run `tools/check_table.py --only throws`: tapping seats, what flies and lands, and that it covers nothing while a hand runs.
@@ -51,3 +52,4 @@ Safari, Firefox, a real phone, sound (listen to it), and how motion feels.
 - Run `tools/check_history.py`: the hand history after 1,000 hands, at five sizes and on a processor four times slower: every number beside a filter worked out a second time, filters together,
 - After every merge: `tools/check_together.py` (rake, side games, bounties and bombs all on; a flip for a stack; coming back with a credit line) and `tools/check_history.py --all-on`. A new thing a table can have on goes into both.
   the order, back to the same place, all hands into a file and in again.
+- Run `tools/check_back.py`: every way back to a seat on a real server, at five sizes: tab closed, new device with and without a PIN, a name nobody has, a no from the old device, left, removed, and a PIN set from the seat.

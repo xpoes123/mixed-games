@@ -223,9 +223,9 @@ def cards(pw, size, out):
                 g.wait_for_timeout(250)
                 p.need(s.t.people[s.ids[0]].pick["game"] == id, f"ahead {id}: {s.t.people[s.ids[0]].pick}")
             p.fits("dialog[open]", 4, "ahead-with")
-            g.locator("dialog[open]").get_by_role("button", name="Tic Tac", exact=True).click()
+            g.locator("dialog[open]").get_by_role("button", name="Tesseract", exact=True).click()
             g.wait_for_timeout(250)
-            p.need(not s.t.people[s.ids[0]].pick["double"] and not g.locator("dialog[open]").get_by_role("button", name="Double board").is_visible(), "Tic Tac with two boards")
+            p.need(not s.t.people[s.ids[0]].pick["double"] and not g.locator("dialog[open]").get_by_role("button", name="Double board").is_visible(), "Tesseract with two boards")
         bad += p.end()
     # The host's list, in the settings.
     p = Page(pw, size, out, mobile)

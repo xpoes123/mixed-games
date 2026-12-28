@@ -15,12 +15,13 @@ from poker.games import GAMES, ONCE, READY
 from poker.table import REST
 
 ENDS = ("fold", "showdown", "river all in", "turn all in", "flop all in", "pre all in", "asked once", "twice", "flip", "stack flip", "roll", "squid round")
-DRAWS = ("drawmaha", "drawmaha49", "drawmabacc", "drawmajack", "tictacbacc", "pineapple", "sohe", "sobacc", "sojack", "sodraw")
+DRAWS = ("drawmaha", "drawmaha49", "drawmabacc", "drawmajack", "tictacbacc", "pineapple", "sohe", "sobacc", "sojack", "sodraw", "pass49")
 READING = 1.2  # what the page itself wants to keep free at the end
 
 
 def move(s, push):
     """One decision: `push` bets the most it can."""
+    if s.t.passing: return s.passive()
     q = s.t.hand.legal()
     if q["draw"]: return s.act("draw", cards=[4], open=True) if s.now % 2 else s.act("draw", cards=[3, 4])
     if q["draw_keep"]: return s.act("draw_keep", keep=False)
@@ -40,7 +41,7 @@ def ending(game, end, seed):
             s.t._set_free([s.ids[i]], "won", s.now)
         while s.t.hand:
             before = s.view()
-            s.act("fold") if s.t._actor().id != s.ids[3] else move(s, False)
+            s.act("fold") if s.who() != s.ids[3] else move(s, False)
         return s, before, s.view()
     while True:
         seed += 1
@@ -60,10 +61,10 @@ def ending(game, end, seed):
                 for i in list(t.asked): t.asked and t.command(i, {"type": "run_twice", "yes": end == "twice"}, s.now)
             elif h.waiting == "deal":
                 s.now = t.next_event(s.now); t.tick(s.now)
-            elif h.view(None)["street"] == last and end.startswith("roll") and h.legal().get("call") and t.view_for(t._actor().id, s.now)["legal"].get("roll"):
-                t.command(t._actor().id, {"type": "roll_offer", "turn_id": t.turn_id, "call": 50}, s.now)
+            elif h.view(None)["street"] == last and end.startswith("roll") and h.legal().get("call") and t.view_for(s.who(), s.now)["legal"].get("roll"):
+                t.command(s.who(), {"type": "roll_offer", "turn_id": t.turn_id, "call": 50}, s.now)
             elif end == "fold" and h.legal()["call"]: s.act("fold")
-            elif s.t._actor().id == s.ids[0] and h.legal()["call"] and not end.startswith("roll"): s.act("fold")  # sees every hand open
+            elif s.who() == s.ids[0] and h.legal()["call"] and not end.startswith("roll"): s.act("fold")  # sees every hand open
             else: move(s, end not in ("fold", "showdown") and (h.view(None)["street"] == (last if end.startswith("roll") else street)))
         s.view(); after = s.view(); log = after["hand"]["log"][len(before["hand"]["log"]):]
         streets = sum(e["type"] == "street" for e in log)

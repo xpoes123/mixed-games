@@ -9,7 +9,7 @@ from poker.table import Table, _seats
 from test_flip_roll import due, facing_a_bet, flip, offer, reload, send, view
 from test_gamelog import check_fields, replay
 from test_ledger import balanced
-from test_table import NOW, add, code, fold_out, host, make, move, person
+from test_table import NOW, add, all_pass, code, fold_out, host, make, move, person
 
 GAMES = ["nlhe", "plo", "plo5"]
 
@@ -279,6 +279,8 @@ def test_every_ready_game_can_be_chosen_and_the_log_adds_up():
         due(t, now)
         assert t.hand.game == game
         while t.hand:
+            if all_pass(t, now):
+                continue
             legal = t.hand.legal()
             if legal["check"] or legal["call"]:
                 move(t, "check" if legal["check"] else "call", now)

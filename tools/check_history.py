@@ -28,7 +28,7 @@ console.log(JSON.stringify([...m]));
 """ % (ROOT, CODE)
 
 
-def evening(n, seed=1, games=("nlhe", "plo", "plo5", "drawmaha", "omahabac", "pineapple", "tesseract", "sohe", "sobacc", "sojack"), stakes=((10, 20),), extra=None):
+def evening(n, seed=1, games=("nlhe", "plo", "plo5", "drawmaha", "omahabac", "pineapple", "tesseract", "sohe", "sobacc", "sojack", "pass49"), stakes=((10, 20),), extra=None):
     """States seat 0 got while n hands were played: mostly folds and small pots, some of everything else."""
     r, states = random.Random(seed), []
     s = Sim(6, "nlhe", now=1_798_400_000.0)
@@ -44,6 +44,8 @@ def evening(n, seed=1, games=("nlhe", "plo", "plo5", "drawmaha", "omahabac", "pi
             elif t.hand.waiting:
                 s.now += 3
                 t.tick(s.now)
+            elif t.passing:
+                s.passive()
             else:
                 q = t.hand.legal()
                 up = q["raise"]

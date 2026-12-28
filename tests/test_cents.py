@@ -14,7 +14,7 @@ from poker.table import Clock, NewTable, SeatRequest, Settings, Table, digest, p
 from test_handfile import HANDS, node as js_file, plain, random_hand, record
 from test_review import CHECK, STATIC, node, play
 from test_server_helpers import Player, site, table
-from test_table import NOW, code, host, make, move, person
+from test_table import NOW, all_pass, code, host, make, move, person
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "tools"))
 from gamelog import amount as log_amount, replay  # noqa: E402
@@ -155,7 +155,7 @@ def numbers(x):
 def test_hands_with_cents_add_up(seed):
     """Odd amounts, side pots, run twice and splits: whole numbers all the way, the ledger ends at 0 and the game log agrees."""
     rng = random.Random(seed)
-    t = cents(5, games=["nlhe", "pineapple", "plo", "sohe", "sodraw", "sojack", "drawmabacc", "tictacbacc", "drawmaha49"], rotate_every=2, double=seed % 2 == 1, run_twice="ask", stakes={"small_blind": rng.choice([1, 10, 25]), "big_blind": rng.choice([26, 50])})
+    t = cents(5, games=["nlhe", "pineapple", "plo", "sohe", "sodraw", "sojack", "drawmabacc", "tictacbacc", "drawmaha49", "pass49"], rotate_every=2, double=seed % 2 == 1, run_twice="ask", stakes={"small_blind": rng.choice([1, 10, 25]), "big_blind": rng.choice([26, 50])})
     now = NOW
     for p in t.people.values():
         host(t, "set_stack", person=p.id, stack=rng.randint(60, 4000))
@@ -179,7 +179,7 @@ def test_hands_with_cents_add_up(seed):
         elif t.hand.waiting:
             now += 5
             t.tick(now)
-        else:
+        elif not all_pass(t, now, rng):
             legal, r = t.hand.legal(), t.hand.legal()["raise"]
             if pick := legal.get("pick"):
                 move(t, pick["do"], now, cards=list(range(pick["count"])))

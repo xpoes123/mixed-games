@@ -15,7 +15,7 @@ from test_review import STATIC, node
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
 PARTS = {"nlhe": None, "pineapple": None, "plo": None, "plo5": None, "plo6": None, "tictac": ["line"], "tesseract": ["line4"], "drawmaha": ["omaha", "draw"], "drawmaha49": ["omaha", "points"], "omahabac": ["omaha", "bacc"], "omahajack": ["omaha", "blackjack"], "sohe": ["omaha", "holdem"], "sobacc": ["omaha", "bacc"], "sojack": ["omaha", "blackjack"], "sodraw": ["holdem", "draw"],
-         "drawmabacc": ["omaha", "draw", "bacc"], "drawmajack": ["omaha", "draw", "blackjack"], "tictacbacc": ["line", "draw", "bacc"]}
+         "drawmabacc": ["omaha", "draw", "bacc"], "drawmajack": ["omaha", "draw", "blackjack"], "tictacbacc": ["line", "draw", "bacc"], "pass49": ["omaha", "points"]}
 SQUARES = ("tictac", "tictacbacc", "tesseract")
 SPOTS = int(os.environ.get("SPOTS", 2))  # for each game and street
 BIG = Stakes(small_blind=500, big_blind=1000)  # so that odd chips do not show
@@ -47,7 +47,7 @@ def all_in(game, street, rng, players=3, flip=None):
             if choose_cards(hand, rng):
                 continue
             legal = hand.legal()
-            if not flip and hand.view(None)["street"] != "draw" and rng.random() < .1 and legal["call"] and players > 2:
+            if not flip and hand.view(None)["street"] != "draw" and rng.random() < .1 and legal["call"] and players > 2 and game != "pass49":  # there `endings` would swap a card that somebody passed on before they folded
                 hand.act(hand.to_act, "fold")
             elif legal["draw"]:
                 away = rng.sample(drawable(legal), rng.choice([0, 1, 1, 1, 2, 3]))

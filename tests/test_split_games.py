@@ -19,9 +19,9 @@ from test_table import NOW, code, host, make, move, person
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
 GAMES = {"drawmaha": ["draw"], "drawmaha49": ["points"], "omahabac": ["bacc"], "omahajack": ["blackjack"],
-         "drawmabacc": ["draw", "bacc"], "drawmajack": ["draw", "blackjack"], "tictacbacc": ["draw", "bacc"], "sohe": ["holdem"], "sobacc": ["bacc"], "sojack": ["blackjack"], "sodraw": ["draw"]}  # what is won next to "omaha" ("holdem" in sodraw), in order
+         "drawmabacc": ["draw", "bacc"], "drawmajack": ["draw", "blackjack"], "tictacbacc": ["draw", "bacc"], "sohe": ["holdem"], "sobacc": ["bacc"], "sojack": ["blackjack"], "sodraw": ["draw"], "pass49": ["points"]}  # what is won next to "omaha" ("holdem" in sodraw), in order
 APART = {"sohe": 2, "sobacc": 3, "sojack": 3, "sodraw": 2}  # split in two hands: how many cards are picked. They have their own playouts: test_sohe.py, test_simul.py
-DRAWS = [g for g, parts in GAMES.items() if g not in APART and ("draw" in parts or "points" in parts)]
+DRAWS = [g for g, parts in GAMES.items() if g not in (*APART, "pass49") and ("draw" in parts or "points" in parts)]
 PLAYOUTS, CHUNKS = int(os.environ.get("PLAYOUTS", 1210)), 11  # not a multiple of the number of games: every chunk plays them all
 
 
@@ -170,7 +170,7 @@ class Dealer:
 
 def playout(seed, tally):
     rng = random.Random(seed)
-    games = [g for g in GAMES if g not in APART]
+    games = [g for g in GAMES if g not in (*APART, "pass49")]  # that one has its own as well: tests/test_pass49.py
     game, n = games[seed % len(games)], 2 + seed // len(games) % 5
     seats = rng.sample(range(1, 10), n)
     sizes = rng.choice([[1000], [3, 8, 14, 60], [40, 100, 101, 350], [7, 200, 1000]])
@@ -295,10 +295,10 @@ def test_the_deck_is_enough_when_six_players_throw_everything_away(game, double)
                 hand.act(hand.to_act, legal["raise"]["kind"] if legal["raise"] else "call", legal["raise"] and legal["raise"]["max"])
         view, late = hand.view(None), sum(e["type"] == "reshuffle" for e in hand.view(None)["log"])
         boards = view.get("boards", [view["board"]])
-        # On the square the deck may run out a second time, in the middle of the four edges.
+        # On the square the deck may run out a second time, in the middle of the four edges, and with two squares twice as many come.
         assert len(hand.dump()["decks"]) == 1 + late and late in ((1, 2) if game == SQUARE else (1,))
         dealer.check(list({c["card"]: 0 for b in boards for c in b}))
-        assert len({c["card"] for b in boards for c in b}) == (BOARD[game] if game in ONCE else 2 * BOARD[game] - FIRST[game] * (not double))
+        assert len({c["card"] for b in boards for c in b}) == (BOARD[game] * (1 + double) if game in ONCE else 2 * BOARD[game] - FIRST[game] * (not double))
 
 
 # ---- by hand

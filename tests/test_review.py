@@ -87,7 +87,7 @@ for (const [name, run] of Object.entries(runs)) {
     const turns = f.states.filter((x) => x.to_act !== null);
     must(same(turns.map((x) => [x.to_act, x.to_call || null]), t.turns), `${at} price to call`);
     for (const x of turns) { const o = R.odds(x); if (o) must(o.need > 0 && o.need < 1 && o.win <= x.pot, `${at} odds ${JSON.stringify(o)} pot ${x.pot}`); }
-    const stop = R.stops(f.states); must(stop.at(-1) === f.states.length - 1 && turns.every((x) => stop.includes(x.n - 1)), `${at} stops`);
+    const stop = R.stops(f.states); must(stop.at(-1) === f.states.length - 1 && turns.every((x) => stop.includes(x.n - 1) || f.states[x.n - 1].type === "pass" && f.states[x.n].type === "pass"), `${at} stops`);
     must(f.showdown === t.showdown, `${at} showdown`);
   }
   seen.stats = R.stats(items.map((i) => R.facts(i.hand || R.compile(i.rec), i.rec)));
@@ -159,6 +159,20 @@ def play(seed, monkeypatch, hands=45, **options):
                 now = max(now, t.deadline)
                 t.tick(now)
                 snap()
+                continue
+            if t.passing:
+                for q in list(t.passing):
+                    count = t.hand.legal(t.people[q].seat)["pick"]["count"]
+                    t.command(q, {"type": "act", "hand": t.hand_id, "turn": t.hand.turn, "action": "pass", "cards": rng.sample(range(5), count)}, now)
+                    if t.hand:
+                        snap()
+                log = hand.view(None)["log"]
+                last = max(i for i, e in enumerate(log) if e["type"] == "pass")
+                first = max(i for i, e in enumerate(log[:last]) if e["type"] != "pass") + 1
+                one["turns"] += [[e["seat"], None] for e in log[first:last + 1]]  # they stand there together, in the order of the table
+                if seat is not None:
+                    one["last"] = [c["card"] for q in hand.view(seat)["players"] if q["seat"] == seat for c in q["cards"]] or one["last"]
+                    one["mine"] = one["mine"] + one["last"]
                 continue
             legal, p = t.hand.legal(), t._actor()
             one["turns"].append([p.seat, legal["call"]])
@@ -242,7 +256,7 @@ def test_recorded_hands_match_the_table(seed, monkeypatch):
 @pytest.mark.parametrize("seed", range(1, 13))
 def test_split_games_and_hands_run_twice(seed, monkeypatch):
     """Every hand seen from start to end replays in full: draws, open cards, both boards, the halves."""
-    states, truth = play(seed, monkeypatch, 24, games=["drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc", "plo5", "tictac", "tesseract", "pineapple", "sohe", "sobacc", "sojack", "sodraw", "nlhe"], rotate_every=1, double=seed % 3 == 0, run_twice="ask", rake=(0, 5)[seed % 2])
+    states, truth = play(seed, monkeypatch, 24, games=["drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc", "plo5", "tictac", "tesseract", "pineapple", "sohe", "sobacc", "sojack", "sodraw", "nlhe", "pass49"], rotate_every=1, double=seed % 3 == 0, run_twice="ask", rake=(0, 5)[seed % 2])
     got = node(CHECK % {"static": STATIC}, {"states": states, "truth": truth, "seed": seed})
     assert not got["count"], got["bad"]
     out, whole = got["out"], [h for h in truth.values() if not h["void"]]
@@ -280,7 +294,7 @@ def test_straddles(seed, monkeypatch):
 
 @pytest.mark.parametrize("seed", range(1, 7))
 def test_bomb_pots(seed, monkeypatch):
-    states, truth = play(seed, monkeypatch, 20, games=["nlhe", "drawmaha", "drawmaha49", "omahajack", "tictac", "tesseract", "pineapple", "sohe", "sodraw", "sojack", "drawmajack"], choice="hand", bomb=3, double=True, run_twice="ask")
+    states, truth = play(seed, monkeypatch, 20, games=["nlhe", "drawmaha", "drawmaha49", "omahajack", "tictac", "tesseract", "pineapple", "sohe", "sodraw", "sojack", "drawmajack", "pass49"], choice="hand", bomb=3, double=True, run_twice="ask")
     got = node(CHECK % {"static": STATIC}, {"states": states, "truth": truth, "seed": seed})
     assert not got["count"], got["bad"]
     assert any(s["hand"] and s["hand"]["bomb"] for s in states)

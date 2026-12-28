@@ -25,8 +25,17 @@ class Stakes:
 
 # street: (name, cards dealt to each player (d = down, u = up), board cards, is there a draw first, size of the bet)
 # "discard" for the draw: everybody in turn throws one card away and gets none back. "split": everybody in turn says which of their cards are for which of two hands (SPLITS).
+# "pass3": everybody at the same time chooses three cards for the next player to the left who is still in, and the cards move together when the last one has chosen (passing()).
 # Bet "none", on a draw street: no betting. Everybody in turn draws and gets the new cards before the next one decides, and may take a
 # single card face up (Hand.act).
+PASSES = (3, 2, 1)  # Omaha 49 Pass: how many cards go to the left before the flop, before the turn and before the river
+
+
+def passing(draw) -> int:
+    """How many cards everybody passes on a street, from its entry for the draw. 0: none."""
+    return int(draw[4:]) if type(draw) is str and draw.startswith("pass") else 0
+
+
 def _flop_streets(hole):
     return [("preflop", hole, 0, False, "small"), ("flop", "", 3, False, "small"), ("turn", "", 1, False, "big"),
             ("river", "", 1, False, "big")]
@@ -102,6 +111,10 @@ GAMES |= {key: GAMES["drawmaha"] | {"name": name, "hands": [*GAMES["drawmaha"]["
 # And the same on the square of Tic Tac Tomaha: the draw comes after the corners.
 GAMES["tictacbacc"] = {**GAMES["drawmabacc"], "name": "Tic Tac Drawmabacc", "hands": ["LineHand", "OwnHighHand", "LineBaccHand"],
                        "streets": [GAMES["drawmaha"]["streets"][0], GAMES["tictac"]["streets"][1], GAMES["drawmaha"]["streets"][2], *GAMES["tictac"]["streets"][2:]]}
+# Five cards for Omaha and for their points, and no draw: cards go to the left instead, as in Anaconda. After each round of betting come first the passes, then the next board cards.
+_NAMES = ("first pass", "second pass", "third pass")
+GAMES["pass49"] = {"name": "Omaha 49 Pass", "limit": "pot", "forced": "blinds", "hands": ["OmahaHoldemHand", "PointsHand"], "opens": ["POSITION", "POSITION"],
+                   "streets": [_flop_streets("ddddd")[0], *(s for n, name, street in zip(PASSES, _NAMES, _flop_streets("")[1:]) for s in ((name, "", 0, f"pass{n}", "none"), street))]}
 ORDER = list(GAMES)
 # Games in which everybody splits their cards: the hand type for the cards that are picked. Its `cut` is how many.
 SPLITS = {game: t for game, rules in GAMES.items() for t in map(hand_type, rules["hands"]) if hasattr(t, "cut")}
@@ -113,8 +126,8 @@ SEATS["tesseract"] = 9  # one board: a second one of sixteen cards would not lea
 ONCE = {"tictac", "tesseract", "tictacbacc"}  # never run twice at a table: a phone has no room for a second square
 # Can be dealt with two boards from the first flop on, each worth half of what the board decides. A deck for SEATS players has them. Then it is not run twice.
 # Not sodraw: six players hold 42, so with two flops the last one to draw five would get one of their own back.
-DOUBLE = {"nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "sobacc", "sojack", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack"}
-READY = ["nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "sobacc", "sojack", "sodraw", "tictac", "tesseract", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc"]  # tested. Hand refuses to start any other game; add one here when it has its own tests
+DOUBLE = {"nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "sobacc", "sojack", "tictac", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc", "pass49"}
+READY = ["nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "sobacc", "sojack", "sodraw", "tictac", "tesseract", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc", "pass49"]  # tested. Hand refuses to start any other game; add one here when it has its own tests
 
 RANDOM = "random"  # what somebody may pick in place of a game: it is drawn just before the deal
 FAMILY = {"plo5": "plo", "plo6": "plo", "sobacc": "sohe", "sojack": "sohe", "sodraw": "sohe"}  # one entry where a game is picked, as in static/families.js

@@ -11,7 +11,7 @@ from dataclasses import asdict
 from pokerkit import Automation, BettingStructure, Card, Deck, Mode, Opening, RankOrder, State, Street
 from pokerkit import state as ops
 
-from poker.games import BOARD, CAP, DOUBLE, GAMES, READY, SEATS, SPLITS, Stakes, can_straddle, flip_streets, name_of
+from poker.games import BOARD, CAP, DOUBLE, GAMES, READY, SEATS, SPLITS, Stakes, can_straddle, flip_streets, name_of, passing
 from poker.hands import RANKS, describe, halves, hand_type, usual
 
 # PokerKit's warnings can contain cards, and Python prints warnings to stderr.
@@ -19,7 +19,7 @@ warnings.filterwarnings("ignore", module=r"pokerkit\.")
 
 MAX_SEATS = 6
 CARDS = [r + s for r in RANKS for s in "cdhs"]
-ACTIONS = ("fold", "check", "call", "bet", "raise", "complete", "draw", "draw_keep", "discard", "split")
+ACTIONS = ("fold", "check", "call", "bet", "raise", "complete", "draw", "draw_keep", "discard", "split", "pass")
 PICKS = ("discard", "split")  # what a street without new cards asks for (games.py): one card, or as many as SPLITS says
 LIMITS = {"fixed": BettingStructure.FIXED_LIMIT, "pot": BettingStructure.POT_LIMIT, "no": BettingStructure.NO_LIMIT}
 AUTOMATIONS = tuple(set(Automation) - {Automation.CARD_BURNING, Automation.HOLE_DEALING, Automation.BOARD_DEALING})
@@ -121,6 +121,14 @@ class _State(State):
         self.discarded_cards[self.street_index] += [c for k, c in enumerate(hole) if k not in order]
         self.hole_cards[i], self.hole_card_statuses[i] = [hole[k] for k in order], [up[k] for k in order]
         self.standing_pat_or_discarding_statuses[i] = False
+        self._update_dealing()
+
+    def passed(self, hands):
+        """Everybody still in has chosen: {player: the cards they hold now}. The same cards as before, between them. None goes to the discards or comes from the deck."""
+        assert sorted(map(repr, sum(hands.values(), []))) == sorted(repr(c) for i in hands for c in self.hole_cards[i])
+        for i, cards in hands.items():
+            self.hole_cards[i], self.hole_card_statuses[i] = list(cards), [False] * len(cards)
+            self.standing_pat_or_discarding_statuses[i] = False
         self._update_dealing()
 
     def run_twice(self):
@@ -328,6 +336,9 @@ class Hand:
         # Who has put their cards in two parts: then the first `cut` of `held` are those that were picked. In a flip the cards come like that.
         self.split = set(range(n)) if flip and any(street[3] == "split" for street in GAMES[game]["streets"]) else set()
         self.tossed = [[] for _ in ring]  # discards of the current draw
+        self.chosen = {}  # SECRET. player -> places of the cards they are going to pass, until everybody has chosen
+        self.passed = [[] for _ in ring]  # what each passed and got, for their own eyes
+        self.early = 0  # how many entries of `actions` were a pass that others were still waited for on
         self.opening = False  # the next card is dealt face up, for the player to keep or refuse
         self.offer = None  # (player, card): that card, until they have decided
         self.folded, self.shown, self.mucked = set(), set(), set()
@@ -531,7 +542,8 @@ class Hand:
 
     @property
     def turn(self) -> int:
-        return len(self.actions)
+        """Goes up by one with everything everybody can see. Choosing what to pass is not, so all of it is one turn."""
+        return len(self.actions) - self.early
 
     @property
     def _player(self):
@@ -542,7 +554,24 @@ class Hand:
 
     @property
     def to_act(self) -> int | None:
-        return None if self.done or self.waiting else self.seats[self._player]
+        """The one player who has to decide. None while everybody chooses what to pass: see to_pass."""
+        return None if self.done or self.waiting or self._passing else self.seats[self._player]
+
+    @property
+    def _passing(self) -> int:
+        """How many cards everybody has to pass now. 0: it is not the time."""
+        s = self.state
+        return 0 if self.done or s.stand_patter_or_discarder_index is None else passing(self.rules["streets"][s.street_index][3])
+
+    @property
+    def to_pass(self) -> list[int]:
+        """The seats that still have to choose what they pass."""
+        return [n for i, n in enumerate(self.seats) if self.state.statuses[i] and i not in self.chosen] if self._passing else []
+
+    def next_to(self, seat: int) -> int:
+        """Who gets what `seat` passes: the next one to the left who is still in."""
+        n, i = len(self.seats), self.seats.index(seat)
+        return next(self.seats[(i + k) % n] for k in range(1, n) if self.state.statuses[(i + k) % n])
 
     def stacks(self) -> dict[int, int]:
         return dict(zip(self.seats, map(sum, zip(self.state.stacks, self.aside))))
@@ -559,13 +588,19 @@ class Hand:
         """How many of the player's cards were picked in a split. They come first, and no draw changes them."""
         return self.cut if i in self.split else 0
 
-    def usual_pick(self) -> list[int]:
-        """SECRET. The `cards` for somebody who does not choose in time: hands.usual says which."""
+    def usual_pick(self, seat: int | None = None) -> list[int]:
+        """SECRET. The `cards` for somebody who does not choose in time: hands.usual says which. Of a pass somebody else sees them, and any rule would tell them
+        something about the rest, so there chance picks."""
+        if self._passing:
+            return secrets.SystemRandom().sample(range(len(self.held[self.seats.index(seat)])), self._passing)
         return usual(self._pick(), [c for c, _ in self.held[self._player]], *[self._board(run) for run in range(1, self.state.board_count + 1)], first=SPLITS.get(self.game))
 
-    def legal(self) -> dict:
+    def legal(self, seat: int | None = None) -> dict:
+        """`seat` matters only while everybody passes."""
         s = self.state
         legal = {"fold": False, "check": False, "call": None, "raise": None, "draw": None, "draw_keep": False}
+        if seat in self.to_pass:
+            return legal | {"pick": {"do": "pass", "count": self._passing}}
         if self.to_act is None:
             return legal
         if self.offer:
@@ -595,10 +630,12 @@ class Hand:
         """`flag`: with "draw", deal the one new card face up; with "draw_keep", keep it."""
         if self.done:
             raise IllegalAction("hand_over")
-        if seat != self.to_act:
+        if seat is None or seat != self.to_act and seat not in self.to_pass:
             raise IllegalAction("not_your_turn")
         if action not in ACTIONS:
             raise IllegalAction("unknown_action")
+        if self._passing:
+            return self._choose(seat, action, amount, cards, flag)
         legal, i, s = self.legal(), self._player, self.state
         raising = legal["raise"] is not None and action == legal["raise"]["kind"]
         picking = action in PICKS and action == self._pick()
@@ -659,6 +696,37 @@ class Hand:
             else:
                 s.check_or_call()
             self.actions.append([seat, action, amount, None if cards is None else list(cards)] + ([] if flag is None else [flag]))
+            self._run()
+        except Exception as e:  # PokerKit messages can contain cards
+            raise RuntimeError(f"engine: {type(e).__name__}") from None
+
+    def _choose(self, seat, action, amount, cards, flag):
+        """Somebody has chosen what to pass. Nothing moves and nothing is said before the last one has."""
+        i, count, s = self.seats.index(seat), self._passing, self.state
+        if action != "pass":
+            raise IllegalAction("not_allowed")
+        if amount is not None:
+            raise IllegalAction("bad_amount")
+        if flag is not None or type(cards) is not list or any(type(c) is not int or not 0 <= c < len(self.held[i]) for c in cards) or not len(set(cards)) == len(cards) == count:
+            raise IllegalAction("bad_cards")
+        self.chosen[i] = list(cards)
+        self.actions.append([seat, "pass", None, list(cards)])
+        if self.to_pass:
+            self.early += 1
+            return
+        try:
+            to = {k: self.seats.index(self.next_to(self.seats[k])) for k in sorted(self.chosen)}
+            gave = {k: sorted((self.held[k][c][0] for c in self.chosen[k]), key=CARDS.index) for k in to}
+            for k, other in to.items():
+                self.log.append({"type": "pass", "seat": self.seats[k], "to": self.seats[other], "count": count})
+                self.held[k] = [h for n, h in enumerate(self.held[k]) if n not in self.chosen[k]]
+                giver = next(g for g, t in to.items() if t == k)
+                self.passed[k].append({"to": self.seats[other], "gave": gave[k], "from": self.seats[giver], "got": gave[giver]})
+            for k, other in to.items():
+                self.held[other] += [[c, False] for c in gave[k]]
+            cards = {repr(c): c for k in to for c in s.hole_cards[k]}
+            self.chosen = {}
+            s.passed({k: [cards[c] for c, _ in self.held[k]] for k in to})
             self._run()
         except Exception as e:  # PokerKit messages can contain cards
             raise RuntimeError(f"engine: {type(e).__name__}") from None
@@ -735,6 +803,8 @@ class Hand:
     def view(self, seat: int | None) -> dict:
         s = self.state
         viewer = self.seats.index(seat) if seat in self.seats else None
+        mine = {} if viewer is None else ({"passed": [dict(p) for p in self.passed[viewer]]} if self.passed[viewer] else {}) \
+            | ({"passing": sorted((self.held[viewer][c][0] for c in self.chosen[viewer]), key=CARDS.index)} if viewer in self.chosen else {})
         return {
             "hand": self.id, "game": self.game, "name": self.rules["name"], **({"kind": "flip"} if self.flip else {}), "bomb": self.bomb, **({"double": True} if self.double else {}), "button": self.button, "turn": self.turn,
             "to_act": self.to_act, "done": self.done, "street": self.rules["streets"][self.street][0],
@@ -746,7 +816,8 @@ class Hand:
                                                          for p in s.pots],
             "players": [{"seat": n, "stack": s.stacks[i] + self.aside[i], "bet": s.bets[i], "folded": i in self.folded,
                          "all_in": not self.done and not s.stacks[i], "shown": i in self.shown, "mucked": i in self.mucked,
-                         "drew": list(self.drew[i]), **({"split": True} if i in self.split else {}), "cards": self._cards_for(i, viewer)}
+                         "drew": list(self.drew[i]), **({"split": True} if i in self.split else {}),
+                         **({"ready": i in self.chosen} if self._passing and s.statuses[i] else {}), **(mine if i == viewer else {}), "cards": self._cards_for(i, viewer)}
                         for i, n in enumerate(self.seats)],
             "wins": [dict(w) for w in self.wins],
             "seals": [[seal(salt, i, card) for i, (salt, card) in enumerate(zip(d["salts"], d["cards"]))]

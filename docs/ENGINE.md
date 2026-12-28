@@ -2,8 +2,8 @@
 
 `from poker.games import GAMES, ORDER, Stakes` and `from poker.engine import Hand, IllegalAction`
 
-- `ORDER` = `["td27", "lhe", "o8", "razz", "stud", "stud8", "nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "sobacc", "sojack", "sodraw", "tictac", "tesseract", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc"]`. `GAMES[key]["name"]` is the display name.
-- **Only `READY` = `["nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "sobacc", "sojack", "sodraw", "tictac", "tesseract", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc"]` can be played now.** Any other key raises `ValueError("game not ready")`, so offer `READY`, not
+- `ORDER` = `["td27", "lhe", "o8", "razz", "stud", "stud8", "nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "sobacc", "sojack", "sodraw", "tictac", "tesseract", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc", "pass49"]`. `GAMES[key]["name"]` is the display name.
+- **Only `READY` = `["nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "sobacc", "sojack", "sodraw", "tictac", "tesseract", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc", "pass49"]` can be played now.** Any other key raises `ValueError("game not ready")`, so offer `READY`, not
   `ORDER`. Everything below about limit, stud and draw games is the planned shape, coded but not tested.
 - `Stakes(small_bet=20, ante=4, bring_in=5, small_blind=5, big_blind=10)`. Whole chips.
   Limit games bet `small_bet` early and twice that late; their blinds are `small_bet // 2` and `small_bet`.
@@ -11,7 +11,7 @@
   `Stakes(**dict)` and `dataclasses.asdict(stakes)` convert. Bad values raise `ValueError` with a fixed message.
 - `Hand.new(...)` needs 2 to 6 distinct seats, every stack at least 1, button on one of the seats. Otherwise `ValueError`.
   `games.SEATS[key]` is how many players one deck serves with two whole boards, nothing burned: `(52 - 2 * BOARD[key]) // cards each`, so `nlhe` 21, `pineapple` 14, `plo` 10,
-  `plo5`, `omahabac` and `omahajack` 8, `plo6` and `sohe` 7, `tictac` 8. `tesseract` 9, with one board: two of sixteen cards do not go into a deck with six players. `drawmaha`, `drawmaha49`, `drawmabacc`, `drawmajack` and `tictacbacc` 6, because discards have to come back. `sobacc` and `sojack` 6: 42 cards and two boards are the whole deck. `sodraw` 6: 42 and a flop leave 7 for the draw, then discards come back. More are refused too, whatever the table allows.
+  `plo5`, `omahabac`, `omahajack` and `pass49` 8, `plo6` and `sohe` 7, `tictac` 8. `tesseract` 9, with one board: two of sixteen cards do not go into a deck with six players. `drawmaha`, `drawmaha49`, `drawmabacc`, `drawmajack` and `tictacbacc` 6, because discards have to come back. `sobacc` and `sojack` 6: 42 cards and two boards are the whole deck. `sodraw` 6: 42 and a flop leave 7 for the draw, then discards come back. More are refused too, whatever the table allows.
   **A new hand can already be `done`** (blinds or antes put everyone all in). Check `done` after `new`, not only after `act`.
 
 ## Rake
@@ -20,7 +20,7 @@
   so it cannot hold one cap for the hand. `wins[]` are after rake, `view()["pot"]` is before it. `rake_of` and `rake_shares` exist a second time in static/ending.js.
 
 ## Two boards all along: `double`
-- `Hand.new(..., double=True)`, for the games in `games.DOUBLE` (all but the square ones and `sodraw`, where two flops would leave the last to draw only their own discards) and never in a flip: else `ValueError("bad double")`. `view()["double"]` is true then, and missing in every other hand. In the dump as `double`; dumps without it load as false.
+- `Hand.new(..., double=True)`, for the games in `games.DOUBLE` (all but `tesseract`, whose board is too big for two, and `sodraw`, where two flops would leave the last to draw only their own discards) and never in a flip: else `ValueError("bad double")`. `view()["double"]` is true then, and missing in every other hand. In the dump as `double`; dumps without it load as false.
 - PokerKit's `starting_board_count` is 2. Each street is dealt to the first board, then the second. `view()["boards"]` is always there, `wins[]` have `run` as after `run_twice`.
 - `waiting` is never `"runs"`. Each half of a pot is split into its parts as in a hand run twice, so the five cards you hold count once for each half: one part in all.
 - Enough cards: six players hold 30 and the flops take 6, so 16 are left for the draw, and then the discards of the others come back. A test has everybody throw all five away.
@@ -36,6 +36,13 @@
   (`BaccFirstHand`, `BlackjackFirstHand`: without the board, so one part in all with two boards), `sodraw` two and keeps five for `OwnRestHand`. Its draw comes after the flop's betting:
   `legal()["draw"]` is `{"max": 5, "open": True, "from": 2}`, and a position before `from` is `bad_cards`. If everybody is bust in `sojack`, the Omaha hand takes that part.
 - All-in hands are shown, and `ask_runs` asks, only after the last pick. `rest_of_board()` works, also before the pick: it uses no cards.
+
+## Streets on which everybody passes cards: Omaha 49 Pass
+- `games.PASSES` = `(3, 2, 1)`; the streets have the draw `"pass3"`, `"pass2"`, `"pass1"`, and `games.passing(draw)` is the number.
+- Nobody is `to_act`. `hand.to_pass` has the seats that have not chosen, `legal(seat)` gives their `pick`, `act(seat, "pass", cards=[...])` is taken in any order. `turn` counts the choices only when all are in.
+- With the last one all cards move together to `next_to(seat)`. PokerKit has no such move: `_State.passed(hands)` sets the hole cards, after asserting that they are the same cards as before, and marks everybody as standing pat.
+  `held` moves along, so seals and salts stay with their cards.
+- `usual_pick(seat)` draws the cards by chance. `passed` keeps who gave what to whom, for `view(seat)` of those two only.
 
 ## Tic Tac Tomaha
 - Nine board cards on the streets `corners`, `edges` and `centre`. `hands.LINES` has the eight lines of the square as places in dealing order; the page has the same list in `table.js` and
@@ -78,7 +85,7 @@ Always these six keys, and `pick` on a street on which you pick (above). For nob
 - Kick or leave: when their turn comes, fold if `fold`; on a draw the same as on timeout; on a bring-in send `call`.
 
 ## act(seat, action, amount=None, cards=None, flag=None)
-`amount` only with bet/raise/complete (may be omitted when `min == max`). `flag` only with `draw` (true: deal the one new card open) and `draw_keep` (true: keep it). `cards` only with `draw`, `discard` and `split`: distinct 0-based positions
+`amount` only with bet/raise/complete (may be omitted when `min == max`). `flag` only with `draw` (true: deal the one new card open) and `draw_keep` (true: keep it). `cards` only with `draw`, `discard`, `split` and `pass`: distinct 0-based positions
 in your own `cards` list. `IllegalAction.code` (also `str(e)`), checked in this order; nothing changes when raised:
 
 | code | when |

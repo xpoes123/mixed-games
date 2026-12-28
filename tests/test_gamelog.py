@@ -33,7 +33,7 @@ FIELDS = {
     "unmerge": {"person", "name", "bought_in", "stack", "into", "into_bought_in", "into_stack", "by"},
     "timeout": {"person", "connected"}, "device": {"person", "via"}, "device_approve": {"person", "by"},
     "device_answer": {"person", "mine"}, "host": {"person", "by"}, "cohost": {"person", "by"}, "lock": {"locked", "by"},
-    "unlock_pin": {"person", "by"}, "start": {"by"}, "pause": {"by"},
+    "unlock_pin": {"person", "by"}, "set_pin": {"person"}, "start": {"by"}, "pause": {"by"},
     "set_stack": {"person", "stack", "by"}, "rebuy": {"person", "amount", "limit"}, "rebuy_cancel": {"person"}, "bankroll": {"person", "limit", "asks"}, "credit": {"person", "limit", "by"}, "buy_in": {"person", "free", "by"}, "bankroll_answer": {"person", "ok", "limit", "by"},
     "rebuy_answer": {"person", "ok", "amount", "by"}, "chips": {"person", "why", "change", "stack", "bought_in"},
     "flip": {"amount", "by", "vote", "of", "game"}, "flip_ask": {"amount", "of"}, "flip_ok": {"by"}, "flip_join": {"person", "yes"}, "flip_off": {"by"},

@@ -63,6 +63,7 @@ def test_the_cards_that_would_really_have_come(game, street, missing, most=5):
 @pytest.mark.parametrize("street, missing", [("preflop", 9), ("corners", 5), ("edges", 1), ("centre", 0)])
 def test_the_rest_of_the_square(street, missing):
     test_the_cards_that_would_really_have_come("tictac", street, missing, 9)
+    test_the_cards_that_would_really_have_come("tictac double", street, missing, 9)
 
 
 @pytest.mark.parametrize("street, missing", [("preflop", 16), ("corners", 12), ("sides", 4), ("middle", 0)])

@@ -67,7 +67,7 @@
 .rv-card.back svg { inset: 0; width: 100%; height: 100%; fill: none; }
 .rv-cards.tight .rv-card + .rv-card { margin-left: -9px; } /* nine board cards in a row of the list */
 .rv-row-cards .rv-cards { min-width: 0; } .rv-row-cards .rv-card { flex-shrink: 1; } /* a little narrower when there are many, so that the chips beside them stay free */
-.rv-cards.tight:has(:nth-child(10)) { display: grid; grid-template-columns: repeat(8, 15px); gap: 2px 0; } .rv-cards.tight:has(:nth-child(10)) .rv-card { margin-left: 0; } /* sixteen: two rows */
+.rv-cards.tight:has(:nth-child(10)) { display: grid; grid-template-columns: repeat(8, 16px); gap: 2px 0; } .rv-cards.tight:has(:nth-child(10)) .rv-card { margin-left: 0; } /* sixteen: two rows */
 .rv-cards.dim .rv-card { filter: brightness(.55); }
 
 /* one hand */
@@ -92,6 +92,7 @@
 .rv-board.square { gap: 14px; top: 48%; --bw: 32px; } .rv-board.square > div { display: grid; grid-template-columns: repeat(3, auto); gap: 4px; }
 .rv-table.square .rv-pot { left: 9%; right: auto; top: 43%; } .rv-table.square .rv-pot small { display: block; }
 .rv-board.square.two { --bw: 24px; }
+@media (max-width: 899px) { .rv-board.square.two { --bw: 22px; top: 45%; grid-template-columns: auto; gap: 8px; } .rv-board.square.two > div { gap: 3px 4px; } } /* side by side they reach the cards of the seats */
 .rv-board.square.wide { --bw: 27px; } .rv-board.square.wide > div { grid-template-columns: repeat(4, auto); gap: 3px; }
 .rv-slot { width: var(--bw); height: calc(var(--bw) * 1.4); border-radius: calc(var(--bw) * .1); box-shadow: inset 0 0 0 1px #ffffff1f; }
 .rv-seat { position: absolute; width: 0; height: 0; }
@@ -126,7 +127,7 @@
 .rv-seat.p0 .rv-bet { left: 76px; top: -54px; }
 .rv-seat.p0 .more ~ .rv-bet { left: 112px; }
 /* more than six players: only in files from elsewhere */
-@media (max-width: 899px) { .rv-table.square:has(.wide, .two) .rv-seat:not(.p0, .p3) .rv-bet { left: 0; right: auto; top: 22px; translate: -50% 0; flex-direction: row; } } /* the board reaches the plates */
+@media (max-width: 899px) { .rv-table.square:has(.wide, .two) .rv-seat:not(.p0, .p3) .rv-bet { left: 0; right: auto; top: 22px; translate: -50% 0; flex-direction: row; } .rv-table.square:has(.wide, .two) .rv-seat.p0 .rv-bet { left: 58px; top: -10px; } } /* the board reaches the plates */
 .rv-table.ring .rv-seat { left: calc(50% + 43% * sin(var(--a))); top: calc(51% + 40% * cos(var(--a))); }
 .rv-table.ring .rv-seat .rv-plate { left: -34px; width: 68px; }
 .rv-table.ring .rv-plate .n { max-width: 62px; }

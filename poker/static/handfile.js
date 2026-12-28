@@ -1,9 +1,9 @@
-// The JSON hand format, versions 1 to 15 and 17: docs/HANDS.md. Same checks and same messages as poker/handfile.py.
+// The JSON hand format, versions 1 to 17: docs/HANDS.md. Same checks and same messages as poker/handfile.py.
 // Imported text is untrusted: everything returned is rebuilt field by field, and unknown fields are refused.
 import { rakeShares } from "./ending.js";
 
-export const VERSION = 1; // what is written, unless the hand needs a newer word. 2: a board run twice. 3: draws in turn, open cards, HANDS_3. 4: bomb pots. 5: three parts. 6: HANDS_6. 7: discard. 8: cents. 9: straddles. 10: split. 11: two boards all along. 12: HANDS_12. 13: HANDS_13. 14: HANDS_14. 15: HANDS_15, splits of three. 17: rake
-const VERSIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 17];
+export const VERSION = 1; // what is written, unless the hand needs a newer word. 2: a board run twice. 3: draws in turn, open cards, HANDS_3. 4: bomb pots. 5: three parts. 6: HANDS_6. 7: discard. 8: cents. 9: straddles. 10: split. 11: two boards all along. 12: HANDS_12. 13: HANDS_13. 14: HANDS_14. 15: HANDS_15, splits of three. 16: pass. 17: rake
+const VERSIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
 export const LIMITS = { bytes: 8388608, hands: 2000, actions: 500, seats: 10, chips: 1000000000000, name: 40 };
 
 const LIMIT_TYPES = ["no", "pot", "fixed"], FORCED = ["blinds", "bring_in"];
@@ -19,8 +19,10 @@ const HANDS_15 = ["bacc_first", "blackjack_first", "own_rest"]; // new in versio
 const CUT = { holdem_two: 2, bacc_first: 3, blackjack_first: 3 };
 export const cutOf = (g) => CUT[g.hands.find((h) => CUT[h])] || 0;
 // `draw` of a street on which nobody gets new cards, the action it asks for: how many cards that names, and since which version. A split names cutOf(game): three only since version 15.
-const PICKS = { discard: [1, 7], split: [2, 10] };
+const PICKS = { discard: [1, 7], split: [2, 10], pass: [0, 16] }; // for a pass the street says it: "pass3"
 const isPick = (x) => typeof x === "string" && Object.hasOwn(PICKS, x);
+/** The action that a street without new cards asks for, null on any other street. */
+const pickOf = (draw) => (typeof draw !== "string" ? null : /^pass[1-6]$/.test(draw) ? "pass" : isPick(draw) && draw !== "pass" ? draw : null);
 const HALVES = ["high", "low", "omaha", "draw", "bacc", "blackjack", "holdem", "points"]; // the first two are all that versions 1 and 2 know
 const OPENS = ["position", "low_card", "high_card", "high_hand", "low_hand"];
 const STAKES = ["ante", "small_blind", "big_blind", "bring_in", "small_bet", "big_bet"];
@@ -29,7 +31,7 @@ const FIELDS = {
   ante: ["seat", "amount"], blind: ["seat", "amount"], straddle: ["seat", "amount"], bring_in: ["seat", "amount"], street: ["name"],
   deal: ["seat", "down", "up"], board: ["cards"], fold: ["seat"], check: ["seat"], call: ["seat", "amount"],
   bet: ["seat", "amount"], raise: ["seat", "amount"], complete: ["seat", "amount"], draw: ["seat", "cards"],
-  draw_keep: ["seat", "keep"], discard: ["seat", "cards"], split: ["seat", "cards"], reshuffle: [], run_twice: [], return: ["seat", "amount"], show: ["seat", "cards"], muck: ["seat"],
+  draw_keep: ["seat", "keep"], discard: ["seat", "cards"], split: ["seat", "cards"], pass: ["seat", "cards"], reshuffle: [], run_twice: [], return: ["seat", "amount"], show: ["seat", "cards"], muck: ["seat"],
   win: ["pot", "half", "seat", "amount", "hand"], rake: ["amount"], gap: ["board", "hands", "wins"],
 };
 
@@ -43,6 +45,7 @@ const triple = () => [street("before the draw", "ddddd", 0, false, "small"), str
 const drawFlop = () => flop("ddddd").toSpliced(2, 0, street("draw", "", 0, true, "none"));
 const pineapple = () => flop("ddd").toSpliced(2, 0, street("discard", "", 0, "discard", "none"));
 const halved = (hole = "dddddd") => flop(hole).toSpliced(1, 0, street("split", "", 0, "split", "none"));
+const passes = () => flop("ddddd").flatMap((s, i) => (i ? [street(["first", "second", "third"][i - 1] + " pass", "", 0, `pass${4 - i}`, "none"), s] : [s]));
 const square = () => [street("preflop", "dddd", 0, false, "small"), street("corners", "", 4, false, "small"), street("edges", "", 4, false, "big"), street("centre", "", 1, false, "big")];
 const square4 = () => [...square().slice(0, 2), street("sides", "", 8, false, "big"), street("middle", "", 4, false, "big")];
 const drawSquare = () => square().with(0, street("preflop", "ddddd", 0, false, "small")).toSpliced(2, 0, street("draw", "", 0, true, "none"));
@@ -75,6 +78,7 @@ export const GAMES = new Map([
   rules("drawmabacc", "Drawmabacc", "pot", "blinds", ["omaha_high", "own_high", "bacc_left"], POSITION, drawFlop()),
   rules("drawmajack", "Drawmajack", "pot", "blinds", ["omaha_high", "own_high", "blackjack_left"], POSITION, drawFlop()),
   rules("tictacbacc", "Tic Tac Drawmabacc", "pot", "blinds", ["line_high", "own_high", "line_bacc"], POSITION, drawSquare()),
+  rules("pass49", "Omaha 49 Pass", "pot", "blinds", ["omaha_high", "own_points"], POSITION, passes()),
 ].map((g) => [g.key, g]));
 
 /** message: what is wrong. action: 1 for the first action, null when it is not about one. */
@@ -136,8 +140,8 @@ export const halves = ({ hands }) => (hands.length > 1 && hands.slice(1).every((
 /** Does this game need version 3? */
 const newWords = (g) => g.hands.some((h) => HANDS_3.includes(h)) || g.streets.some((s) => s.bet === "none");
 
-/** Has it a street on which players throw a card away for good, or split their cards? */
-const picks = (g) => g.streets.some((s) => isPick(s.draw));
+/** Has it a street on which players throw a card away for good, split their cards or pass some on? */
+const picks = (g) => g.streets.some((s) => pickOf(s.draw));
 /** The streets of a flip, in which nobody decides anything, so everyone gets only what they would keep. */
 const flipStreets = (g) => g.streets.filter((s) => !s.draw).map((s) => (g.key === "pineapple" && s.deal ? { ...s, deal: "dd" } : s));
 
@@ -157,10 +161,10 @@ function readGame(o, v) {
       const out = {
         name: text(s.name, `${path}.name`, LIMITS.name),
         deal: matches(s.deal, `${path}.deal`, /^(?=.{0,7}$)d*u*$/, "must be up to 7 letters, d for down, then u for up"),
-        board: int(s.board, `${path}.board`, 0, v > 13 ? 8 : 5), draw: isPick(s.draw) && v >= PICKS[s.draw][1] ? s.draw : bool(s.draw, `${path}.draw`),
+        board: int(s.board, `${path}.board`, 0, v > 13 ? 8 : 5), draw: pickOf(s.draw) && v >= PICKS[pickOf(s.draw)][1] ? s.draw : bool(s.draw, `${path}.draw`),
         bet: oneOf(s.bet, `${path}.bet`, v > 2 ? ["small", "big", "none"] : ["small", "big"]),
       };
-      if (isPick(s.draw) && s.bet !== "none") fail(`${path}.bet: there is no betting on a street with a ${s.draw}`);
+      if (pickOf(s.draw) && s.bet !== "none") fail(`${path}.bet: there is no betting on a street with a ${pickOf(s.draw)}`);
       if (s.bet === "none" && (!s.draw || s.deal || s.board)) fail(`${path}.bet: only a street with nothing but a draw can go without betting`);
       return out;
     }),
@@ -216,7 +220,7 @@ function readAction(o, v) {
         return { seat: int(h.seat, "seat", 0, 9), cards: cards(h.cards, "cards", 0, 7, true),
           folded: bool(h.folded, "folded"), shown: bool(h.shown, "shown") };
       }),
-      wins: list(o.wins, "wins", 0, 40).map((w) => readWin(fields(w, "wins", FIELDS.win, run), v)), ...(Object.hasOwn(o, "rake") ? { rake: int(o.rake, "rake", 1, LIMITS.chips) } : {}),
+      wins: list(o.wins, "wins", 0, 100).map((w) => readWin(fields(w, "wins", FIELDS.win, run), v)), ...(Object.hasOwn(o, "rake") ? { rake: int(o.rake, "rake", 1, LIMITS.chips) } : {}),
     };
   }
   const a = { type, ...readRun(o) };
@@ -225,7 +229,7 @@ function readAction(o, v) {
     else if (k === "amount") a.amount = int(o.amount, "amount", 1, LIMITS.chips);
     else if (k === "name") a.name = text(o.name, "name", LIMITS.name);
     else if (k === "keep") a.keep = bool(o.keep, "keep");
-    else if (k === "cards") a.cards = cards(o.cards, "cards", PICKS[type]?.[0] ?? (type === "draw" ? 0 : 1), type === "split" && v > 14 ? 3 : PICKS[type]?.[0] ?? (type === "board" && v > 13 ? 8 : 7), type === "draw" || isPick(type));
+    else if (k === "cards") a.cards = cards(o.cards, "cards", PICKS[type]?.[0] || (type === "draw" ? 0 : 1), type === "split" && v > 14 ? 3 : PICKS[type]?.[0] || (type === "board" && v > 13 ? 8 : 7), type === "draw" || isPick(type));
     else if (Object.hasOwn(o, k)) a[k] = cards(o[k], k, 1, 7, k === "down");
   }
   if (Object.hasOwn(o, "open")) a.open = bool(o.open, "open") || fail("open: must be true or left out"); // only written when it is
@@ -245,7 +249,7 @@ function numbered(i, run) {
 /** Shape only. Gives a clean copy with the fields in the documented order. */
 function read(o) {
   fields(o, "hand", ["v", "game", "stakes", "button", "me", "seats", "complete", "actions", "results"], ["id", "at", "bomb", "cents"]);
-  if (!VERSIONS.includes(o.v)) fail("hand: only versions 1 to 15 and 17 can be read");
+  if (!VERSIONS.includes(o.v)) fail("hand: only versions 1 to 17 can be read");
   if (Object.hasOwn(o, "bomb") && o.v < 4 || Object.hasOwn(o, "cents") && o.v < 8) fail("hand: unknown field");
   const h = { v: o.v };
   if (Object.hasOwn(o, "id")) h.id = matches(o.id, "id", /^[A-Za-z0-9_-]{1,40}$/, "must be 1 to 40 letters, digits, - or _");
@@ -304,6 +308,8 @@ class Table {
     this.run = this.both ? 1 : null; // 1 or 2, the board being dealt
     this.first = 0; // the first street of each run
     this.out = new Set(); // known cards that are not in the deck
+    this.loose = new Set(); // those of them that were passed on, or perhaps not, by somebody whose choice is not known: anybody may hold them
+    this.passing = []; // [player, the cards they pass, null for an unknown one] until the last one has said
     this.reshuffled = false; // then a card of a folded hand may be out a second time
     this.toDraw = [];
     this.inTurn = false; // each player gets the new cards before the next one draws
@@ -365,8 +371,10 @@ class Table {
     if (blind) p.bet += amount;
   }
 
-  take(card) {
+  /** `held`: it does not come from the deck, somebody has it. */
+  take(card, held = false) {
     if (card === "??") return null;
+    if (held && this.loose.delete(card)) return card;
     if (this.out.has(card)) fail(`${card} is already out`);
     this.out.add(card);
     return card;
@@ -375,7 +383,7 @@ class Table {
   dealt() {
     this.decided();
     if (this.inTurn && this.toDeal.length) fail(`seat ${this.toDeal[0][0]} must be dealt cards first`);
-    if (this.toDraw.length) fail(`seat ${this.toDraw[0]} must ${isPick(this.rules.draw) ? this.rules.draw : "draw"} first`);
+    if (this.toDraw.length) fail(`seat ${this.toDraw[0]} must ${pickOf(this.rules.draw) || "draw"} first`);
     if (this.toDeal.length) fail(`seat ${this.toDeal[0][0]} must be dealt cards first`);
     if (this.toBoard) fail("the board cards must be dealt first");
   }
@@ -421,7 +429,7 @@ class Table {
     for (const card of left) {
       const slot = cards.find((c) => c.card === null) || fail(`seat ${p.seat} does not hold ${card}`);
       const again = this.reshuffled && p.folded && !p.cards.some((c) => c.card === card);
-      slot.card = again ? card : this.take(card);
+      slot.card = again ? card : this.take(card, true);
       slot.up = true;
     }
   }
@@ -539,9 +547,10 @@ class Table {
       }
       return;
     }
-    const pick = this.hand.game.streets[this.street].draw;
+    const { draw } = this.hand.game.streets[this.street], pick = pickOf(draw);
     if (isPick(a.type)) {
       if (pick !== a.type || this.toDraw[0] !== p.seat) fail(isPick(pick) && this.toDraw.length ? `seat ${this.toDraw[0]} must ${pick} first` : `there is no ${a.type} now`);
+      if (a.type === "pass") return this.passOn(p, a.cards, Number(draw[4]));
       if (a.type === "split" && a.cards.length !== this.cut) fail(this.cut ? `a split names ${this.cut} cards in this game` : "nothing in this game says what a split is for");
       const picked = [];
       for (const card of a.cards) {
@@ -557,7 +566,7 @@ class Table {
       return;
     }
     if (a.type === "draw") {
-      if (isPick(pick)) fail("there is no draw now");
+      if (pick) fail("there is no draw now");
       if (this.inTurn) {
         this.decided();
         if (this.toDeal.length) fail(`seat ${this.toDeal[0][0]} must be dealt cards first`);
@@ -600,6 +609,33 @@ class Table {
       if (a.amount <= highest) fail(`${a.type} to ${a.amount} is not above the bet of ${highest}`);
       this.pay(p, a.amount - p.bet);
     }
+  }
+
+  /** Everybody chooses before any card moves; in a file they say so from the left of the button. Then all of them go to the next player still in. */
+  passOn(p, cards, count) {
+    if (cards.length !== count) fail(`${count} card${count > 1 ? "s" : ""} must be passed here`);
+    const chosen = [];
+    for (const card of cards) {
+      if (card === "??") {
+        chosen.push(null);
+        continue;
+      }
+      const free = p.cards.filter((c) => !chosen.includes(c));
+      const slot = free.find((c) => c.card === card) || free.find((c) => c.card === null) || fail(`seat ${p.seat} does not hold ${card}`);
+      if (slot.card === null) slot.card = this.take(card, true);
+      chosen.push(slot);
+    }
+    this.passing.push([p, chosen]);
+    this.toDraw.shift();
+    if (this.toDraw.length) return;
+    for (const [q, gone] of this.passing) {
+      q.cards = q.cards.filter((c) => !gone.includes(c));
+      if (!gone.includes(null)) continue;
+      for (const c of q.cards) if (c.card !== null) this.loose.add(c.card); // any of the others may have gone
+      q.cards = q.cards.slice(gone.filter((c) => c === null).length).map(() => ({ card: null, up: false }));
+    }
+    this.passing.forEach(([, gone], k) => this.passing[(k + 1) % this.passing.length][0].cards.push(...gone.map((c) => c || { card: null, up: false })));
+    this.passing = [];
   }
 
   on_return(a, p) {
@@ -813,7 +849,7 @@ export function parse(source) {
     all = [data];
     if (data !== null && typeof data === "object" && !Array.isArray(data) && Object.hasOwn(data, "hands")) {
       fields(data, "file", ["v", "hands"]);
-      if (!VERSIONS.includes(data.v)) fail("file: only versions 1 to 15 and 17 can be read");
+      if (!VERSIONS.includes(data.v)) fail("file: only versions 1 to 17 can be read");
       all = list(data.hands, "hands", 1, LIMITS.hands);
     }
   } catch (e) {
@@ -894,7 +930,7 @@ export function fromRecord(rec) {
   // In a flip the ante is all that a player has in it. Somebody with fewer chips than the others has put in less.
   const antes = new Map(rec.kind === "flip" ? (rec.log || []).filter((e) => e.type === "ante").map((e) => [e.seat, e.amount]) : []), flip = Math.max(0, ...antes.values());
   const boards = rec.boards ? rec.boards.map(faces) : [faces(rec.board)];
-  const hand = { v: Math.max(rec.cents ? 8 : 0, rec.log?.some((e) => e.type === "straddle") ? 9 : 0, rec.rake ? 17 : 0, game.hands.some((h) => HANDS_15.includes(h)) ? 15 : game.hands.some((h) => HANDS_14.includes(h)) ? 14 : game.hands.some((h) => HANDS_13.includes(h)) ? 13 : game.hands.some((h) => HANDS_12.includes(h)) ? 12 : game.boards ? 11 : game.hands.some((h) => HANDS_10.includes(h)) ? 10 : picks(game) ? 7 : game.hands.some((h) => HANDS_6.includes(h)) ? 6 : game.hands.length > 2 ? 5 : rec.bomb ? 4 : newWords(game) ? 3 : boards.length) };
+  const hand = { v: Math.max(rec.cents ? 8 : 0, rec.log?.some((e) => e.type === "straddle") ? 9 : 0, rec.rake ? 17 : 0, game.streets.some((s) => pickOf(s.draw) === "pass") ? 16 : game.hands.some((h) => HANDS_15.includes(h)) ? 15 : game.hands.some((h) => HANDS_14.includes(h)) ? 14 : game.hands.some((h) => HANDS_13.includes(h)) ? 13 : game.hands.some((h) => HANDS_12.includes(h)) ? 12 : game.boards ? 11 : game.hands.some((h) => HANDS_10.includes(h)) ? 10 : picks(game) ? 7 : game.hands.some((h) => HANDS_6.includes(h)) ? 6 : game.hands.length > 2 ? 5 : rec.bomb ? 4 : newWords(game) ? 3 : boards.length) };
   if (rec.id !== undefined && rec.id !== null) hand.id = rec.id;
   if (rec.at !== undefined && rec.at !== null) hand.at = rec.at;
   Object.assign(hand, {
@@ -903,9 +939,14 @@ export function fromRecord(rec) {
     results: people.map((p) => ({ seat: p.seat, stack: 0 })),
   });
   const log = rec.log || [], draws = game.streets.some((s) => s.draw === true), splits = game.streets.some((s) => s.draw === "split"), picked = (seat) => log.some((e) => isPick(e.type) && e.seat === seat);
+  // Passing: your own passes tell what you were dealt, if you saw every one of them.
+  const passing = game.streets.some((s) => pickOf(s.draw) === "pass"), mine = log.filter((e) => e.type === "pass" && e.seat === me).length;
+  const given = passing && rec.passed?.length === mine ? rec.passed.map((x) => ({ gave: faces(x.gave), got: faces(x.got) })) : [];
+  const dealtFirst = (p) => (given.length === mine ? given.reduceRight((all, x) => [...all.filter((c) => !x.got.includes(c)), ...x.gave], faces(p.cards)) : []);
   const drawn = (seat) => log.filter((e) => e.type === "draw" && e.seat === seat).length;
   /** Your own cards after each draw. What was not seen follows from what was: kept cards stay in front, new ones come behind them. */
   const own = (p) => {
+    if (passing) return [dealtFirst(p)];
     if (picks(game) && !draws) { // three cards before, two after
       const end = faces(p.cards);
       if (splits) return [end, end];
@@ -971,6 +1012,10 @@ export function fromRecord(rec) {
       const before = held(seat, passed() - 1), after = held(seat, passed());
       const thrown = before && after ? before.filter((c) => c === "??" || !after.includes(c)) : [];
       add({ type, seat, cards: thrown.length === e.count ? thrown : Array(e.count).fill("??"), ...(e.open ? { open: true } : {}) });
+    } else if (type === "pass") {
+      const own = seat === me ? given[0]?.gave : e.to === me ? given[0]?.got : null;
+      add({ type, seat, cards: own || Array(e.count).fill("??") });
+      if (log[i + 1]?.type !== "pass") given.shift(); // the last one of this pass
     } else if (isPick(type)) {
       const before = held(seat, 0) || [], after = held(seat, draws ? 0 : 1) || [], thrown = before.filter((c) => !after.includes(c));
       add({ type, seat, cards: type === "split" ? after.length ? after.slice(0, cutOf(game)) : Array(cutOf(game)).fill("??") : thrown.length === 1 ? thrown : ["??"] });

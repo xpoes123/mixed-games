@@ -16,7 +16,7 @@ from playwright.sync_api import sync_playwright  # noqa: E402
 ON = {"rake": 5, "rake_cap": 30, "bounty": 15, "bounty_card": 25, "hot_streak": 10, "side": "squid", "side_amount": 20, "side_cap": 3, "choice": "hand", "bomb": 3, "credit": 5000, "run_twice": "ask"}
 OFF = {"rake": 0, "bounty": 0, "bounty_card": 0, "hot_streak": 0, "side": "off"}
 LINE = {"rake": ("Rake", "Rake 5%, up to 30"), "bounty": ("7-2 bounty", "7-2 bounty 15"), "bounty_card": ("Bounty card", "Bounty card 25"), "hot_streak": ("Hot streak", "Hot streak 10"), "side": ("Squid", "Squid 20, up to 3 each")}
-GAMES = ["nlhe", "plo", "drawmabacc"]
+GAMES = ["nlhe", "plo", "drawmabacc", "pass49"]
 
 
 def line(on, narrow):
@@ -69,7 +69,7 @@ def check(size, out, part):
 
 
 def everything(p, g, ev, need, shot, words, settled, fits, host, shut):
-    s = p.sim = table(); s.t.tick(s.now); narrow = p.w < 500
+    s = p.sim = table(); s.t.tick(s.now); narrow = p.w < p.h  # the upright table
     deal(s); s.version = 100; p.still(s.view()); g.wait_for_timeout(300)
     need(words(".msg") == line(ON, narrow), f"on arrival: {words('.msg')!r}, not {line(ON, narrow)!r}"); shot("arrival")
     # Each of them goes, and comes back: the line names what is left.
@@ -93,9 +93,14 @@ def everything(p, g, ev, need, shot, words, settled, fits, host, shut):
     shut(); g.keyboard.press("s"); g.get_by_role("tab", name="Host").click(); g.wait_for_timeout(400); fits("settings"); shot("settings")
     shown = ev("[...document.querySelectorAll('#set-host input[inputmode]')].filter(e=>e.checkVisibility()).map(e=>e.value)"); need({"15", "25", "10", "20", "30"} <= set(shown), f"the host's form shows {shown}"); shut()
     # Hands played through: plain, a bomb pot, and three parts. The seats, the chips and the ledger agree at each end.
-    for n, (game, bomb) in enumerate((("nlhe", False), ("nlhe", True), ("plo", True), ("drawmabacc", False), ("nlhe", False))):
+    for n, (game, bomb) in enumerate((("nlhe", False), ("nlhe", True), ("plo", True), ("drawmabacc", False), ("pass49", False), ("nlhe", False))):
         while s.t.hand: s.passive()
         deal(s, game, bomb); p.still(s.view()); g.wait_for_timeout(2700); settled(f"{game} dealt", s); shot(f"hand-{n}-dealt"); before = None
+        if game == "pass49":  # everybody picks at once, then the cards travel
+            while not s.t.hand.to_pass: s.passive()
+            p.still(s.view()); g.wait_for_timeout(500); settled("a pass", s); shot("pass"); s.passive(); p.push(); g.wait_for_timeout(900); settled("one is ready", s); shot("pass-ready")
+            while s.t.hand.to_pass: s.passive()
+            p.push(); g.wait_for_timeout(4600); settled("passed", s); shot("passed")
         while s.t.hand: before = s.view(); s.passive()
         p.still(before); g.wait_for_timeout(200); p.push(); at = time.time(); g.wait_for_timeout(1000)
         still_out = lambda: [x for x in ev(SAME, s.view()) if "stack" in x]

@@ -126,7 +126,8 @@ def record(hand, start, me, shown=None):
     return {"id": view["hand"], "game": view["game"], "button": view["button"], "stakes": asdict(hand.stakes), "me": me,
             "board": view["board"], **{k: view[k] for k in ("boards", "kind", "bomb", "double", "rake") if k in view}, "log": view["log"], "wins": view["wins"], "shown": shown or {},
             "players": [{"seat": p["seat"], "name": f"Seat {p['seat']}", "stack_start": start[p["seat"]], "end": p["stack"],
-                         "cards": p["cards"], "folded": p["folded"], "shown": p["shown"]} for p in view["players"]]}
+                         "cards": p["cards"], "folded": p["folded"], "shown": p["shown"]} for p in view["players"]],
+            "passed": next((p["passed"] for p in view["players"] if "passed" in p), [])}
 
 
 @pytest.fixture(scope="module")
@@ -224,6 +225,10 @@ def test_steps_match_the_engine_at_every_decision(played):
         assert len(states) == len(actions)
         for state, action in zip(states, actions):
             view = again.view(None)
+            if again.to_pass:  # a file tells it from the left of the button, whoever was first
+                assert state["to_call"] is None and state["street"] == again.view(None)["street"]
+                again.act(*action)
+                continue
             assert state["to_act"] == again.to_act and state["to_call"] == (None if action[1].startswith(("draw", "discard", "split")) else again.legal()["call"] or 0)
             assert state["pot"] == view["pot"] and state["street"] == view["street"]
             assert state["pots"] == [{**p, "seats": sorted(p["seats"])} for p in view["pots"]]
@@ -346,7 +351,7 @@ def test_records_of_stud_and_draw_hands():
 
 # ---- run twice: version 2, or that of the game
 
-SPLIT_V = dict.fromkeys(("drawmaha", "omahabac", "omahajack"), 3) | dict.fromkeys(("drawmabacc", "drawmajack"), 5) | {"tictac": 6, "tictacbacc": 12, "drawmaha49": 13, "tesseract": 14, "pineapple": 7, "sohe": 10, "sobacc": 15, "sojack": 15, "sodraw": 15}
+SPLIT_V = dict.fromkeys(("drawmaha", "omahabac", "omahajack"), 3) | dict.fromkeys(("drawmabacc", "drawmajack"), 5) | {"tictac": 6, "tictacbacc": 12, "drawmaha49": 13, "tesseract": 14, "pineapple": 7, "sohe": 10, "sobacc": 15, "sojack": 15, "sodraw": 15, "pass49": 16}
 
 
 def random_twice(seed):
@@ -355,7 +360,7 @@ def random_twice(seed):
     start = {s: r.choice([r.randint(11, 60), r.randint(20, 300), 200]) for s in sorted(r.sample(range(6), n))}
     d = Hand.new(f"t{seed}", READY[seed % len(READY)], list(start.items()), r.choice(list(start)), Stakes(), ask_runs=True).dump()
     hand = stacked(d, r)
-    while hand.to_act is not None:
+    while hand.to_act is not None or hand.to_pass:
         if draw(hand, r):
             continue
         legal = hand.legal()
@@ -463,6 +468,7 @@ def test_exports_hold_only_what_the_seat_saw(played):
         secret = hand.dump()["decks"][0]
         view = hand.view(me)
         seen = open_cards(hand) | {c["card"] for p in view["players"] for c in p["cards"] if "card" in c} | {c["card"] for b in view.get("boards", [view["board"]]) for c in b}
+        seen |= {c for p in view["players"] for x in p.get("passed", []) for c in x["gave"]}
         public = open_cards(hand) | {c["card"] for p in hand.view(None)["players"] for c in p["cards"] if "card" in c} | {c["card"] for b in view.get("boards", [view["board"]]) for c in b}
         text = hf.dumps(hf.dump_hand(hand, me, names={s: "Maya Q" for s in hand.stacks()}))
         anonymous = hf.dumps(hf.dump_hand(hand, me, names={s: "Maya Q" for s in hand.stacks()}, anonymous=True))

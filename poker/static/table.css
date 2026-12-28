@@ -1,6 +1,7 @@
 /* The table and its buttons, from design/feel.html. Everything is inside .ptable; colours come from app.css. */
 @property --t { syntax: "<number>"; inherits: false; initial-value: 0; }
 @keyframes table-late { from { opacity: 0 } }
+@keyframes table-fresh { from,60% { opacity: .9 } to { opacity: 0 } }
 @keyframes table-shake { 25% { translate: -6px } 50% { translate: 5px } 75% { translate: -3px } }
 
 /* However the page got zoomed (typing does it on some phones), two fingers always bring it back. */
@@ -101,8 +102,10 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   .card .f{transform:rotateY(180deg);background:var(--card-face);overflow:hidden}
   /* Also hidden for a browser that cannot hide the reverse of a turned card. It stays until a card that turns down has turned. */
   .card .f{visibility:hidden;transition:visibility 0s .2s}.card.up .f{visibility:visible;transition:none}
-  .card.short,&.four .slot{height:calc(var(--w)*1.15);margin-top:calc(var(--w)*-.575)} /* SHORT in table.js */
-  &.four:not(.large) .mark span{writing-mode:vertical-rl;white-space:nowrap;width:auto} /* beside sixteen cards a phone has no room for a line across */
+  .card.short,&.cut .slot{height:calc(var(--w)*1.15);margin-top:calc(var(--w)*-.575)} /* SHORT in table.js */
+  &.cut:not(.large) .mark span{writing-mode:vertical-rl;white-space:nowrap;width:auto} /* beside sixteen cards a phone has no room for a line across */
+  &.duo:not(.large) .mark{display:none}&.duo:not(.large) .stage:not(.bare) .pot{width:220px;margin-left:-110px;grid-auto-flow:column;align-items:baseline}&.duo .stage:not(.bare) .pot.parts{grid-template:none}
+  &.duo.large .mark.long span{white-space:normal;width:6.2em;text-align:center;line-height:1.2} /* Tic Tac Bacc ×2 on two lines */
   .card.short .s1{width:44%;bottom:7%}
   .card .r{position:absolute;left:8%;top:2%;font-size:calc(var(--w)*.66);line-height:1;font-weight:700;letter-spacing:-.03em;transform-origin:0 0}.card .r.ten{transform:scaleX(.72)}
   .card svg{position:absolute}
@@ -116,6 +119,7 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   .stage>.card{transition:opacity .25s}.stage>.card.away{opacity:0}&.square .stage>.card.away{opacity:.2}
   .telling>.card:not(.lit) .f:after{opacity:.55}.telling :is(.mark,.wanted){opacity:.35}.telling .seat:not(.tells) .plate{opacity:.62}
   /* on the square: the line and the two cards that the words under the table speak of, and the line that won */
+  .card.fresh .f:before{animation:table-fresh 2.3s ease-out} /* yours since the pass */
   .card.sure .f:before{opacity:.75;box-shadow:inset 0 0 0 1.5px #d9a520}.slot.sure{box-shadow:inset 0 0 0 1.5px #f5c542b0}
   .strike{z-index:9;width:0;height:0;display:none}.strike.on{display:block}.strike.over{z-index:27;mix-blend-mode:multiply}.strike i{position:absolute;left:0;top:-1.5px;height:3px;border-radius:2px;background:#f5a81c;transform-origin:0 50%}.large .strike i{top:-2px;height:4px}
   &:not(.large) .telling.doubled .pot{opacity:0} /* no room for more than the words under two boards on a phone */

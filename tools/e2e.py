@@ -270,7 +270,7 @@ class Player:
                 x, y = box["x"] + box["width"] * .3, box["y"] + box["height"] * .45
                 await (self.page.touchscreen.tap(x, y) if self.view is PHONE else self.page.mouse.click(x, y))
                 await asyncio.sleep(.35)
-            await expect(self.page.locator(".pills .dr span")).to_have_text({"discard": "Throw it away", "split": "Split them"}[pick["do"]] if pick else "Draw 2" if n == 2 else "Draw 1 face up")
+            await expect(self.page.locator(".pills .dr span")).to_have_text({"discard": "Throw it away", "split": "Split them", "pass": f"Pass {n}"}[pick["do"]] if pick else "Draw 2" if n == 2 else "Draw 1 face up")
             await self.page.locator(".pills .dr").click()
         else:
             await self.page.locator(".pills .swap").click()
@@ -372,10 +372,11 @@ async def join(w: World) -> str:
     await g.goto(f"/t/{w.code}")
     await expect(g.get_by_role("heading", name="Friday")).to_be_visible()
     await expect(g.get_by_text("Maya is hosting.")).to_be_visible()
+    await g.get_by_role("button", name="Take a seat").click()
     await g.locator("#ask").get_by_label("Your name", exact=True).fill("Leo")
     await g.get_by_label("Note to the host").fill("Sam's brother")
     await g.get_by_role("button", name="Ask for a seat").click()
-    await expect(g.get_by_role("heading", name="Waiting for the host")).to_be_visible()
+    await expect(g.get_by_role("heading", name="Asking Maya")).to_be_visible()
     assert guest.state is None, "a waiting person received a state"
     await w.approve(host, "Leo")
     await guest.until("a seat", lambda s: s["you"]["seat"] == 1)
@@ -440,13 +441,13 @@ async def pin(w: World) -> str:
     hand, cards = b.state["hand"]["hand"], b.cards()
     new = await w.person("Leo's new phone", PHONE)
     await new.page.goto(f"/t/{w.code}")
-    await new.button("I was already playing").click()
+    await new.button("I already have a seat").click()
     await new.page.get_by_label("Your name at the table").fill("Leo")
     await new.page.locator("#pin").get_by_label("6-digit PIN").fill("000000")
-    await new.button("Take my seat").click()
+    await new.button("Get my seat back").click()
     await expect(new.page.get_by_text("That did not match.")).to_be_visible()
     await new.page.locator("#pin").get_by_label("6-digit PIN").fill("246802")
-    await new.button("Take my seat").click()
+    await new.button("Get my seat back").click()
     await took_over(new, b, hand, cards)
     await w.play([a, new], 1)
     return "wrong PIN refused, right one took the seat mid hand, old page signed out"
@@ -576,7 +577,7 @@ async def headsup(w: World) -> str:
     return "blinds, order and button right in 2 hands, all in run twice after a reload"
 
 
-SPLIT = (("pineapple", None), ("sohe", "Hold'em"), ("sobacc", "Bacc"), ("sojack", "Blackjack"), ("sodraw", "Draw"), ("drawmaha", "Draw"), ("drawmaha49", "Points"), ("omahabac", "Bacc"), ("omahajack", "Blackjack"), ("drawmabacc", "Bacc"), ("drawmajack", "Blackjack"), ("tictacbacc", "Bacc"))
+SPLIT = (("pineapple", None), ("sohe", "Hold'em"), ("sobacc", "Bacc"), ("sojack", "Blackjack"), ("sodraw", "Draw"), ("drawmaha", "Draw"), ("drawmaha49", "Points"), ("omahabac", "Bacc"), ("omahajack", "Blackjack"), ("drawmabacc", "Bacc"), ("drawmajack", "Blackjack"), ("tictacbacc", "Bacc"), ("pass49", "Points"))
 
 
 async def hears(p: Player, words: str, seconds: float = 45) -> None:
@@ -699,12 +700,12 @@ async def watching(w: World) -> str:
     c = await w.person("Ines", PHONE)
     shot = lambda p, what: p.page.screenshot(path=SHOTS / f"watching-{what}.png")
     await c.page.goto(f"/t/{w.code}")
-    await c.page.locator("#ask-as").get_by_text("Watch").click()
+    await c.page.locator("#to-watch").click()
     await expect(c.page.locator("#ask [name=stack]")).to_be_hidden()
     await c.page.locator("#ask").get_by_label("Your name", exact=True).fill("Ines")
     await shot(c, "1-ask")
     await c.button("Ask to watch").click()
-    await expect(c.page.get_by_role("heading", name="Waiting for the host")).to_be_visible()
+    await expect(c.page.get_by_role("heading", name="Asking Maya")).to_be_visible()
     assert c.state is None, "a waiting person received a state"
     await expect(a.page.locator(".notice", has_text="Ines wants to watch")).to_be_visible()
     await shot(a, "2-host-is-asked")

@@ -9,7 +9,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_picks import FIVE, Page  # noqa: E402
 from check_table import Sim  # noqa: E402
 from poker.games import READY  # noqa: E402
-from poker.table import DRAW  # noqa: E402
 from playwright.sync_api import sync_playwright  # noqa: E402
 
 FORM = "#panel form:has(.games)"
@@ -18,7 +17,7 @@ CUT = """(root)=>[...document.querySelectorAll(root+' :is(.seg span,.sections bu
 
 def gameshort(t):
     """The name of the game as the felt has it, as far as it is the same on every screen."""
-    return {"nlhe": "HOLD'EM", "sohe": "SOHE", "tictac": "TIC TAC", "tictacbacc": "TIC TAC BACC", "plo": "PLO", "plo5": "PLO", "plo6": "PLO", "drawmaha49": "49"}.get(g := t.games[t.game_index], g.upper())
+    return {"nlhe": "HOLD'EM", "sohe": "SOHE", "sobacc": "SOHE BACC", "sojack": "SOHE JACK", "sodraw": "SOHE DRAW", "tictac": "TIC TAC", "tictacbacc": "TIC TAC BACC", "plo": "PLO", "plo5": "PLO", "plo6": "PLO", "drawmaha49": "49"}.get(g := t.games[t.game_index], g.upper())
 
 
 def random_games(pw, size, out):
@@ -59,7 +58,7 @@ def random_games(pw, size, out):
     drawn.select_option("double_bombs")
     on = form.locator("[name=games]:checked").evaluate_all("L=>L.map(b=>b.value)")
     tick = lambda ids, to: form.locator("[name=games]").evaluate_all("(L,[ids,to])=>L.forEach(b=>{if(ids.includes(b.value)&&b.checked!==to)b.click()})", [ids, to])
-    tick([x for x in on if x not in ("tictac", "tictacbacc")], False)
+    tick([x for x in on if x not in ("tesseract", "sodraw")], False)
     p.sent.clear()
     p.need(form.get_by_text("None of these games can have two boards").count() == 1, "two boards without a game for them: not said at the setting")
     form.locator(".btn.white").click()
@@ -90,7 +89,7 @@ def random_games(pw, size, out):
         g.wait_for_timeout(2500)  # the end of the hand is shown first, as the server leaves time for
         if i: p.need("Random next hand" in top(), f"after a hand the top says {top()}")
         if i == 1: p.shot("table-over")
-        s.now = max(s.now, t._deal_at() - DRAW)
+        s.now = max(s.now, t._draw_at())  # after a hand with a short wait that is the deal itself
         t.tick(s.now)
         p.push()
         said = next(x["text"] for x in reversed(t.log) if x["text"].startswith("Random game: "))

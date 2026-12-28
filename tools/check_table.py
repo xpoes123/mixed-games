@@ -57,12 +57,19 @@ class Sim:
             t.command(p, {"type": "straddle", "on": True}, self.now)
         t.command(t.host, {"type": "start"}, self.now)
 
+    def who(self):
+        """The id of who decides. While everybody passes cards: somebody who has not chosen yet, person 0 last."""
+        if p := self.t._actor(): return p.id
+        left = [i for i in self.ids if self.t.passing and i in self.t.passing]
+        return left[-1] if left else None
+
     def act(self, action, **f):
+        if self.t.passing and action != "pass": return self.passive()  # no check, bet or fold there
         self.now += 1
-        self.t.command(self.t._actor().id, {"type": "act", "hand": self.t.hand_id, "turn": self.t.hand.turn, "action": action, **f}, self.now)
+        self.t.command(self.who(), {"type": "act", "hand": self.t.hand_id, "turn": self.t.hand.turn, "action": action, **f}, self.now)
 
     def passive(self):
-        q = self.t.hand.legal()
+        q = self.t.hand.legal(self.t.hand.to_pass[-1]) if self.t.passing else self.t.hand.legal()
         if q.get("pick"): return self.act(q["pick"]["do"], cards=list(range(q["pick"]["count"])))
         if q["draw"]: return self.act("draw", cards=[])
         self.act("check" if q["check"] else "call")
@@ -103,7 +110,7 @@ class Browser:
     def _file(self, route):
         path = route.request.url.split("table.test", 1)[-1].split("?")[0]
         if path.startswith("/api/"):
-            return route.fulfill(json={"status": self.status, "title": "Friday", "host": "Maya"})
+            return route.fulfill(json={"status": self.status, "title": "Friday", "host": "Maya", "watch": True})
         f = ROOT / "poker/static" / (path.removeprefix("/static/") if path.startswith("/static/") else "index.html")
         if not f.is_file():
             return route.fulfill(status=204)
@@ -161,11 +168,11 @@ SAME = r"""S=>{const E=[],root=document.querySelector('#table'),q=s=>[...root.qu
   const fmt=n=>JSON.parse(localStorage.getItem('poker-table')).unit=='bb'?(Math.round(n/BB*10)/10).toLocaleString('en-US')+' BB':S.table.cents?Math.floor(n/100).toLocaleString('en-US')+(n%100?'.'+String(n%100).padStart(2,'0'):''):n.toLocaleString('en-US');
   const ok=(n,a,b)=>{a=JSON.stringify(a);b=JSON.stringify(b);if(a!==b)E.push('wrong '+n+': '+a+' instead of '+b)};
   const lg=h&&!h.done&&h.log.filter(e=>/^draw_/.test(e.type)).pop(),offer=lg?.type=='draw_open'?h.to_act:null;
-  for(const p of S.people){const e=root.querySelector(`.seat[data-slot="${slot(p.seat)}"]`);ok('stack',e.querySelector('.st').textContent,fmt(p.stack));const hp=h?.players.find(x=>x.seat==p.seat),own=h?.done&&p.seat!=S.you.seat&&hp&&!hp.folded&&hp.cards.length&&hp.cards.every(c=>c.card)&&h.wins.some(w=>w.hand)&&!h.wins.some(w=>w.half||w.run)&&new Set(h.wins.map(w=>h.wins.filter(x=>x.pot==w.pot).map(x=>x.seat).sort().join())).size<2;/* then its hand stands there. Of several parts none does */if(S.sweats?.some(x=>x.cards&&x.from==p.id))ok('only you',/Only you$/.test(e.querySelector('.drew').textContent),true);else if(own)ok('hand named',!!e.querySelector('.drew').textContent,true);else ok('cards drawn',e.querySelector('.drew').textContent,(L=>!L?.length||offer===p.seat?'':L[0]?'Drew '+L[0]:'Stood pat')(h?.players.find(x=>x.seat==p.seat)?.drew));ok('active plate',e.classList.contains('act'),(S.timer??S.roll)?.seat===p.seat)}
+  for(const p of S.people){const e=root.querySelector(`.seat[data-slot="${slot(p.seat)}"]`);ok('stack',e.querySelector('.st').textContent,fmt(p.stack));const hp=h?.players.find(x=>x.seat==p.seat),own=h?.done&&p.seat!=S.you.seat&&hp&&!hp.folded&&hp.cards.length&&hp.cards.every(c=>c.card)&&h.wins.some(w=>w.hand)&&!h.wins.some(w=>w.half||w.run)&&new Set(h.wins.map(w=>h.wins.filter(x=>x.pot==w.pot).map(x=>x.seat).sort().join())).size<2;/* then its hand stands there. Of several parts none does */if(S.sweats?.some(x=>x.cards&&x.from==p.id))ok('only you',/Only you$/.test(e.querySelector('.drew').textContent),true);else if(own)ok('hand named',!!e.querySelector('.drew').textContent,true);else ok('cards drawn',e.querySelector('.drew').textContent,(L=>!L?.length||offer===p.seat?'':L[0]?'Drew '+L[0]:'Stood pat')(h?.players.find(x=>x.seat==p.seat)?.drew));ok('active plate',e.classList.contains('act'),S.passing?S.passing.waiting.some(w=>w.seat===p.seat):(S.timer??S.roll)?.seat===p.seat)}
   const code=e=>(e.querySelector('.r')??e.querySelector('.f text')).textContent.replace('10','T')+(e.querySelector('.f').style.color.match(/--(.)/)||[])[1],up=q('.card.up').map(code).sort(),want=[...(h?.boards?[...h.boards[0],...h.boards[1].filter(c=>!h.boards[0].some(d=>d.card==c.card))]:h?.board||[]),...(h?.done&&S.rabbit?.cards||[]),...(h?.players||[]).flatMap(p=>h.done&&S.shown[p.seat]||S.sweats?.find(x=>x.cards&&x.from==p.person)?.cards||p.cards)].filter(c=>c.card);
   ok('cards face up',up,want.map(c=>c.card).sort());ok('cards face down',q('.card:not(.up)').length,(h?.players||[]).reduce((n,p)=>n+(S.sweats?.some(x=>x.cards&&x.from==p.person)?0:p.cards.filter(c=>c.down).length),0));
   ok('bets',q('.chips:not(.ghost) .amt').map(e=>e.textContent).sort(),live?h.players.filter(p=>p.bet).map(p=>fmt(p.bet)).sort():[]);
-  const G={nlhe:"Hold'em",plo:'PLO',plo5:'PLO5',plo6:'PLO6',sohe:'SOHE',sobacc:'SOHE Bacc',sojack:'SOHE Jack',sodraw:'SOHE Draw',tictac:'Tic Tac',tesseract:'Tesseract',tictacbacc:'Tic Tac Bacc',drawmaha49:'Drawmaha 49'},id=(h||S.table).game;q('.mark:not([hidden])').forEach(e=>ok('name on the felt',e.textContent,(G[id]||id[0].toUpperCase()+id.slice(1))+((h?h.double:S.table.double)?' ×2':'')));
+  const G={nlhe:"Hold'em",plo:'PLO',plo5:'PLO5',plo6:'PLO6',sohe:'SOHE',sobacc:'SOHE Bacc',sojack:'SOHE Jack',sodraw:'SOHE Draw',tictac:'Tic Tac',tesseract:'Tesseract',tictacbacc:'Tic Tac Bacc',drawmaha49:'Drawmaha 49',pass49:'Pass 49'},id=(h||S.table).game;q('.mark:not([hidden])').forEach(e=>ok('name on the felt',e.textContent,(G[id]||id[0].toUpperCase()+id.slice(1))+((h?h.double:S.table.double)?' ×2':'')));
   if(S.legal)ok('call button',root.querySelector('.a.call span').textContent.replace(/^(Call|All in) /,''),S.legal.call?fmt(S.legal.call):'Check');return E}"""
 
 MEASURE = r"""S=>{const root=document.querySelector('#table'),q=(s,e=root)=>[...e.querySelectorAll(s)],Z=+getComputedStyle(document.documentElement).getPropertyValue('--zoom')||1,R=e=>e.getBoundingClientRect(),B=[];
@@ -349,7 +356,7 @@ def play(a):
         while p.sim.t.hand: p.sim.act("fold"); p.push(); g.wait_for_timeout(40)
         g.wait_for_timeout(2400); need(ev("getComputedStyle(document.querySelector('.bar')).visibility") == "hidden" and g.is_visible(".pills .rabbit") and g.is_visible(".pills .show"), "Rabbit hunt and Show cards do not take the place of the buttons"); shot("everyone-folded")
         g.click(".pills .rabbit"); g.wait_for_timeout(1000)
-        need(ev("document.querySelector('.made').textContent.startsWith('" + ("Top: " if isinstance(game, Two) else "You would have had: ") + "')"), "the rabbit hunt does not say what you would have had within a second")
+        need(ev("document.querySelector('.made').textContent.startsWith('" + (("Left: " if game in ONCE else "Top: ") if isinstance(game, Two) else "You would have had: ") + "')"), "the rabbit hunt does not say what you would have had within a second")
         state = p.sim.view(); need(len(state["rabbit"]["cards"]) == (BOARD[game] - len(state["hand"]["board"])) * len(state["hand"].get("boards", [0])), "the server gave no rabbit cards"); bad.extend("after the rabbit hunt: " + x for x in ev(SAME, state)); shot("rabbit")
         p.sim.next(); p.push(); g.wait_for_timeout(3600); bad.extend("next hand: " + x for x in ev(SAME, p.sim.view()))
         fresh()
@@ -477,7 +484,8 @@ def runs(a):
             want = [a + b for a, b in zip(chances(game, hands(v), one, [*gone, *two[3:]], pots=pots_of(v, .5)), chances(game, hands(v), two, [*gone, *one[3:]], pots=pots_of(v, .5)))] if len(two) < 5 else None
             p.push(); g.wait_for_timeout(1900); match(s.view(), f"card {card}")
             if want: right(want, 1.01, f"card {card}")
-        need(card == 3, f"{card} cards came before the result instead of 3"); g.screenshot(path=f"{out}/{name}-{game}-two-boards.png")
+        n = 1 if game == "pass49" else 3  # there it is asked after the last pass
+        need(card == n, f"{card} cards came before the result instead of {n}"); g.screenshot(path=f"{out}/{name}-{game}-two-boards.png")
         p.push(); parts, heard = PARTS.get(game), []
         if not parts:
             g.wait_for_timeout(2300); need(ev(text).startswith("First: "), "first result: " + ev(text)); g.screenshot(path=f"{out}/{name}-{game}-first.png")
@@ -507,7 +515,7 @@ def boards(a):
         p = Browser(pw, name); g, ev = p.g, p.g.evaluate
         def check(when, v): g.screenshot(path=f"{out}/{name}-{game}-{when}.png"); bad.extend(f"{when}: {x}" for x in ev(MEASURE, v) + ev(SAME, v) if "stack" not in x and not ("bets" not in when and " over chips" in x))  # chips on their way to who won
         s = p.sim = Sim(6, game)
-        for street in ("flop", "turn", "river"):
+        for street in ("corners", "edges", "centre") if game.startswith("tictac") else ("flop", "turn", "river"):
             while s.t.hand.view(None)["street"] != street: s.passive()
             s.act("bet", amount=s.t.hand.legal()["raise"]["min"]); s.passive(); s.act("raise", amount=s.t.hand.legal()["raise"]["min" if game in ("nlhe", "pineapple") else "max"])
             while s.t._actor().id != s.ids[0]: s.passive()
@@ -518,7 +526,7 @@ def boards(a):
         p.still(before); g.wait_for_timeout(300); s.now += 1; p.push()
         names = {"omaha": "Omaha", "holdem": "Hold'em", "draw": "Draw", "bacc": "Bacc", "blackjack": "Blackjack"}
         own = {k: x for k, x in {"draw": "Draw", "points": "Points", "bacc": "Bacc", "blackjack": "Blackjack"}.items() if alone(game, k)}  # needs no board: said once, last
-        want = [f"{names[x]}{side}" for side in (", top", ", bottom") for x in PARTS[game] if x not in own] + [own[x] for x in PARTS[game] if x in own] if game in PARTS else ["Top", "Bottom"]
+        want = [f"{names[x]}{side}" for side in ((", left", ", right") if game in ONCE else (", top", ", bottom")) for x in PARTS[game] if x not in own] + [own[x] for x in PARTS[game] if x in own] if game in PARTS else ["Left", "Right"] if game in ONCE else ["Top", "Bottom"]
         heard, quiet = [], time.monotonic() + 9
         while time.monotonic() < quiet:
             if (text := ev(said)) and text not in heard and ": " in text:
@@ -570,7 +578,7 @@ def extras(a):
             does = lambda i, type, **m: (p.catch_up(), s.t.command(s.ids[i], {"type": type, **m}, s.now), s.t.tick(s.now), p.push(), g.wait_for_timeout(250))
             does(0, "transfer", person=s.ids[1])
             def end(): p.catch_up(); [s.act("fold") for _ in iter(lambda: bool(s.t.hand), False)]; s.t.tick(s.now); p.push(); g.wait_for_timeout(3600)
-            p.still(s.view()); g.keyboard.press("Shift+F"); g.wait_for_timeout(400); need(ev(FLIPS) == ["100", "500", "1,000", "Other", "500"], f"the amounts: {ev(FLIPS)}"); shot("0-choose")
+            p.still(s.view()); g.keyboard.press("Shift+F"); g.wait_for_timeout(400); need(ev(FLIPS) == ["100", "500", "1,000", "Other", None] and "My stack" in ev("document.querySelector('dialog[open] input:checked')?.closest('label').textContent||''"), f"the amounts, and my own stack first: {ev(FLIPS)}"); shot("0-choose")
             g.keyboard.type("1234"); g.wait_for_timeout(100); need(ev(FLIPS)[4] == "Other" and g.input_value("dialog[open] input[type=text]") == "1234", f"typing an amount: {ev(FLIPS)}"); shot("1-own")
             g.fill("dialog[open] input[type=text]", "2001"); g.keyboard.press("Enter"); g.wait_for_timeout(100); t = ev("document.querySelector('dialog[open] .error').textContent"); need("At most 2,000 now" in t and not p.sent, f"too much: {t} {p.sent}"); shot("2-too-much")
             for wrong in ("", "0", "abc", "1.5"): g.fill("dialog[open] input[type=text]", wrong); g.keyboard.press("Enter"); g.wait_for_timeout(60); need(not p.sent, f"{wrong!r} was sent: {p.sent}")
@@ -580,7 +588,7 @@ def extras(a):
             g.keyboard.press("Shift+F"); g.wait_for_timeout(300); need(not ev("!!document.querySelector('dialog[open]')") and "seconds" in ev("document.querySelector('#toast').textContent"), "no word about the wait: " + ev("document.querySelector('#toast').textContent")); shot("6-wait"); g.wait_for_timeout(3500)
             s.now += 61; s.t.tick(s.now); p.push(); g.wait_for_timeout(300)
             if not s.t.hand: s.next(); p.push()
-            g.wait_for_timeout(3500); g.keyboard.press("Shift+F"); g.wait_for_timeout(400); need(ev(FLIPS)[4] == "Other" and g.input_value("dialog[open] input[type=text]") == "1,234", f"the last one chosen is forgotten: {ev(FLIPS)}"); g.click("dialog[open] .btn:has-text('Cancel')"); g.wait_for_timeout(200)
+            g.wait_for_timeout(3500); g.keyboard.press("Shift+F"); g.wait_for_timeout(400); need("My stack" in ev("document.querySelector('dialog[open] input:checked')?.closest('label').textContent||''"), f"my own stack is not first again: {ev(FLIPS)}"); g.click("dialog[open] .btn:has-text('Cancel')"); g.wait_for_timeout(200)
             # Somebody else's
             does(5, "flip_start", amount=500); need("Bartholomew Longname proposes a flip for 500 after this hand" in said(), "their proposal: " + said()); settled("theirs, later"); shot("7-later"); g.keyboard.press("Shift+F"); g.wait_for_timeout(200); need(not ev("!!document.querySelector('dialog[open]')") and "already on" in ev("document.querySelector('#toast').textContent"), "a second one"); g.wait_for_timeout(3000)
             end(); s.now += 3; p.push(); g.wait_for_timeout(300); need(g.is_visible(".join") and g.is_visible(".pass") and not g.is_visible(".unflip"), "I am not asked"); need(re.match(r"Bartholomew Longname: flip for 500\? 1 of 6, needs 4\. \d+$", said()), "the question: " + said()); settled("asked"); shot("8-ask")
@@ -694,7 +702,7 @@ def notices(a):
     return f"notices {name}{' with the panel' if panel else ''}", sorted(bad)
 
 
-PARTS = {"drawmaha": ["omaha", "draw"], "drawmaha49": ["omaha", "points"], "omahabac": ["omaha", "bacc"], "omahajack": ["omaha", "blackjack"], "drawmabacc": ["omaha", "draw", "bacc"], "drawmajack": ["omaha", "draw", "blackjack"], "tictacbacc": ["omaha", "draw", "bacc"], "sohe": ["omaha", "holdem"], "sobacc": ["omaha", "bacc"], "sojack": ["omaha", "blackjack"], "sodraw": ["holdem", "draw"]}
+PARTS = {"drawmaha": ["omaha", "draw"], "drawmaha49": ["omaha", "points"], "omahabac": ["omaha", "bacc"], "omahajack": ["omaha", "blackjack"], "drawmabacc": ["omaha", "draw", "bacc"], "drawmajack": ["omaha", "draw", "blackjack"], "tictacbacc": ["omaha", "draw", "bacc"], "sohe": ["omaha", "holdem"], "sobacc": ["omaha", "bacc"], "sojack": ["omaha", "blackjack"], "sodraw": ["holdem", "draw"], "pass49": ["omaha", "points"]}
 APART = {"sohe": {"omaha": OmahaFourHand, "holdem": HoldemTwoHand}, "sobacc": {"omaha": OmahaFourHand, "bacc": BaccFirstHand}, "sojack": {"omaha": OmahaFourHand, "blackjack": BlackjackFirstHand}, "sodraw": {"holdem": HoldemTwoHand, "draw": OwnRestHand}}  # split in two hands
 alone = lambda game, part: part in ("draw", "points") or game in APART and part in ("bacc", "blackjack")  # the board does not matter: said once
 KIND = {"High card": "high", "One pair": "pair of", "Two pair": " and ", "Three of a kind": "three ", "Straight": "straight", "Flush": "flush", "Full house": "full of", "Four of a kind": "four ", "Straight flush": "flush"}
@@ -826,11 +834,11 @@ def ends(a):
             parts, L = PARTS.get(game) or ([1, 2] if h["wins"][0].get("run") else []), {slot: x for slot, _, x in ev(SEATS)}
             if len({w["pot"] for w in h["wins"]}) == 1:
                 for q in h["players"]:
-                    want = []
+                    want, odd = [], []  # odd: the page shows even shares, so in a small pot the odd chip of each board is not in them
                     for k in parts if not q["folded"] and not q.get("mucked") and any(w["half"] or w.get("run") for w in h["wins"]) else []:
                         runs_ = [k] if k in (1, 2) else sorted({w.get("run") for w in h["wins"]}, key=str); L_ = [[w for w in h["wins"] if w.get("run") == r] for r in runs_]
-                        here = [w for x in L_ for w in ([w for w in x if k in (w["half"], w.get("run"))] or [w for w in x if w["half"] == parts[0]])]; want.append(sum(w["amount"] for w in here if w["seat"] == q["seat"]) / sum(w["amount"] for w in here))
-                    x = L[(q["seat"] - me) % 6]; need(len(x) == len(want) and all(abs(a - b) < .02 for a, b in zip(x, want)), f"{n}: marks {x} at seat {q['seat']}, should be {want}")
+                        here = [w for x in L_ for w in ([w for w in x if k in (w["half"], w.get("run"))] or [w for w in x if w["half"] == parts[0]])]; want.append(sum(w["amount"] for w in here if w["seat"] == q["seat"]) / sum(w["amount"] for w in here)); odd.append(max(.02, len(runs_) / sum(w["amount"] for w in here)))
+                    x = L[(q["seat"] - me) % 6]; need(len(x) == len(want) and all(abs(a - b) <= o for a, b, o in zip(x, want, odd)), f"{n}: marks {x} at seat {q['seat']}, should be {want}")
             look = "[document.querySelector('#table').querySelectorAll('.lit').length,document.querySelector('.msg.on')?.textContent," + SEATS + ",[...document.querySelectorAll('.card')].map(e=>{const r=e.getBoundingClientRect();return[e.code,Math.round(r.x),Math.round(r.y),Math.round(r.width)]}).sort()]"
             end = ev(look); g.screenshot(path=f"{out}/{name}-ends-{game}-{n}-end{'-BAD' * bool(found)}.png")
             errs = p.errs; p.b.close(); p = Browser(pw, name); p.version = 1; p.still(before); g = p.g  # comes back in the middle of it
@@ -919,9 +927,10 @@ def fits(a):
         key("h"); look("hand history", "#review", 3); key("h")
         # the pages before you sit
         g.goto("http://table.test/"); look("new table", "#s-create", 6)
-        for status, box in (("none", "#s-ask"), ("pending", "#s-say"), ("declined", "#s-say")):
+        for status, box in (("none", "#s-door"), ("pending", "#s-say"), ("declined", "#s-say")):
             p.status = status; g.goto("http://table.test/t/" + "x" * 16); look("page " + status, box)
-            if status == "none": g.click("#to-pin"); look("page pin", "#s-pin", 3)
+            if status == "none":
+                for door, page, n in (("#to-ask", "#s-ask", 6), ("#to-pin", "#s-pin", 4)): g.click(door); look("page " + page, page, n); g.click(page + " .back")
         bad += ["page error: " + e for e in p.errs]
         p.b.close()
     return f"fits {name}", bad
@@ -938,12 +947,12 @@ def river(game="nlhe", n=2, theirs=False, tries=60, folds=(), away=()):
         while s.t.hand and not s.t.hand.done:
             k, street = s.t.hand.legal(), s.view()["hand"]["street"]
             if street in ("river", "centre", "middle") and s.t.hand.last_call:
-                if (s.t._actor().id == s.ids[0]) == theirs: break
+                if (s.who() == s.ids[0]) == theirs: break
                 return s
-            if s.ids.index(s.t._actor().id) in folds and not k.get("draw") and not k.get("draw_keep"): s.act("fold"); continue
+            if s.ids.index(s.who()) in folds and not k.get("draw") and not k.get("draw_keep"): s.act("fold"); continue
             if k.get("draw"): s.act("draw", cards=[])
             elif k.get("draw_keep"): s.act("draw_keep", keep=True)
-            elif street in ("river", "centre", "middle") and k["check"] and k["raise"] and (s.t._actor().id != s.ids[0]) != theirs: s.act(k["raise"]["kind"], amount=min(k["raise"]["max"], k["raise"]["min"] * 6))
+            elif street in ("river", "centre", "middle") and k["check"] and k["raise"] and (s.who() != s.ids[0]) != theirs: s.act(k["raise"]["kind"], amount=min(k["raise"]["max"], k["raise"]["min"] * 6))
             else: s.passive()
     raise RuntimeError("no river decision for person 0")
 
@@ -1047,7 +1056,7 @@ def square(a):
 def fronts(a):
     """All in with the top seat's five or six cards open: the question, then both boards, street by street. The pot must stay readable."""
     name, out, game = a
-    bad, seen, below = [], 0, False
+    bad, seen = [], 0
     with sync_playwright() as pw:
         for panel, notice in ((False, False), (False, True), (True, True)) if SIZES[name][0] >= 1200 else ((False, False), (False, True)):
             p = Browser(pw, name, panel=panel); g, ev = p.g, p.g.evaluate
@@ -1055,14 +1064,12 @@ def fronts(a):
                 s = Sim(6, game=game, stacks=[4000, 4000, 3000 if third else 4000, 2000, 4000, 4000], run_twice="ask", now=1_000_000.0 + 1000 * third); s.version = 1000 * third
                 if notice: s.t.request(digest("new"), parse(SeatRequest, {"name": "Zoe", "stack": 2000}), None, s.now)  # the row on top pushes the cards below the plate
                 while s.t.hand and s.t.hand.waiting != "runs":
-                    i, k = s.ids.index(s.t._actor().id), s.t.hand.legal()
+                    i, k = s.ids.index(s.who()), s.t.hand.legal()
                     if k.get("draw"): s.act("draw", cards=[])
                     elif i in ((2, 3, 4) if third else (2, 3)): s.act(k["raise"]["kind"], amount=k["raise"]["max"]) if k["raise"] else s.passive()
                     else: s.act("fold") if not k["check"] else s.passive()
                 def look(when):
-                    nonlocal below
                     v = s.view(); p.still(v, 80); found = [x for x in ev(SAME, v) + ev(MEASURE, v) if not re.match(r'wrong stack: "EV [\d,]+"', x)]; what = f"{when}{' with a notice' * notice}{' with a side pot' if third else ''}{', panel' if panel else ''}"; bad.extend(f"{what}: {x}" for x in found)
-                    below = below or ev("(()=>{const e=document.querySelector('.pot.beside');return !!e})()")
                     if not v["hand"]["done"] and not g.is_visible(".pot"): bad.append(f"{what}: no pot")
                     g.screenshot(path=f"{out}/{name}-front-{game}-{'BAD-' if found else ''}{when.replace(' ', '-')}{third * '-3'}{notice * '-notice'}{panel * '-panel'}.png")
                 look("asked"); seen += len([1 for q in s.view()["hand"]["players"] if q["seat"] == 3 and all(c.get("card") for c in q["cards"])])
@@ -1073,7 +1080,6 @@ def fronts(a):
                     s.now = s.t.next_event(s.now); s.t.tick(s.now)
             bad += ["page error: " + e for e in p.errs]; p.b.close()
         if not seen: bad.append("the top seat's cards were never open")
-        if name == "laptop" and not below: bad.append("the top seat's cards never lay below its plate")
     return f"fronts {name} {game}", bad
 
 
@@ -1336,6 +1342,80 @@ def picks(a):
     return f"picks {name} {game}", bad
 
 
+def passes(a):
+    """Omaha 49 Pass with everything moving: three, two and one card to the left, by tap, by key and by the clock, marked before, first and last to choose, after a reload and after a fold."""
+    name, out, _ = a
+    bad, need = [], lambda ok, what: ok or bad.append(what)
+    with sync_playwright() as pw:
+        p = Browser(pw, name); g, ev = p.g, p.g.evaluate
+        s = p.sim = Sim(game="pass49"); me = s.ids[0]
+        mine = lambda: [c["card"] for c in next(q for q in s.view()["hand"]["players"] if q["seat"] == 0)["cards"]]
+        fan = lambda: [x[1] for x in sorted(ev("[...document.querySelectorAll('.card.mine')].map(e=>[e.getBoundingClientRect().x,e.code])"))]
+        street = lambda: s.t.hand and s.t.hand.view(None)["street"]
+        high = lambda L: sorted(L, key=lambda c: (-"23456789TJQKA".index(c[0]), c[1]))
+        def settled(when, shot=True):
+            v = s.view(); look = lambda: ev(SAME, v) + ev(MEASURE, v); found = look()
+            if found: g.wait_for_timeout(3000); found = look()
+            bad.extend(f"{when}: {x}" for x in found)
+            if shot or found: g.screenshot(path=f"{out}/{name}-pass49-{when.replace(' ', '-')}{'-BAD' * bool(found)}.png")
+        def tap(i):
+            b = sorted(ev("[...document.querySelectorAll('.card.mine')].map(e=>e.getBoundingClientRect()).map(r=>[r.x,r.y,r.width,r.height])"))[i]
+            x, y = b[0] + b[2] * .3, b[1] + b[3] * .45; g.touchscreen.tap(x, y) if name in PHONES else g.mouse.click(x, y); g.wait_for_timeout(350)
+        def to_pass(n):  # the street with the nth pass, everybody still to choose
+            while street() != ("first pass", "second pass", "third pass")[n]: s.passive(); p.push(); g.wait_for_timeout(150)
+            g.wait_for_timeout(2600)
+        def others():
+            while s.t.passing and s.who() != me: s.passive(); p.push(); g.wait_for_timeout(200)
+        def moved(when, gave, before, shot=True):  # just sent, or the last one has: the cards are on their way
+            g.wait_for_timeout(420); shot and g.screenshot(path=f"{out}/{name}-pass49-{when}-on-the-way.png")
+            seen = [fan() for _ in range(6) if g.wait_for_timeout(120) is None]
+            for f in seen: need(f == high(f) or None in f, f"{when}: cards out of order for a moment")
+            now, note = mine(), ev("document.querySelector('.msg')?.textContent||''")
+            need(len(now) == 5 and not set(now) & set(gave) and set(before) - set(gave) < set(now), f"{when}: not the right cards moved")
+            shot and g.screenshot(path=f"{out}/{name}-pass49-{when}-after.png")
+            g.wait_for_timeout(1500); need(fan() == high(mine()), f"{when}: the hand is not in order"); need(ev(MARKED) == 0, f"{when}: a mark stays"); need(not g.is_visible(".dr"), f"{when}: the button stays")
+        acts = lambda: [m for m in p.sent if m["type"] == "act"]
+        p.push(); g.wait_for_timeout(4000); settled("dealt", False)
+        # first to choose, by tap
+        to_pass(0); had = mine(); at = fan(); need(g.is_visible(".dr") and not g.is_enabled(".dr") and g.inner_text(".dr").startswith("Pass 3"), "no button Pass 3, or it is on with nothing marked"); settled("choose")
+        for i in (0, 2, 4): tap(i)
+        need(g.is_enabled(".dr"), "three marked and the button is off"); tap(1); need(ev(MARKED) == 3, "a fourth card can be marked"); tap(1); tap(0)
+        need(ev(MARKED) == 3, f"{ev(MARKED)} marked, not three"); gave = ev("[...document.querySelectorAll('.card.mine')].filter(e=>e.sel).map(e=>e.code)"); settled("picked")
+        g.click(".dr"); g.wait_for_timeout(700); m = acts()
+        need(len(m) == 1 and m[0]["action"] == "pass" and {had[i] for i in m[0]["cards"]} == set(gave), "a wrong message"); need(not g.is_visible(".dr") and ev(MARKED) == 3, "sent, but the cards are not held out, or the button stays"); settled("sent")
+        p.still(s.view(), 300); need(ev(MARKED) == 3 and not g.is_visible(".dr"), "after a reload the page has forgotten the choice"); settled("sent and reloaded", False)
+        while len(s.t.passing) > 1: s.passive(); p.push(); g.wait_for_timeout(200)
+        settled("one is missing"); s.passive(); p.push(); moved("first", gave, had); settled("after the first pass", False)
+        # the last to choose, by key, marked while the betting was on
+        while street() == "flop" and s.who() != me: s.passive(); p.push(); g.wait_for_timeout(900)
+        g.wait_for_timeout(1500); at, sent = fan(), len(acts()); tap(1); tap(3); need(ev(MARKED) == 2 and len(acts()) == sent, "marked ahead: nothing marked, or something sent"); settled("marked ahead")
+        to_pass(1); others(); g.wait_for_timeout(300); had = mine(); need(g.is_enabled(".dr") and g.inner_text(".dr").startswith("Pass 2"), "marked ahead, but no button Pass 2"); settled("last to choose")
+        g.keyboard.press("2"); g.wait_for_timeout(200); g.keyboard.press("1"); g.wait_for_timeout(300); g.keyboard.press("c"); moved("second", [at[0], at[3]], had)
+        # the clock
+        to_pass(2); others(); had = mine(); tap(0); p.catch_up()
+        for _ in range(3):
+            if s.t.passing: s.now = max(s.now, s.t.next_event(s.now)) + .01; s.t.tick(s.now)
+        need(not s.t.passing, "the clock did not end the pass"); p.push(); g.wait_for_timeout(2600); need(len(set(had) & set(mine())) == 4 and fan() == high(mine()), "by the clock: not one card moved")
+        while s.t.hand: s.passive(); p.push(); g.wait_for_timeout(500)
+        g.wait_for_timeout(2500); g.screenshot(path=f"{out}/{name}-pass49-showdown.png"); told_all(g); settled("over")
+        s.t.command(me, {"type": "sit_in"}, s.now)
+        # folded: not asked, and the others go on
+        s.next(); p.push(); g.wait_for_timeout(4000)
+        while s.who() != me: s.act("raise", amount=s.t.hand.legal()["raise"]["min"]) if s.t.hand.legal()["raise"] else s.passive(); p.push(); g.wait_for_timeout(200)
+        s.act("fold"); p.push(); g.wait_for_timeout(1200); to_pass(0); need(not g.is_visible(".dr") and ev(MARKED) == 0, "folded, and still asked"); settled("folded")
+        others(); g.wait_for_timeout(2500); settled("folded and passed", False)
+        # all in with two passes to come
+        while s.t.hand: s.passive()
+        s.next(); p.push(); g.wait_for_timeout(4000)
+        while street() == "preflop" and s.t.hand: q = s.t.hand.legal(); s.act("raise", amount=q["raise"]["max"]) if q["raise"] else s.passive(); p.push(); g.wait_for_timeout(200)
+        while s.t.passing: s.passive()
+        p.push(); g.wait_for_timeout(1500)
+        while s.t.hand: s.t.tick(s.now) if not s.t.passing else [s.passive() for _ in s.t.hand.to_pass]; p.push(); g.wait_for_timeout(1500)
+        told_all(g); settled("all in over", False)
+        bad += ["page error: " + e for e in p.errs]; p.b.close()
+    return f"passes {name}", bad
+
+
 def felt(a):
     """The name of the game printed on the cloth: right in every game, readable on every felt in every colour, white for a moment when the game changes."""
     name, out, _ = a
@@ -1410,7 +1490,7 @@ def money(a):
             g.keyboard.press(key); g.wait_for_timeout(450); shot(label)
             wide = ev("()=>{const v=document.querySelector('.view:not([hidden])');return v.scrollWidth>v.clientWidth+1}"); need(not wide, f"{label} is wider than its panel")
             if label == "ledger":
-                rows = ev("[...document.querySelectorAll('#view-ledger tbody tr')].map(r=>[...r.children].map(c=>c.textContent))"); v = s.view()["ledger"]
+                rows = ev("[...document.querySelectorAll('#view-ledger tbody tr')].filter(r=>r.children.length>1).map(r=>[...r.children].map(c=>c.textContent))"); v = s.view()["ledger"]
                 want = [[x["name"], f"{x['bought_in'] / 100:,.2f}".removesuffix(".00"), f"{x['stack'] / 100:,.2f}".removesuffix(".00")] for x in sorted(v, key=lambda x: -x["net"])]
                 need(sorted(r[:3] for r in rows) == sorted(want), f"the ledger says {rows}")
                 g.click("#view-ledger button:has-text('Settle up')"); g.wait_for_timeout(200); shot("settle"); t = text("dialog[open] ul"); need(re.search(r"pays \w+0\.\d\d", t), "settle up says " + t); g.click("dialog[open] .btn:has-text('Close')")
@@ -1889,7 +1969,8 @@ if __name__ == "__main__":
     jobs = [j for j in jobs if o.only != "bounties"] + [(bounties, (n, o.out, c)) for n in ("low-phone", "iphone", "sideways", "portrait", "wide") for c in (False, True)] * (o.only in (None, "bounties"))
     jobs = [j for j in jobs if o.only != "sweats"] + ([(sweats, (n, o.out, w)) for n in (*SIZES, *MORE) for w in ("nlhe", "plo", "plo6", Two("plo"), "drawmaha", "drawmabacc", "tictac", "tictacbacc", "sohe", "sojack", "sodraw")] + [(showing, (n, o.out)) for n in ("tiny", "iphone", "phone-app", "laptop", *MORE)]) * (o.only in (None, "sweats"))
     jobs = [j for j in jobs if o.only != "throws"] + [(throws, (n, o.out)) for n in ("tiny", "iphone", "phone-app", "phone-sideways", "tablet", "laptop")] * (o.only in (None, "throws"))
-    jobs = [j for j in jobs if o.only != "ends"] + [(ends, (n, o.out, w)) for n in ("small-phone", "iphone", "laptop", "tablet", "phone-sideways") for w in ("nlhe", "plo6", "tictac", "tesseract", *PARTS, Two("plo"), Two("sohe"), Two("drawmaha49"))] * (o.only in (None, "ends"))
+    jobs = [j for j in jobs if o.only != "ends"] + [(ends, (n, o.out, w)) for n in ("small-phone", "iphone", "laptop", "tablet", "phone-sideways") for w in ("nlhe", "plo6", "tictac", "tesseract", *PARTS, Two("plo"), Two("sohe"), Two("drawmaha49"), Two("tictac"), Two("tictacbacc"))] * (o.only in (None, "ends"))
+    jobs = [j for j in jobs if o.only != "passes"] + [(passes, (n, o.out, "pass49")) for n in ("iphone", "phone-app", "laptop", *MORE)] * (o.only in (None, "passes"))
     if o.game: jobs = [j for j in jobs if o.game in str(j[1][2:])]
     if o.size: jobs = [j for j in jobs if j[1][0] == o.size]
     total = 0

@@ -101,7 +101,7 @@ def test_the_draw_is_even_and_never_the_same_twice(seeded):
     assert seen[-20:] == draws(t)[-20:] and all(a != b for a, b in zip(menu, menu[1:]))
     count = Counter(menu)
     each = 1500 / len({entry(g) for g in READY})
-    assert len(count) == 13 and all(abs(n - each) < 5 * each ** .5 for n in count.values())
+    assert len(count) == 14 and all(abs(n - each) < 5 * each ** .5 for n in count.values())
     size = Counter(g for g in seen if entry(g) == "plo")
     assert len(size) == 3 and all(abs(n - count["plo"] / 3) < 5 * (count["plo"] / 3) ** .5 for n in size.values())
     balanced(t)
@@ -340,15 +340,15 @@ def test_one_game_with_bombs_is_told():
 
 
 def test_no_kind_that_cannot_be_dealt():
-    t = make(3, games=["tictac", "tictacbacc"])
+    t = make(3, games=["tesseract"])
     assert code(host, t, "settings", choice="random", draw="double_bombs", bomb=5) == "no_double"
     assert code(host, t, "settings", choice="random", draw="bombs") == "invalid" and not t.new_settings
-    host(t, "settings", games=["nlhe", "tictac"], choice="random", draw="double_bombs", bomb=5)
-    assert code(host, t, "settings", games=["tictac"]) == "no_double" and code(host, t, "settings", bomb=0) == "invalid"
+    host(t, "settings", games=["nlhe", "tesseract"], choice="random", draw="double_bombs", bomb=5)
+    assert code(host, t, "settings", games=["tesseract"]) == "no_double" and code(host, t, "settings", bomb=0) == "invalid"
     assert code(host, t, "settings", draw="anything") == "invalid"
-    host(t, "settings", games=["tictac"], draw="bombs")
+    host(t, "settings", games=["tesseract"], draw="bombs")
     host(t, "settings", choice="off", bomb=0)
-    for over in ({"draw": "bombs"}, {"draw": "double_bombs", "bomb": 5, "games": ["tictac"]}):
+    for over in ({"draw": "bombs"}, {"draw": "double_bombs", "bomb": 5, "games": ["tesseract"]}):
         with pytest.raises(mod.Refused):
             rand(**over)
     assert make(3, draw="bombs").choice == "off"  # the kind alone says nothing

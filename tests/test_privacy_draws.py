@@ -22,7 +22,7 @@ def check_rest(ref, text):
     assert not [salt for deck in ref.secret.values() for salt in deck if salt in text], "a salt in an answer"
 
 
-@pytest.mark.parametrize("game, seed", [("drawmaha", 0), ("drawmaha49", 5), ("drawmabacc", 1), ("drawmajack", 2), ("tictacbacc", 3), ("drawmabacc double", 4), ("sodraw", 6)])
+@pytest.mark.parametrize("game, seed", [("drawmaha", 0), ("drawmaha49", 5), ("drawmabacc", 1), ("drawmajack", 2), ("tictacbacc", 3), ("drawmabacc double", 4), ("sodraw", 6), ("tictacbacc double", 0)])
 def test_draws_never_leak_a_card(tmp_path, monkeypatch, game, seed):
     game, _, double = game.partition(" ")
     ref, rng, tally = Referee(), random.Random(seed), Counter()
@@ -99,6 +99,8 @@ def test_draws_never_leak_a_card(tmp_path, monkeypatch, game, seed):
                 reply = in_it[-1].send("rabbit", hand=done["hand"])
                 if done["street"] in ("preflop", "split", "flop", "corners", "draw"):  # the draw would have changed the cards
                     assert reply["error"] == "too_late"
+                elif reply.get("error") == "too_late":  # two squares and many draws: the deck had too few left for the rest
+                    assert double and game == "tictacbacc"
                 else:
                     assert reply.get("ok")
                     tally["rabbit"] += 1
@@ -142,4 +144,72 @@ def test_draws_never_leak_a_card(tmp_path, monkeypatch, game, seed):
                     with pytest.raises(AssertionError, match="not theirs"):
                         ref.check_frame(json.dumps(m | {"log": [*m["log"], {"at": 1, "text": leak}]}), seat)
                     planted += 1
+    assert planted > 10
+
+
+def test_passes_never_leak_a_card(tmp_path, monkeypatch):
+    """Cards that go from hand to hand: who gives and who gets know them, for good, and nobody else, not even that a choice was made early or how."""
+    ref, rng, tally = Referee(), random.Random(6), Counter()
+    ref.watch(monkeypatch)
+    with site(tmp_path / "p.db", clock=Clock(turn=30, bank=30, between_hands=0.5, runout=0.05)) as s:
+        players = table(s, 5, games=["pass49"], run_twice="ask")
+        stranger = Player(s, "Zed")
+
+        def all_pass(_):
+            turn, left = players[0].state["hand"]["turn"], [p for p in players if "legal" in p.state]
+            rng.shuffle(left)
+            for i, p in enumerate(left):
+                hand = p.state["hand"]
+                assert p.send("act", hand=hand["hand"], turn=turn, action="pass", cards=rng.sample(range(5), p.state["legal"]["pick"]["count"])).get("ok")
+                if i < len(left) - 1:
+                    wait_for(lambda: all(sum(x.get("ready", False) for x in q.state["hand"]["players"]) > i for q in players))
+                    assert all(q.state["hand"]["turn"] == turn for q in players)
+                    if rng.random() < .2:  # back in the middle of it, with or without having chosen
+                        q = rng.choice(players)
+                        q.close()
+                        wait_for(lambda: q.closed)
+                        q.open()
+                        wait_for(lambda: all(x["connected"] for y in players for x in y.state["people"]))
+                        tally["reconnect"] += 1
+            wait_for(lambda: all(q.state["hand"]["turn"] > turn or q.state["hand"]["done"] for q in players))
+            tally["passes"] += 1
+
+        players[0].do("start")
+        for number in range(10):
+            plan = [.9, .1, .4, .9, .5][number % 5]
+            play_hand(ref, players, lambda: plan if plan != .5 else rng.random(), rng, all_pass)
+            done = players[0].state["hand"]
+            tally.update({"twice": "boards" in done, "folds": any(p["folded"] for p in done["players"]), "showdown": any(p["shown"] for p in done["players"])})
+            if len(done["board"]) < 5:
+                ref.hunted[done["hand"]] = players[1].id
+                tally["rabbit"] += bool(players[1].send("rabbit", hand=done["hand"]).get("ok"))
+            for p in [*players, stranger]:
+                for path in (f"/api/t/{players[0].code}", "/healthz"):
+                    p.http("GET", path)
+            for p in players[0].state["people"]:
+                if p["stack"] < 400:
+                    players[0].do("set_stack", person=p["id"], stack=1000)
+    assert all(tally[k] for k in ("passes", "reconnect", "folds", "showdown")), tally
+
+    frames = planted = 0
+    for p in [*players, stranger]:
+        for text in p.got:
+            m = json.loads(text) if text[:1] == "{" else {}
+            if m.get("type") == "state":
+                assert p is not stranger
+                ref.check_frame(text, m["you"]["seat"])
+                frames += 1
+            else:
+                check_rest(ref, text)
+    assert frames > 200
+    # The referee can fail: what one player passed, told to somebody who neither gave nor got it.
+    for m in [m for m in players[0].states if m["hand"] and m["hand"]["street"] not in ("preflop", "first pass") and not m["hand"]["done"]][::10]:
+        hid, me = m["hand"]["hand"], m["you"]["seat"]
+        m = m | {"history": []}
+        allowed = {ref.secret[hid][salt] for salt in ref.entitled(m, me)}
+        for seat in ref.held[hid][0]:
+            for card in {c for x in ref.passed(hid, m["hand"]["turn"], seat) for c in x["gave"]} - allowed:
+                with pytest.raises(AssertionError, match="not theirs"):
+                    ref.check_frame(json.dumps(m | {"log": [*m["log"], {"at": 1, "text": card}]}), me)
+                planted += 1
     assert planted > 10

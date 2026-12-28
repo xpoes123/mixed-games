@@ -69,12 +69,12 @@ def test_never_a_hidden_card_in_any_game_or_phase(monkeypatch, game):
                 assert public(theirs, p.seat) == mine
         h, r = state["hand"], state["house"]
         seen.update({"hands": bool(h and h["done"]), "folds": bool(h and any(p["folded"] for p in h["players"])), "live": bool(h and h["to_act"] is not None),
-                     "draw": bool(h and h["street"] == "draw"), "pick": bool(h and h["street"] in ("discard", "split")), "twice": bool(h and "boards" in h and not h.get("double")),
+                     "draw": bool(h and h["street"] == "draw"), "pick": bool(h and h["street"] in ("discard", "split")), "pass": bool(state["passing"]), "twice": bool(h and "boards" in h and not h.get("double")),
                      "double": bool(h and h.get("double")), "asked": bool(state["run_twice"]), "flip": bool(h and h.get("kind") == "flip"), "roll": bool(h and "roll" in h),
                      "round": bool(r and r["phase"] == "play"), "rabbit": bool(state["rabbit"]), "shown": bool(state["shown"]), "sweat": bool(state["sweats"]), "showdown": bool(h and any(p["shown"] for p in h["players"]))})
 
     want = {"hands", "folds", "live", "flip", "round", "rabbit", "shown", "showdown", "sweat"} | ({"draw"} if game.startswith(("drawma", "tictacbacc")) else set())
-    want |= {"pick"} if game in ("pineapple", "sohe") else {"double", "twice", "asked", "roll"} if game in ("nlhe", "plo") else set()
+    want |= {"pick"} if game in ("pineapple", "sohe") else {"pass"} if game == "pass49" else {"double", "twice", "asked", "roll"} if game in ("nlhe", "plo") else set()
     done, step = set(), 0
     while step < 250 or not all(seen[k] for k in want):  # the cards are really random, so it goes on until there was everything
         step += 1
@@ -425,7 +425,7 @@ def watch(at, name="Wim", code=None):
     return p.open()
 
 
-@pytest.mark.parametrize("game", ["nlhe", "drawmabacc"])
+@pytest.mark.parametrize("game", ["nlhe", "drawmabacc", "pass49"])
 def test_a_real_table_with_somebody_watching(tmp_path, monkeypatch, game):
     """Every byte a watcher gets over hands, a reconnect, a player who gets up in the middle, and a restart of the server."""
     ref, rng = Referee(), random.Random(1)

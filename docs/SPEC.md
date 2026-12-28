@@ -49,14 +49,14 @@ HTTP
 - `POST /api/tables` `{title, name, stack, stakes, games, rotate_every}` creates a table, caller is host, returns `{code}`
 - `POST /api/practice` `{name?}` makes a table with three bots, see Practice, returns `{code}`
 - `GET /api/t/{code}` returns `{status: "none"|"pending"|"declined"|"member"|"watching", title, host, watch}` and nothing else. `watch`: may people watch here
-- `POST /api/t/{code}/request` `{name, stack?}` asks for a seat, `{name, watch: true}` to watch
+- `POST /api/t/{code}/request` `{name, stack?}` asks for a seat, `{name, watch: true}` to watch, `{name, back: true}` for the seat they already have
 - `GET /`, `GET /t/{code}`, `/static/*`. The table page is identical whether or not the code exists.
 
 WebSocket `/api/t/{code}/ws`. Client sends `{id, type, ...}`, gets `{re: id, ok}` or `{re: id, error: "<code>"}`.
 - Any command may carry `key`, so that sending it again after a lost connection does not do it twice. `ping` measures the connection. Details in docs/API.md.
 - Player: `act {turn_id, action, amount?, cards?}`, `sit_out`, `sit_in`, `leave`, `show {cards}`, `rabbit {hand}`, `chat {text}`, `throw {person, item}`, `sweat {person, hand}`
 - Player: `run_twice {turn_id, yes}` and `flip_join {yes}`, only while it is asked. `flip_start {amount, of?, game?}`: from the host or co-host an offer, from anybody else a proposal that needs a majority. `flip_cancel`: whoever started it, the host or co-host. `roll_offer {turn_id, call}` in place of `act`: it rolls at once. `choose_game {game, bomb?, double?}` when it is your choice
-- Player: `watch`, to give up the seat and go on watching. Who watches: `chat {text}`, `ask_seat {stack?, limit?, note?}`, `move`, `leave`, and nothing else
+- Player: `set_pin {pin, old?}`. `watch`, to give up the seat and go on watching. Who watches: `chat {text}`, `ask_seat {stack?, limit?, note?}`, `move`, `leave`, and nothing else
 - Player: `rebuy {amount}`, `rebuy_cancel`, `bankroll {limit}`. Host: `credit {person, limit}`. Host and co-host: `rebuy_answer {person, ok, amount?}`, `bankroll_answer {person, ok, limit}`
 - Host: `approve {request, stack, seat, replaces?}`, `decline {request}`, `kick`, `set_stack`, `start`, `pause`, `settings`, `transfer`
 - A table with cents: the host types blinds, chips or a bomb size with a point, like 0.10. The host can also switch in the settings until the first hand. From then on it keeps whole numbers of hundredths, for good. Nothing uses
@@ -73,7 +73,7 @@ WebSocket `/api/t/{code}/ws`. Client sends `{id, type, ...}`, gets `{re: id, ok}
  "raise": {"kind": "raise", "min": 80, "max": 80, "pot": null}, "draw": null, "draw_keep": false}
 ```
 Fixed limit has min == max. Draw rounds send `"draw": {"max": 5, "open": true}`; `cards` are positions in your own hand.
-A street on which you only pick from your own cards adds a key, only then: `"pick": {"do": "discard", "count": 1}`, or `"split"` and 2.
+A street on which you only pick from your own cards adds a key, only then: `"pick": {"do": "discard", "count": 1}`, or `"split"` and 2. In Omaha 49 Pass everybody still in has it at the same time: `{"do": "pass", "count": 3}`.
 
 ## Privacy rules (each has a test)
 1. A client never receives a card it may not see, nor anything derived from one: no hand strength, no hash input, no odd timing or size.
@@ -90,7 +90,7 @@ A street on which you only pick from your own cards adds a key, only then: `"pic
 10. Headers everywhere: CSP `default-src 'self'` with no inline script, HSTS, nosniff, frame-ancestors 'none',
     Referrer-Policy no-referrer, Cache-Control no-store on API, X-Robots-Tag noindex.
 11. The database is mode 0600. When a hand ends, the deck, salts and never-shown cards are erased.
-12. The one exception to 1 and 11 is rabbit hunting: when a hand ends before the board is complete, the missing board cards (at most 5, in Tic Tac Tomaha 9, in Tic Tac Tesseract 16, on two boards 10, no
+12. The one exception to 1 and 11 is rabbit hunting: when a hand ends before the board is complete, the missing board cards (at most 5, in Tic Tac Tomaha 9, in Tic Tac Tesseract 16, on two boards twice as many, no
     others) stay in memory, never on disk, until the next deal. If someone who was dealt in asks, everyone sees them, marked apart from the
     board. Nobody asks: nobody ever gets them. Never while the hand is running, and never a folded or mucked card.
 13. Run it twice: answers are open. Who said twice is seen at once, and the log names who wanted it once. What somebody always answers is theirs alone until it is used. A card of either run is sent when its street is dealt, never before.
@@ -157,13 +157,18 @@ none -> pending -> member, or declined. Host sees name and requested stack, may 
 Must take seconds. All three routes keep seat, chips, cards and host role, and sign out the old device.
 1. **Still have the old device:** "Move to another device" shows a QR code and link. 256-bit secret in the URL fragment (never
    sent in a request line), stored hashed, works once, for 2 minutes. No approval; works mid-hand.
-2. **Lost cookies or phone:** "I was already playing", then your name and your PIN. Each player sets a 6 digit PIN when
-   asking for a seat (required for the host, optional for others). No approval; works mid-hand.
+2. **Lost cookies or phone:** "I already have a seat", then your name and your PIN. Each player sets a 6 digit PIN when
+   asking for a seat (required for the host, optional for others), or later from their seat, under Settings. No approval; works mid-hand.
+   Changing a PIN takes the old one, or an unlocked phone lying about would be enough to take a seat for good. A wrong old PIN counts against the same 5 tries as one from outside.
    PIN is stored with scrypt and a per-person salt. 5 wrong tries lock that PIN for an hour or until the host clears it; also limited per IP.
    Wrong name, wrong PIN, no PIN and locked all give the same answer in the same time.
-3. **No PIN:** the request goes to the host as "Maya wants their seat back", one tap to approve (`approve` with `replaces`).
+3. **No PIN:** the same form with the PIN left empty (`request` with `back`). The request goes to the host as "Maya wants their seat back", one tap to approve (`approve` with `replaces`).
    If the old device is connected it is asked "Is this you?" and can refuse; no answer in 30s lets the host's approval stand.
    Takes effect between hands, so a wrong approval never exposes live cards.
+   Who asks gets the same answer whether anybody here has that name or not, and the page says so little too: it tells what was asked, not what the host sees. Only host and co-host read that nobody here has that name.
+   A locked table takes no such request either; a PIN and a move link still work there.
+The page keeps in the browser's own storage, for the last 6 tables: the link's code, the person's own name, what they asked for, and what they were told when they left. Never a PIN, a cookie or anything of others.
+With it the start page asks the server about those tables and offers "Back to Friday night" where this cookie still has its seat. The server answers no more than it answers for any link.
 The table sees "Maya moved to a new device" in the log, so a takeover is never silent. Never list player names to someone
 who is not a member.
 
@@ -183,12 +188,12 @@ who is not a member.
   and no shorter. Who runs out of time while disconnected is sat out, and sits in again by coming back.
   Who runs out of time is away from the next hand, and has 5 seconds for each later turn in this one, until they act or say they are back. Two dealer's choices missed
   in a row, with nothing done in between, put them away as well, after the hand they are dealt.
-- 8-game order: 2-7 Triple Draw, Limit Hold'em, Omaha 8, Razz, Stud, Stud 8, No Limit Hold'em, PLO. Host may choose a subset, Crazy Pineapple, PLO with 5 or 6 cards, Simultaneous Omaha Hold'em, Tic Tac Tomaha, Tic Tac Tesseract, Drawmaha, Drawmaha 49, Omahabac, Omahajack, Drawmabacc, Drawmajack and Tic Tac Drawmabacc.
+- 8-game order: 2-7 Triple Draw, Limit Hold'em, Omaha 8, Razz, Stud, Stud 8, No Limit Hold'em, PLO. Host may choose a subset, Crazy Pineapple, PLO with 5 or 6 cards, Simultaneous Omaha Hold'em, Tic Tac Tomaha, Tic Tac Tesseract, Drawmaha, Drawmaha 49, Omahabac, Omahajack, Drawmabacc, Drawmajack, Tic Tac Drawmabacc and Omaha 49 Pass.
 - Crazy Pineapple: three cards, no limit, betting before and on the flop as in Hold'em. Then everybody still in, also all in, throws one card away face down and gets none back; then turn, river
   and showdown with the two cards left. The discards go in turn from the left of the button, but nobody has to wait: pick and press before your turn, and the page sends it when that comes, a
   moment later (250 to 700 ms, so nobody sees who had decided). Others see that somebody has thrown a card away, no more; the card is as private as a folded hand. All-in hands
   open after the last discard. Out of time or gone: the card goes without which the other two make the best hand with the flop, of equal ones the lowest.
-- Double board, host setting `double`, off or on: every game but the three on a square. With dealer's choice whoever picks the game switches it on, also ahead of time, for as long as a bomb: that hand, or once around with the game; with a fixed rotation it is on in
+- Double board, host setting `double`, off or on: every game but Tic Tac Tesseract. Two squares of nine lie side by side, on a phone too, and are called left and right. With dealer's choice whoever picks the game switches it on, also ahead of time, for as long as a bomb: that hand, or once around with the game; with a fixed rotation it is on in
   every hand of the games that can. Two boards lie one above the other from the flop on, dealt together street by street. Every part of a pot that needs the board is halved between them, the odd chip to the top one;
   the five cards you hold in the Drawmaha games stay one part. Never run twice on top of that, whatever the host's setting, and never in a flip. Goes with a bomb pot. Rabbit hunting shows the rest of both.
 - Simultaneous Omaha Hold'em, short SOHE: six cards, pot limit. After the first betting round, before the flop, everybody still in, also all in, splits them face down: two for Hold'em, four for Omaha.
@@ -210,6 +215,14 @@ who is not a member.
   Omaha hand takes that part too. Drawmabacc and Drawmajack: Drawmaha in three equal parts, Omaha, the five cards, and the three cards left over.
 - Drawmaha 49 (also spelled Dramaha 49): Drawmaha, but the second half goes to the highest total of your own five cards after the draw: ace 1, two to ten their number, pictures 0. Four tens and a nine
   are the most, 49. No qualifier: 0 points is a hand too, and equal totals split. The draw is that of our Drawmaha, not the three cards at most of some rule books.
+- Omaha 49 Pass, short Pass 49: five cards, pot limit, half the pot for the best Omaha hand and half for the most points in your own five, counted as in Drawmaha 49. No draw: after the betting before the flop
+  everybody still in passes three cards to the left, after the flop's betting two, after the turn's one, and before the river's betting none. The numbers are in one place, `PASSES` in poker/games.py; the page has them as `PASS` in table.js.
+  - To the next player still in, clockwise; two players swap. Exactly that many. Nobody can pass on what they are just being given. Who is all in passes too. If only one is left nothing is passed.
+  - The pass comes first, then the next board card. So it is in Anaconda, where cards are passed as soon as the betting is over and everybody bets on what they got, and in the passing games with shared cards.
+  - Everybody chooses at the same time, each with their own time and time bank, and the cards go together when the last one has chosen. Until then the others see that you are ready, and no more. No message, counter or order says which cards.
+  - Out of time, away or gone: the server passes cards drawn by chance. Any rule for choosing them would tell the neighbour something about the hand.
+  - You know what you passed and what you were given, and to and from whom; it is in your own hand history. Nobody else is told, also not who watches, who was shown somebody's cards or the logs. At the showdown only the final hands open.
+  - All-in hands stay closed until the last pass, and running it twice is asked after it. In a flip nothing is passed. Eight players at most.
 - Tic Tac Drawmabacc: Drawmabacc on the square. Five cards, pot limit: bet, four corners, bet, the draw, four edges, bet, the centre, bet. A third each for the best two cards with one line, the five cards
   held, and baccarat with the three cards that line hand leaves. Nobody can be bust. Never run twice, six players at most.
 - Draw in these five games: once, after the betting on the flop or the corners, in turn from the left of the button, also all in. A single card may be taken open: keep it, or refuse it for a final one

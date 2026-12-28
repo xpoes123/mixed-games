@@ -71,7 +71,7 @@ def strength(game: str, hole: list[str], board: list[str]) -> float:
         score *= .45  # everybody has it
     if not line and len(board) < 5 and any(sum(c[1] == s for c in board) == 2 and suits.count(s) >= 2 for s in "cdhs"):
         score = max(score, .6)  # may still be a flush
-    if game == "drawmaha49":  # half is for the points, and after a draw most have 20 to 40, the middle one 29
+    if game in ("drawmaha49", "pass49"):  # half is for the points, and after a draw most have 20 to 40, the middle one 29
         score = (score + min(1, max(0, (PointsHand.from_game("".join(hole)).value - 16) / 25))) / 2
     elif game.startswith("drawma") or game == "tictacbacc":  # a part of the pot is for the five cards themselves
         score = (score + OWN[StandardHighHand("".join(hole)).entry.label.value]) / 2
@@ -113,13 +113,24 @@ def draw_points(cards: list[str], boards: list[list[str]], rng: random.Random) -
     return {"action": "draw", "cards": away} | ({"open": True} if len(away) == 1 and rng.random() < .8 else {})
 
 
+def give(cards: list[str], count: int, boards: list[list[str]]) -> list[int]:
+    """Omaha 49 Pass: keep what is worth most in points, but a pair, or a better Omaha hand on a board, is worth six of them for every step."""
+    def worth(away):
+        kept = [c for i, c in enumerate(cards) if i not in away]
+        made = sum(max(MADE.index(OmahaHoldemHand.from_game("".join(two), "".join(b)).entry.label.value) for two in combinations(kept, 2)) for b in boards if b)
+        return sum(PointsHand.worth(c[0]) for c in kept) + 6 * (made + _pairs([c[0] for c in kept]))
+    return list(max(combinations(range(len(cards)), count), key=worth))
+
+
 def decide(state: dict, rng: random.Random) -> dict:
     """The fields of an `act` message, taken from what `legal` allows."""
     hand, legal, seat = state["hand"], state["legal"], state["you"]["seat"]
     me = next(p for p in hand["players"] if p["seat"] == seat)
     mine = [c["card"] for c in me["cards"]]
     boards = [[c["card"] for c in b] for b in hand.get("boards", [hand["board"]])]  # each is for half the pot
-    if pick := legal.get("pick"):
+    if (pick := legal.get("pick")) and pick["do"] == "pass":
+        return {"action": "pass", "cards": give(mine, pick["count"], boards)}
+    if pick:
         return {"action": pick["do"], "cards": usual("split", mine, first=SPLITS[hand["game"]]) if pick["do"] == "split" else discard(mine, *boards)}
     if (first := SPLITS.get(hand["game"])) and not me.get("split"):  # what it is going to do
         mine = _apart(mine, usual("split", mine, first=first))

@@ -10,7 +10,7 @@ import check_house
 from check_table import MEASURE, SAME, Browser, SeatRequest, Sim, Two, digest, parse, scenes, sync_playwright
 
 SIZES = {"low-phone": (360, 560), "iphone": (390, 664), "sideways": (740, 360), "upright-tablet": (820, 1100), "plain-laptop": (1366, 768)}
-GAMES = ["nlhe", "plo", "plo5", Two("plo"), "tictac", "tesseract", "sodraw", "drawmaha", "pineapple"]
+GAMES = ["nlhe", "plo", "plo5", Two("plo"), "tictac", "tesseract", "sodraw", "drawmaha", "pineapple", "pass49"]
 
 
 def watched(s, names=("Ines",)):
@@ -29,7 +29,7 @@ def streets(game):
     while s.t.hand:
         street, at = s.t.hand.street, 0
         while s.t.hand and s.t.hand.street == street:
-            q = s.t.hand.legal()
+            q = s.t.hand.legal() if not s.t.passing else {"raise": None}
             if at == 0 and q["raise"]:
                 s.act(q["raise"]["kind"], amount=min(q["raise"]["max"], 60))
             else:

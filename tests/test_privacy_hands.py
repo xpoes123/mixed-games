@@ -17,13 +17,13 @@ CARD = re.compile(r"[2-9TJQKA][cdhs]")
 HEX32, HEX64 = re.compile(r"[0-9a-f]{32}"), re.compile(r"[0-9a-f]{64}")
 ALLOWED_KEYS = {
     "state": {"boot", "release", "updating", "turn_id", "flip", "flip_next", "flip_by", "rabbit", "run_twice", "choosing", "rebuy_wait", "ledger", "rebuys", "bankrolls", "sweats", "type", "version", "now", "table", "you", "people", "watchers", "hand", "legal", "timer", "shown", "next_hand_at", "chat", "pays", "round", "squid", "winner", "short", "streak", "house", "house_past",
-              "history", "log", "requests", "pin_locked", "merged", "phones", "credits", "comes_back"},
+              "history", "log", "requests", "pin_locked", "merged", "phones", "credits", "comes_back", "passing"},
     "hand": {"hand", "game", "name", "button", "turn", "to_act", "done", "street", "pot", "pots", "board", "boards", "players", "wins",
              "seals", "log", "kind", "roll", "bomb", "double", "rake", "each", "bounty_card"},
     "player": {"seat", "person", "name", "stack", "bet", "folded", "all_in", "shown", "mucked", "drew", "cards"},
     "watcher": {"id", "name", "connected"},
     "person": {"id", "name", "seat", "stack", "sitting_out", "away", "connected", "left", "bank"},
-    "log": {"type", "seat", "amount", "count", "name", "deck", "run", "pot", "half", "open", "keep"},
+    "log": {"type", "seat", "amount", "count", "name", "deck", "run", "pot", "half", "open", "keep", "to"},
     "win": {"pot", "half", "seat", "amount", "hand"},
     "card": {"card", "deck", "i", "salt"},
     "house": {"hand", "game", "name", "phase", "turn", "to_act", "at", "bank", "cap", "max_bet", "cards", "sides", "won", "room", "players", "log", "seals",
@@ -176,6 +176,39 @@ class Referee:
     def seen_open(self, hand):
         return {c for c, turn in self.open[hand["hand"]].items() if turn <= hand["turn"]}
 
+    def passed(self, hid, turn, me):
+        """What this seat gave and got when cards went from hand to hand, from the hands themselves: [{to, gave, from, got}]."""
+        out, turns = [], sorted(t for t in self.held[hid] if t <= turn)
+        for a, b in zip(turns, turns[1:]):
+            was, now = self.held[hid][a], self.held[hid][b]
+            if gave := was[me] - now[me]:
+                got = now[me] - was[me]
+                [to], [giver] = [s for s in now if s != me and gave <= now[s]], [s for s in was if s != me and got <= was[s]]
+                assert len(gave) == len(got)
+                out.append({"to": to, "gave": gave, "from": giver, "got": got})
+        return out
+
+    def check_pass(self, hand, me):
+        """While everybody chooses, only that they have is told. Your own choice and what you passed before are for you. Returns those cards."""
+        hid, ok, choosing = hand["hand"], set(), any("ready" in s for s in hand["players"])
+        for s in hand["players"]:
+            assert ("ready" in s) == (choosing and not s["folded"]) and s.get("ready") in (None, True, False)
+            if choosing:
+                assert not s["shown"] and (s["seat"] == me or all(c == {"down": True} for c in s["cards"])), "a card is open before the last pass"
+            if s["seat"] != me:
+                assert "passed" not in s and "passing" not in s, "what somebody else passes"
+                continue
+            now = self.held[hid][hand["turn"]][me]
+            assert set(s.get("passing", ())) <= now and ("passing" in s) <= (s.get("ready") is True)
+            sent = [{**x, "gave": set(x["gave"]), "got": set(x["got"])} for x in s.get("passed", [])]
+            want = self.passed(hid, hand["turn"], me) if hand["game"] == "pass49" else []
+            if want and hand["done"] and "passed" not in s:  # a while after the hand their own view of it is gone, and they get what everybody gets
+                assert s["shown"] or all(c == {"down": True} for c in s["cards"])
+                continue
+            assert sent == want
+            ok = {c for x in sent for c in x["gave"] | x["got"]}
+        return ok
+
     def check_hand(self, hand, me, shown=None):
         """`me` is the viewer's seat, or None for the public version kept in history."""
         hid = hand["hand"]
@@ -234,8 +267,8 @@ class Referee:
             ok = self.board[hid][hand["turn"]] | self.seen_open(hand)
             assert {c["card"] for b in hand.get("boards", [hand["board"]]) for c in b} == self.board[hid][hand["turn"]]
             double = bool(hand.get("double"))
-            if double:  # dealt three to each board, then one to each, and one to each
-                full = after and [[after[i] for i in row] for row in ((0, 1, 2, 6, 8), (3, 4, 5, 7, 9))]
+            if double:  # dealt three to each board, then one to each, and one to each. On two squares four, four and one
+                full = after and [[after[i] for i in row if i < len(after)] for row in (((0, 1, 2, 3, 8, 9, 10, 11, 16), (4, 5, 6, 7, 12, 13, 14, 15, 17)) if hand["game"].startswith("tictac") else ((0, 1, 2, 6, 8), (3, 4, 5, 7, 9)))]
                 one, two = ([c["card"] for c in b] for b in hand["boards"])
                 assert board == one and len(one) == len(two) and (after is None or [one, two] == [row[:len(one)] for row in full])
             assert double or after is None or board == after[:len(board)]
@@ -253,7 +286,7 @@ class Referee:
                 ok |= {c["card"] for c in rabbit["cards"]}
             live = [held[s["seat"]] for s in hand["players"] if not s["folded"]]
             assert not set(board) & set().union(*live, *(held.values() if after is not None else [])), "a hole card on the board"
-            ok |= held.get(seat, set())
+            ok |= held.get(seat, set()) | self.check_pass(hand, seat)
             if hand["done"] or hand["to_act"] is None:
                 ok |= set().union(*(held[s["seat"]] for s in hand["players"] if s["shown"] and not s["folded"]))
             salts |= {salt for salt, card in self.secret[hid].items() if card in ok}
@@ -275,13 +308,15 @@ class Referee:
         for hand in [m["hand"], *m["history"]]:
             if hand:
                 assert set(hand) <= ALLOWED_KEYS["hand"] | ({"shown", "rabbit", "pays", "squid", "winner"} if hand is not m["hand"] else set())
-                assert all(set(s) - {"split"} == ALLOWED_KEYS["player"] for s in hand["players"])  # split: that they have, not how
+                assert all(set(s) - {"split", "ready", "passed", "passing"} == ALLOWED_KEYS["player"] for s in hand["players"])  # split: that they have, not how. The others: check_pass
                 assert all(set(w) - {"run"} == ALLOWED_KEYS["win"] and ("run" in w) == ("boards" in hand and (not hand.get("double") or w["hand"] is not None)) for w in hand["wins"])
                 assert all(set(e) <= ALLOWED_KEYS["log"] or set(e) == {"type", "seat", "card"} and e["type"] == "draw_open"
                            and set(e["card"]) == ALLOWED_KEYS["card"] for e in hand.get("log", []))
                 assert all(w["hand"] is None or not re.search(rf"\b{CARD.pattern}\b", w["hand"]) for w in hand["wins"])
         for pay in [*m["pays"], *(x for h in m["history"] for x in h["pays"])]:
             assert set(pay) == ALLOWED_KEYS["pay"] | ({"won"} if pay["kind"] == "streak" else set()) and all(set(x) == {"from", "to", "amount", "squids"} for x in pay["moves"])
+        assert m["passing"] is None or set(m["passing"]) == {"waiting"} and all(set(x) == {"seat", "deadline", "bank_deadline"} for x in m["passing"]["waiting"]) \
+            and [x["seat"] for x in m["passing"]["waiting"]] == sorted(s["seat"] for s in m["hand"]["players"] if s.get("ready") is False)
         assert m["round"] is None or set(m["round"]) == {"kind", "amount", "cap", "stake", "people", "left"} and all(set(x) == {"person", "won", "aside"} for x in m["round"]["people"]) \
             and all(set(x) == {"person", "name", "aside"} for x in m["round"]["left"])
         assert m["streak"] is None or set(m["streak"]) == {"person", "won", "next"}
@@ -320,9 +355,10 @@ def neutral(state, seat):
         x.pop("cards", None)
     if s["hand"]:
         for p in s["hand"]["players"]:
+            p.pop("passed", None), p.pop("passing", None)
             if p["shown"]:
                 p["cards"] = sorted(({k: c[k] for k in c if k != "visible"} for c in p["cards"]), key=str)
-            elif p["seat"] == seat and s["hand"]["to_act"] is None:
+            elif p["seat"] == seat and s["hand"]["to_act"] is None and not s["passing"]:
                 p["cards"] = []
             elif p["seat"] == seat and not s["hand"]["done"]:
                 p["cards"] = [] if p["folded"] else [{k: c[k] for k in c if k != "visible"} if c["visible"] else {"down": True} for c in p["cards"]]
@@ -354,6 +390,10 @@ def play_hand(ref, players, mood, rng, draw=None):
             return
         views = [neutral(st, st["you"]["seat"]) for st in states]
         assert all(v == views[0] for v in views), f"two players were told different things: {sorted(set().union(*(differing(views[0], v) for v in views)))}"
+        if states[0]["passing"]:  # everybody still in, all at once
+            assert {q.state["you"]["seat"] for q in players if "legal" in q.state} == {s["seat"] for s in hand["players"] if not s["folded"]}
+            draw(None)
+            continue
         if hand["to_act"] is None:  # "run it twice?", or the rest of the board is coming
             assert not any("legal" in q.state for q in players)
             for q, st in zip(players, states):

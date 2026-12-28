@@ -45,10 +45,10 @@ def test_every_entry_of_the_menu_is_as_likely_and_then_every_number_of_cards():
     n = 24_000
     seen = Counter(draw_game(list(READY)) for _ in range(n))
     menu = Counter(entry(g) for g in seen.elements())
-    assert set(seen) == set(READY) and len(menu) == 13
-    assert all(abs(k - n / 13) < 6 * (n / 13) ** .5 for k in menu.values())  # six standard deviations
-    assert all(abs(seen[g] - n / 39) < 6 * (n / 39) ** .5 for g in ("plo", "plo5", "plo6"))
-    assert all(abs(seen[g] - n / 52) < 6 * (n / 52) ** .5 for g in ("sohe", "sobacc", "sojack", "sodraw"))
+    assert set(seen) == set(READY) and len(menu) == 14
+    assert all(abs(k - n / 14) < 6 * (n / 14) ** .5 for k in menu.values())  # six standard deviations
+    assert all(abs(seen[g] - n / 42) < 6 * (n / 42) ** .5 for g in ("plo", "plo5", "plo6"))
+    assert all(abs(seen[g] - n / 56) < 6 * (n / 56) ** .5 for g in ("sohe", "sobacc", "sojack", "sodraw"))
 
 
 def test_not_the_same_entry_twice_in_a_row():
@@ -213,8 +213,8 @@ def test_what_cannot_be():
     assert code(host, t, "settings", games=[RANDOM, "nlhe"]) == "invalid"
     t = table(choice="off")
     assert code(send, t, person(t, 0), "pick_game", game=RANDOM) == "illegal"
-    t = table(double=True, games=["tictac", "tictacbacc"])
-    assert code(send, t, person(t, 0), "pick_game", game=RANDOM, double=True) == "illegal"  # none of them has two boards
+    t = table(double=True, games=["tesseract"])
+    assert code(send, t, person(t, 0), "pick_game", game=RANDOM, double=True) == "illegal"  # it never has two boards
 
 
 @pytest.mark.parametrize("when", ["asked", "drawn"])

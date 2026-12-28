@@ -1,6 +1,6 @@
 """Finished hands of every game on the real page: the table, the history and the reviewer. The hands are played by the real table in
 this process, at random, until each game had every ending in WANT, seen live and by somebody who only comes back at the end.
-  ~/code/games/games/venv/bin/python tools/check_hands.py [--out DIR] [--games a,b]
+  ~/code/games/games/venv/bin/python tools/check_hands.py [--out DIR] [--games a,b]   A game with "+2" is played with a double board.
 Prints problems, exit code 1 if there are any. Then LOOK at the pictures."""
 import argparse
 import random
@@ -9,7 +9,7 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from check_table import Browser, Sim, sync_playwright  # noqa: E402
+from check_table import Browser, Sim, Two, sync_playwright  # noqa: E402
 
 from poker.games import ONCE, READY  # noqa: E402
 
@@ -31,6 +31,9 @@ def step(s, r, wild):
         return True
     if not t.hand:
         return False
+    if t.passing:
+        s.act("pass", cards=r.sample(range(5), t.hand.legal(t.hand.to_pass[0])["pick"]["count"]))
+        return True
     legal = t.hand.legal()
     if legal["draw"]:
         cards = r.sample(range(first := legal["draw"].get("from", 0), first + 5), r.choice([0, 1, 1, 2, 5]))
@@ -61,6 +64,8 @@ def kinds(h):
 
 def one(job):
     game, size, out = job
+    key = game.removesuffix("+2")
+    want = WANT[key] | ({"twice"} if key != game else set())  # two boards
     r, bad, seen, n = random.Random(f"{game}{size}"), [], set(), 0
     def need(ok, what): ok or bad.append(f"{what} ({n})")
     with sync_playwright() as pw:
@@ -106,15 +111,15 @@ def one(job):
             if g.locator("#review:not([hidden])").count(): g.locator("#review .icon[aria-label=Close]").click()
             return replay
         replays, shown, late, now = 0, 0, False, 1e6
-        while n < 200 and not WANT[game] <= seen or n < 8:
+        while n < 200 and not want <= seen or n < 8:
             n, late = n + 1, n % 3 == 2  # every third hand is seen only when it is over
-            many = r.choice([2, 3, 5 if game.startswith("drawma") else 6])
-            s = Sim(many, game, [r.choice([300, 700, 2000]) for _ in range(many)], run_twice="ask", now=now)
+            many = r.choice([2, 3, 5 if key.startswith("drawma") else 6])
+            s = Sim(many, Two(key) if key != game else key, [r.choice([300, 700, 2000]) for _ in range(many)], run_twice="ask", now=now)
             if n % 4 == 1 and s.t.hand:  # a bomb pot
                 while s.t.hand: s.act("fold")
                 s.t.command(s.t.host, {"type": "settings", "choice": "hand", "bomb": 3}, s.now)
                 s.next()
-                s.t.command(s.t.choosing["person"], {"type": "choose_game", "game": game, "bomb": True}, s.now)
+                s.t.command(s.t.choosing["person"], {"type": "choose_game", "game": key, "double": key != game, "bomb": True}, s.now)
                 s.t.tick(s.now)
                 if s.t.next_at and not s.t.hand: s.next()
             wild, k = r.choice([.02, .1, .5]), 0
@@ -136,7 +141,7 @@ def one(job):
                 s.next()
                 need(give(s, True)["hand"], "no next hand")
             now = s.now + 60
-        need(WANT[game] <= seen, f"never came: {WANT[game] - seen}")
+        need(want <= seen, f"never came: {want - seen}")
         bad += ["page error: " + e for e in p.errs]
         p.b.close()
     need(replays >= shown, f"only {replays} of {shown} can be replayed")

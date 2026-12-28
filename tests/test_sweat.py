@@ -423,6 +423,12 @@ def test_whole_hands_with_shows_in_between_never_leak(tmp_path, monkeypatch, gam
             return rng.random() if rng.random() < .5 else .8
 
         def draw(p):
+            if p is None:  # everybody passes cards, and hands are shown while they choose
+                turn = players[0].state["hand"]["turn"]
+                for q in [q for q in players if "legal" in q.state]:
+                    show()
+                    assert q.send("act", hand=q.state["hand"]["hand"], turn=turn, action="pass", cards=rng.sample(range(5), q.state["legal"]["pick"]["count"])).get("ok")
+                return wait_for(lambda: all(q.state["hand"]["turn"] > turn or q.state["hand"]["done"] for q in players))
             show()
             wait_for(same)
             legal, hand = p.state["legal"], p.state["hand"]

@@ -7,7 +7,7 @@ import pytest
 
 from poker.games import DOUBLE, ONCE, READY  # ONCE: those on the square, which have no second board either
 from test_review import STATIC, node
-from test_table import NOW, host, make, move
+from test_table import NOW, all_pass, host, make, move
 
 pytestmark = [pytest.mark.skipif(not shutil.which("node"), reason="needs node"), pytest.mark.filterwarnings("ignore::UserWarning")]
 
@@ -28,7 +28,7 @@ def played(game, seed, twice, double=False):
         elif t.hand.waiting:
             now = t.next_event(now)
             t.tick(now)
-        else:
+        elif not all_pass(t, now, rnd):
             q = t.hand.legal()
             if q.get("pick"):
                 move(t, q["pick"]["do"], now, cards=t.hand.usual_pick())

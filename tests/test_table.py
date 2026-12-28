@@ -1,5 +1,6 @@
 """Table rules with a clock we hold: no sockets, no sleeping. Uses the real engine."""
 import json
+import random
 import re
 from pathlib import Path
 
@@ -40,6 +41,15 @@ def host(t, type, now=NOW, **fields):
 def move(t, action, now=NOW, who=None, **fields):
     p = who or t._actor()
     return t.command(p.id, {"type": "act", "hand": t.hand_id, "turn": t.hand.turn, "action": action, **fields}, now)
+
+
+def all_pass(t, now=NOW, rng=random):
+    """Omaha 49 Pass: everybody who still has to passes some cards. False when nobody has to."""
+    left = list(t.passing or {})
+    for pid in left:
+        count = t.hand.legal(t.people[pid].seat)["pick"]["count"]
+        t.command(pid, {"type": "act", "hand": t.hand_id, "turn": t.hand.turn, "action": "pass", "cards": rng.sample(range(5), count)}, now)
+    return bool(left)
 
 
 def code(call, *a, **k):
@@ -499,7 +509,7 @@ def test_every_example_in_the_api_doc_is_accepted():
         raw.pop("id")
         parse(COMMANDS[kind][1] if kind in COMMANDS else WATCH_COMMANDS[kind], raw)
         seen.add((kind, raw.get("action")))
-    assert {k for k, _ in seen} == set(COMMANDS) | set(WATCH_COMMANDS) and {a for _, a in seen if a} == {"fold", "check", "call", "bet", "raise", "complete", "draw", "draw_keep", "discard", "split", "hit"}
+    assert {k for k, _ in seen} == set(COMMANDS) | set(WATCH_COMMANDS) and {a for _, a in seen if a} == {"fold", "check", "call", "bet", "raise", "complete", "draw", "draw_keep", "discard", "split", "pass", "hit"}
     state = json.loads(re.search(r'```json\n(\{"type": "state".*?)```', doc, re.S)[1])
     t = make(3)
     host(t, "start")

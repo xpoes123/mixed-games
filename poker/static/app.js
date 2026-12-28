@@ -10,6 +10,7 @@ import { showRules } from "./rules.js";
 import { amount, hasCents, num, setCents, signed } from "./money.js";
 import { makeClock, makeSync } from "./sync.js";
 import { snd } from "./sound.js";
+import { forget, keep, recall, seatedAt } from "./mine.js";
 import { askFlip, askBankroll, askGiveSeat, askLeave, askMove, askPick, askRebuy, bankrollAsk, canPick, comesDouble, copyLink, dealersChoice, dialog, el, gameName, gamesForm, blindsRow, hush, icon, mountPanel, MOST, NAME, openBankrolls, openRebuys, run, toast, undrawn,
   rebuyBelow, shortName, leftToBuy, usualRebuy, usualStack, why } from "./panel.js";
 
@@ -44,11 +45,20 @@ function screen(name) {
   $("room").hidden = true;
   $("gate").hidden = false;
   $("offline").hidden = true;
-  for (const id of ["create", "ask", "pin", "say"]) $(`s-${id}`).hidden = id !== name;
+  for (const id of ["create", "door", "ask", "pin", "say"]) $(`s-${id}`).hidden = id !== name;
   document.title = info.title || "Poker";
-  if (name === "ask") { $("ask-title").textContent = info.title; $("ask-host").textContent = `${info.host} is hosting.`; sameStack(); }
+  $("door-title").textContent = info.title;
+  $("door-host").textContent = `${info.host} is hosting.`;
+  $("to-ask").lastChild.textContent = `${info.host} lets you in`;
+  $("to-watch").lastChild.textContent = `No chips, no cards. ${info.host} lets you in`;
+  $("to-watch").hidden = !info.watch;
+  $("pin-note").textContent = `With it you are in at once. Without it ${info.host} is asked.`;
+  $("no-pin").hidden = true;
+  $("no-pin").textContent = `Ask ${info.host} instead`;
+  if (code && ["ask", "pin"].includes(name)) $(name).elements.name.value ||= recall(code).name || "";
+  if (name === "ask") sameStack();
   preview();
-  const first = $(`s-${name}`).querySelector("input:not([type=radio])");
+  const first = $(`s-${name}`).querySelector("input");
   if (first && matchMedia("(hover:hover)").matches) first.focus();
 }
 
@@ -60,8 +70,31 @@ function tell(title, words, ...buttons) {
   if (!same) { screen("say"); $("say-title").focus(); }
 }
 const NEW = ["New table", () => { location.href = "/"; }];
-const ASK = ["Ask for a seat", () => refresh()]; // what they come back with may have changed since
-const BACK = ["I was already playing", () => screen("pin")];
+let toWatch = false; // what the form asks for: a seat, or only to watch
+function askFor(watch = false) { toWatch = watch; screen("ask"); }
+const ASK = ["Ask for a seat", () => refresh(true)]; // what they come back with may have changed since
+const BACK = ["Get your seat back", () => screen("pin")];
+const AGAIN = 5 * 60_000; // KICK_WAIT and DECLINE_WAIT in table.py
+
+/** Said no, or removed. The button counts down if this page knows since when, and then asks the server whether it is time. */
+function refused(title, words) {
+  const until = recall(code).until || 0;
+  tell(title, words, ["Ask again", async () => { btn.disabled = true; await refresh(true); btn.disabled = false; }], NEW);
+  const btn = $("say-do").firstChild;
+  const tick = () => {
+    const s = Math.ceil((until - Date.now()) / 1000);
+    btn.disabled = s > 0;
+    btn.textContent = s > 0 ? `Ask again in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : "Ask again";
+    if (s > 0) poll = setTimeout(tick, 1000);
+  };
+  tick();
+}
+/** What the host was asked. The same for every name: whether somebody here has it is not for this page to know. */
+function waiting() {
+  const { asked, name } = recall(code), { host } = info;
+  const what = asked && name && { seat: `${name} wants a seat`, watch: `${name} wants to watch`, back: `${name} wants their seat back` }[asked];
+  tell(`Asking ${host}`, `${what ? `${host} sees that ${what}.` : `${host} has to let you in.`} Keep this page open, it goes on by itself.${info.back && asked !== "watch" ? ` ${comesWith()}` : ""}${asked === "back" ? " If the old device is still on, it can say no for 30 seconds. You sit down between hands." : ""}`);
+}
 
 const comesWith = () => { setCents(info.back.cents); return info.back.stack ? `You come back with ${num(info.back.stack)}, what you left with.` : "You come back with what you have left when the hand ends."; };
 /** Who left with chips is not asked how many they want. */
@@ -72,13 +105,14 @@ function sameStack() {
   if (info.back) { $("ask").elements.stack.value = ""; line.textContent = comesWith(); }
 }
 
-/** Asks the server who we are here, and shows that. */
-async function refresh() {
+/** Asks the server who we are here, and shows that. `again`: they pressed "Ask again". */
+async function refresh(again) {
   clearTimeout(poll);
   let s;
   try {
     s = await status(code);
   } catch (e) {
+    if (e.message === "not_found") forget(code);
     if (e.message === "not_found") return tell("This link does not work", "The table is closed or the link is not complete. Ask your friend to send it again.", NEW);
     if ($("gate").hidden || !$("s-say").hidden || !info.title) tell("No connection", "Trying again.");
     poll = setTimeout(refresh, 3000 + Math.random() * 1000);
@@ -86,15 +120,20 @@ async function refresh() {
   }
   info = s;
   if (s.status === "member" || s.status === "watching") return enter();
+  const was = recall(code);
   if (s.status === "pending") {
-    tell("Waiting for the host", `${s.host} has to let you in. ${s.back ? `${comesWith()} ` : ""}Keep this page open.`);
+    waiting();
     document.title = `Waiting: ${s.title}`;
     poll = setTimeout(refresh, 2000 + Math.random() * 1000);
   } else if (s.status === "declined") {
-    tell("Not this time", `${s.host} said no. You may be able to ask again in 5 minutes.`, NEW);
-    poll = setTimeout(refresh, 20_000);
-  } else screen("ask");
+    if (was.asked) keep(code, { asked: null, until: Date.now() + AGAIN }); // just now
+    refused("Not this time", again === true ? `It is too early, or ${s.host} does not want you to ask again.` : `${s.host} said no.`);
+  } else if (again === true) askFor();
+  else if (was.left) leftPage(was);
+  else screen("door");
 }
+
+const leftPage = ({ left, name }) => tell(name ? `Welcome back, ${name}` : "Welcome back", info.back ? `${comesWith()} ${left}` : left, ASK, ...(info.watch ? [["Watch", () => askFor(true)]] : []), NEW);
 
 function ended(why) {
   const { state, leaving } = room, watched = state?.you.watching, me = state?.people.find((p) => p.id === state.you.id);
@@ -102,6 +141,8 @@ function ended(why) {
   closeRoom();
   if (state?.table.practice && (leaving || why.why === "gone")) return leaving ? void (location.href = "/") : tell("The practice table is closed", "You left it a while ago, or opened another one.", NEW);
   if (why.title) info = why;
+  if (why.why === "gone") forget(code);
+  else if (why.why !== "tabs") keep(code, { seated: false });
   if (why.why === "tabs") return tell("Open in too many tabs", "This table is open in more than 4 tabs. This one was closed.", ["Use this tab", enter]);
   if (leaving && watched) return tell("You stopped watching", "To come back, ask the host again.", ASK, NEW);
   if (leaving) {
@@ -110,13 +151,15 @@ function ended(why) {
     const left = mine ? me?.stack : row?.stack ?? me?.stack, net = row && left - row.bought_in; // chips bet in this hand are gone
     const words = !me ? "" : round ? "Your chips in this round still count. The ledger at the table shows your result when it ends." : mine?.all_in ? "You were all in. The ledger at the table shows your result when the hand ends."
       : `You left with ${num(left)} chips.${row ? ` Net ${signed(net)}.` : ""}${left > 0 ? " If you come back, you come back with them." : ""}`;
-    return tell("You left the table", words, ...(why.why === "gone" ? [NEW] : [ASK, NEW]));
+    if (why.why === "gone") return tell("You left the table", words, NEW);
+    const line = row ? "Your line in the ledger is kept, and goes on if you come back in this browser." : "";
+    keep(code, { left: line || "You left the table." });
+    return tell("You left the table", `${words} ${line}`.trim(), ASK, NEW);
   }
   if (why.why === "gone") return tell("The table is closed", "Everyone has left, or nobody played for 2 days.", NEW);
   if (why.status === "declined") {
-    tell("You were removed", `${info.host} took you off the table. You can ask again in 5 minutes.`, NEW);
-    poll = setTimeout(refresh, 60_000);
-    return;
+    keep(code, { until: Date.now() + AGAIN });
+    return refused("You were removed", `${info.host} took you off the table.${row ? " Your line in the ledger is kept." : ""}`);
   }
   if (why.status === "pending") return refresh();
   if (watched) return tell("You are not watching any more", "The host let nobody watch any longer, or you went on in another browser.", ASK);
@@ -186,26 +229,54 @@ async function playBots() {
 $("bots").onclick = playBots;
 addEventListener("pageshow", () => { $("bots").disabled = false; }); // back from the table
 submit("ask", async (f) => {
-  if (f.as === "watch") { await post(code, "request", { name: f.name, watch: true, ...(f.note && { note: f.note }) }); return void await refresh(); }
+  if (toWatch) { await post(code, "request", { name: f.name, watch: true, ...(f.note && { note: f.note }) }); return void await asked("watch", f.name); }
   // Nobody here is told whether the table has cents, so the amounts go as what they are and the server brings them into the table's unit.
   const cents = hasCents(f.stack) || hasCents(f.limit), stack = amount(f.stack, cents);
   if (f.stack && !(stack > 0 && stack <= MOST)) return "Type a number of chips, or leave it empty.";
   const limit = amount(f.limit, cents);
   if (f.limit && !(limit >= (stack || 1) && limit <= MOST)) return "Your limit counts the buy-in too, so it cannot be less than that.";
   await post(code, "request", { name: f.name, ...(f.stack && { stack }), ...(f.limit && { limit }), ...(cents && { cents }), ...(f.note && { note: f.note }), ...(f.pin && { pin: f.pin }) });
-  await refresh();
+  await asked("seat", f.name);
 });
+const asked = (what, name) => { keep(code, { asked: what, name, until: 0 }); return refresh(); };
+async function askBack(name) {
+  if (name.toLowerCase() === info.host.toLowerCase()) return "The host's seat comes back only with the PIN, or from the old device. There is nobody else who could say yes.";
+  try {
+    await post(code, "request", { name, back: true });
+  } catch (e) {
+    if (e.message !== "closed") throw e;
+    return `The table takes no requests right now. A PIN still works. Without one, tell ${info.host}.`;
+  }
+  await asked("back", name);
+}
 submit("pin", async (f) => {
+  $("no-pin").hidden = true;
+  if (!f.pin) return askBack(f.name);
   try {
     await post(code, "pin", { name: f.name, pin: f.pin });
   } catch (e) {
     if (e.message !== "not_found") throw e;
+    $("no-pin").hidden = false;
     return "That did not match. After 5 wrong tries a PIN is locked for an hour, or until the host unlocks it.";
   }
   await refresh();
 });
+$("no-pin").onclick = () => { $("pin").elements.pin.value = ""; $("pin").requestSubmit(); };
+$("to-ask").onclick = () => askFor();
 $("to-pin").onclick = () => screen("pin");
-$("to-ask").onclick = () => screen("ask");
+$("to-watch").onclick = () => askFor(true);
+for (const b of document.querySelectorAll("#gate .back")) b.onclick = () => screen("door");
+
+/** Tables where this browser has a seat, or watches: one press on the start page. The server is asked, so nothing old is offered. */
+async function drawMine() {
+  const rows = await Promise.all(seatedAt().map(async (at) => {
+    try { return { at, ...await status(at) }; } catch (e) { if (e.message === "not_found") forget(at); return {}; }
+  }));
+  $("mine").replaceChildren(...rows.filter((t) => ["member", "watching"].includes(t.status)).map((t, i) =>
+    el("button", { type: "button", class: i ? "door" : "door white", onclick: () => { location.href = `/t/${t.at}`; } },
+      el("b", {}, `Back to ${t.title}`), el("small", {}, `${t.status === "member" ? "Your seat is kept" : "You are watching"}. ${t.host} is hosting.`))));
+  $("mine").hidden = !$("mine").children.length;
+}
 for (const i of document.querySelectorAll("input[name=pin]")) i.addEventListener("input", () => { i.value = i.value.replace(/\D/g, ""); });
 
 /** The felt beside the form shows the table as it is being typed. */
@@ -218,9 +289,9 @@ function preview() {
     usual.tidy();
     if (!ownStack && start !== "0") f.stack = stack.value = start;
   } else setCents(info.back ? info.back.cents : hasCents(f.stack));
-  const watch = f.as === "watch";
-  $("ask-as").hidden = !info.watch;
-  if (watch && !info.watch) { $("ask").elements.as.value = "seat"; return preview(); }
+  const watch = toWatch;
+  $("ask-title").textContent = watch ? "Watch" : "Take a seat";
+  $("ask-host").textContent = `${info.title}. ${info.host} lets you in.`;
   for (const x of $("ask").querySelectorAll(".seats")) x.hidden = watch || !!info?.back && x.contains($("ask").elements.stack); // sameStack
   $("ask-back").hidden = watch || !info?.back;
   $("ask-go").textContent = watch ? "Ask to watch" : "Ask for a seat";
@@ -255,6 +326,7 @@ async function enter() {
   $("gate").hidden = true;
   $("room").hidden = false;
   document.title = info.title;
+  keep(code, { seated: true, asked: null, left: null, until: 0 });
   const r = room = { state: null, leaving: false, parts: [], away: 0, later: 0, told: null, kept: [] };
   const send = (type, fields) => {
     if (type === "leave") r.leaving = true;
@@ -320,6 +392,8 @@ function onState(state) {
   if (state.release !== release && !midway(state)) return location.reload();
   state.sweats ??= []; // a server from before it could be done
   if (room.state?.you.watching && !state.you.watching) toast("You have a seat.");
+  const mine = state.you.name || state.people.find((p) => p.id === state.you.id)?.name;
+  if (mine && !room.state) keep(code, { name: mine });
   room.state = state;
   setCents(state.table.cents);
   for (const [name, part] of [["table", room.table], ["choose", room.choose], ["talk", room.talk], ["throw", room.throws]])
@@ -443,6 +517,9 @@ function noticesFor(s) {
     const approve = ["Approve", go("approve", { request: r.id }), "white", "yes"], who = r.watching ? `${r.name}, who is watching,` : r.name;
     if (r.watch && !twin) add(`r${r.id}`, `${r.name} wants to watch. ${more}`, no, approve);
     else if (r.refused) add(`r${r.id}`, `${r.name} asked for a seat already taken. ${twin?.name || "The player"} said it is not them.`, no, ["Look", () => room.panel.open("players"), "white"]);
+    else if (r.wants_back && twin) add(`r${r.id}`, `${twin.name} wants their seat back, on another device.${can("kick") ? "" : ` Only ${host?.name} can give it.`}`, [`Not ${twin.name}`, no[1], "", "no"],
+      can("kick") ? ["Give it back", () => askGiveSeat(send, r, twin), "white", "yes"] : ["Look", () => room.panel.open("players"), "white"]);
+    else if (r.wants_back && !r.back?.with) add(`r${r.id}`, `${r.name} wants a seat back but has none. ${more}`, no, ["Look", () => room.panel.open("players"), "white"]);
     else if (twin) add(`r${r.id}`, `${r.name} wants to come in. ${twin.name} is already seated.`, no,
       can("kick") ? [`It is ${twin.name}`, () => askGiveSeat(send, r, twin), "white", "yes"] : ["Look", () => room.panel.open("players"), "white"]);
     else if (s.people.length > 5) add(`r${r.id}`, `${who} wants a seat. All 6 are taken.`, no);
@@ -618,7 +695,8 @@ addEventListener("hashchange", async () => {
 (async () => {
   if (!code) {
     $("create").elements.title.value = `${new Date().toLocaleDateString("en-US", { weekday: "long" })} night`;
-    return screen("create");
+    screen("create");
+    return drawMine();
   }
   loadAll();
   await takeMove();

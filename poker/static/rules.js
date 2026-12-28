@@ -37,6 +37,9 @@ const RULES = {
   drawmaha: [...DRAW, "Half the pot goes to the best Omaha hand: exactly two of your cards and three from the board.", "The other half goes to the best five cards in hand, without the board.", POT],
   drawmaha49: [...DRAW, "Half the pot goes to the best Omaha hand: exactly two of your cards and three from the board.", "The other half goes to the most points in hand: add up your five cards, without the board.",
     "Aces count 1, two to ten their number, pictures 0. The most is 49: four tens and a nine.", POT],
+  pass49: ["You get five cards. Bet.", "Then everybody still in passes three cards to the left, face down and all at the same time: to the next player still in.", "Three cards on the board, bet, pass two. A fourth, bet, pass one. A fifth, bet.",
+    "You choose before you see what you are given.", "Who is all in passes too.", "Half the pot goes to the best Omaha hand: exactly two of your cards and three from the board.",
+    "The other half goes to the most points in hand: add up your five cards, without the board.", "Aces count 1, two to ten their number, pictures 0. The most is 49: four tens and a nine.", POT],
   omahabac: [...FIVE, "Your other three cards play baccarat for the other half.", ...BACC, POT],
   omahajack: [...FIVE, "Your other three cards play blackjack for the other half.", ...JACK, POT],
   drawmabacc: [...DRAW, "The pot is split in three.", "One part for the best Omaha hand: exactly two of your cards and three from the board.", "One part for the best five cards in hand, without the board.",
@@ -61,8 +64,8 @@ const BANK = {
 };
 const BOMB = ["Everybody puts in the same amount. There are no blinds.", "Nobody bets before the first board cards. Then the hand goes on as usual."];
 
-const DOUBLED = ["Two boards are dealt together, street by street.", "Each part of the pot that needs the board is halved: one half for the best hand with the top board, one for the bottom one.",
-  "What needs no board, like five cards in hand, is one part as always.", "It is never run twice. Tic Tac games and SOHE Draw have no double board."];
+const DOUBLED = ["Two boards are dealt together, street by street.", "Each part of the pot that needs the board is halved: one half for the best hand with the first board, one for the second.",
+  "What needs no board, like five cards in hand, is one part as always.", "In Tic Tac Tomaha and Tic Tac Drawmabacc two squares lie side by side. A line is always in one of them.", "It is never run twice. Tic Tac Tesseract and SOHE Draw have no double board."];
 const STRADDLE = ["The player left of the big blind may put in twice the big blind before the cards are dealt.", "They act last before the flop. The first raise is to at least twice the straddle.",
   "Say so ahead: Settings, Straddle when I can.", "Not with two players, and not in a bomb pot."];
 

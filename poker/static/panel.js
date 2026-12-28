@@ -13,12 +13,12 @@ export { num };
 const clock = (at) => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 export const GAMES = { nlhe: "No Limit Hold'em", pineapple: "Crazy Pineapple", plo: "Pot Limit Omaha", plo5: "5-Card Pot Limit Omaha", plo6: "6-Card Pot Limit Omaha", sohe: "Simultaneous Omaha Hold'em",
   sobacc: "Simultaneous Omaha Baccarat", sojack: "Simultaneous Omaha Blackjack", sodraw: "Simultaneous Hold'em Draw", tictac: "Tic Tac Tomaha", tesseract: "Tic Tac Tesseract",
-  drawmaha: "Drawmaha", drawmaha49: "Drawmaha 49", omahabac: "Omahabac", omahajack: "Omahajack", drawmabacc: "Drawmabacc", drawmajack: "Drawmajack", tictacbacc: "Tic Tac Drawmabacc" };
+  drawmaha: "Drawmaha", drawmaha49: "Drawmaha 49", omahabac: "Omahabac", omahajack: "Omahajack", drawmabacc: "Drawmabacc", drawmajack: "Drawmajack", tictacbacc: "Tic Tac Drawmabacc", pass49: "Omaha 49 Pass" };
 const NOT_YET = []; // games the table cannot play yet
-const SHORT = { nlhe: "Hold'em", pineapple: "Pineapple", plo: "PLO", plo5: "PLO5", plo6: "PLO6", sohe: "SOHE", sobacc: "SOHE Bacc", sojack: "SOHE Jack", sodraw: "SOHE Draw", tictac: "Tic Tac", tesseract: "Tesseract", tictacbacc: "Tic Tac Bacc", blackjack: "Blackjack", baccarat: "Baccarat", random: "Random" };
+const SHORT = { nlhe: "Hold'em", pineapple: "Pineapple", plo: "PLO", plo5: "PLO5", plo6: "PLO6", sohe: "SOHE", sobacc: "SOHE Bacc", sojack: "SOHE Jack", sodraw: "SOHE Draw", tictac: "Tic Tac", tesseract: "Tesseract", tictacbacc: "Tic Tac Bacc", pass49: "Pass 49", blackjack: "Blackjack", baccarat: "Baccarat", random: "Random" };
 export const RANDOM = "random"; // in place of a game: drawn just before the deal
-export const DOUBLE = ["nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "sobacc", "sojack", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack"]; // can be dealt with two boards, as in poker/games.py
-const NO_DOUBLE = [["Tic Tac games", ["tictac", "tesseract", "tictacbacc"]], ["SOHE Draw", ["sodraw"]]], listed = (L) => L.join(" or "); // the others, in words
+export const DOUBLE = ["nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "sobacc", "sojack", "tictac", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc", "pass49"]; // can be dealt with two boards, as in poker/games.py
+const NO_DOUBLE = [["Tic Tac Tesseract", ["tesseract"]], ["SOHE Draw", ["sodraw"]]], listed = (L) => L.join(" or "); // the others, in words
 export const canDouble = (id, games) => DOUBLE.includes(id) || id === RANDOM && games.some((g) => DOUBLE.includes(g));
 const CROWDED = ["tesseract", "tictacbacc"]; // small on a phone, as is every game with two boards. Pictures at 360 by 560 decided
 export const crowded = (id, double) => !!double || CROWDED.includes(id);
@@ -46,6 +46,8 @@ const WHY = {
   comes_back: "They come back with what they left with. Let them buy in new first.",
   rebuy_waits: "You have asked for chips that would go past that. Take that back first.", no_request: "That request is gone.", no_person: "They are no longer at the table.",
   no_line: "That line cannot be changed right now. If their hand is still running, wait for its end.",
+  wrong_pin: "That is not the PIN you have now. After 5 wrong tries it is locked for an hour, or until the host unlocks it.",
+  pin_locked: "Too many wrong tries. The PIN is locked for an hour, or until the host unlocks it.",
   own_choice: "They sat out themselves. Only they can come back.",
   name_taken: "Someone at the table already has that name.", seat_taken: "That seat is taken.",
   table_full: "All 6 seats are taken.", watch_full: "10 people are watching already.", need_players: "Starting needs 2 players with chips.",
@@ -454,6 +456,17 @@ export function askLeave(send, state) {
   });
 }
 
+/** The way back from a lost phone. Who has a PIN types it first: the server wants it. */
+function askPin(send, state) {
+  const has = state.you.has_pin, old = el("input", { ...PIN, required: true }), next = el("input", { ...PIN, required: true });
+  for (const i of [old, next]) i.addEventListener("input", () => { i.value = i.value.replace(/\D/g, ""); });
+  ask({
+    title: has ? "Change your PIN" : "Set a PIN", ok: "Save", fields: [has && field("The PIN you have now", old), field(has ? "New PIN" : "6-digit PIN", next)].filter(Boolean),
+    body: "With your name and this PIN you get your seat back at once, on another phone or browser.",
+    onOk: async () => { await send("set_pin", { pin: next.value, ...(has && { old: old.value }) }); toast("PIN saved."); },
+  });
+}
+
 /** Someone uses the name of a seated player: a new device, or somebody else. */
 export function askGiveSeat(send, request, person) {
   ask({
@@ -685,7 +698,7 @@ function playersView(send, code, now) {
         r = next;
         const s = now(), twin = s.people.find((p) => p.id === r.same_name_as);
         text(name, r.name);
-        text(about, [r.watch ? "Wants to watch." : r.watching && "Is watching.", r.note && `"${r.note}"`, r.played_before && !r.back && "Has played at this table before."].filter(Boolean).join(" "));
+        text(about, [r.watch ? "Wants to watch." : r.wants_back ? "Wants their seat back." : r.watching && "Is watching.", r.note && `"${r.note}"`, r.played_before && !r.back && "Has played at this table before."].filter(Boolean).join(" "));
         about.hidden = !about.textContent;
         const host = s.you.can.includes("kick");
         text(info, r.replaces ? "Seat handed over. It moves when the hand ends and the old device has had its chance to say no."
@@ -1236,6 +1249,7 @@ function settingsView(send, now) {
   const lock = button("", cmd("lock", () => ({ locked: !now().table.locked })), "btn wide");
   const sit = button("", (e) => cmd(myself(now()).sitting_out ? "sit_in" : "sit_out")(e), "btn wide");
   const move = button("Move to another device", () => askMove(send, now), "btn wide");
+  const pin = button("", () => askPin(send, now()), "btn wide");
   const ahead = button("Pick your game", () => askPick(send, now), "btn wide");
   const leave = button("Leave table", () => askLeave(send, now()), "btn wide redtext");
   const flip = button("", () => askFlip(send, now), "btn wide"), noFlip = button("Call off the flip", cmd("flip_cancel"), "btn wide"), okFlip = button("Approve the flip", cmd("flip_ok"), "btn wide");
@@ -1251,7 +1265,7 @@ function settingsView(send, now) {
   const looks = [["cloth", "Felt"], ["felt", "Felt colour"], ["pat", "Card back"], ["back", "Back colour"], ["face", "Cards"], ["deck", "Suit colours"]].map(([k, label]) => pick(k, label));
   // What is only yours, and what changes the table for everybody. The second is there for the host and co-host alone, each with what they may do.
   const parts = {
-    you: ["Yours", el("section", {}, ahead, runs.node, underRow, sit, move, leave, amounts(), el("label", { class: "check" }, talk, "Messages and emotes at the seats"), thingsRow, el("h3", {}, "Sound"), el("label", { class: "check" }, sound, "Sound on"), field("Volume", vol))],
+    you: ["Yours", el("section", {}, ahead, runs.node, underRow, sit, move, pin, leave, amounts(), el("label", { class: "check" }, talk, "Messages and emotes at the seats"), thingsRow, el("h3", {}, "Sound"), el("label", { class: "check" }, sound, "Sound on"), field("Volume", vol))],
     look: ["Appearance", el("section", {}, looks.map((draw) => draw()))],
     host: ["Host", el("section", {}, lock, lockNote, others, form.node)],
   };
@@ -1296,6 +1310,8 @@ function settingsView(send, now) {
       play.hidden = !can("start") || s.table.status === "waiting" && !can("settings");
       text(play, { waiting: "Start the game", playing: "Pause after this hand", paused: "Resume" }[s.table.status]);
       move.hidden = !can("move");
+      pin.hidden = !can("set_pin") || !!s.table.practice;
+      text(pin, s.you.has_pin ? "Change your PIN" : "Set a PIN");
       text(leave, s.you.watching ? "Stop watching" : "Leave table");
       nameField.hidden = watchRow.hidden = rakes.hidden = !!s.table.practice;
       lock.hidden = lockNote.hidden = !can("lock") || !!s.table.practice;

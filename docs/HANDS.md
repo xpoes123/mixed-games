@@ -1,4 +1,4 @@
-# Hand files, versions 1 to 15 and 17
+# Hand files, versions 1 to 17
 
 One JSON format for a finished hand of any of our games: written by the reviewer, read back by the reviewer, by `python -m poker.handfile`
 or by anyone else. Shape: `docs/hand.schema.json`. Code: `poker/static/handfile.js` (browser) and `poker/handfile.py` (command line, full rules).
@@ -29,14 +29,15 @@ Every field below is required unless marked optional. **Unknown fields are refus
 **Version 12 adds Tic Tac Drawmabacc**: the hand type `line_bacc`, what the three cards are worth that the best `line_high` hand leaves over. (`bacc_left` counts any three board cards.) Writers use `12` for every hand of such a game. All of version 11 is in it.
 **Version 13 adds Drawmaha 49**: the hand type `own_points`, what your own five cards add up to (ace 1, ten 10, pictures 0, most wins), and the `half` `points`. The `hand` of such a win is `"44 points"`, or `"1 point"`. Writers use `13` for every hand of such a game. All of version 12 is in it.
 **Version 14 adds Tic Tac Tesseract**: the hand type `line4_high`, a street with up to 8 `board` cards instead of 5, and up to 16 in the `gap`. Writers use `14` for every hand of such a game. All of version 13 is in it.
-
 **Version 15 adds the sisters of SOHE**: the hand types `bacc_first`, `blackjack_first` (what the first three cards are worth, without the board) and `own_rest` (the last five cards as a poker hand of their own). A `split` names as many cards as the game picks: two for `holdem_two`, three for the first two of these. A `draw` after a split never names a picked card. `game.name` may have 48 characters. Writers use `15` for every hand of such a game. All of version 14 is in it.
+
+**Version 16 adds Omaha 49 Pass**: `draw` may be `pass1` to `pass6`, how many cards everybody passes to the next player on the left who is still in, and the action `pass`. Writers use `16` for every hand of such a game but a flip. All of version 13 is in it.
 
 **Version 17 adds rake**: one action, `rake`, right before the first `win`, and `rake` in a `gap`: chips that nobody won. Writers use `17` for every hand from which some was taken. All of version 15 is in it. (16 is not used yet.)
 
 | Field | |
 |---|---|
-| `v` | `1`, `2` if the hand was run twice, `3` for the games of version 3, `4` for a bomb pot, `5` for the games of version 5, `6` for those of version 6, `7` for those of version 7, `8` at a table with cents, `9` with a straddle, `10` for those of version 10, `11` for those of version 11, `12` for those of version 12, `13` for those of version 13, `14` for those of version 14, `17` for one with rake. A hand has the highest version that any word in it needs |
+| `v` | `1`, `2` if the hand was run twice, `3` for the games of version 3, `4` for a bomb pot, `5` for the games of version 5, `6` for those of version 6, `7` for those of version 7, `8` at a table with cents, `9` with a straddle, `10` for those of version 10, `11` for those of version 11, `12` for those of version 12, `13` for those of version 13, `14` for those of version 14, `15` for those of version 15, `16` for those of version 16, `17` for one with rake. A hand has the highest version that any word in it needs |
 | `bomb` | from version 4, only in a bomb pot: the ante in chips. Written after `stakes` |
 | `cents` | from version 8, `true` or left out: amounts are hundredths. Written before `button` |
 | `id` | optional. Hand id, up to 40 of `A-Z a-z 0-9 _ -` |
@@ -65,7 +66,7 @@ Never in a file: salts, seals, deck positions, table codes, person ids. There is
 | `forced` | `blinds` or `bring_in` (with antes) |
 | `hands` | what wins: one entry, or two for a split pot, high first; from version 5 up to three. `high`, `omaha_high` and `omaha_low8` (exactly two hole cards), `low8`, `low_a5`, `low27`, `badugi`. Version 3: `own_high` (your own five cards), `bacc_left` and `blackjack_left` (what the three cards are worth that the Omaha hand does not use) Version 6: `line_high`: exactly two hole cards and the three of one row, column or diagonal of a square board of nine Version 12: `line_bacc` (as `bacc_left`, after the best line) Version 13: `own_points` (the sum of your own five cards) Version 14: `line4_high`: exactly two hole cards and any three neighbours of a square board of sixteen, across, down or diagonally |
 | `opens` | who acts first on the first street, and on later ones: `position low_card high_card high_hand low_hand` |
-| `streets` | `deal`: cards to each player, `d` down then `u` up. `board`: community cards. `draw`: players may discard first; version 7: `"discard"`, on a street without betting: everybody in turn throws one card away and gets none; version 10: `"split"`, the same, but they say which two cards are for Hold'em. `bet`: `small` or `big`. Version 3: `none`, on a street with only a draw: no betting, and each player is dealt the new cards before the next one draws |
+| `streets` | `deal`: cards to each player, `d` down then `u` up. `board`: community cards. `draw`: players may discard first; version 7: `"discard"`, on a street without betting: everybody in turn throws one card away and gets none; version 10: `"split"`, the same, but they say which two cards are for Hold'em; version 16: `"pass3"`, everybody passes three cards on. `bet`: `small` or `big`. Version 3: `none`, on a street with only a draw: no betting, and each player is dealt the new cards before the next one draws |
 
 ## Actions
 The names and amounts are those of `hand.log` in docs/API.md. **Added** = chips moved from the stack by this action. **Street total** = the
@@ -89,6 +90,7 @@ player's whole bet on this street after the action. New here compared with the l
 | `draw_keep` | `seat keep` | | version 3: `true` keeps the open card, it stays up. `false` throws it away, and one more is dealt `down` |
 | `discard` | `seat cards` | | version 7: the one card thrown away for good |
 | `split` | `seat cards` | | version 10: the two cards for Hold'em; the others are for Omaha |
+| `pass` | `seat cards` | | version 16: the cards for the next player on the left who is still in. One for each player still in, from the left of the button, and only after the last one do all of them move. With `??` it is not known which cards went, so from there on nobody knows who has the giver's other cards either, until somebody shows or passes them by name |
 | `reshuffle` | | | folded and discarded cards become the deck again. Written before the street's deals. So a card of a folded hand can be out a second time; no other card can |
 | `return` | `seat amount` | chips going back to the stack | the uncalled part of a bet, as soon as the betting is over. Always written, never a win |
 | `show` | `seat cards` | | at showdown: all the player's cards. After the first `win`: cards shown by choice, folded hands too |
@@ -277,6 +279,12 @@ Then the shows, three streets with their boards, and one `win` per pot.
 {"type":"win","pot":0,"half":"omaha","seat":1,"amount":45,"hand":"Flush"}, {"type":"win","pot":0,"half":"holdem","seat":2,"amount":45,"hand":"Three of a kind"}
 ```
 
+**Omaha 49 Pass** (`pass49-three-passes.json`): three cards to the left before the flop, two before the turn, one before the river. You know what you gave and what you got.
+```json
+{"type":"street","name":"first pass"}, {"type":"pass","seat":1,"cards":["3d","9s","Tc"]}, {"type":"pass","seat":2,"cards":["??","??","??"]}, {"type":"pass","seat":3,"cards":["4h","6d","Kd"]},
+{"type":"street","name":"flop"}
+```
+
 **Simultaneous Omaha Baccarat** (`sobacc-split.json`): seven cards, and three are named for baccarat. The four others are for Omaha.
 ```json
 {"type":"split","seat":1,"cards":["4s","5c","Tc"]}, {"type":"win","pot":0,"half":"bacc","seat":1,"amount":45,"hand":"9"}
@@ -298,7 +306,7 @@ Files already saved must keep loading, unchanged, for good.
 - **A new game** that fits the words above (Big O, badugi, 2-7 single draw, no-limit stud) needs a new `key` and its rules. No new version: files carry
   their rules, so the current reader replays it at once. Add it to `GAMES` in both readers, with a fixture. Never change the rules of a key that is in use:
   a house variant is a new key (`plo5`, `lhe_cap5`).
-- **A new word** (an action, field, hand type, opening rule: a kill pot) makes a new version, as running it twice made `2`, the split pot games `3`, bomb pots `4`, three parts `5`, the square of nine cards `6`, the discard `7`, cents `8`, straddles `9`, the split `10` and two boards all along `11`. Old readers then refuse the file with a clear message
+- **A new word** (an action, field, hand type, opening rule: a kill pot) makes a new version, as running it twice made `2`, the split pot games `3`, bomb pots `4`, three parts `5`, the square of nine cards `6`, the discard `7`, cents `8`, straddles `9`, the split `10`, two boards all along `11` and passing `16`. Old readers then refuse the file with a clear message
   instead of replaying it wrongly. New readers keep reading the older ones by filling in what they meant.
 - An action's meaning, above all what `amount` means, never changes. If it has to, it gets a new name.
 - Both readers, the schema, this page and one good and one broken fixture change in the same commit.

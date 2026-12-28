@@ -15,6 +15,7 @@
 <div id="gate" hidden>
   <main>
     <section id="s-create" hidden>
+      <div class="doors" id="mine" hidden></div>
       <div class="start"><h1>New table</h1><button type="button" class="btn" id="bots">Play with bots</button></div>
       <p class="error" id="bots-error" role="alert"></p>
       <form id="create">
@@ -33,11 +34,19 @@
         <button class="btn white wide">Open the table</button>
       </form>
     </section>
+    <section id="s-door" hidden>
+      <h1 id="door-title"></h1>
+      <p id="door-host"></p>
+      <div class="doors">
+        <button type="button" class="door white" id="to-ask"><b>Take a seat</b><small></small></button>
+        <button type="button" class="door" id="to-pin"><b>I already have a seat</b><small>New phone, other browser, or signed out</small></button>
+        <button type="button" class="door" id="to-watch"><b>Watch</b><small></small></button>
+      </div>
+    </section>
     <section id="s-ask" hidden>
       <h1 id="ask-title"></h1>
       <p id="ask-host"></p>
       <form id="ask">
-        <div class="seg" id="ask-as" role="radiogroup" aria-label="Play or watch"><label><input type="radio" name="as" value="seat" checked><span>Play</span></label><label><input type="radio" name="as" value="watch"><span>Watch</span></label></div>
         <label class="field"><span>Your name</span><input name="name" required maxlength="20" autocomplete="nickname"></label>
         <p id="ask-back" hidden></p>
         <label class="field seats"><span>Buy-in <i>optional</i></span><input name="stack" inputmode="decimal" autocomplete="off" maxlength="10" placeholder="Table's usual buy-in"><small>The chips you sit down with. Leave it empty for the usual amount. The host can change it.</small></label>
@@ -47,19 +56,20 @@
         <p class="error" role="alert"></p>
         <button class="btn white wide" id="ask-go">Ask for a seat</button>
       </form>
-      <button type="button" class="btn wide" id="to-pin">I was already playing</button>
+      <button type="button" class="btn wide back">Back</button>
     </section>
     <section id="s-pin" hidden>
-      <h1>Take your seat back</h1>
-      <p>You keep your chips and cards. The old device is signed out.</p>
+      <h1>Get your seat back</h1>
+      <p>Your chips and cards are where you left them.</p>
       <form id="pin">
         <label class="field"><span>Your name at the table</span><input name="name" required maxlength="20" autocomplete="nickname"></label>
-        <label class="field"><span>6-digit PIN</span><input name="pin" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" title="6 digits" autocomplete="off"></label>
+        <label class="field"><span>6-digit PIN <i>if you have one</i></span><input name="pin" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" title="6 digits" autocomplete="off"><small id="pin-note"></small></label>
         <p class="error" role="alert"></p>
-        <button class="btn white wide">Take my seat</button>
+        <button class="btn white wide">Get my seat back</button>
+        <button type="button" class="btn wide" id="no-pin" hidden></button>
       </form>
-      <p class="note">No PIN? Ask for a seat with the same name. The host can hand your seat over.</p>
-      <button type="button" class="btn wide" id="to-ask">Ask for a seat</button>
+      <button type="button" class="btn wide back">Back</button>
+      <p class="note">Is the old device still on? There, open Settings, Yours, Move to another device, and scan the code with this one.</p>
     </section>
     <section id="s-say" hidden>
       <h1 id="say-title" tabindex="-1"></h1>

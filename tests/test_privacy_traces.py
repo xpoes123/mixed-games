@@ -83,6 +83,8 @@ def test_real_process_logs_nothing_secret_and_survives_kill(tmp_path):
         phone.http("POST", f"/api/t/{host.code}/move", {"secret": "wrong" + secret})
         phone.http("POST", f"/api/t/{host.code}/pin", {"name": "Maya", "pin": "864209"})
         phone.http("POST", f"/api/t/{host.code}/request", {"name": "Zed", "stack": "bad"})
+        phone.http("POST", f"/api/t/{host.code}/request", {"name": "Leo", "back": True})
+        assert leo.do("set_pin", pin="975318") and leo.send("set_pin", pin="975319", old="975310")["error"] == "wrong_pin"
         phone.http("GET", f"/api/t/{host.code}/nope")
         for text in ("{", "[]", "\x00", '{"id":1,"type":"act","hand":"' + "9" * 3000 + '"}'):
             host.ws.send(text)
@@ -105,7 +107,7 @@ def test_real_process_logs_nothing_secret_and_survives_kill(tmp_path):
             if p and p.proc.poll() is None:
                 p.end()
     log = first.log.read_text()
-    found = [x for x in secrets_of([host, leo], [secret, "864209", "135790", "/api/t"]) if x in log]
+    found = [x for x in secrets_of([host, leo], [secret, "864209", "135790", "975318", "975319", "975310", "/api/t"]) if x in log]
     assert not found and not re.search(r"\b[2-9TJQKA][cdhs]\b", log), log
     assert "Traceback" not in log, log
 
