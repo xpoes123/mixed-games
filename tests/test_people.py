@@ -1,12 +1,15 @@
 """The host sits people out, and lines of one person in the ledger become one."""
 import json
 import sys
+import time
 from pathlib import Path
 
 import pytest
 
-from poker.table import Clock, SeatRequest, close_name, digest, parse
+from poker.store import Store
+from poker.table import Clock, SeatRequest, Table, close_name, digest, parse
 from test_ledger import back, balanced, line, money, reload, say, view
+from test_server_helpers import site
 from test_table import NOW, add, code, fold_out, host, make, move, person
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "tools"))
@@ -286,6 +289,112 @@ def test_a_line_inside_a_line_comes_out_last():
     host(t, "unmerge", line=a)
     assert money(t, p) == (1000, 1000, 0) and sorted(x["net"] for x in view(t)["ledger"] if x["left"]) == [-300, 500]
     agreed(t)
+
+
+def taken_apart(t):
+    """The browser of P1 has two lines that left, and the last one only because the host once put a line of theirs into it."""
+    a, x, y = left(t, 1, 700), left(t, 2, 1500), person(t, 3)
+    host(t, "merge", line=a, into=x)
+    host(t, "merge", line=x, into=y.id)
+    back(t, 1, "Again", 1000)
+    left(t, 1, 900)
+    host(t, "unmerge", line=x)
+    assert sorted(z["net"] for z in view(t)["ledger"]) == [-100, -100, 0, 200]
+
+
+def test_back_after_the_host_took_lines_apart():
+    t = make(4)
+    taken_apart(t)
+    p = back(t, 1, "P1", 1000)
+    assert money(t, p) == (900, 1000, 100) and len(view(t)["ledger"]) == 3  # -300 and +500 of the two together, and -100
+    agreed(t)
+
+
+def test_back_in_a_browser_the_seat_was_moved_away_from():
+    """The same without the host: the last line knows the browser only from a move."""
+    t = make(4)
+    left(t, 1, 700)
+    p = person(t, 2)
+    t.browsers = {p.id: [digest("1")]}
+    left(t, 2, 1500)
+    p = back(t, 1, "P1", 1000)
+    assert money(t, p) == (800, 1000, 200) and len(view(t)["ledger"]) == 3
+    agreed(t)
+
+
+def first_version(self, p, now):
+    """Table._resume_line as it was in the release of Dec 28 2026."""
+    old = None
+    while lines := self._lines_of(p.token):
+        old = lines[-1]
+        if len(lines) == 1:
+            break
+        self._join_lines(lines[0], old["person"], now, by=None)
+        self._follow(lines[0]["person"], old["person"])
+    if old:
+        self.gone = [g for g in self.gone if g is not old]
+        p.bought_in += old["bought_in"] - old["stack"]
+        self._take_place(old["person"], p.id)
+        self._follow(old["person"], p.id)
+    self._own_token(p)
+    return old and old["person"]
+
+
+@pytest.mark.parametrize("then", ["seated", "left", "back", "put into another"])
+def test_a_ledger_that_counted_a_line_twice_comes_right(monkeypatch, then):
+    t = make(4)
+    taken_apart(t)
+    with monkeypatch.context() as m:
+        m.setattr(Table, "_resume_line", first_version)
+        p = back(t, 1, "P1", 1000)
+    assert money(t, p)[2] == 200 and sum(x["net"] for x in view(t)["ledger"]) == 200 and len(view(t)["ledger"]) == 4  # what was wrong
+    if then != "seated":
+        left(t, 1, 1100)
+    if then == "back":
+        back(t, 1, "P1", 500)
+    if then == "put into another":
+        host(t, "merge", line=p.id, into=person(t, 3).id)
+    t = reload(t)
+    wrong = replay(t.events)[1]
+    assert len(wrong) == 1 and "counted twice" in wrong[0]
+    assert t.mend(t.events, NOW) and not t.mend(t.events, NOW)
+    v = view(t)["ledger"]
+    want = 100 if then == "seated" else 200
+    assert sorted(x["net"] for x in v) == sorted([want, -want] + [0] * (len(v) - 2)) and len(v) == (2 if then == "put into another" else 3)
+    balanced(t)
+    assert replay(t.events) == (v, wrong)  # the log tells what was wrong once, and is right from here
+    t = reload(t)
+    host(t, "start")
+    fold_out(t)
+    assert replay(t.events) == (view(t)["ledger"], wrong)
+
+
+def test_a_right_ledger_is_never_touched():
+    t = make(4)
+    taken_apart(t)
+    back(t, 1, "P1", 1000)
+    before = t.dump()
+    assert not t.off_balance() and not t.mend(t.events, NOW) and t.dump() == before
+    t.people[t.host].bought_in += 5  # wrong in a way nobody knows
+    assert not t.mend(t.events, NOW)
+
+
+def test_the_server_puts_it_right_when_it_starts(tmp_path, monkeypatch):
+    with site(tmp_path / "p.db") as s:
+        t = make(4)
+        taken_apart(t)
+        with monkeypatch.context() as m:
+            m.setattr(Table, "_resume_line", first_version)
+            back(t, 1, "P1", 1000)
+        s.server.gamelog.write(t.log_id, t.events[:-3])  # the last ones still wait in the table
+        t.events = t.events[-3:]
+        state, hand = t.dump()
+    store = Store(str(tmp_path / "p.db"))
+    store.save("k", {**json.loads(json.dumps(state)), "active": time.time()}, hand)
+    store.close()
+    with site(tmp_path / "p.db") as s:
+        t = s.server.rooms["k"].table
+        assert not t.off_balance() and len(t.gone) == 0 and len(t.people) == 3
 
 
 def test_what_cannot_be_joined():

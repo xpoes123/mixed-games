@@ -40,6 +40,9 @@ def replay(events):
         if not ok:
             wrong.append(f"event {e['seq']}: {what}")
 
+    def total():
+        return sum(p["stack"] + aside.get(x, 0) - p["bought_in"] for x, p in people.items()) + sum(g["stack"] - g["bought_in"] for g in gone)
+
     for e in events:
         kind = e["event"]
         check(e["seq"] == last + 1, "events are missing before this one")
@@ -48,10 +51,12 @@ def replay(events):
             people = {p["person"]: dict(p) for p in e["people"]}
             gone = [dict(g) for g in e["gone"]]
         elif kind == "join":
+            before = total()
             gone = [g for g in gone if g["person"] != e["resumes"]]
             if e["resumes"] in aside:
                 aside[e["person"]] = aside.pop(e["resumes"])
             people[e["person"]] = {**{k: e[k] for k in ("person", "name", "seat", "stack", "bought_in")}, "left": False}
+            check(total() == before, "a line was lost or counted twice when somebody came back")
         elif kind == "chips":
             p = people[e["person"]]
             check(p["stack"] + e["change"] == e["stack"] and p["bought_in"] + e["change"] == e["bought_in"], "chips do not add up")

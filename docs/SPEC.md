@@ -260,6 +260,7 @@ One person against three bots, to try the table. Everything works as at a real t
 
 ## Ledger and rebuys
 - Chips enter or leave only by joining, an approved rebuy or `set_stack`. The nets in the ledger sum to 0 in every state.
+  A table stored on Dec 28 2026 may break that: one line counted twice. At the start the server puts it right from the game log, and says so in the table's log.
 - People who leave, are kicked or are away stay in the ledger. Same browser: same line, whatever the name. Otherwise a new one, which
   the host can join with the old one, and take apart again. The server never decides that by a name, and the table is never told that two names share a browser.
 - Seated people see the whole ledger. A rebuy request is seen only by the player, the host and the co-host until its chips land.

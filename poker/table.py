@@ -1442,21 +1442,47 @@ class Table(HouseTable):
 
     def _resume_line(self, p: Person, now: float) -> str | None:
         """The same browser: one line, whatever name they use now, with what they took away last time taken off what they brought."""
-        old = None
-        while lines := self._lines_of(p.token):  # more than one only from before the name stopped mattering, or after a move to this browser
-            old = lines[-1]
+        old, lines = None, self._lines_of(p.token)  # more than one only from before the name stopped mattering, after a move to this browser, or after the host took lines apart
+        if lines:
+            into = lines[-1]["person"]
             p.bank = min(p.bank, *(x.get("bank", p.bank) for x in lines))
-            if len(lines) == 1:
-                break
-            self._join_lines(lines[0], old["person"], now, by=None)
-            self._follow(lines[0]["person"], old["person"])
-        if old:
+            for line in lines[:-1]:
+                self._join_lines(line, into, now, by=None)
+                self._follow(line["person"], into)
+            old = self._line_of(into)  # as it is now, with the others in it. Not found by the browser: that is taken by now
             self.gone = [g for g in self.gone if g is not old]
             p.bought_in += old["bought_in"] - old["stack"]
             self._take_place(old["person"], p.id)
             self._follow(old["person"], p.id)
         self._own_token(p)
         return old and old["person"]
+
+    def off_balance(self) -> int:
+        """What all lines sum to. Always 0, but for tables where the fault below happened."""
+        return sum(p.stack + self.aside.get(p.id, 0) - p.bought_in for p in self.people.values()) + sum(g["stack"] - g["bought_in"] for g in self.gone)
+
+    def mend(self, events: list[dict], now: float) -> bool:
+        """The version of Dec 28 2026 could leave a line standing after somebody went on with it, when the browser had two: its result counted
+        twice, and that of the other line not for them. `events`: the whole log. It is put right only if exactly one line did that."""
+        off, here = self.off_balance(), {g["person"]: g for g in self.gone}
+        twice = [(i, e) for i, e in enumerate(events) if e["event"] == "join" and e["resumes"] in here]
+        if not off or len(twice) != 1:
+            return False
+        [(i, join)] = twice
+        line, who = here[join["resumes"]], join["person"]
+        for e in events[i + 1:]:  # whose line is that now?
+            if e["event"] == "merge" and e["person"] == who:
+                who = e["into"]
+            elif e["event"] == "join" and e["resumes"] == who:
+                who = e["person"]
+        if who == line["person"] or who not in self.people and who not in here:
+            return False
+        self.gone = [g for g in self.gone if g is not line]
+        self._change_line(who, off - (line["stack"] - line["bought_in"]), 0)
+        self._record_snapshot(now)  # the log goes on from the right lines
+        name = self.people[who].name if who in self.people else here[who]["name"]
+        self._say(now, f"The ledger counted a line of {name} twice. It is right again")
+        return True
 
     def _take_place(self, old: str, new: str) -> None:
         """What `old` had set aside when they left goes with their line. At the table it puts them back in the round."""
@@ -2210,7 +2236,7 @@ class Table(HouseTable):
                               for s, pid in self.dealt.items()])
 
     def _record_snapshot(self, now: float) -> None:
-        """For tables from before there was a log, and when cents come in: it starts from here."""
+        """For tables from before there was a log, when cents come in, and after mend(): it starts from here."""
         self._record(now, "snapshot", **self._settings(), cents=self.cents, host=self.host,
                      people=[{"person": p.id, "name": p.name, "seat": p.seat, "stack": p.stack, "bought_in": p.bought_in,
                               "left": p.token is None} for p in self.people.values()],

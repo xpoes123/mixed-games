@@ -122,6 +122,9 @@ class GameLog:
             self.close()  # which also rolls back
             raise
 
+    def read(self, tbl: str) -> list[dict]:
+        return [json.loads(e) for (e,) in self._open().execute("SELECT event FROM events WHERE tbl=? ORDER BY seq", (tbl,))]
+
     def last(self, tbl: str) -> int:
         return self._open().execute("SELECT coalesce(max(seq), 0) FROM events WHERE tbl=?", (tbl,)).fetchone()[0]
 

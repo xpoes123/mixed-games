@@ -221,6 +221,7 @@ class Server:
                 self.rooms[key] = room
                 room.table.hold(held, now)
                 room.table.restored(now, self._last_logged(room.table.log_id))
+                self._mend(room.table, now)
                 state, hand = room.table.dump()
                 self.store.save(key, {**state, "active": room.active}, hand)
                 room.stored_seq = room.table.seq
@@ -266,6 +267,14 @@ class Server:
             if room.key in self.rooms and room.table.held != on:
                 room.table.hold(on, now)
                 self._tell(room, now)
+
+    def _mend(self, table: Table, now: float) -> None:
+        if table.off_balance():
+            try:
+                logged = self.gamelog.read(table.log_id)
+                table.mend(logged + [e for e in table.events if not logged or e["seq"] > logged[-1]["seq"]], now)
+            except Exception as e:
+                _log_error("mend ledger", e)
 
     def _last_logged(self, log_id: str) -> int:
         try:
