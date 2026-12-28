@@ -45,7 +45,7 @@ export function mountCall(root, stage, { live, sound, over }) {
     skip(is, s) { if (was?.hand === is.hand) { if (!until) end(); return; } end(); /* drawn as it is before the call began: it never will */ root.classList.remove("newgame"); was = is; heard = last(s)?.at; },
     /** A new hand. From here on `left` holds the first decision back. */
     next(is, s, name) {
-      const l = last(s), fresh = l && l.at !== heard && l.text, n = times.get(is.game) || 0;
+      const l = last(s), fresh = l && l.at !== heard ? l.text : "", n = times.get(is.game) || 0;
       const words = wordsOf(was, is, fresh, s.people.find((p) => p.id === s.you.id)?.name, n >= KNOWN);
       end();
       was = is;

@@ -4,7 +4,7 @@
 import {snd} from './sound.js';
 import {FACES, backOf, cfg, clothOf, nextLook, onLook, setLook} from './looks.js';
 import {SEVEN_DEUCE, amount, cardText, keys, num, payLine, sidesLine} from './money.js';
-import {askLeave, askRebuy, askSeat, canWatch, comesDouble, flipAgain, gameName, justBroke, lastFlip, rebuyBelow, run, shortName, undrawn, usualRebuy} from './panel.js';
+import {askLeave, askRebuy, askSeat, canWatch, comesDouble, flipAgain, gameName, justBroke, lastFlip, rebuyBelow, run as doing, shortName, undrawn, usualRebuy} from './panel.js';
 import {midway, mountRound} from './house.js';
 import {auctioning, mountAuction, wantsBid} from './auction.js';
 import {left, mountDie, setOut, toThrow} from './die.js';
@@ -1386,7 +1386,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}, rules =
   const unflip = () => { $('.unflip').hidden = true; tell('flip_cancel'); }; $('.unflip').onclick = unflip;
   function answer(yes) { if ($('.twice').hidden) return; $('.once').hidden = $('.twice').hidden = true; S.run_twice.yours = yes; if (yes && S.run_twice.twice) S.run_twice.twice.push(S.you.seat); draw(); msgBase = under(); baseNote(); tell('run_twice', S.turn_id ? {yes, turn_id: S.turn_id} : {yes}); }
   let buysAt = 0; // a press meant for what was there before must not buy chips
-  function buy(usual) { if ($('.buy').hidden || performance.now() - buysAt < 400) return; usual ? run(send('rebuy', {amount: usualRebuy(S)}), $('.buy')) : askRebuy(send, S); }
+  function buy(usual) { if ($('.buy').hidden || performance.now() - buysAt < 400) return; usual ? doing(send('rebuy', {amount: usualRebuy(S)}), $('.buy')) : askRebuy(send, S); }
   $('.buy').onclick = () => buy(true); $('.much').onclick = () => buy(false);
   $('.once').onclick = () => answer(false); $('.twice').onclick = () => answer(true);
 
@@ -1697,9 +1697,9 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}, rules =
   let showsAt = 0; // a press meant for what was there before must not show cards
   $('.show').onclick = () => { if (performance.now() - showsAt < 400) return; const n = S.hand.players.find(x => x.seat == S.you.seat).cards.length; $('.show').hidden = true; tell('show', {cards: !S.you.bounty && S.you.bounty_card ? [codes(S.hand.players.find(x => x.seat == S.you.seat).cards).indexOf(S.hand.bounty_card)] : [...Array(n).keys()]}); };
   $('.rabbit').onclick = () => { $('.rabbit').hidden = true; tell('rabbit', {hand: S.hand.hand}); };
-  $('.later .mine').onclick = () => run(send('rebuy_cancel'), $('.later .mine'));
+  $('.later .mine').onclick = () => doing(send('rebuy_cancel'), $('.later .mine'));
   $('.again').onclick = () => { const l = lastFlip(S); $('.again').hidden = true; if (l) flipAgain(tell, l); };
-  $('.only').onclick = () => run(send('watch'), $('.only')); $('.seatme').onclick = () => askSeat(send, () => S); $('.unwatch').onclick = () => askLeave(send, S);
+  $('.only').onclick = () => doing(send('watch'), $('.only')); $('.seatme').onclick = () => askSeat(send, () => S); $('.unwatch').onclick = () => askLeave(send, S);
   $('.sit').onclick = $('.later button').onclick = () => tell(S.you.sitting_out ? 'sit_in' : 'sit_out', {});
 
   /* ---------- states ---------- */

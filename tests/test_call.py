@@ -55,3 +55,14 @@ def test_the_words():
         ["Leo picked random", "", "Now five cards, not four"], ["Now", "", "Now a square of nine, not a row of five"], ["Now", "", "Now a square of sixteen, not a square of nine"], ["Now", "", "Now blackjack, not baccarat"], ["Now", "", "Now also baccarat"],
         ["Now", "Bomb pot", ""], None, None, ["Now", "Two boards", ""], ["Now", "One board", ""],
         ["Now", "", ""], ["Now", "", two], ["Now", "", ""], None, ["A chose B picked", "", two]]
+
+
+def test_another_game_long_after_the_last_choice():
+    """The host has ended dealer's choice: the log still has the line of a choice, but it is not about this hand. That once stopped the whole table."""
+    out = subprocess.run(["node", "--input-type=module"], input=f"""const any = new Proxy(function () {{}}, {{ get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : any), set: () => true, apply: () => any, construct: () => any }});
+      for (const k of ['document', 'window', 'addEventListener', 'matchMedia', 'localStorage', 'CSS']) Object.defineProperty(globalThis, k, {{ value: any }});
+      const {{ mountCall }} = await import({json.dumps((STATIC / 'call.js').as_uri())}), call = mountCall(any, any, {{}});
+      const s = {{ log: [{{ at: 1, text: "Leo chose Hold'em" }}], people: [], you: {{}} }}, is = (hand, game) => ({{ hand, game, double: false, bomb: false, facts: {{ cards: 2, board: 0, parts: ['holdem'], acts: '' }} }});
+      call.next(is(1, 'nlhe'), s, "Hold'em"); call.next(is(2, 'pineapple'), s, 'Pineapple'); console.log(call.holds() > 0);
+      call.next({{ ...is(3, 'pineapple'), bomb: true }}, s, 'Pineapple'); console.log(call.holds() > 0)""", stdout=subprocess.PIPE, text=True, check=True).stdout
+    assert out.split() == ["true", "true"]  # the second: a bomb pot between two choices
