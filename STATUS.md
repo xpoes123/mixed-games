@@ -1,7 +1,7 @@
 # Status
 
 ## Now
-- Real tables run at poker.djiang.xyz: fourteen games (Crazy Pineapple, SOHE, Tic Tac Drawmabacc and Drawmaha 49 are the newest), a double board as an option for every game but the Tic Tac ones, dealer's choice, bomb pots, flips anybody can propose, run it twice, roll for it, throws, win chances, ledger, rebuys, cents, straddles, 7-2 bounty, stand-up, squid, time bank, felts and card backs.
+- Real tables run at poker.djiang.xyz: fourteen games (Crazy Pineapple, SOHE, Tic Tac Drawmabacc and Drawmaha 49 are the newest), a double board as an option for every game but the Tic Tac ones, dealer's choice, bomb pots, flips anybody can propose, run it twice, roll for it, throws, showing your cards to somebody who has folded, win chances, ledger, rebuys, cents, straddles, 7-2 bounty, stand-up, squid, time bank, felts and card backs.
 - Play with bots from the start page: one person, three bots, nothing kept.
 - Updates: `tools/release.sh` on main, push main and the tag, `deploy/deploy.sh` on the server (deploy/README.md). On a game night: deploy/GAMENIGHT.md.
 - `design/feel.html` is the prototype. New ideas may start there, but nobody plays on it.

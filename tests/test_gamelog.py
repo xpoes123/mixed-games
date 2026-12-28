@@ -21,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "tools"))
 from gamelog import read, replay  # noqa: E402
 
 # Written out on purpose: a new field in the log must be added here, and so be looked at, before the suite passes.
-SETTINGS = {"title", "stakes", "games", "rotate_every", "run_twice", "roll", "choice", "act_seconds", "bank_seconds", "bank_hands", "bomb", "double", "straddle", "house", "bounty", "side", "side_amount", "side_cap", "throws"}
+SETTINGS = {"title", "stakes", "games", "rotate_every", "run_twice", "roll", "choice", "act_seconds", "bank_seconds", "bank_hands", "bomb", "double", "straddle", "house", "bounty", "side", "side_amount", "side_cap", "throws", "sweat"}
 FIELDS = {
     "create": SETTINGS | {"starting_stack", "cents"}, "snapshot": SETTINGS | {"host", "people", "gone", "cents"}, "settings": SETTINGS | {"by"},
     "settings_now": SETTINGS, "restored": {"number", "aside"}, "close": {"why"},
@@ -38,6 +38,7 @@ FIELDS = {
     "flip": {"amount", "by", "vote"}, "flip_join": {"person", "yes"}, "flip_off": {"by"},
     "choice": {"person", "game", "bomb", "double", "by"}, "roll": {"number", "person", "call", "roll", "picked"},
     "deal": {"number", "hand", "game", "flip", "bomb", "double", "straddle", "button", "stakes", "players"}, "street": {"number", "name", "run"}, "runs": {"number", "count"},
+    "sweat": {"number", "person", "to"},
     "act": {"number", "seat", "person", "action", "amount", "count", "by"},
     "end": {"number", "hand", "pots", "wins", "players"}, "void": {"number", "hand"},
     "house_choice": {"person", "game", "max_bet"}, "house_deal": {"number", "hand", "game", "cap", "max_bet", "bank", "players"},

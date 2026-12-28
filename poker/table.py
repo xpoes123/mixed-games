@@ -292,6 +292,11 @@ class Throw(Msg):
     item: Thing
 
 
+class Sweat(Msg):
+    person: Id
+    hand: Id
+
+
 class MoveAnswer(Msg):
     request: Id
     mine: bool
@@ -378,6 +383,7 @@ class Settings(Msg):
     side_amount: SideAmount | None = None
     throws: bool | None = None  # may people throw things at each other
     side_cap: SideCap | None = None
+    sweat: bool | None = None  # may players show their cards to somebody who has folded
     cents: Literal[True] | None = None  # from now on every amount here is in hundredths, those in this message too
 
 
@@ -404,6 +410,7 @@ COMMANDS: dict[str, tuple[str, type[Msg]]] = {
     "rabbit": ("member", Rabbit),
     "chat": ("member", Chat),
     "throw": ("member", Throw),
+    "sweat": ("member", Sweat),
     "move": ("member", Empty),
     "move_answer": ("member", MoveAnswer),
     "rebuy": ("member", Rebuy),
@@ -575,6 +582,9 @@ class Table(HouseTable):
         self.bounty = 0
         self.side, self.side_amount, self.side_cap = "off", 0, 3
         self.throws = True
+        self.sweat = True
+        # Who shows their cards to whom in the live hand: person id -> ids, in the order they were shown. Only `_do_sweat` adds to it.
+        self.sweats: dict[str, list[str]] = {}
         # The stand-up or squid round being played, with what it was started for: {"kind", "amount", "people": {person id: hands or squids won},
         # "cap": the most squids for one, None in stand-up and in rounds begun by older versions, "stake": squids for the next hand}
         self.round: dict | None = None
@@ -1032,6 +1042,35 @@ class Table(HouseTable):
             raise Refused("illegal")
         if not to or not to.token:
             raise Refused("no_person")
+
+    def _do_sweat(self, p: Person, m: Sweat, now: float) -> None:
+        """Your own cards, to one person who has folded, until the hand is over. Nobody else can ask for it, and it cannot be taken back."""
+        if not self.hand or m.hand != self.hand_id:
+            raise Refused("stale")
+        to = self.people.get(m.person)
+        if not to or not to.token:
+            raise Refused("no_person")
+        if not self.sweat or self.round_now or not self._in_hand(p) or not self._in_hand(to) or not self.hand.may_show(p.seat, to.seat):
+            raise Refused("illegal")
+        self._present(p, now)
+        if to.id in self.sweats.get(p.id, []):
+            return
+        self.sweats = {**self.sweats, p.id: [*self.sweats.get(p.id, []), to.id]}
+        self._record(now, "sweat", number=self.hand_number, person=p.id, to=to.id)
+        self._say(now, f"{to.name} can see {p.name}'s cards")
+
+    def _sweats_for(self, me: Person) -> list[dict]:
+        """Everybody hears who shows whom. The cards are only in what that one person is sent, and whether they may be is checked again each time."""
+        if not self.hand:
+            return []
+        out = []
+        for owner, seen_by in self.sweats.items():
+            for pid in seen_by:
+                p, cards = self.people[owner], None
+                if pid == me.id and me.token and self._in_hand(me) and self._in_hand(p):
+                    cards = self.hand.cards_shown_to(p.seat, me.seat)
+                out.append({"from": owner, "to": pid, **({"cards": [_card(c, own=False) for c in cards]} if cards else {})})
+        return out
 
     def _do_move(self, p: Person, m: Empty, now: float) -> dict:
         secret = secrets.token_urlsafe(32)
@@ -1715,7 +1754,7 @@ class Table(HouseTable):
 
     def _begin(self, now: float, players: list[Person], game: str, button: int, flip: int | None = None,
                bomb: int | None = None, straddle: bool = False, double: bool = False) -> None:
-        self.own, self.own_until, self.hunt, self.owed, self.house_last = {}, None, [], None, None
+        self.own, self.own_until, self.hunt, self.owed, self.house_last, self.sweats = {}, None, [], None, None, {}
         self.rolled = None
         self.quiet = []
         self.dealt = {p.seat: p.id for p in players}
@@ -1804,7 +1843,7 @@ class Table(HouseTable):
             self._play(now, by, "call")
 
     def _finish(self, now: float) -> None:
-        hand, self.hand = self.hand, None
+        hand, self.hand, self.sweats = self.hand, None, {}
         self._record_end(hand, now)
         for seat, stack in hand.stacks().items():
             self.people[self.dealt[seat]].stack = stack
@@ -1882,24 +1921,20 @@ class Table(HouseTable):
             return
         if self.round["kind"] == "squid":
             return self._give_squid(hand, now)
-        people = self.round["people"]
-        for seat in sorted({w["seat"] for w in hand.wins}):
-            if self.dealt[seat] in people:
-                people[self.dealt[seat]] += 1
-                self._set_free([self.dealt[seat]], "won", now)
+        people, seat = self.round["people"], _scooped(hand.wins)
+        if seat is not None and self.dealt[seat] in people:
+            people[self.dealt[seat]] += 1
+            self._set_free([self.dealt[seat]], "won", now)
 
     def _give_squid(self, hand: Hand, now: float) -> None:
-        """One each hand, for the most chips over all pots, parts and boards. Shared exactly: it stays, and the next hand has one more."""
-        r, got = self.round, {}
-        for w in hand.wins:
-            got[w["seat"]] = got.get(w["seat"], 0) + w["amount"]
-        best = [seat for seat, n in got.items() if n == max(got.values())]
-        if not best:
+        """One each hand, for who scoops it. Nobody did: it stays, and the next hand has one more."""
+        if not hand.wins:
             return
+        r, seat = self.round, _scooped(hand.wins)
         people, stake, cap, pid, why, n = r["people"], r.get("stake", 1), r.get("cap"), None, None, 0
-        if len(best) > 1:
+        if seat is None:
             why, r["stake"] = "tie", stake + 1
-        elif (pid := self.dealt[best[0]]) not in people:
+        elif (pid := self.dealt[seat]) not in people:
             why = "outside"  # the hand does not count: the squid waits for the next one
         else:
             n = stake if cap is None else min(stake, max(0, cap - people[pid]))
@@ -1908,9 +1943,9 @@ class Table(HouseTable):
             self._set_free([pid], "won", now)
         held = people.get(pid, 0) if pid else 0
         self._record(now, "squid", number=self.hand_number, person=pid, stake=stake, got=n, held=held, why=why)
-        self.history[-1]["squid"] = {"seat": best[0] if pid else None, "person": pid, "stake": stake, "got": n, "held": held, "why": why}
+        self.history[-1]["squid"] = {"seat": seat, "person": pid, "stake": stake, "got": n, "held": held, "why": why}
         if why == "tie":
-            self._say(now, f"Nobody won the most, so the next hand is for {r['stake']} squids")
+            self._say(now, f"No scoop, so the next hand is for {r['stake']} squids")
 
     def _round_check(self, now: float) -> None:
         """Between hands: who left is out of the round, and it may be over. One without a win pays. Who left before winning pays all they
@@ -2022,7 +2057,7 @@ class Table(HouseTable):
         return {"title": self.title, "stakes": self.stakes, "games": self.games, "rotate_every": self.rotate_every,
                 "run_twice": self.run_twice, "roll": self.roll, "choice": self.choice,
                 "act_seconds": self.act_seconds, "bank_seconds": self.bank_seconds, "bank_hands": self.bank_hands, "bomb": self.bomb, "double": self.double, "straddle": self.straddle,
-                "house": self.house, "bounty": self.bounty, "side": self.side, "side_amount": self.side_amount, "side_cap": self.side_cap, "throws": self.throws}
+                "house": self.house, "bounty": self.bounty, "side": self.side, "side_amount": self.side_amount, "side_cap": self.side_cap, "throws": self.throws, "sweat": self.sweat}
 
     def _played_for(self) -> tuple:
         return self.side, self.side_amount, self.side_cap if self.side == "squid" else None
@@ -2035,7 +2070,7 @@ class Table(HouseTable):
             self.bombing = self.doubling = False
         played_for = self._played_for()
         for key in ("title", "stakes", "games", "rotate_every", "run_twice", "roll", "choice", "act_seconds", "bank_seconds", "bank_hands", "bomb", "double", "straddle",
-                    "house", "bounty", "side", "side_amount", "side_cap", "throws"):
+                    "house", "bounty", "side", "side_amount", "side_cap", "throws", "sweat"):
             if key in new:
                 setattr(self, key, new[key])
         if self.round and self._played_for() != played_for:  # never for something else than it began with
@@ -2053,6 +2088,7 @@ class Table(HouseTable):
     def void_hand(self, now: float) -> None:
         """The rules engine failed. Stacks still hold their pre-hand values, so drop the hand and pause."""
         self.hand = self.next_at = self.asked = self.rolled = None
+        self.sweats = {}
         self.status = "paused"
         self._record(now, "void", number=self.hand_number, hand=self.hand_id)
         self._round_check(now)
@@ -2210,7 +2246,7 @@ class Table(HouseTable):
                 "host": self.host, "cohost": self.cohost, "stakes": self.stakes, "games": self.games,
                 "rotate_every": self.rotate_every, "run_twice": self.run_twice, "roll": self.roll, "choice": self.choice,
                 "act_seconds": self.act_seconds, "bank_seconds": self.bank_seconds, "bank_hands": self.bank_hands, "bomb": self.bomb, "double": self.double, "straddle": self.straddle,
-                "throws": self.throws,
+                "throws": self.throws, "sweat": self.sweat,
                 "house": self.house, "bounty": self.bounty, "side": self.side, "side_amount": self.side_amount, "side_cap": self.side_cap, "game": self.games[self.game_index],
                 # With dealer's choice nobody knows what comes next, or when.
                 "next_game": self.games[(self.game_index + 1) % len(self.games)] if self.choice == "off" else None,
@@ -2246,6 +2282,7 @@ class Table(HouseTable):
             "bankrolls": [{"person": pid, "name": self.people[pid].name, "limit": r["limit"], "at": _ms(r["at"])}
                           for pid, r in self.raises.items() if pid == me.id or self._allowed(me, "approve", now)],
             "hand": hand,
+            "sweats": self._sweats_for(me),
             "house": house,  # a round with a bank, in place of a hand
             "house_past": self.house_past,
             "shown": last["shown"] if last else {},
@@ -2332,7 +2369,7 @@ class Table(HouseTable):
               "choice", "choosing", "chooser", "orbit", "kept", "picked",
               "act_seconds", "bank_seconds", "bank_hands", "bomb", "bombing", "double", "doubling", "practice", "bots", "asleep", "cents", "straddle",
               "bounty", "side", "side_amount", "side_cap", "round", "aside", "short", "raises", "throws", "flip_wait",
-              "house", "house_next", "house_last", "house_past", "merged", "browsers", "put_out", "quiet", "missed")
+              "house", "house_next", "house_last", "house_past", "merged", "browsers", "put_out", "quiet", "missed", "sweat", "sweats")
 
     def dump(self) -> tuple[dict, dict | None]:
         state = {k: getattr(self, k) for k in self._SAVED}
@@ -2355,7 +2392,7 @@ class Table(HouseTable):
                  "bomb": 0, "bombing": False, "double": False, "doubling": False, "practice": False, "bots": [], "asleep": False, "cents": False, "straddle": False,
                  "bounty": 0, "side": "off", "side_amount": 0, "side_cap": 3, "round": None, "aside": {}, "short": None, "raises": {}, "throws": True, "flip_wait": {},
                  "house": False, "house_next": None, "house_last": None, "house_past": [],
-                 "merged": [], "browsers": {}, "put_out": {}, "quiet": [], "missed": {}, **state}
+                 "merged": [], "browsers": {}, "put_out": {}, "quiet": [], "missed": {}, "sweat": True, "sweats": {}, **state}
         t.wider = "double" not in stored and state["choice"] != "off" and set(state["games"]) == _FIRST_GAMES
         for k in cls._SAVED:
             setattr(t, k, state[k])
@@ -2422,6 +2459,13 @@ def _chips_in(log: list[dict]) -> dict[int, int]:
             if kind != "ante":
                 bets[seat] = bets.get(seat, 0) + e["amount"]
     return paid
+
+
+def _scooped(wins: list[dict]) -> int | None:
+    """The seat that won the hand alone: every pot, part, board and run. A bet nobody called went back and is not in `wins`.
+    static/table.js says "scoops" by the same rule."""
+    seats = {w["seat"] for w in wins}
+    return next(iter(seats)) if len(seats) == 1 else None
 
 
 def _pay_time(pay: dict) -> float:

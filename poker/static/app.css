@@ -217,6 +217,22 @@ nav [aria-expanded=true] { color: #fff; background: var(--surface); }
 .things button { position: relative; height: 48px; padding: 0; border-radius: 8px; display: grid; place-items: center; }
 .things svg { width: 32px; height: 32px; }
 .things kbd { position: absolute; right: 3px; bottom: 1px; font-size: 10px; }
+/* on somebody who has folded: show them your cards. A line and the heading lie between it and the things, and then it asks */
+.offer { width: 192px; min-height: 44px; padding: 0 10px; border-radius: 8px; background: var(--surface-2); font-size: 14px; line-height: 1.2; font-weight: 650; overflow-wrap: anywhere; }
+.offer:disabled { opacity: .45; }
+.offer + p { margin-top: 12px; padding-top: 12px; border-top: 1px solid #ffffff1f; }
+.asks { width: 192px; }
+@media (max-height: 430px) { /* a phone on its side: next to the things, or the box would lie on your cards */
+  .aim > div:has(> .offer:not([hidden])) { display: grid; grid-template-columns: 112px auto; column-gap: 24px; }
+  .offer { width: auto; grid-row: 1 / 3; align-self: start; }
+  .offer + p { margin-top: 0; padding-top: 0; border: 0; }
+  .asks { width: 264px; }
+}
+.asks p { padding: 4px 4px 14px; color: var(--text); white-space: normal; }
+.asks b { overflow-wrap: anywhere; }
+.asks small { display: block; margin-top: 6px; color: var(--muted); font-size: 13px; font-weight: 500; line-height: 1.35; }
+.asks div { display: grid; grid-template-columns: 1fr 1.6fr; gap: 8px; }
+.asks .btn { padding: 0 6px; font-size: 14px; }
 @media (hover: hover) { .things button:hover { background: var(--surface-2); } }
 
 /* settings: three sections, and a row of buttons per choice */

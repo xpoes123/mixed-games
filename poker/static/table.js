@@ -304,7 +304,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   // Where the pot and the result are written. With fans or two boards on a phone the result goes low, between the plates.
   function words() {
     const low = !g.big && (two || holding() > 2 || house?.crowded()), top = !two ? g.pot : double(H) && !g.big ? bpos({k: 2, run: 2})[1] + g.bw * .5 + (potParts == 'parts' ? 24 : 17) : bpos({k: 2, run: 1})[1] - g.bw * .5 - (g.big ? 26 : 17); // beside big bets there is no room above two boards
-    msg.classList.toggle('low', low); msg.classList.toggle('wide', g.big && two);
+    msg.classList.toggle('low', low); msg.classList.toggle('news', msg.hint == 'news'); msg.classList.toggle('wide', g.big && two);
     // On a big screen five or six open cards of the top seat may lie below its plate, where the pot is. Then the pot stands under the name on the right, and so it does with two boards all along: a bet of the top seat lies above them.
     const top3 = P.find(p => p.i == 3), side = g.big && !square && (double(H) || top3?.ce.length > 4 && top3.ce[0].open && spot(top3, 0, top3.ce.length, true)[1] > g.seats[3][1] + 30);
     potEl.classList.toggle('beside', !!side);
@@ -336,6 +336,29 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     }
     return n < 3 ? [x + k * (g.big ? 22.8 : 16), y - (g.big ? 33 : 19), k * (g.big ? 14 : 12), 1] : [...fan(i, n, x, y - (g.big ? 33 : 19), g.big ? 10 : 6.5, 5), 1];
   }
+  /* Cards that one player shows you alone while the hand goes on (state.sweats). They lie as at a showdown, but the bets are still out, so the seats along the top need other
+     places: on a phone the middle one has them on its left; on a big screen, without room above, they go beside the plate, on the outside. */
+  const shownMe = seat => { const who = H && !H.done && H.players.find(x => x.seat == seat)?.person; return who && S.sweats.find(x => x.cards && x.from == who)?.cards; };
+  function beside(p) {
+    if (!g.big) return p.i == 3;
+    return p.i > 1 && p.i < 5 && g.seats[p.i][1] - 60 - g.sw * 1.27 * .7 < (p.i == 3 ? 6 - g.top : -22);
+  }
+  function peekSpot(p, i, n) {
+    if (!beside(p) && !(square && !g.big && p.i % 2 == 0)) {
+      const at = spot(p, i, n, true); if (g.big && n > 4 && p.i % 4 == 1) at[1] -= 9; return at; // clear of a bet beside the plate
+    }
+    const cut = p.cut && n == 6 ? .35 : 0, tight = (n - 1) / (n - 1 + 2 * cut), [x, y] = g.seats[p.i]; i += i < 2 ? -cut : cut;
+    let z = g.big ? 1.2 : 1.25, gap = (g.big ? n < 3 ? 52 : 26 : n < 3 ? 34 : 15) * tight, c, at = y;
+    const wide = () => (n - 1 + 2 * cut) * gap + g.sw * z;
+    if (!beside(p)) { z = 1; gap *= .8; c = Math.max(wide() / 2 + 7, Math.min(g.w - wide() / 2 - 7, x)); at = y - 35; } // beside the square: small, clear of the bet
+    else {
+      const d = g.big && (p.i == 4 || p.i == 3 && btnSeat != null && (btnSeat - S.you.seat + 6) % 6 == 2) ? 1 : -1, edge = g.big ? 74 : 45;
+      const room = !g.big ? 200 : p.i == 3 ? Math.abs(x - g.seats[d < 0 ? 2 : 4][0]) - edge - 74 : (d < 0 ? x : g.w - x) - edge - 6;
+      if (wide() > room) { z = 1; gap = Math.max(6, Math.min(gap, (room - g.sw) / (n - 1 + 2 * cut))); }
+      c = x + d * (edge + wide() / 2);
+    }
+    return n < 3 ? [c + (i - (n - 1) / 2) * gap, at, (i - (n - 1) / 2) * 6, z] : [...fan(i, n, c, at, gap, 4), z];
+  }
   /* Drawmaha. offered: the seat with an open card it has yet to keep or swap. That card lies apart; one that was kept stands a little higher
      in its owner's fan, for everybody to see. Your own picked cards stand up. */
   const offered = h => h && !h.done && h.log.findLast(e => e.type == 'draw_open' || e.type == 'draw_keep')?.type == 'draw_open' ? h.to_act : null;
@@ -343,6 +366,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     const c = p.ce[i], n = p.ce.length;
     if (c.offer && p.i) { const [x, y] = g.bets[p.i], d = Math.sign(g.cx - x); return [g.big ? p.i == 3 ? g.cx - 118 : x : x + d * 3, g.big && p.i == 3 ? g.seats[3][1] : g.big ? y : y - 8, 0, g.bw / g.sw * (g.big ? .92 : .79)]; }
     if (c.offer) return [g.cx + g.hw * 1.5 + (g.big ? 22 : 12), g.hero - (g.big ? 20 : 12), 8, 1];
+    if (p.peek && !c.open) return peekSpot(p, i, n);
     const at = [...spot(p, i, n, c.open)]; if (c.sel) at[1] -= choosing(H) ? g.big ? square ? 13 : 30 : task() ? 16 /* what is asked stands right above */ : 24 : g.big ? 8 : 11; /* before the draw your bet may lie right above */ else if (c.pub && p.i && !c.open) at[1] -= g.big ? 15 : 11; return at;
   }
   const refan = p => p.ce.forEach((c, i) => { const [x, y, r, s] = spotOf(p, i); if (!c.at || [x, y, r, s].some((v, k) => Math.abs(v - c.at[k]) > .01)) mv(c, x, y, {r, s, ms: 260}); });
@@ -457,12 +481,12 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   }
   function idleText(t) { potParts = 'text'; pot = 0; const l = document.createElement('small'); l.textContent = t; potEl.replaceChildren(l); potEl.classList.remove('off', 'many', 'parts'); }
   // How many cards they drew, until the hand ends. Not while the open card still waits for an answer.
-  const drew = (p, L) => { p.dw.classList.remove('best'); p.dw.textContent = !L?.length ? '' : L.some(Boolean) ? 'Drew ' + L.join(', ') : 'Stood pat'; };
+  const drew = (p, L) => { p.dw.classList.remove('best', 'own'); p.dw.textContent = !L?.length ? '' : L.some(Boolean) ? 'Drew ' + L.join(', ') : 'Stood pat'; };
   function rest(p) { clearTimeout(p.tm); p.tm = 0; const t = p.word || p.name; p.nm.textContent = t; p.nm.classList.toggle('say', !!p.word); }
   function speak(p, t, stay) { rest(p); if (!g.big && t.length > 11) t = t.split(' ')[0]; /* a small plate; the chips say how much */ if (stay) p.word = t; p.nm.textContent = t; p.nm.classList.add('say'); if (!stay) p.tm = setTimeout(() => rest(p), 1700); }
   let msgBase = '', outcomeText = '';
   function note(t, ms = 1300) { msg.hint = false; msg.firstChild.textContent = t; msg.classList.add('on'); clearTimeout(msg.t); msg.t = setTimeout(baseNote, ms); }
-  function baseNote() { clearTimeout(msg.t); msg.t = 0; if (msgBase) msg.firstChild.textContent = msgBase; msg.classList.toggle('on', !!msgBase); }
+  function baseNote() { clearTimeout(msg.t); msg.t = 0; if (msgBase) { const [t, more] = msgBase.split('\n'); msg.firstChild.textContent = t; if (more) { const e = document.createElement('small'); e.textContent = more; msg.firstChild.append(' ', e); } } msg.classList.toggle('on', !!msgBase); }
   // What the line under the board says when nothing else is up: a question, else who won.
   const under = () => question() || outcomeText;
   const live = t => { $('.live').textContent = t; };
@@ -570,14 +594,14 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
         Q.push([() => { L.forEach(c => turnUp(c)); sound(() => snd.flip()); }, n > 1 ? 190 : 0]);
         if (n > 1) Q.push([() => L.forEach((c, k) => k && mv(c, bx(at + k), g.board, {ms: 460})), 200]);
         Q.push([() => { hint(); odds(); }, 300]);
-      } else if (e.type == 'fold') { Q.push([() => { speak(p, 'Fold', true); p.el.classList.add('out'); sound(() => snd.fold(pan(p), p.i ? .5 : 1)); if (e == decided) return; if (p.i) mucked(p); else if (p.ce.length) fold(rush); }]); }
+      } else if (e.type == 'fold') { Q.push([() => { speak(p, 'Fold', true); p.el.classList.add('out'); sound(() => snd.fold(pan(p), p.i ? .5 : 1)); if (e == decided) return; if (p.peek) past(p); else if (p.i) mucked(p); else if (p.ce.length) fold(rush); }]); }
       else if (e.type == 'check') { Q.push([() => { speak(p, 'Check'); sound(() => snd.knock(pan(p), p.i ? .5 : 1)); if (!p.i) buzz([14, 70, 14]); }]); }
       else if (e.type == 'call') { add(); const to = bets.get(e.seat); push(() => wager(p, to, 'call')); }
       else if (['bet', 'raise', 'complete'].includes(e.type)) { bets.set(e.seat, e.amount); push(() => wager(p, e.amount, e.type)); }
       else if (e.type == 'show') {
         collect(); const L = codes(h.players.find(x => x.seat == e.seat)?.cards || []);
         if (p.i && !h.roll) { const first = !shows++; Q.push([() => { reveal(p, L); if (first || !flip) sound(() => snd.flip(pan(p))); }, flip ? 60 : 420]); }
-      } else if (e.type == 'muck') { collect(); if (p.i && !h.roll) Q.push([() => mucked(p), 200]); }
+      } else if (e.type == 'muck') { collect(); if (p.i && !h.roll) Q.push([() => { mucked(p); if (p.peek) { unpeek(p); drew(p); } }, 200]); }
       else if (e.type == 'win' && !seen++) { collect(); finish(Q, h); }
     }
     return Q;
@@ -640,27 +664,27 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   /** Somebody has thrown a card away. Yours is the one that is gone from the newest state. */
   function picked(Q, p, e, h) {
     Q.push([() => {
-      speak(p, PICK[e.type].did); const have = codes(h.players.find(x => x.seat == p.seat)?.cards || []);
-      if (e.type == 'split') { const L = p.i || have.includes(null) ? [] : order(have); p.cut = true; p.ce.sort((a, b) => L.indexOf(a.code) - L.indexOf(b.code)).forEach((c, i) => { c.sel = false; if (!p.i) c.style.zIndex = 30 + i; }); refan(p); sound(() => snd.tick(pan(p))); if (!p.i) hint(); return; }
-      const out = p.i ? p.ce.at(-1) : p.ce.find(c => have.length ? !have.includes(c.code) : c.sel), rest = p.ce.filter(c => c != out); if (!out) return;
+      speak(p, PICK[e.type].did); const have = codes(p.peek && shownMe(p.seat) || h.players.find(x => x.seat == p.seat)?.cards || []);
+      if (e.type == 'split') { const L = p.i && !p.peek || have.includes(null) ? [] : order(have); p.cut = true; p.ce.sort((a, b) => L.indexOf(a.code) - L.indexOf(b.code)).forEach((c, i) => { c.sel = false; if (!p.i) c.style.zIndex = 30 + i; }); refan(p); sound(() => snd.tick(pan(p))); if (!p.i) hint(); return; }
+      const out = p.i && !p.peek ? p.ce.at(-1) : p.ce.find(c => have.length ? !have.includes(c.code) : c.sel), rest = p.ce.filter(c => c != out); if (!out) return;
       p.ce = [out]; mucked(p); p.ce = rest; rest.forEach(c => { c.sel = false; c.classList.toggle('fan', rest.length > 2); }); refan(p); sound(() => snd.fold(pan(p), p.i ? .5 : 1)); if (!p.i) hint();
     }, 450]);
   }
   /** One entry of Drawmaha's draw: cards go, new ones come, or one card face up that is kept or swapped. */
   function drawn(Q, h, p, e) {
-    const have = codes(h.players.find(x => x.seat == p.seat)?.cards || []);
+    const have = codes(p.peek && shownMe(p.seat) || h.players.find(x => x.seat == p.seat)?.cards || []), hid = p.i && have.includes(null);
     const toss = L => { const rest = p.ce.filter(c => !L.includes(c)); p.ce = L; mucked(p); p.ce = rest; refan(p); };
     const get = code => { const c = mkCard(p.i ? g.sw : g.hw, (p.i ? '' : 'mine') + ' fan'); p.ce.push(c); if (code) face(c, code); return c; };
     // Your fan stays in order while the new cards come in: each goes straight to its own place. The open one lies apart, last.
     const tidy = () => { if (!p.i && p.ce.every(c => c.code)) p.ce.sort((a, b) => !!a.offer - !!b.offer || high(a.code, b.code)).forEach((c, i) => { c.style.zIndex = c.offer ? 40 : 30 + i; }); };
     const deal = n => { for (let k = 0; k < n; k++) Q.push([() => {
-      const c = get(p.i ? null : have.find(x => !p.ce.some(y => y.code == x))); tidy(); refan(p); dealTo(c, spotOf(p, p.ce.indexOf(c)));
+      const c = get(hid ? null : have.find(x => !p.ce.some(y => y.code == x))); tidy(); refan(p); dealTo(c, spotOf(p, p.ce.indexOf(c)));
       if (c.code) setTimeout(() => { turnUp(c); if (!rush) snd.flip(); }, rush ? 0 : 150);
     }, 110]); };
     if (e.type == 'draw') {
       Q.push([() => {
-        speak(p, e.count ? 'Draws ' + e.count : 'Stands pat'); if (!e.open) drew(p, [e.count]); if (!e.count) return sound(() => snd.knock(pan(p), p.i ? .5 : 1));
-        let L = p.i ? p.ce.slice(0, e.count) : p.ce.filter(c => have.length ? !have.includes(c.code) : c.sel); if (L.length != e.count) L = p.ce.slice(0, e.count);
+        speak(p, e.count ? 'Draws ' + e.count : 'Stands pat'); if (!e.open && !p.peek) drew(p, [e.count]); if (!e.count) return sound(() => snd.knock(pan(p), p.i ? .5 : 1));
+        let L = hid ? p.ce.slice(0, e.count) : p.ce.filter(c => have.length ? !have.includes(c.code) : c.sel); if (L.length != e.count) L = p.ce.slice(0, e.count);
         toss(L); sound(() => snd.fold(pan(p), .5));
       }, e.count ? 420 : 500]);
       if (!e.open) deal(e.count);
@@ -669,7 +693,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
         [() => { p.ce.forEach(c => { if (c.offer) turnUp(c); }); sound(() => snd.flip(pan(p))); }, 350]);
     } else {
       Q.push([() => {
-        const c = p.ce.find(c => c.offer); speak(p, e.keep ? 'Keeps it' : 'Swaps it'); drew(p, [1]); if (!c) return;
+        const c = p.ce.find(c => c.offer); speak(p, e.keep ? 'Keeps it' : 'Swaps it'); if (!p.peek) drew(p, [1]); if (!c) return;
         c.offer = false; if (p.i) c.style.zIndex = ''; if (e.keep) { tidy(); refan(p); } else toss([c]);
       }, 350]);
       if (!e.keep) deal(1);
@@ -694,7 +718,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   }
   function clearHand(still) {
     hush(false); home(true); strike(); marked([]); netted(); pips();
-    for (const p of P) { still ? p.ce.forEach(drop) : mucked(p); p.ce = []; p.cut = false; drop(p.chips); p.chips = null; p.bet = 0; p.word = ''; rest(p); drew(p); p.el.classList.remove('win', 'out'); }
+    for (const p of P) { still ? p.ce.forEach(drop) : mucked(p); p.ce = []; p.cut = false; unpeek(p); drop(p.chips); p.chips = null; p.bet = 0; p.word = ''; rest(p); drew(p); p.el.classList.remove('win', 'out'); }
     noOdds(); faded = two = false; words(); [...bEl, ...rEl].forEach(c => still ? drop(c) : retire(c, fade(c, 220))); bEl = []; rEl = [];
     msgBase = outcomeText = ''; baseNote(); $('.made').textContent = ''; setPot([], true);
   }
@@ -706,7 +730,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
       ...steps(h, log, true)];
   }
   function reveal(p, L) {
-    fit(p, L);
+    if (p.peek) { unpeek(p); drew(p); } fit(p, L);
     p.ce.forEach((c, i) => {
       if (!L[i]) return;
       face(c, L[i]); const at = spot(p, i, L.length, true);
@@ -714,6 +738,24 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
       c.open = true; c.style.zIndex = 25; turnUp(c); mv(c, at[0], at[1], {r: at[2], s: at[3], ms: 380, ease: SNAP});
     });
     if (p.i == 3) words();
+  }
+  // Somebody shows you their cards, and nobody else. No EV is worked out from them, and they turn face down again when the hand ends, unless they are shown.
+  function peek(p, L, still, folded) {
+    p.peek = true; fit(p, L); p.el.classList.toggle('beside', beside(p)); p.el.classList.toggle('far', btnSeat == p.seat);
+    p.ce.forEach((c, i) => {
+      c.open = c.sel = c.pub = false; c.offer = offered(H) == p.seat && i == L.length - 1; c.style.zIndex = c.offer ? 40 : 25;
+      if (c.code != L[i]) { const up = c.classList.contains('up'); face(c, L[i]); if (up) return; }
+      still ? upNow(c) : turnUp(c);
+    });
+    p.ce.forEach((c, i) => still && place(c, ...spotOf(p, i))); refan(p);
+    folded ? past(p) : p.ce.forEach(c => c.classList.remove('past'));
+  }
+  function unpeek(p) { if (!p.peek) return; p.peek = false; p.ce.forEach(c => c.classList.remove('past')); p.el.classList.remove('beside', 'far'); }
+  const past = p => p.ce.forEach(c => c.classList.add('past')); // folded, but still for you to see
+  function peekWord(p, L) {
+    const v = held({cards: L.map(card => ({card})), folded: false}, {}), only = document.createElement('small');
+    only.textContent = 'Only you'; only.title = 'Only you see these cards'; p.dw.classList.add('own');
+    p.dw.replaceChildren(v?.word ? v.word[0].toUpperCase() + v.word.slice(1) : '', only);
   }
   // As many card elements as there are cards.
   function fit(p, L) {
@@ -726,7 +768,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   let oddsKey = '';
   function noOdds() { oddsKey = ''; for (const p of P) if (p.eq) { p.eq = null; money(p, true); } }
   async function odds() {
-    if (!H || !SPLIT[H.game] && !['tictac', ...TWOS, ...OMAHA].includes(H.game)) return noOdds(); // no number rather than a wrong one
+    if (!H || P.some(p => p.peek) || !SPLIT[H.game] && !['tictac', ...TWOS, ...OMAHA].includes(H.game)) return noOdds(); // no number rather than a wrong one
     const In = H.players.filter(hp => !hp.folded).map(hp => P[hp.seat]), of = run => bEl.filter(c => !c.run || c.run == run).map(c => c.code);
     if (In.length < 2 || !H.done && H.to_act != null || In.some(p => !p.ce.length || p.ce.some(c => !c.code || !c.classList.contains('up')))) return noOdds();
     // Run twice, each board plays for half of every pot, and the cards of one cannot come on the other.
@@ -776,9 +818,10 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   }
   /* What it came to, once every part has been told. partNames: what a pot of this hand is cut into, or null. */
   const partNames = h => !h.wins.some(w => w.hand) ? null : SPLIT[h.game] && h.wins.some(w => w.half) ? SPLIT[h.game] : h.wins.some(w => w.run) ? [1, 2] : null;
+  // Scooped: the whole hand, side pots too, as _scooped in poker/table.py has it. Who won all they could, but not all there was, just wins.
   function summary(h, won) {
     const [seat, n] = [...won].sort((a, b) => (b[0] == S.you.seat) - (a[0] == S.you.seat) || b[1] - a[1])[0], you = seat == S.you.seat, L = partsWon(h.wins, seat, partNames(h), h.pots), count = countOf(L);
-    return `${you ? 'You' : nameOf(seat)} ${L.every(x => x == 1) ? you ? 'scoop' : 'scoops' : (you ? 'win' : 'wins') + (count ? ` ${count} of ${L.length}` : '')}: ${fmt(n)}`;
+    return `${you ? 'You' : nameOf(seat)} ${won.size == 1 ? you ? 'scoop' : 'scoops' : (you ? 'win' : 'wins') + (count && !L.every(x => x == 1) ? ` ${count} of ${L.length}` : '')}: ${fmt(n)}`;
   }
   const others = n => n == 1 ? ', 1 other wins too' : `, ${n} others win too`;
   // Who won what on one board. n: which of the two runs.
@@ -962,7 +1005,8 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     if (SPLIT[H?.game]) {
       const boards = !hole.length || PICKING[H.game] == 'split' && !m.cut ? [] : after ? [all] : two ? [1, 2].map(mineOn) : [bEl], brief = two && !g.big;
       const said = SPLIT[H.game].flatMap(part => { // on a phone two boards leave room for the kind of hand only
-        const w = [...new Set(boards.map(b => unsure() ? surely(part) : partHand(part, H.game, hole, codesOf(b))).filter(Boolean).map(v => brief && !VALUE[part] ? KINDS[v.cat] : partWord(part, v)))];
+        const each = boards.map(b => unsure() ? surely(part) : partHand(part, H.game, hole, codesOf(b))).filter(Boolean).map(v => brief && !VALUE[part] ? KINDS[v.cat] : partWord(part, v)), w = [...new Set(each)];
+        if (each.length > 1 && w.length < 2 && !FIVE.includes(part)) w[0] += brief ? ', both' : double(H) ? ', both boards' : ', both times';
         return w.length ? [(part == 'points' ? '' : PART[part] + ': ') + w.join(double(H) ? ', bottom ' : ', then ')] : []; // points say what they are
       });
       if (m.cut && !said.length && !faded) said.push('Two for Hold\'em, four for Omaha');
@@ -971,7 +1015,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     if (two) {
       const t = [1, 2].map(n => best(H.game, hole, codesOf(mineOn(n)))).filter(Boolean).map(say);
       if (double(H)) { $('.made').replaceChildren(...(t[1] ? t : []).flatMap((x, i) => { const e = document.createElement('span'); e.textContent = (i ? 'Bottom: ' : 'Top: ') + x.toLowerCase() + (i ? '' : '.'); return i ? [' ', e] : [e]; })); return; }
-      $('.made').textContent = t[1] && t[1] != t[0] ? t[0] + ', then ' + t[1].toLowerCase() : t[0] || ''; return;
+      $('.made').textContent = t[1] && t[1] != t[0] ? t[0] + ', then ' + t[1].toLowerCase() : t[1] ? t[0] + ', both times' : t[0] || ''; return;
     }
     $('.made').textContent = after ? v ? 'You would have had: ' + say(v).toLowerCase() : '' : v ? say(v) : hole.length == 2 && hole[0][0] == hole[1][0] ? 'Pair of ' + pl(RANKS.indexOf(hole[0][0])).toLowerCase() : '';
   }
@@ -998,17 +1042,23 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
       const hp = S.hand && S.hand.players.some(x => x.seat == p.seat && x.person == who.id), playing = hp && !S.hand.done || S.house && S.house.phase != 'done' && S.house.players.some(x => x.person == who.id);
       const showing = S.hand?.done && S.hand.players.some(x => x.seat == p.seat && x.person == who.id && !x.folded) || S.house?.players.some(x => x.person == who.id && x.hands.length); // their cards are there
       p.tag.classList.toggle('late', !who.connected); // someone just let in needs a moment to connect
-      p.tag.textContent = showing ? '' : who.left ? 'Left' : !who.stack && !playing ? 'No chips' : who.sitting_out && !who.away && !playing ? 'Sitting out' : who.away && (p.i || !playing) || !who.connected && p.i ? 'Away' : S.hand && !S.hand.done && !hp ? 'Next hand' : '';
+      p.tag.textContent = showing ? '' : who.left ? 'Left' : !who.stack && !playing ? 'No chips' : who.sitting_out && !who.away && !playing ? 'Sitting out' : who.away && (p.i || !playing) || !who.connected && p.i ? 'Away' : S.hand && !S.hand.done && !hp ? 'Next hand' : sees(who.id);
     }
     root.classList.toggle('siding', !S.house && (S.table.side != 'off' || !!S.round)); side.stake();
   }
+  // Whose cards somebody who has folded can see. What you see yourself is marked where it lies.
+  function sees(id) {
+    const L = S.hand && !S.hand.done && id != S.you.id ? S.sweats.filter(x => x.to == id) : []; if (!L.length) return '';
+    return L.some(x => x.from == S.you.id) ? 'Sees yours' : 'Sees ' + (L.length > 1 ? L.length + ' hands' : S.people.find(x => x.id == L[0].from)?.name || 'a hand');
+  }
   // Stand-up, squid, the bounty: sides.js. `at`: where things are now. tight: no room beside the pot.
   const side = mountSides({stage, seats: P, potEl, calm, fmt, put, mv, slide, mkChips, money, zoom, at: () => ({...g, tight: square}), state: () => S, hand: () => H, rushing: () => rush,
+    more: t => { if (t && msgBase && !msgBase.includes('\n')) { msgBase += '\n' + t; if (!msg.t) baseNote(); live(msgBase.replace('\n', '. ')); } },
     say: (p, t) => { if (p) return rest(p); msgBase = t; baseNote(); live(t); }});
   function draw(still) {
-    H = S.hand; still ||= document.hidden; home(true); shape(); print(); hush(false); if (msg.hint && !markable()) { msg.hint = false; baseNote(); }
+    H = S.hand; still ||= document.hidden; home(true); shape(); print(); hush(false); if (msg.hint == 1 && !markable()) { msg.hint = false; baseNote(); }
     if (still) { [...leaving].forEach(drop); stage.getAnimations({subtree: true}).forEach(a => { if (!a.effect?.target?.closest('.ring,.tag,.mark')) a.cancel(); }); }
-    seats(true);
+    seats(true); if (H && !flipped()) btnSeat = H.button; // before the cards: open ones keep clear of it
     const r = H?.done ? result(H) : null;
     for (const p of P) {
       const hp = inHand(p), who = S.people.find(x => x.seat == p.seat); if (who) money(p, still);
@@ -1034,7 +1084,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     lay(rEl, H?.done && S.rabbit ? codes(S.rabbit.cards).map((code, i, L) => double(H) ? {code, k: i % (L.length / 2) + 5 - L.length / 2, run: i < L.length / 2 ? 1 : 2} : {code, k: bEl.length + i, run: 0}) : [], 'rab');
     bEl.forEach(c => { c.high = !two && !square && !!r?.lit.use?.has(id(c.code)); }); light(r?.lit); netted(H?.done ? H : null); pips(H?.done ? H : null); [...bEl, ...rEl].forEach(c => place(c, ...bpos(c)));
     H && !H.done ? odds() : noOdds();
-    outcomeText = S.pays?.length ? payLine(S.pays.at(-1), S.you.id) : r?.text || ''; if (S.you.bounty) outcomeText += `. Show ${SEVEN_DEUCE} to get ${fmt(S.you.bounty)} from each`; msgBase = under(); if (!msg.t) baseNote();
+    outcomeText = S.pays?.length ? payLine(S.pays.at(-1), S.you.id) : r?.text || ''; if (S.you.bounty) outcomeText += `. Show ${SEVEN_DEUCE} to get ${fmt(S.you.bounty)} from each`; if (!S.pays?.length && side.unscooped()) outcomeText += '\n' + side.unscooped(); msgBase = under(); if (!msg.t) baseNote();
     const ready = S.people.filter(x => x.stack && !x.sitting_out).length, over = !H || H.done;
     const idle = !over || S.house && S.house.phase != 'done' ? '' : S.table.status == 'paused' ? 'Paused' : S.table.status == 'waiting' ? ready < 2 ? 'Waiting for players' : S.you.can.includes('start') ? 'Start when everyone is here' : 'Waiting for the host to start' : ready < 2 && !S.next_hand_at ? 'Waiting for players' : '';
     if (idle && !H?.board.length) idleText(idle); else setPot(over ? [] : H.pots.length ? H.pots.map(x => x.amount) : [], still);
@@ -1047,6 +1097,9 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     p.cut = !!hp?.split; const off = hp && offered(H) == p.seat, own = L => off ? [...order(L.slice(0, -1)), L.at(-1)] : order(L);
     let L = !hp ? [] : shown && !mine ? codes(shown) : mine ? own(codes(hp.cards)) : codes(hp.cards);
     if (mine && L.includes(null)) L = []; // the server no longer sends them
+    const seen = !mine && hp && shownMe(p.seat);
+    if (seen && (!L.length || L.includes(null))) { peek(p, codes(seen), still, hp.folded); return peekWord(p, codes(seen)); }
+    unpeek(p);
     if (mine && hp?.folded && !shown && L.length) {
       if (!faded || still || p.ce.length != L.length) { fit(p, L); fold(true); }
       return p.ce.forEach((c, i) => { face(c, L[i]); if (!c.classList.contains('up')) upNow(c); });
@@ -1408,7 +1461,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     $('.rabbit').hidden = !(own && !queue && !S.rabbit && h.board.length < full(h.game) && S.you.can.includes('rabbit'));
     // Out of the hand, or away: one button to go, one to come back.
     const past = h || S.house?.phase == 'done' && !house.busy();
-    $('.sit').hidden = live || inRound(S) || invited() || mineToTake() || !S.you.can.includes(away ? 'sit_in' : 'sit_out') || !away && (!past || !(m || !queue) || !S.people.find(x => x.id == S.you.id)?.stack && $('.buy').hidden);
+    $('.sit').hidden = live || inRound(S) || invited() || mineToTake() || !S.you.can.includes(away ? 'sit_in' : 'sit_out') || !away && (!past || !(m || !queue || own?.folded /* it stays there while the end is told */) || !S.people.find(x => x.id == S.you.id)?.stack && $('.buy').hidden);
     $('.sit span').textContent = away ? "I'm back" : 'Sit out';
     // While you play a hand: only the next one is meant, so it stays within reach and can be taken back.
     const next = $('.later button'); next.hidden = !(live || inRound(S)) || flipped() || !S.you.can.includes(away ? 'sit_in' : 'sit_out'); next.setAttribute('aria-pressed', String(!!away));
@@ -1440,6 +1493,11 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
       else if (state.flip_next && state.flip_next != was.flip_next && midway(state)) note(`${proposer(state)}lip for ${fmt(state.flip_next)} after this ${b ? 'hand' : 'round'}`, state.flip_by?.vote ? 3000 : 2200);
       else if ((was.flip || was.flip_next) && !state.flip && !state.flip_next && (!b || same)) note(...flipOff(state));
       else if (away != was.you.sitting_out && (me || !away)) note(me ? away ? outWords(state) : 'You stay in' : 'You are in from the next hand', 2000);
+    }
+    const told = x => same && was.sweats.some(y => y.from == x.from && y.to == x.to), news = fresh || document.hidden ? null : state.sweats.findLast(x => !told(x)), name = id => state.people.find(x => x.id == id)?.name;
+    if (news) {
+      const mine = news.to == state.you.id, t = mine ? `Only you see ${name(news.from)}'s cards` : `${name(news.to)} can see ${news.from == state.you.id ? 'your' : name(news.from) + '\'s'} cards`;
+      note(t, mine ? 3200 : 2200); msg.hint = 'news'; words(); live(t); if (mine) snd.flip(pan(P[state.people.find(x => x.id == news.from).seat]));
     }
     for (const x of state.people) if (x.connected && !x.away && P[x.seat].tag.textContent == 'Away') P[x.seat].tag.textContent = ''; // at once, not after what is being played
     if (!same) pre = null, ready = false; bigBlind = state.table.stakes.big_blind || 2 * state.table.stakes.small_bet;

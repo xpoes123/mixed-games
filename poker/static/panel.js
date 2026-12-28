@@ -877,7 +877,7 @@ function settingsView(send, now) {
   const small = el("input", CHIPS), big = el("input", CHIPS), every = el("input", { ...CHIPS, inputmode: "numeric", maxlength: 3 });
   const games = gamesForm("set-", big);
   const twice = el("input", { type: "checkbox" }), roll = el("input", { type: "checkbox" }), straddle = el("input", { type: "checkbox" });
-  const throws = el("input", { type: "checkbox" });
+  const throws = el("input", { type: "checkbox" }), sweat = el("input", { type: "checkbox" });
   const bounty = el("input", { ...CHIPS, required: false, placeholder: "Off" }), cost = el("input", { ...CHIPS, required: false });
   const sides = [["off", "Off"], ["stand", "Stand-up"], ["squid", "Squid"]].map(([id, label]) => [el("input", { type: "radio", name: "set-side", value: id }), label]);
   const side = () => sides.find(([r]) => r.checked)?.[0].value || "off", costField = field("", cost);
@@ -924,9 +924,10 @@ function settingsView(send, now) {
     el("label", { class: "check" }, roll, el("span", {}, "Roll for the last call", el("small", {}, "Anybody facing a bet on the river may open everybody's hand and let a number decide. Nobody is asked."))),
     el("label", { class: "check" }, straddle, "Allow straddles"),
     el("label", { class: "check" }, throws, "Let people throw things at each other"),
+    el("label", { class: "check" }, sweat, "Let players show their cards to who folded"),
     field("7-2 bounty", bounty, "From each player, to whoever wins a hold'em pot with seven-deuce."),
     el("fieldset", {}, el("legend", {}, "Side game"), el("div", { class: "seg" }, sides.map(([r, label]) => el("label", {}, r, el("span", {}, label))))), costField, capField, top],
-  ["title", "stakes", "games", "rotate_every", "run_twice", "roll", "choice", "bomb", "double", "house", "straddle", "bounty", "side", "side_amount", "side_cap", "throws", "cents"], {
+  ["title", "stakes", "games", "rotate_every", "run_twice", "roll", "choice", "bomb", "double", "house", "straddle", "bounty", "side", "side_amount", "side_cap", "throws", "sweat", "cents"], {
     fill(t) {
       title.value = t.title;
       small.inputMode = big.inputMode = "decimal";
@@ -937,6 +938,7 @@ function settingsView(send, now) {
       roll.checked = t.roll !== "off";
       straddle.checked = !!t.straddle;
       throws.checked = t.throws;
+      sweat.checked = t.sweat;
       bounty.inputMode = cost.inputMode = "decimal";
       bounty.value = t.bounty ? num(t.bounty) : "";
       cost.value = t.side_amount ? num(t.side_amount) : "";
@@ -949,7 +951,7 @@ function settingsView(send, now) {
       costField.hidden = side() === "off"; capField.hidden = side() !== "squid";
       const more = toCents(), table = now().table.cents; setCents(more || table);
       const each = amount(cost.value), n = Math.max(3, now().people.filter((p) => !p.left).length), most = each * (side() === "squid" ? cap() : 1) * (n - 1);
-      top.hidden = side() === "off" || !(each > 0); text(top, top.hidden ? "" : `Most you can lose: ${num(most)} a round with ${n} players. It is set aside when the round starts. A change here ends the round, and everybody gets it back.`);
+      top.hidden = side() === "off"; text(top, top.hidden ? "" : `Win the whole pot, every part of it, to ${side() === "squid" ? "get the squid" : "sit down"}.` + (!(each > 0) ? "" : ` Most you can lose: ${num(most)} a round with ${n} players. It is set aside when the round starts. A change here ends the round, and everybody gets it back.`));
       setCents(table);
       text(costField.firstChild, side() === "squid" ? "Per squid, from the one without" : "To each player, from the last one standing");
       games.tidy(); everyField.hidden = games.games.length < 2 || games.choice !== "off";
@@ -971,7 +973,7 @@ function settingsView(send, now) {
       if (!(n >= 1 && n <= 100)) return "The game can change every 1 to 100 hands.";
       const order = [...s.table.games.filter((g) => games.games.includes(g)), ...games.games.filter((g) => !s.table.games.includes(g))];
       return { title: title.value.trim(), games: order, rotate_every: n, run_twice: twice.checked ? "ask" : "off", choice: games.choice, bomb: games.choice === "off" ? games.bomb || 0 : games.bomb, double: games.double, house: games.house,
-        roll: roll.checked ? "ask" : "off", straddle: straddle.checked, throws: throws.checked, bounty: from7, side: side(), side_amount: each, side_cap: cap(),
+        roll: roll.checked ? "ask" : "off", straddle: straddle.checked, throws: throws.checked, sweat: sweat.checked, bounty: from7, side: side(), side_amount: each, side_cap: cap(),
         stakes: { ...s.table.stakes, small_blind: sb, big_blind: bb } };
     },
   });

@@ -1,6 +1,8 @@
 // Things people throw at each other: tap somebody's seat, pick one of eight. The drawings are our own.
 // The server says once who threw what at whom, and it is shown once. While a hand runs everything passes under the cards, the chips and the plates,
 // and what lands shows faintly behind the name and the chips on the plate, so nothing that somebody needs is ever covered.
+// The same choice, on the seat of somebody who has folded, is where you show them your cards (sweat, docs/API.md): a button of its own above
+// the things, well apart from them, and then a question. What was shown cannot be taken back.
 import { cfg, onLook } from "./looks.js";
 import { el, run } from "./panel.js";
 import { midway, wantsBet } from "./house.js";
@@ -72,12 +74,20 @@ const MOVES = {
 /** table: the element the table is in. busy(): the page still shows how a hand ends. react(): your own seat was tapped. */
 export function mountThrows(root, table, { send, busy, react }) {
   const stage = table.querySelector(".stage"), seats = [...table.querySelectorAll(".seat")];
-  let state = null, aim = null, flying = 0;
+  let state = null, aim = null, flying = 0, asking = 0; // asking: since when the question is up, 0 when it is not
   const layer = el("div", { class: "throws", "aria-hidden": "true" }), there = el("div", { class: "throws there", "aria-hidden": "true" }); // what flies, and what has landed: over the plates, under open cards
   stage.append(there, layer);
   const low = (on) => { for (const x of [layer, there]) x.classList.toggle("low", on); return on; };
   const live = () => !!state && midway(state) || busy();
-  const others = () => state && state.table.throws && cfg.throws ? state.people.filter((p) => !p.left && p.id !== state.you.id).sort((a, b) => (a.seat - state.you.seat + 6) % 6 - (b.seat - state.you.seat + 6) % 6) : [];
+  const throwing = () => !!state?.table.throws && cfg.throws;
+  /** May I show this person my cards: I am still in, nobody sees them yet, and they have folded. The server checks it all again. */
+  function showable(p) {
+    const h = state?.hand, of = (id) => h.players.find((x) => x.person === id);
+    if (!h || h.done || h.roll || !state.table.sweat || !state.you.can.includes("sweat")) return false;
+    const me = of(state.you.id), they = of(p.id);
+    return !!me && !me.folded && !me.shown && !!they?.folded && !state.sweats.some((x) => x.from === state.you.id && x.to === p.id);
+  }
+  const others = () => state ? state.people.filter((p) => !p.left && p.id !== state.you.id && (throwing() || showable(p))).sort((a, b) => (a.seat - state.you.seat + 6) % 6 - (b.seat - state.you.seat + 6) % 6) : [];
 
   /* ---------- a seat to tap, and the choice ---------- */
   const still = (e) => e.preventDefault(); // no focus: the keys stay with the table
@@ -94,28 +104,49 @@ export function mountThrows(root, table, { send, busy, react }) {
     b.insertAdjacentHTML("afterbegin", draw(item));
     return b;
   });
-  const box = el("section", { class: "aim", hidden: true }, el("div", {}, el("p", {}, "Throw at ", title), el("div", { class: "things" }, pick)));
+  const btn = (cls, onclick, ...kids) => el("button", { type: "button", class: cls, onmousedown: still, onclick }, ...kids);
+  const showTo = el("span"), offer = btn("offer", () => question(true), showTo, el("kbd", {}, "\u21e7C"));
+  const at = el("p", {}, "Throw at ", title), things = el("div", { class: "things" }, pick);
+  const asked = el("b"), yes = btn("btn white", () => reveal(), "Show cards", el("kbd", {}, "\u21b5")), ask = el("div", { class: "asks" }, el("p", {}, asked, el("small", {}, "Only they see them, until this hand is over. You can't take it back.")), el("div", {}, btn("btn", () => question(false), "Back"), yes));
+  const box = el("section", { class: "aim", hidden: true }, el("div", {}, offer, at, things, ask));
   root.append(box);
   const away = (e) => { if (aim && !box.contains(e.target) && !e.target.closest?.(".spot")) open(null); };
   const moved = () => open(null);
   addEventListener("pointerdown", away, true);
   addEventListener("resize", moved);
+  /** The question takes the place of everything else, in the same corner, with words where the first button was: a double tap shows nothing. */
+  function question(on) {
+    const who = on && state.people.find((p) => p.id === aim);
+    if (on && !(who && showable(who))) return;
+    if (!on && asking && !throwing()) return open(null);
+    asking = on ? performance.now() : 0;
+    asked.textContent = on ? `Show ${who.name} your cards?` : "";
+    ask.hidden = !on; offer.hidden = on || !showable(state.people.find((p) => p.id === aim)); at.hidden = things.hidden = on || !throwing();
+  }
+  function reveal() {
+    if (!asking || performance.now() - asking < 400) return;
+    const person = aim, hand = state.hand.hand; open(null);
+    run(send("sweat", { person, hand }), null, null, { illegal: "That is not possible any more." });
+  }
   function open(id) {
     const who = others().find((p) => p.id === id);
-    aim = who ? id : null;
+    aim = who ? id : null; asking = 0; offer.disabled = false;
     box.hidden = !who;
     seats.forEach((s, i) => s.classList.toggle("aimed", who?.seat === i));
     if (!who) { if (box.contains(document.activeElement)) document.activeElement.blur(); return; }
     title.textContent = who.name;
-    box.setAttribute("aria-label", `Throw something at ${who.name}`);
-    put();
+    showTo.textContent = `Show ${who.name} my cards`;
+    box.setAttribute("aria-label", words(who));
+    question(!throwing()); put(); // nothing to throw here: the tap can only have meant this
   }
+  const words = (who) => !showable(who) ? `Throw something at ${who?.name}` : throwing() ? `Show ${who.name} your cards, or throw something` : `Show ${who.name} your cards`;
   /** Beside the seat, where it lies on the least that has to be read, and never on the buttons. */
   function put() {
     const p = seats[state.people.find((x) => x.id === aim).seat].querySelector(".plate").getBoundingClientRect(), b = box.getBoundingClientRect(), gap = 10;
     const floor = table.querySelector(".made").getBoundingClientRect().top - 4, fit = (v, lo, hi) => Math.max(lo, Math.min(hi, v)), mid = p.left + p.width / 2 - b.width / 2, side = p.top + p.height / 2 - b.height / 2;
     const taken = [...stage.querySelectorAll(".card,.chips svg,.amt,.plate,.pot:not(.off),.total span,.cap b")].map((e) => [e.getBoundingClientRect(), e.matches(".mine") ? 6 : e.matches(".plate,.amt") ? 3 : 1]);
-    const ways = [[mid, p.bottom + gap], [mid, p.top - gap - b.height], [p.right + gap, side], [p.left - gap - b.width, side]].map(([x, y]) => {
+    const own = Math.min(...[...stage.querySelectorAll(".card.mine")].map((e) => e.getBoundingClientRect().top), floor) - 4 - b.height; // beside the seat, but above your cards
+    const ways = [[mid, p.bottom + gap], [mid, p.top - gap - b.height], [p.right + gap, side], [p.left - gap - b.width, side], [p.right + gap, own], [p.left - gap - b.width, own]].map(([x, y]) => {
       const l = fit(x, 8, innerWidth - 8 - b.width), o = fit(y, 52, floor - b.height), over = (r) => Math.max(0, Math.min(r.right, l + b.width) - Math.max(r.left, l)) * Math.max(0, Math.min(r.bottom, o + b.height) - Math.max(r.top, o));
       return [taken.reduce((n, [r, k]) => n + over(r) * k, over(p) * 20), l, o];
     }).sort((x, y) => x[0] - y[0]);
@@ -174,9 +205,12 @@ export function mountThrows(root, table, { send, busy, react }) {
     spots.forEach((b, i) => {
       const mine = i === state?.you.seat, who = state?.people.find((p) => p.seat === i);
       b.hidden = !mine && !can.has(i);
-      b.setAttribute("aria-label", mine ? "Chat and emotes" : `Throw something at ${who?.name}`);
+      b.setAttribute("aria-label", mine ? "Chat and emotes" : who ? words(who) : "");
     });
-    if (aim && !others().some((p) => p.id === aim)) open(null);
+    // An open choice never changes its shape under a finger: the button for the cards does not come or go, it only stops working.
+    const who = aim && others().find((p) => p.id === aim);
+    if (aim && (!who || asking && !showable(who))) open(null);
+    else if (aim && !offer.hidden) offer.disabled = !showable(who);
   }
   const quiet = onLook((k) => { if (k !== "throws") return; if (!cfg.throws) { layer.replaceChildren(); there.replaceChildren(); table.querySelectorAll(".mess").forEach((e) => e.remove()); } spotsNow(); });
 
@@ -194,12 +228,18 @@ export function mountThrows(root, table, { send, busy, react }) {
       const L = others(), won = L.find((p) => seats[p.seat].classList.contains("win"));
       open(aim ? null : (won || L[0])?.id);
     },
+    /** From the keyboard: show your cards to who has folded. Straight to the question. */
+    offer() {
+      const L = others().filter(showable), id = L.some((p) => p.id === aim) ? aim : L[0]?.id;
+      if (id) { open(id); question(true); put(); }
+    },
     /** True when the key belonged to the choice. */
     key(e) {
       if (!aim) return false;
-      const L = others(), i = L.findIndex((p) => p.id === aim), step = { ArrowLeft: 1, ArrowRight: -1 }[e.key];
+      const L = asking ? others().filter(showable) : others(), i = L.findIndex((p) => p.id === aim), step = { ArrowLeft: 1, ArrowRight: -1 }[e.key];
       if (e.key === "Escape") open(null);
-      else if (step) open(L.at((i + step + L.length) % L.length).id);
+      else if (step) { const on = asking; open(L.at((i + step + L.length) % L.length).id); if (on) { question(true); put(); } }
+      else if (asking) { if (e.key === "Enter") reveal(); else if (!pick[e.key - 1]) return false; }
       else if (pick[e.key - 1]) pick[e.key - 1].click();
       else return false;
       return true;

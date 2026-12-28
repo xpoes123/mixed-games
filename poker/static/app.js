@@ -290,6 +290,7 @@ function onState(state) {
   // The server runs another version than this page. Load it, but not in the middle of a hand. The seat is in the cookie.
   release ??= state.release;
   if (state.release !== release && !midway(state)) return location.reload();
+  state.sweats ??= []; // a server from before it could be done
   room.state = state;
   setCents(state.table.cents);
   for (const [name, part] of [["table", room.table], ["choose", room.choose], ["talk", room.talk], ["throw", room.throws]])
@@ -463,7 +464,7 @@ async function checkSeals(s) {
   const hand = s.hand || s.house && { ...s.house, seals: [s.house.seals], board: [...s.house.cards, ...Object.values(s.house.sides || {}).flat()], players: s.house.players.map((p) => ({ cards: p.hands.flatMap((x) => x.cards) })) };
   if (!hand?.seals?.length || !crypto.subtle) return;
   if (hand.hand !== checkedHand) { checked.clear(); checkedHand = hand.hand; }
-  const cards = [...hand.board, ...hand.players.flatMap((p) => p.cards), ...Object.values(s.shown || {}).flat(), ...(s.rabbit?.cards || [])].filter((c) => c.card && c.salt);
+  const cards = [...hand.board, ...hand.players.flatMap((p) => p.cards), ...Object.values(s.shown || {}).flat(), ...(s.rabbit?.cards || []), ...s.sweats.flatMap((x) => x.cards || [])].filter((c) => c.card && c.salt);
   const keys = await Promise.all(cards.map(async (c) => {
     const key = `${c.deck}/${c.i}/${c.card}`;
     if (!checked.has(key)) {
@@ -485,7 +486,7 @@ async function checkSeals(s) {
 
 const KEYS = [
   ["Your action", [["F", "Fold"], ["C", "Check or call"], ["R", "Bet or raise, rabbit hunt after a hand"], ["Y", "Call any, before your turn"], ["1 to 5", "Bet sizes"], ["\u2190 \u2192", "Change the size"], ["Enter", "Type an exact size"], ["O", "Roll for it, on the last call"], ["1 2", "Answer when the table asks"], ["Swipe", "Flick your cards up to fold"], ["Tap", "Double-tap the felt to check"]]],
-  ["Table", [["P", "Players"], ["L", "Ledger"], ["T", "Chat"], ["Q", "Emotes, then 1 to 8"], ["Shift T", "Throw something, then 1 to 8. \u2190 \u2192 change who"], ["S", "Settings"], ["E", "Log"], ["V", "Appearance"], ["H", "Hand history"], ["I", "Copy the link"], ["W", "Rules of the games"], ["Esc", "Close"], ["?", "This list"]]],
+  ["Table", [["P", "Players"], ["L", "Ledger"], ["T", "Chat"], ["Q", "Emotes, then 1 to 8"], ["Shift T", "Throw something, then 1 to 8. \u2190 \u2192 change who"], ["Shift C", "Show your cards to somebody who folded, then Enter"], ["S", "Settings"], ["E", "Log"], ["V", "Appearance"], ["H", "Hand history"], ["I", "Copy the link"], ["W", "Rules of the games"], ["Esc", "Close"], ["?", "This list"]]],
   ["Dealer's choice", [["N", "Pick your game ahead of time"], ["1 to 9", "Pick the game"], ["R", "A random game"], ["← →", "Number of cards"], ["B", "Bomb or no bomb"], ["J K", "Be the bank: blackjack or baccarat"], ["Enter", "Deal"]]],
   ["You", [["Shift O", "Sit out, or back in"], ["Shift B", "Rebuy"], ["Shift F", "Start or propose a flip"], ["Shift M", "Move to another device"], ["Shift X", "Leave"]]],
   ["Look and sound", [["M", "Sound on or off"], ["G B X", "Felt, card back, card style"], ["Shift G", "Felt colour"], ["D", "Two or four suit colours"], ["U", "Chips or big blinds"]]],
@@ -502,7 +503,7 @@ const PLAIN = { p: () => room.panel.toggle("players"), l: () => room.panel.toggl
 const press = (role) => $("notices").querySelector(`[data-role=${role}]`)?.click();
 const can = (c) => room.state?.you.can.includes(c);
 const SHIFT = {
-  t: () => room.throws.open?.(),
+  t: () => room.throws.open?.(), c: () => room.throws.offer?.(),
   a: () => press("yes"), d: () => press("no"),
   o: () => can("sit_out") && run(room.send(room.state.people.find((p) => p.id === room.state.you.id)?.sitting_out ? "sit_in" : "sit_out")),
   f: () => can("flip_start") && askFlip(room.send, () => room.state),

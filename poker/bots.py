@@ -10,6 +10,7 @@ from pokerkit import OmahaHoldemHand, StandardHighHand
 from poker.games import DOUBLE
 from poker.hands import BlackjackHand, LineHand, PointsHand, usual
 
+SHOWS = .07  # of the hands in which a bot is left when a person has folded
 NAMES = ["Ada", "Bruno", "Cleo", "Dmitri", "Esme", "Felix"]
 RANKS = "23456789TJQKA"
 MADE = ("High card", "One pair", "Two pair", "Three of a kind", "Straight", "Flush", "Full house", "Four of a kind", "Straight flush")
@@ -194,12 +195,29 @@ def asked(state: dict) -> tuple | None:
         return "rebuy", last
     if me and me["sitting_out"] and me["stack"]:
         return "sit_in", last
+    if to := _shows(state):
+        return "sweat", hand["hand"], to
     return None
+
+
+def _shows(state: dict) -> str | None:
+    """In a few hands a bot at a practice table that is still in lets a person who has folded see its cards, so that people find out this can be done.
+    Which hands follows from the hand's public id, so the same hand always gives the same answer."""
+    hand, you = state["hand"], state["you"]
+    if not state["table"].get("practice") or not state["table"]["sweat"] or not hand or hand["done"] or hand.get("kind") == "flip":
+        return None
+    players = {p["person"]: p for p in hand["players"]}
+    if you["id"] not in players or players[you["id"]]["folded"] or players[you["id"]]["shown"] or "roll" in hand \
+            or random.Random(f"{hand['hand']} {you['seat']}").random() > SHOWS:
+        return None
+    seen = {(x["from"], x["to"]) for x in state["sweats"]}
+    return next((p["id"] for p in state["people"] if not p.get("bot") and not p["left"] and p["id"] in players
+                 and players[p["id"]]["folded"] and (you["id"], p["id"]) not in seen), None)
 
 
 def reply(state: dict, rng: random.Random) -> dict:
     """The command for what is asked."""
-    what, _ = asked(state)
+    what, _, *more = asked(state)
     turn = {"turn_id": state["turn_id"]}
     if what == "act":
         if state["legal"].get("roll") and rng.random() < .15:
@@ -209,6 +227,8 @@ def reply(state: dict, rng: random.Random) -> dict:
         return {"type": what, **house_bet(state, rng)}
     if what == "house_act":
         return {"type": what, **turn, "action": house_act(state)}
+    if what == "sweat":
+        return {"type": "sweat", "hand": state["hand"]["hand"], "person": more[0]}
     if what == "run_twice":
         return {"type": "run_twice", **turn, "yes": rng.random() < .85}
     if what == "flip":

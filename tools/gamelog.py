@@ -195,7 +195,7 @@ def main():
             for p in [e, *e.get("people", []), *e.get("gone", [])]:
                 if "person" in p and "name" in p:
                     names[p["person"]] = p["name"]
-            shown = " ".join(f"{k}={names.get(v, v) if k in ('person', 'by', 'into', 'resumes') else v if isinstance(v, (str, int)) else json.dumps(v)}"
+            shown = " ".join(f"{k}={names.get(v, v) if k in ('person', 'by', 'into', 'resumes', 'to') else v if isinstance(v, (str, int)) else json.dumps(v)}"
                              for k, v in e.items() if k not in ("seq", "at", "event") and v is not None)
             print(f"{e['seq']:6} {when(e)} {e['event']:14} {shown}")
     print("\n".join(["", "PROBLEMS", *wrong]) if wrong else "\nEvery chip accounted for, no events missing.")

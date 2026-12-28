@@ -14,7 +14,7 @@ from test_server_helpers import act, actor, site, table, wait_for
 CARD = re.compile(r"[2-9TJQKA][cdhs]")
 HEX32, HEX64 = re.compile(r"[0-9a-f]{32}"), re.compile(r"[0-9a-f]{64}")
 ALLOWED_KEYS = {
-    "state": {"boot", "release", "updating", "turn_id", "flip", "flip_next", "flip_by", "rabbit", "run_twice", "choosing", "rebuy_wait", "ledger", "rebuys", "bankrolls", "type", "version", "now", "table", "you", "people", "hand", "legal", "timer", "shown", "next_hand_at", "chat", "pays", "round", "squid", "short", "house", "house_past",
+    "state": {"boot", "release", "updating", "turn_id", "flip", "flip_next", "flip_by", "rabbit", "run_twice", "choosing", "rebuy_wait", "ledger", "rebuys", "bankrolls", "sweats", "type", "version", "now", "table", "you", "people", "hand", "legal", "timer", "shown", "next_hand_at", "chat", "pays", "round", "squid", "short", "house", "house_past",
               "history", "log", "requests", "pin_locked", "merged"},
     "hand": {"hand", "game", "name", "button", "turn", "to_act", "done", "street", "pot", "pots", "board", "boards", "players", "wins",
              "seals", "log", "kind", "roll", "bomb", "double"},
@@ -60,6 +60,7 @@ class Referee:
         self.order = {}  # hand id -> cards in the order the deck is dealt
         self.hunted = {}  # hand id -> who asked for the cards that would have come
         self.rounds = {}  # round id -> (salt -> card, {(turn, is it over): salts that lie open})
+        self.sweats = {}  # hand id -> (owner's person id, the other's) -> the turn on which the owner showed that one their cards
 
     def watch(self, monkeypatch):
         """Look over the dealer's shoulder: the truth comes from the engine's secret dump, not from the server."""
@@ -69,6 +70,7 @@ class Referee:
             hand = new(hand_id, *rest)
             deck = hand.dump()["decks"][0]
             self.held[hand_id], self.board[hand_id], self.open[hand_id], self.shown[hand_id] = {}, {}, {}, {}
+            self.sweats[hand_id] = {}
             self.order[hand_id] = [deck["cards"][i] for i in deck["order"]]
             self.look(hand)
             return hand
@@ -99,6 +101,13 @@ class Referee:
             monkeypatch.setattr(table_mod.Round, name, after_round(getattr(table_mod.Round, name)))
         for name in ("act", "choose_runs", "deal_next", "open_hands"):
             monkeypatch.setattr(table_mod.Hand, name, after(getattr(table_mod.Hand, name)))
+        do_sweat = table_mod.Table._do_sweat
+
+        def sweat(t, p, m, now):
+            do_sweat(t, p, m, now)
+            self.sweats[t.hand_id].setdefault((p.id, m.person), t.hand.turn)
+
+        monkeypatch.setattr(table_mod.Table, "_do_sweat", sweat)
 
     def look_round(self, r):
         """What was dealt, by the deck's own order. The last card of the first deal is the bank's second: shut until all is over."""
@@ -172,9 +181,29 @@ class Referee:
             two = 2 if hand["game"] == "sohe" and next(s for s in hand["players"] if s["seat"] == int(seat)).get("split") else 0  # the two for Hold'em first
             assert cards == [c for part in (cards[:two], cards[two:]) for c in sorted(part, key=lambda c: c["card"])] and all(set(c) == ALLOWED_KEYS["card"] for c in cards)
 
+    def check_sweats(self, state, me):
+        """Who shows whom is for everybody. The cards are for that one person, only while they are out of a hand that runs. Returns those cards."""
+        hand, you, ok = state["hand"], state["you"]["id"], set()
+        if not hand or hand["done"]:
+            assert state["sweats"] == []
+            return ok
+        hid, out = hand["hand"], {s["person"]: s["folded"] for s in hand["players"]}
+        told, turns = {(x["from"], x["to"]) for x in state["sweats"]}, self.sweats[hid]
+        assert {p for p in turns if turns[p] < hand["turn"]} <= told <= {p for p in turns if turns[p] <= hand["turn"]}, "not what the owners chose"
+        for x in state["sweats"]:
+            assert set(x) == {"from", "to"} | ({"cards"} if x["to"] == you else set()), "the cards are for one person only"
+            assert (x["from"], x["to"]) in self.sweats[hid] and out[x["to"]], "to somebody who is still in, or by nobody's choice"
+            if x["to"] == you:
+                seat = next(s["seat"] for s in hand["players"] if s["person"] == x["from"])
+                assert seat != me and {c["card"] for c in x["cards"]} == self.held[hid][hand["turn"]][seat]
+                assert all(set(c) == ALLOWED_KEYS["card"] and self.secret[hid][c["salt"]] == c["card"] for c in x["cards"])
+                ok |= {c["card"] for c in x["cards"]}
+        return ok
+
     def entitled(self, state, me):
         """Every salt this state may contain."""
-        salts = set()
+        shown_to_me = self.check_sweats(state, me)
+        salts = {salt for salt, card in self.secret[state["hand"]["hand"]].items() if card in shown_to_me} if shown_to_me else set()
         hands = [(state["hand"], state["shown"], me, state["rabbit"])] if state["hand"] else []
         hands += [(h, h["shown"], None, h["rabbit"]) for h in state["history"]]
         for hand, shown, seat, rabbit in hands:
@@ -256,6 +285,8 @@ def neutral(state, seat):
     for key in ("version", "now", "you", "legal", "requests", "pin_locked", "merged"):
         s.pop(key, None)
     (s["run_twice"] or {}).pop("yours", None)
+    for x in s["sweats"]:
+        x.pop("cards", None)
     if s["hand"]:
         for p in s["hand"]["players"]:
             if p["shown"]:

@@ -36,6 +36,7 @@ Safari, Firefox, a real phone, sound (listen to it), and how motion feels.
 - Run `tools/check_drawmaha.py` and `tools/check_sidegames.py`: the split pot games, with every payout worked out a second time in Python.
 - Run `tools/check_clock.py`: seconds to act, the time bank, how it refills, and the settings sections.
 - Run `tools/check_table.py --only throws`: tapping seats, what flies and lands, and that it covers nothing while a hand runs.
+- `tools/check_table.py --only sweats`: showing your cards to somebody who has folded: where the cards lie with bets out, and the button and question. `tools/check_sweat.py`: the same with three pages on a real server.
 - Run `tools/check_zoom.py`: a phone can never get stuck zoomed in.
 - Run `tools/check_people.py`: sitting somebody out, one ledger line for one person, what the host sees of somebody who comes back.
 - Keep the full output of a check, not only its last line: a problem that shows up once is lost otherwise.

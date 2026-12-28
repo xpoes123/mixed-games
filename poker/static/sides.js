@@ -12,7 +12,7 @@ const PILE = '<svg class="pile2" viewBox="0 0 14 12" aria-hidden="true"><rect y=
 const NAME = {squid: 'Squid', stand: 'Stand-up'};
 const squids = n => n == 1 ? '1 squid' : n + ' squids';
 
-export function mountSides({stage, seats: P, potEl, calm, fmt, put, mv, slide, mkChips, money, at, zoom, state, hand, rushing, say}) {
+export function mountSides({stage, seats: P, potEl, calm, fmt, put, mv, slide, mkChips, money, at, zoom, state, hand, rushing, say, more}) {
   const stakeEl = document.createElement('div'); stakeEl.className = 'stake at off'; stage.append(stakeEl);
   const moving = () => !calm && !document.hidden && !rushing();
   const plus = n => (n > 0 ? '+' : n < 0 ? '\u2212' : '') + fmt(Math.abs(n));
@@ -62,13 +62,18 @@ export function mountSides({stage, seats: P, potEl, calm, fmt, put, mv, slide, m
   const pop = el => { if (moving()) el.animate([{scale: 1}, {scale: 1.25}, {scale: 1}], {duration: 320, easing: 'ease-out'}); };
   function free(p, n) { if (moving()) slide(mkChips(n, ...place(p)), ...at().seats[p.i], 480); p.stack += n; money(p); }
 
+  /** Nobody won the whole hand: what that means for the game, in a line below the result. */
+  function unscooped() {
+    const S = state(), h = hand(), kind = h?.done && h.kind != 'flip' && S.round?.kind;
+    return kind == 'squid' && S.squid?.why == 'tie' ? 'No scoop, the squid stays' : kind == 'stand' && new Set(h.wins.map(w => w.seat)).size > 1 ? 'No scoop, nobody sits down' : '';
+  }
   /** After the hand has been shown: who got the squid or sat down, and their chips back. It takes no time from an ordinary hand. */
   function won(was, now) {
     const r = was.round, q = now.squid; if (!r) return [];
     const payers = new Set((now.pays || []).map(x => x.person)), left = new Map((now.round?.people || []).map(x => [x.person, x.aside]));
     const back = r.people.filter(x => x.aside && !left.get(x.person) && !payers.has(x.person)).map(x => [now.people.find(w => w.id == x.person)?.seat, x.aside]).filter(([s]) => s != null);
     const p = q?.got ? P[q.seat] : null;
-    if (!p && !back.length) return [[() => { gone = now.hand.hand; stake(); }]];
+    if (!p && !back.length) return [[() => { gone = now.hand.hand; stake(); more(unscooped()); }]];
     return [[() => {
       gone = now.hand.hand; if (!p) return stake();
       if (moving() && !stakeEl.classList.contains('off')) {
@@ -122,5 +127,5 @@ export function mountSides({stage, seats: P, potEl, calm, fmt, put, mv, slide, m
     const out = (s?.people || []).map(id => now.people.find(x => x.id == id)?.name).filter(Boolean);
     return `${NAME[r.kind]}: ${fmt(r.people[0].aside)} set aside each` + (out.length == 1 ? `, without ${out[0]}` : out.length ? `, without ${out.length} players` : '');
   }
-  return {seat, stake, follow, won, pays, sum, news, destroy: () => clearTimeout(later)};
+  return {seat, stake, follow, won, pays, sum, news, unscooped, destroy: () => clearTimeout(later)};
 }

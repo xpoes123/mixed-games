@@ -618,8 +618,8 @@ class Hand:
         cut = 2 if i in self.split else 0
         return sorted(cards[:cut], key=order) + sorted(cards[cut:], key=order)
 
-    def _cards_for(self, i, viewer):
-        held, shown, live = self.held[i], i in self.shown or i in self.opened, self.state.statuses[i]
+    def _cards_for(self, i, viewer, show=False):
+        held, shown, live = self.held[i], show or i in self.shown or i in self.opened, self.state.statuses[i]
         if self.offer and self.offer[0] == i:
             held = [*held, [self.offer[1], True]]
         if i == viewer:
@@ -631,6 +631,18 @@ class Hand:
         if live:
             return [self._face(c) if up else {"down": True} for c, up in held]
         return []
+
+    def may_show(self, seat: int, to: int) -> bool:
+        """Is the player in `seat` still in, with cards that not everybody sees, and has the one in `to` folded?"""
+        i = self.seats.index(seat)
+        return not self.done and self.state.statuses[i] and i not in self.shown | self.opened and self.seats.index(to) in self.folded
+
+    def cards_shown_to(self, seat: int, to: int) -> list[dict] | None:
+        """What the player in `seat` holds now, for the one in `to`, whom they chose to show it. None unless that one has folded, and once the hand is over.
+        A fold of `seat` takes nothing back. In the order a shown hand has, which tells nothing about the draw."""
+        if self.done or self.seats.index(to) not in self.folded:
+            return None
+        return self._cards_for(self.seats.index(seat), None, True)
 
     def opened_cards(self) -> dict[str, list[dict]]:
         """Hands that open_hands() turned up and the showdown did not, as cards shown after the hand."""

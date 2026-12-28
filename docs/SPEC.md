@@ -53,7 +53,7 @@ HTTP
 
 WebSocket `/api/t/{code}/ws`. Client sends `{id, type, ...}`, gets `{re: id, ok}` or `{re: id, error: "<code>"}`.
 - Any command may carry `key`, so that sending it again after a lost connection does not do it twice. `ping` measures the connection. Details in docs/API.md.
-- Player: `act {turn_id, action, amount?, cards?}`, `sit_out`, `sit_in`, `leave`, `show {cards}`, `rabbit {hand}`, `chat {text}`, `throw {person, item}`
+- Player: `act {turn_id, action, amount?, cards?}`, `sit_out`, `sit_in`, `leave`, `show {cards}`, `rabbit {hand}`, `chat {text}`, `throw {person, item}`, `sweat {person, hand}`
 - Player: `run_twice {turn_id, yes}` and `flip_join {yes}`, only while it is asked. `flip_start {amount}`: from the host or co-host an offer, from anybody else a proposal that needs a majority. `flip_cancel`: whoever started it, the host or co-host. `roll_offer {turn_id, call}` in place of `act`: it rolls at once. `choose_game {game, bomb?, double?}` when it is your choice
 - Player: `rebuy {amount}`, `rebuy_cancel`, `bankroll {limit}`. Host and co-host: `rebuy_answer {person, ok, amount?}`, `bankroll_answer {person, ok, limit}`
 - Host: `approve {request, stack, seat, replaces?}`, `decline {request}`, `kick`, `set_stack`, `start`, `pause`, `settings`, `transfer`
@@ -100,6 +100,11 @@ A street on which you only pick from your own cards adds a key, only then: `"pic
 17. A bot decides, and takes its time, only from the state its own seat would be sent, never from the hand. `poker/bots.py` does not import the table or the engine.
 18. A throw is who, at whom and one of eight items, checked against fixed lists, limited per person. It is sent once to who is connected, changes no state and no version, and is not stored, logged or replayed.
 19. A round with a bank: nobody, the bank included, is sent the bank's second card before the last player is done, or anything from it but what the rules say aloud: that it is no blackjack. The seals are there before the first bet.
+20. A player who is still in (all in counts) may show their own cards to one named person who was dealt into this hand and has folded. Only their own command does it, one person at a time: nobody can ask for it through
+    the page, and no host, setting or other player can start it. A bot does it only with its own cards, at a practice table. It is checked at the command and again for every view. That one person is sent the cards as they
+    are at that moment, new ones after a draw too, sorted, with the number and salt any visible card has, in `sweats` and nowhere else: no early choice, mark for the draw or time bank. Everybody else is told
+    who shows whom, never a card: not in state, log, history, game log, export or error. It ends with the hand and is in no history: what the other one's page keeps and exports holds these cards only if
+    the whole table saw them. If the owner folds or leaves, it stays until the hand ends. A device move or a restart keeps it; somebody else in that seat gets nothing.
 
 ## Shuffle and seals
 - Shuffle with `secrets.SystemRandom`. Never `random`, never a stored or time seed.
@@ -193,9 +198,11 @@ who is not a member.
 - Side games, host settings, each off or an amount. Seated people see them on arrival, when they change and in the rules. Visitors do not (privacy rule 3). Flips never count.
   - 7-2 bounty, `bounty`: in hold'em, who wins a whole pot, main or side, with seven-deuce gets it from everyone else dealt in. A shared pot pays nothing. The cards must be seen: after a fold only the winner is told, and has until the
     next deal to show both.
-  - Stand-up, `side` `stand`: everybody in the round starts standing, any share of a pot sits you down, the last one standing pays each other player in the round. If the last ones sit down in the same hand nobody pays.
-  - Squid, `side` `squid`: one squid a hand, in every game, for whoever collects the most chips over all pots, parts and boards. Shared exactly it stays, and the next hand is for one more. Nobody holds more than `side_cap`:
+  - Stand-up, `side` `stand`: everybody in the round starts standing, who scoops a hand sits down (see below), the last one standing pays each other player in the round.
+  - Squid, `side` `squid`: one squid a hand, in every game, for who scoops it. Nobody did: it stays, and the next hand is for one more. Nobody holds more than `side_cap`:
     what they win beyond is gone. A hand won by somebody outside the round leaves the squid where it is. The round ends when one player has none: they pay each other player the amount for each of their squids.
+  - To scoop is to win the whole hand alone: every pot that was paid, main and side, every part, both boards and both runs. Everybody else folding is a scoop, a tie or split of any kind is not. An uncalled bet goes back and is no pot.
+    `_scooped` decides, the page says "scoops" by the same rule, and after a hand without one it adds "No scoop, the squid stays" or "No scoop, nobody sits down" below the result. There is no limit to how long a round lasts.
   - The money comes out first. When a round starts everybody's top loss is set aside from their stack: the amount x the other players, in squid also x the cap. It cannot be bet or flipped, is still theirs in the ledger, and comes back
     with the first squid or on sitting down. The loser pays from it and gets back the rest. Who cannot cover it and keep a big blind is not in the round. Under three who can: no round. Both are said.
   - Who joins later waits for the next round. Sitting out, away or broke, you keep your place, and pay if you are the last.
@@ -228,6 +235,9 @@ who is not a member.
     `tests/test_house_odds.py` fails when a rule moves this.
   - Side games, rotation and hand files know nothing of a round. Ledger, game log, seals, restart and holding for an update are as for a hand; `state.house_past` has a line for each. Who leaves before the cards takes the bet back. If the bank
     leaves, the round goes on and their chips are in it.
+- Showing your cards to somebody who has folded: tap their seat. "Show Leo my cards" stands above the things to throw, apart from them, and asks once more in another place, because it cannot be taken back.
+  Shift C goes straight to the question. They see the cards at your seat with what they make and "Only you"; the others see a short note and "Sees Maya" at the seat. Win chances are not worked out from these cards.
+  When the hand ends they turn face down again, unless they are shown to all. On by default; the host can switch it off for the table (`sweat`).
 - Sitting out starts with the next hand and never folds the one you are in. It holds up no deal.
 - Everyone sees whose turn it is, never whether they have queued an action.
 - Before your turn: Check / fold, Check, Call any. Once someone bets they read Fold, Call 40, Call any. Call 40 clears if the

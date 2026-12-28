@@ -57,6 +57,14 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   .drew:empty{display:none}.drew.best{background:#f5c542;color:#17130a;box-shadow:none}
   /* Cards shown by the two top corners may go below their plate, so on a big screen their label is beside it, away from the dealer button. */
   &.large .seat:is([data-slot="2"],[data-slot="4"]) .under{top:50%;translate:0 -50%;left:auto;right:calc(100% + 7px);align-items:flex-end}&.large .seat[data-slot="4"] .under{right:auto;left:calc(100% + 7px);align-items:flex-start}
+  /* cards that only you see (table.js, peek): what they make and whom they are for, where a shown hand has its name */
+  .drew small{display:block;font-size:.92em;color:#f5c542}
+  .drew.own{line-height:14px;padding:2px 6px}
+  &.large .seat.beside[data-slot] .under{top:calc(100% - 3px);left:4px;right:auto;translate:none;align-items:flex-start}&:not(.large) .seat.beside[data-slot] .under{top:calc(50% - 15px);left:calc(100% + 5px);right:auto;bottom:auto;translate:none;align-items:flex-start}&:not(.large) .seat.beside.far .under{margin-left:20px}
+  &.large .seat[data-slot="3"]:not(.beside) .drew.own{width:max-content;max-width:84px;white-space:normal} /* the cards of the next seat are close */
+  &.large .seat.far:is([data-slot="1"],[data-slot="5"]) .drew.own{width:max-content;max-width:78px;white-space:normal}
+  &:not(.large) .seat.far:not(.beside) .drew.own{max-width:72px;white-space:normal} /* the dealer button lies next to it */
+  .tag{max-width:calc(100% - 6px);overflow:hidden;text-overflow:ellipsis}
   .tag:empty{display:none}.seat[data-slot="4"] .tag,.seat[data-slot="5"] .tag{left:auto;right:5px}
   .seat.act .n{color:var(--text)}.seat.act .plate{background:#33373e}
   .seat.out .plate{opacity:.62}
@@ -105,6 +113,7 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   .telling.lined .mark,&.square:not(.large) .telling:not(.lined) :is(.mark,.pot){opacity:0}
   .stage>.card.mine{z-index:30;cursor:grab;touch-action:none;pointer-events:auto}
 
+  .card.past .f:after{opacity:.45}
   .stage>.card.mine{transition:opacity .2s}.card.laid{opacity:.4}.card.laid.fan{opacity:1}.card.laid.fan .f:after{background:var(--felt);opacity:.6}.card.rab .f:after{opacity:.3}
   .chips{z-index:15;width:0;height:0}
   .pile{position:absolute;left:0;top:0;transform:translate(-50%,-50%)}.pile svg{display:block;overflow:visible}
@@ -125,6 +134,7 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   .pot.beside.many:has(small:nth-of-type(3)){font-size:16px;gap:0 10px} /* clear of the cards of the right seat */
   .msg{z-index:26;width:320px;margin:-12px 0 0 -160px;text-align:center;font-weight:700;font-size:16px;opacity:0;transition:opacity .2s;text-wrap:balance}
   .msg.on{opacity:1}.msg b{display:block;font-size:1.12em;font-weight:750}
+  .msg small{display:block;font-size:.82em;font-weight:500;opacity:.75}
   .msg span{text-shadow:0 1px 2px #000c,0 0 10px #0008}
   /* what you hold, off the felt. Its line is always there, so nothing moves when it comes and goes, with room for a high and a low in split games */
   .later{position:relative;height:0;z-index:30;width:100%;max-width:760px;margin:0 auto}
@@ -209,9 +219,10 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
     .tag{font-size:10px;line-height:14px;padding:0 4px;left:3px;top:-9px}.seat[data-slot="4"] .tag,.seat[data-slot="5"] .tag{right:3px}
     .drew{font-size:11px;line-height:14px;padding:0 4px}.net{font-size:13px;line-height:16px;padding:0 4px}.under{left:2px;gap:1px}.seat:is([data-slot="4"],[data-slot="5"]) .under{right:2px}.seat:is([data-slot="0"],[data-slot="3"]) .under{right:calc(100% + 5px)}
     .pips{right:4px;bottom:4px;gap:3px}.pips i{width:6px;height:6px}.seat:has(.pips i) .plate .n{max-width:52px}
+    .drew.own{line-height:12px;padding:1px 4px}.seat:not(.beside) .drew.own{width:max-content;max-width:98px;white-space:normal}.seat.far:not(.beside) .drew.own{max-width:54px;padding:1px 2px}
     .felt:after{display:none}
     .msg{width:200px;margin-left:0;translate:-50% 0;font-size:15px;line-height:1.2}.msg.low{width:208px}
-    .stage.hush .msg.low{translate:-50% calc(1.2em - 100%)} /* a second line goes up: the roll's bar is right below */
+    .stage.hush .msg.low,.msg.news{translate:-50% calc(1.2em - 100%)} /* a second line goes up: the roll's bar, or your cards, are right below */
     .card.fan .r{font-size:calc(var(--w)*.46)}.card.fan .r.ten{transform:scaleX(.62)}
     /* sizing a raise: hidden until Raise is pressed, then it lies over the foot of the table and the table does not move */
     .rollit{padding:0 10px;font-size:14px}&:has(.rollit:not([hidden])):not(:has(.bar:is(.sizing,.mixing))) .made{padding-right:108px;text-align:left}&.split:has(.rollit:not([hidden])):not(:has(.bar:is(.sizing,.mixing))) .made{font-size:12px;line-height:12px}
