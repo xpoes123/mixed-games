@@ -1,4 +1,4 @@
-# Hand files, versions 1 to 17
+# Hand files, versions 1 to 18
 
 One JSON format for a finished hand of any of our games: written by the reviewer, read back by the reviewer, by `python -m poker.handfile`
 or by anyone else. Shape: `docs/hand.schema.json`. Code: `poker/static/handfile.js` (browser) and `poker/handfile.py` (command line, full rules).
@@ -35,9 +35,11 @@ Every field below is required unless marked optional. **Unknown fields are refus
 
 **Version 17 adds rake**: one action, `rake`, right before the first `win`, and `rake` in a `gap`: chips that nobody won. Writers use `17` for every hand from which some was taken. All of version 15 is in it. (16 is not used yet.)
 
+**Version 18 adds auctions**: `game` may have `lots`, how many cards of the first `deal` are not dealt but picked, and there are three actions, `auction`, `bid` and `take`. Writers use `18` for every hand of such a game but a flip. All of version 17 is in it.
+
 | Field | |
 |---|---|
-| `v` | `1`, `2` if the hand was run twice, `3` for the games of version 3, `4` for a bomb pot, `5` for the games of version 5, `6` for those of version 6, `7` for those of version 7, `8` at a table with cents, `9` with a straddle, `10` for those of version 10, `11` for those of version 11, `12` for those of version 12, `13` for those of version 13, `14` for those of version 14, `15` for those of version 15, `16` for those of version 16, `17` for one with rake. A hand has the highest version that any word in it needs |
+| `v` | `1`, `2` if the hand was run twice, `3` for the games of version 3, `4` for a bomb pot, `5` for the games of version 5, `6` for those of version 6, `7` for those of version 7, `8` at a table with cents, `9` with a straddle, `10` for those of version 10, `11` for those of version 11, `12` for those of version 12, `13` for those of version 13, `14` for those of version 14, `15` for those of version 15, `16` for those of version 16, `17` for one with rake, `18` for one with an auction. A hand has the highest version that any word in it needs |
 | `bomb` | from version 4, only in a bomb pot: the ante in chips. Written after `stakes` |
 | `cents` | from version 8, `true` or left out: amounts are hundredths. Written before `button` |
 | `id` | optional. Hand id, up to 40 of `A-Z a-z 0-9 _ -` |
@@ -61,7 +63,7 @@ Never in a file: salts, seals, deck positions, table codes, person ids. There is
 ```
 | Field | |
 |---|---|
-| `key` | `td27 lhe o8 razz stud stud8 nlhe pineapple plo plo5 plo6 sohe sobacc sojack sodraw tictac tesseract drawmaha drawmaha49 omahabac omahajack drawmabacc drawmajack tictacbacc`, or a new one. For a key we know, all rules must be exactly ours. A hand with two boards has its own, like `plo_double` |
+| `key` | `td27 lhe o8 razz stud stud8 nlhe pineapple plo plo5 plo6 sohe sobacc sojack sodraw auction auctionplo tictac tesseract drawmaha drawmaha49 omahabac omahajack drawmabacc drawmajack tictacbacc`, or a new one. For a key we know, all rules must be exactly ours. A hand with two boards has its own, like `plo_double` |
 | `limit`, `cap` | `no`, `pot` or `fixed`. `cap`: bets and raises per street in a fixed game, `null` for none |
 | `forced` | `blinds` or `bring_in` (with antes) |
 | `hands` | what wins: one entry, or two for a split pot, high first; from version 5 up to three. `high`, `omaha_high` and `omaha_low8` (exactly two hole cards), `low8`, `low_a5`, `low27`, `badugi`. Version 3: `own_high` (your own five cards), `bacc_left` and `blackjack_left` (what the three cards are worth that the Omaha hand does not use) Version 6: `line_high`: exactly two hole cards and the three of one row, column or diagonal of a square board of nine Version 12: `line_bacc` (as `bacc_left`, after the best line) Version 13: `own_points` (the sum of your own five cards) Version 14: `line4_high`: exactly two hole cards and any three neighbours of a square board of sixteen, across, down or diagonally |
@@ -91,8 +93,11 @@ player's whole bet on this street after the action. New here compared with the l
 | `discard` | `seat cards` | | version 7: the one card thrown away for good |
 | `split` | `seat cards` | | version 10: the two cards for Hold'em; the others are for Omaha |
 | `pass` | `seat cards` | | version 16: the cards for the next player on the left who is still in. One for each player still in, from the left of the button, and only after the last one do all of them move. With `??` it is not known which cards went, so from there on nobody knows who has the giver's other cards either, until somebody shows or passes them by name |
+| `auction` | `lots` (lists of cards) | | version 18: once, when everybody has the cards of their own. The open cards in the middle: a lot for each player and one more |
+| `bid` | `seat amount` | added; in the main pot, never a bet to match. `0` for no bid | version 18: everybody once, the highest first |
+| `take` | `seat cards` | | version 18: in the order of the bids, a whole lot. The table saw it, so it is never `"??"` |
 | `reshuffle` | | | folded and discarded cards become the deck again. Written before the street's deals. So a card of a folded hand can be out a second time; no other card can |
-| `return` | `seat amount` | chips going back to the stack | the uncalled part of a bet, as soon as the betting is over. Always written, never a win |
+| `return` | `seat amount` | chips going back to the stack | the uncalled part of a bet, as soon as the betting is over; of the ante of a bomb pot with an auction, right before `auction`. Always written, never a win |
 | `show` | `seat cards` | | at showdown: all the player's cards. After the first `win`: cards shown by choice, folded hands too |
 | `muck` | `seat` | | at showdown, without showing |
 | `rake` | `amount` | chips taken | version 17: once, before the first `win`, at most a tenth of the pots. Each pot gives `rake * pot / all pots`, rounded down, and the biggest (the first of them) what is left over; only then are pots cut into boards, halves and winners |
@@ -129,6 +134,7 @@ A state is the table **after** the action. Objects are keyed by seat number:
  pot,             // pot includes bets on this street, less what has been won and the rake
  pots: [{amount, seats}],                // collected main and side pots
  bets, stacks, put, won,                 // {seat: chips}. bets: this street. put: this hand, less returned
+ lots: [{cards, seat}], bids,            // only with an auction: who took which, and {seat: chips or null}. put has the bids too
  cards: {seat: [{card: "Ah" | null, up}]},  // up: the whole table sees it. Kept after a fold
  drew: {seat: [3, 1]}, folded: [seat], mucked: [seat], revealed: [seat],   // revealed: showed at showdown
  to_act, to_call,                        // who decides next, and the chips to add (0: can check; null: a draw, or nobody)
@@ -161,7 +167,7 @@ python -m poker.handfile check FILE     every hand: ok, or the action number and
 python -m poker.handfile phh FILE       the first hand as PHH
 ```
 `compile_hand(obj) -> Compiled(hand, steps)`, `loads(text) -> (hands, errors)`, `dump_hand(engine_hand, seat=None, names=None, shown=None, anonymous=False, cents=False) -> obj`, `dumps(hand | hands)`, `to_phh(hand)`.
-PHH amounts are those of the file, so hundredths for a hand with cents. PHH knows only our games without `pineapple`, `plo5`, `plo6`, `sohe`, `sobacc`, `sojack`, `sodraw`, `tictac`, `tesseract`, `drawmaha`, `drawmaha49`, `omahabac`, `omahajack`, `drawmabacc`, `drawmajack` and `tictacbacc` and complete hands (none run twice or with two boards), gives all odd chips of a pot to one winner, and refuses a few limit hands with a raise after a short all-in.
+PHH amounts are those of the file, so hundredths for a hand with cents. PHH knows only our games without `pineapple`, `plo5`, `plo6`, `sohe`, `sobacc`, `sojack`, `sodraw`, `auction`, `auctionplo`, `tictac`, `tesseract`, `drawmaha`, `drawmaha49`, `omahabac`, `omahajack`, `drawmabacc`, `drawmajack` and `tictacbacc` and complete hands (none run twice or with two boards), gives all odd chips of a pot to one winner, and refuses a few limit hands with a raise after a short all-in.
 The steps equal the JavaScript ones. On top it replays the hand through PokerKit and refuses what the shape and the chip counts cannot show: acting out of
 turn, a raise that is too small or not allowed, wrong blinds, a check nobody could make, a loser winning, a wrong split.
 It checks fixed-limit games with a cap of 4 only.
@@ -248,6 +254,12 @@ Then the shows, three streets with their boards, and one `win` per pot.
 ```json
 {"type":"street","name":"corners"}, {"type":"board","cards":["Ks","7d","7h","2c"]}, {"type":"street","name":"sides"}, {"type":"board","cards":["Kd","9s","3h","7c","4c","Tc","5s","6h"]},
 {"type":"street","name":"middle"}, {"type":"board","cards":["Jd","8d","Qh","Ac"]}, {"type":"win","pot":0,"half":null,"seat":1,"amount":40,"hand":"Four of a kind"}
+```
+
+**Auction** (`auction-all-in-bid.json`): one card each, then the lots, the bids and the picks. The second bid is all that player had, and plays for all the bids.
+```json
+{"type":"deal","seat":4,"down":["Qh"]}, {"type":"auction","lots":[["As"],["2h"],["Ah"],["2d"],["4c"]]}, {"type":"bid","seat":5,"amount":84}, {"type":"bid","seat":0,"amount":27},
+{"type":"take","seat":5,"cards":["Ah"]}, {"type":"take","seat":0,"cards":["2h"]}
 ```
 
 **Tic Tac Drawmabacc** (`tictacbacc-square.json`): the draw between corners and edges, then a third each for the line, the five cards and what the line leaves.

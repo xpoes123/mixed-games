@@ -2,8 +2,8 @@
 
 `from poker.games import GAMES, ORDER, Stakes` and `from poker.engine import Hand, IllegalAction`
 
-- `ORDER` = `["td27", "lhe", "o8", "razz", "stud", "stud8", "nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "sobacc", "sojack", "sodraw", "tictac", "tesseract", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc", "pass49"]`. `GAMES[key]["name"]` is the display name.
-- **Only `READY` = `["nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "sobacc", "sojack", "sodraw", "tictac", "tesseract", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc", "pass49"]` can be played now.** Any other key raises `ValueError("game not ready")`, so offer `READY`, not
+- `ORDER` = `["td27", "lhe", "o8", "razz", "stud", "stud8", "nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "sobacc", "sojack", "sodraw", "auction", "auctionplo", "tictac", "tesseract", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc", "pass49"]`. `GAMES[key]["name"]` is the display name.
+- **Only `READY` = `["nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "sobacc", "sojack", "sodraw", "auction", "auctionplo", "tictac", "tesseract", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc", "pass49"]` can be played now.** Any other key raises `ValueError("game not ready")`, so offer `READY`, not
   `ORDER`. Everything below about limit, stud and draw games is the planned shape, coded but not tested.
 - `Stakes(small_bet=20, ante=4, bring_in=5, small_blind=5, big_blind=10)`. Whole chips.
   Limit games bet `small_bet` early and twice that late; their blinds are `small_bet // 2` and `small_bet`.
@@ -54,6 +54,15 @@
   then the sides and then the middle in reading order. `hands.LINES4` has the 24 lines: any three neighbours across, down or diagonally, never three with a gap. `hands.Line4Hand` is `LineHand` with these.
   The page has both lists in `review-worker.js`; a test compares them.
 - No card is burned. Six players with four cards and the board take 40 cards, so the deck never runs out and a rabbit hunt always has all sixteen.
+
+## Auction
+- `games.LOTS`: how many cards are in a lot, `games.MOST_BID`: big blinds. `hand.auction` is `None` in other games and in a flip. The street's cards are dealt as "dd" or "dddd" to PokerKit, but only once all have picked: until
+  then `held` has the one card and the lots have the others.
+- `hand.waiting`: `"bids"` = call `bid(seat, amount)` for each of `unsaid()` and then `close_bids()`; who has said nothing bids 0. `"look"` = everybody has picked, call `deal_next()` to turn them over. In between
+  `to_act` is who picks and `legal()["take"]` the lots left: `act(seat, "take", cards=[lot])`. `usual_lot()` is what the server takes when time is over.
+- `turn` does not count a bid, or it would say more than that one came; closing the bids, each pick and the turning over count one each.
+- Bids are taken from the stacks by `_State.take_bids` and counted in the main pot through PokerKit's effective antes, so nobody has to match them. The order of the picks is in the dump: equal bids are not drawn again at a load.
+- Six players need 13 cards for Hold'em and 27 for Omaha before the board. The deck never runs out, also with two boards.
 
 ## Run it twice
 `Hand.new(..., ask_runs=True)` stops the hand when everybody is all in, two or more hands are live (and shown) and board cards are due.

@@ -29,6 +29,18 @@ def choose_cards(hand, rng=None):
         count = hand.legal(seat)["pick"]["count"]
         hand.act(seat, "pass", cards=rng.sample(range(5), count) if rng else list(range(count)))
         return True
+    if hand.waiting == "bids":  # and those of an auction. Equal bids are drawn with `rng` too, so that a seed always gives the same hand
+        for seat in hand.unsaid():
+            hand.bid(seat, rng.choice([0, 0, rng.randint(0, hand.may_bid(seat)), hand.may_bid(seat)]) if rng else 0)
+        order = rng.sample(hand.seats, len(hand.seats)) if rng else list(hand.seats)
+        hand.close_bids(sorted(order, key=lambda seat: -hand.own_bid(seat)))
+        return True
+    if hand.waiting == "look":
+        hand.deal_next()
+        return True
+    if lots := hand.legal().get("take"):
+        hand.act(hand.to_act, "take", cards=[rng.choice(lots) if rng else lots[0]])
+        return True
     if not (pick := hand.legal().get("pick")):
         return False
     many = len(next(p for p in hand.view(None)["players"] if p["seat"] == hand.to_act)["cards"])
@@ -385,7 +397,7 @@ def test_dump_is_plain_json_and_resumes():
     assert all(twin.view(s) == h.view(s) for s in (None, 1, 2, 3))
 
 
-@pytest.mark.parametrize("game", [g for g in ORDER if g not in ("nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "sobacc", "sojack", "sodraw", "tictac", "tesseract", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc", "pass49")])
+@pytest.mark.parametrize("game", [g for g in ORDER if g not in ("nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "sobacc", "sojack", "sodraw", "tictac", "tesseract", "auction", "auctionplo", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc", "pass49")])
 def test_untested_games_refuse_to_start(game):
     assert game not in READY and game in GAMES
     with pytest.raises(ValueError, match="game not ready"):

@@ -45,10 +45,11 @@ def test_every_entry_of_the_menu_is_as_likely_and_then_every_number_of_cards():
     n = 24_000
     seen = Counter(draw_game(list(READY)) for _ in range(n))
     menu = Counter(entry(g) for g in seen.elements())
-    assert set(seen) == set(READY) and len(menu) == 14
-    assert all(abs(k - n / 14) < 6 * (n / 14) ** .5 for k in menu.values())  # six standard deviations
-    assert all(abs(seen[g] - n / 42) < 6 * (n / 42) ** .5 for g in ("plo", "plo5", "plo6"))
-    assert all(abs(seen[g] - n / 56) < 6 * (n / 56) ** .5 for g in ("sohe", "sobacc", "sojack", "sodraw"))
+    assert set(seen) == set(READY) and len(menu) == 15
+    assert all(abs(k - n / 15) < 6 * (n / 15) ** .5 for k in menu.values())  # six standard deviations
+    assert all(abs(seen[g] - n / 45) < 6 * (n / 45) ** .5 for g in ("plo", "plo5", "plo6"))
+    assert all(abs(seen[g] - n / 60) < 6 * (n / 60) ** .5 for g in ("sohe", "sobacc", "sojack", "sodraw"))
+    assert all(abs(seen[g] - n / 30) < 6 * (n / 30) ** .5 for g in ("auction", "auctionplo"))
 
 
 def test_not_the_same_entry_twice_in_a_row():

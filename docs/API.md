@@ -2,7 +2,7 @@
 
 What the browser sends and gets. Card, legal and hand shapes come from docs/ENGINE.md; everything needed for a UI is repeated here.
 Games open now: `nlhe` No Limit Hold'em, `pineapple` Crazy Pineapple, `plo` Pot Limit Omaha, `plo5` 5-Card Pot Limit Omaha, `plo6` 6-Card Pot Limit Omaha (exactly two from
-the hand and three from the board, as in `plo`), `sohe` Simultaneous Omaha Hold'em and its sisters `sobacc` Simultaneous Omaha Baccarat, `sojack` Simultaneous Omaha Blackjack and `sodraw` Simultaneous Hold'em Draw, `tictac` Tic Tac Tomaha, `tesseract` Tic Tac Tesseract, and six split pot games with five cards each: `drawmaha` Drawmaha, `drawmaha49` Drawmaha 49, `omahabac` Omahabac,
+the hand and three from the board, as in `plo`), `sohe` Simultaneous Omaha Hold'em and its sisters `sobacc` Simultaneous Omaha Baccarat, `sojack` Simultaneous Omaha Blackjack and `sodraw` Simultaneous Hold'em Draw, `auction` Auction Hold'em, `auctionplo` Auction Omaha, `tictac` Tic Tac Tomaha, `tesseract` Tic Tac Tesseract, and six split pot games with five cards each: `drawmaha` Drawmaha, `drawmaha49` Drawmaha 49, `omahabac` Omahabac,
 `omahajack` Omahajack, `drawmabacc` Drawmabacc, `drawmajack` Drawmajack, and `tictacbacc` Tic Tac Drawmabacc, the same with a square. And `pass49` Omaha 49 Pass, with five cards that go round.
 The API does not change when the others arrive; `complete` is already in it.
 
@@ -206,6 +206,16 @@ the ones for Hold'em. Everybody sees `{"type": "split", "seat": 1}` in the log a
 **Its sisters** have seven cards. `legal.pick.count` is 3 in `sobacc` and `sojack`: the three for baccarat or blackjack, which the board does not touch; the other four are for Omaha. It is 2 in
 `sodraw`: the two for Hold'em; the other five are a poker hand of their own. The parts are `omaha` and `bacc`, `omaha` and `blackjack`, `holdem` and `draw`, in this order. After the flop betting of `sodraw` there is a
 draw as in `drawmaha`, but `legal.draw` has `"from": 2`: the positions in `cards` start there, and an earlier one is `bad_cards`. The two always come first. No double board in `sodraw`.
+
+**The auction** in `auction` and `auctionplo` comes on the street `"preflop"`, before the betting. `hand.auction` is there for the whole hand and missing in other games and in a flip:
+`{"phase": "bids", "most": 200, "said": [1], "bids": null, "tied": false, "lots": [{"cards": [...], "seat": null}, ...], "deadline": 1798334260595}`.
+- `phase`: `null` while cards are dealt, `"bids"`, `"picks"`, `"look"` (all picks lie open), `"over"`. `most`: the highest bid. `said`: who has bid. `lots`: players + 1 of them, of one card or three; `seat`: who took it.
+  `lots` is `null` from `"over"` until `hand.done`: the picks are nobody's to know. `deadline` counts for `"bids"` and `"look"`; a pick has `timer`.
+- In `"bids"` `hand.to_act`, `turn_id` and `timer` are `null`. Whoever is in the hand has `state.bid`: `{"most": 200, "yours": null}`, `most` never over the stack, `yours` the bid once it is in. Nobody else has it.
+  `{"id": 9, "type": "bid", "hand": "8066b58c309b3501", "amount": 40}` bids, once; 0 is no bid. Errors: `stale` (no bids are open), `forbidden` (not in the hand), `illegal` (has bid already, or too much).
+- When all who are here have bid, or at the deadline, `bids` is `[{"seat": 1, "amount": 40}, ...]` in the order in which they pick, `tied` says whether some were equal and drawn, and `pot` has them all.
+- To pick: `legal.take` is the list of lots that are left, and missing on every other turn; all else is off. `{"type": "act", "action": "take", "cards": [2], ...}` takes lot 2. Players may choose before their turn, but only the page knows.
+- `hand.log` has `{"type": "auction"}`, a `bid` with `seat` and `amount` for everybody at once, `{"type": "take", "seat": 1}` without the lot, and `{"type": "turned"}` when the picks are turned over.
 
 **The discard in Crazy Pineapple.** `hand.street` is `"discard"`; everybody still in, also all in, throws one card away, in turn from the left of the button. `legal.pick` is
 `{"do": "discard", "count": 1}`, and missing on every other turn; all else is off. Everybody sees `{"type": "discard", "seat": 1}` in `hand.log` and one card fewer in `cards`. The card itself is sent to
@@ -539,10 +549,12 @@ If your connection is slow, states in between are skipped. For animation and sou
 | `hand.kind` | `"flip"` for a flip, missing for every other hand. In `history` too |
 | `hand.roll` | only in a hand that ended with a roll, also in `history`: `{"seat": 0, "call": 40, "roll": 71, "picked": "fold"}`. Then `cards` of everybody who was still in are open, also of who folded by the roll or is `mucked`; `folded`, `shown` and `mucked` say what the hand itself did. Hands the showdown did not show are in `shown` too |
 | `run_twice` | `null`, or while it is asked `{"seats": [0, 2], "deadline": 1798334240595, "twice": [2], "yours": null}`: the seats asked, when no answer becomes no, the seats that said twice so far, and your own answer, `null`, `true` or `false`. `yours` is there only if you are asked. After a restart the deadline moves, at least 10 seconds from then |
+| `hand.auction` | only in `auction` and `auctionplo`, also in `history`: see The auction |
+| `bid` | only for who is in the hand, while bids are open: see The auction |
 | `hand.boards` | only in a hand run twice, also in `history`: `[run 1, run 2]`, two lists of cards. Shared cards are in both; run 2 starts to grow when run 1 is complete. `hand.board` is run 1 |
 | `hand.wins[].run`, `hand.log[].run` | only in a hand run twice: `1` or `2`. Wins come per run, pot, half and winner; each pot is split in half, an odd chip to run 1. All wins come at the end |
 | `hand.wins` | `half`: `null`, or the half that was won in a split pot game. `[{"pot": 0, "half": null, "seat": 0, "amount": 30, "hand": "One pair"}]`. `hand` is `null` without a showdown. An uncalled bet comes back without a win |
-| `hand.log` | types `ante blind bring_in fold check call bet raise complete street draw draw_open draw_keep reshuffle discard split pass show muck win run_twice`. `run_twice` comes before the first street of run 1; the `street`s after it have `run`, and there is one `win` per entry of `hand.wins`, `{"type", "run", "pot", "half", "seat", "amount"}`, instead of one per seat. `bet`, `raise`, `complete` amounts are street totals; others are chips added |
+| `hand.log` | types `ante blind bring_in fold check call bet raise complete street draw draw_open draw_keep reshuffle discard split pass show muck win run_twice auction bid take turned`. `run_twice` comes before the first street of run 1; the `street`s after it have `run`, and there is one `win` per entry of `hand.wins`, `{"type", "run", "pot", "half", "seat", "amount"}`, instead of one per seat. `bet`, `raise`, `complete` amounts are street totals; others are chips added |
 | `legal` | **only present on your turn.** `call`: chips to add, already capped at your stack, `null` if there is nothing to call. `roll`: `roll_offer` is possible. `raise`: `min` and `max` are street totals, `pot` a pot-size total for a preset or `null` |
 | `timer` | `null` when nobody is to act. `deadline` ends the `table.act_seconds`, then the time bank runs by itself until `bank_deadline`. Both are the same without a bank. Without a time limit both are `null`, unless the player is disconnected or sitting out: then both are 30 seconds after that began, and `null` again when they are back |
 | `passing` | `null`, or in a pass of Omaha 49 Pass `{"waiting": [{"seat": 0, "deadline": 1798334260595, "bank_deadline": 1798334320595}]}`: who has still to choose, each with their own time, as in `timer` |

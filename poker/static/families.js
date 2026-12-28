@@ -5,6 +5,7 @@ import { gameName, shortName } from "./panel.js";
 const FAMILIES = [
   { name: "Omaha", title: "Pot Limit Omaha", sizes: [[4, "plo"], [5, "plo5"], [6, "plo6"]] },
   { name: "SOHE", what: "With", title: "Two hands at once: you split your cards", sizes: [["Hold'em", "sohe"], ["Baccarat", "sobacc"], ["Blackjack", "sojack"], ["Draw", "sodraw"]] },
+  { name: "Auction", what: "With", title: "Bid to pick your cards first", sizes: [["Hold'em", "auction"], ["Omaha", "auctionplo"]] },
 ];
 
 const KEY = "poker.cards", kept = {}; // family -> the game last picked, for when storage is blocked too

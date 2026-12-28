@@ -197,6 +197,24 @@ def usual(what: str, hole: list[str], *boards: list[str], first=HoldemTwoHand) -
     return [max(range(len(hole)), key=kept)]
 
 
+def start_points(hole: list[str]) -> float:
+    """What some cards are worth before the flop, two by two: high, paired, of a suit, close together. Simple, for whoever does not pick in time, and for bots."""
+    total, paired = 0, set()
+    for a, b in combinations(sorted(hole, key=lambda c: RANKS.index(c[0]), reverse=True), 2):
+        high, low = RANKS.index(a[0]), RANKS.index(b[0])
+        if high == low:
+            total += 0 if high in paired else 10 + high  # a third card of a rank is no use
+            paired.add(high)
+        else:
+            total += (high + low) / 2 + 2 * (a[1] == b[1]) + max(0, 3 - (high - low))
+    return total
+
+
+def best_lot(own: list[str], lots: dict[int, list[str]]) -> int:
+    """The lot that goes best with what somebody holds, of equal ones the first."""
+    return max(lots, key=lambda k: (start_points([*own, *lots[k]]), -k))
+
+
 def hand_type(name: str):
     return globals().get(name) or getattr(pokerkit, name)
 

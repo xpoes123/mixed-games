@@ -116,15 +116,16 @@ def random_hand(seed):
 
 
 def open_cards(hand):
-    """Dealt face up in a draw, so everybody saw them, kept or not."""
-    return {e["card"]["card"] for e in hand.view(None)["log"] if e["type"] == "draw_open"}
+    """Dealt face up in a draw, so everybody saw them, kept or not. Or in the middle, in an auction."""
+    view = hand.view(None)
+    return {e["card"]["card"] for e in view["log"] if e["type"] == "draw_open"} | {c["card"] for lot in view.get("auction", {}).get("lots", []) for c in lot["cards"]}
 
 
 def record(hand, start, me, shown=None):
     """What the browser has: the state's hand, with names and starting stacks added."""
     view = plain(hand.view(me))
     return {"id": view["hand"], "game": view["game"], "button": view["button"], "stakes": asdict(hand.stakes), "me": me,
-            "board": view["board"], **{k: view[k] for k in ("boards", "kind", "bomb", "double", "rake") if k in view}, "log": view["log"], "wins": view["wins"], "shown": shown or {},
+            "board": view["board"], **{k: view[k] for k in ("boards", "kind", "bomb", "double", "rake") if k in view}, **({"lots": view["auction"]["lots"]} if "auction" in view else {}), "log": view["log"], "wins": view["wins"], "shown": shown or {},
             "players": [{"seat": p["seat"], "name": f"Seat {p['seat']}", "stack_start": start[p["seat"]], "end": p["stack"],
                          "cards": p["cards"], "folded": p["folded"], "shown": p["shown"]} for p in view["players"]],
             "passed": next((p["passed"] for p in view["players"] if "passed" in p), [])}
@@ -222,8 +223,13 @@ def test_steps_match_the_engine_at_every_decision(played):
         d = hand.dump()
         actions = d.pop("actions")
         again = Hand.load(d | {"actions": []})
-        assert len(states) == len(actions)
-        for state, action in zip(states, actions):
+        assert len(states) == sum(a[1] not in ("bid", "order", "take", "deal") for a in actions)
+        left = iter(states)
+        for action in actions:
+            if action[1] in ("bid", "order", "take", "deal"):
+                again.bid(action[0], action[2]) if action[1] == "bid" else again.close_bids(action[3]) if action[1] == "order" else again.act(*action) if action[1] == "take" else again.deal_next()
+                continue
+            state = next(left)
             view = again.view(None)
             if again.to_pass:  # a file tells it from the left of the button, whoever was first
                 assert state["to_call"] is None and state["street"] == again.view(None)["street"]
@@ -351,7 +357,7 @@ def test_records_of_stud_and_draw_hands():
 
 # ---- run twice: version 2, or that of the game
 
-SPLIT_V = dict.fromkeys(("drawmaha", "omahabac", "omahajack"), 3) | dict.fromkeys(("drawmabacc", "drawmajack"), 5) | {"tictac": 6, "tictacbacc": 12, "drawmaha49": 13, "tesseract": 14, "pineapple": 7, "sohe": 10, "sobacc": 15, "sojack": 15, "sodraw": 15, "pass49": 16}
+SPLIT_V = dict.fromkeys(("drawmaha", "omahabac", "omahajack"), 3) | dict.fromkeys(("drawmabacc", "drawmajack"), 5) | {"tictac": 6, "tictacbacc": 12, "drawmaha49": 13, "tesseract": 14, "pineapple": 7, "sohe": 10, "sobacc": 15, "sojack": 15, "sodraw": 15, "pass49": 16, "auction": 18, "auctionplo": 18}
 
 
 def random_twice(seed):
@@ -360,7 +366,7 @@ def random_twice(seed):
     start = {s: r.choice([r.randint(11, 60), r.randint(20, 300), 200]) for s in sorted(r.sample(range(6), n))}
     d = Hand.new(f"t{seed}", READY[seed % len(READY)], list(start.items()), r.choice(list(start)), Stakes(), ask_runs=True).dump()
     hand = stacked(d, r)
-    while hand.to_act is not None or hand.to_pass:
+    while hand.to_act is not None or hand.to_pass or hand.waiting in ("bids", "look"):
         if draw(hand, r):
             continue
         legal = hand.legal()

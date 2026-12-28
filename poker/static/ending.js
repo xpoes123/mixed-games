@@ -1,15 +1,15 @@
 // What a hand meant for each player, from what everybody can see: chips won or lost, and how many parts of the pot. Used at the table and in the hand history.
 
-/** Chips each seat put in, uncalled chips included. */
-export function paid(log) {
+/** Chips each seat put in, uncalled chips included. `bids`: with what was paid in an auction, which nobody has to match. */
+export function paid(log, bids = true) {
   const put = {}, bet = {};
   let streets = 0;
   for (const { type, seat, amount } of log) {
     if (type === "street" && streets++) for (const s in bet) bet[s] = 0;
-    if (!amount || type === "win") continue;
+    if (!amount || type === "win" || type === "bid" && !bids) continue;
     const add = ["bet", "raise", "complete"].includes(type) ? amount - (bet[seat] || 0) : amount;
     put[seat] = (put[seat] || 0) + add;
-    if (type !== "ante") bet[seat] = (bet[seat] || 0) + add;
+    if (type !== "ante" && type !== "bid") bet[seat] = (bet[seat] || 0) + add;
   }
   return put;
 }
@@ -31,7 +31,7 @@ export function rakeShares(pots, rake) {
 /** Won minus put in, for every seat that put chips in. What nobody called was never lost. */
 export function nets({ log, wins, rake = 0 }) {
   const put = paid(log), total = (o) => Object.values(o).reduce((a, b) => a + b, 0);
-  const top = Object.keys(put).reduce((a, b) => (put[b] > put[a] ? b : a), Object.keys(put)[0]);
+  const bets = paid(log, false), top = Object.keys(bets).reduce((a, b) => (bets[b] > bets[a] ? b : a), Object.keys(bets)[0]);
   if (top !== undefined) put[top] -= total(put) - rake - wins.reduce((n, w) => n + w.amount, 0);
   const net = Object.fromEntries(Object.entries(put).map(([seat, n]) => [seat, -n]));
   for (const w of wins) net[w.seat] = (net[w.seat] || 0) + w.amount;

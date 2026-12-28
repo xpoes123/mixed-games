@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Mixed games hand file, versions 1 to 17",
+  "title": "Mixed games hand file, versions 1 to 18",
   "description": "Shape only. What the fields mean and the rules between them: docs/HANDS.md.",
   "anyOf": [{"$ref": "#/$defs/hand"}, {"$ref": "#/$defs/session"}],
   "$defs": {
@@ -8,14 +8,14 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["v", "hands"],
-      "properties": {"v": {"enum": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]}, "hands": {"type": "array", "items": {"$ref": "#/$defs/hand"}, "minItems": 1, "maxItems": 500}}
+      "properties": {"v": {"enum": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]}, "hands": {"type": "array", "items": {"$ref": "#/$defs/hand"}, "minItems": 1, "maxItems": 500}}
     },
     "hand": {
       "type": "object",
       "additionalProperties": false,
       "required": ["v", "game", "stakes", "button", "me", "seats", "complete", "actions", "results"],
       "properties": {
-        "v": {"enum": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]},
+        "v": {"enum": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]},
         "id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,40}$"},
         "at": {"type": "integer", "minimum": 0, "maximum": 8640000000000000},
         "game": {"$ref": "#/$defs/game"},
@@ -70,6 +70,7 @@
       "additionalProperties": false,
       "required": ["key", "name", "limit", "cap", "forced", "hands", "opens", "streets"],
       "properties": {
+        "lots": {"type": "integer", "minimum": 1, "maximum": 6, "description": "version 18: so many cards of the first deal are not dealt but picked, after an auction"},
         "boards": {"const": 2, "description": "version 11: two boards from the first street with board cards on, each for half of every pot"},
         "key": {"type": "string", "pattern": "^[a-z0-9_]{1,20}$"},
         "name": {"type": "string", "minLength": 1, "maxLength": 48, "description": "plain text, as elsewhere. 40 before version 15"},
@@ -306,6 +307,34 @@
           "additionalProperties": false,
           "required": ["type", "amount"],
           "properties": {"type": {"const": "rake"}, "amount": {"$ref": "#/$defs/amount"}}
+        },
+        {
+          "description": "version 18, once, when everybody has the cards of their own: the open cards in the middle, a lot for each player and one more",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "lots"],
+          "properties": {
+            "type": {"const": "auction"},
+            "lots": {"type": "array", "minItems": 3, "maxItems": 11, "items": {"type": "array", "minItems": 1, "maxItems": 6, "items": {"$ref": "#/$defs/card"}}}
+          }
+        },
+        {
+          "description": "version 18, everybody once, the highest first. amount: chips added, 0 for no bid",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "seat", "amount"],
+          "properties": {"type": {"const": "bid"}, "seat": {"$ref": "#/$defs/seat"}, "amount": {"type": "integer", "minimum": 0, "maximum": 1000000000000}}
+        },
+        {
+          "description": "version 18, in the order of the bids: a whole lot",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "seat", "cards"],
+          "properties": {
+            "type": {"const": "take"},
+            "seat": {"$ref": "#/$defs/seat"},
+            "cards": {"type": "array", "minItems": 1, "maxItems": 6, "items": {"$ref": "#/$defs/card"}}
+          }
         },
         {
           "description": "Last action of an incomplete hand.",

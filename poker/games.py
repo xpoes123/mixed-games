@@ -92,6 +92,9 @@ GAMES = {
                "streets": [_flop_streets("ddddddd")[0], ("split", "", 0, "split", "none"), *_flop_streets("")[1:]]},
     "sodraw": {"name": "Simultaneous Hold'em Draw", "limit": "pot", "forced": "blinds", "hands": ["HoldemTwoHand", "OwnRestHand"], "opens": ["POSITION", "POSITION"],
                "streets": [_flop_streets("ddddddd")[0], ("split", "", 0, "split", "none"), _flop_streets("")[1], ("draw", "", 0, True, "none"), *_flop_streets("")[2:]]},
+    # Auction: everybody is dealt one card. The others lie open in the middle in lots, see LOTS, and who bids most picks the first one. Then a hand like any other.
+    "auction": {"name": "Auction Hold'em", "limit": "no", "forced": "blinds", "hands": ["StandardHighHand"], "opens": ["POSITION", "POSITION"], "streets": _flop_streets("dd")},
+    "auctionplo": {"name": "Auction Omaha", "limit": "pot", "forced": "blinds", "hands": ["OmahaHoldemHand"], "opens": ["POSITION", "POSITION"], "streets": _flop_streets("dddd")},
     # Split pots, a part for each entry of `hands`: half for the best Omaha hand, half for the five cards you hold after the draw (also called Sviten Special), or for
     # what the three cards are worth that your best Omaha hand does not use.
     "drawmaha": {"name": "Drawmaha", "limit": "pot", "forced": "blinds", "hands": ["OmahaHoldemHand", "OwnHighHand"],
@@ -117,6 +120,8 @@ GAMES["pass49"] = {"name": "Omaha 49 Pass", "limit": "pot", "forced": "blinds", 
                    "streets": [_flop_streets("ddddd")[0], *(s for n, name, street in zip(PASSES, _NAMES, _flop_streets("")[1:]) for s in ((name, "", 0, f"pass{n}", "none"), street))]}
 ORDER = list(GAMES)
 # Games in which everybody splits their cards: the hand type for the cards that are picked. Its `cut` is how many.
+LOTS = {"auction": 1, "auctionplo": 3}  # games with an auction: how many cards are in one lot. There is a lot for each player and one more
+MOST_BID = 10  # big blinds
 SPLITS = {game: t for game, rules in GAMES.items() for t in map(hand_type, rules["hands"]) if hasattr(t, "cut")}
 BOARD = {game: sum(street[2] for street in rules["streets"]) for game, rules in GAMES.items()}  # cards on a full board
 # How many players one deck serves in a flop game: everyone's cards and two whole boards, for running it twice. No card is burned.
@@ -126,11 +131,11 @@ SEATS["tesseract"] = 9  # one board: a second one of sixteen cards would not lea
 ONCE = {"tictac", "tesseract", "tictacbacc"}  # never run twice at a table: a phone has no room for a second square
 # Can be dealt with two boards from the first flop on, each worth half of what the board decides. A deck for SEATS players has them. Then it is not run twice.
 # Not sodraw: six players hold 42, so with two flops the last one to draw five would get one of their own back.
-DOUBLE = {"nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "sobacc", "sojack", "tictac", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc", "pass49"}
-READY = ["nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "sobacc", "sojack", "sodraw", "tictac", "tesseract", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc", "pass49"]  # tested. Hand refuses to start any other game; add one here when it has its own tests
+DOUBLE = {"auction", "auctionplo", "nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "sobacc", "sojack", "tictac", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc", "pass49"}
+READY = ["nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "sobacc", "sojack", "sodraw", "auction", "auctionplo", "tictac", "tesseract", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc", "pass49"]  # tested. Hand refuses to start any other game; add one here when it has its own tests
 
 RANDOM = "random"  # what somebody may pick in place of a game: it is drawn just before the deal
-FAMILY = {"plo5": "plo", "plo6": "plo", "sobacc": "sohe", "sojack": "sohe", "sodraw": "sohe"}  # one entry where a game is picked, as in static/families.js
+FAMILY = {"plo5": "plo", "plo6": "plo", "sobacc": "sohe", "sojack": "sohe", "sodraw": "sohe", "auctionplo": "auction"}  # one entry where a game is picked, as in static/families.js
 
 
 def draw_game(games: list[str], last: str | None = None) -> str:

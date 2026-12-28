@@ -155,6 +155,11 @@ def play(seed, monkeypatch, hands=45, **options):
                         t.command(pid, {"type": "run_twice", "yes": rng.random() < .9}, now)
                 snap()
                 continue
+            if t.hand.waiting == "bids" and rng.random() < .9:  # otherwise the clock ends it
+                bidder = rng.choice(t.hand.unsaid())
+                t.command(t.dealt[bidder], {"type": "bid", "hand": t.hand_id, "amount": rng.choice([0, t.hand.may_bid(bidder), rng.randint(0, t.hand.may_bid(bidder))])}, now)
+                snap()
+                continue
             if t.hand.waiting:
                 now = max(now, t.deadline)
                 t.tick(now)
@@ -175,6 +180,12 @@ def play(seed, monkeypatch, hands=45, **options):
                     one["mine"] = one["mine"] + one["last"]
                 continue
             legal, p = t.hand.legal(), t._actor()
+            if legal.get("take"):
+                t.command(p.id, {"type": "act", "hand": t.hand_id, "turn": t.hand.turn, "action": "take", "cards": [rng.choice(legal["take"])]}, now)
+                if p.seat == seat:
+                    one["mine"] = one["last"] = [c["card"] for q in hand.view(seat)["players"] if q["seat"] == seat for c in q["cards"]]
+                snap()
+                continue
             one["turns"].append([p.seat, legal["call"]])
             if legal["draw"] or legal["draw_keep"] or legal.get("pick"):
                 cards = rng.sample(drawable(legal), rng.choice([0, 1, 1, 2, 5])) if legal["draw"] else []
@@ -217,7 +228,7 @@ def play(seed, monkeypatch, hands=45, **options):
                 except Refused:
                     pass
             shown = t.history[-1]["shown"]
-            one["shown"] = [e["card"]["card"] for e in v["log"] if e["type"] == "draw_open"] + [c["card"] for p in v["players"] for c in p["cards"] if c.get("card")] + [c["card"] for cs in shown.values() for c in cs]
+            one["shown"] = [c["card"] for lot in v.get("auction", {}).get("lots", []) for c in lot["cards"]] + [e["card"]["card"] for e in v["log"] if e["type"] == "draw_open"] + [c["card"] for p in v["players"] for c in p["cards"] if c.get("card")] + [c["card"] for cs in shown.values() for c in cs]
         for p in t.people.values():  # rebuys and odd stacks between hands
             if p.stack < 10 or rng.random() < .15:
                 host(t, "set_stack", now, person=p.id, stack=rng.choice([7, 60, 333, 1000, 2500]))
@@ -256,7 +267,7 @@ def test_recorded_hands_match_the_table(seed, monkeypatch):
 @pytest.mark.parametrize("seed", range(1, 13))
 def test_split_games_and_hands_run_twice(seed, monkeypatch):
     """Every hand seen from start to end replays in full: draws, open cards, both boards, the halves."""
-    states, truth = play(seed, monkeypatch, 24, games=["drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc", "plo5", "tictac", "tesseract", "pineapple", "sohe", "sobacc", "sojack", "sodraw", "nlhe", "pass49"], rotate_every=1, double=seed % 3 == 0, run_twice="ask", rake=(0, 5)[seed % 2])
+    states, truth = play(seed, monkeypatch, 24, games=["drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc", "plo5", "tictac", "tesseract", "pineapple", "sohe", "sobacc", "sojack", "sodraw", "nlhe", "pass49", "auction", "auctionplo"], rotate_every=1, double=seed % 3 == 0, run_twice="ask", rake=(0, 5)[seed % 2])
     got = node(CHECK % {"static": STATIC}, {"states": states, "truth": truth, "seed": seed})
     assert not got["count"], got["bad"]
     out, whole = got["out"], [h for h in truth.values() if not h["void"]]
@@ -265,6 +276,23 @@ def test_split_games_and_hands_run_twice(seed, monkeypatch):
     short = [h for h in whole if all(h["start"][e["seat"]] == e["amount"] for e in h["log"] if e["type"] == "blind")]
     assert out["ends"]["complete"] >= out["full"]["complete"] - len(short)
     assert out["reload"] == out["full"] == out["blocked"] == out["late"]
+
+
+def test_picks_of_an_auction_are_not_kept_during_the_hand(monkeypatch):
+    """What the others picked is gone from the browser once it is turned over, and there again when the hand is done."""
+    states, _ = play(3, monkeypatch, 12, games=["auction", "auctionplo"], rotate_every=1)
+    live = [s for s in states if s["hand"] and not s["hand"]["done"] and s["hand"]["auction"]["phase"] in ("picks", "look", "over")]
+    assert {s["hand"]["auction"]["phase"] for s in live} == {"picks", "look", "over"}
+    got = node("""
+import { readFileSync } from "node:fs";
+import * as R from "%s/review.js";
+const cards = (x) => JSON.stringify(x).match(/"[2-9TJQKA][cdhs]"/g) || [];
+console.log(JSON.stringify(JSON.parse(readFileSync(0, "utf8")).map((s) => cards(R.capture(s.hand, s)).map((c) => c.slice(1, 3)))));
+""" % STATIC, live)
+    for s, kept in zip(live, got):
+        mine = {c["card"] for p in s["hand"]["players"] if p["person"] == s["you"]["id"] for c in p["cards"] if "card" in c}
+        open_ = {c["card"] for p in s["hand"]["players"] if p["shown"] for c in p["cards"]}
+        assert set(kept) <= mine | open_ | {c["card"] for b in s["hand"].get("boards", [s["hand"]["board"]]) for c in b}
 
 
 @pytest.mark.parametrize("seed", range(1, 7))

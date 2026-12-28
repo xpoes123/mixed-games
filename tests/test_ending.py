@@ -25,12 +25,17 @@ def played(game, seed, twice, double=False):
         if t.asked:
             for pid in list(t.asked):
                 t.command(pid, {"type": "run_twice", "yes": True}, now)
+        elif t.hand.waiting == "bids":
+            for seat in t.hand.unsaid():
+                t.command(t.dealt[seat], {"type": "bid", "hand": t.hand_id, "amount": rnd.choice([0, rnd.randint(0, t.hand.may_bid(seat)), t.hand.may_bid(seat)])}, now)
         elif t.hand.waiting:
             now = t.next_event(now)
             t.tick(now)
         elif not all_pass(t, now, rnd):
             q = t.hand.legal()
-            if q.get("pick"):
+            if q.get("take"):
+                move(t, "take", now, cards=[rnd.choice(q["take"])])
+            elif q.get("pick"):
                 move(t, q["pick"]["do"], now, cards=t.hand.usual_pick())
             elif q["draw"]:
                 move(t, "draw", now, cards=[])

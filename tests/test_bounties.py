@@ -335,8 +335,12 @@ def test_real_hands_add_up(seed):
     t = make(5, Clock(between_hands=6), games=["nlhe", "drawmaha", "tictac", "pineapple"], rotate_every=2, double=seed == 2, bounty=20, bounty_card=31, hot_streak=17, run_twice="ask",
              side=["stand", "squid"][seed % 2], side_amount=15, **more)
     host(t, "start")
-    for step in range(900):
+    step, kinds = -1, set()
+    while step < 899 or not kinds >= {"card", "streak"}:  # the cards are really random: now and then nobody wins three in a row for a whole evening
+        step += 1
+        assert step < 10_000, kinds
         now += 1
+        kinds |= {e["kind"] for e in t.events if e["event"] == "side"}
         events, t.events = [*events, *t.events], []
         if t.hand and t._actor():
             legal = t.hand.legal()

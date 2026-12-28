@@ -11,12 +11,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_table import MEASURE, SAME, Browser, SeatRequest, Sim, digest, parse  # noqa: E402  also puts Playwright and the server's packages in reach
+from check_auction import CHECK as LOTS  # noqa: E402  what must be true while bids and picks are open
 from playwright.sync_api import sync_playwright  # noqa: E402
 
 ON = {"rake": 5, "rake_cap": 30, "bounty": 15, "bounty_card": 25, "hot_streak": 10, "side": "squid", "side_amount": 20, "side_cap": 3, "choice": "hand", "bomb": 3, "credit": 5000, "run_twice": "ask"}
 OFF = {"rake": 0, "bounty": 0, "bounty_card": 0, "hot_streak": 0, "side": "off"}
 LINE = {"rake": ("Rake", "Rake 5%, up to 30"), "bounty": ("7-2 bounty", "7-2 bounty 15"), "bounty_card": ("Bounty card", "Bounty card 25"), "hot_streak": ("Hot streak", "Hot streak 10"), "side": ("Squid", "Squid 20, up to 3 each")}
-GAMES = ["nlhe", "plo", "drawmabacc", "pass49"]
+GAMES = ["nlhe", "plo", "drawmabacc", "pass49", "auctionplo"]
 
 
 def line(on, narrow):
@@ -92,15 +93,22 @@ def everything(p, g, ev, need, shot, words, settled, fits, host, shut):
     for x in ("Rake", "Bounty card", "Hot streak", "Squid"): g.locator("dialog[open] summary", has_text=x).click(); g.wait_for_timeout(120); fits("rules of " + x); shot("rules-" + x.replace(" ", "-").lower())
     shut(); g.keyboard.press("s"); g.get_by_role("tab", name="Host").click(); g.wait_for_timeout(400); fits("settings"); shot("settings")
     shown = ev("[...document.querySelectorAll('#set-host input[inputmode]')].filter(e=>e.checkVisibility()).map(e=>e.value)"); need({"15", "25", "10", "20", "30"} <= set(shown), f"the host's form shows {shown}"); shut()
+    lots = lambda when: need(not (bad := ev(LOTS)["errors"]), f"{when}: {bad}")
     # Hands played through: plain, a bomb pot, and three parts. The seats, the chips and the ledger agree at each end.
-    for n, (game, bomb) in enumerate((("nlhe", False), ("nlhe", True), ("plo", True), ("drawmabacc", False), ("pass49", False), ("nlhe", False))):
+    for n, (game, bomb) in enumerate((("nlhe", False), ("nlhe", True), ("plo", True), ("drawmabacc", False), ("pass49", False), ("auctionplo", False), ("auctionplo", True), ("nlhe", False))):
         while s.t.hand: s.passive()
-        deal(s, game, bomb); p.still(s.view()); g.wait_for_timeout(2700); settled(f"{game} dealt", s); shot(f"hand-{n}-dealt"); before = None
+        deal(s, game, bomb); p.still(s.view()); g.wait_for_timeout(2700); lots("bids") if game == "auctionplo" else settled(f"{game} dealt", s); shot(f"hand-{n}-dealt"); before = None
         if game == "pass49":  # everybody picks at once, then the cards travel
             while not s.t.hand.to_pass: s.passive()
             p.still(s.view()); g.wait_for_timeout(500); settled("a pass", s); shot("pass"); s.passive(); p.push(); g.wait_for_timeout(900); settled("one is ready", s); shot("pass-ready")
             while s.t.hand.to_pass: s.passive()
             p.push(); g.wait_for_timeout(4600); settled("passed", s); shot("passed")
+        if game == "auctionplo":  # everybody bids at once, then they pick in turn, and all of it is over before the betting
+            t = s.t; need(t.hand.waiting == "bids", "no auction"); bids = iter((40, 0, 25, 60, 0, 10))
+            for seat in list(t.hand.unsaid()): t.command(t.dealt[seat], {"type": "bid", "hand": t.hand_id, "amount": next(bids)}, s.now)
+            p.push(); g.wait_for_timeout(1800); lots("bids open"); shot(f"hand-{n}-bids")
+            while t.hand.waiting != "look": s.now = max(s.now, t.next_event(s.now)); t.tick(s.now); p.push(); g.wait_for_timeout(700)
+            g.wait_for_timeout(300); lots("picks open"); shot(f"hand-{n}-picks"); s.now = t.deadline; t.tick(s.now); p.push(); g.wait_for_timeout(3000); settled("after the auction", s); shot(f"hand-{n}-play")
         while s.t.hand: before = s.view(); s.passive()
         p.still(before); g.wait_for_timeout(200); p.push(); at = time.time(); g.wait_for_timeout(1000)
         still_out = lambda: [x for x in ev(SAME, s.view()) if "stack" in x]

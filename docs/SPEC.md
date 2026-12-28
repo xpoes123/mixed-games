@@ -115,6 +115,11 @@ A street on which you only pick from your own cards adds a key, only then: `"pic
 23. The bounty card is a card's name said to everybody, and tells nobody anything about the deck. The server draws it from all 52 with `secrets`, by itself, before the hand's deck exists, and the shuffle does not look at it: whatever
     card is named, every order of the deck stays as likely as before, so it is in a hand, on the board or nowhere as often as any other card. It goes out as a bare name, without number or salt, which only dealt cards have.
     Nothing in anybody's state, in the log, in the times or in the game log depends on who holds it, until it lies open at the end. If it does not, only the winner is told that showing it pays. The mark on your own card is made by your own page.
+24. Auction. A bid is sent to nobody but its owner until all bids are in; the others see that somebody has bid, not how much. When the picks are turned over they are in nothing the server sends, to anybody, until the
+    hand is over: not in state, log, chat line, error or the state after a reconnect, and not for a watcher or somebody who was away while they lay open. The lot nobody took goes with them. The player's own cards are
+    sent to that player as in every game. The history in the browser keeps no pick of anybody else while the hand goes on, and the file of an unfinished hand has none. After the hand the picks, the bids and the last lot
+    may be read in the history and are in hand files: the whole table saw them. The one card that was dealt face down stays as private as any (rule 1). The server's game log has the amounts of the bids and no card. Stored tables hold bids and
+    picks like decks: secret, and a restart goes on in the middle of the auction. Tests: `tests/test_privacy_auction.py`, the referee in `tests/test_privacy_hands.py`, `test_picks_of_an_auction_are_not_kept_during_the_hand`.
 
 ## Shuffle and seals
 - Shuffle with `secrets.SystemRandom`. Never `random`, never a stored or time seed.
@@ -188,7 +193,7 @@ who is not a member.
   and no shorter. Who runs out of time while disconnected is sat out, and sits in again by coming back.
   Who runs out of time is away from the next hand, and has 5 seconds for each later turn in this one, until they act or say they are back. Two dealer's choices missed
   in a row, with nothing done in between, put them away as well, after the hand they are dealt.
-- 8-game order: 2-7 Triple Draw, Limit Hold'em, Omaha 8, Razz, Stud, Stud 8, No Limit Hold'em, PLO. Host may choose a subset, Crazy Pineapple, PLO with 5 or 6 cards, Simultaneous Omaha Hold'em, Tic Tac Tomaha, Tic Tac Tesseract, Drawmaha, Drawmaha 49, Omahabac, Omahajack, Drawmabacc, Drawmajack, Tic Tac Drawmabacc and Omaha 49 Pass.
+- 8-game order: 2-7 Triple Draw, Limit Hold'em, Omaha 8, Razz, Stud, Stud 8, No Limit Hold'em, PLO. Host may choose a subset, Crazy Pineapple, PLO with 5 or 6 cards, Simultaneous Omaha Hold'em, Auction, Tic Tac Tomaha, Tic Tac Tesseract, Drawmaha, Drawmaha 49, Omahabac, Omahajack, Drawmabacc, Drawmajack, Tic Tac Drawmabacc and Omaha 49 Pass.
 - Crazy Pineapple: three cards, no limit, betting before and on the flop as in Hold'em. Then everybody still in, also all in, throws one card away face down and gets none back; then turn, river
   and showdown with the two cards left. The discards go in turn from the left of the button, but nobody has to wait: pick and press before your turn, and the page sends it when that comes, a
   moment later (250 to 700 ms, so nobody sees who had decided). Others see that somebody has thrown a card away, no more; the card is as private as a folded hand. All-in hands
@@ -205,6 +210,14 @@ who is not a member.
   hand of their own; after the flop betting one draw as in Drawmaha, to those five only. Out of time: the best three for baccarat or blackjack, and of those the ones that leave the best four; in the draw
   nothing is thrown away. In the menu all four are one entry, SOHE, and then with what; a random game draws the entry first. The first two may have a double board and may be run twice, the
   three cards then counting once. Simultaneous Hold'em Draw may be run twice but has no double board: with six players the deck would be too short for a fair draw.
+- Auction, with Hold'em (no limit) or Omaha (pot limit): everybody is dealt one card. In the middle lie open lots, one for each player and one more: a single card in Hold'em, three cards in Omaha.
+  After the blinds and before the first bet everybody bids once, at the same time and in secret, from nothing to ten big blinds, never more than the stack. A bid cannot be changed. When all have bid,
+  or after 15 seconds, all bids are shown and all of them go into the pot, also those of the players who lost. The highest bid picks a lot first, then the next. Equal bids are drawn by lot by the server, and
+  the table is told so. 5 seconds for a pick; out of time or gone, the server takes the lot that goes best with the player's own card. When all have picked, the picks stay open for 5 seconds. Then they are
+  turned over, and who has what is only in people's heads until the hand is over. The lot nobody took is out of the hand.
+- After that it is a hand like any other. A bid is no bet: nobody has to match it, it never comes back, and it lies in the main pot, for which everybody plays who is still in, also somebody whose bid was
+  all they had. Being all in is no reason not to pick. The time bank does not run in the auction and nobody is sat out for missing it. Bomb pot, double board, straddle and running it twice go with
+  it; a flip has no auction, the cards are just dealt. In the menu it is one entry, Auction, and then with what.
 - Tic Tac Tomaha: four cards, pot limit, nine board cards in a square: bet, four corners, bet, four edges, bet, the centre, bet. A hand is exactly two of your own and the three of one row, column
   or diagonal. Best high hand wins. Never run twice.
 - Tic Tac Tesseract, short Tesseract: the same with sixteen board cards, four by four, so that every square of three by three in it is a Tic Tac Tomaha board. Bet, four corners, bet, the eight along the sides,

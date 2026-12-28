@@ -12,12 +12,12 @@ import { EMOTES, isEmote } from "./talk.js";
 export { num };
 const clock = (at) => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 export const GAMES = { nlhe: "No Limit Hold'em", pineapple: "Crazy Pineapple", plo: "Pot Limit Omaha", plo5: "5-Card Pot Limit Omaha", plo6: "6-Card Pot Limit Omaha", sohe: "Simultaneous Omaha Hold'em",
-  sobacc: "Simultaneous Omaha Baccarat", sojack: "Simultaneous Omaha Blackjack", sodraw: "Simultaneous Hold'em Draw", tictac: "Tic Tac Tomaha", tesseract: "Tic Tac Tesseract",
+  sobacc: "Simultaneous Omaha Baccarat", sojack: "Simultaneous Omaha Blackjack", sodraw: "Simultaneous Hold'em Draw", tictac: "Tic Tac Tomaha", tesseract: "Tic Tac Tesseract", auction: "Auction Hold'em", auctionplo: "Auction Omaha",
   drawmaha: "Drawmaha", drawmaha49: "Drawmaha 49", omahabac: "Omahabac", omahajack: "Omahajack", drawmabacc: "Drawmabacc", drawmajack: "Drawmajack", tictacbacc: "Tic Tac Drawmabacc", pass49: "Omaha 49 Pass" };
 const NOT_YET = []; // games the table cannot play yet
-const SHORT = { nlhe: "Hold'em", pineapple: "Pineapple", plo: "PLO", plo5: "PLO5", plo6: "PLO6", sohe: "SOHE", sobacc: "SOHE Bacc", sojack: "SOHE Jack", sodraw: "SOHE Draw", tictac: "Tic Tac", tesseract: "Tesseract", tictacbacc: "Tic Tac Bacc", pass49: "Pass 49", blackjack: "Blackjack", baccarat: "Baccarat", random: "Random" };
+const SHORT = { nlhe: "Hold'em", pineapple: "Pineapple", plo: "PLO", plo5: "PLO5", plo6: "PLO6", sohe: "SOHE", sobacc: "SOHE Bacc", sojack: "SOHE Jack", sodraw: "SOHE Draw", tictac: "Tic Tac", tesseract: "Tesseract", auction: "Auction", auctionplo: "Auction PLO", tictacbacc: "Tic Tac Bacc", pass49: "Pass 49", blackjack: "Blackjack", baccarat: "Baccarat", random: "Random" };
 export const RANDOM = "random"; // in place of a game: drawn just before the deal
-export const DOUBLE = ["nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "sobacc", "sojack", "tictac", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc", "pass49"]; // can be dealt with two boards, as in poker/games.py
+export const DOUBLE = ["auction", "auctionplo", "nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "sobacc", "sojack", "tictac", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc", "pass49"]; // can be dealt with two boards, as in poker/games.py
 const NO_DOUBLE = [["Tic Tac Tesseract", ["tesseract"]], ["SOHE Draw", ["sodraw"]]], listed = (L) => L.join(" or "); // the others, in words
 export const canDouble = (id, games) => DOUBLE.includes(id) || id === RANDOM && games.some((g) => DOUBLE.includes(g));
 const CROWDED = ["tesseract", "tictacbacc"]; // small on a phone, as is every game with two boards. Pictures at 360 by 560 decided

@@ -16,10 +16,11 @@ from test_server_helpers import act, actor, site, table, wait_for
 CARD = re.compile(r"[2-9TJQKA][cdhs]")
 HEX32, HEX64 = re.compile(r"[0-9a-f]{32}"), re.compile(r"[0-9a-f]{64}")
 ALLOWED_KEYS = {
-    "state": {"boot", "release", "updating", "turn_id", "flip", "flip_next", "flip_by", "rabbit", "run_twice", "choosing", "rebuy_wait", "ledger", "rebuys", "bankrolls", "sweats", "type", "version", "now", "table", "you", "people", "watchers", "hand", "legal", "timer", "shown", "next_hand_at", "chat", "pays", "round", "squid", "winner", "short", "streak", "house", "house_past",
+    "state": {"boot", "release", "updating", "turn_id", "flip", "flip_next", "flip_by", "rabbit", "run_twice", "choosing", "rebuy_wait", "bid", "ledger", "rebuys", "bankrolls", "sweats", "type", "version", "now", "table", "you", "people", "watchers", "hand", "legal", "timer", "shown", "next_hand_at", "chat", "pays", "round", "squid", "winner", "short", "streak", "house", "house_past",
               "history", "log", "requests", "pin_locked", "merged", "phones", "credits", "comes_back", "passing"},
     "hand": {"hand", "game", "name", "button", "turn", "to_act", "done", "street", "pot", "pots", "board", "boards", "players", "wins",
-             "seals", "log", "kind", "roll", "bomb", "double", "rake", "each", "bounty_card"},
+             "seals", "log", "kind", "roll", "bomb", "double", "rake", "each", "bounty_card", "auction"},
+    "auction": {"phase", "most", "said", "bids", "tied", "lots", "deadline"},
     "player": {"seat", "person", "name", "stack", "bet", "folded", "all_in", "shown", "mucked", "drew", "cards"},
     "watcher": {"id", "name", "connected"},
     "person": {"id", "name", "seat", "stack", "sitting_out", "away", "connected", "left", "bank"},
@@ -37,7 +38,7 @@ ALLOWED_KEYS = {
     "bankroll": {"person", "name", "limit", "at"},
     "rebuy": {"person", "name", "amount", "at", "approved", "limit"},
 }
-PLAYERS_ONLY = {"ledger", "rebuys", "bankrolls", "legal", "requests", "pin_locked", "merged", "phones", "credits", "comes_back"}  # of "state": never sent to somebody who watches
+PLAYERS_ONLY = {"bid", "ledger", "rebuys", "bankrolls", "legal", "requests", "pin_locked", "merged", "phones", "credits", "comes_back"}  # of "state": never sent to somebody who watches
 
 
 def strings(x):
@@ -60,6 +61,8 @@ class Referee:
         self.held = {}  # hand id -> turn -> seat -> cards. A draw changes them
         self.board = {}  # hand id -> turn -> the cards on the table
         self.open = {}  # hand id -> card -> the turn from which everybody has seen it, dealt open in a draw
+        self.lots = {}  # hand id -> turn -> the cards that lie open in the middle of an auction or before who picked them
+        self.bids = {}  # hand id -> (are all in, seat -> amount)
         self.shown = {}  # hand id -> seat -> salts shown by choice
         self.order = {}  # hand id -> cards in the order the deck is dealt
         self.hunted = {}  # hand id -> who asked for the cards that would have come
@@ -78,7 +81,7 @@ class Referee:
             hand = new(hand_id, *rest)
             deck = hand.dump()["decks"][0]
             self.held[hand_id], self.board[hand_id], self.open[hand_id], self.shown[hand_id] = {}, {}, {}, {}
-            self.sweats[hand_id] = {}
+            self.sweats[hand_id], self.lots[hand_id] = {}, {}
             self.order[hand_id] = [deck["cards"][i] for i in deck["order"]]
             self.look(hand)
             return hand
@@ -107,7 +110,7 @@ class Referee:
         monkeypatch.setattr(table_mod.Round, "new", spy_round)
         for name in ("bet", "deal_next", "act"):
             monkeypatch.setattr(table_mod.Round, name, after_round(getattr(table_mod.Round, name)))
-        for name in ("act", "choose_runs", "deal_next", "open_hands"):
+        for name in ("act", "choose_runs", "deal_next", "open_hands", "bid", "close_bids"):
             monkeypatch.setattr(table_mod.Hand, name, after(getattr(table_mod.Hand, name)))
         do_sweat = table_mod.Table._do_sweat
 
@@ -158,6 +161,12 @@ class Referee:
         self.secret[hand.id] = {salt: card for d in hand.decks for salt, card in zip(d["salts"], d["cards"], strict=True)}
         self.held[hand.id][hand.turn] = {seat: {c for c, _ in hand.held[i]} for i, seat in enumerate(hand.seats)}
         self.board[hand.id][hand.turn] = {repr(c) for run in range(2 if hand.double else hand.runs or 1) for c in hand.state.get_board_cards(run)}
+        if hand.auction:
+            a = hand.auction
+            self.lots[hand.id][hand.turn] = {c for lot in a["lots"] for c in lot} if a["phase"] != "over" or hand.done else set()
+            self.bids[hand.id] = a["phase"] != "bids", {hand.seats[i]: n for i, n in a["bids"].items()}
+            for lot, i in a["taken"].items():
+                self.held[hand.id][hand.turn][hand.seats[i]] |= set(a["lots"][lot])
         for i in hand.opened:  # by a roll, for which the host's setting is the consent; a fold does not take that back
             cards = {c for c, _ in hand.held[i]}
             self.shown[hand.id][hand.seats[i]] = {salt for salt, card in self.secret[hand.id].items() if card in cards}
@@ -169,12 +178,36 @@ class Referee:
     def dealt(self, hid):
         """The cards after the hole cards, in order, without those that went into hands in a draw. Not once the discards were shuffled."""
         turns = self.held[hid]
-        holes = sum(map(len, turns[0].values()))
+        holes = sum(map(len, turns[0].values())) + len(self.lots[hid].get(0, ()))
         drawn = {c for hands in turns.values() for cards in hands.values() for c in cards}
         return [c for c in self.order[hid][holes:] if c not in drawn] if len(self.secret[hid]) == 52 else None
 
     def seen_open(self, hand):
-        return {c for c, turn in self.open[hand["hand"]].items() if turn <= hand["turn"]}
+        return {c for c, turn in self.open[hand["hand"]].items() if turn <= hand["turn"]} | self.middle(hand)
+
+    def middle(self, hand):
+        """What everybody sees of an auction. Nothing from the moment the picks are turned over until the hand is done."""
+        return self.lots[hand["hand"]].get(hand["turn"], set())
+
+    def check_auction(self, state):
+        """A bid is its owner's until all are in, and the picks are nobody's to see again before the hand is over."""
+        for hand in [state["hand"], *state["history"]]:
+            if not hand or "auction" not in hand:
+                continue
+            a, cards = hand["auction"], self.secret[hand["hand"]]
+            assert set(a) == ALLOWED_KEYS["auction"]
+            assert (a["bids"] is None) == (a["phase"] == "bids") and all(set(b) == {"seat", "amount"} for b in a["bids"] or [])
+            assert a["phase"] != "bids" or not any(e["type"] == "bid" for e in hand["log"]) and all(p["bet"] in (0, *(e["amount"] for e in hand["log"] if "amount" in e)) for p in hand["players"])
+            assert (a["lots"] is None) == (a["phase"] == "over" and not hand["done"])
+            assert all(set(x) == {"cards", "seat"} for x in a["lots"] or [])
+            sent = [c for x in a["lots"] or [] for c in x["cards"]]
+            assert all(set(c) == ALLOWED_KEYS["card"] and cards[c["salt"]] == c["card"] for c in sent) and {c["card"] for c in sent} == self.middle(hand)
+            assert all(set(e) == {"type", "seat"} for e in hand.get("log", []) if e["type"] == "take") and "turned" not in a
+        if "bid" in state:
+            h, me = state["hand"], state["you"]["seat"]
+            assert set(state["bid"]) == {"most", "yours"} and h["auction"]["phase"] == "bids"
+            assert (state["bid"]["yours"] is not None) == (me in h["auction"]["said"])
+            assert state["bid"]["yours"] in (None, self.bids[h["hand"]][1].get(me))
 
     def passed(self, hid, turn, me):
         """What this seat gave and got when cards went from hand to hand, from the hands themselves: [{to, gave, from, got}]."""
@@ -225,7 +258,7 @@ class Referee:
                 assert c["card"] in held[s["seat"]]
                 rolled = "roll" in hand and c["salt"] in self.shown[hid].get(s["seat"], ())  # the roll opened these, also the one the roll folds
                 if not own and c["card"] in seen and not s["shown"] and not rolled:
-                    assert c is s["cards"][-1] and s["seat"] in standing, "an open card is the last one, and gone after a fold"
+                    assert (c is s["cards"][-1] or "auction" in hand) and s["seat"] in standing, "an open card is the last one, and gone after a fold"
                 elif not own and not rolled:
                     assert hand["done"] or hand["to_act"] is None, "an opponent's card before the hand ended or everyone was all in"
                     assert s["seat"] in standing and len(standing) > 1, "a folded or uncontested hand was sent"
@@ -285,6 +318,7 @@ class Referee:
                 assert after is None or came == (sum((row[len(board):] for row in full), []) if double else after[len(board):len(board) + lack])
                 ok |= {c["card"] for c in rabbit["cards"]}
             live = [held[s["seat"]] for s in hand["players"] if not s["folded"]]
+            assert not set(board) & self.lots[hid].get(0, set()), "a card of the auction on the board"
             assert not set(board) & set().union(*live, *(held.values() if after is not None else [])), "a hole card on the board"
             ok |= held.get(seat, set()) | self.check_pass(hand, seat)
             if hand["done"] or hand["to_act"] is None:
@@ -326,6 +360,7 @@ class Referee:
         assert all(set(x) == ALLOWED_KEYS["line"] for x in m.get("ledger", [])) and sum(x["net"] for x in m.get("ledger", [])) == 0
         assert all(set(r) == ALLOWED_KEYS["rebuy"] for r in m.get("rebuys", []))
         assert all(set(r) == ALLOWED_KEYS["bankroll"] for r in m.get("bankrolls", []))
+        self.check_auction(m)
         ok = self.entitled(m, me) | self.check_round(m["house"], m["house_past"])
         assert not (m["house"] and m["hand"])
         every = {salt: card for deck in [*self.secret.values(), *(r[0] for r in self.rounds.values())] for salt, card in deck.items()}
@@ -348,7 +383,7 @@ class Referee:
 def neutral(state, seat):
     """What is left after removing everything that is meant to differ between viewers."""
     s = json.loads(json.dumps(state))
-    for key in ("version", "now", "you", "legal", "requests", "pin_locked", "merged", "phones", "credits", "comes_back"):
+    for key in ("version", "now", "you", "bid", "legal", "requests", "pin_locked", "merged", "phones", "credits", "comes_back"):
         s.pop(key, None)
     (s["run_twice"] or {}).pop("yours", None)
     for x in s["sweats"]:
@@ -358,7 +393,7 @@ def neutral(state, seat):
             p.pop("passed", None), p.pop("passing", None)
             if p["shown"]:
                 p["cards"] = sorted(({k: c[k] for k in c if k != "visible"} for c in p["cards"]), key=str)
-            elif p["seat"] == seat and s["hand"]["to_act"] is None and not s["passing"]:
+            elif p["seat"] == seat and s["hand"]["to_act"] is None and not s["passing"] and (s["hand"].get("auction") or {}).get("phase") not in ("bids", "look"):
                 p["cards"] = []
             elif p["seat"] == seat and not s["hand"]["done"]:
                 p["cards"] = [] if p["folded"] else [{k: c[k] for k in c if k != "visible"} if c["visible"] else {"down": True} for c in p["cards"]]
@@ -394,6 +429,13 @@ def play_hand(ref, players, mood, rng, draw=None):
             assert {q.state["you"]["seat"] for q in players if "legal" in q.state} == {s["seat"] for s in hand["players"] if not s["folded"]}
             draw(None)
             continue
+        if hand["to_act"] is None and (hand.get("auction") or {}).get("phase") == "bids":
+            for q in players:
+                if (b := q.state.get("bid")) and b["yours"] is None and q.state["hand"]["hand"] == hand["hand"]:
+                    r = q.send("bid", hand=hand["hand"], amount=rng.choice([0, b["most"], rng.randint(0, b["most"])]))
+                    assert r.get("ok") or r["error"] == "stale"
+            wait_for(lambda: all(q.state["hand"]["turn"] != hand["turn"] or q.state["hand"]["done"] for q in players))
+            continue
         if hand["to_act"] is None:  # "run it twice?", or the rest of the board is coming
             assert not any("legal" in q.state for q in players)
             for q, st in zip(players, states):
@@ -405,6 +447,10 @@ def play_hand(ref, players, mood, rng, draw=None):
         p = actor(players)
         legal = p.state["legal"]
         assert sum("legal" in q.state for q in players) == 1
+        if legal.get("take"):
+            assert p.send("act", hand=hand["hand"], turn=hand["turn"], action="take", cards=[rng.choice(legal["take"])]).get("ok")
+            wait_for(lambda: all(q.state["hand"]["turn"] > hand["turn"] for q in players))
+            continue
         if legal["draw"] or legal["draw_keep"] or legal.get("pick"):
             draw(p)
             continue
@@ -420,13 +466,13 @@ def play_hand(ref, players, mood, rng, draw=None):
         assert reply.get("ok"), reply
 
 
-@pytest.mark.parametrize("game, seed", [*((g, s) for g in ("nlhe", "plo") for s in range(4)), ("plo5", 2), ("plo6", 3), ("omahabac", 1), ("omahajack", 2), ("tictac", 1), ("tictac", 3), ("tesseract", 0), ("tesseract", 1)])
+@pytest.mark.parametrize("game, seed", [*((g, s) for g in ("nlhe", "plo") for s in range(4)), ("plo5", 2), ("plo6", 3), ("omahabac", 1), ("omahajack", 2), ("tictac", 1), ("tictac", 3), ("tesseract", 0), ("tesseract", 1), *((g, s) for g in ("auction", "auctionplo") for s in range(4))])
 def test_full_hands_never_leak_a_card(tmp_path, monkeypatch, game, seed):
     ref = Referee()
     ref.watch(monkeypatch)
     rng = random.Random(seed)  # choices only; cards are really random
     n = [2, 3, 5, 6][seed]
-    with site(tmp_path / "p.db", clock=Clock(turn=30, bank=30, between_hands=0.5, runout=0.05)) as s:
+    with site(tmp_path / "p.db", clock=Clock(turn=30, bank=30, between_hands=0.5, runout=0.05, look=0.05)) as s:
         players = table(s, n, games=[game], run_twice="ask", bounty=7, bounty_card=9, hot_streak=4, side="stand" if seed % 2 else "squid", side_amount=5)
         endings = set()
         players[0].do("start")

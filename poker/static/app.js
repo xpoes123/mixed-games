@@ -477,7 +477,7 @@ function drawTop(s) {
   dot("players", wants);
   dot("ledger", chips);
   dot("chat", room.panel.unread());
-  document.title = (wants + chips ? `(${wants + chips}) ` : s.legal || s.house?.legal ? "Your turn: " : wantsBet(s) ? "Place your bet: " : s.choosing?.yours ? "Pick the game: " : "") + t.title;
+  document.title = (wants + chips ? `(${wants + chips}) ` : s.legal || s.house?.legal ? "Your turn: " : wantsBet(s) ? s.bid ? "Your bid: " : "Place your bet: " : s.choosing?.yours ? "Pick the game: " : "") + t.title;
 }
 
 $("panel").addEventListener("panel", () => {

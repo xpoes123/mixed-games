@@ -114,6 +114,7 @@ def bankroll(pw, size, out):
 
 
 SOHE = {"sohe": "Hold'em", "sobacc": "Baccarat", "sojack": "Blackjack", "sodraw": "Draw"}  # one entry, and then these words
+AUCTION = {"auction": "Hold'em", "auctionplo": "Omaha"}  # and here
 
 
 def cards(pw, size, out):
@@ -170,9 +171,10 @@ def cards(pw, size, out):
         if label == "all":  # two boards, for every game that can and with a bomb: by tap and by key
             for id in READY:
                 ask()
-                e = next(x for x in g.locator(".question [aria-label=Mode] button").all() if x.get_attribute("title") == ("Pot Limit Omaha" if id.startswith("plo") else "Two hands at once: you split your cards" if id in SOHE else GAMES[id]["name"]))
+                e = next(x for x in g.locator(".question [aria-label=Mode] button").all() if x.get_attribute("title") == ("Pot Limit Omaha" if id.startswith("plo") else "Two hands at once: you split your cards" if id in SOHE else "Bid to pick your cards first" if id in AUCTION else GAMES[id]["name"]))
                 e.click()
                 if id.startswith("plo"): g.locator(".question .cards").get_by_role("button", name=id[3:] or "4").click()
+                if id in AUCTION: g.locator(".question .cards").get_by_role("button", name=AUCTION[id], exact=True).click()
                 if id in SOHE:
                     g.locator(".question .cards").get_by_role("button", name=SOHE[id], exact=True).click()
                     p.need(numbers() == list(SOHE.values()) and on()[:2] == ["SOHE", SOHE[id]], f"{id}: {numbers()}, on {on()}")
@@ -294,12 +296,13 @@ def chance(pw, size, out):
             p.need("Next: Random" in g.locator("#game").inner_text(), f"{label}: the top says {g.locator('#game').inner_text()}")
             def step(at):
                 p.catch_up(); s.now = max(s.now, at); t.tick(s.now); p.push()
+            now = late or t._draw_at() == t._deal_at()  # after a small pot the wait is short, and the draw is the deal itself
             step(t._draw_at())
-            p.need(bool(t.hand) == late, f"{label}: dealt {bool(t.hand)}")
+            p.need(bool(t.hand) == now, f"{label}: dealt {bool(t.hand)}")
             for i in range(4):
                 g.wait_for_timeout(180)
                 g.screenshot(path=f"{out}/{size}-{label}-{i}.png")
-            if not late: g.wait_for_timeout(300); step(t._deal_at())
+            if not now: g.wait_for_timeout(300); step(t._deal_at())
             g.wait_for_timeout(700)
             g.screenshot(path=f"{out}/{size}-{label}-dealt.png")
             words, game = g.evaluate("said"), t.hand.game

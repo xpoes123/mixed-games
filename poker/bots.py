@@ -8,7 +8,7 @@ from itertools import combinations
 from pokerkit import OmahaHoldemHand, StandardHighHand
 
 from poker.games import DOUBLE, SPLITS
-from poker.hands import BlackjackHand, Line4Hand, LineHand, PointsHand, usual
+from poker.hands import BlackjackHand, Line4Hand, LineHand, PointsHand, best_lot, start_points, usual
 
 SHOWS = .07  # of the hands in which a bot is left when a person has folded
 NAMES = ["Ada", "Bruno", "Cleo", "Dmitri", "Esme", "Felix"]
@@ -58,7 +58,7 @@ def strength(game: str, hole: list[str], board: list[str]) -> float:
     if len(hole) == 3:  # Crazy Pineapple before one goes: the best two of them
         return max(strength(game, hole[:i] + hole[i + 1:], board) for i in range(3))
     ranks, suits = [c[0] for c in hole], [c[1] for c in hole]
-    omaha, line = game not in ("nlhe", "pineapple"), game.startswith("tictac") or game == "tesseract"
+    omaha, line = game not in ("nlhe", "pineapple", "auction"), game.startswith("tictac") or game == "tesseract"
     if game == "tesseract" and len(board) < 12:
         return max(CORNER[max(Counter([*own, c[0]]).values())] for own in combinations(ranks, 2) for c in board)
     if line and len(board) < 8:
@@ -122,12 +122,27 @@ def give(cards: list[str], count: int, boards: list[list[str]]) -> list[int]:
     return list(max(combinations(range(len(cards)), count), key=worth))
 
 
+def bid(state: dict, rng: random.Random) -> int:
+    """What the best lot is worth to this seat more than a middling one. Now and then nothing."""
+    hand, big, most = state["hand"], state["table"]["stakes"]["big_blind"], state["bid"]["most"]
+    mine = [c["card"] for c in next(p for p in hand["players"] if p["seat"] == state["you"]["seat"])["cards"]]
+    lots = sorted((start_points([*mine, *(c["card"] for c in lot["cards"])]) for lot in hand["auction"]["lots"]), reverse=True)
+    more = (lots[0] - lots[len(lots) // 2]) / (3 if len(hand["auction"]["lots"][0]["cards"]) > 1 else 1)
+    if rng.random() < .15:
+        return 0
+    amount = big * max(0, rng.gauss(more * .4, 1))
+    step = max(1, big // 2)
+    return min(most, max(hand["auction"]["most"] // 5, most // 4), int(amount / step) * step)
+
+
 def decide(state: dict, rng: random.Random) -> dict:
     """The fields of an `act` message, taken from what `legal` allows."""
     hand, legal, seat = state["hand"], state["legal"], state["you"]["seat"]
     me = next(p for p in hand["players"] if p["seat"] == seat)
     mine = [c["card"] for c in me["cards"]]
     boards = [[c["card"] for c in b] for b in hand.get("boards", [hand["board"]])]  # each is for half the pot
+    if take := legal.get("take"):
+        return {"action": "take", "cards": [best_lot(mine, {k: [c["card"] for c in hand["auction"]["lots"][k]["cards"]] for k in take})]}
     if (pick := legal.get("pick")) and pick["do"] == "pass":
         return {"action": "pass", "cards": give(mine, pick["count"], boards)}
     if pick:
@@ -199,6 +214,8 @@ def asked(state: dict) -> tuple | None:
     me = next((p for p in state["people"] if p["id"] == you["id"]), None)
     if state.get("legal"):
         return "act", state["turn_id"]
+    if (q := state.get("bid")) and q["yours"] is None:
+        return "bid", hand["hand"]
     if (h := state.get("house")) and h["phase"] != "done":
         if h["legal"]:
             return "house_act", state["turn_id"]
@@ -243,6 +260,8 @@ def reply(state: dict, rng: random.Random) -> dict:
         if state["legal"].get("roll") and rng.random() < .15:
             return {"type": "roll_offer", **turn, "call": rng.choice([25, 50, 75])}
         return {"type": "act", **turn, **decide(state, rng)}
+    if what == "bid":
+        return {"type": what, "hand": state["hand"]["hand"], "amount": bid(state, rng)}
     if what == "house_bet":
         return {"type": what, **house_bet(state, rng)}
     if what == "house_act":
@@ -267,7 +286,7 @@ def safe(state: dict) -> dict:
     """For when thinking went wrong: stand pat, check or fold."""
     legal = state["legal"]
     pick = legal.get("pick")
-    move = {"action": pick["do"], "cards": list(range(pick["count"]))} if pick else {"action": "draw", "cards": []} if legal["draw"] else {"action": "draw_keep", "keep": True} if legal["draw_keep"] \
+    move = {"action": "take", "cards": legal["take"][:1]} if legal.get("take") else {"action": pick["do"], "cards": list(range(pick["count"]))} if pick else {"action": "draw", "cards": []} if legal["draw"] else {"action": "draw_keep", "keep": True} if legal["draw_keep"] \
         else {"action": "check" if legal["check"] else "fold"}
     return {"type": "act", "turn_id": state["turn_id"], **move}
 
@@ -276,6 +295,10 @@ def delay(state: dict, rng: random.Random) -> float:
     """Seconds a person would take. Only what everybody can see changes it, so it says nothing about the cards.
     Three times faster when no person is left in the hand."""
     wait, hand, legal = rng.triangular(.8, 3, 1.4), state["hand"], state.get("legal")
+    if state.get("bid"):
+        wait += rng.uniform(1.5, 4)  # seven cards to look at, and a number to think of
+    elif legal and legal.get("take"):
+        return wait * .6 + (1.5 if len(legal["take"]) == len(hand["auction"]["lots"]) else 0)  # the first one reads the bids before
     if legal and legal["call"]:
         me = next(p for p in hand["players"] if p["seat"] == state["you"]["seat"])
         if legal["call"] >= me["stack"] / 3 or legal["call"] >= hand["pot"] / 2 and legal["call"] >= 10 * state["table"]["stakes"]["big_blind"]:

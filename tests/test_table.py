@@ -52,6 +52,14 @@ def all_pass(t, now=NOW, rng=random):
     return bool(left)
 
 
+def through(t, now=NOW):
+    """Past the auction, if the hand begins with one: nobody bids, the server picks. By the table's clock, so it gives back the time."""
+    while t.hand and t.hand.auction and t.hand.auction["phase"] != "over":
+        now = max(now, t.deadline)
+        t.tick(now)
+    return now
+
+
 def code(call, *a, **k):
     with pytest.raises(Refused) as e:
         call(*a, **k)
@@ -158,8 +166,10 @@ def test_ticks_are_harmless_when_nothing_is_due():
 # --- hands follow each other ---
 
 def fold_out(t, now=NOW):
+    now = through(t, now)
     while t.hand:
         move(t, "fold", now)
+    return now  # bids and picks take their time
 
 
 def test_next_hand_comes_by_itself_and_the_button_moves():

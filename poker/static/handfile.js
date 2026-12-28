@@ -1,9 +1,9 @@
-// The JSON hand format, versions 1 to 17: docs/HANDS.md. Same checks and same messages as poker/handfile.py.
+// The JSON hand format, versions 1 to 18: docs/HANDS.md. Same checks and same messages as poker/handfile.py.
 // Imported text is untrusted: everything returned is rebuilt field by field, and unknown fields are refused.
 import { rakeShares } from "./ending.js";
 
 export const VERSION = 1; // what is written, unless the hand needs a newer word. 2: a board run twice. 3: draws in turn, open cards, HANDS_3. 4: bomb pots. 5: three parts. 6: HANDS_6. 7: discard. 8: cents. 9: straddles. 10: split. 11: two boards all along. 12: HANDS_12. 13: HANDS_13. 14: HANDS_14. 15: HANDS_15, splits of three. 16: pass. 17: rake
-const VERSIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
+const VERSIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18];
 export const LIMITS = { bytes: 8388608, hands: 2000, actions: 500, seats: 10, chips: 1000000000000, name: 40 };
 
 const LIMIT_TYPES = ["no", "pot", "fixed"], FORCED = ["blinds", "bring_in"];
@@ -33,6 +33,7 @@ const FIELDS = {
   bet: ["seat", "amount"], raise: ["seat", "amount"], complete: ["seat", "amount"], draw: ["seat", "cards"],
   draw_keep: ["seat", "keep"], discard: ["seat", "cards"], split: ["seat", "cards"], pass: ["seat", "cards"], reshuffle: [], run_twice: [], return: ["seat", "amount"], show: ["seat", "cards"], muck: ["seat"],
   win: ["pot", "half", "seat", "amount", "hand"], rake: ["amount"], gap: ["board", "hands", "wins"],
+  auction: ["lots"], bid: ["seat", "amount"], take: ["seat", "cards"], // from version 18
 };
 
 const street = (name, deal, board, draw, bet) => ({ name, deal, board, draw, bet });
@@ -49,8 +50,8 @@ const passes = () => flop("ddddd").flatMap((s, i) => (i ? [street(["first", "sec
 const square = () => [street("preflop", "dddd", 0, false, "small"), street("corners", "", 4, false, "small"), street("edges", "", 4, false, "big"), street("centre", "", 1, false, "big")];
 const square4 = () => [...square().slice(0, 2), street("sides", "", 8, false, "big"), street("middle", "", 4, false, "big")];
 const drawSquare = () => square().with(0, street("preflop", "ddddd", 0, false, "small")).toSpliced(2, 0, street("draw", "", 0, true, "none"));
-const rules = (key, name, limit, forced, hands, opens, streets, boards) =>
-  ({ key, name, limit, cap: limit === "fixed" ? 4 : null, forced, hands, opens, streets, ...(boards ? { boards } : {}) });
+const rules = (key, name, limit, forced, hands, opens, streets, lots) =>
+  ({ key, name, limit, cap: limit === "fixed" ? 4 : null, forced, hands, opens, streets, ...(lots ? { lots } : {}) });
 const POSITION = ["position", "position"];
 // The games of poker/games.py. A file always carries its rules; for these keys they must be exactly these.
 export const GAMES = new Map([
@@ -71,6 +72,8 @@ export const GAMES = new Map([
   rules("sobacc", "Simultaneous Omaha Baccarat", "pot", "blinds", ["omaha_four", "bacc_first"], POSITION, halved("ddddddd")),
   rules("sojack", "Simultaneous Omaha Blackjack", "pot", "blinds", ["omaha_four", "blackjack_first"], POSITION, halved("ddddddd")),
   rules("sodraw", "Simultaneous Hold'em Draw", "pot", "blinds", ["holdem_two", "own_rest"], POSITION, halved("ddddddd").toSpliced(3, 0, street("draw", "", 0, true, "none"))),
+  rules("auction", "Auction Hold'em", "no", "blinds", ["high"], POSITION, flop("dd"), 1), // so many cards of the first deal are picked, in an auction
+  rules("auctionplo", "Auction Omaha", "pot", "blinds", ["omaha_high"], POSITION, flop("dddd"), 3),
   rules("drawmaha", "Drawmaha", "pot", "blinds", ["omaha_high", "own_high"], POSITION, drawFlop()),
   rules("omahabac", "Omahabac", "pot", "blinds", ["omaha_high", "bacc_left"], POSITION, flop("ddddd")),
   rules("omahajack", "Omahajack", "pot", "blinds", ["omaha_high", "blackjack_left"], POSITION, flop("ddddd")),
@@ -146,7 +149,7 @@ const picks = (g) => g.streets.some((s) => pickOf(s.draw));
 const flipStreets = (g) => g.streets.filter((s) => !s.draw).map((s) => (g.key === "pineapple" && s.deal ? { ...s, deal: "dd" } : s));
 
 function readGame(o, v) {
-  fields(o, "game", ["key", "name", "limit", "cap", "forced", "hands", "opens", "streets"], v > 10 ? ["boards"] : []);
+  fields(o, "game", ["key", "name", "limit", "cap", "forced", "hands", "opens", "streets"], [...(v > 10 ? ["boards"] : []), ...(v > 17 ? ["lots"] : [])]);
   const g = {
     key: matches(o.key, "game.key", /^[a-z0-9_]{1,20}$/, "must be 1 to 20 of a-z, 0-9 and _"),
     name: text(o.name, "game.name", v > 14 ? 48 : LIMITS.name),
@@ -169,6 +172,11 @@ function readGame(o, v) {
       return out;
     }),
   };
+  if (Object.hasOwn(o, "lots")) {
+    g.lots = int(o.lots, "game.lots", 1, 6);
+    const [first] = g.streets;
+    if (g.forced !== "blinds" || first.draw || first.deal.includes("u") || first.deal.length <= g.lots) fail("game.lots: only for blinds, and a first deal of more cards than that, all down");
+  }
   if (Object.hasOwn(o, "boards")) {
     g.boards = int(o.boards, "game.boards", 2, 2);
     if (!g.streets.some((s) => s.board)) fail("game.boards: this game has no board");
@@ -207,7 +215,7 @@ function readWin(o, v) {
 function readAction(o, v) {
   if (o === null || typeof o !== "object" || Array.isArray(o)) fail("must be an object");
   const type = Object.hasOwn(o, "type") ? o.type : undefined;
-  if (typeof type !== "string" || !Object.hasOwn(FIELDS, type) || type === "run_twice" && v < 2 || type === "draw_keep" && v < 3 || type === "straddle" && v < 9 || type === "rake" && v < 17 || isPick(type) && v < PICKS[type][1]) fail("unknown type");
+  if (typeof type !== "string" || !Object.hasOwn(FIELDS, type) || type === "run_twice" && v < 2 || type === "draw_keep" && v < 3 || type === "straddle" && v < 9 || type === "rake" && v < 17 || ["auction", "bid", "take"].includes(type) && v < 18 || isPick(type) && v < PICKS[type][1]) fail("unknown type");
   const run = v > 1 ? ["run"] : [], more = { board: run, win: run, gap: [...(v > 1 ? ["board2"] : []), ...(v > 16 ? ["rake"] : [])], draw: v > 2 ? ["open"] : [] };
   if (type === "deal") fields(o, type, ["type", "seat"], ["down", "up"]);
   else fields(o, type, ["type", ...FIELDS[type]], more[type]);
@@ -226,7 +234,8 @@ function readAction(o, v) {
   const a = { type, ...readRun(o) };
   for (const k of FIELDS[type]) {
     if (k === "seat") a.seat = int(o.seat, "seat", 0, 9);
-    else if (k === "amount") a.amount = int(o.amount, "amount", 1, LIMITS.chips);
+    else if (k === "amount") a.amount = int(o.amount, "amount", type === "bid" ? 0 : 1, LIMITS.chips);
+    else if (k === "lots") a.lots = list(o.lots, "lots", 3, LIMITS.seats + 1).map((lot) => cards(lot, "lots", 1, 6, false));
     else if (k === "name") a.name = text(o.name, "name", LIMITS.name);
     else if (k === "keep") a.keep = bool(o.keep, "keep");
     else if (k === "cards") a.cards = cards(o.cards, "cards", PICKS[type]?.[0] || (type === "draw" ? 0 : 1), type === "split" && v > 14 ? 3 : PICKS[type]?.[0] || (type === "board" && v > 13 ? 8 : 7), type === "draw" || isPick(type));
@@ -249,7 +258,7 @@ function numbered(i, run) {
 /** Shape only. Gives a clean copy with the fields in the documented order. */
 function read(o) {
   fields(o, "hand", ["v", "game", "stakes", "button", "me", "seats", "complete", "actions", "results"], ["id", "at", "bomb", "cents"]);
-  if (!VERSIONS.includes(o.v)) fail("hand: only versions 1 to 17 can be read");
+  if (!VERSIONS.includes(o.v)) fail("hand: only versions 1 to 18 can be read");
   if (Object.hasOwn(o, "bomb") && o.v < 4 || Object.hasOwn(o, "cents") && o.v < 8) fail("hand: unknown field");
   const h = { v: o.v };
   if (Object.hasOwn(o, "id")) h.id = matches(o.id, "id", /^[A-Za-z0-9_-]{1,40}$/, "must be 1 to 40 letters, digits, - or _");
@@ -295,7 +304,7 @@ class Table {
   constructor(hand) {
     this.hand = hand;
     this.players = hand.seats.map(({ seat, stack }) =>
-      ({ seat, stack, bet: 0, put: 0, won: 0, folded: false, mucked: false, shown: false, cards: [], drew: [], split: false }));
+      ({ seat, stack, bet: 0, put: 0, bid: null, won: 0, folded: false, mucked: false, shown: false, cards: [], drew: [], split: false }));
     this.cut = cutOf(hand.game); // then p.split: the first `cut` cards are those that were picked, the others for the other hand
     if (this.cut && hand.game.streets.every((s) => s.draw !== "split")) for (const p of this.players) p.split = true; // in a flip nobody splits: the cards come like that
     const right = this.players.filter((p) => p.seat <= hand.button);
@@ -317,6 +326,8 @@ class Table {
     this.offered = null; // the player who has to say so
     this.toDeal = []; // [seat, "ddu"]
     this.toBoard = 0;
+    this.order = []; // who bid, the first to pick first. A bid is in the main pot whatever the others put in, and never matched: not part of p.put
+    this.lots = null; // in an auction: { cards, seat }
     this.pots = null; // set by the rake, or the first win
     this.raked = 0;
     this.showdown = false;
@@ -340,6 +351,8 @@ class Table {
   layers(paid) {
     const pots = [], seats = this.players.filter((p) => !p.folded);
     let last = 0;
+    const bids = sum(this.players.map((p) => p.bid || 0));
+    if (bids) pots.push({ amount: bids, seats: seats.map((p) => p.seat) });
     for (const level of [...new Set(this.players.map(paid))].sort((a, b) => a - b)) {
       if (!level) continue;
       const amount = sum(this.players.map((p) => Math.min(paid(p), level) - Math.min(paid(p), last)));
@@ -386,6 +399,36 @@ class Table {
     if (this.toDraw.length) fail(`seat ${this.toDraw[0]} must ${pickOf(this.rules.draw) || "draw"} first`);
     if (this.toDeal.length) fail(`seat ${this.toDeal[0][0]} must be dealt cards first`);
     if (this.toBoard) fail("the board cards must be dealt first");
+    if (this.auction) fail("the auction is not over");
+  }
+
+  /** Is it still to come, or going on? */
+  get auction() { return Boolean(this.hand.game.lots) && this.street === 0 && (this.lots || []).filter((x) => x.seat !== null).length < this.players.length; }
+
+  on_auction(a) {
+    const size = this.hand.game.lots, due = this.players.length + 1;
+    if (!size || this.street !== 0 || this.lots) fail("there is no auction now");
+    if (this.toDeal.length) fail(`seat ${this.toDeal[0][0]} must be dealt cards first`);
+    if (a.lots.length !== due || a.lots.some((lot) => lot.length !== size)) fail(`${due} lots of ${size} are due`);
+    this.lots = a.lots.map((lot) => ({ cards: lot.map((c) => this.take(c)), seat: null }));
+  }
+
+  on_bid(a, p) {
+    if (!this.lots || p.bid !== null) fail(`seat ${p.seat} cannot bid now`);
+    if (this.order.some((q) => q.bid < a.amount)) fail("the highest bid comes first");
+    if (a.amount > p.stack) fail(`seat ${p.seat} has only ${p.stack}`);
+    p.stack -= a.amount;
+    p.bid = a.amount;
+    this.order.push(p);
+  }
+
+  on_take(a, p) {
+    if (!this.auction || this.order.length < this.players.length) fail("nobody can take cards now");
+    const first = this.order[this.lots.filter((x) => x.seat !== null).length];
+    if (p !== first) fail(`seat ${first.seat} takes cards first`);
+    const lot = this.lots.find((x) => x.seat === null && String(x.cards) === String(a.cards)) || fail("those cards are not one of the lots that are left");
+    lot.seat = p.seat;
+    p.cards.push(...lot.cards.map((card) => ({ card, up: false })));
   }
 
   decided() {
@@ -471,7 +514,8 @@ class Table {
     if (again) this.run = 2;
     this.closed = false;
     const seats = this.ring.filter((p) => !p.folded).map((p) => p.seat);
-    this.toDeal = next.deal ? seats.map((s) => [s, next.deal]) : [];
+    const due = next.deal.slice(index ? 0 : this.hand.game.lots || 0); // the others come from the auction
+    this.toDeal = due ? seats.map((s) => [s, due]) : [];
     this.toDraw = next.draw ? seats : [];
     this.toBoard = next.board;
     this.inTurn = next.bet === "none";
@@ -640,7 +684,7 @@ class Table {
 
   on_return(a, p) {
     if (this.street < 0 || this.pots) fail("there is no uncalled bet");
-    this.dealt();
+    if (!(this.hand.bomb && this.auction && !this.lots && !this.toDeal.length)) this.dealt(); // an ante that is too big for the others goes back before the bids
     this.finished();
     const back = this.excess() || fail("there is no uncalled bet");
     if (back.seat !== a.seat || back.amount !== a.amount) fail(`the uncalled bet is ${back.amount} from seat ${back.seat}`);
@@ -750,7 +794,7 @@ class Table {
       p.bet = 0;
       if (r.stack === null) continue;
       p.stack = r.stack;
-      p.put = Math.max(0, this.hand.seats[i].stack + p.won - r.stack);
+      p.put = Math.max(0, this.hand.seats[i].stack + p.won - r.stack - (p.bid || 0));
     }
     this.pots = [];
     this.done = true;
@@ -777,8 +821,8 @@ class Table {
   /** light: only what the step itself was, for reading many hands. */
   state(a, n, next, light = false) {
     const { players } = this, amount = a.amount ?? null, seat = a.seat ?? null;
-    const step = { n, type: a.type, seat, amount, all_in: ["ante", "blind", "straddle"].includes(a.type) || DECISIONS.includes(a.type)
-      ? amount !== null && !this.player(seat).stack : false, street: this.street < 0 ? null : this.rules.name };
+    const step = { n, type: a.type, seat, amount, all_in: ["ante", "blind", "straddle", "bid"].includes(a.type) || DECISIONS.includes(a.type)
+      ? Boolean(amount) && !this.player(seat).stack : false, street: this.street < 0 ? null : this.rules.name };
     if (light) return step;
     const actor = next && DECISIONS.includes(next.type) ? players.find((p) => p.seat === next.seat) : null;
     let call = null;
@@ -786,10 +830,11 @@ class Table {
     else if (actor && !["draw", "draw_keep"].includes(next.type) && !isPick(next.type)) call = this.price(actor);
     return {
       ...step, board: [...this.board], ...(this.board2 ? { boards: [[...this.board], [...this.board2]] } : {}),
-      pot: this.done ? 0 : sum(players.map((p) => p.put - p.won)) - this.raked,
+      ...(this.hand.game.lots ? { lots: (this.lots || []).map((x) => ({ cards: [...x.cards], seat: x.seat })), bids: map(players, (p) => p.bid) } : {}),
+      pot: this.done ? 0 : sum(players.map((p) => p.put + (p.bid || 0) - p.won)) - this.raked,
       pots: this.pots ? this.pots.filter((p) => p.amount).map((p) => ({ amount: p.amount, seats: [...p.seats] }))
         : this.layers((p) => p.put - p.bet),
-      bets: map(players, (p) => p.bet), stacks: map(players, (p) => p.stack), put: map(players, (p) => p.put),
+      bets: map(players, (p) => p.bet), stacks: map(players, (p) => p.stack), put: map(players, (p) => p.put + (p.bid || 0)),
       won: map(players, (p) => p.won), cards: map(players, (p) => p.cards.map((c) => ({ card: c.card, up: c.up }))),
       drew: map(players, (p) => [...p.drew]), folded: players.filter((p) => p.folded).map((p) => p.seat),
       mucked: players.filter((p) => p.mucked).map((p) => p.seat), revealed: players.filter((p) => p.shown).map((p) => p.seat), split: players.filter((p) => p.split).map((p) => p.seat),
@@ -849,7 +894,7 @@ export function parse(source) {
     all = [data];
     if (data !== null && typeof data === "object" && !Array.isArray(data) && Object.hasOwn(data, "hands")) {
       fields(data, "file", ["v", "hands"]);
-      if (!VERSIONS.includes(data.v)) fail("file: only versions 1 to 17 can be read");
+      if (!VERSIONS.includes(data.v)) fail("file: only versions 1 to 18 can be read");
       all = list(data.hands, "hands", 1, LIMITS.hands);
     }
   } catch (e) {
@@ -923,14 +968,17 @@ function stakesFor(game, s) {
 export function fromRecord(rec) {
   let game = GAMES.get(rec.game) || fail("game: unknown game");
   // Nobody draws in a flip: other rules than the game's own, so another key.
-  if (rec.kind === "flip" && game.streets.some((s) => s.draw)) game = { ...game, key: `${game.key}_flip`, streets: flipStreets(game) };
+  if (rec.kind === "flip" && (game.lots || game.streets.some((s) => s.draw))) {
+    const { lots, ...rest } = game;
+    game = { ...rest, key: `${game.key}_flip`, streets: flipStreets(game) };
+  }
   if (rec.double) game = { ...game, key: `${game.key}_double`, name: `${game.name}, double board`, boards: 2 };
   const complete = rec.complete !== false, me = rec.me ?? null;
   const people = [...rec.players].sort((a, b) => a.seat - b.seat);
   // In a flip the ante is all that a player has in it. Somebody with fewer chips than the others has put in less.
   const antes = new Map(rec.kind === "flip" ? (rec.log || []).filter((e) => e.type === "ante").map((e) => [e.seat, e.amount]) : []), flip = Math.max(0, ...antes.values());
   const boards = rec.boards ? rec.boards.map(faces) : [faces(rec.board)];
-  const hand = { v: Math.max(rec.cents ? 8 : 0, rec.log?.some((e) => e.type === "straddle") ? 9 : 0, rec.rake ? 17 : 0, game.streets.some((s) => pickOf(s.draw) === "pass") ? 16 : game.hands.some((h) => HANDS_15.includes(h)) ? 15 : game.hands.some((h) => HANDS_14.includes(h)) ? 14 : game.hands.some((h) => HANDS_13.includes(h)) ? 13 : game.hands.some((h) => HANDS_12.includes(h)) ? 12 : game.boards ? 11 : game.hands.some((h) => HANDS_10.includes(h)) ? 10 : picks(game) ? 7 : game.hands.some((h) => HANDS_6.includes(h)) ? 6 : game.hands.length > 2 ? 5 : rec.bomb ? 4 : newWords(game) ? 3 : boards.length) };
+  const hand = { v: Math.max(rec.cents ? 8 : 0, rec.log?.some((e) => e.type === "straddle") ? 9 : 0, rec.rake ? 17 : 0, game.lots ? 18 : 0, game.streets.some((s) => pickOf(s.draw) === "pass") ? 16 : game.hands.some((h) => HANDS_15.includes(h)) ? 15 : game.hands.some((h) => HANDS_14.includes(h)) ? 14 : game.hands.some((h) => HANDS_13.includes(h)) ? 13 : game.hands.some((h) => HANDS_12.includes(h)) ? 12 : game.boards ? 11 : game.hands.some((h) => HANDS_10.includes(h)) ? 10 : picks(game) ? 7 : game.hands.some((h) => HANDS_6.includes(h)) ? 6 : game.hands.length > 2 ? 5 : rec.bomb ? 4 : newWords(game) ? 3 : boards.length) };
   if (rec.id !== undefined && rec.id !== null) hand.id = rec.id;
   if (rec.at !== undefined && rec.at !== null) hand.at = rec.at;
   Object.assign(hand, {
@@ -1004,9 +1052,10 @@ export function fromRecord(rec) {
   };
 
   for (const [i, e] of log.entries()) {
-    if (e.type === "win") continue; // the wins say more
+    if (e.type === "win" || e.type === "turned") continue; // the wins say more
+    if (e.type === "auction" && !rec.lots) break; // seen by nobody any more: what follows cannot be told without it
     const { type, seat } = e;
-    if (["street", "show", "muck"].includes(type)) back();
+    if (["street", "show", "muck"].includes(type) || type === "auction" && rec.bomb) back();
     if (type === "street") add({ type, name: e.name });
     else if (type === "draw") {
       const before = held(seat, passed() - 1), after = held(seat, passed());
@@ -1021,6 +1070,8 @@ export function fromRecord(rec) {
       add({ type, seat, cards: type === "split" ? after.length ? after.slice(0, cutOf(game)) : Array(cutOf(game)).fill("??") : thrown.length === 1 ? thrown : ["??"] });
     } else if (type === "draw_open") add({ type: "deal", seat, up: [face(e.card)] });
     else if (type === "draw_keep") add({ type, seat, keep: e.keep });
+    else if (type === "auction") add({ type, lots: rec.lots.map((lot) => faces(lot.cards)) });
+    else if (type === "take") add({ type, seat, cards: faces(rec.lots.find((lot) => lot.seat === seat)?.cards) });
     else if (type === "reshuffle" || type === "run_twice") add({ type });
     else if (type === "show") add({ type, seat, cards: last(seat) });
     else if (type === "fold" || type === "check" || type === "muck") add({ type, seat });

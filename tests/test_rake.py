@@ -10,7 +10,7 @@ from poker import handfile as hf
 from poker.engine import Hand, rake_of, rake_shares
 from poker.games import BOARD, DOUBLE, GAMES, READY, SEATS, Stakes, can_straddle
 from poker.table import Clock, NewTable, Table, digest, hand_winner, parse
-from test_engine import drawable
+from test_engine import choose_cards, drawable
 from test_gamelog import replay
 from test_handfile import ROOT, node, record
 from test_ledger import balanced, reload, view
@@ -54,6 +54,8 @@ def play(seed):
     while not plain.done:
         if plain.waiting == "runs":
             plain.choose_runs(rng.choice([1, 2]))
+        elif plain.auction and plain.auction["phase"] != "over":
+            choose_cards(plain, rng)
         elif plain.waiting:
             plain.deal_next()
         else:
@@ -122,7 +124,7 @@ def test_any_hand_of_any_game(chunk):
         # The hand as a file: both readers and PokerKit agree on every chip.
         files.append(hf.dump_hand(raked, 0))
         assert hf.loads(hf.dumps(files[-1])) == ([files[-1]], []), seed
-        assert (files[-1]["v"] == 17) == bool(taken) == any(a["type"] == "rake" for a in files[-1]["actions"]), seed
+        assert (files[-1]["v"] == 17 or "lots" in files[-1]["game"] and bool(taken)) == bool(taken) == any(a["type"] == "rake" for a in files[-1]["actions"]), seed
         last = hf.compile_hand(files[-1]).steps[-1]
         assert last["pot"] == 0 and last["stacks"] == raked.stacks(), seed
         records.append(record(raked, dict(raked.start), 0))

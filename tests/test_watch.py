@@ -78,7 +78,7 @@ def test_never_a_hidden_card_in_any_game_or_phase(monkeypatch, game):
     done, step = set(), 0
     while step < 250 or not all(seen[k] for k in want):  # the cards are really random, so it goes on until there was everything
         step += 1
-        assert step < 2500, want - set(+seen)
+        assert step < 10_000, want - set(+seen)  # after a draw there is something to hunt for in one hand of thirty or so
         look()
         views = {p.id: json.loads(json.dumps(t.view_for(p.id, now))) for p in t.people.values()}
         last = t.history[-1] if t.history else None

@@ -8,10 +8,10 @@ import { snd } from "./sound.js";
 const PACE = { deal: .11, dealt: .6, hole: .7, draw: .7, side: .5, sides: .4, third: 1.1, result: 1 };
 const SPOTS = { player: ["Player", "1 to 1", "P"], banker: ["Banker", "1 to 1", "B"], tie: ["Tie", "9 to 1", "T"] };
 const LOW_TIE = 2; // up to here a tie wins for the player's side
-/** Is a hand being played, or a round with a bank? Are you in it? Does it wait for your bet? For everything beside the table. */
+/** Is a hand being played, or a round with a bank? Are you in it? Does it wait for your bet, or your bid in an auction? For everything beside the table. */
 export const midway = (s) => (s.hand ? !s.hand.done : !!s.house && s.house.phase !== "done");
 export const dealtIn = (s) => midway(s) && (s.hand || s.house).players.some((p) => p.person === s.you.id && !p.folded);
-export const wantsBet = (s) => s.house?.phase === "bets" && !!s.house.most && !s.house.players.find((p) => p.seat === s.you.seat)?.said;
+export const wantsBet = (s) => !!s.bid && s.bid.yours == null || s.house?.phase === "bets" && !!s.house.most && !s.house.players.find((p) => p.seat === s.you.seat)?.said;
 const EARLY = 350; // a press this soon was meant for what was there before
 
 /** Blackjack: [best total, does an ace count 11]. */

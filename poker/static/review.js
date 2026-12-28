@@ -16,8 +16,8 @@ const PAGE = 25; // rows of the list built at a time
 
 /** Stacks before the hand, worked out from any one state of it: the log always goes back to the first blind. */
 function starts(hand) {
-  const put = paid(hand.log), won = {};
-  const [top] = hand.players.map((p) => p.seat).sort((x, y) => (put[y] || 0) - (put[x] || 0));
+  const put = paid(hand.log), bets = paid(hand.log, false), won = {};
+  const [top] = hand.players.map((p) => p.seat).sort((x, y) => (bets[y] || 0) - (bets[x] || 0));
   put[top] = (put[top] || 0) - (sum(Object.values(put)) - hand.pot); // the part nobody matched is back as soon as the betting is over
   for (const w of hand.wins) won[w.seat] = (won[w.seat] || 0) + w.amount;
   return Object.fromEntries(hand.players.map((p) => [p.seat, p.stack + (put[p.seat] || 0) - (won[p.seat] || 0)]));
@@ -32,6 +32,8 @@ export function capture(hand, state, shown = {}, rabbit = null, pays = [], squid
   const rules = GAMES.get(hand.game), me = hand.players.find((p) => p.person === state.you.id);
   const log = hand.log || [], start = log.length ? starts(hand) : {}, stakes = { ...state.table.stakes };
   let vague = false;
+  // What others picked in an auction is not kept while the hand goes on: nobody shall look it up here once it is turned over.
+  const secret = Boolean(hand.auction) && !hand.done, lots = !secret && hand.auction?.lots;
   if (hand.done && hand.kind !== "flip" && !hand.bomb && log.length && rules?.forced === "blinds" && rules.limit !== "fixed") {
     // New stakes apply the moment a hand ends, so read this hand's own from its blinds. One that put its player all in may be short.
     const [small, big] = log.filter((e) => e.type === "blind").sort((a, b) => (hand.players.length === 2 ? (b.seat === hand.button) - (a.seat === hand.button) : 0));
@@ -52,13 +54,14 @@ export function capture(hand, state, shown = {}, rabbit = null, pays = [], squid
     me: me?.seat ?? null, ...(me?.passed ? { passed: me.passed.map((x) => ({ ...x })) } : {}), // only the server's word to you: what you passed and got
     players: hand.players.map((p) => ({
       seat: p.seat, name: p.name, start: start[p.seat] ?? null, end: hand.done ? p.stack : null,
-      folded: p.folded, shown: p.shown, mucked: p.mucked, cards: names(p.cards),
+      folded: p.folded, shown: p.shown, mucked: p.mucked, cards: secret && p !== me ? p.cards.map(() => "??") : names(p.cards),
     })),
     board: names(hand.board), boards: hand.boards?.map(names) || null, log: log.map((e) => ({ ...e })), wins: hand.wins.map((w) => ({ ...w })),
     extra: Object.fromEntries(Object.entries(shown).map(([seat, cards]) => [seat, names(cards)])),
     rabbit: rabbit ? names(rabbit.cards) : [], // cards that would have come: never part of the board
     pays, // of side games: not part of the hand, so not in its file
     ...(squid?.got ? { squid: squid.got } : {}), // somebody won one with this hand
+    ...(lots ? { lots: lots.map(({ cards, seat }) => ({ cards: names(cards), seat })) } : {}), // of an auction, with who took them
     done: hand.done, complete: hand.done && log.length > 0,
   };
 }
@@ -72,7 +75,7 @@ export function merge(a, b) {
   const staked = (b.sure || b.log.length > 0) && !a.sure && (b.sure || !a.log.length) ? b : a; // stakes come from the blinds. A view without them has those of the table, which may be new ones already
   for (const s in b.extra) extra[s] = longer(extra[s] || [], b.extra[s]);
   return {
-    ...a, at: Math.min(a.at, b.at), stakes: staked.stakes, vague: staked.vague, sure: a.sure || b.sure, ...(a.rake || b.rake ? { rake: a.rake || b.rake } : {}), me: a.me ?? b.me,
+    ...a, at: Math.min(a.at, b.at), stakes: staked.stakes, vague: staked.vague, sure: a.sure || b.sure, ...(a.rake || b.rake ? { rake: a.rake || b.rake } : {}), ...(a.lots || b.lots ? { lots: a.lots || b.lots } : {}), me: a.me ?? b.me,
     board: longer(a.board, b.board), boards: a.boards && b.boards ? a.boards.map((x, i) => longer(x, b.boards[i])) : a.boards || b.boards || null, log: longer(a.log, b.log), wins: longer(a.wins, b.wins), extra,
     held: Array.from({ length: Math.max(a.held?.length || 0, b.held?.length || 0) }, (_, i) => late.held?.[i] || old.held?.[i] || null), ...(a.passed || b.passed ? { passed: longer(a.passed || [], b.passed || []) } : {}), rabbit: longer(a.rabbit || [], b.rabbit || []), pays: longer(a.pays || [], b.pays || []), ...(a.squid || b.squid ? { squid: a.squid || b.squid } : {}),
     done: a.done || b.done, complete: a.complete || b.complete,
@@ -142,7 +145,7 @@ export function facts(hand, rec, brief = false) {
     complete: hand.complete, done: f.wins.length > 0, void: false, sawFlop,
     quiet: Boolean(hand.bomb) || hand.game.forced === "blinds" && hand.stakes.ante > 0, // a bomb pot or a flip: nothing to decide before the flop
     vpip: chosen.some((s) => s.street === first), pfr: chosen.some((s) => s.street === first && s.type !== "call"),
-    played: chosen.length > 0 || sawFlop && !(gap && folded),
+    played: chosen.length > 0 || mine.some((s) => s.type === "bid" && s.amount) || sawFlop && !(gap && folded),
     against: f.showdown ? hand.seats.map((s) => s.seat).filter((s) => s !== me && end.revealed.includes(s) && !end.folded.includes(s)
       && end.cards[s].length && end.cards[s].every((c) => c.card)) : [],
   };
@@ -161,7 +164,8 @@ export function stats(all) {
 /** What a call costs and can win at a step where someone has to act. Chips of others beyond your stack are not yours to win. */
 export function odds(s) {
   if (!s.to_call) return null;
-  const mine = s.put[s.to_act] + s.to_call, win = sum(Object.entries(s.put).map(([seat, n]) => (Number(seat) === s.to_act ? n : Math.min(n, mine))));
+  const bid = (seat) => s.bids?.[seat] || 0; // everybody plays for all of the bids
+  const mine = s.put[s.to_act] - bid(s.to_act) + s.to_call, win = sum(Object.entries(s.put).map(([seat, n]) => (Number(seat) === s.to_act ? n : Math.min(n - bid(seat), mine) + bid(seat))));
   return { call: s.to_call, win, need: s.to_call / (win + s.to_call) };
 }
 
@@ -237,6 +241,9 @@ function sentence(s, hand, who, open = true) {
       const card = hand.actions[s.n - 2].up[0];
       return a.keep ? say("keep", "keeps", ` the ${card}`) : say("refuse", "refuses", ` the ${card}`);
     }
+    case "auction": return "Auction";
+    case "bid": return s.amount ? say("bid", "bids", n) : say("bid", "bids", " nothing");
+    case "take": return say("pick", "picks", ` ${a.cards.join(" ")}`);
     case "run_twice": return "The rest of the board comes twice";
     case "return": return `${num(s.amount, Boolean(hand.cents))} not called, back to ${name ?? "you"}`;
     case "show": return say("show", "shows");
@@ -277,6 +284,8 @@ export function asText(hand) {
   for (const s of f.states) {
     const a = hand.actions[s.n - 1];
     if (s.type === "street") next(cap(s.street));
+    else if (s.type === "auction") next(`Auction ${a.lots.map((x) => x.join("")).join(" ")}`);
+    else if ([...PLAYED, "fold", "check"].includes(s.type) && f.states[s.n - 2].type === "take") { next(cap(s.street)); row.push(sentence(s, hand, who)); }
     else if (s.type === "board") title += `${a.run ? `, ${RUN[a.run]} board,` : ""} ${a.cards.join(" ")} (pot ${num(s.pot, f.cents)})`;
     else if (s.type === "show" || s.type === "muck") {
       if (title !== "Showdown" && title !== "Result") next("Showdown");
@@ -315,6 +324,7 @@ export function stops(states) {
     const { type, to_act: act } = states[i], next = states[i + 1]?.type;
     if (["street", "reshuffle"].includes(type) && act === null) continue;
     if (type === "deal" && act === null && (next === "deal" || !drawing)) continue;
+    if (type === "bid" && next === "bid") continue; // all bids at once
     if (type === "street") drawing = false;
     if (type === "pass" && next === "pass") continue; // the cards move together
     if (["draw", "draw_keep"].includes(type)) {
@@ -1020,6 +1030,9 @@ export function mountReview(root, { code, art: drawings, unit = () => "chips", e
     const rows = hand.game.streets.some((x) => x.board) ? s.boards || [s.board] : [];
     const square = isSquare(hand.game), places = isWide(hand.game) ? SQUARE4 : square ? SQUARE : [0, 1, 2, 3, 4], slot = (b) => places.map((i) => (b[i] ? cardEl(b[i]) : el("span", "rv-slot")));
     const board = el("div", `rv-board${square ? " square" : ""}${isWide(hand.game) ? " wide" : ""}${rows.length > 1 ? " two" : ""}`, null, ...(square ? rows.map((b) => el("div", "", null, ...slot(b))) : rows.flatMap(slot)));
+    const auction = ["auction", "bid", "take"].includes(s.type); // then the open cards lie where the board comes
+    if (auction) board.replaceChildren(...s.lots.filter((x) => x.seat === null).map((x) => cardRow(x.cards)));
+    board.classList.toggle("lots", auction);
     const over = s.type === "win" || last && f.wins.length > 0;
     const pot = el("div", "rv-pot", null, ...(over ? [] : [el("small", "", "Pot"), ` ${num(s.pot, f.cents)}`]));
     const seats = hand.seats.map(({ seat, name }) => {
@@ -1027,7 +1040,7 @@ export function mountReview(root, { code, art: drawings, unit = () => "chips", e
       const cards = s.cards[seat].filter((c) => c.up || mine || !out).map((c) => (c.up || mine ? c.card || "??" : "??"));
       const plate = el("div", "rv-plate", null, el("span", "n", own && mine ? "You" : name), el("span", "st", num(s.stacks[seat], f.cents)));
       if (seat === hand.button) plate.append(el("span", "rv-dealer", "D"));
-      const bet = net ? el("div", `rv-bet ${net > 0 ? "won" : "lost"}`, signed(net, f.cents)) : over ? null : s.bets[seat] ? el("div", "rv-bet", null, chips(s.bets[seat]), el("span", "", num(s.bets[seat], f.cents)))
+      const bet = net ? el("div", `rv-bet ${net > 0 ? "won" : "lost"}`, signed(net, f.cents)) : over ? null : auction && s.bids[seat] !== null ? el("div", "rv-bet", s.bids[seat] ? `Bid ${num(s.bids[seat], f.cents)}` : "No bid") : s.bets[seat] ? el("div", "rv-bet", null, chips(s.bets[seat]), el("span", "", num(s.bets[seat], f.cents)))
         : !over && s.street === "draw" && s.drew[seat].length ? el("div", "rv-bet", s.drew[seat][0] ? `Drew ${s.drew[seat][0]}` : "Stood pat") : null;
       return el("div", `rv-seat p${place(seat)}${mine ? " me" : ""}${out ? " out" : ""}${s.to_act === seat && !/ pass$/.test(s.street) ? " act" : ""}${won ? " win" : ""}`, null,
         cardRow(cards, `${cards.length > 2 ? "many " : ""}${cards.length > 4 ? (cards.length > 6 ? "more six seven " : cards.length > 5 ? "more six " : "more ") : ""}${cards.some((c) => c !== "??") ? "open" : ""}`), plate, ...(bet ? [bet] : []));

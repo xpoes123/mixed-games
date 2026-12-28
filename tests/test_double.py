@@ -7,7 +7,7 @@ import pytest
 
 from poker import handfile as hf
 from poker.engine import CARDS, Hand
-from poker.games import DOUBLE, GAMES, READY, SEATS, Stakes
+from poker.games import DOUBLE, GAMES, LOTS, READY, SEATS, Stakes
 from poker.table import Table
 from test_engine import drawable
 from test_bomb import SCHEMA, settle, step
@@ -186,7 +186,7 @@ def test_the_chances_are_what_the_engine_pays(game, parts):
 
 
 @pytest.mark.parametrize("bomb", [None, 50])
-@pytest.mark.parametrize("game", sorted(DOUBLE))
+@pytest.mark.parametrize("game", sorted(DOUBLE - set(LOTS)))  # with bids in the pot: tests/test_auction.py
 def test_every_game_that_can(game, bomb):
     """Random hands with one: who wins what is worked out again, and both hand files hold it."""
     tally, to_js = Counter(), []

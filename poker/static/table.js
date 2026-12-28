@@ -6,6 +6,7 @@ import {FACES, backOf, cfg, clothOf, nextLook, onLook, setLook} from './looks.js
 import {SEVEN_DEUCE, amount, cardText, keys, num, payLine, sidesLine} from './money.js';
 import {askLeave, askRebuy, askSeat, canWatch, comesDouble, flipAgain, justBroke, lastFlip, rebuyBelow, run, shortName, undrawn, usualRebuy} from './panel.js';
 import {midway, mountRound} from './house.js';
+import {auctioning, mountAuction, wantsBid} from './auction.js';
 import {mountSides} from './sides.js';
 import {chances, refused} from './chances.js';
 import {countOf, nets, partsWon, rakeOf, rakeShares} from './ending.js';
@@ -89,7 +90,7 @@ function v5(a) {
   return {k, cat, t, use: a};
 }
 function pick(a, n) { return n == 0 ? [[]] : a.length < n ? [] : [...pick(a.slice(1), n - 1).map(p => [a[0], ...p]), ...pick(a.slice(1), n)]; }
-const OMAHA = ['plo', 'plo5', 'plo6'], TWOS = ['nlhe', 'pineapple']; // TWOS: any five of two of your own and the board. Pineapple has a third card until the discard
+const OMAHA = ['plo', 'plo5', 'plo6', 'auctionplo'], TWOS = ['nlhe', 'pineapple', 'auction']; // TWOS: any five of two of your own and the board. Pineapple has a third card until the discard
 /* Streets on which everybody in turn picks from their own cards. ask: what the line says. mark: said once, for you can pick before it is your turn. */
 const PICK = {discard: {n: 1, go: 'Throw it away', ask: 'Throw one card away', mark: 'the card to throw away', did: 'Discards'}, split: {did: 'Splits'}};
 /* Games in which you split your cards in two hands: how many you pick, for what, what the others are for, and how many you hold. The picked ones come first in the hand. */
@@ -98,7 +99,7 @@ const cutOf = game => APART[game]?.[0] || 0, TELL = {2: 'two', 3: 'three', 4: 'f
 for (const [game, [n, what]] of Object.entries(APART)) TASKS[game] = {n, go: 'Split them', ask: `Pick ${TELL[n]} for ${what}`, mark: `${TELL[n]} cards for ${what}`, did: 'Splits', soon: true}; // soon: before the flop already
 /* Omaha 49 Pass: how many cards go to the left on which street. There everybody chooses at the same time, so it is nobody's turn. */
 const PASS = {'first pass': 3, 'second pass': 2, 'third pass': 1}, AHEAD = {preflop: 'first pass', flop: 'second pass', turn: 'third pass'};
-const noCards = street => street == 'draw' || street in PICK || street in PASS, choosing = h => !!h && noCards(h.street);
+const noCards = street => street == 'draw' || street in PICK || street in PASS, choosing = h => !!h && (noCards(h.street) || auctioning(h));
 /* Split pots, in two or three equal parts, named as in wins[].half. draw: the five you hold. points: what those add up to. bacc and blackjack: what the three cards are worth that
    the best Omaha hand leaves over. Cards speak: if several pairs make that Omaha hand, the best of these counts. value: below 0 is bust. */
 const SPLIT = {drawmaha: ['omaha', 'draw'], drawmaha49: ['omaha', 'points'], omahabac: ['omaha', 'bacc'], omahajack: ['omaha', 'blackjack'], drawmabacc: ['omaha', 'draw', 'bacc'], drawmajack: ['omaha', 'draw', 'blackjack'], tictacbacc: ['omaha', 'draw', 'bacc'], sohe: ['omaha', 'holdem'], sobacc: ['omaha', 'bacc'], sojack: ['omaha', 'blackjack'], sodraw: ['holdem', 'draw'], pass49: ['omaha', 'points']};
@@ -225,7 +226,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   on(root, 'gesturestart', e => { if (!document.documentElement.classList.contains('zoomed')) e.preventDefault(); }, {passive: false});
   const $ = q => root.querySelector(q), stage = $('.stage'), bar = $('.bar'), btn = $('.dealer'), potEl = $('.pot'), msg = $('.msg'), track = $('.track');
   const B = {fold: $('.a.fold'), call: $('.a.call'), raise: $('.a.raise')};
-  let S = null, H = null, house = null; // house: a round with a player as the bank, see house.js
+  let S = null, H = null, house = null, auction = null; // house: a round with a player as the bank, see house.js
   let shrink = 1;
   const zoom = () => (+getComputedStyle(document.documentElement).getPropertyValue('--zoom') || 1) * shrink; // from the stage's own units to the screen's
 
@@ -340,6 +341,11 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   const holding = () => Math.max(2, ...(H?.players || []).map(p => p.cards.length));
   // Where the pot and the result are written. With fans or two boards on a phone the result goes low, between the plates.
   function words() {
+    const lots = auction?.on() && auction.room(); root.classList.toggle('auction', !!lots); // the open cards have the middle: the pot above them, the words below
+    const front = g.front ||= g.bets[0], bet = lots ? g.big ? [g.cx - g.hw * 1.35 - 100, g.hero] : [g.cx - Math.max(100, Math.min(130, g.felt[2] / 2 - 40)), g.hero - g.hw * .7 - 14] : front; // your own bet makes way for the words
+    if (String(bet) != String(g.bets[0])) { g.bets[0] = bet; const c = P.find(p => p.i == 0)?.chips; if (c) lots ? put(c, ...bet) : mv(c, ...bet, {ms: 260}); }
+    if (lots) { msg.classList.remove('low', 'wide', 'news'); potEl.classList.remove('beside'); msg.style.width = msg.style.marginLeft = ''; msgRoom(); put(potEl, g.cx, lots.top - (g.big ? 24 : 15)); put(msg, g.cx, lots.bottom + (g.big ? 24 : 17)); if (g.big) marks.forEach((m, i) => { const half = m.firstChild.offsetWidth / 2, x = Math.max(Math.abs(g.marks[i][0] - g.cx), lots.half + half + 24); m.style.visibility = x + half > g.seats[5][0] - g.cx + 12 ? 'hidden' : ''; put(m, g.cx + (i ? 1 : -1) * x, g.marks[i][1]); }); return; }
+    if (g.big && !square) marks.forEach((m, i) => { m.style.visibility = ''; place(m, ...g.marks[i]); });
     const low = !g.big && (two || holding() > 2 || house?.crowded()), top = !two || square ? g.pot : double(H) && !g.big ? bpos({k: 2, run: 2})[1] + g.bw * .5 + (potParts == 'parts' ? 24 : 17) : bpos({k: 2, run: 1})[1] - g.bw * .5 - (g.big ? 26 : 17); // beside big bets there is no room above two boards
     msg.classList.toggle('low', low); msg.classList.toggle('news', msg.hint == 'news'); msg.classList.toggle('wide', g.big && two);
     // On a big screen five or six open cards of the top seat may lie below its plate, where the pot is. Then the pot stands under the name on the right, and so it does with two boards all along: a bet of the top seat lies above them.
@@ -361,6 +367,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     const cut = p.cut && n > p.cut ? open ? .35 : .45 : 0; i += i < p.cut ? -cut : cut; // the picked ones, a gap, the others
     const k = i - (n - 1) / 2, [x, y] = g.seats[p.i];
     // Two faded cards must not overlap, or they show through each other. A fan is darkened instead, so it need not move.
+    if (p.i == 0 && bidding() && !g.big) return [g.hx, g.hero - 34, 0, 1]; // clear of the sizes, which lie over the foot of the table
     if (p.i == 0) return n < 3 ? [g.hx + k * (faded ? 1.1 : .94) * g.hw, g.hero, k * 8, 1] : [...fan(i, n, g.hx, g.hero - (g.big ? n > 5 ? 8 : n > 4 ? square ? 4 : 6 : 2 : 5), g.hw * spread(n), n > 6 ? 2.8 : 4.5), 1];
     if (p.i == 6 && g.aside) return [...fan(i, n, x + (open ? 193 : 142), y - (open ? 14 : 5), open ? 27 : 10, 4), open ? 1.27 : 1]; // you watch, and the square reaches down to that plate: on its right, past the dealer button
     if (open) { // kept on the screen
@@ -407,15 +414,17 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     const c = p.ce[i], n = p.ce.length;
     if (c.offer && p.i) { const [x, y] = g.bets[p.i], d = Math.sign(g.cx - x); return [g.big ? p.i == 3 ? g.cx - 118 : x : x + d * 3, g.big && p.i == 3 ? g.seats[3][1] : g.big ? y : y - 8, 0, g.bw / g.sw * (g.big ? .92 : .79)]; }
     if (c.offer) return [g.cx + g.hw * 1.5 + (g.big ? 22 : 12), g.hero - (g.big ? 20 : 12), 8, 1];
-    if (p.peek && !c.open) return peekSpot(p, i, n);
-    const at = [...spot(p, i, n, c.open)]; if (c.sel) at[1] -= choosing(H) ? g.big ? square ? 13 : 30 : task() ? 16 /* what is asked stands right above */ : 24 : g.big ? 8 : 11; /* before the draw your bet may lie right above */ else if (c.pub && p.i && !c.open) at[1] -= g.big ? 15 : n > 6 ? 15 : 11; return at;
+    if (p.peek && !c.open || p.i && p.i < 6 && auctioning(H) && n > 1) return peekSpot(p, i, n); // what was just picked lies open there, beside the blinds
+    const at = [...spot(p, i, n, c.open || p.i == 6 && auctioning(H) && n > 1)]; if (c.sel) at[1] -= choosing(H) ? g.big ? square ? 13 : 30 : task() ? 16 /* what is asked stands right above */ : 24 : g.big ? 8 : 11; /* before the draw your bet may lie right above */ else if (c.pub && p.i && !c.open && !auctioning(H)) at[1] -= g.big ? 15 : n > 6 ? 15 : 11; return at;
   }
   const refan = p => p.ce.forEach((c, i) => { const [x, y, r, s] = spotOf(p, i); if (!c.at || [x, y, r, s].some((v, k) => Math.abs(v - c.at[k]) > .01)) mv(c, x, y, {r, s, ms: 260}); });
   const buttonAt = i => {
+    if (H?.done && square && g.big && i == 5) return [g.seats[5][0] - 62, g.seats[5][1] + 47]; // the words about who won what come close to that plate
     if (H?.done && i % 3 && (!g.big || i % 4 == 1)) { const [x, y] = g.seats[i], over = duo && !g.big && (i == 2 || i == 4); return [x + Math.sign(g.cx - x) * (g.big ? 84 : over ? 64 : 46), over ? y - 26 : y]; } // what is written under the plate needs the room
     const n = holding(); if (!i && !g.big && !$('.later .mine').hidden) return [g.cx + 53, g.seats[0][1] + (n > 2 ? 9 : 0)]; // the words about your chips are there
     if (!i && n > 2) return [(g.hx < g.cx ? g.cx + 12 : g.cx) + g.hw * (spread(n) / 2 * (n - (me()?.cut ? .1 : 1)) + .5) + 24, g.seats[0][1]];
     const [x, y] = g.seats[i], d = Math.sign(g.cx - x), low = i == 1 || i == 5;
+    if (auction?.on() && !g.big && i % 3 && !low) return [x + d * 50, y - 21]; // the open cards lie below these two
     return i % 3 == 0 ? [x + (g.big ? i ? 88 : 94 : 52), y + (g.big && i ? 18 : 0)] : !g.big ? [x + d * (low || g.h > 520 ? 27 : 24), y + (P[i].dw.offsetWidth > 57 ? 41 : 33)] /* below a long word at the foot of the plate */ : low ? [x + d * 28, y + 47] : [x + d * 88, y + 18];
   };
   // The square needs other places than a row of five.
@@ -435,7 +444,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     }
     if (msg.querySelector('small')) lift();
     [...bEl, ...rEl].forEach(c => { if (mid?.els.includes(c)) return; size(c, g.bw); put(c, ...bpos(c)); });
-    mid && gather(mid.r, true); if (H && !H.done) hint(); else if (struck) strike(struck);
+    auction?.draw(); mid && gather(mid.r, true); if (H && !H.done) hint(); else if (struck) strike(struck);
     side?.stake(); if ((H || S?.house) && btnSeat != null) put(btn, ...buttonAt(P[btnSeat].i)); if (dice.classList.contains('on')) putDice();
     if (canRaise()) { sizing(); setVal(val); if (ghost) put(ghost, ...g.bets[0]); }
     house?.layout();
@@ -459,6 +468,8 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     c.classList.add('up'); setTimeout(() => { c.firstChild.style.transitionDuration = ''; c.classList.contains('up') && c.classList.add('flat'); }, ms + 40);
     if (!calm && !document.hidden) c.firstChild.animate([{scale: 1}, {scale: ms > 340 ? 1.16 : 1.09, offset: .4}, {scale: 1}], {duration: ms, easing: 'ease-out'});
   }
+  /** Turns it face down, and its face is no longer in the page either. */
+  function blank(c) { c.code = c.drawn = null; c.classList.remove('up', 'flat'); setTimeout(() => { if (!c.code) c.querySelector('.f').replaceChildren(); }, calm ? 0 : 230); }
   // Cards come in from a short way off, over the table, and stop where they belong.
   function slideIn(c, x, y, r, dx, dy, spin = 0, s = 1) {
     put(c, x + dx, y + dy, r + spin, s); if (calm || document.hidden) return put(c, x, y, r, s);
@@ -531,6 +542,8 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   function idleText(t) { potParts = 'text'; pot = 0; const l = document.createElement('small'); l.textContent = t; potEl.replaceChildren(l); potEl.classList.remove('off', 'many', 'parts'); }
   // How many cards they drew, until the hand ends. Not while the open card still waits for an answer.
   const drew = (p, L) => { p.dw.classList.remove('best', 'own'); p.dw.textContent = !L?.length ? '' : L.some(Boolean) ? 'Drew ' + L.join(', ') : 'Stood pat'; };
+  /** What somebody bid, at the foot of the plate: the name stays, for this is a game of who has what. */
+  const bidTag = (p, t) => { p.dw.classList.remove('best', 'own'); p.dw.textContent = t || ''; p.el.classList.toggle('beside', !g.big && p.i == 3); };
   function rest(p) { clearTimeout(p.tm); p.tm = 0; const t = p.word || p.name; p.nm.textContent = t; p.nm.classList.toggle('say', !!p.word); }
   function speak(p, t, stay) { rest(p); if (!g.big && t.length > 11) t = t.split(' ')[0]; /* a small plate; the chips say how much */ if (stay) p.word = t; p.nm.textContent = t; p.nm.classList.add('say'); if (!stay) p.tm = setTimeout(() => rest(p), 1700); }
   let msgBase = '', outcomeText = '', toldFlip = null; // the flip whose winner has been said
@@ -608,6 +621,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     const blinds = [], decided = h.roll && h.log.findLast(e => e.seat == h.roll.seat && ['call', 'fold'].includes(e.type));
     for (const e of log) {
       if (e == decided) rolled(Q, h);
+      if (['auction', 'bid', 'take', 'turned'].includes(e.type)) { auction.steps(Q, e, who(e.seat)); continue; }
       const p = who(e.seat), add = () => bets.set(e.seat, (bets.get(e.seat) || 0) + e.amount);
       if (e.type == 'street' && noCards(e.name)) collect();
       else if (e.type == 'pass') { const at = log.indexOf(e); if (log[at - 1]?.type != 'pass') { const n = log.slice(at).findIndex(x => x.type != 'pass'); passed(Q, h, log.slice(at, n < 0 ? undefined : at + n)); } }
@@ -690,9 +704,9 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     }
     const cost = pick.type == 'call' ? pick.amount : Math.min(Math.max(...bets.values()) - (bets.get(seat) || 0), h.players.find(p => p.seat == seat).stack); add(seat, cost);
     const board = codes(h.board), parts = SPLIT[h.game] || (double(h) ? h.boards : ['omaha']), In = h.players.filter(p => !out.has(p.seat)).map(p => ({seat: p.seat, v: parts.map(x => (SPLIT[h.game] ? partHand(x, h.game, openOf(h, p.seat), board) : best(h.game, openOf(h, p.seat), double(h) ? codes(x) : board))?.k ?? -1)}));
-    let from = 0; const pots = [];
+    let from = 0, bids = h.log.reduce((n, e) => n + (e.type == 'bid' ? e.amount : 0), 0); const pots = []; // bids lie in the first pot
     for (const to of [...new Set(In.map(p => paid.get(p.seat)))].sort((a, b) => a - b)) {
-      const pot = [...paid.values()].reduce((n, x) => n + Math.min(x, to) - Math.min(x, from), 0), L = In.filter(p => paid.get(p.seat) >= to), me = L.find(p => p.seat == seat); from = to;
+      const pot = [...paid.values()].reduce((n, x) => n + Math.min(x, to) - Math.min(x, from), bids), L = In.filter(p => paid.get(p.seat) >= to), me = L.find(p => p.seat == seat); from = to; bids = 0;
       if ([...paid.values()].filter(x => x >= to).length < 2) continue; // nobody called that
       const share = i => { const top = Math.max(...L.map(p => p.v[i])); return top < 0 && i ? share(0) : me.v[i] == top ? 1 / L.filter(p => p.v[i] == top).length : 0; }; // all bust: the Omaha hand takes that part too
       pots.push([pot, me ? parts.reduce((n, _, i) => n + share(i), 0) / parts.length : 0]);
@@ -816,7 +830,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     Q.push([() => { grab(me()); hint(); }]);
   }
   function clearHand(still) {
-    hush(false); home(true); strike(); marked([]); netted(); pips();
+    auction.clear(); hush(false); home(true); strike(); marked([]); netted(); pips();
     for (const p of P) { still ? p.ce.forEach(drop) : mucked(p); p.ce = []; p.cut = 0; unpeek(p); drop(p.chips); p.chips = null; p.bet = 0; p.word = ''; rest(p); drew(p); p.el.classList.remove('win', 'out'); }
     noOdds(); faded = two = false; words(); [...bEl, ...rEl].forEach(c => still ? drop(c) : retire(c, fade(c, 220))); bEl = []; rEl = [];
     msgBase = outcomeText = ''; baseNote(); $('.made').textContent = ''; setPot([], true);
@@ -1168,16 +1182,16 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
       const hp = inHand(p), who = S.people.find(x => x.seat == p.seat); if (who) money(p, still);
       // What is written on the plate until something else happens.
       const plate = S.house && who && !(S.flip && !house.busy()) ? house.plate(p.seat) : null; // the question of a flip comes after the round
-      const word = plate ? plate.word : side.sum(p) || (S.flip ? S.flip.in.includes(who?.id) ? 'In' : !p.i && S.flip.yours === false ? 'Not in' : '' : flipped() && !hp ? 'Not in' : hp?.folded && !r?.won.has(p.seat) ? 'Fold' : hp?.ready ? 'Ready' : S.run_twice?.twice?.includes(p.seat) ? 'Twice' : hp?.all_in && !p.eq ? 'All in' : '');
+      const word = plate ? plate.word : side.sum(p) || (auctioning(H) && hp && !p.i ? auction.plate(p.seat) : S.flip ? S.flip.in.includes(who?.id) ? 'In' : !p.i && S.flip.yours === false ? 'Not in' : '' : flipped() && !hp ? 'Not in' : hp?.folded && !r?.won.has(p.seat) ? 'Fold' : hp?.ready ? 'Ready' : S.run_twice?.twice?.includes(p.seat) ? 'Twice' : hp?.all_in && !p.eq ? 'All in' : '');
       if (who && (word != p.word || still)) { p.word = word; if (!p.tm || word || still) rest(p); }
       p.el.classList.toggle('out', !!who && (plate ? plate.out : S.flip || word == 'Not in' ? word == 'Not in' : (hp ? hp.folded : !!H && !H.done || who.sitting_out || !who.stack)));
       p.el.classList.toggle('win', !!(who && (plate?.win || hp && r?.won.has(p.seat))));
       const bet = hp && !H.done ? hp.bet : 0;
       if (p.bet != bet || !!p.chips != !!bet) { drop(p.chips); p.chips = bet ? mkChips(bet, ...g.bets[p.i]) : null; p.bet = bet; }
       if (p.chips) { if (still) p.chips.a.style.visibility = ''; lean(p.chips, p.i); place(p.chips, ...g.bets[p.i]); }
-      drew(p, offered(H) == p.seat ? [] : hp?.drew); cards(p, hp, still);
+      drew(p, offered(H) == p.seat ? [] : hp?.drew); if (p.i && auctioning(H) && hp) bidTag(p, auction.plate(p.seat)); cards(p, hp, still);
     }
-    two = !!H?.boards; words(); root.classList.toggle('split', !!SPLIT[H?.game] || double(H));
+    two = !!H?.boards; auction.draw(); words(); root.classList.toggle('split', !!SPLIT[H?.game] || double(H));
     const base = two && !double(H) ? H.log.filter(e => e.type == 'street' && !e.run).reduce((n, e) => n + (STREET[e.name] || 0), 0) : 0;
     const row = (L, run, from = 0) => codes(L).slice(from).map((code, i) => ({code, k: from + i, run}));
     const lay = (els, want, cls) => {
@@ -1220,7 +1234,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
       const open = !mine && all; c.offer = off && i == L.length - 1; c.pub = !mine && !all && !!L[i] || c.offer; if (mine && hp.passing) c.sel = hp.passing.includes(L[i]); else if (!mine || !markable()) c.sel = false; // on their way out, until everybody is ready
       if (open && !c.open && !still && !news) return;
       if (L[i]) { if (c.code != L[i] || !c.classList.contains('up')) { face(c, L[i]); upNow(c); } }
-      else if (c.code) { c.code = null; c.classList.remove('up', 'flat'); }
+      else if (c.code) blank(c);
       c.open = open; if (c.offer) c.style.zIndex = 40; else if (!mine) c.style.zIndex = open ? 25 : ''; still ? place(c, ...spotOf(p, i)) : 0;
     });
     if (!still) refan(p);
@@ -1252,6 +1266,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
       const L = H.players.filter(p => p.ready === false), n = PASS[H.street]; if (markable()) return task().ask;
       return L.length && L.length < 3 && mine()?.ready ? `Waiting for ${L.map(p => nameOf(p.seat)).join(' and ')}` : mine()?.ready ? `Waiting for ${L.length} players` : `Everybody passes ${n} to the left`;
     }
+    if (auctioning(H)) return auction.question();
     if (task() && choosing(H) && markable()) return ready ? 'Goes out on your turn' : task().ask;
     if (turn?.legal.draw) return 'Pick cards to replace';
     if (turn?.legal.draw_keep) return 'Everybody saw it. Keep it?';
@@ -1276,7 +1291,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   }
   const askT = setInterval(() => {
     if (!S || queue) return;
-    if (S.run_twice || S.flip || S.rebuy_wait) { msgBase = under(); if (!msg.t) baseNote(); }
+    if (S.run_twice || S.flip || S.rebuy_wait || auctioning(H)) { msgBase = under(); if (!msg.t) baseNote(); }
   }, 200);
   /* Drawmaha's draw: tap the cards that go, then draw. One card may come face up: everybody sees it, and you keep it or swap it for one face down */
   const picking = () => !!(turn?.legal.draw || turn?.legal.pick), deciding = () => !!turn?.legal.draw_keep;
@@ -1344,8 +1359,8 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     if (!same) stopClock(); // before the others light up: whose turn it was may be one of them
     if (S.passing || waits.length) lights();
     if (same || !t) return;
-    clock = {key, t, p: P[t.seat], bank: false, said: false, alerted: t.deadline - serverNow() < 8e3, ticked: 5};
-    clock.p.el.classList.add('act'); sweepRing(t.deadline, TURN); tickT = setInterval(tick, 200); tick();
+    clock = {key, t, p: P[t.seat], bank: false, said: false, alerted: t.deadline - serverNow() < 8e3, ticked: auctioning(S.hand) ? 2 : 5};
+    clock.p.el.classList.add('act'); sweepRing(t.deadline, auctioning(S.hand) ? 5e3 : TURN); tickT = setInterval(tick, 200); tick();
   }
   function sweepRing(end, full) {
     const at = serverNow(), left = Math.max(0, end - at); clock.anim?.cancel(); clock.off = at - performance.now(); clock.sweep = [end, full];
@@ -1378,9 +1393,12 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   const cur = h => Math.max(0, ...h.players.map(p => p.bet));
   /** Chips to call right now, whether or not it is your turn. */
   function price(s) { const h = s.hand, m = h.players.find(x => x.seat == s.you.seat); return s.legal ? s.legal.call || 0 : Math.min(Math.max(0, cur(h) - m.bet), m.stack); }
+  /* A bid is made with the slider for a raise. It is nobody's turn, so it has a turn of its own: from 0 up, and the middle button is for no bid. */
+  const bidding = () => !!turn?.bid, bidTurn = s => ({bid: true, hand: s.hand.hand, key: 'bid ' + s.hand.hand, legal: {raise: {kind: 'bid', min: 0, max: s.bid.most, pot: null}, call: null, check: false, fold: false}});
   const canRaise = () => !!(turn && L().raise);
   const unit = () => { const bb = bigBlind; return [5000, 1000, 500, 100, 25, 5].find(u => u <= bb / 2) || 1; };
   function presets() {
+    if (bidding()) { const {max} = lim(), all = max >= mine().stack; return [...[1, 2, 4].map(n => [n + 'x', n * bigBlind]).filter(([, v]) => v < max), [all ? 'All in' : 'Max', max]]; }
     const {min, max, pot: full} = lim(), bb = H.log.find(e => e.type == 'straddle')?.amount || bigBlind, u = unit(), c = cur(H), all = max >= whole();
     const round = v => Math.round(v / u) * u, pt = f => round(c + f * (H.pot + (L().call || 0))), top = all ? ['All in', max] : ['Pot', max];
     const list = min == max ? [top] : H.street == 'preflop' && c <= bb ? [['Min', min], ['2.5x', round(2.5 * bb)], ['3x', 3 * bb], ...(all ? [['4x', 4 * bb]] : []), top]
@@ -1390,7 +1408,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   const v2f = v => { const {min, max} = lim(); return max <= min ? 1 : Math.pow((v - min) / (max - min), 1 / 3); };
   const f2v = f => { const {min, max} = lim(), u = unit(); return f >= 1 ? max : Math.max(min, Math.min(max, Math.round((min + (max - min) * Math.pow(f, 3)) / u) * u)); };
   // On a phone the sizes stay hidden until Raise is pressed, unless there is only one size.
-  const closed = () => !g.big && !bar.classList.contains('sizing') && lim().min < lim().max;
+  const closed = () => !g.big && !bidding() && !bar.classList.contains('sizing') && lim().min < lim().max;
   function sizes(open) { bar.classList.toggle('sizing', open); if (!open) unghost(); setVal(val, open && 'set'); }
   function unghost() { drop(ghost); ghost = null; if (S && me().chips) me().chips.style.opacity = ''; }
   const along = f => `calc(14px + ${f} * (100% - 28px))`;
@@ -1398,11 +1416,11 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     const {min, max, kind} = lim(); v = Math.max(min, Math.min(max, v)); val = v;
     if (why && !g.big) bar.classList.add('sizing');
     const f = v2f(v); $('.knob').style.left = along(f); $('.track u').style.width = `calc(${f} * (100% - 28px))`;
-    const verb = {bet: 'Bet', complete: 'Complete'}[kind] || 'Raise', t = closed() ? verb : v >= whole() ? 'All in ' + fmt(v) : verb + (kind == 'bet' ? ' ' : ' to ') + fmt(v);
+    const verb = {bet: 'Bet', complete: 'Complete'}[kind] || 'Raise', t = closed() ? verb : kind == 'bid' ? v ? (v >= mine().stack ? 'All in ' : 'Bid ') + fmt(v) : 'Bid' : v >= whole() ? 'All in ' + fmt(v) : verb + (kind == 'bet' ? ' ' : ' to ') + fmt(v);
     label(B.raise, B.raise.children[0], t, 12); $('.amount').textContent = fmt(v);
     root.querySelectorAll('.p').forEach(b => b.classList.toggle('on', +b.dataset.v == v));
     track.setAttribute('aria-valuemin', min); track.setAttribute('aria-valuemax', max); track.setAttribute('aria-valuenow', v); track.setAttribute('aria-valuetext', fmt(v));
-    if (why) { if (!ghost) { ghost = mkChips(v, ...g.bets[0], true); ghost.a.onclick = exact; } fill(ghost, v); if (me().chips) me().chips.style.opacity = 0; }
+    if (why && !bidding()) { if (!ghost) { ghost = mkChips(v, ...g.bets[0], true); ghost.a.onclick = exact; } fill(ghost, v); if (me().chips) me().chips.style.opacity = 0; }
   }
   function sizing() {
     const list = presets();
@@ -1412,7 +1430,14 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     list.slice(1, -1).forEach(([, v]) => { const s = document.createElement('s'); s.style.left = along(v2f(v)); track.insertBefore(s, $('.knob')); });
   }
   function ask(silent) {
-    turn = {hand: H.hand, turn: H.turn, key: keyOf(S), legal: S.legal}; const draws = picking() || deciding(); mode(draws ? 'wait' : 'act');
+    if (wantsBid(S)) {
+      turn = bidTurn(S); mode('act'); bar.classList.add('bidding', 'sizing'); label(B.call, B.call.children[0], 'No bid', 10); B.raise.classList.remove('none'); $('.size').classList.remove('none'); $('.size').inert = false;
+      sizing(); setVal(presets()[Math.min(1, presets().length - 1)][1], 'set'); t0 = performance.now(); refan(me()); msgBase = under(); baseNote();
+      if (auction.asks() && !silent) { snd.turn(); buzz([12, 60, 12]); } return live(msgBase);
+    }
+    turn = {hand: H.hand, turn: H.turn, key: keyOf(S), legal: S.legal};
+    if (L().take) { mode('wait'); auction.turn(); msgBase = under(); baseNote(); if (!silent && told != keyOf(S)) { snd.turn(); buzz([12, 60, 12]); } told = keyOf(S); if (document.title != 'Your turn') wasTitle = document.title; document.title = 'Your turn'; return live(msgBase); }
+    const draws = picking() || deciding(); mode(draws ? 'wait' : 'act');
     if (draws) { msgBase = under(); baseNote(); drawBtns(); refan(me()); if (ready && turn.legal.pick) return void setTimeout(() => ready && picking() && drawIt(), rnd(250, 700)); }
     callText(); const can = !!L().raise; B.raise.classList.toggle('none', !can); $('.size').classList.toggle('none', !can); ($('.size').inert = !can);
     if (can) { sizing(); setVal(presets()[0][1]); }
@@ -1422,11 +1447,15 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     document.title = 'Your turn'; live(draws ? msgBase : 'Your turn. ' + B.call.children[0].textContent);
   }
   function endTurn() {
-    if (!turn) return; const draws = picking() || deciding(); mix(false); turn = null; $('.rollit').hidden = true; unghost(); if (draws) { drawBtns(); msgBase = under(); if (!msg.t) baseNote(); } if ($('.type').open) $('.type').close();
+    if (!turn) return; const draws = picking() || deciding(), bid = bidding(); mix(false); turn = null; bar.classList.remove('bidding'); if (bid) refan(me()); $('.rollit').hidden = true; unghost(); if (draws) { drawBtns(); msgBase = under(); if (!msg.t) baseNote(); } if ($('.type').open) $('.type').close();
     if (document.title == 'Your turn') document.title = wasTitle; if (root.contains(document.activeElement)) document.activeElement.blur();
   }
   function commit(d, a, amount) {
     const l = d.legal, key = d.key; endTurn(); mode('wait');
+    if (d.bid) { // as if it had arrived: only this page is told how much, by the server too
+      const n = a == 'raise' ? amount : 0; S.bid.yours = n; S.hand.auction.said.push(S.you.seat); draw();
+      return Promise.resolve(send('bid', {hand: d.hand, amount: n})).catch(e => { if (e.message == 'stale' || bye.signal.aborted || S.hand?.hand != d.hand || !S.bid) return; S.bid.yours = null; draw(); note('That did not go through. Try again', 2200); });
+    }
     const msg = {hand: d.hand, turn: d.turn, action: a == 'fold' ? 'fold' : a == 'raise' ? l.raise.kind : l.check ? 'check' : 'call'};
     if (a == 'raise') msg.amount = amount;
     deliver(key, 'act', msg);
@@ -1451,12 +1480,12 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   for (const n of ['pointerdown', 'keydown']) on(window, n, () => pressed = performance.now(), {capture: true});
   const early = () => turn && pressed - t0 < EARLY;
   function aimed(a) {
-    if (seen == null) return;
+    if (seen == null || bidding()) return;
     pre = {a, c: seen, st: S.hand?.street}; const same = a != 'call' || seen == (L().call || 0), r = planned(turn.legal);
     if (r) commit(turn, r); else if (!same) note('The bet changed. Choose again', 1800);
   }
   function act(a) {
-    if (!turn) return; if (picking()) return a == 'call' && drawIt(true); if (deciding()) return; if (early() && a != 'raise') return aimed(a);
+    if (!turn || L().take || bidding() && a == 'fold') return; if (picking()) return a == 'call' && drawIt(true); if (deciding()) return; if (early() && a != 'raise') return bidding() || aimed(a);
     if (a == 'fold' && free()) { B.fold.classList.remove('shake'); void B.fold.offsetWidth; B.fold.classList.add('shake'); note('Checking is free'); return; }
     if (a != 'raise' || canRaise()) commit(turn, a, val);
   }
@@ -1465,7 +1494,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     const b = B[n], off = () => b.classList.remove('dn');
     on(b, 'pointerdown', () => { b.classList.add('dn'); buzz(6); });
     for (const e of ['pointerup', 'pointerleave', 'pointercancel']) on(b, e, off);
-    on(b, 'click', e => n != 'raise' || !turn ? act(n) : e.detail && early() ? aimed('any') : closed() ? sizes(true) : act(n));
+    on(b, 'click', e => n != 'raise' || !turn || bidding() ? act(n) : e.detail && early() ? aimed('any') : closed() ? sizes(true) : act(n));
   }
   $('.a.shut').onclick = () => { if (canRaise()) sizes(false); };
   /* bet track: follows the finger, clicks into presets */
@@ -1508,7 +1537,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   const step = n => canRaise() && setVal(val + n * bigBlind, 'drag'), up = e => step(e.shiftKey ? 5 : 1), down = e => step(e.shiftKey ? -5 : -1);
   const KEYS = {f: () => turn ? act('fold') : plan('fold'), c: () => turn ? act('call') : $('.dr').hidden ? plan('call') : drawIt(), y: () => turn ? early() && aimed('any') : plan('any'), r: () => $('.rabbit').hidden ? canRaise() && B.raise.click() : $('.rabbit').click(),
     o: () => mix(true), enter: exact, m: mute, g: e => cycle(...e.shiftKey ? ['felt', 'Felt colour'] : ['cloth', 'Felt']), b: () => cycle('pat', 'Card back'), d: () => picking() ? drawIt(false) : cycle('deck', 'Suit colours'), u: () => cycle('unit', 'Amounts'), x: () => FACES.length && cycle('face', 'Cards'), arrowup: up, arrowright: up, arrowdown: down, arrowleft: down};
-  for (const i of [1, 2, 3, 4, 5, 6, 7]) KEYS[i] = () => !$('.join').hidden ? i < 3 && join(i == 1) : !$('.unflip').hidden ? i == 2 && unflip() : !$('.buy').hidden ? i < 3 && buy(i == 1) : picking() ? pick(me().ce[i - 1]) : deciding() ? i < 3 && keepIt(i == 1) : !$('.twice').hidden ? i < 3 && answer(i == 2) : turn ? canRaise() && root.querySelectorAll('.p')[i - 1]?.click() : pick(me().ce[i - 1]);
+  for (const i of [1, 2, 3, 4, 5, 6, 7]) KEYS[i] = () => auctioning(H) && !bidding() ? auction.press(i - 1) : !$('.join').hidden ? i < 3 && join(i == 1) : !$('.unflip').hidden ? i == 2 && unflip() : !$('.buy').hidden ? i < 3 && buy(i == 1) : picking() ? pick(me().ce[i - 1]) : deciding() ? i < 3 && keepIt(i == 1) : !$('.twice').hidden ? i < 3 && answer(i == 2) : turn ? canRaise() && root.querySelectorAll('.p')[i - 1]?.click() : pick(me().ce[i - 1]);
   on(window, 'keydown', e => {
     if (!S || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.('input,textarea,select,[contenteditable]')) return;
     const k = e.key.toLowerCase(), f = mixing() ? MIX[k] || (/^[r\d]$/.test(k) ? null : KEYS[k]) : KEYS[k]; if (!f || (e.repeat || e.shiftKey && k != 'g') && !k.startsWith('arrow')) return;
@@ -1567,17 +1596,18 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   /** Puts the right buttons on screen for the newest state. Only one set exists at a time. */
   function controls(silent = quiet) {
     const h = S.hand, m = h && !h.done && h.players.find(x => x.seat == S.you.seat && x.person == S.you.id), key = keyOf(S);
-    if (turn && key != turn.key) endTurn();
+    if (turn && (turn.bid ? !wantsBid(S) || turn.hand != h?.hand : key != turn.key)) endTurn();
     const away = S.you.sitting_out, live = m && !m.folded;
-    bar.classList.toggle('none', S.you.watching || !!S.house || !h && S.table.status == 'waiting' || !!S.flip || flipped() || away && !live || m && choosing(h));
+    bar.classList.toggle('none', S.you.watching || !!S.house || !h && S.table.status == 'waiting' || !!S.flip || flipped() || away && !live || m && choosing(h) && !wantsBid(S));
     if (auto && auto.key != key) { clearTimeout(auto.t); auto = null; }
     if (!key) legalAt = null; else if (legalAt?.key != key) legalAt = {key, t: performance.now()};
     if (key != sent) sent = key ? '' : sent;
-    if (key && key == sent || auto || S.guess) mode('wait');
+    if (wantsBid(S)) { if (!queue && !turn) ask(silent); else if (!turn) mode('wait'); }
+    else if (key && key == sent || auto || S.guess) mode('wait');
     else if (key && !queue) {
       if (!turn) {
         if (!bar.classList.contains('before')) seen = null;
-        if (S.legal.draw || S.legal.draw_keep || S.legal.pick) pre = null;
+        if (S.legal.draw || S.legal.draw_keep || S.legal.pick || S.legal.take) pre = null;
         const now = pre?.t && performance.now() - pre.t < 700, a = planned(S.legal);
         if (a) {
           const d = {hand: h.hand, turn: h.turn, key, legal: S.legal}, wait = now ? 0 : Math.max(0, rnd(800, 3000) - (performance.now() - legalAt.t));
@@ -1671,7 +1701,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
         return draw();
       }
       const acts = same && b.log.length > a.log.length && b.turn - a.turn - b.log.slice(a.log.length).filter(e => e.type == 'pass').length < 3; // more than that was missed, not seen
-      const deals = !same && b && (b.kind == 'flip' || !b.done && b.turn < 2 && b.log.filter(e => e.type == 'street').length == (b.bomb ? 2 : 1)); // a bomb pot starts with the flop out
+      const deals = !same && b && (b.kind == 'flip' || !b.done && b.turn < 2 && b.log.filter(e => e.type == 'street').length == (b.bomb && !b.auction ? 2 : 1)); // a bomb pot starts with the flop out
       if (acts || deals) {
         flush(); S = state; H = b; if (!S.run_twice) { msgBase = ''; if (!msg.t) baseNote(); }
         const t = timed(); if (clock && clock.key != (t && timerKey(t))) stopClock(); if (waits.length && !S.passing) lights();
@@ -1705,6 +1735,13 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   on(document, 'visibilitychange', () => { if (document.hidden && queue) { flush(); draw(true); } if (document.hidden) house.finish(); });
   $('.knob').innerHTML = `<svg viewBox="-18 -18 36 36">${chipTop(KS[5], 18, 12)}</svg>`;
   layout(); ro.observe(stage); btn.hidden = true;
+  auction = mountAuction({geo: () => g, state: () => S, hand: () => H, now: serverNow, busy: () => !!queue, rushing: () => rush, fmt, live, buzz, mkCard, face, turnUp, upNow, size, place, mv, dealTo, drop, pan,
+    under() { msgBase = under(); if (!msg.t) baseNote(); },
+    take(lot) { if (turn?.legal.take) played({action: 'take', cards: [lot]}); },
+    away: c => retire(c, fade(c, 260)),
+    bid(seat, n, word) { const p = P[seat]; p.stack -= n; money(p); p.i ? bidTag(p, word) : speak(p, word, true); if (n && !rush) slide(mkChips(n, ...g.seats[p.i]), g.px, potEl.at[1], 520); setPot([pot + n]); },
+    give(p, els) { p.ce.push(...els); const n = p.ce.length; p.ce.forEach((c, i) => { c.classList.toggle('fan', n > 2); c.classList.toggle('mine', !p.i); if (c.code) face(c, c.code); c.style.zIndex = p.i ? 25 : 30 + i; const w = p.i ? g.sw : g.hw; rush ? size(c, w) : widen(c, w); mv(c, ...spotOf(p, i).slice(0, 2), {r: spotOf(p, i)[2], s: spotOf(p, i)[3], ms: 460}); }); },
+    turnOver() { words() /* a flop may follow at once */; for (const p of P) if (!p.i) { p.word = ''; rest(p); } else { drew(p); p.el.classList.remove('beside'); p.ce.forEach(c => { if (c.code) blank(c); c.style.zIndex = ''; c.open = c.pub = false; }); if (p.ce.length) p.ce.forEach((c, i) => { const [x, y, r, s] = spot(p, i, p.ce.length); mv(c, x, y, {r, s, ms: 420}); }); } }});
   house = mountRound({root, stage, P, geo: () => g, choose: $('.choose'), send, now: serverNow, idle() { draw(); idle(); }, fmt, live, buzz, note, mkCard, face, turnUp, upNow, put, mv, dealTo, mkChips, lean, slide, pan,
     under() { msgBase = under(); if (!msg.t) baseNote(); }, redraw(s) { S = s; draw(); }});
   return {

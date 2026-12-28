@@ -41,6 +41,7 @@ Safari, Firefox, a real phone, sound (listen to it), and how motion feels.
 - Run `tools/check_watch.py`: the page of somebody who watches, at five sizes: every phase of poker and of a round, nobody called "You", no buttons for players.
 - `tools/check_table.py --only sweats`: showing your cards to somebody who has folded: where the cards lie with bets out, and the button and question. `tools/check_sweat.py`: the same with three pages on a real server.
 - Run `tools/check_rake.py`: the form, the end of a hand, the ledger, Settle up, the rules and the hand read again, with rake.
+- Run `tools/check_auction.py`: bids, picks, the five seconds and the cards turned over, at five sizes, and that no face of a card that was turned over is left in the page. Look at the pictures.
 - Run `tools/check_zoom.py`: a phone can never get stuck zoomed in.
 - Run `tools/check_settings.py`: how the next game is picked (in order, random, dealer's choice) in the settings, on the page for a new table, random games at the table, and what the host, a co-host and a player find in the settings, and the marks for people on phones.
 - Run `tools/check_people.py`: sitting somebody out, one ledger line for one person, what the host sees of somebody who comes back.

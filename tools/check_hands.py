@@ -25,6 +25,11 @@ def step(s, r, wild):
         p = next(i for i, yes in t.asked.items() if yes is None)
         t.command(p, {"type": "run_twice", "yes": True}, s.now)
         return True
+    if t.hand and t.hand.waiting == "bids":
+        s.now += 1
+        seat = r.choice(t.hand.unsaid())
+        t.command(t.dealt[seat], {"type": "bid", "hand": t.hand_id, "amount": r.choice([0, r.randint(0, most := t.hand.may_bid(seat)), most])}, s.now)
+        return True
     if t.hand and t.hand.waiting:
         s.now += 3
         t.tick(s.now)
@@ -38,6 +43,8 @@ def step(s, r, wild):
     if legal["draw"]:
         cards = r.sample(range(first := legal["draw"].get("from", 0), first + 5), r.choice([0, 1, 1, 2, 5]))
         s.act("draw", cards=cards, **({"open": True} if len(cards) == 1 else {}))
+    elif lots := legal.get("take"):
+        s.act("take", cards=[r.choice(lots)])
     elif legal["draw_keep"]:
         s.act("draw_keep", keep=r.random() < .5)
     elif pick := legal.get("pick"):
@@ -98,6 +105,7 @@ def one(job):
                 count += 1
                 words = g.locator(".rv-now").inner_text() + g.locator(".rv-table").inner_text()
                 need(not any(x in words for x in ("undefined", "null", "NaN", "[object")), f"{kind}: odd words in {words!r}")
+                if (" bids " in words or " picks " in words) and kind == "showdown": g.screenshot(path=f"{out}/{game}-{size}-auction-{'picks' if ' picks ' in words else 'bids'}.png")
                 if kind in ("kept", "refused") and "open" in words: g.screenshot(path=f"{out}/{game}-{size}-{kind}-open.png")
             whole = g.locator("#review").inner_text()
             need(not any(x in whole for x in ("undefined", "NaN", "[object")), f"{kind}: odd words")

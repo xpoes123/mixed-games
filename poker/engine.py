@@ -11,15 +11,15 @@ from dataclasses import asdict
 from pokerkit import Automation, BettingStructure, Card, Deck, Mode, Opening, RankOrder, State, Street
 from pokerkit import state as ops
 
-from poker.games import BOARD, CAP, DOUBLE, GAMES, READY, SEATS, SPLITS, Stakes, can_straddle, flip_streets, name_of, passing
-from poker.hands import RANKS, describe, halves, hand_type, usual
+from poker.games import BOARD, CAP, DOUBLE, GAMES, LOTS, MOST_BID, READY, SEATS, SPLITS, Stakes, can_straddle, flip_streets, name_of, passing
+from poker.hands import RANKS, best_lot, describe, halves, hand_type, usual
 
 # PokerKit's warnings can contain cards, and Python prints warnings to stderr.
 warnings.filterwarnings("ignore", module=r"pokerkit\.")
 
 MAX_SEATS = 6
 CARDS = [r + s for r in RANKS for s in "cdhs"]
-ACTIONS = ("fold", "check", "call", "bet", "raise", "complete", "draw", "draw_keep", "discard", "split", "pass")
+ACTIONS = ("fold", "check", "call", "bet", "raise", "complete", "draw", "draw_keep", "discard", "split", "pass", "take")
 PICKS = ("discard", "split")  # what a street without new cards asks for (games.py): one card, or as many as SPLITS says
 LIMITS = {"fixed": BettingStructure.FIXED_LIMIT, "pot": BettingStructure.POT_LIMIT, "no": BettingStructure.NO_LIMIT}
 AUTOMATIONS = tuple(set(Automation) - {Automation.CARD_BURNING, Automation.HOLE_DEALING, Automation.BOARD_DEALING})
@@ -46,6 +46,8 @@ class _State(State):
     drop = None  # what the house takes: a function of (chips others matched, is there a flop) or None. See `pots`
     raked = 0
     _raking = False
+    bids = None  # Auction: what each player paid for the pick. It lies in the main pot and nobody has to match it, so it makes no side pot
+    potted = 0  # all pots together when they are paid, the rake included
 
     @property
     def fixed(self):
@@ -131,6 +133,16 @@ class _State(State):
             self.standing_pat_or_discarding_statuses[i] = False
         self._update_dealing()
 
+    def take_bids(self, amounts):
+        self.bids, self.ante_trimming_status = list(amounts), False
+        for i, amount in enumerate(amounts):
+            self.stacks[i] -= amount
+            self.payoffs[i] -= amount
+
+    def get_effective_ante(self, player_index):
+        """Once the antes are posted, only `pots` asks this: for chips that are in the main pot whatever the others put in."""
+        return self.bids[player_index] if self.bids else super().get_effective_ante(player_index)
+
     def run_twice(self):
         """What PokerKit does itself when everyone picks two runouts. It never asks in tournament mode, which we need for the showing."""
         if not self.all_in_status or not self.board_dealing_count or self.runout_count:
@@ -156,7 +168,7 @@ class _State(State):
                 parts = [(None, part)]
                 if len(self.hand_types) > 1 and halves(self.hand_types)[0] != "high":
                     parts = self._parts(part, lambda k: self._has(k, hole(i), board))
-                yield from ((board + 1 if two else None, k, i, x) for k, x in parts)
+                yield from ((board + 1 if two else None, k, i, x) for k, x in parts if x)  # a pot of one chip, a bid, has nothing for the second board
 
     def _has(self, k, hole, board):
         try:
@@ -175,9 +187,10 @@ class _State(State):
     def _begin_chips_pushing(self):
         """The one way to every payment, whatever the game: showdown or fold, one board or two, side pots or not. The rake goes here, before anything is split."""
         self._raking, flop = self.drop is not None, bool(self.board_cards) if any(street.board_dealing_count for street in self.streets) else bool(self.street_index)
+        put = sorted(-x - bid for x, bid in zip(self.payoffs, self.bids or [0] * self.player_count))
+        self.potted = sum(put) + sum(self.bids or []) - (put[-1] - put[-2])  # what nobody called is no part of the pot
         if self._raking:
-            put = sorted(-x for x in self.payoffs)
-            self.raked = self.drop(sum(put) - (put[-1] - put[-2]), flop)  # what nobody called is no part of the pot
+            self.raked = self.drop(self.potted, flop)
         super()._begin_chips_pushing()
         self._raking = False
 
@@ -274,6 +287,10 @@ class Hand:
                 hand.deal_next()
             elif action == "open":
                 hand.open_hands()
+            elif action == "bid":
+                hand.bid(seat, amount)
+            elif action == "order":
+                hand.close_bids(cards)
             else:
                 hand.act(seat, action, amount, cards, *flag)
         return hand
@@ -341,6 +358,8 @@ class Hand:
         self.early = 0  # how many entries of `actions` were a pass that others were still waited for on
         self.opening = False  # the next card is dealt face up, for the player to keep or refuse
         self.offer = None  # (player, card): that card, until they have decided
+        # Auction: `lots` in the middle, `bids` by player, `order` in which they pick, `taken` lot -> player. phase: None, "bids", "picks", "look" (all picks lie open), "over"
+        self.auction = {"phase": None, "lots": [], "bids": {}, "order": [], "tied": False, "taken": {}} if game in LOTS and not flip else None
         self.folded, self.shown, self.mucked = set(), set(), set()
         self.opened = set()  # face up for everyone from open_hands() on, whatever happens to the hand after
         self.seen = 0  # PokerKit operations already read
@@ -408,8 +427,13 @@ class Hand:
             if not s.status:
                 break
             player = s.hole_dealee_index
+            if player is not None and self.auction and self.auction["phase"] != "over":
+                if self.auction["phase"] or all(self.held):  # everybody has the one card they are dealt
+                    self._open_auction()
+                    break
             if player is not None:
-                card = self._next_card(self.tossed[player])
+                bought = self._bought(player)
+                card = bought[len(self.held[player]) - 1] if bought and self.held[player] else self._next_card(self.tossed[player])
                 if self.opening:
                     self.opening, self.offer = False, (player, card)
                     self.log.append({"type": "draw_open", "seat": self.seats[player], "card": self._face(card)})
@@ -429,8 +453,7 @@ class Hand:
             if s.folded_status:
                 # Everyone else folded. PokerKit leaves the winner's last bet out of the pot; count the part others matched.
                 [winner] = [i for i in s.player_indices if s.statuses[i]]
-                lost = [-x for i, x in enumerate(s.payoffs) if i != winner]
-                self.wins = [{"pot": 0, "half": None, "seat": self.seats[winner], "amount": sum(lost) + max(lost) - s.raked, "hand": None}]
+                self.wins = [{"pot": 0, "half": None, "seat": self.seats[winner], "amount": s.potted - s.raked, "hand": None}]
             if any("run" in w for w in self.wins):
                 self.log += [{"type": "win", **{k: w[k] for k in ("run", "pot", "half", "seat", "amount")}} for w in self.wins]
             for seat in self.seats:
@@ -493,9 +516,12 @@ class Hand:
 
     @property
     def waiting(self) -> str | None:
-        """Everyone is all in and has shown, and board cards are due. "runs": waiting for choose_runs(). "deal": it runs twice,
+        """"bids": in an auction, for bid() and close_bids(). "look": everybody has picked, and deal_next() turns the picks over and lets the hand go on.
+        Or everyone is all in and has shown, and board cards are due. "runs": waiting for choose_runs(). "deal": it runs twice,
         waiting for deal_next(), so that nobody holds a card before its time."""
         s = self.state
+        if self.auction and self.auction["phase"] in ("bids", "look"):
+            return self.auction["phase"]
         if self.done or not (s.all_in_status and s.board_dealing_count):
             return None
         return "deal" if self.runs == 2 else "runs" if self.ask_runs and not self.runs and self.state.board_count == 1 else None
@@ -525,10 +551,78 @@ class Hand:
         self._go()
 
     def deal_next(self) -> None:
-        if self.waiting != "deal":
+        if self.waiting not in ("deal", "look"):
             raise ValueError("no street is due")
+        if self.auction and self.waiting == "look":
+            self.auction["phase"] = "over"
+            self.log.append({"type": "turned"})
         self.actions.append([None, "deal", None, None])
         self._go()
+
+    # ---- the auction
+
+    def _open_auction(self):
+        a, n = self.auction, len(self.seats)
+        if not a["phase"]:
+            a["phase"], a["lots"] = "bids", [[self._next_card() for _ in range(LOTS[self.game])] for _ in range(n + 1)]
+            self.log.append({"type": "auction"})
+
+    def _bought(self, i):
+        """The cards player i has picked."""
+        return next((self.auction["lots"][lot] for lot, who in self.auction["taken"].items() if who == i), []) if self.auction else []
+
+    @property
+    def most(self) -> int:
+        """The highest bid there is, for who has the chips."""
+        return MOST_BID * self.stakes.big_blind
+
+    def may_bid(self, seat: int) -> int:
+        return min(self.most, self.state.stacks[self.seats.index(seat)])
+
+    def own_bid(self, seat: int) -> int | None:
+        """SECRET, but for who sits there."""
+        return self.auction["bids"].get(self.seats.index(seat))
+
+    def unsaid(self) -> list[int]:
+        """Seats that have not bid yet."""
+        return [n for i, n in enumerate(self.seats) if i not in self.auction["bids"]] if self.waiting == "bids" else []
+
+    def bid(self, seat: int, amount: int) -> None:
+        """Once for each player, and SECRET until close_bids(): only that they have bid is seen."""
+        if seat not in self.unsaid():
+            raise IllegalAction("not_allowed")
+        if type(amount) is not int or not 0 <= amount <= self.may_bid(seat):
+            raise IllegalAction("bad_amount")
+        self.auction["bids"][self.seats.index(seat)] = amount
+        self.actions.append([seat, "bid", amount, None])
+
+    def close_bids(self, order: list[int] | None = None) -> None:
+        """Who has said nothing bids 0. All bids go into the pot at once. `order`: seats, only for load(): equal bids were drawn."""
+        if self.waiting != "bids":
+            raise ValueError("no auction")
+        a, n = self.auction, len(self.seats)
+        bids = [a["bids"].get(i, 0) for i in range(n)]
+        if order is None:
+            drawn = secrets.SystemRandom().sample(range(n), n)
+            order = [self.seats[i] for i in sorted(drawn, key=lambda i: -bids[i])]
+        a["order"], a["tied"], a["phase"] = [self.seats.index(x) for x in order], len(set(bids)) < n, "picks"
+        a["bids"] = {i: bids[i] for i in a["order"]}
+        self.state.take_bids(bids)
+        self.log += [{"type": "bid", "seat": self.seats[i], "amount": bids[i]} for i in a["order"]]
+        self.actions.append([None, "order", None, list(order)])
+
+    def usual_lot(self) -> int:
+        """SECRET. For the player to pick, when they do not in time."""
+        a = self.auction
+        return best_lot([self.held[self._player][0][0]], {k: lot for k, lot in enumerate(a["lots"]) if k not in a["taken"]})
+
+    def _auction_view(self):
+        """While the picks lie open everybody sees them, and from then on nobody is sent them again before the hand is over."""
+        a = self.auction
+        return {"phase": a["phase"], "most": self.most, "said": [n for i, n in enumerate(self.seats) if i in a["bids"]],
+                "bids": None if a["phase"] == "bids" else [{"seat": self.seats[i], "amount": a["bids"][i]} for i in a["order"]], "tied": a["tied"],
+                "lots": None if a["phase"] == "over" and not self.done else
+                        [{"cards": [self._face(c) for c in lot], "seat": self.seats[a["taken"][k]] if k in a["taken"] else None} for k, lot in enumerate(a["lots"])]}
 
     def _go(self):
         try:
@@ -542,14 +636,17 @@ class Hand:
 
     @property
     def turn(self) -> int:
-        """Goes up by one with everything everybody can see. Choosing what to pass is not, so all of it is one turn."""
-        return len(self.actions) - self.early
+        """Goes up by one with everything everybody can see. Choosing what to pass is not, so all of it is one turn.
+        Nor does a bid count: that somebody has bid is told on its own, and nobody's turn is over with it."""
+        return sum(a[1] != "bid" for a in self.actions) - self.early
 
     @property
     def _player(self):
         s = self.state
         if self.offer:
             return self.offer[0]
+        if self.auction and self.auction["phase"] == "picks":
+            return self.auction["order"][len(self.auction["taken"])]
         return s.actor_index if s.stand_patter_or_discarder_index is None else s.stand_patter_or_discarder_index
 
     @property
@@ -605,6 +702,8 @@ class Hand:
             return legal
         if self.offer:
             return legal | {"draw_keep": True}
+        if self.auction and self.auction["phase"] == "picks":
+            return legal | {"take": [k for k in range(len(self.seats) + 1) if k not in self.auction["taken"]]}
         if (pick := self._pick()) is not None:
             return legal | {"pick": {"do": pick, "count": self._count(pick)}}
         if s.stand_patter_or_discarder_index is not None:
@@ -627,7 +726,7 @@ class Hand:
 
     def act(self, seat: int, action: str, amount: int | None = None, cards: list[int] | None = None,
             flag: bool | None = None) -> None:
-        """`flag`: with "draw", deal the one new card face up; with "draw_keep", keep it."""
+        """`cards`: with "take", the number of the lot. `flag`: with "draw", deal the one new card face up; with "draw_keep", keep it."""
         if self.done:
             raise IllegalAction("hand_over")
         if seat is None or seat != self.to_act and seat not in self.to_pass:
@@ -652,6 +751,8 @@ class Hand:
         if picking:
             ok = type(cards) is list and all(type(c) is int and 0 <= c < len(self.held[i]) for c in cards) \
                 and len(set(cards)) == len(cards) == self._count(action) and flag is None
+        elif action == "take":
+            ok = type(cards) is list and len(cards) == 1 and type(cards[0]) is int and cards[0] in legal["take"] and flag is None
         elif action != "draw":
             ok = cards is None and (type(flag) is bool if action == "draw_keep" else flag is None)
         else:
@@ -661,7 +762,7 @@ class Hand:
         if not ok:
             raise IllegalAction("bad_cards")
 
-        entry = {"type": action, "seat": seat} | ({} if picking else {"amount": amount})
+        entry = {"type": action, "seat": seat} | ({} if picking or action == "take" else {"amount": amount})
         if action == "draw":
             entry = {"type": "draw", "seat": seat, "count": len(cards)} | ({"open": True} if flag else {})
         elif action == "draw_keep":
@@ -677,6 +778,10 @@ class Hand:
                 if action == "split":
                     self.split.add(i)
                 s.picked(order)
+            elif action == "take":
+                self.auction["taken"][cards[0]] = i
+                if len(self.auction["taken"]) == len(self.seats):
+                    self.auction["phase"] = "look"
             elif action == "draw":
                 self.opening = bool(flag)
                 s.stand_pat_or_discard("".join(self.held[i][c][0] for c in cards))
@@ -746,6 +851,8 @@ class Hand:
         held, shown, live = self.held[i], show or i in self.shown or i in self.opened, self.state.statuses[i]
         if self.offer and self.offer[0] == i:
             held = [*held, [self.offer[1], True]]
+        if self.auction and self.auction["phase"] in ("picks", "look"):
+            held = [*held, *([c, True] for c in self._bought(i))]
         if i == viewer:
             return [self._face(c) | {"visible": shown or (up and live)} for c, up in held]
         if shown:
@@ -794,10 +901,12 @@ class Hand:
         for w in self.wins:
             won[w["seat"]] += w["amount"]
         put = {n: start[n] - self.state.stacks[i] - self.aside[i] + won[n] for i, n in enumerate(self.seats)}
-        live, pots, under = [n for i, n in enumerate(self.seats) if i not in self.folded], [], 0
-        for level in sorted({put[n] for n in live} - {0}):
-            pots.append({"amount": sum(min(x, level) - min(x, under) for x in put.values()), "seats": [n for n in live if put[n] >= level]})
-            under = level
+        bids = {n: self.state.bids[i] if self.state.bids else 0 for i, n in enumerate(self.seats)}
+        put = {n: x - bids[n] for n, x in put.items()}
+        live, pots, under, more = [n for i, n in enumerate(self.seats) if i not in self.folded], [], 0, sum(bids.values())
+        for level in sorted({put[n] for n in live} - (set() if more else {0})):  # bids lie in the first one, also for who could put in no more than that
+            pots.append({"amount": more + sum(min(x, level) - min(x, under) for x in put.values()), "seats": [n for n in live if put[n] >= level]})
+            under, more = level, 0
         return pots
 
     def view(self, seat: int | None) -> dict:
@@ -812,6 +921,7 @@ class Hand:
             **({"boards": [[self._face(c) for c in self._board(run)] for run in (1, 2)]} if self.state.board_count == 2 else {}),
             "pot": sum(w["amount"] for w in self.wins) + s.raked if self.done else s.total_pot_amount,
             **({"rake": s.raked} if self.done and s.raked else {}),
+            **({"auction": self._auction_view()} if self.auction else {}),
             "pots": self._pots_were() if self.done else [{"amount": p.amount, "seats": [self.seats[i] for i in p.player_indices]}
                                                          for p in s.pots],
             "players": [{"seat": n, "stack": s.stacks[i] + self.aside[i], "bet": s.bets[i], "folded": i in self.folded,

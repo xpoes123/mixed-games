@@ -34,7 +34,7 @@ def hands(t, n, now=NOW, restart=False):
             now = max(now, t._deal_at())
             due(t, now)
         seen.append(t.hand.game)
-        fold_out(t, now)
+        now = fold_out(t, now)
         if restart:
             t = reload(t, now)
     return seen, now, t
@@ -101,7 +101,7 @@ def test_the_draw_is_even_and_never_the_same_twice(seeded):
     assert seen[-20:] == draws(t)[-20:] and all(a != b for a, b in zip(menu, menu[1:]))
     count = Counter(menu)
     each = 1500 / len({entry(g) for g in READY})
-    assert len(count) == 14 and all(abs(n - each) < 5 * each ** .5 for n in count.values())
+    assert len(count) == 15 and all(abs(n - each) < 5 * each ** .5 for n in count.values())
     size = Counter(g for g in seen if entry(g) == "plo")
     assert len(size) == 3 and all(abs(n - count["plo"] / 3) < 5 * (count["plo"] / 3) ** .5 for n in size.values())
     balanced(t)
@@ -289,7 +289,7 @@ def test_the_page_says_the_same_chances():
 def test_only_bombs(draw):
     t = rand(draw=draw, bomb=5)
     host(t, "start")
-    seen = dealt(t, 60)
+    seen = dealt(t, 200)  # the few games without two boards have to come up
     assert all(b and d == (draw == "double_bombs") for _, b, d in seen)
     assert (set(READY) - {g for g, _, _ in seen} >= set(READY) - DOUBLE) == (draw == "double_bombs")
 
@@ -362,12 +362,13 @@ def test_another_kind_starts_with_the_next_hand(monkeypatch):
     assert not t.hand.bomb and view(t)["table"]["draw"] == "game"
     fold_out(t)
     assert view(t)["table"]["hands_left"] == 0
-    due(t, NOW + 6)
+    now = t.next_at  # an auction takes its time
+    due(t, now)
     assert t.hand.bomb and t.hand.double and t.hand.game in DOUBLE
-    host(t, "settings", NOW + 6, choice="off")
-    t.void_hand(NOW + 6)
-    host(t, "start", NOW + 6)
-    due(t, NOW + 6)
+    host(t, "settings", now, choice="off")
+    t.void_hand(now)
+    host(t, "start", now)
+    due(t, now)
     assert not t.hand.bomb and not t.hand.double
 
 
@@ -396,13 +397,13 @@ def test_what_is_stored_can_be_read_by_the_version_before():
     host(t, "settings", choice="random")
     state = t.dump()[0]
     assert state["new_settings"]["choice"] == "off" and state["random"] == [True, True] and t.new_settings["choice"] == RANDOM
-    fold_out(t)
-    due(t, NOW + 5)
+    now = fold_out(t)
+    due(t, now + 5)
     state, hand = json.loads(json.dumps(t.dump()))
     del state["random"]  # as that version stores it again
-    t = Table.load(state, hand, t.clock, NOW + 5)
+    t = Table.load(state, hand, t.clock, now + 5)
     assert t.choice == "off"
-    due(t, NOW + 6)
+    due(t, now + 6)
     assert t.hand
 
 

@@ -7,16 +7,17 @@ from poker import table as mod
 from poker.games import ONCE, READY
 from test_choice import choose
 from test_flip_roll import due, facing_a_bet, flip, offer, reload, send, view
-from test_table import NOW, all_pass, host, make, move, person
+from test_table import NOW, all_pass, host, make, move, person, through
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
-ONE = {"nlhe", "pineapple", "plo", "plo5", "plo6", "tictac", "tesseract"}  # the pot is not split
+ONE = {"nlhe", "pineapple", "plo", "plo5", "plo6", "tictac", "tesseract", "auction", "auctionplo"}  # the pot is not split
 
 
 def play(game, street=None, answers=None, fold=False, players=3):
     """A hand to its end. Everybody all in on `street`, if any. (table, when it ended)"""
     t, now = make(players, games=[game], run_twice="off" if answers is None else "ask"), NOW
     host(t, "start")
+    now = through(t, now)
     while t.hand:
         if t.asked:
             for pid in list(t.asked):

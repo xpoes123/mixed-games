@@ -1,5 +1,5 @@
 [
-{"why": "other version", "file": "nlhe-side-pot", "edits": [["set", ["v"], 99]], "error": "hand: only versions 1 to 17 can be read", "at": null},
+{"why": "other version", "file": "nlhe-side-pot", "edits": [["set", ["v"], 99]], "error": "hand: only versions 1 to 18 can be read", "at": null},
 {"why": "cents before version 8", "file": "nlhe-side-pot", "edits": [["set", ["cents"], true]], "error": "hand: unknown field", "at": null},
 {"why": "a straddle before version 9", "file": "nlhe-straddle", "edits": [["set", ["v"], 8]], "error": "unknown type", "at": 3},
 {"why": "a straddle of another size", "file": "nlhe-straddle", "edits": [["set", ["actions", 2, "amount"], 30]], "error": "a straddle is twice the big blind, 20", "at": 3},
@@ -130,5 +130,19 @@
 {"why": "rake after a win", "file": "plo-double-rake", "edits": [["add", ["actions", 29], {"type": "rake", "amount": 1}]], "error": "the rake is taken once, before the first win", "at": 30},
 {"why": "rake before the showdown", "file": "plo-double-rake", "edits": [["add", ["actions", 26], {"type": "rake", "amount": 4}]], "error": "seat 2 must show or muck first", "at": 27},
 {"why": "more won than the rake left", "file": "plo-double-rake", "edits": [["set", ["actions", 28, "amount"], 45]], "error": "only 43 is left in pot 0 of run 1", "at": 29},
-{"why": "less rake than was taken", "file": "plo-double-rake", "edits": [["set", ["actions", 27, "amount"], 2]], "error": "2 of pot 0 is not won by anyone", "at": 30}
+{"why": "less rake than was taken", "file": "plo-double-rake", "edits": [["set", ["actions", 27, "amount"], 2]], "error": "2 of pot 0 is not won by anyone", "at": 30},
+{"why": "an auction before version 18", "file": "auction-all-in-bid", "edits": [["set", ["v"], 17], ["cut", ["game", "lots"]], ["set", ["game", "key"], "x"]], "error": "unknown type", "at": 8},
+{"why": "lots in an older file", "file": "auction-all-in-bid", "edits": [["set", ["v"], 17]], "error": "game: unknown field", "at": null},
+{"why": "lots that leave no card of their own", "file": "auction-all-in-bid", "edits": [["set", ["game", "lots"], 2]], "error": "game.lots: only for blinds, and a first deal of more cards than that, all down", "at": null},
+{"why": "no auction", "file": "auction-all-in-bid", "edits": [["cut", ["actions", 7]]], "error": "seat 5 cannot bid now", "at": 8},
+{"why": "a lot too few", "file": "auction-all-in-bid", "edits": [["cut", ["actions", 7, "lots", 4]]], "error": "5 lots of 1 are due", "at": 8},
+{"why": "a card of somebody in the middle", "file": "auction-all-in-bid", "edits": [["set", ["actions", 7, "lots", 4], ["Qh"]]], "error": "Qh is already out", "at": 8},
+{"why": "a bid twice", "file": "auction-all-in-bid", "edits": [["put", ["actions", 9], {"type": "bid", "seat": 5, "amount": 1}]], "error": "seat 5 cannot bid now", "at": 10},
+{"why": "a small bid before a big one", "file": "auction-all-in-bid", "edits": [["set", ["actions", 8, "amount"], 26]], "error": "the highest bid comes first", "at": 10},
+{"why": "a bid over the stack", "file": "auction-all-in-bid", "edits": [["set", ["actions", 9, "amount"], 28]], "error": "seat 0 has only 27", "at": 10},
+{"why": "cards before all have bid", "file": "auction-all-in-bid", "edits": [["cut", ["actions", 11]]], "error": "nobody can take cards now", "at": 12},
+{"why": "cards out of turn", "file": "auction-all-in-bid", "edits": [["cut", ["actions", 12]]], "error": "seat 5 takes cards first", "at": 13},
+{"why": "cards somebody else has", "file": "auction-all-in-bid", "edits": [["set", ["actions", 13, "cards"], ["Ah"]]], "error": "those cards are not one of the lots that are left", "at": 14},
+{"why": "a bet before all have picked", "file": "auction-all-in-bid", "edits": [["cut", ["actions", 15]]], "error": "the auction is not over", "at": 16},
+{"why": "a bid that was not in the pot", "file": "auction-all-in-bid", "edits": [["set", ["actions", 28, "amount"], 141]], "error": "1 of pot 0 is not won by anyone", "at": 31}
 ]

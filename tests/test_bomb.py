@@ -8,7 +8,7 @@ import pytest
 from poker import handfile as hf
 from poker import table as mod
 from poker.engine import CARDS, Hand
-from poker.games import READY, Stakes
+from poker.games import LOTS, READY, Stakes
 from test_choice import choose
 from test_engine import OFF, choose_cards, drawable
 from test_engine_playouts import choose as pick, paid_from_log
@@ -40,10 +40,10 @@ def step(hand, rng, fold=.2, push=1):
     legal, seat = hand.legal(), hand.to_act
     if hand.waiting == "runs":
         hand.choose_runs(rng.choice([1, 2]))
-    elif hand.waiting:
-        hand.deal_next()
     elif choose_cards(hand, rng):
         pass
+    elif hand.waiting:
+        hand.deal_next()
     elif legal["draw"]:
         hand.act(seat, "draw", cards=rng.sample(drawable(legal), rng.randint(0, 5)))
     else:
@@ -51,7 +51,7 @@ def step(hand, rng, fold=.2, push=1):
         hand.act(seat, action, amount)
 
 
-@pytest.mark.parametrize("game", READY)
+@pytest.mark.parametrize("game", [g for g in READY if g not in LOTS])  # with bids in the pot: tests/test_auction.py
 def test_random_bomb_pots(game):
     tally, to_js = Counter(), []
     for seed in range(120):
