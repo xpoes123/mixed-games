@@ -81,7 +81,7 @@ console.log(JSON.stringify(JSON.parse(readFileSync(0, "utf8")).map(([h, shown, t
 
 @pytest.mark.parametrize("game", READY)
 def test_calling_wins_or_loses_what_the_engine_pays(game):
-    cases = spots(game, random.Random(game), HANDS)
+    cases = spots(game, random.Random(game), HANDS * (5 if game.startswith("auction") else 1))  # somebody all in with the bid alone is rare
     off = [abs(said - c[2]) for said, c in zip(page(cases), cases, strict=True)]
     print(f"{game}: {len(cases) // 2} hands, side pots {sum(c[3] for c in cases) // 2}, shared {sum(c[4] for c in cases) // 2}, "
           f"call and fold differ {sum(a != b for a, b in zip(off[::2], off[1::2]))}, not exact {sum(x > 0 for x in off)}, most {max(off)} chips")

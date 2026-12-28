@@ -123,11 +123,11 @@ def give(cards: list[str], count: int, boards: list[list[str]]) -> list[int]:
 
 
 def bid(state: dict, rng: random.Random) -> int:
-    """What the best lot is worth to this seat more than a middling one. Now and then nothing."""
+    """What the best open card is worth to this seat more than a middling one. Now and then nothing."""
     hand, big, most = state["hand"], state["table"]["stakes"]["big_blind"], state["bid"]["most"]
     mine = [c["card"] for c in next(p for p in hand["players"] if p["seat"] == state["you"]["seat"])["cards"]]
-    lots = sorted((start_points([*mine, *(c["card"] for c in lot["cards"])]) for lot in hand["auction"]["lots"]), reverse=True)
-    more = (lots[0] - lots[len(lots) // 2]) / (3 if len(hand["auction"]["lots"][0]["cards"]) > 1 else 1)
+    lots = sorted((start_points([*mine, lot["cards"][0]["card"]]) for lot in hand["auction"]["lots"]), reverse=True)
+    more = (lots[0] - lots[len(lots) // 2]) * 2 / (1 + len(mine))  # it makes a pair of cards with each of them
     if rng.random() < .15:
         return 0
     amount = big * max(0, rng.gauss(more * .4, 1))
@@ -142,7 +142,7 @@ def decide(state: dict, rng: random.Random) -> dict:
     mine = [c["card"] for c in me["cards"]]
     boards = [[c["card"] for c in b] for b in hand.get("boards", [hand["board"]])]  # each is for half the pot
     if take := legal.get("take"):
-        return {"action": "take", "cards": [best_lot(mine, {k: [c["card"] for c in hand["auction"]["lots"][k]["cards"]] for k in take})]}
+        return {"action": "take", "cards": [best_lot(mine, {k: hand["auction"]["lots"][k]["cards"][0]["card"] for k in take})]}
     if (pick := legal.get("pick")) and pick["do"] == "pass":
         return {"action": "pass", "cards": give(mine, pick["count"], boards)}
     if pick:

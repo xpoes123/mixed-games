@@ -36,6 +36,7 @@ Every field below is required unless marked optional. **Unknown fields are refus
 **Version 17 adds rake**: one action, `rake`, right before the first `win`, and `rake` in a `gap`: chips that nobody won. Writers use `17` for every hand from which some was taken. All of version 15 is in it. (16 is not used yet.)
 
 **Version 18 adds auctions**: `game` may have `lots`, how many cards of the first `deal` are not dealt but picked, and there are three actions, `auction`, `bid` and `take`. Writers use `18` for every hand of such a game but a flip. All of version 17 is in it.
+`lots` is `1` in our two games, so every lot is a list of one card. On Dec 28 2026 Auction Omaha was played with `lots` 3 for a few hours: one card dealt and three picked at once. Those files can still be read.
 
 | Field | |
 |---|---|
@@ -63,7 +64,7 @@ Never in a file: salts, seals, deck positions, table codes, person ids. There is
 ```
 | Field | |
 |---|---|
-| `key` | `td27 lhe o8 razz stud stud8 nlhe pineapple plo plo5 plo6 sohe sobacc sojack sodraw auction auctionplo tictac tesseract drawmaha drawmaha49 omahabac omahajack drawmabacc drawmajack tictacbacc`, or a new one. For a key we know, all rules must be exactly ours. A hand with two boards has its own, like `plo_double` |
+| `key` | `td27 lhe o8 razz stud stud8 nlhe pineapple plo plo5 plo6 sohe sobacc sojack sodraw auction auctionplo tictac tesseract drawmaha drawmaha49 omahabac omahajack drawmabacc drawmajack tictacbacc`, or a new one. For a key we know, all rules must be exactly ours (`auctionplo` may have `lots` 3, see version 18). A hand with two boards has its own, like `plo_double` |
 | `limit`, `cap` | `no`, `pot` or `fixed`. `cap`: bets and raises per street in a fixed game, `null` for none |
 | `forced` | `blinds` or `bring_in` (with antes) |
 | `hands` | what wins: one entry, or two for a split pot, high first; from version 5 up to three. `high`, `omaha_high` and `omaha_low8` (exactly two hole cards), `low8`, `low_a5`, `low27`, `badugi`. Version 3: `own_high` (your own five cards), `bacc_left` and `blackjack_left` (what the three cards are worth that the Omaha hand does not use) Version 6: `line_high`: exactly two hole cards and the three of one row, column or diagonal of a square board of nine Version 12: `line_bacc` (as `bacc_left`, after the best line) Version 13: `own_points` (the sum of your own five cards) Version 14: `line4_high`: exactly two hole cards and any three neighbours of a square board of sixteen, across, down or diagonally |

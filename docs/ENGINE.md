@@ -56,13 +56,14 @@
 - No card is burned. Six players with four cards and the board take 40 cards, so the deck never runs out and a rabbit hunt always has all sixteen.
 
 ## Auction
-- `games.LOTS`: how many cards are in a lot, `games.MOST_BID`: big blinds. `hand.auction` is `None` in other games and in a flip. The street's cards are dealt as "dd" or "dddd" to PokerKit, but only once all have picked: until
-  then `held` has the one card and the lots have the others.
+- `games.AUCTIONS`: the games that have one, `games.MOST_BID`: big blinds. `hand.auction` is `None` in other games and in a flip. The street's cards are dealt as "dd" or "dddd" to PokerKit, but only once all have picked: until
+  then `held` has all but one, and `auction["lots"]` the open cards.
 - `hand.waiting`: `"bids"` = call `bid(seat, amount)` for each of `unsaid()` and then `close_bids()`; who has said nothing bids 0. `"look"` = everybody has picked, call `deal_next()` to turn them over. In between
-  `to_act` is who picks and `legal()["take"]` the lots left: `act(seat, "take", cards=[lot])`. `usual_lot()` is what the server takes when time is over.
+  `to_act` is who picks and `legal()["take"]` the numbers of the open cards left: `act(seat, "take", cards=[number])`. `usual_lot()` is what the server takes when time is over.
 - `turn` does not count a bid, or it would say more than that one came; closing the bids, each pick and the turning over count one each.
 - Bids are taken from the stacks by `_State.take_bids` and counted in the main pot through PokerKit's effective antes, so nobody has to match them. The order of the picks is in the dump: equal bids are not drawn again at a load.
-- Six players need 13 cards for Hold'em and 27 for Omaha before the board. The deck never runs out, also with two boards.
+- `dump()` calls Auction Omaha `auctionplo_3`. A dump that says `auctionplo` is from a version in which three cards were picked: `load()` refuses it, and the table gives the chips back. That version refuses ours.
+- Six players need 13 cards for Hold'em and 25 for Omaha before the board. The deck never runs out, also with two boards.
 
 ## Run it twice
 `Hand.new(..., ask_runs=True)` stops the hand when everybody is all in, two or more hands are live (and shown) and board cards are due.

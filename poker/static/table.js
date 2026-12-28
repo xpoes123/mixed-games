@@ -367,8 +367,8 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     const cut = p.cut && n > p.cut ? open ? .35 : .45 : 0; i += i < p.cut ? -cut : cut; // the picked ones, a gap, the others
     const k = i - (n - 1) / 2, [x, y] = g.seats[p.i];
     // Two faded cards must not overlap, or they show through each other. A fan is darkened instead, so it need not move.
-    if (p.i == 0 && bidding() && !g.big) return [g.hx, g.hero - 34, 0, 1]; // clear of the sizes, which lie over the foot of the table
-    if (p.i == 0) return n < 3 ? [g.hx + k * (faded ? 1.1 : .94) * g.hw, g.hero, k * 8, 1] : [...fan(i, n, g.hx, g.hero - (g.big ? n > 5 ? 8 : n > 4 ? square ? 4 : 6 : 2 : 5), g.hw * spread(n), n > 6 ? 2.8 : 4.5), 1];
+    if (p.i == 0 && bidding() && !g.big && n < 2) return [g.hx, g.hero - 34, 0, 1]; // clear of the sizes, which lie over the foot of the table
+    if (p.i == 0) return n < 3 ? [g.hx + k * (faded ? 1.1 : .94) * g.hw, g.hero, k * 8, 1] : [...fan(i, n, g.hx, g.hero - (bidding() && !g.big ? 34 : g.big ? n > 5 ? 8 : n > 4 ? square ? 4 : 6 : 2 : 5), g.hw * spread(n), n > 6 ? 2.8 : 4.5), 1];
     if (p.i == 6 && g.aside) return [...fan(i, n, x + (open ? 193 : 142), y - (open ? 14 : 5), open ? 27 : 10, 4), open ? 1.27 : 1]; // you watch, and the square reaches down to that plate: on its right, past the dealer button
     if (open) { // kept on the screen
       let z = g.big ? 1.27 : n < 3 ? 1.25 : 1.35, gap = n < 3 ? g.big ? 57 : 35 : g.big ? 27 : n < 5 ? 19 : p.i == 3 ? 14 : 16; const tight = (n - 1) / (n - 1 + 2 * cut); if (n > 6) gap *= p.i == 3 && !g.big ? .77 : 5 / 6; gap *= tight; // neither the gap nor a seventh card makes the fan wider
@@ -410,12 +410,13 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
   /* Drawmaha. offered: the seat with an open card it has yet to keep or swap. That card lies apart; one that was kept stands a little higher
      in its owner's fan, for everybody to see. Your own picked cards stand up. */
   const offered = h => h && !h.done && h.log.findLast(e => e.type == 'draw_open' || e.type == 'draw_keep')?.type == 'draw_open' ? h.to_act : null;
+  const gave = p => auctioning(H) && p.ce.some(c => c.code); // one card from the middle lies open with those of their own
   function spotOf(p, i) {
     const c = p.ce[i], n = p.ce.length;
     if (c.offer && p.i) { const [x, y] = g.bets[p.i], d = Math.sign(g.cx - x); return [g.big ? p.i == 3 ? g.cx - 118 : x : x + d * 3, g.big && p.i == 3 ? g.seats[3][1] : g.big ? y : y - 8, 0, g.bw / g.sw * (g.big ? .92 : .79)]; }
     if (c.offer) return [g.cx + g.hw * 1.5 + (g.big ? 22 : 12), g.hero - (g.big ? 20 : 12), 8, 1];
-    if (p.peek && !c.open || p.i && p.i < 6 && auctioning(H) && n > 1) return peekSpot(p, i, n); // what was just picked lies open there, beside the blinds
-    const at = [...spot(p, i, n, c.open || p.i == 6 && auctioning(H) && n > 1)]; if (c.sel) at[1] -= choosing(H) ? g.big ? square ? 13 : 30 : task() ? 16 /* what is asked stands right above */ : 24 : g.big ? 8 : 11; /* before the draw your bet may lie right above */ else if (c.pub && p.i && !c.open && !auctioning(H)) at[1] -= g.big ? 15 : n > 6 ? 15 : 11; return at;
+    if (p.peek && !c.open || p.i && p.i < 6 && gave(p)) return peekSpot(p, i, n); // what was just picked lies open there, beside the blinds
+    const at = [...spot(p, i, n, c.open || p.i == 6 && gave(p))]; if (c.sel) at[1] -= choosing(H) ? g.big ? square ? 13 : 30 : task() ? 16 /* what is asked stands right above */ : 24 : g.big ? 8 : 11; /* before the draw your bet may lie right above */ else if (c.pub && p.i && !c.open && !auctioning(H)) at[1] -= g.big ? 15 : n > 6 ? 15 : 11; return at;
   }
   const refan = p => p.ce.forEach((c, i) => { const [x, y, r, s] = spotOf(p, i); if (!c.at || [x, y, r, s].some((v, k) => Math.abs(v - c.at[k]) > .01)) mv(c, x, y, {r, s, ms: 260}); });
   const buttonAt = i => {
@@ -704,10 +705,10 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     }
     const cost = pick.type == 'call' ? pick.amount : Math.min(Math.max(...bets.values()) - (bets.get(seat) || 0), h.players.find(p => p.seat == seat).stack); add(seat, cost);
     const board = codes(h.board), parts = SPLIT[h.game] || (double(h) ? h.boards : ['omaha']), In = h.players.filter(p => !out.has(p.seat)).map(p => ({seat: p.seat, v: parts.map(x => (SPLIT[h.game] ? partHand(x, h.game, openOf(h, p.seat), board) : best(h.game, openOf(h, p.seat), double(h) ? codes(x) : board))?.k ?? -1)}));
-    let from = 0, bids = h.log.reduce((n, e) => n + (e.type == 'bid' ? e.amount : 0), 0); const pots = []; // bids lie in the first pot
-    for (const to of [...new Set(In.map(p => paid.get(p.seat)))].sort((a, b) => a - b)) {
-      const pot = [...paid.values()].reduce((n, x) => n + Math.min(x, to) - Math.min(x, from), bids), L = In.filter(p => paid.get(p.seat) >= to), me = L.find(p => p.seat == seat); from = to; bids = 0;
-      if ([...paid.values()].filter(x => x >= to).length < 2) continue; // nobody called that
+    let from = 0, bids = h.log.reduce((n, e) => n + (e.type == 'bid' ? e.amount : 0), 0); const pots = [], put = s => paid.get(s) || 0; // bids lie in the first pot, also for who has put in nothing else
+    for (const to of [...new Set(In.map(p => put(p.seat)))].sort((a, b) => a - b)) {
+      const pot = [...paid.values()].reduce((n, x) => n + Math.min(x, to) - Math.min(x, from), bids), L = In.filter(p => put(p.seat) >= to), me = L.find(p => p.seat == seat); from = to; bids = 0;
+      if (to && [...paid.values()].filter(x => x >= to).length < 2) continue; // nobody called that
       const share = i => { const top = Math.max(...L.map(p => p.v[i])); return top < 0 && i ? share(0) : me.v[i] == top ? 1 / L.filter(p => p.v[i] == top).length : 0; }; // all bust: the Omaha hand takes that part too
       pots.push([pot, me ? parts.reduce((n, _, i) => n + share(i), 0) / parts.length : 0]);
     }
@@ -1235,9 +1236,9 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
       if (open && !c.open && !still && !news) return;
       if (L[i]) { if (c.code != L[i] || !c.classList.contains('up')) { face(c, L[i]); upNow(c); } }
       else if (c.code) blank(c);
-      c.open = open; if (c.offer) c.style.zIndex = 40; else if (!mine) c.style.zIndex = open ? 25 : ''; still ? place(c, ...spotOf(p, i)) : 0;
+      c.open = open; if (c.offer) c.style.zIndex = 40; else if (!mine) c.style.zIndex = open ? 25 : '';
     });
-    if (!still) refan(p);
+    still ? p.ce.forEach((c, i) => place(c, ...spotOf(p, i))) : refan(p); // all faces first: where the backs lie goes by the open one
     if (!mine && L.length && all) reveal(p, L);
     if (mine && L.length) grab(p);
   }
@@ -1740,7 +1741,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     take(lot) { if (turn?.legal.take) played({action: 'take', cards: [lot]}); },
     away: c => retire(c, fade(c, 260)),
     bid(seat, n, word) { const p = P[seat]; p.stack -= n; money(p); p.i ? bidTag(p, word) : speak(p, word, true); if (n && !rush) slide(mkChips(n, ...g.seats[p.i]), g.px, potEl.at[1], 520); setPot([pot + n]); },
-    give(p, els) { p.ce.push(...els); const n = p.ce.length; p.ce.forEach((c, i) => { c.classList.toggle('fan', n > 2); c.classList.toggle('mine', !p.i); if (c.code) face(c, c.code); c.style.zIndex = p.i ? 25 : 30 + i; const w = p.i ? g.sw : g.hw; rush ? size(c, w) : widen(c, w); mv(c, ...spotOf(p, i).slice(0, 2), {r: spotOf(p, i)[2], s: spotOf(p, i)[3], ms: 460}); }); },
+    give(p, card) { p.ce.push(card); const n = p.ce.length; p.ce.forEach((c, i) => { c.classList.toggle('fan', n > 2); c.classList.toggle('mine', !p.i); if (c.code) face(c, c.code); c.style.zIndex = p.i ? 25 : 30 + i; const w = p.i ? g.sw : g.hw; rush ? size(c, w) : widen(c, w); mv(c, ...spotOf(p, i).slice(0, 2), {r: spotOf(p, i)[2], s: spotOf(p, i)[3], ms: 460}); }); },
     turnOver() { words() /* a flop may follow at once */; for (const p of P) if (!p.i) { p.word = ''; rest(p); } else { drew(p); p.el.classList.remove('beside'); p.ce.forEach(c => { if (c.code) blank(c); c.style.zIndex = ''; c.open = c.pub = false; }); if (p.ce.length) p.ce.forEach((c, i) => { const [x, y, r, s] = spot(p, i, p.ce.length); mv(c, x, y, {r, s, ms: 420}); }); } }});
   house = mountRound({root, stage, P, geo: () => g, choose: $('.choose'), send, now: serverNow, idle() { draw(); idle(); }, fmt, live, buzz, note, mkCard, face, turnUp, upNow, put, mv, dealTo, mkChips, lean, slide, pan,
     under() { msgBase = under(); if (!msg.t) baseNote(); }, redraw(s) { S = s; draw(); }});

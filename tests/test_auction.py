@@ -1,4 +1,4 @@
-"""Auction: one card of your own, secret bids for who picks first from the open cards, and then a hand like any other. The rules, the chips and the restart;
+"""Auction: all cards but one are dealt, secret bids for who picks first from the open cards, and then a hand like any other. The rules, the chips and the restart;
 what each seat is sent is in test_privacy_auction.py."""
 import random
 
@@ -6,13 +6,15 @@ import pytest
 
 from poker import handfile as hf
 from poker.engine import Hand, IllegalAction
-from poker.games import LOTS, MOST_BID, Stakes
+from poker.games import GAMES as RULES, MOST_BID, Stakes
 from poker.hands import best_lot
+from poker.server import Config, Server
 from poker.table import _chips_in, hand_winner
 from test_table import NOW, host, make, move, person
 
 STAKES = Stakes()
 GAMES = ("auction", "auctionplo")
+OWN = {"auction": 1, "auctionplo": 3}  # how many cards everybody is dealt
 
 
 def new(game="auction", stacks=(1000, 1000, 1000), button=0, **more):
@@ -61,10 +63,10 @@ def play(hand, rng, bids=True):
 @pytest.mark.parametrize("game", GAMES)
 def test_order_and_cards(game):
     hand = new(game)
-    n = LOTS[game]
+    n = OWN[game]
     assert hand.waiting == "bids" and hand.to_act is None
     v = hand.view(None)
-    assert [len(lot["cards"]) for lot in v["auction"]["lots"]] == [n] * 4 and all(len(p["cards"]) == 1 for p in v["players"])
+    assert [len(lot["cards"]) for lot in v["auction"]["lots"]] == [1] * 4 and all(p["cards"] == [{"down": True}] * n for p in v["players"])
     assert {p["seat"]: p["bet"] for p in v["players"]} == {1: 5, 2: 10, 0: 0}  # the blinds are out
     bid_all(hand, {0: 20, 1: 50, 2: 0})
     v = hand.view(None)
@@ -77,12 +79,12 @@ def test_order_and_cards(game):
         with pytest.raises(IllegalAction):
             hand.act(seat, "check")
         hand.act(seat, "take", cards=[lot])
-        assert [c["card"] for c in next(p for p in hand.view(None)["players"] if p["seat"] == seat)["cards"][1:]] == lots[lot]
+        assert [c["card"] for c in next(p for p in hand.view(None)["players"] if p["seat"] == seat)["cards"][n:]] == lots[lot]
     assert hand.waiting == "look" and hand.to_act is None
     hand.deal_next()
     assert hand.to_act == 0 and hand.legal()["call"] == 10  # an ordinary hand from here, left of the big blind first
     for seat, lot in ((1, 2), (0, 0), (2, 3)):
-        assert [c["card"] for c in next(p for p in hand.view(seat)["players"] if p["seat"] == seat)["cards"][1:]] == lots[lot]
+        assert [c["card"] for c in next(p for p in hand.view(seat)["players"] if p["seat"] == seat)["cards"][n:]] == lots[lot]
     if game == "auctionplo":
         assert hand.legal()["raise"]["max"] == 85 + 10 + 10  # the bids are in the pot that limits a raise
 
@@ -172,7 +174,7 @@ def test_chips_add_up(game):
         shared = {"ask_runs": len(cards)}.get(next(iter(how), ""), 0)
         assert shared or len(set(cards)) == len(cards)
         held = [c for p in hand.held for c, _ in p]
-        assert len(set(held)) == len(held) == n * (1 + LOTS[game])
+        assert len(set(held)) == len(held) == n * (1 + OWN[game])
 
 
 @pytest.mark.parametrize("game", GAMES)
@@ -200,13 +202,28 @@ def test_restart_at_every_step(game):
 def test_a_flip_has_no_auction():
     for game in GAMES:
         hand = new(game, flip=100)
-        assert hand.done and "auction" not in hand.view(None) and all(len(p["cards"]) == 1 + LOTS[game] for p in hand.view(None)["players"])
+        assert hand.done and "auction" not in hand.view(None) and all(len(p["cards"]) == 1 + OWN[game] for p in hand.view(None)["players"])
 
 
 def test_best_lot():
-    assert best_lot(["As"], {0: ["Kd"], 1: ["Ah"], 3: ["Ks"]}) == 1
-    assert best_lot(["9s"], {0: ["2d"], 1: ["8s"], 3: ["8d"]}) == 1
-    assert best_lot(["As"], {0: ["Kd", "Qs", "Jd"], 1: ["7h", "2c", "9d"]}) == 0
+    assert best_lot(["As"], {0: "Kd", 1: "Ah", 3: "Ks"}) == 1
+    assert best_lot(["9s"], {0: "2d", 1: "8s", 3: "8d"}) == 1
+    assert best_lot(["As", "Kd", "9s"], {0: "2s", 1: "Ks", 3: "7d"}) == 1
+
+
+def test_a_hand_from_when_three_cards_were_picked():
+    """It cannot go on by the rules of today, so it is void and all chips go back. An older server refuses ours the same way: it does not know the name."""
+    t = make(3, games=["auctionplo", "nlhe"])
+    host(t, "start")
+    t.command(t.dealt[0], {"type": "bid", "hand": t.hand_id, "amount": 40}, NOW)
+    state, hand = t.dump()
+    assert hand["game"] not in RULES and Hand.load(hand).game == "auctionplo"
+    with pytest.raises(ValueError):
+        Hand.load({**hand, "game": "auctionplo"})
+    server = Server(Config(db=":memory:", clock=t.clock))
+    old = server._load(state, {**hand, "game": "auctionplo"}, NOW)
+    assert old.hand is None and server.voided == 1 and {p.stack for p in old.people.values()} == {1000}
+    assert old.games == ["auctionplo", "nlhe"]
 
 
 @pytest.mark.parametrize("phase", ["bids", "picks", "look"])

@@ -209,13 +209,13 @@ draw as in `drawmaha`, but `legal.draw` has `"from": 2`: the positions in `cards
 
 **The auction** in `auction` and `auctionplo` comes on the street `"preflop"`, before the betting. `hand.auction` is there for the whole hand and missing in other games and in a flip:
 `{"phase": "bids", "most": 200, "said": [1], "bids": null, "tied": false, "lots": [{"cards": [...], "seat": null}, ...], "deadline": 1798334260595}`.
-- `phase`: `null` while cards are dealt, `"bids"`, `"picks"`, `"look"` (all picks lie open), `"over"`. `most`: the highest bid. `said`: who has bid. `lots`: players + 1 of them, of one card or three; `seat`: who took it.
+- `phase`: `null` while cards are dealt, `"bids"`, `"picks"`, `"look"` (all picks lie open), `"over"`. `most`: the highest bid. `said`: who has bid. `lots`: the open cards, players + 1 of them, each in a list `cards` of its own; `seat`: who took it.
   `lots` is `null` from `"over"` until `hand.done`: the picks are nobody's to know. `deadline` counts for `"bids"` and `"look"`; a pick has `timer`.
 - In `"bids"` `hand.to_act`, `turn_id` and `timer` are `null`. Whoever is in the hand has `state.bid`: `{"most": 200, "yours": null}`, `most` never over the stack, `yours` the bid once it is in. Nobody else has it.
   `{"id": 9, "type": "bid", "hand": "8066b58c309b3501", "amount": 40}` bids, once; 0 is no bid. Errors: `stale` (no bids are open), `forbidden` (not in the hand), `illegal` (has bid already, or too much).
 - When all who are here have bid, or at the deadline, `bids` is `[{"seat": 1, "amount": 40}, ...]` in the order in which they pick, `tied` says whether some were equal and drawn, and `pot` has them all.
-- To pick: `legal.take` is the list of lots that are left, and missing on every other turn; all else is off. `{"type": "act", "action": "take", "cards": [2], ...}` takes lot 2. Players may choose before their turn, but only the page knows.
-- `hand.log` has `{"type": "auction"}`, a `bid` with `seat` and `amount` for everybody at once, `{"type": "take", "seat": 1}` without the lot, and `{"type": "turned"}` when the picks are turned over.
+- To pick: `legal.take` is the list of the numbers in `lots` that are left, and missing on every other turn; all else is off. `{"type": "act", "action": "take", "cards": [2], ...}` takes number 2. Players may choose before their turn, but only the page knows.
+- `hand.log` has `{"type": "auction"}`, a `bid` with `seat` and `amount` for everybody at once, `{"type": "take", "seat": 1}` without the card, and `{"type": "turned"}` when the picks are turned over.
 
 **The discard in Crazy Pineapple.** `hand.street` is `"discard"`; everybody still in, also all in, throws one card away, in turn from the left of the button. `legal.pick` is
 `{"do": "discard", "count": 1}`, and missing on every other turn; all else is off. Everybody sees `{"type": "discard", "seat": 1}` in `hand.log` and one card fewer in `cards`. The card itself is sent to

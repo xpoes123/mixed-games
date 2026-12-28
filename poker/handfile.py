@@ -17,7 +17,7 @@ from pokerkit import Automation, Card, Deck, HandHistory, Mode, Opening, Street
 from pokerkit import state as ops
 
 from poker.engine import AUTOMATIONS, LIMITS as STRUCTURES, Hand, _State, rake_shares
-from poker.games import CAP, GAMES as ENGINE_GAMES, LOTS, flip_streets, name_of
+from poker.games import AUCTIONS, CAP, GAMES as ENGINE_GAMES, flip_streets, name_of
 from poker.hands import describe, halves, hand_type
 
 VERSION = 1  # what is written, unless the hand needs a newer word. 2: a board run twice. 3: draws in turn, open cards, HANDS_3. 4: bomb pots. 5: three parts. 6: HANDS_6. 7: discard. 8: cents. 9: straddles. 10: split. 11: two boards all along. 12: HANDS_12. 13: HANDS_13. 14: HANDS_14. 15: HANDS_15, splits of three. 16: pass. 17: rake. 18: an auction
@@ -60,7 +60,7 @@ def _streets(rows):
 GAMES = {key: {"key": key, "name": g["name"], "limit": g["limit"], "cap": CAP if g["limit"] == "fixed" else None,
                "forced": g["forced"], "hands": [next(k for k, v in TYPES.items() if v == h) for h in g["hands"]],
                "opens": [o.lower() for o in g["opens"]],
-               "streets": _streets(g["streets"]), **({"lots": LOTS[key]} if key in LOTS else {})}
+               "streets": _streets(g["streets"]), **({"lots": 1} if key in AUCTIONS else {})}
          for key, g in ENGINE_GAMES.items()}
 
 
@@ -202,7 +202,8 @@ def _read_game(o, v=3):
             fail("game.boards: this game has no board")
     if g["cap"] is not None and g["limit"] != "fixed":
         fail("game.cap: only a fixed game has a cap")
-    if g["key"] in GAMES and GAMES[g["key"]] != g:
+    known = GAMES.get(g["key"])
+    if known and known != g and not (g["key"] == "auctionplo" and {**known, "lots": 3} == g):  # so it was for a few hours: three cards were picked at once
         fail(f"game: these are not the rules of {g['key']}; a variant needs its own key")
     return g
 

@@ -163,10 +163,10 @@ class Referee:
         self.board[hand.id][hand.turn] = {repr(c) for run in range(2 if hand.double else hand.runs or 1) for c in hand.state.get_board_cards(run)}
         if hand.auction:
             a = hand.auction
-            self.lots[hand.id][hand.turn] = {c for lot in a["lots"] for c in lot} if a["phase"] != "over" or hand.done else set()
+            self.lots[hand.id][hand.turn] = set(a["lots"]) if a["phase"] != "over" or hand.done else set()
             self.bids[hand.id] = a["phase"] != "bids", {hand.seats[i]: n for i, n in a["bids"].items()}
             for lot, i in a["taken"].items():
-                self.held[hand.id][hand.turn][hand.seats[i]] |= set(a["lots"][lot])
+                self.held[hand.id][hand.turn][hand.seats[i]].add(a["lots"][lot])
         for i in hand.opened:  # by a roll, for which the host's setting is the consent; a fold does not take that back
             cards = {c for c, _ in hand.held[i]}
             self.shown[hand.id][hand.seats[i]] = {salt for salt, card in self.secret[hand.id].items() if card in cards}
@@ -437,7 +437,7 @@ def play_hand(ref, players, mood, rng, draw=None):
             wait_for(lambda: all(q.state["hand"]["turn"] != hand["turn"] or q.state["hand"]["done"] for q in players))
             continue
         if hand["to_act"] is None:  # "run it twice?", or the rest of the board is coming
-            assert not any("legal" in q.state for q in players)
+            assert not any("legal" in st for st in states)  # not q.state: the next turn may have come since
             for q, st in zip(players, states):
                 if st["run_twice"] and st["run_twice"].get("yours", 0) is None:
                     r = q.send("run_twice", yes=mood() < 0.9)

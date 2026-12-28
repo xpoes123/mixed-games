@@ -9,34 +9,34 @@ export const auctioning = (h) => !!h?.auction && !h.done && h.auction.phase !== 
 export const wantsBid = (s) => !!s.bid && s.bid.yours == null;
 
 export function mountAuction(k) {
-  let lots = new Map(), wish = null, since = 0, asked = 0; // lots: number -> its card elements, for those that nobody has picked. wish: picked before your turn
-  const h = () => k.hand(), a = () => h()?.auction, count = () => (h()?.players.length || 1) + 1, each = () => a()?.lots?.[0]?.cards.length || lots.values().next().value?.length || 1;
+  let lots = new Map(), wish = null, since = 0, asked = 0; // lots: number -> its card element, for those that nobody has picked. wish: picked before your turn
+  const h = () => k.hand(), a = () => h()?.auction, count = () => (h()?.players.length || 1) + 1;
   const secs = () => Math.max(0, Math.ceil(((a().phase === "picks" ? k.state().timer?.deadline : a().deadline) - k.now()) / 1000));
   const yours = () => k.state().legal?.take, seated = () => h()?.players.some((p) => p.seat === k.state().you.seat && p.person === k.state().you.id);
   const nameOf = (seat) => h().players.find((p) => p.seat === seat)?.name || "";
+  const picked = (seat) => !!a()?.lots?.some((x) => x.seat === seat);
 
-  /** As big as fits between the seats, in one row or two. A lot of three lies as a fan, every corner showing. */
+  /** As big as fits between the seats, in one row or two. */
   function room() {
-    const g = k.geo(), n = count(), m = each(), wide = m > 1 ? 1 + .56 * (m - 1) : 1, gap = g.big ? m > 1 ? 16 : 10 : m > 1 ? 9 : 5, tag = h()?.bounty_card ? 16 : 0; // tag: the bounty card's, above the pot on a phone
-    const top = g.big ? g.seats[3][1] + 112 : g.seats[2][1] + 33 + tag, bottom = g.big ? g.hero - g.hw * .7 - 40 : g.seats[1][1] - 67 + tag, W = g.big ? g.seats[5][0] - g.seats[1][0] - 150 : m > 1 ? Math.min(g.w - 16, g.felt[2] + 60) : Math.min(g.w - 16, g.felt[2] + 26);
+    const g = k.geo(), n = count(), gap = g.big ? 10 : 5, tag = h()?.bounty_card ? 16 : 0; // tag: the bounty card's, above the pot on a phone
+    const top = g.big ? g.seats[3][1] + 112 : g.seats[2][1] + 33 + tag, bottom = g.big ? g.hero - g.hw * .7 - 40 : g.seats[1][1] - 67 + tag, W = g.big ? g.seats[5][0] - g.seats[1][0] - 150 : Math.min(g.w - 16, g.felt[2] + 26);
     let best = null;
     for (const rows of [1, 2]) {
-      const cols = Math.ceil(n / rows), w = Math.min(g.big ? 78 : 54, (W - (cols - 1) * gap) / cols / wide, (bottom - top - (rows - 1) * gap) / rows / 1.4);
+      const cols = Math.ceil(n / rows), w = Math.min(g.big ? 78 : 54, (W - (cols - 1) * gap) / cols, (bottom - top - (rows - 1) * gap) / rows / 1.4);
       if (!best || w > best.w * 1.08) best = { rows, cols, w };
     }
-    const { rows, cols, w } = best, high = rows * w * 1.4 + (rows - 1) * gap, y = (top + bottom) / 2, half = (cols * w * wide + (cols - 1) * gap) / 2;
-    return { w, half, top: y - high / 2, bottom: y + high / 2, at(lot, i) {
-      const row = Math.floor(lot / cols), here = row < rows - 1 ? cols : n - cols * (rows - 1), x = g.cx + (lot % cols - (here - 1) / 2) * (w * wide + gap);
-      return [x + (i - (m - 1) / 2) * w * .56, y - high / 2 + w * .7 + row * (w * 1.4 + gap), 0, 1];
+    const { rows, cols, w } = best, high = rows * w * 1.4 + (rows - 1) * gap, y = (top + bottom) / 2, half = (cols * w + (cols - 1) * gap) / 2;
+    return { w, half, top: y - high / 2, bottom: y + high / 2, at(lot) {
+      const row = Math.floor(lot / cols), here = row < rows - 1 ? cols : n - cols * (rows - 1);
+      return [g.cx + (lot % cols - (here - 1) / 2) * (w + gap), y - high / 2 + w * .7 + row * (w * 1.4 + gap) - (wish === lot ? 7 : 0), 0, 1];
     } };
   }
-  const nudge = (at, lot) => (wish === lot ? [at[0], at[1] - 7, 0, 1] : at);
-  function make(lot, cards, r) {
-    const els = cards.map((c, i) => { const e = k.mkCard(r.w, "lot" + (cards.length > 1 ? " fan" : "")); k.face(e, c.card); e.style.zIndex = 12 + i; e.onclick = () => press(lot); return e; });
-    lots.set(lot, els);
-    return els;
+  function make(lot, card, r) {
+    const e = k.mkCard(r.w, "lot"); k.face(e, card.card); e.style.zIndex = 12; e.onclick = () => press(lot);
+    lots.set(lot, e);
+    return e;
   }
-  function gone(lot) { lots.get(lot)?.forEach(k.drop); lots.delete(lot); }
+  function gone(lot) { k.drop(lots.get(lot)); lots.delete(lot); }
 
   /** Everything to its place, as the state has it. */
   function draw() {
@@ -46,22 +46,22 @@ export function mountAuction(k) {
     const r = room();
     open.forEach((x, lot) => {
       if (x.seat != null) return;
-      const els = lots.get(lot) || make(lot, x.cards, r);
-      els.forEach((e, i) => { k.size(e, r.w); k.upNow(e); k.place(e, ...nudge(r.at(lot, i), lot)); });
+      const e = lots.get(lot) || make(lot, x.cards[0], r);
+      k.size(e, r.w); k.upNow(e); k.place(e, ...r.at(lot));
     });
     if (wish != null && !lots.has(wish)) wish = null;
     mark();
   }
   function mark() {
-    const can = seated() && a() && ["bids", "picks"].includes(a().phase) && !h().players.some((p) => p.seat === k.state().you.seat && p.cards.length > 1);
+    const can = seated() && ["bids", "picks"].includes(a()?.phase) && !picked(k.state().you.seat);
     const waits = a()?.phase === "picks" && !yours() && !k.state().you.watching;
-    for (const [lot, els] of lots) els.forEach((e) => { e.classList.toggle("free", !!can); e.classList.toggle("now", !!yours()); e.classList.toggle("waits", waits && wish !== lot); e.classList.toggle("wish", wish === lot); });
+    for (const [lot, e] of lots) { e.classList.toggle("free", !!can); e.classList.toggle("now", !!yours()); e.classList.toggle("waits", waits && wish !== lot); e.classList.toggle("wish", wish === lot); }
   }
-  const settle = () => { const r = room(); for (const [lot, els] of lots) els.forEach((e, i) => k.mv(e, ...nudge(r.at(lot, i), lot), { ms: 200 })); };
+  const settle = () => { const r = room(); for (const [lot, e] of lots) k.mv(e, ...r.at(lot), { ms: 200 }); };
 
-  /** A press on a lot: yours if it is your turn, else noted for then. Only this page knows until it is sent. */
+  /** A press on an open card: yours if it is your turn, else noted for then. Only this page knows until it is sent. */
   function press(lot) {
-    if (!lots.has(lot) || !lots.get(lot)[0].classList.contains("free")) return;
+    if (!lots.get(lot)?.classList.contains("free")) return;
     if (yours() && !k.busy()) return performance.now() - since < EARLY && wish !== lot ? undefined : take(lot);
     wish = wish === lot ? null : lot;
     k.buzz(6);
@@ -78,7 +78,7 @@ export function mountAuction(k) {
     const now = a();
     if (e.type === "auction") {
       Q.push([() => { since = 0; }, 120]);
-      (now.lots || []).forEach((x, lot) => Q.push([() => { if (lots.has(lot)) return; const r = room(), els = make(lot, x.cards, r); els.forEach((c, i) => k.dealTo(c, r.at(lot, i))); setTimeout(() => els.forEach((c) => k.turnUp(c)), k.rushing() ? 0 : 170); if (!k.rushing()) snd.flip(); }, 90]));
+      (now.lots || []).forEach((x, lot) => Q.push([() => { if (lots.has(lot)) return; const r = room(), e = make(lot, x.cards[0], r); k.dealTo(e, r.at(lot)); setTimeout(() => k.turnUp(e), k.rushing() ? 0 : 170); if (!k.rushing()) snd.flip(); }, 90]));
       Q.push([() => {}, 260]);
     } else if (e.type === "bid") {
       if (e.seat !== now.bids?.[0].seat) return; // all at once, with the first
@@ -89,16 +89,17 @@ export function mountAuction(k) {
       }, 700]);
     } else if (e.type === "take") {
       Q.push([() => {
-        const lot = now.lots?.findIndex((x) => x.seat === e.seat) ?? -1, els = lots.get(lot);
-        if (!els) return;
+        const lot = now.lots?.findIndex((x) => x.seat === e.seat) ?? -1, c = lots.get(lot);
+        if (!c) return;
         lots.delete(lot);
-        els.forEach((c) => { c.classList.remove("lot", "free", "now", "waits", "wish"); c.onclick = null; });
-        k.give(p, els);
+        c.classList.remove("lot", "free", "now", "waits", "wish"); c.onclick = null;
+        k.give(p, c);
         if (!k.rushing()) snd.fold(k.pan(p), .6);
       }, 420]);
     } else if (e.type === "turned") {
       Q.push([() => {
-        for (const [lot, els] of [...lots]) { els.forEach((c) => k.away(c)); lots.delete(lot); }
+        for (const c of lots.values()) k.away(c);
+        lots.clear();
         k.turnOver();
         if (!k.rushing()) snd.flip();
       }, 600]);

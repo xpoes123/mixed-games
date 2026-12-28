@@ -15,7 +15,7 @@ from typing import Annotated, Literal
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from poker.engine import CARDS, Hand, IllegalAction
-from poker.games import BOARD, DOUBLE, GAMES, LOTS, ONCE, RANDOM, READY, SEATS as GAME_SEATS, SPLITS, Stakes, can_straddle, draw_game, name_of
+from poker.games import AUCTIONS, BOARD, DOUBLE, GAMES, ONCE, RANDOM, READY, SEATS as GAME_SEATS, SPLITS, Stakes, can_straddle, draw_game, name_of
 from poker.house import GAMES as HOUSE_GAMES, HouseTable, Round, cover as house_cover
 from poker.watch import Watcher, WatchTable
 
@@ -3067,11 +3067,11 @@ class Table(HouseTable, WatchTable):
         if state["random"][1]:
             state["new_settings"] = {**self.new_settings, "choice": "off"}
         # Games with an auction go beside the list as well: an older version cannot deal them, and plays the others.
-        if set(self.games) & set(LOTS):
+        if set(self.games) & AUCTIONS:
             state["auctions"] = [self.games, self.game_index]
             state["games"] = _older(self.games)
             state["game_index"] = state["games"].index(self.games[self.game_index]) if self.games[self.game_index] in state["games"] else 0
-        if set(self.new_settings.get("games") or []) & set(LOTS):
+        if set(self.new_settings.get("games") or []) & AUCTIONS:
             state["auctions_next"] = self.new_settings["games"]
             state["new_settings"] = {**state["new_settings"], "games": _older(self.new_settings["games"])}
         # With what is set aside: an older version reads this too, knows nothing of `aside`, and must not lose the chips.
@@ -3149,7 +3149,7 @@ _SECOND_GAMES = {"pineapple", "sohe", "drawmaha49", "tictacbacc"}  # and those t
 
 def _older(games: list[str]) -> list[str]:
     """Those that a version without auctions knows. It cannot do with none."""
-    return [g for g in games if g not in LOTS] or ["nlhe"]
+    return [g for g in games if g not in AUCTIONS] or ["nlhe"]
 
 
 def _undrawable(draw: str, games: list[str], bomb: float) -> str | None:

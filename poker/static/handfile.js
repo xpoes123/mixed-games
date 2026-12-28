@@ -73,7 +73,7 @@ export const GAMES = new Map([
   rules("sojack", "Simultaneous Omaha Blackjack", "pot", "blinds", ["omaha_four", "blackjack_first"], POSITION, halved("ddddddd")),
   rules("sodraw", "Simultaneous Hold'em Draw", "pot", "blinds", ["holdem_two", "own_rest"], POSITION, halved("ddddddd").toSpliced(3, 0, street("draw", "", 0, true, "none"))),
   rules("auction", "Auction Hold'em", "no", "blinds", ["high"], POSITION, flop("dd"), 1), // so many cards of the first deal are picked, in an auction
-  rules("auctionplo", "Auction Omaha", "pot", "blinds", ["omaha_high"], POSITION, flop("dddd"), 3),
+  rules("auctionplo", "Auction Omaha", "pot", "blinds", ["omaha_high"], POSITION, flop("dddd"), 1),
   rules("drawmaha", "Drawmaha", "pot", "blinds", ["omaha_high", "own_high"], POSITION, drawFlop()),
   rules("omahabac", "Omahabac", "pot", "blinds", ["omaha_high", "bacc_left"], POSITION, flop("ddddd")),
   rules("omahajack", "Omahajack", "pot", "blinds", ["omaha_high", "blackjack_left"], POSITION, flop("ddddd")),
@@ -183,7 +183,8 @@ function readGame(o, v) {
   }
   if (g.cap !== null && g.limit !== "fixed") fail("game.cap: only a fixed game has a cap");
   const known = GAMES.get(g.key);
-  if (known && JSON.stringify(known) !== JSON.stringify(g)) fail(`game: these are not the rules of ${g.key}; a variant needs its own key`);
+  const same = (rules) => JSON.stringify(rules) === JSON.stringify(g);
+  if (known && !same(known) && !(g.key === "auctionplo" && same({ ...known, lots: 3 })) /* so it was for a few hours: three cards were picked at once */) fail(`game: these are not the rules of ${g.key}; a variant needs its own key`);
   return g;
 }
 
@@ -967,6 +968,7 @@ function stakesFor(game, s) {
 /** The record of docs/HANDS.md -> a checked hand. Throws HandError when the record does not make a sound hand. */
 export function fromRecord(rec) {
   let game = GAMES.get(rec.game) || fail("game: unknown game");
+  if (game.lots && rec.lots) game = { ...game, lots: rec.lots[0].cards.length }; // three in the first Auction Omaha hands
   // Nobody draws in a flip: other rules than the game's own, so another key.
   if (rec.kind === "flip" && (game.lots || game.streets.some((s) => s.draw))) {
     const { lots, ...rest } = game;

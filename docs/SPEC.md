@@ -116,9 +116,9 @@ A street on which you only pick from your own cards adds a key, only then: `"pic
     card is named, every order of the deck stays as likely as before, so it is in a hand, on the board or nowhere as often as any other card. It goes out as a bare name, without number or salt, which only dealt cards have.
     Nothing in anybody's state, in the log, in the times or in the game log depends on who holds it, until it lies open at the end. If it does not, only the winner is told that showing it pays. The mark on your own card is made by your own page.
 24. Auction. A bid is sent to nobody but its owner until all bids are in; the others see that somebody has bid, not how much. When the picks are turned over they are in nothing the server sends, to anybody, until the
-    hand is over: not in state, log, chat line, error or the state after a reconnect, and not for a watcher or somebody who was away while they lay open. The lot nobody took goes with them. The player's own cards are
-    sent to that player as in every game. The history in the browser keeps no pick of anybody else while the hand goes on, and the file of an unfinished hand has none. After the hand the picks, the bids and the last lot
-    may be read in the history and are in hand files: the whole table saw them. The one card that was dealt face down stays as private as any (rule 1). The server's game log has the amounts of the bids and no card. Stored tables hold bids and
+    hand is over: not in state, log, chat line, error or the state after a reconnect, and not for a watcher or somebody who was away while they lay open. The card nobody took goes with them. The player's own cards are
+    sent to that player as in every game. The history in the browser keeps no pick of anybody else while the hand goes on, and the file of an unfinished hand has none. After the hand the picks, the bids and the last open card
+    may be read in the history and are in hand files: the whole table saw them. The cards that were dealt face down stay as private as any (rule 1). The server's game log has the amounts of the bids and no card. Stored tables hold bids and
     picks like decks: secret, and a restart goes on in the middle of the auction. Tests: `tests/test_privacy_auction.py`, the referee in `tests/test_privacy_hands.py`, `test_picks_of_an_auction_are_not_kept_during_the_hand`.
 
 ## Shuffle and seals
@@ -210,11 +210,11 @@ who is not a member.
   hand of their own; after the flop betting one draw as in Drawmaha, to those five only. Out of time: the best three for baccarat or blackjack, and of those the ones that leave the best four; in the draw
   nothing is thrown away. In the menu all four are one entry, SOHE, and then with what; a random game draws the entry first. The first two may have a double board and may be run twice, the
   three cards then counting once. Simultaneous Hold'em Draw may be run twice but has no double board: with six players the deck would be too short for a fair draw.
-- Auction, with Hold'em (no limit) or Omaha (pot limit): everybody is dealt one card. In the middle lie open lots, one for each player and one more: a single card in Hold'em, three cards in Omaha.
+- Auction, with Hold'em (no limit) or Omaha (pot limit): everybody is dealt all cards but one, so one in Hold'em and three in Omaha. In the middle lie open cards, one for each player and one more.
   After the blinds and before the first bet everybody bids once, at the same time and in secret, from nothing to ten big blinds, never more than the stack. A bid cannot be changed. When all have bid,
-  or after 15 seconds, all bids are shown and all of them go into the pot, also those of the players who lost. The highest bid picks a lot first, then the next. Equal bids are drawn by lot by the server, and
-  the table is told so. 5 seconds for a pick; out of time or gone, the server takes the lot that goes best with the player's own card. When all have picked, the picks stay open for 5 seconds. Then they are
-  turned over, and who has what is only in people's heads until the hand is over. The lot nobody took is out of the hand.
+  or after 15 seconds, all bids are shown and all of them go into the pot, also those of the players who lost. The highest bid picks a card first, then the next: one each. Equal bids are drawn by lot by the server, and
+  the table is told so. 5 seconds for a pick; out of time or gone, the server takes the card that goes best with the player's own. When all have picked, the picks stay open for 5 seconds. Then they are
+  turned over, and who has what is only in people's heads until the hand is over. The card nobody took is out of the hand.
 - After that it is a hand like any other. A bid is no bet: nobody has to match it, it never comes back, and it lies in the main pot, for which everybody plays who is still in, also somebody whose bid was
   all they had. Being all in is no reason not to pick. The time bank does not run in the auction and nobody is sat out for missing it. Bomb pot, double board, straddle and running it twice go with
   it; a flip has no auction, the cards are just dealt. In the menu it is one entry, Auction, and then with what.

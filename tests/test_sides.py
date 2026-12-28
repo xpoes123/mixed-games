@@ -10,7 +10,7 @@ import pytest
 
 from poker import table as mod
 from poker.engine import Hand
-from poker.games import GAMES, LOTS, ONCE, READY, Stakes
+from poker.games import AUCTIONS, GAMES, ONCE, READY, Stakes
 from poker.table import Clock, SeatRequest, Table, parse
 from test_bomb import settle, step
 from test_engine import DRY, drawable, rig
@@ -417,7 +417,7 @@ def test_a_void_hand_changes_nothing():
 # --- people who come and go ---
 
 @pytest.mark.filterwarnings("ignore::UserWarning")
-@pytest.mark.parametrize("game", [*(g for g in READY if g not in LOTS), "plo double", "sohe double", "drawmajack double", "drawmabacc double"])
+@pytest.mark.parametrize("game", [*(g for g in READY if g not in AUCTIONS), "plo double", "sohe double", "drawmajack double", "drawmabacc double"])
 def test_who_won_a_real_hand(game):
     """The pots worked out without the engine and with every bet 5040 times as big, where there are no odd chips: one has more than half of the first."""
     game, _, double = game.partition(" ")

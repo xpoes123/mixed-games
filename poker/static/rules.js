@@ -13,12 +13,12 @@ const DRAW = ["You get five cards.", "Bet, three cards on the board, bet.",
 const BACC = ["Add up the three cards. Aces count 1, tens and pictures 0. Only the last digit counts: 7 + 8 + K is 15, so 5.", "9 is the best."];
 const JACK = ["Add up the three cards. Aces count 1 or 11, pictures 10.", "21 is the best. Over 21 is bust.", "If everybody is bust, the best Omaha hand wins this part too."];
 
-const AUCTION = (one, lots) => ["You get one card.", `${lots} lie open in the middle, one more than there are players.`, "Everybody bids at the same time, in secret, from nothing up to ten big blinds. All bids go into the pot and stay there.",
-  `The highest bid picks ${one} first, then the next. Equal bids are drawn by lot. The last one is out of the hand.`, "All picks stay open for five seconds. Then they turn over: remember who has what."];
+const AUCTION = (own) => [`You get ${own}.`, `Cards lie open in the middle, one more than there are players.`, "Everybody bids at the same time, in secret, from nothing up to ten big blinds. All bids go into the pot and stay there.",
+  `The highest bid picks a card first, then the next. Equal bids are drawn by lot. The last one is out of the hand.`, "All picks stay open for five seconds. Then they turn over: remember who has what."];
 
 const RULES = {
-  auction: [...AUCTION("a card", "Cards"), HOLDEM, "Best five of your two cards and the board win.", "You can bet everything at any time. Who is all in with a bid still picks, and plays for all bids."],
-  auctionplo: [...AUCTION("three cards", "Lots of three cards"), HOLDEM, TWO, POT, "Who is all in with a bid still picks, and plays for all bids."],
+  auction: [...AUCTION("one card"), HOLDEM, "Best five of your two cards and the board win.", "You can bet everything at any time. Who is all in with a bid still picks, and plays for all bids."],
+  auctionplo: [...AUCTION("three cards"), HOLDEM, TWO, POT, "Who is all in with a bid still picks, and plays for all bids."],
   nlhe: ["You get two cards.", HOLDEM, "Best five of the seven cards win.", "You can bet everything at any time."],
   pineapple: ["You get three cards.", "Bet, three cards on the board, bet.", "Then everybody still in throws one card away, face down.", "A fourth card on the board, bet, a fifth, bet.",
     "Best five of your two cards and the board win.", "You can bet everything at any time."],

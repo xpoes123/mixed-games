@@ -210,9 +210,9 @@ def start_points(hole: list[str]) -> float:
     return total
 
 
-def best_lot(own: list[str], lots: dict[int, list[str]]) -> int:
-    """The lot that goes best with what somebody holds, of equal ones the first."""
-    return max(lots, key=lambda k: (start_points([*own, *lots[k]]), -k))
+def best_lot(own: list[str], lots: dict[int, str]) -> int:
+    """The open card that goes best with what somebody holds, of equal ones the first."""
+    return max(lots, key=lambda k: (start_points([*own, lots[k]]), -k))
 
 
 def hand_type(name: str):
