@@ -162,6 +162,7 @@ const HTML = `
 <div class="stage"><div class="felt"><div class="cloth"></div></div><div class="mark at" aria-hidden="true"><span></span></div><div class="mark at" aria-hidden="true"><span></span></div>
   <div class="pot at"></div><div class="msg at"><span></span></div><div class="dealer at">D</div>
   <div class="dice at" aria-hidden="true"><div></div><div></div><i></i></div></div>
+<div class="later"><button type="button" aria-pressed="false" hidden><i></i><span>Sit out next hand</span><kbd>⇧O</kbd></button></div>
 <div class="made"></div>
 <div class="pills"><button class="yes" hidden>Show and roll<kbd>1</kbd></button><button class="no" hidden>No roll<kbd>2</kbd></button><button class="join" hidden><span></span><kbd>1</kbd></button><button class="pass" hidden>Not this one<kbd>2</kbd></button><button class="dr" hidden><span></span><kbd>C</kbd></button><button class="dn" hidden>Face down<kbd>D</kbd></button><button class="keep" hidden>Keep it<kbd>1</kbd></button><button class="swap" hidden>Swap, face down<kbd>2</kbd></button><button class="once" hidden>Run it once<kbd>1</kbd></button><button class="twice" hidden>Run it twice<kbd>2</kbd></button><button class="show" hidden>Show cards</button><button class="rabbit" hidden>Rabbit hunt<kbd>R</kbd></button><button class="sit" hidden><span></span><kbd>⇧O</kbd></button></div>
 <div class="choose"></div>
@@ -567,7 +568,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
       const share = i => { const top = Math.max(...L.map(p => p.v[i])); return top < 0 && i ? share(0) : me.v[i] == top ? 1 / L.filter(p => p.v[i] == top).length : 0; }; // all bust: the Omaha hand takes that part too
       won += pot * parts.reduce((n, _, i) => n + share(i), 0) / parts.length;
     }
-    return Math.round(won - cost);
+    return {back: Math.round(won), cost};
   }
   // Whoever was still in lies open, also a hand that the roll folded.
   const openOf = (h, seat) => { const a = codes(S.shown[seat] || []), b = codes(h.players.find(p => p.seat == seat).cards); return a.length == b.length && !a.includes(null) ? a : b; };
@@ -579,9 +580,9 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     Q.push([() => { highlight(); rolling = false; hush(true); words(); speak(who, 'Roll', true); say1('Everyone shows'); }, 600]);
     for (const p of In) Q.push([() => { if (p.seat != S.you.seat) /* yours lies open already, but every page keeps the same time */ reveal(P[p.seat], openOf(h, p.seat)); sound(() => snd.flip(pan(P[p.seat]))); }, 420]);
     Q.push([() => {}, 500], [() => {
-      const net = worth(h), wide = g.big ? square ? Math.min(360, g.side) : 360 : 200; dice.dataset.good = net > 0 ? 'call' : net < 0 ? 'fold' : '';
+      const {back, cost} = worth(h), net = back - cost, wide = g.big ? square ? Math.min(360, g.side) : 360 : 200; dice.dataset.good = net > 0 ? 'call' : net < 0 ? 'fold' : '';
       [[call, 'Call', r.call], [fold, 'Fold', 100 - r.call]].forEach(([e, t, n]) => { e.style.width = n + '%'; e.className = ''; e.textContent = wide * n / 100 < 62 ? '' : `${t} ${n}%`; });
-      mark.style.translate = '-9%'; putDice(); dice.classList.add('on'); say1(net ? `Calling ${net > 0 ? 'wins' : 'loses'} ${fmt(Math.abs(net))}` : 'Calling breaks even');
+      mark.style.translate = '-9%'; putDice(); dice.classList.add('on'); /* a third of a big pot can be more than the call costs */ say1(back ? `Calling costs ${fmt(cost)} and gets ${fmt(back)} back` : `Calling loses ${fmt(cost)}`);
     }, 1700]);
     const at = r.roll - .5;
     if (calm) Q.push([() => { mark.style.translate = at + '%'; }, 900]);
@@ -823,7 +824,7 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
       const hp = S.hand && S.hand.players.some(x => x.seat == p.seat && x.person == who.id), playing = hp && !S.hand.done;
       const showing = S.hand?.done && S.hand.players.some(x => x.seat == p.seat && x.person == who.id && !x.folded); // their cards are there
       p.tag.classList.toggle('late', !who.connected); // someone just let in needs a moment to connect
-      p.tag.textContent = showing ? '' : who.left ? 'Left' : !who.stack && !playing ? 'No chips' : who.sitting_out ? 'Sitting out' : !who.connected && p.i ? 'Away' : S.hand && !S.hand.done && !hp ? 'Next hand' : '';
+      p.tag.textContent = showing ? '' : who.left ? 'Left' : !who.stack && !playing ? 'No chips' : who.sitting_out && !playing ? 'Sitting out' : !who.connected && p.i ? 'Away' : S.hand && !S.hand.done && !hp ? 'Next hand' : '';
     }
   }
   // Who still stands, or how many squids they have. Nothing for the others.
@@ -1224,11 +1225,13 @@ export function mountTable(root, {send, now: serverNow, idle = () => {}}) {
     // Out of the hand, or away: one button to go, one to come back.
     $('.sit').hidden = live || invited() || !S.you.can.includes(away ? 'sit_in' : 'sit_out') || !away && (!h || !(m || !queue) || !S.people.find(x => x.id == S.you.id)?.stack);
     $('.sit span').textContent = away ? "I'm back" : 'Sit out';
+    // While you play a hand: only the next one is meant, so it stays within reach and can be taken back.
+    const next = $('.later button'); next.hidden = !live || flipped() || !S.you.can.includes(away ? 'sit_in' : 'sit_out'); next.setAttribute('aria-pressed', String(!!away));
   }
   const tell = (type, fields) => Promise.resolve(send(type, fields)).catch(e => { if (!['too_late', 'stale', 'no_flip'].includes(e.message) && !bye.signal.aborted) note('That did not go through. Try again', 2200); });
   $('.show').onclick = () => { const n = S.hand.players.find(x => x.seat == S.you.seat).cards.length; $('.show').hidden = true; tell('show', {cards: [...Array(n).keys()]}); };
   $('.rabbit').onclick = () => { $('.rabbit').hidden = true; tell('rabbit', {hand: S.hand.hand}); };
-  $('.sit').onclick = () => tell(S.you.sitting_out ? 'sit_in' : 'sit_out', {});
+  $('.sit').onclick = $('.later button').onclick = () => tell(S.you.sitting_out ? 'sit_in' : 'sit_out', {});
 
   /* ---------- states ---------- */
   let sidesTold = ''; // what the side games cost: said on arrival and when the host changes it

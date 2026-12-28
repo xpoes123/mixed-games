@@ -176,15 +176,15 @@ export const usualStack = (s) => (s.table.stakes.big_blind || 10) * 100;
 /** Rebuys this person may answer. A co-host may not approve their own, and the host's own needs no answer. */
 export const openRebuys = (s) => s.you.can.includes("rebuy_answer") ? (s.rebuys || []).filter((r) => !r.approved && r.person !== s.you.id) : [];
 
-/** Chips you may still buy without asking, or null without a stop loss. */
+/** Chips you may still buy without asking, or null without a total bankroll. */
 export const leftToBuy = (s) => s.you.limit ? Math.max(0, s.you.limit - (s.ledger?.find((r) => r.person === s.you.id)?.bought_in ?? s.you.limit)) : null;
 
 export function askRebuy(send, state) {
   const input = el("input", { ...CHIPS, value: num(usualStack(state)) });
   const mine = state.table.host === state.you.id, left = leftToBuy(state), top = el("input", { ...CHIPS, required: false, placeholder: "No limit set", value: state.you.limit ? num(state.you.limit) : "" });
   ask({
-    title: "Rebuy", ok: mine ? "Add chips" : "Ask for chips", fields: [field("Chips", input), !mine && field("Stop loss", top, "The most chips you will buy in all. The host agrees once, then rebuys up to it need no asking.")].filter(Boolean),
-    body: left ? `${num(left)} left before your stop loss. Up to that the chips come without asking.` : mine ? "The chips arrive between hands and go in the ledger." : "The host approves it. The chips arrive between hands.",
+    title: "Rebuy", ok: mine ? "Add chips" : "Ask for chips", fields: [field("Chips", input), !mine && field("Total bankroll", top, "The most chips you will buy in all. The host agrees once, then rebuys up to it need no asking.")].filter(Boolean),
+    body: left ? `${num(left)} left of your total bankroll. Up to that the chips come without asking.` : mine ? "The chips arrive between hands and go in the ledger." : "The host approves it. The chips arrive between hands.",
     onOk: async () => {
       const chips = amount(input.value);
       if (!(chips > 0 && chips <= MOST)) throw say(chipsSay());
@@ -397,7 +397,7 @@ function playersView(send, code, now) {
     }, "btn white");
     const no = button("Decline", (e) => run(send("decline", { request: r.id }), e.currentTarget));
     const give = button("", () => askGiveSeat(send, r, now().people.find((p) => p.id === r.same_name_as)), "btn wide");
-    const form = el("div", {}, el("div", { class: "two" }, field("Chips", chips), field("Stop loss", top)), field("Seat", seat));
+    const form = el("div", {}, el("div", { class: "two" }, field("Chips", chips), field("Total bankroll", top)), field("Seat", seat));
     const pair = el("div", { class: "pair" }, no, yes);
     let r = first, free = null;
     return {
@@ -535,7 +535,7 @@ function rebuyRow(send, now) {
       if (!r || r.amount !== next.amount) chips.value = num(next.amount);
       r = next;
       const s = now(), mine = r.person === s.you.id;
-      text(line, r.approved ? `${mine ? "You get" : `${r.name} gets`} ${num(r.amount)} when the hand ends.` : `${mine ? "You asked" : `${r.name} asks`} for ${num(r.amount)}${r.limit ? `, and a stop loss of ${num(r.limit)}` : ""}.`);
+      text(line, r.approved ? `${mine ? "You get" : `${r.name} gets`} ${num(r.amount)} when the hand ends.` : `${mine ? "You asked" : `${r.name} asks`} for ${num(r.amount)}${r.limit ? `, and a total bankroll of ${num(r.limit)}` : ""}.`);
       pair.hidden = !openRebuys(s).includes(r);
       undo.hidden = !mine;
     },

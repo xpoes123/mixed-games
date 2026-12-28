@@ -5,6 +5,7 @@ import { mountTalk } from "./talk.js";
 import { showRules } from "./rules.js";
 import { amount, hasCents, num, setCents, signed } from "./money.js";
 import { makeClock, makeSync } from "./sync.js";
+import { snd } from "./sound.js";
 import { askGiveSeat, askLeave, askMove, askPick, askRebuy, canPick, copyLink, dialog, el, flipSizes, gameName, gamesForm, blindsRow, hush, icon, mountPanel, MOST, NAME, openRebuys, run, toast,
   shortName, leftToBuy, usualStack, why } from "./panel.js";
 
@@ -173,7 +174,7 @@ submit("ask", async (f) => {
   const cents = hasCents(f.stack) || hasCents(f.limit), stack = amount(f.stack, cents);
   if (f.stack && !(stack > 0 && stack <= MOST)) return "Type a number of chips, or leave it empty.";
   const limit = amount(f.limit, cents);
-  if (f.limit && !(limit >= (stack || 1) && limit <= MOST)) return "The stop loss is all the chips you may buy, so it cannot be less than what you start with.";
+  if (f.limit && !(limit >= (stack || 1) && limit <= MOST)) return "Your total bankroll is all the chips you may buy, so it cannot be less than what you start with.";
   await post(code, "request", { name: f.name, ...(f.stack && { stack }), ...(f.limit && { limit }), ...(cents && { cents }), ...(f.note && { note: f.note }), ...(f.pin && { pin: f.pin }) });
   await refresh();
 });
@@ -275,6 +276,12 @@ document.addEventListener("visibilitychange", () => {
 addEventListener("pagehide", () => { if (room) record(); });
 
 let release; // the server's version when this page came
+/** Somebody asks for a seat or for chips: heard once, by those who can say yes. Not for what was there when the page came. */
+function hearAsks(state) {
+  const asks = new Set([...(state.requests || []).map((r) => r.id), ...openRebuys(state).map((r) => `${r.person} ${r.amount} ${r.limit}`)]);
+  if (room.asks && [...asks].some((a) => !room.asks.has(a))) snd.asks();
+  room.asks = asks;
+}
 function onState(state) {
   // The server runs another version than this page. Load it, but not in the middle of a hand. The seat is in the cookie.
   release ??= state.release;
@@ -284,6 +291,7 @@ function onState(state) {
   for (const [name, part] of [["table", room.table], ["choose", room.choose], ["talk", room.talk]])
     try { if (part === room.table) room.sync.state(state); else part.update(state); } catch (e) { broke(name, e); }
   room.kept.push(state);
+  hearAsks(state);
   tellRest();
   checkSeals(state);
 }
@@ -403,7 +411,7 @@ function noticesFor(s) {
     can("rebuy_cancel") && ["Take it back", go("rebuy_cancel")]);
   else if (me && !me.stack && !inHand) {
     const left = leftToBuy(s), amount = left ? Math.min(left, usualStack(s)) : usualStack(s);
-    if (can("rebuy")) add("broke", left === 0 ? `You are at your stop loss of ${num(s.you.limit)}.` : "You are out of chips.", ["Other amount", () => askRebuy(send, s)], [`Rebuy ${num(amount)}`, go("rebuy", { amount }), "white"]);
+    if (can("rebuy")) add("broke", left === 0 ? `You have used your total bankroll of ${num(s.you.limit)}.` : "You are out of chips.", ["Other amount", () => askRebuy(send, s)], [`Rebuy ${num(amount)}`, go("rebuy", { amount }), "white"]);
     else if (can("set_stack")) add("broke", "You are out of chips.", ["Set chips", () => room.panel.open("players"), "white"]);
     else add("broke", "You are out of chips. Ask the host for more.");
   }

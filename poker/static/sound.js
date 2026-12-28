@@ -63,6 +63,7 @@ export const snd = {
   bet(x, big) { clip(big ? 'big' : 'bet', {x, at: LAND}); },
   allin(x) { clip('allin', {x}); },
   turn() { clip('turnnote', {away: true}); },
+  asks() { for (const at of [0, .16, .32]) clip('knock', {vol: 1.1, at, away: true}); }, // somebody at the door: a seat or chips to approve
   late() { clip('alert', {away: true}); },
   tick(n) { clip('tick', {vol: .6 + n * .12, away: true}); },
 };

@@ -940,7 +940,7 @@ def rolls(a):
             need(any(x == f"{r['roll']}: {who} {picked}s" for x in words), f"the roll is not told: {words}"); need(8 < took < 17, f"it takes {took:.1f} s"); g.wait_for_timeout(3200 if game == "nlhe" else 7000); need(not lit(), "the bar stays"); check(picked + " end", s.view()); shot(f"7-{picked}-end")
             # what calling is worth, from the stacks
             paid = sum(e["amount"] for e in v["hand"]["log"] if e is [x for x in v["hand"]["log"] if x.get("seat") == r["seat"] and x["type"] == "call"][-1]) if picked == "call" else 0
-            if picked == "call": real = sum(w["amount"] for w in v["hand"]["wins"] if w["seat"] == r["seat"]) - paid; said = 0 if "even" in net else int(re.sub(r"\D", "", net)) * (1 if "wins" in net else -1); need(abs(real - said) <= 1, f"{net}, but it was {real}")
+            if picked == "call": real = sum(w["amount"] for w in v["hand"]["wins"] if w["seat"] == r["seat"]) - paid; said = [int(re.sub(r"\D", "", x)) for x in re.findall(r"\d[\d,]*", net)]; said = said[1] - said[0] if len(said) == 2 else -said[0]; need(abs(real - said) <= 1, f"{net}, but it was {real}")
             load(s); need(msg() == f"{r['roll']}: {who} {picked}s", "back after the roll it says: " + msg()); check(picked + " back again", s.view(), SAME)
             s.next(); p.push(); g.wait_for_timeout(3500); check("next hand", s.view(), SAME); need(not ev("document.querySelector('.stage').classList.contains('hush')"), "the table stays dark")
         # My own roll. Three hands, so that both ends are likely to be seen in one run of all sizes.

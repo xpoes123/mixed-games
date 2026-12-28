@@ -1,4 +1,4 @@
-"""What the page says a call wins or loses during a roll ("Calling wins 120", worth() in static/table.js) against what the engine pays for that call."""
+"""What the page says a call costs and gets back during a roll ("Calling costs 780 and gets 1,360 back", worth() in static/table.js) against what the engine pays for that call."""
 import os
 import random
 import re
@@ -68,7 +68,7 @@ let S;
 {street}
 {opened}
 {worth}
-console.log(JSON.stringify(JSON.parse(readFileSync(0, "utf8")).map(([h, shown]) => {{ S = {{ shown }}; return worth(h); }})));
+console.log(JSON.stringify(JSON.parse(readFileSync(0, "utf8")).map(([h, shown]) => {{ S = {{ shown }}; const w = worth(h); return w.back - w.cost; }})));
 """, [c[:2] for c in cases])
 
 

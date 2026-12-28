@@ -639,7 +639,7 @@ async def roll(w: World) -> str:
             s = await x.until("the roll", lambda s: s["hand"]["done"] and s["hand"].get("roll") and s)
             h, r = s["hand"], s["hand"]["roll"]
             name = "You" if r["seat"] == s["you"]["seat"] else p.name
-            await hears(x, r"^Calling (wins|loses|breaks)")
+            await hears(x, r"^Calling (costs|loses)")
             assert await x.page.locator(".dice.on").count() == 1, f"{x.name}: no bar"
             await hears(x, f"^{r['roll']}: {name} {r['picked']}s?$")
             at = await x.page.evaluate("document.querySelector('.dice').lastElementChild.style.translate")
