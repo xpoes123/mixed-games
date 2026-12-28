@@ -61,7 +61,7 @@ A pending person has no WebSocket, so polling is the only way to hear of the dec
 - `stakes`: any key left out takes the value above. NLHE and PLO use only the two blinds. `small_blind` may not exceed `big_blind`.
   `small_bet` at least 2 and above `bring_in`, even if unused.
 - `cents`: `true` makes a table with cents. Then every amount of that table, sent or received, now and later, is a whole number of
-  hundredths: 0.10/0.20 is `10` and `20`, and the most is 100,000.00. `state.table.cents` is then `true`, else absent. It cannot be changed: `settings` refuses it.
+  hundredths: 0.10/0.20 is `10` and `20`, and the most is 100,000.00. `state.table.cents` is then `true`, else absent. `settings` with `cents: true` and `stakes` turns it on until the first hand is dealt (`cents_late` after that): the amounts in that message are hundredths already, whoever has the usual stack gets 100 of the new big blinds, all others keep their worth. Nothing turns it off.
   Only the page makes text of amounts and amounts of text (`static/money.js`).
 
 ### `POST /api/practice`

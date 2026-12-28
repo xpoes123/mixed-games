@@ -5,7 +5,7 @@ import { mountTalk } from "./talk.js";
 import { showRules } from "./rules.js";
 import { amount, hasCents, num, setCents, signed } from "./money.js";
 import { makeClock, makeSync } from "./sync.js";
-import { askGiveSeat, askLeave, askMove, askPick, askRebuy, canPick, copyLink, dialog, el, flipSizes, gameName, gamesForm, hush, icon, mountPanel, MOST, NAME, openRebuys, run, toast,
+import { askGiveSeat, askLeave, askMove, askPick, askRebuy, canPick, copyLink, dialog, el, flipSizes, gameName, gamesForm, blindsRow, hush, icon, mountPanel, MOST, NAME, openRebuys, run, toast,
   shortName, leftToBuy, usualStack, why } from "./panel.js";
 
 const $ = (id) => document.getElementById(id);
@@ -138,12 +138,14 @@ function typedCents(f) {
   setCents(on);
   return on;
 }
-let ownStack = false; // the starting chips were typed. Until then a table with cents starts with 100 big blinds
+let ownStack = false; // the buy-in was typed. Until then it is 100 big blinds
 $("create").elements.stack.addEventListener("input", () => { ownStack = true; });
 $("create-games").replaceWith(games.node);
+const usual = blindsRow($("create").elements.small, $("create").elements.big);
+$("create-blinds").replaceWith(usual.node);
 submit("create", async (f) => {
   const cents = typedCents(f), stack = amount(f.stack), small = amount(f.small), big = amount(f.big);
-  if (!(stack > 0 && stack <= MOST)) return `Type how many chips everyone starts with, up to ${num(MOST)}.`;
+  if (!(stack > 0 && stack <= MOST)) return `Type the buy-in, up to ${num(MOST)}.`;
   if (cents && Number.isNaN(small + big)) return "Type the blinds like 0.10 and 0.20.";
   if (big > MOST) return "That big blind is too big.";
   if (!(small > 0 && big >= small)) return "The small blind cannot be bigger than the big blind.";
@@ -193,7 +195,9 @@ function preview() {
   const create = !$("s-create").hidden, form = create ? $("create") : !$("s-ask").hidden ? $("ask") : null;
   const f = form ? Object.fromEntries(new FormData(form)) : {}, stack = $("create").elements.stack;
   if (create) {
-    const cents = typedCents(ownStack ? f : { ...f, stack: "" }), start = cents ? num(100 * amount(f.big) || 0) : "1,000";
+    typedCents(ownStack ? f : { ...f, stack: "" });
+    const start = num(100 * amount(f.big) || 0);
+    usual.tidy();
     if (!ownStack && start !== "0") f.stack = stack.value = start;
   } else setCents(hasCents(f.stack));
   games.tidy();
@@ -202,7 +206,7 @@ function preview() {
   $("print").lastChild.textContent = create ? `${what} ${f.small}/${f.big}` : "";
   $("plate").hidden = !form;
   $("plate").firstChild.textContent = f.name || "You";
-  $("plate").lastChild.textContent = f.stack && !Number.isNaN(amount(f.stack)) ? num(amount(f.stack)) : create ? "0" : "Usual stack";
+  $("plate").lastChild.textContent = f.stack && !Number.isNaN(amount(f.stack)) ? num(amount(f.stack)) : create ? "0" : "Usual buy-in";
 }
 
 // ---------- the table ----------

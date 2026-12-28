@@ -166,7 +166,7 @@ class NewTable(Msg):
     bounty: SideAmount = 0  # from everybody else dealt in, to who wins with seven-deuce in hold'em. 0: off
     side: Side = "off"  # a game that goes on over many hands: stand-up or squid
     side_amount: SideAmount = 0  # stand-up: to each other player. Squid: for each squid
-    cents: bool = False  # every amount at this table is in hundredths. Never changes after
+    cents: bool = False  # every amount at this table is in hundredths. `settings` can turn it on until the first hand, and nothing turns it off
 
     @model_validator(mode="after")
     def _side_costs(self):
@@ -322,6 +322,7 @@ class Settings(Msg):
     bounty: SideAmount | None = None
     side: Side | None = None
     side_amount: SideAmount | None = None
+    cents: Literal[True] | None = None  # from now on every amount here is in hundredths, those in this message too
 
 
 # Who may send what. `command` is the only way in, and refuses any type missing from here.
@@ -1017,10 +1018,40 @@ class Table:
                         for key, new in (("side", m.side), ("side_amount", m.side_amount)))
         if side != "off" and not amount:
             raise Refused("invalid")
-        self.new_settings.update({k: v for k, v in m.model_dump(exclude_unset=True).items() if v is not None or k == "act_seconds"})
-        self._record(now, "settings", **m.model_dump(), by=p.id)
+        if m.cents and not self.cents:
+            self._to_cents(m, now)
+        self.new_settings.update({k: v for k, v in m.model_dump(exclude_unset=True, exclude={"cents"}).items() if v is not None or k == "act_seconds"})
+        self._record(now, "settings", **m.model_dump(exclude={"cents"}), by=p.id)
         if not self.hand:
             self._apply_settings(now)
+
+    def _to_cents(self, m: Settings, now: float) -> None:
+        """Only before the first hand: no cards, history or side game holds an amount yet. The usual stack becomes 100 of the new big blinds, any other keeps its worth."""
+        if self.hand_number or self.hand or self.flip:
+            raise Refused("cents_late")
+        if not m.stakes:
+            raise Refused("invalid")
+        usual, new = self.starting_stack, min(MAX_CHIPS, 100 * m.stakes["big_blind"])
+
+        def worth(n: int | None) -> int | None:
+            return new if n == usual else n and n * 100
+        people = list(self.people.values())
+        if any(n and n != usual and n * 100 > MAX_CHIPS for q in people for n in (q.stack, q.bought_in)):
+            raise Refused("too_many_chips")
+        for q in people:
+            q.stack, q.bought_in = worth(q.stack), worth(q.bought_in)
+            q.limit = q.limit and max(q.bought_in, min(MAX_CHIPS, q.limit * 100))
+            if q.rebuy:
+                q.rebuy = {**q.rebuy, "amount": min(MAX_CHIPS, worth(q.rebuy["amount"]))}
+        for g in self.gone:  # nobody has won or lost anything
+            g["stack"], g["bought_in"] = g["stack"] * 100, g["bought_in"] * 100
+        for q in self.requests.values():
+            q["stack"], q["limit"] = min(MAX_CHIPS, worth(q["stack"])), q["limit"] and min(MAX_CHIPS, q["limit"] * 100)
+        self.stakes = {k: v * 100 for k, v in self.stakes.items()}
+        self.bounty, self.side_amount = min(MAX_CHIPS, self.bounty * 100), min(MAX_CHIPS, self.side_amount * 100)
+        self.starting_stack, self.cents = new, True
+        self._record_snapshot(now)
+        self._say(now, "The table plays with cents now. The usual buy-in is ¤", new)
 
     def _do_transfer(self, p: Person, m: Target, now: float) -> None:
         self._make_host(self._no_bot(self._target(m.person)), now, by=p.id)
@@ -1673,7 +1704,7 @@ class Table:
                               for s, pid in self.dealt.items()])
 
     def _record_snapshot(self, now: float) -> None:
-        """For tables from before there was a log: it starts from here."""
+        """For tables from before there was a log, and when cents come in: it starts from here."""
         self._record(now, "snapshot", **self._settings(), cents=self.cents, host=self.host,
                      people=[{"person": p.id, "name": p.name, "seat": p.seat, "stack": p.stack, "bought_in": p.bought_in,
                               "left": p.token is None} for p in self.people.values()],

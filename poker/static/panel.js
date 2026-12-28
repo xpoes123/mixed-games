@@ -20,6 +20,7 @@ const CHIPS = { type: "text", get inputmode() { return keys(); }, autocomplete: 
 export const PIN = { type: "text", inputmode: "numeric", autocomplete: "off", maxlength: 6, pattern: "[0-9]{6}", title: "6 digits" };
 
 const WHY = {
+  cents_late: "This table has played with whole chips. For cents, open a new table.",
   offline: "No connection. Try again in a moment.", server: "That did not work. Nothing was changed.",
   invalid: "That was not accepted. Check what you typed.", forbidden: "Only the host can do that.",
   flip_open: "A flip is already on.", flip_too_big: "A flip needs 2 connected players with that many chips.", no_flip: "The flip is already over.",
@@ -628,6 +629,17 @@ export function gamesForm(prefix, big) {
   return form;
 }
 
+/** The usual blinds to tap, two of them with cents. They write into the two fields, where any others can be typed. */
+export function blindsRow(small, big) {
+  const row = el("div", { class: "blinds" }, [[".10", ".20"], [".25", ".50"], ["1", "2"], ["5", "10"]].map(([s, b]) => el("button", { type: "button", onclick: () => {
+    for (const [input, v] of [[small, s], [big, b]]) { input.value = v.replace(/^\./, "0."); input.dispatchEvent(new Event("input", { bubbles: true })); }
+  } }, `${s}/${b}`)));
+  const same = (a, b) => amount(a, true) === amount(b, true);
+  return { node: el("fieldset", {}, el("legend", {}, "Blinds"), row), tidy(whole = false) {
+    for (const b of row.children) { const [s, l] = b.textContent.split("/"); b.setAttribute("aria-pressed", String(same(s, small.value) && same(l, big.value))); b.hidden = whole && s[0] === "."; }
+  } };
+}
+
 // ---------- settings ----------
 
 /** One choice of how the table looks: a button for each, drawn as it will be. */
@@ -661,14 +673,15 @@ function settingsView(send, now) {
   const side = () => sides.find(([r]) => r.checked)?.[0].value || "off", costField = field("", cost);
   const everyField = field("Hands before the game changes", every);
   /** A form of the host's. parts: its fields. keys: what it shows of state.table. fill(t), tidy(), and read(s): what to send, or what is wrong as text. */
-  function hostForm(parts, keys, { fill, tidy, read }) {
+  function hostForm(parts, keys, form) {
+    const { fill, tidy } = form;
     let dirty = false, shown = "";
     const error = el("p", { class: "error", role: "alert" }), save = el("button", { class: "btn white wide", disabled: true }, "Save");
     const still = () => { tidy(); save.disabled = !dirty; };
     const node = el("form", { oninput: () => { dirty = true; error.textContent = ""; still(); } }, parts, error, save, el("p", { class: "note" }, "Changes start with the next hand."));
     node.onsubmit = async (e) => {
       e.preventDefault();
-      const s = now(), fields = read(s);
+      const s = now(), fields = form.read(s);
       if (typeof fields === "string") return void (error.textContent = fields);
       save.disabled = true;
       try {
@@ -691,37 +704,45 @@ function settingsView(send, now) {
       },
     };
   }
-  const nameField = field("Table name", title);
-  const form = hostForm([nameField, el("div", { class: "two" }, field("Small blind", small), field("Big blind", big)),
+  const nameField = field("Table name", title), usual = blindsRow(small, big), tight = () => !now().table.cents && !!(now().hand || now().history.length); // a hand was played with whole chips
+  const noCents = el("p", { class: "note" }, "This table has played with whole chips. For cents, ", el("a", { href: "/" }, "open a new table"), "."), newCents = el("p", { class: "note" }, "The usual buy-in becomes 100 big blinds.");
+  const toCents = () => !now().table.cents && [small.value, big.value, games.typed, bounty.value, cost.value].some(hasCents);
+  const form = hostForm([nameField, usual.node, noCents, el("div", { class: "two" }, field("Small blind", small), field("Big blind", big)), newCents,
     games.node, everyField, el("label", { class: "check" }, twice, "Ask to run it twice when players are all in"),
     el("label", { class: "check" }, roll, "Let a player roll for the last call, if everyone agrees"),
     el("label", { class: "check" }, straddle, "Allow straddles"),
     field("7-2 bounty", bounty, "From each player, to whoever wins a hold'em pot with seven-deuce."),
     el("fieldset", {}, el("legend", {}, "Side game"), el("div", { class: "seg" }, sides.map(([r, label]) => el("label", {}, r, el("span", {}, label))))), costField],
-  ["title", "stakes", "games", "rotate_every", "run_twice", "roll", "choice", "bomb", "straddle", "bounty", "side", "side_amount"], {
+  ["title", "stakes", "games", "rotate_every", "run_twice", "roll", "choice", "bomb", "straddle", "bounty", "side", "side_amount", "cents"], {
     fill(t) {
       title.value = t.title;
-      small.inputMode = big.inputMode = keys();
+      small.inputMode = big.inputMode = "decimal";
       small.value = num(t.stakes.small_blind);
       big.value = num(t.stakes.big_blind);
       every.value = t.rotate_every;
       twice.checked = t.run_twice !== "off";
       roll.checked = t.roll !== "off";
       straddle.checked = !!t.straddle;
-      bounty.inputMode = cost.inputMode = keys();
+      bounty.inputMode = cost.inputMode = "decimal";
       bounty.value = t.bounty ? num(t.bounty) : "";
       cost.value = t.side_amount ? num(t.side_amount) : "";
       for (const [r] of sides) r.checked = r.value === t.side;
       games.set(t.games, t.choice, t.bomb);
     },
     tidy() {
+      usual.tidy(tight()); noCents.hidden = !tight(); newCents.hidden = tight() || !toCents();
       costField.hidden = side() === "off";
       text(costField.firstChild, side() === "squid" ? "Per squid, from the one without" : "To each player, from the last one standing");
       games.tidy(); everyField.hidden = games.games.length < 2 || games.choice !== "off";
     },
     read(s) {
+      const more = toCents();
+      if (more && tight()) return WHY.cents_late;
+      setCents(more || s.table.cents); // the form is read in the unit it asks for, the page goes on in the table's
+      try { const f = this.fields(s); return more && typeof f !== "string" ? { ...f, cents: true } : f; } finally { setCents(s.table.cents); }
+    },
+    fields(s) {
       const sb = amount(small.value), bb = amount(big.value), n = whole(every.value);
-      if (!s.table.cents && [small.value, big.value, games.typed, bounty.value, cost.value].some(hasCents)) return "This table plays without cents. Open a new table and type the blinds with cents.";
       if (Number.isNaN(sb + bb)) return chipsSay();
       if (!(sb > 0) || !(bb >= sb)) return "The small blind cannot be bigger than the big blind.";
       const from7 = bounty.value.trim() ? amount(bounty.value) : 0, each = cost.value.trim() ? amount(cost.value) : 0;

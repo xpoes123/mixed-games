@@ -54,6 +54,11 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 legend { padding: 0 0 5px; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .three { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 8px; }
+.blinds { display: grid; grid-template-columns: 1.15fr 1.15fr 1fr 1fr; gap: 6px; margin-bottom: 12px; }
+.blinds button { height: 44px; padding: 0; border-radius: 8px; background: var(--surface); color: var(--muted); font-weight: 650; }
+.view .blinds button { background: var(--surface-2); color: #d5d8dd; }
+.blinds [aria-pressed=true], .view .blinds [aria-pressed=true] { background: #fff; color: #0d0e10; }
+.note a { color: inherit; text-decoration: underline; }
 .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
 .picks { display: flex; flex-wrap: wrap; gap: 6px; }
 .games, .games fieldset { display: grid; gap: 14px; }
