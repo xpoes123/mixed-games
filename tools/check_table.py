@@ -1545,8 +1545,8 @@ def passes(a):
         s.act("fold"); p.push(); g.wait_for_timeout(1200); to_pass(0); need(not g.is_visible(".dr") and ev(MARKED) == 0, "folded, and still asked"); settled("folded")
         others(); g.wait_for_timeout(2500); settled("folded and passed", False)
         # all in with two passes to come
-        while s.t.hand: s.passive()
-        s.next(); far(5); p.push(); g.wait_for_timeout(4000)
+        n = s.version; s = p.sim = Sim(game="pass49"); s.version = n; me = s.ids[0]  # everybody with the same again, so there is one pot
+        far(5); p.push(); g.wait_for_timeout(4000)
         while street() == "preflop" and s.t.hand: q = s.t.hand.legal(); s.act("raise", amount=q["raise"]["max"]) if q["raise"] else s.passive(); p.push(); g.wait_for_timeout(200)
         g.wait_for_timeout(2500); whom(3, "the longest name, the other way round"); settled("long name")
         while s.t.passing: s.passive()
