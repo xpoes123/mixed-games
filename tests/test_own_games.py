@@ -31,6 +31,12 @@ def threes(r, board):
     return lines(board) if r.side == 3 and len(board) == 9 else rows_of_three(board) if r.side == 4 and len(board) == 16 else itertools.combinations(board, 3)
 
 
+def low8(five):
+    """How good a low of eight or better is, None if it is none: five different ranks up to 8, the ace is 1, straights and flushes do not count."""
+    ranks = sorted({"A23456789TJQK".index(c[0]) + 1 for c in five}, reverse=True)
+    return [-x for x in ranks] if len(ranks) == 5 and ranks[0] <= 8 else None
+
+
 def scores(r, hole, board):
     """The worth of each part, in the order of r.parts. None: bust. `hole`: after the split the two for Hold'em are first."""
     two, rest = hole[:r.cut], hole[r.cut:]
@@ -40,7 +46,8 @@ def scores(r, hole, board):
     top = max(v for v, _ in made)
     left = [[c for c in rest if c not in pair] for pair in {pair for v, pair in made if v == top}]
     side = {"omaha": lambda: top, "holdem": lambda: max(rank5([*two, *t]) for t in threes(r, board)) if r.side else max(map(rank5, itertools.combinations([*two, *board], 5))),
-            "five": lambda: max(map(rank5, itertools.combinations(rest, 5))), "bacc": lambda: max(points(x) % 10 for x in left), "most": lambda: points(rest), "fewest": lambda: -points(rest),
+            "five": lambda: max(map(rank5, itertools.combinations(rest, 5))), "bacc": lambda: max(points(x) % 10 for x in left), "low": lambda: max((v for pair in itertools.combinations(rest, 2) for t in threes(r, board) if (v := low8([*pair, *t]))), default=None),
+            "most": lambda: points(rest), "fewest": lambda: -points(rest),
             "jack": lambda: max((v for v in map(blackjack, left) if v is not None), default=None)}
     return [side[p]() for p in r.parts]
 
@@ -203,3 +210,9 @@ def sizes(key):
 def test_any_recipe_at_a_table():
     keys = random.sample([mix.key_of(r) for r in mix.every()], SAMPLE)  # others in each run: conftest.py
     check_page([play(key, n, 0) for key in keys for n in sizes(key)])
+
+
+def test_low_part_at_a_table():
+    """Few recipes have the low: the sample above rarely meets one."""
+    keys = [mix.key_of(r) for r in mix.every() if "low" in r.parts]
+    check_page([play(key, n, 0) for key in random.sample(keys, 3) for n in sizes(key)])
