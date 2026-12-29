@@ -73,6 +73,7 @@ RUNOUT = {"flop": 1.39, "turn": 2.0, "river": 2.7, "corners": 2.04, "edges": 3.0
 SHUFFLE = 1.6  # how long the browser stops to say that discards are shuffled back in
 PIN_TRIES = 5
 ROUNDS = {"stand": "stand-up", "squid": "squid"}
+ROUND_KEYS = ("side", "side_amount", "squids")  # the settings a round is played for
 PIN_LOCK = 3600
 
 
@@ -3227,7 +3228,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
             old.pop("seals", None)  # too big to keep for every old hand
             old.pop("log", None)
         each = {"each": max(e["amount"] for e in view["log"] if e["type"] == "ante")} if view.get("kind") == "flip" else {}
-        self.history = [*self.history, {**view, "shown": shown, "rabbit": None, "pays": [], "squid": None, "winner": None if hand.flip or game_of(hand.game).team else {"seat": hand_winner(hand)}, **each}][-MAX_HISTORY:]
+        self.history = [*self.history, {**view, "shown": shown, "rabbit": None, "pays": [], "squid": None, "winner": None if hand.flip or game_of(hand.game).team else {"seat": hand_winner(hand), "most": most_chips(hand)}, **each}][-MAX_HISTORY:]
         self._see_pay(now)
         self._colour_pay(hand, now)
         self.hands_in_game += not hand.flip and not self._dealers_choice  # a flip is on top of the rotation
@@ -3281,7 +3282,8 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         return any(self._said(p, terms) is False for p in self._playing())
 
     def _must_say(self, p: Person) -> bool:
-        return any(self._said(p, terms) is None and not self._stopping(terms) for terms in self.on.values())
+        asks = self._asks().values()  # not for what only runs until its round is over
+        return any(terms in asks and self._said(p, terms) is None and not self._stopping(terms) for terms in self.on.values())
 
     def _answers(self, p: Person, terms: list[str], ok: bool, now: float) -> None:
         known = {*self._asks().values(), *self.on.values()}
@@ -3307,12 +3309,14 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
             self._answers(p, [m.terms], True, now)
 
     def _sides_stop(self, now: float) -> None:
-        """Between hands: a game somebody is out of is over, a stand-up or squid round after it has been played to its end."""
+        """Between hands: a game somebody is out of, or that the host has changed, is over, a stand-up or squid round after it has been played to its end."""
         if self.hand:
             return
+        if self.new_settings and not self.round:  # it ended between two hands, with somebody who left
+            self._apply_settings(now)
         asks = self._asks()
         for game, terms in list(self.on.items()):
-            if terms != asks.get(game) or self._stopping(terms) and not (game == "side" and self.round):
+            if (terms != asks.get(game) or self._stopping(terms)) and not (game == "side" and self.round):
                 self.on = _without(self.on, game)
                 self._record(now, "side_off", terms=terms)
                 if game == "streak":
@@ -3346,7 +3350,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
             return
         if self.round["kind"] == "squid":
             return self._give_squid(hand, now)
-        people, seat = self.round["people"], hand_winner(hand)
+        people, seat = self.round["people"], most_chips(hand)
         if seat is not None and self.dealt[seat] in people:
             people[self.dealt[seat]] += 1
             self._set_free([self.dealt[seat]], "won", now)
@@ -3575,8 +3579,11 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
             return self._say(now, "There is no rake any more")
         self._say(now, f"Rake is {self.rake:g}% of each pot with a flop" + (", up to ¤ a hand" if self.rake_cap else ""), *([self.rake_cap] if self.rake_cap else []))
 
-    def _played_for(self) -> tuple:
-        return self.side, self.side_amount, self.squids if self.side == "squid" else None
+    def _held_back(self) -> dict:
+        """Of the settings that wait: what would change the round that runs. It is paid out first, so nobody gets round paying by changing the game."""
+        now, new = ({k: d.get(k, getattr(self, k)) for k in ROUND_KEYS} for d in ({}, self.new_settings))
+        same = all(now[k] == new[k] for k in ROUND_KEYS if k != "squids" or now["side"] == "squid")
+        return {} if not self.round or same else {k: v for k, v in self.new_settings.items() if k in ROUND_KEYS}
 
     def _tell_settings(self, p: Person, before: dict, now: float) -> None:
         """What everybody is told of a change: who, and only the settings in TOLD. What is changed soon after, or for the same hand, is one piece of news."""
@@ -3587,11 +3594,15 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         keys = [key for key in TOLD if was[key] != will[key]]
         if not keys and not same:
             return
-        self.news = {"number": (old["number"] if old else 0) + 1, "person": p.id, "name": p.name, "was": {k: was[k] for k in keys}, "will": {k: will[k] for k in keys},
+        held = self._held_back()
+        if held and any(key in ROUND_KEYS for key in keys):  # the page knows only the settings of the round that runs
+            keys = [key for key in TOLD if key in keys or key in ROUND_KEYS]
+        self.news = {"number": (old["number"] if old else 0) + 1, "person": p.id, "name": p.name, "was": {k: was[k] for k in keys}, "will": {k: will[k] for k in keys}, "round": bool(held),
                      "next": self.hand is not None, "hand": self.hand_number, "until": now + NEWS_SECONDS}
 
     def _apply_settings(self, now: float) -> None:
-        new, self.new_settings = self.new_settings, {}
+        held = self._held_back()
+        new, self.new_settings = {k: v for k, v in self.new_settings.items() if k not in held}, held
         current = self.games[self.game_index]
         if new.get("choice", self.choice) != self.choice:
             self.choosing = self.chooser = self.orbit = self.house_next = self.ofc_next = self.kept = None
@@ -3600,7 +3611,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
                 self.hands_in_game = 0  # the next hand is the first one drawn
         elif self.choice == RANDOM and new.get("draw", self.draw) != self.draw:
             self.hands_in_game, self.chooser = 0, None  # drawn anew
-        had, played_for, raked = self.games, self._played_for(), (self.rake, self.rake and self.rake_cap)
+        had, raked = self.games, (self.rake, self.rake and self.rake_cap)
         for key in ("title", "stakes", "games", "rotate_every", "run_twice", "roll", "peel", "choice", "draw", "even", "act_seconds", "pick_seconds", "bank_seconds", "bank_hands", "bomb", "bomb_dice", "double", "straddle",
                     "house", "house_wait", "side_bets", "bounty_card", "hot_streak", "side", "side_amount", "squids", "rake", "rake_cap", "throws", "sweat", "pay_to_see", "credit", "build", "flips", "openface", "craps", "buy_min", "buy_max", "match", "ofc", "ofc_point", "ofc_jokers", "red_black", "red_black_amount"):
             if key in new:
@@ -3621,8 +3632,6 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
             self._craps_end(now, "off")
         if not self.flips and self.flip:
             self._flip_off(now)
-        if self.round and self._played_for() != played_for:  # never for something else than it began with
-            self._end_round(now)
         for p in self.people.values():
             p.bank = min(p.bank, self.bank_seconds)
         if current in self.games:
@@ -3874,14 +3883,14 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
             "pays": last.get("pays", []) if last else [],
             # Who got the squid of the last hand.
             "squid": last.get("squid") if last else None,
-            # Who won more than half of the main pot, as the side games count it.
+            # `seat`: who won more than half of the main pot, as squid counts it. `most`: who won the most chips, as stand-up does.
             "winner": last.get("winner") if last else None,
             "round": self.round and self._round_view(),
             # From the stacks after each hand, which everybody has seen. `next`: what each other player pays if they win the next hand too.
             "streak": self.streak and {**self.streak, "next": self._streak_pays(self.streak["won"] + 1)},
-            # `asked`: the games the host has turned on. `on`: those that are played, as everybody has said yes. `wait`: who is not dealt in before they
+            # `asked`: the games the host has turned on, with `later` when another round is played to its end first. `on`: those that are played, as everybody has said yes. `wait`: who is not dealt in before they
             # have said yes or no. Who is not in is for the host alone, below.
-            "sides": {"asked": [_side_item(terms) for terms in self._asks().values()], "on": [t.split(":")[0] for t in self.on.values()],
+            "sides": {"asked": [{**_side_item(terms), **({"later": True} if game == "side" and self._held_back() else {})} for game, terms in self._asks().items()], "on": [t.split(":")[0] for t in self.on.values()],
                       "wait": [p.id for p in self._playing() if p.stack and self._must_say(p)]},
             # Never who has answered, or how: only that the question is open, and your own answer.
             "flip": {"amount": self.flip["amount"], "game": self._flip_game(), "deadline": _ms(self.flip["deadline"]),
@@ -3903,7 +3912,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
                                            "games": self._choices(), "bomb": self._bomb_size(), "double": self.double, "house": None, "ofc": self._ofc_offer()},
             "updating": self.held,
             "last_round": self._last_round_view(),
-            "news": self.news and {k: self.news[k] for k in ("number", "person", "name", "was", "will", "next")},
+            "news": self.news and {k: self.news[k] for k in ("number", "person", "name", "was", "will", "next", "round")},
             "done": self._done_view(),
             "next_hand_at": None if self.choosing or self.held and now >= (self._deal_at() or 0) else self.next_at and _ms(self._deal_at()),
             # The next hand is held up for these people, who are out of chips. It does not say whether they asked for more.
@@ -4030,7 +4039,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
             view["credits"] = [{"person": pid, "limit": n} for pid, n in self.credits.items()]
             view["merged"] = [{"line": x["line"]["person"], **{k: x["line"][k] for k in ("name", "bought_in", "stack")}, "into": x["into"]}
                               for x in self._undoable()]
-            # What was set and starts with the next hand, so that a second page of the host's shows it and changes nothing back.
+            # What was set and starts with the next hand, or after the round of stand-up or squid, so that a second page of the host's shows it and changes nothing back.
             view["next_settings"] = self.new_settings
             view["pin_locked"] = [p.id for p in self.people.values() if now < p.pin_locked_until]
         return view
@@ -4335,20 +4344,35 @@ def _chips_in(log: list[dict]) -> dict[int, int]:
 
 def hand_winner(hand: Hand) -> int | None:
     """The seat that won the hand: more than half of the main pot, over all its parts, boards and runs together. Exactly half is nobody's,
-    side pots do not count, and when everybody else folds the last one has it all. For every game that asks who won a hand: stand-up, squid.
-    Counted in shares and not in chips, so that no odd chip decides."""
+    side pots do not count, and when everybody else folds the last one has it all. For the hot streak and squid; stand-up asks most_chips."""
+    return next((seat for seat, share in _pot_shares(hand, 0).items() if share > Fraction(1, 2)), None)
+
+
+def most_chips(hand: Hand) -> int | None:
+    """The seat that won the most of all pots together, side pots too, or None if two won as much. For stand-up. A bet that nobody called is in no pot."""
+    got: dict[int, Fraction] = {}
+    for pot in {w["pot"] for w in hand.wins}:
+        chips = sum(w["amount"] for w in hand.wins if w["pot"] == pot)
+        for seat, share in _pot_shares(hand, pot).items():
+            got[seat] = got.get(seat, 0) + share * chips
+    best = [seat for seat, chips in got.items() if chips == max(got.values())]
+    return best[0] if len(best) == 1 else None
+
+
+def _pot_shares(hand: Hand, pot: int) -> dict[int, Fraction]:
+    """What part of a pot each seat won. Counted in shares and not in chips, so that no odd chip decides."""
     parts, runs, got = len(hand.rules["hands"]), {}, {}
     for w in hand.wins:
-        if w["pot"] == 0:
+        if w["pot"] == pot:
             runs.setdefault(w.get("run"), {}).setdefault(w["half"], {})[w["seat"]] = w["amount"]
     for halves in runs.values():
         if len(halves) < parts and len({seat for won in halves.values() for seat in won}) > 1 and sum(sum(won.values()) for won in halves.values()) < parts:
-            return None  # fewer chips than parts, shared: some parts were for nothing, and nobody knows whose they were
+            return {}  # fewer chips than parts, shared: some parts were for nothing, and nobody knows whose they were
         for half, won in halves.items():
             whole = parts - len(halves) + 1 if half in (None, "omaha", "high") else 1  # the first part has that of any part nobody had a hand for
             for seat in won:
                 got[seat] = got.get(seat, 0) + Fraction(whole, parts * len(won) * len(runs))
-    return next((seat for seat, share in got.items() if share > Fraction(1, 2)), None)
+    return got
 
 
 def _size(hand: Hand, stakes: dict) -> int:

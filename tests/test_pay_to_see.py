@@ -116,7 +116,7 @@ def test_all_cards_stay_in_the_history_when_the_hand_ends_with_a_fold():
     assert leaks(t, q) == set(names)
     move(t, "check"), move(t, "bet", amount=20), move(t, "fold")
     assert [c["card"] for c in t.history[-1]["shown"][str(q.seat)]] == sorted(names) and {c["salt"] for c in t.history[-1]["shown"][str(q.seat)]} == set(salts)
-    assert t.history[-1]["winner"] == {"seat": q.seat}
+    assert t.history[-1]["winner"]["seat"] == q.seat
 
 
 def test_after_one_card_the_rest_stays_hidden_and_can_be_shown_as_ever():
@@ -355,7 +355,7 @@ def test_it_counts_for_no_side_game_and_no_rake():
     ask(t, p, 500), answer(t, q)
     pot = t.hand.view(None)["pot"]
     move(t, "bet", amount=20), move(t, "fold")
-    assert t.streak == {"person": p.id, "won": 1} and t.raked <= pot * 5 // 100 and t.history[-1]["winner"] == {"seat": p.seat} and total(t) == 0
+    assert t.streak == {"person": p.id, "won": 1} and t.raked <= pot * 5 // 100 and t.history[-1]["winner"]["seat"] == p.seat and total(t) == 0
 
 
 # --- storage, log, settings ---
