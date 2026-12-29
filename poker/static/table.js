@@ -1040,7 +1040,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   function peelIt() {
     const p = S?.peel, side = p?.side && {player: 'Player', banker: 'Banker'}[p.side], mine = p?.by == S?.you.id, who = p?.by && calls(S, S.people.find(x => x.id == p.by) || {name: 'Somebody'}), offer = mayPeel() && tookPeel != H.hand, was = peel.on();
     if (offer && cfg.peel == 'always' && !document.hidden) takePeel(); else { if (offer && $('.peelit').hidden) buzz(12); $('.peelit').hidden = !offer; }
-    if (p?.by || outs.open()) lookedAt = H?.hand; root.classList.toggle('over', !!H && lookedAt == H.hand);
+    if (p?.by || outs.open()) lookedAt = H?.hand; root.classList.toggle('over', !!H && lookedAt == H.hand); root.classList.toggle('peels', !!side);
     if (queue || house.busy()) return; // still being played, what came before
     peel.see(p?.by ? {hand: side ? S.house.hand + S.house.turn : H.hand, card: p.card.card, mine, who, what: side ? `A card for ${side}` : 'The river'} : null); if (side) house.lift();
     const b = $('.bends'); b.hidden = !p?.by; if (p?.by) { const t = mine ? calm ? 'Tap the card to turn it' : 'Drag an edge. Tap to turn' : `${who} peels ${side || 'the river'}`; b.textContent = `${t}. ${secs(p.deadline)}`; if (!was) live(t); }

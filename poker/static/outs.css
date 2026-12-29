@@ -15,7 +15,7 @@
   .outs .slip{display:inline-flex;align-items:center;gap:.22em;height:1lh;padding:0 .32em;border-radius:4px;background:#fff;font-weight:700;letter-spacing:-.02em}.outs .slip svg{width:.8em;height:.8em;fill:currentColor}.outs .slip b{font-weight:700}
   .outs .shut{position:absolute;right:0;top:0;width:44px;height:42px;font-size:20px;color:var(--muted)}
   @media (max-height:499px){.outs .list{--f:16px;height:80px}&:has(.pills :is(button,.bends):not([hidden]),.choose>:not([hidden])) .outs .list{right:calc(50% - 150px);left:-50px;height:62px}&:has(.outs.open) .pills{justify-content:flex-end}&:has(.outs.open) .pills button{flex-basis:120px}} /* on its side: beside the buttons */
-  &.over .bar,&:has(.outs.open) :is(.made,.bar,.later button:not(.mine)),&:has(.peel:not([hidden])) .later button:not(.mine){visibility:hidden} /* over: all in and looked at this way, nothing more to press in this hand */
+  &.over .bar,&:has(.outs.open) :is(.made,.bar,.later button:not(.mine)),&:is(.peels,:has(.peel:not([hidden]))) .later button:not(.mine){visibility:hidden} /* over: all in and looked at this way, nothing more to press in this hand */
   /* the card that came was one of them */
   .card.came::after{content:"";position:absolute;inset:-4px;border-radius:calc(var(--w)*.13);box-shadow:0 0 0 2.5px #fff;opacity:0;animation:outcame 1.8s ease-out}
 }

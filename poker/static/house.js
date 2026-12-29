@@ -197,7 +197,7 @@ export function mountRound(k) {
     snd.flip(); if (big) k.buzz(20);
     if (!big) setTimeout(() => { if (h) paint(); }, 130);
   }
-  function land(c) { const e = cards.get(c); if (!e?.away) return; e.away = false; paint(); }
+  function land(c) { const e = cards.get(c); if (!e?.away) return; e.away = false; paint(); e.style.zIndex = 37; } // over the chips on its way: the next paint puts it down
   function openHole() {
     const e = cards.get("hole"), c = h.cards[1];
     if (!e || !c?.card || e.classList.contains("up")) return;
@@ -464,12 +464,12 @@ export function mountRound(k) {
       if (h.phase === "bets") { const n = h.players.filter((p) => p.seat !== h.bank && !p.said).length; return mine()?.said || h.bank === S.you.seat ? `Waiting for ${n}. ${secs()}` : `Place your bets. ${secs()}`; }
       return timer || h.sides ? "" : h.legal ? h.players.find((p) => p.seat === S.you.seat).hands.length > 1 ? `Your ${h.at ? "second" : "first"} hand` : "Your turn" : k.geo().big ? `${nameOf(h.to_act)} is playing` : "";
     },
-    /** Baccarat: where the card lies large that is being peeled. On a wide table under its side of the board, on a phone between the board and your chips, on its side beside the table. */
+    /** Baccarat: where the card lies large that is being peeled. Below everybody's chips: on a wide table on its own side of your plate, on a phone above it. */
     room(ratio) {
-      const g = k.geo(), c = peeling || onOffer(), b = box({ n: +c.startsWith("banker") }, +c.at(-1) + 1), top = b.y + b.w * .72 + 8, at = (x, y, w) => ({ x, y, w, h: w / ratio });
-      if (g.big) { const w = Math.min(230, (g.bets[0][1] - 26 - top) * ratio); return at(b.x, top + w / ratio / 2, w); }
-      const end = g.bets[0][1] - 18, edge = g.felt[0] + g.felt[2] + 50;
-      return end - top < 80 && g.w - edge > 160 ? at((edge + g.w) / 2, g.board, Math.min(220, g.w - edge - 24)) : at(g.cx, (top + end) / 2, Math.min(210, (end - top) * ratio));
+      const g = k.geo(), low = g.bets[0][1] + (g.big ? 44 : 60), end = g.seats[0][1] + (g.big ? 12 : -25), tall = end - low;
+      if (!g.big) return { x: g.cx, y: low + tall / 2, w: tall * ratio, h: tall };
+      const h = Math.min(160, tall), w = h * ratio;
+      return { x: g.cx + ((peeling || onOffer()).startsWith("banker") ? 1 : -1) * (84 + w / 2), y: low + h / 2, w, h };
     },
     /** It has been taken up: its place in the row is empty. */
     lift() {

@@ -67,4 +67,4 @@ Safari, Firefox, a real phone, sound (listen to it), and how motion feels.
 - Something new that people will notice: an entry at the top of `poker/static/news.js`, then `tools/check_news.py`: the list fits, Got it is in reach, one's own turn goes first, and it is told once.
 - Run `tools/check_back.py`: every way back to a seat on a real server, at five sizes: tab closed, new device with and without a PIN, a name nobody has, a no from the old device, left, removed, and a PIN set from the seat.
 - Run `tools/check_outs.py`: the outs at five sizes, every list worked out a second time, on no card, plate, pot or button. Look at the pictures.
-- Run `tools/check_peel.py`: the river peel on two pages at once, who peels and who looks on, at five sizes, with the key, and without movement. Look at the strips.
+- Run `tools/check_peel.py`: the river peel on two pages at once, who peels and who looks on, at five sizes, with the key, and without movement. Look at the strips. `tools/check_squeeze.py`: the same for baccarat, one page for each side (`--how drag,key,calm,wait`).
