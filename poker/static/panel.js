@@ -816,7 +816,7 @@ function playersView(send, code, now, log) {
     more.setAttribute("aria-expanded", "false");
     const face = pic(null), noPic = act("Remove picture", (e) => run(send("unpicture", { person: p.id }), e.currentTarget));
     tools.append(noPic);
-    const eyeBtn = el("button", { type: "button", class: "hush", onclick: () => { const on = !isHidden(p.id); hide(p.id, on); paint(); setPic(face, picOf(p)); toast(on ? `You no longer see ${p.name}'s emotes, throws and picture.` : `You see ${p.name}'s emotes, throws and picture again.`); } }, icon("eye"), icon("noeye"));
+    const eyeBtn = el("button", { type: "button", class: "mutes", onclick: () => { const on = !isHidden(p.id); hide(p.id, on); paint(); setPic(face, picOf(p)); toast(on ? `You no longer see ${p.name}'s emotes, throws and picture.` : `You see ${p.name}'s emotes, throws and picture again.`); } }, icon("eye"), icon("noeye"));
     const paint = () => { const on = isHidden(p.id); eyeBtn.setAttribute("aria-pressed", String(on)); eyeBtn.title = `${on ? "Show" : "Hide"} emotes, throws and picture`; eyeBtn.setAttribute("aria-label", `Hide ${p.name}'s emotes, throws and picture`); };
     return {
       node: el("div", { class: "person" }, el("div", { class: "line" }, face, el("div", { class: "who" }, name, phone, tags), stack, eyeBtn, more), tools),

@@ -21,11 +21,11 @@
 .mood div, .mood svg { display: block; width: 100%; height: 100%; overflow: visible; }
 
 /* the list of players: what one person sends, hidden for you */
-.hush { flex: none; width: 40px; height: 40px; margin: 0 -8px; display: grid; place-items: center; border-radius: 8px; color: #7d828b; }
-.hush svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.hush[aria-pressed=false] svg + svg, .hush[aria-pressed=true] svg:first-child { display: none; }
-.hush[aria-pressed=true] { color: #fff; }
-@media (hover: hover) { .hush:hover { color: #fff; } }
+.mutes { flex: none; width: 40px; height: 40px; margin: 0 -8px; display: grid; place-items: center; border-radius: 8px; color: #7d828b; }
+.mutes svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.mutes[aria-pressed=false] svg + svg, .mutes[aria-pressed=true] svg:first-child { display: none; }
+.mutes[aria-pressed=true] { color: #fff; }
+@media (hover: hover) { .mutes:hover { color: #fff; } }
 
 /* pictures (picture.js): round, and at the table under everything that is played with */
 .pic { flex: none; display: block; width: 32px; height: 32px; border-radius: 50%; overflow: hidden; background: #2a2d33; }

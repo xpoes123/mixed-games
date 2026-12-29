@@ -72,3 +72,17 @@ def test_no_name_means_two_things():
     ("import {left} from './die.js';\nfunction a() {\n  const x = f(1, left);\n  for (;;) {\n    const left = 1;\n  }\n}", None)])
 def test_the_check_of_names_finds_them(text, name):
     assert [x for _, x in clashes(text)] == [name] * bool(name)
+
+
+def test_what_the_table_calls_itself_is_nobody_elses_style():
+    """`hush` was a quiet table and, in another file, a small button: during a roll the table was 40 pixels wide."""
+    static = Path(__file__).parent.parent / "poker/static"
+    js = "\n".join(p.read_text() for p in static.glob("*.js"))
+    own = set(re.findall(r"\b(?:root|stage)\.classList\.\w+\(['\"]([\w-]+)['\"]", js)) - {"ptable"}
+    assert {"hush", "over", "square"} <= own
+    for sheet in static.glob("*.css"):
+        text = re.sub(r"/\*.*?\*/", "", sheet.read_text(), flags=re.S)
+        for selector, body in re.findall(r"([^{}]+)\{([^{}]*)", text):
+            for one in selector.split(","):
+                if (m := re.fullmatch(r"\s*\.([\w-]+)\s*", one)) and m[1] in own:
+                    assert not re.search(r"(?<![\w-])(width|height|display|margin|position|flex)\s*:", body), f"{sheet.name}: .{m[1]} is a class of the whole table"
