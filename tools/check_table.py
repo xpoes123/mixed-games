@@ -127,7 +127,7 @@ class Browser:
         ctx = self.b.new_context(viewport={"width": self.w, "height": self.h}, device_scale_factor=2 if self.w < 900 else 1, has_touch=mobile or name in PHONES, is_mobile=mobile)
         ctx.add_init_script(f"""localStorage.setItem('poker-table',{json.dumps(json.dumps({"unit": unit}))});localStorage.setItem('poker.panel','{"open" if panel else "shut"}');
           Object.defineProperty(document,'hidden',{{get:()=>!!window.__still}});document.addEventListener('securitypolicyviolation',e=>console.error('CSP '+e.violatedDirective))""")
-        self.screens = []; self.errs, self.sent, self.ws, self.sim, self.last = [], [], None, None, (time.time(), 0)
+        self.screens, self.ux = [], []; self.errs, self.sent, self.ws, self.sim, self.last = [], [], None, None, (time.time(), 0)
         g = self.g = ctx.new_page()
         g.on("pageerror", lambda e: self.errs.append(str(e)[:200]))
         g.on("console", lambda m: m.type == "error" and self.errs.append(m.text[:200]))
@@ -164,6 +164,7 @@ class Browser:
             at, now = self.last
             return self.ws.send(json.dumps({"type": "pong", "t": m["t"], "now": int(now + (time.time() - at) * 1000)}))
         if m["type"] == "screen": return self.screens.append(m["small"])  # no answer to that
+        if m["type"] == "ux": return self.ux.extend(m["events"])  # nor to that
         self.sent.append(m)
         if not self.sim: return
         try:
