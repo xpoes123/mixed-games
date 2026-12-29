@@ -7,7 +7,7 @@ import pytest
 
 from poker import bots
 from poker.games import GAMES, READY
-from poker.table import Clock, Table
+from poker.table import NOTHING_SEEN, Clock, Table
 from conftest import enough
 from test_flip_roll import send, view
 from test_table import NOW, all_pass, code, host, make, move, person
@@ -269,7 +269,7 @@ def test_a_yes_for_the_hand_before_is_refused_and_the_next_one_starts_clean():
     move(t, "check"), move(t, "check")
     assert code(send, t, q, "see_answer", turn_id=old, ok=True) == "stale"
     t.tick(t.next_at)
-    assert t.hand and t.seen == {"offers": 0, "turn": None, "open": {}, "due": [], "order": {}} and code(send, t, q, "see_answer", turn_id=old, ok=True) == "stale"
+    assert t.hand and t.seen == NOTHING_SEEN and code(send, t, q, "see_answer", turn_id=old, ok=True) == "stale"
     assert view(t)["shown"] == {} and view(t)["see"] is None
 
 
@@ -479,7 +479,7 @@ def test_the_place_of_a_card_says_nothing_about_it():
     ranks = sorted(own, key=lambda c: ("23456789TJQKA".index(c["card"][0]), c["card"][1]))
     names = [c["card"] for c in own]
     for _ in range(n):
-        t.see, t.seen = None, {"offers": 0, "turn": None, "open": {}, "due": [], "order": {}}
+        t.see, t.seen = None, dict(NOTHING_SEEN)
         ask(t, p)
         order = t.seen["order"][str(q.seat)]
         high[order.index(names.index(ranks[-1]["card"]))] += 1

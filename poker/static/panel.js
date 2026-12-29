@@ -70,7 +70,7 @@ export const WHY = {
   own_choice: "They sat out themselves. Only they can come back.",
   name_taken: "Someone at the table already has that name.", seat_taken: "That seat is taken.",
   table_full: "All 6 seats are taken.", line_full: "10 people are waiting already.", no_wait: "Not on the wait list any more.", seat_gone: "That seat is not kept any more.", watch_full: "10 people are watching already.", need_players: "Starting needs 2 players with chips.",
-  slow_down: "Too many tries. Wait a few seconds.", unknown_type: "This table cannot do that yet.",
+  slow_down: "Too many tries. Wait a few seconds.", too_soon: "One offer every 20 seconds.", cards_move: "Not while cards are being passed, split or bid for.", unknown_type: "This table cannot do that yet.",
   done: "The game is over.", closed: "This table is not taking requests right now.", declined: "The host said no. You cannot ask again yet.",
   buy_full: "Your stack is as large as it may be bought here.", buy_range: "That is outside your own limits for this table.", no_match: "Nobody has more than you now.",
   rebuy_open: "You already asked. Wait for the host.", no_rebuy: "That was already answered or taken back.",

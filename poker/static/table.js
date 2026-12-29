@@ -12,7 +12,7 @@ import {midway, mountRound} from './house.js';
 import {auctioning, mountAuction, wantsBid} from './auction.js';
 import {huntable, left, mountDie, setOut, toThrow} from './die.js';
 import {mountSides} from './sides.js';
-import {mountSee, seeWords} from './paysee.js';
+import {mountSee, mountSell, seeWords} from './paysee.js';
 import {goes} from './evening.js';
 import {mountCall} from './call.js';
 import {chances, refused} from './chances.js';
@@ -489,7 +489,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
      places: on a phone the middle one has them on its left; on a big screen, without room above, they go beside the plate, on the outside. */
   const shownMe = seat => { const who = H && !H.done && H.players.find(x => x.seat == seat)?.person; return who && (S.sweats.find(x => x.cards && x.from == who)?.cards || bought(seat)); };
   /** The hand of somebody who shows cards to all for money while it goes on: each open at its place, and a back for the rest. */
-  const bought = seat => S.shown[seat] && H.players.find(x => x.seat == seat).cards.map((c, i) => S.shown[seat].find(x => x.place === i) || c);
+  const bought = seat => { const p = S.shown[seat] && H.players.find(x => x.seat == seat); return p?.folded /* nothing else is left of it */ ? S.shown[seat] : p && p.cards.map((c, i) => S.shown[seat].find(x => x.place === i) || c); };
   function beside(p) {
     if (!g.big) return p.i == 3;
     return p.i > 1 && p.i < 5 && g.seats[p.i][1] - 60 - g.sw * 1.27 * .7 < (p.i == 3 ? 6 - g.top : -22);
@@ -1035,7 +1035,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   function unpeek(p) { if (!p.peek) return; p.peek = false; p.ce.forEach(c => c.classList.remove('past')); p.el.classList.remove('beside', 'far'); cover(); }
   const past = p => p.ce.forEach(c => c.classList.add('past')); // folded, but still for you to see
   function peekWord(p, L) {
-    const all = !!S.shown[p.seat], v = !L.includes(null) && held({cards: L.map(card => ({card})), folded: false}, {}), only = document.createElement('small');
+    const all = !!S.shown[p.seat], v = !L.includes(null) && !(all && inHand(p).folded) /* some of a hand that is gone */ && held({cards: L.map(card => ({card})), folded: false}, {}), only = document.createElement('small');
     only.textContent = all ? 'Shown' : 'Only you'; only.title = all ? 'Everybody sees this' : 'Only you see these cards'; p.dw.classList.add('own');
     p.dw.replaceChildren(v?.word ? v.word[0].toUpperCase() + v.word.slice(1) : '', only);
   }
@@ -1511,7 +1511,8 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     if (broke && asked != broke) { asked = broke; live('You are out of chips'); if (!quiet) snd.turn(); }
     peelIt(); const sells = !queue && selling(); if (sells && $('.sell').hidden) { sellsAt = performance.now(); live(under()); if (!quiet) { snd.turn(); buzz([12, 60, 12]); } }
     $('.sell').hidden = $('.nosell').hidden = !sells; if (sells) $('.sell span').textContent = `Show, +${fmt(S.see.amount)}`;
-    seeBox.update(); seeMarks();
+    seeBox.update(); sellBox.update(); seeMarks();
+    if (S.you.sell && !S.you.sell.no && faded && !queue && !msg.t) try { if (!localStorage.getItem('poker-sell')) { localStorage.setItem('poker-sell', 1); note('Tap a card of yours to sell a look at it', 4000); } } catch { /* then without */ }
     const open = !queue && answering(); $('.once').hidden = $('.twice').hidden = !open;
     if (open && asked != S.run_twice.deadline) { asked = S.run_twice.deadline; live('Run it twice?'); if (!quiet) { snd.turn(); buzz([12, 60, 12]); } }
   }
@@ -1569,7 +1570,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   const seeBox = mountSee(root.parentNode /* the table itself is zoomed */, {send, now: () => S, cards: backs, mark: L => { lifted = L; seeMarks(); }}); bye.signal.addEventListener('abort', seeBox.off);
   function seeMarks() {
     const can = backs().map(c => c.e), x = S?.see, p = x && H && theirs(x.to), up = !p ? [] : !p.i ? x.no ? [] : p.ce.filter(c => x.yours == null || c.code == sold()) : S.sweats.some(w => w.cards && w.from == x.to) ? [] /* they lie in another order there */ : p.ce.filter((c, i) => x.card == null ? !c.code : i == x.card);
-    for (const q of P) q.ce.forEach((c, i) => { const on = can.includes(c); c.classList.toggle('askable', on); c.classList.toggle('asked', up.includes(c) || on && lifted.includes(i)); });
+    for (const q of P) q.ce.forEach((c, i) => { const on = can.includes(c); c.classList.toggle('askable', on); c.classList.toggle('asked', up.includes(c) || on && lifted.includes(i) || !q.i && !!c.code && c.code == forSale() || q.i && !c.code && S?.sells?.some(x => x.card === i && P[H?.players.find(y => y.person == x.person)?.seat] == q)); });
     $('.tosee').hidden = !can.length;
     if (can.length && matchMedia('(hover: none)').matches) try { if (!localStorage.getItem('poker-see')) { localStorage.setItem('poker-see', 1); note(`Tap a card of ${theirs(S.legal.see.person).name} to pay to see it`, 4500); } } catch { /* then without */ }
   }
@@ -1584,6 +1585,13 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     e.stopPropagation(); seeBox.open(L[far.indexOf(Math.min(...far))].place);
   }, {capture: true});
   const toSee = () => { const [c] = backs(); if (c) seeBox.open(c.place); }; $('.tosee').onclick = toSee;
+  /* Your own card is tapped where a tap marks nothing: sell a look at it. On the table stands nothing for it. */
+  let onSale = null; // by the box, before anything is sent
+  const ownCards = () => { const have = S?.you.sell && !queue ? codes(mine()?.cards || []) : []; return me()?.ce.map(e => ({e, index: have.indexOf(e.code)})).filter(c => S?.you.sell?.cards.includes(c.index)) || []; };
+  const forSale = () => { const x = S?.sells?.find(x => x.person == S.you.id), i = onSale ?? x?.yours; return i == null ? null : codes(mine()?.cards || [])[i]; };
+  const sellBox = mountSell(root.parentNode, {send, now: () => S, cards: ownCards, mark: i => { onSale = i; seeMarks(); }}); bye.signal.addEventListener('abort', sellBox.off);
+  const sellCard = c => { if (S?.you.sell) sellBox.open(ownCards().find(x => x.e == c)?.index); };
+  const tapped = c => offering() || markable() ? pick(c) : sellCard(c);
   function pick(c) {
     if (c && offering()) { c.sel = !c.sel; buzz(6); refan(me()); showWords(); return live($('.show span').textContent); }
     if (!c || !markable()) return; if (!task() && me().ce.indexOf(c) < me().cut) return note(`Your two for ${apart(H.game)[1]} stay`, 1600); ready = false; c.sel = !c.sel; const L = me().ce.filter(x => x.sel && x != c); if (task() && c.sel && L.length >= task().n) L[0].sel = false; buzz(6); refan(me()); if (task()) hinted = true; if (picking() || task()) return drawBtns();
@@ -1831,7 +1839,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   /* your cards are physical: drag them any time, flick them up to fold */
   function grab(p) {
     p.ce.forEach(el => {
-      if (el.grab) return; el.grab = true; el.addEventListener('click', () => { if (faded && offering() && p.ce.includes(el)) pick(el); }); // folded cards are not to be dragged, but still to be shown
+      if (el.grab) return; el.grab = true; el.addEventListener('click', () => { if (faded && p.ce.includes(el)) tapped(el); }); // folded cards are not to be dragged, but still to be shown
       let held = null, hist = [];
       const off = () => p.ce != held.els || faded; // the cards have changed since
       el.addEventListener('pointerdown', e => {
@@ -1846,7 +1854,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
       const up = e => {
         if (!held) return; const a = hist[0], b = hist[hist.length - 1], z = zoom(), vy = (b[2] - a[2]) / z / Math.max(8, b[0] - a[0]) * 1000, end = (b[2] - held.y) / z + vy * .18, moved = Math.hypot(b[1] - held.x, b[2] - held.y), gone = off(), quick = e.timeStamp - held.t < 500;
         held.els.forEach(c => c.held = false); held = null; if (gone) return;
-        if (moved < 10 && e.type == 'pointerup' && (picking() || quick)) pick(el); // a long hold is a look, not a mark
+        if (moved < 10 && e.type == 'pointerup' && (picking() || quick)) tapped(el); // a long hold is a look, not a mark
         else if (!picking() && end < -g.h * .24 && turn && !deciding()) { if (!free()) return act('fold'); note('Checking is free'); }
         p.ce.forEach((c, i) => { const s = spotOf(p, i); mv(c, s[0], s[1], {r: s[2], s: s[3], ms: picking() ? 260 : 560, ease: SNAP}); });
       };
@@ -2057,7 +2065,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
       const open = i => bEl.filter(c => (!c.run || c.run == i + 1) && c.classList.contains('up')).length; // after a fold nothing more is due
       return (H.boards || [H.board]).some((b, i) => open(i) < (H.done ? b.length : full(H.game))) || toThrow(H, thrown) ? H.players.filter(p => !p.folded && !P[p.seat].stack).map(p => p.person) : [];
     },
-    bent: m => { if ((S?.hand || S?.house)?.hand == m.hand) peel.bent(m.at); }, update, mute, holds: call.holds, see: toSee, unsee: () => seeBox.close(), busy: () => !!queue || house.busy(), key: e => house.key(e), hurry, note,
+    bent: m => { if ((S?.hand || S?.house)?.hand == m.hand) peel.bent(m.at); }, update, mute, holds: call.holds, see: toSee, sell: () => sellCard(), unsee: () => seeBox.close() || sellBox.close(), busy: () => !!queue || house.busy(), key: e => house.key(e), hurry, note,
     destroy() { bye.abort(); shown?.disconnect(); call.end(); house.destroy(); side.destroy(); stopLooking(); ro.disconnect(); clearTimeout(timer); clearInterval(tickT); clearInterval(askT); clearTimeout(auto?.t); clearTimeout(msg.t); P.forEach(p => clearTimeout(p.tm)); queue = null; endTurn(); root.replaceChildren(); root.classList.remove('ptable'); },
   };
 }

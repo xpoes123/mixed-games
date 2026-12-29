@@ -1,4 +1,4 @@
-// Pay to see: when only two are left, whoever decides can tap a card of the other and offer money to see it, or all of them. The words of it, and the small box to ask.
+// Pay to see: when only two are left, whoever decides can tap a card of the other and offer money to see it, or all of them. The words of it, and the small box to ask. And to sell a look: anybody offers to show the whole table a card.
 import { chipsSay, el, num, run, toast, why } from "./panel.js";
 import { amount, cardText, keys } from "./money.js";
 
@@ -11,17 +11,43 @@ export function seeWords(s, mine, n, call) {
   return by === you ? `${n(sum)} offered to ${nameOf(s, to, call)}` : `${nameOf(s, by, call)} offers ${n(sum)} to see ${card === null ? "all cards" : "a card"}`;
 }
 
-/** now(): the newest state. cards(): the backs that can be asked for, [{ place, e }] from left to right. mark(places): lifts them. */
-export function mountSee(root, { send, now, cards, mark }) {
-  let box = null, turn = null;
-  const may = () => now()?.turn_id === turn && now().legal?.see;
+/** A small box beside some cards. inside: presses on these leave it open. cards(): the elements. closed(): it is gone. */
+function floating(root, inside, cards, closed) {
+  let box = null;
   function close() {
     if (!box) return false;
-    const b = box; box = null; mark([]);
+    const b = box; box = null; closed();
     if (b.contains(document.activeElement)) document.activeElement.blur();
     b.remove();
     return true;
   }
+  /** Beside the cards, and above the keyboard of a phone. */
+  function put() {
+    const there = box ? cards() : [];
+    if (!there.length) return;
+    const all = there.map((e) => e.getBoundingClientRect()), l = Math.min(...all.map((r) => r.left)), t = Math.min(...all.map((r) => r.top)) - 10, r = Math.max(...all.map((x) => x.right)), b = Math.max(...all.map((x) => x.bottom)), v = visualViewport;
+    const w = box.offsetWidth, h = box.offsetHeight, top = v.offsetTop + 8, foot = v.offsetTop + v.height - 8, x = Math.max(8, Math.min(innerWidth - 8 - w, (l + r) / 2 - w / 2)), fit = (y) => Math.max(top, Math.min(foot - h, y));
+    const spots = [[x, b + 8], [x, t - 8 - h], [r + 8, fit((t + b - h) / 2)], [l - 8 - w, fit((t + b - h) / 2)]];
+    const [left, y] = spots.find(([x, y]) => x >= 8 && x + w <= innerWidth - 8 && y >= top && y + h <= foot) || [x, fit(b + 8)];
+    box.style.left = `${left}px`; box.style.top = `${y}px`;
+  }
+  function open(label, form) {
+    box = el("section", { class: "aim paying", role: "dialog", "aria-label": label }, form);
+    box.addEventListener("keydown", (e) => { if (e.key !== "Escape") e.stopPropagation(); }); // the keys of the table are not meant
+    root.append(box); put();
+    return box;
+  }
+  const away = (e) => { if (box && !box.contains(e.target) && !e.target.closest?.(inside)) close(); };
+  addEventListener("pointerdown", away, true);
+  visualViewport.addEventListener("resize", put); visualViewport.addEventListener("scroll", put);
+  return { open, close, put, now: () => box, off: () => { close(); removeEventListener("pointerdown", away, true); visualViewport.removeEventListener("resize", put); visualViewport.removeEventListener("scroll", put); } };
+}
+
+/** now(): the newest state. cards(): the backs that can be asked for, [{ place, e }] from left to right. mark(places): lifts them. */
+export function mountSee(root, { send, now, cards, mark }) {
+  let turn = null;
+  const box = floating(root, ".askable", () => cards().map((c) => c.e), () => mark([])), { close } = box;
+  const may = () => now()?.turn_id === turn && now().legal?.see;
   function open(place) {
     close();
     const s = now(), see = s?.legal?.see, there = see ? cards() : [];
@@ -42,26 +68,44 @@ export function mountSee(root, { send, now, cards, mark }) {
       const chips = amount(sum.value);
       if (!(chips > 0)) return void (error.textContent = chipsSay());
       if (chips > (see.most ?? Infinity)) return void (error.textContent = `At most ${num(see.most)}.`);
-      const mineBox = box; ok.disabled = true;
-      try { await send("see_ask", { turn_id: turn, card: all ? null : there[at].place, amount: chips }); if (box === mineBox) close(); }
-      catch (err) { if (box === mineBox) close(); if (err.message !== "closed") toast(["stale", "illegal", "not_your_turn"].includes(err.message) ? "That is not possible any more." : why(err)); }
+      const mineBox = box.now(); ok.disabled = true;
+      try { await send("see_ask", { turn_id: turn, card: all ? null : there[at].place, amount: chips }); if (box.now() === mineBox) close(); }
+      catch (err) { if (box.now() === mineBox) close(); if (err.message !== "closed") toast(["stale", "illegal", "not_your_turn"].includes(err.message) ? "That is not possible any more." : why(err)); }
     };
-    box = el("section", { class: "aim paying", role: "dialog", "aria-label": `Pay ${who} to see a card` }, form);
-    box.addEventListener("keydown", (e) => { if (e.key !== "Escape") e.stopPropagation(); }); // the keys of the table are not meant
-    root.append(box); show(); put(there);
+    show(); box.open(`Pay ${who} to see a card`, form);
     sum.focus({ preventScroll: true }); sum.select();
   }
-  /** Beside the cards, and above the keyboard of a phone. */
-  function put(there = cards()) {
-    if (!box || !there.length) return;
-    const all = there.map((c) => c.e.getBoundingClientRect()), l = Math.min(...all.map((r) => r.left)), t = Math.min(...all.map((r) => r.top)) - 10, r = Math.max(...all.map((x) => x.right)), b = Math.max(...all.map((x) => x.bottom)), v = visualViewport;
-    const w = box.offsetWidth, h = box.offsetHeight, top = v.offsetTop + 8, foot = v.offsetTop + v.height - 8, x = Math.max(8, Math.min(innerWidth - 8 - w, (l + r) / 2 - w / 2)), fit = (y) => Math.max(top, Math.min(foot - h, y));
-    const spots = [[x, b + 8], [x, t - 8 - h], [r + 8, fit((t + b - h) / 2)], [l - 8 - w, fit((t + b - h) / 2)]];
-    const [left, y] = spots.find(([x, y]) => x >= 8 && x + w <= innerWidth - 8 && y >= top && y + h <= foot) || [x, fit(b + 8)];
-    box.style.left = `${left}px`; box.style.top = `${y}px`;
+  return { open, close, update: () => { if (box.now() && !may()) close(); }, off: box.off };
+}
+
+/** The other way round: you offer the whole table a look at a card of yours. cards(): your cards, [{ index, e }] from left to right, those that can still be shown. mark(index or null): lifts it. */
+export function mountSell(root, { send, now, cards, mark }) {
+  let hand = null;
+  const box = floating(root, ".card.mine", () => cards().map((c) => c.e), () => mark(null)), { close } = box, sell = () => now()?.you.sell;
+  function open(index) {
+    close();
+    const s = now(), own = s?.sells?.find((x) => x.person === s.you.id), there = sell() ? cards() : [];
+    if (!there.length) return;
+    if (sell().no) return toast(why(new Error(sell().no)));
+    if (own) return toast("You have an offer open. Take it back first.");
+    hand = s.hand.hand;
+    const picked = there.find((c) => c.index === index), big = s.table.stakes.big_blind || 2 * s.table.stakes.small_bet, sum = el("input", { type: "text", inputmode: keys(), autocomplete: "off", maxlength: 10, "aria-label": "Your price", value: num(big) });
+    let any = !picked;
+    const one = el("input", { type: "radio", name: "sell", checked: !any, disabled: any }), chance = el("input", { type: "radio", name: "sell", checked: any }), ok = el("button", { class: "btn white" }, "Offer"), error = el("p", { class: "error", role: "alert" }), show = () => mark(any ? null : picked.index);
+    one.onchange = chance.onchange = () => { any = chance.checked; show(); };
+    const form = el("form", {}, el("p", {}, el("b", {}, "Sell a look")),
+      el("div", { class: "seg", role: "radiogroup", "aria-label": "Card" }, picked && el("label", {}, one, el("span", {}, "This card")), el("label", {}, chance, el("span", {}, "A random card"))),
+      el("div", { class: "sum" }, sum, ok), el("small", {}, "Whoever pays first, the whole table sees it. Paid after the hand."), error);
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const chips = amount(sum.value);
+      if (!(chips > 0)) return void (error.textContent = chipsSay());
+      const mineBox = box.now(); ok.disabled = true;
+      try { await send("sell", { hand, card: any ? null : picked.index, amount: chips }); if (box.now() === mineBox) close(); }
+      catch (err) { if (box.now() !== mineBox) return; ok.disabled = false; error.textContent = ["stale", "illegal"].includes(err.message) ? "That is not possible any more." : why(err); }
+    };
+    show(); box.open("Sell a look at a card", form);
+    sum.focus({ preventScroll: true }); sum.select();
   }
-  const away = (e) => { if (box && !box.contains(e.target) && !e.target.closest?.(".askable")) close(); }, moved = () => put();
-  addEventListener("pointerdown", away, true);
-  visualViewport.addEventListener("resize", moved); visualViewport.addEventListener("scroll", moved);
-  return { open, close, update: () => { if (box && !may()) close(); }, off: () => { close(); removeEventListener("pointerdown", away, true); visualViewport.removeEventListener("resize", moved); visualViewport.removeEventListener("scroll", moved); } };
+  return { open, close, update: () => { if (box.now() && (!sell() || sell().no || now().hand?.hand !== hand)) close(); }, off: box.off };
 }

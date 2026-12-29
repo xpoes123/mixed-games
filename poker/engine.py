@@ -992,6 +992,21 @@ class Hand:
             return [self._face(c) if up else {"down": True} for c, up in held]
         return []
 
+    def down_places(self, seat: int) -> list[int]:
+        """Where in the hand of a player, folded or not, the cards lie that not everybody has seen. Says no card."""
+        i = self.seats.index(seat)
+        return [] if i in self.shown | self.opened else [k for k, (_, up) in enumerate(self.held[i]) if not up]
+
+    def changes(self, seat: int) -> int:
+        """Another number as soon as this hand is not the same cards any more. Only from what everybody knows: how often they drew, passed, split or threw away, and how many cards they have."""
+        own = sum(e.get("seat") == seat and e.get("count", 1) > 0 for e in self.log if e["type"] in ("draw", "draw_keep", "pass", "split", "discard"))
+        return own * 10 + len(self.held[self.seats.index(seat)])
+
+    @property
+    def moving(self) -> bool:
+        """Are cards of everybody on their way to somebody else, or to nobody: a pass, a split, an auction?"""
+        return bool(self.to_pass or self.auction and self.auction["phase"] in ("bids", "picks", "look"))
+
     def may_show(self, seat: int, to: int) -> bool:
         """Is the player in `seat` still in, with cards that not everybody sees, and has the one in `to` folded?"""
         i = self.seats.index(seat)

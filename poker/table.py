@@ -441,6 +441,18 @@ class SeeAnswer(Msg):
     ok: bool
 
 
+class Sell(Msg):
+    hand: Id
+    card: Annotated[int, Field(ge=0, le=6)] | None = None  # which of your own cards, as you were sent them. None: chance picks one when somebody pays
+    amount: Stack
+
+
+class SellPay(Msg):
+    hand: Id
+    person: Id
+    n: Annotated[int, Field(ge=1, le=10_000)]  # the offer you read, not one that came in its place
+
+
 class MoveAnswer(Msg):
     request: Id
     mine: bool
@@ -621,6 +633,9 @@ COMMANDS: dict[str, tuple[str, type[Msg]]] = {
     "sweat": ("member", Sweat),
     "see_ask": ("member", SeeAsk),
     "see_answer": ("member", SeeAnswer),
+    "sell": ("member", Sell),
+    "sell_off": ("member", Empty),
+    "sell_pay": ("member", SellPay),
     "move": ("member", Move),
     "move_answer": ("member", MoveAnswer),
     "set_pin": ("member", SetPin),
@@ -1646,20 +1661,19 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
 
     def _closed(self, p: Person) -> list[int]:
         """The places of their cards that not everybody sees."""
-        public = next(s["cards"] for s in self.hand.view(None)["players"] if s["seat"] == p.seat)
-        return [i for i, c in enumerate(public) if c.get("down") and i not in self.seen["open"].get(str(p.seat), [])]
+        return [i for i in self.hand.down_places(p.seat) if i not in self.seen["open"].get(str(p.seat), [])]
 
     def _places(self, p: Person) -> list[int]:
         """Which of their cards lies at which place. By chance, as the order they hold them in tells what was dealt and what was drawn. The two parts of a split
         hand stay apart, which everybody sees, and what lies open stays where it is."""
         if str(p.seat) not in self.seen["order"]:
-            line = next(s for s in self.hand.view(None)["players"] if s["seat"] == p.seat)
+            line, down = next(s for s in self.hand.view(p.seat)["players"] if s["seat"] == p.seat), self.hand.down_places(p.seat)
             order, cut = list(range(len(line["cards"]))), game_of(self.hand.game).cut if line.get("split") else 0
-            for part in ([i for i in order if line["cards"][i].get("down") and (i < cut) == first] for first in (True, False)):
+            for part in ([i for i in down if (i < cut) == first] for first in (True, False)):
                 mixed = secrets.SystemRandom().sample(part, len(part))
                 for place, i in zip(part, mixed):
                     order[place] = i
-            self.seen = {**self.seen, "order": {**self.seen["order"], str(p.seat): order}}
+            self.seen = {**self.seen, "order": {**self.seen["order"], str(p.seat): order}, "stamp": {**self.seen["stamp"], str(p.seat): self.hand.changes(p.seat)}}
         return self.seen["order"][str(p.seat)]
 
     def _seen_names(self, seat: str, hand) -> list[dict]:
@@ -1726,6 +1740,76 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
             debts = self._hand_over(q, [(p, x["amount"])], now, "see", p, x["amount"], told, to=q.id, to_name=q.name, cards=x["cards"])
             self._say(now, f"{p.name} pays {q.name} ¤ for {'the card' if x['cards'] == 'one' else 'the cards'} they showed", x["amount"])
             self._say_debts(now, debts)
+
+    # --- sell a look: anybody dealt in offers to show the whole table a card of theirs, and the first who pays gets it. Paid like the above, so the hand does not notice ---
+
+    def _seen_moves(self) -> None:
+        """Whoever drew, passed or threw away has other cards: what was shown and offered before is over, whether the card is still there or not, as the difference would tell."""
+        for seat in self.seen["order"]:
+            if self.seen["stamp"].get(seat) not in (None, self.hand.changes(int(seat))):  # None: from the version before
+                self.seen = {**self.seen, **{k: _without(self.seen[k], seat) for k in ("order", "open", "stamp")}, "sells": _without(self.seen["sells"], self.dealt[int(seat)])}
+
+    def _may_sell(self, p: Person) -> str | None:
+        """None: yes. Else why not, as an error."""
+        if not self.pay_to_see or not self.hand or self.round_now or self.hand.flip or not p.token or not self._in_hand(p) or not self._closed(p):
+            return "illegal"
+        return "cards_move" if self.passing or self.hand.moving else "stale" if self.see and self.see["to"] == p.id else None  # one offer for these cards at a time
+
+    def _sells(self) -> dict[str, dict]:
+        """The offers that can be taken now, by person."""
+        return {pid: x for pid, x in self.seen["sells"].items() if (q := self.people.get(pid)) and not self._may_sell(q) and (x["card"] is None or x["card"] in self._closed(q))}
+
+    def _do_sell(self, p: Person, m: Sell, now: float) -> None:
+        if not self.hand or m.hand != self.hand_id:
+            raise Refused("stale")
+        if why := self._may_sell(p):
+            raise Refused(why)
+        order = self._places(p)
+        if m.card is not None and (m.card not in order or order.index(m.card) not in self._closed(p)):
+            raise Refused("illegal")
+        if (at := self.seen["sold_at"].get(p.id)) is not None and now < at + SELL_WAIT:
+            raise Refused("too_soon")
+        self._present(p, now)
+        x = {"n": self.seen["sold"] + 1, "amount": m.amount, "card": None if m.card is None else order.index(m.card)}
+        self.seen = {**self.seen, "sold": x["n"], "sells": {**self.seen["sells"], p.id: x}, "sold_at": {**self.seen["sold_at"], p.id: now}}
+        self._record(now, "sell", number=self.hand_number, person=p.id, amount=m.amount, cards="one" if m.card is not None else "random")
+
+    def _do_sell_off(self, p: Person, m: Empty, now: float) -> None:
+        self.seen = {**self.seen, "sells": _without(self.seen["sells"], p.id)}
+
+    def _do_sell_pay(self, p: Person, m: SellPay, now: float) -> None:
+        """The first one gets it: for the second the offer is gone."""
+        x = self._sells().get(m.person) if self.hand and m.hand == self.hand_id else None
+        if not x or x["n"] != m.n:
+            raise Refused("stale")
+        if m.person == p.id or not self._in_hand(p):  # who is not dealt in could leave before the hand is over, and with that before paying
+            raise Refused("forbidden")
+        if not self._can_buy(p, x["amount"]):
+            raise Refused("own_limit")
+        self._present(p, now)
+        q = self.people[m.person]
+        seat, place = str(q.seat), secrets.SystemRandom().choice(self._closed(q)) if x["card"] is None else x["card"]
+        self.seen = {**self.seen, "open": {**self.seen["open"], seat: sorted([*self.seen["open"].get(seat, []), place])}, "sells": _without(self.seen["sells"], q.id),
+                     "due": [*self.seen["due"], {"from": p.id, "to": q.id, "amount": x["amount"], "cards": "one"}]}
+        self._record(now, "see", number=self.hand_number, person=q.id, payer=p.id, amount=x["amount"], cards="one")
+        self._say(now, f"{q.name} shows everybody a card for ¤ from {p.name}", x["amount"])
+
+    def _can_buy(self, p: Person, amount: int) -> bool:
+        return (most := self._surely(p)) is None or amount <= most
+
+    def _sells_view(self, me: Person | None = None) -> list[dict]:
+        """yours: which card of your own it is. pay: could you, which tells your limit, so it is only for you."""
+        return [{"person": pid, **x, **({} if not me or not self._in_hand(me) else {"yours": None if x["card"] is None else self._places(me)[x["card"]]} if pid == me.id else {"pay": self._can_buy(me, x["amount"])})}
+                for pid, x in self._sells().items()]
+
+    def _sell_view(self, me: Person) -> dict | None:
+        """May you offer one? no: not just now. at: not before that. cards: those that can still be shown."""
+        why = self._may_sell(me)
+        if why == "illegal":
+            return None
+        order, at = self.seen["order"].get(str(me.seat)), self.seen["sold_at"].get(me.id)
+        closed = self._closed(me)
+        return {"no": why, "at": None if at is None else _ms(at + SELL_WAIT), "cards": sorted(order[k] for k in closed) if order else closed}
 
     def _see_view(self) -> dict | None:
         return self.see and {**{k: self.see[k] for k in ("by", "to", "amount", "card")}, "until": _ms(self.see["until"])}
@@ -2818,6 +2902,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
         """After anything that may change whose turn it is."""
         self._go_on(now, moved)
         if self.hand:
+            self._seen_moves()
             self.told = len(self.hand.log)
 
     @property
@@ -2966,6 +3051,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
             self._play(now, by, "call")
 
     def _finish(self, now: float) -> None:
+        self._seen_moves()
         hand, self.hand, self.sweats = self.hand, None, {}
         self._record_end(hand, now)
         for seat, stack in hand.stacks().items():
@@ -3598,6 +3684,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
             # While the hand runs: what was shown for money, by name and place. The number of a card would tell whether it was dealt or drawn.
             "shown": last["shown"] if last else {seat: self._seen_names(seat, self.hand) for seat in self.seen["open"]},
             "see": self._see_view(),
+            "sells": self._sells_view(),
             "rabbit": last.get("rabbit") if last else None,
             "pays": last.get("pays", []) if last else [],
             # Who got the squid of the last hand.
@@ -3682,6 +3769,8 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
             asked = me.id in self._flippers()
             view["flip"]["yours"] = self._flip_said(me.id) if asked else self.flip["answers"].get(me.id)
             view["flip"]["share"] = self._flip_share(me.id) if asked else None  # what it takes from you: less than the amount for who has less
+        if self.hand and self.pay_to_see:
+            view["sells"], view["you"]["sell"] = self._sells_view(me), self._sell_view(me)
         if self.see and self.see["to"] == me.id:
             view["see"]["no"] = self.see["no"]
             view["see"]["yours"] = None if self.see["card"] is None else self._places(me)[self.see["card"]]
@@ -3888,6 +3977,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
             state["new_settings"] = {**state["new_settings"], "names": state["names_next"]}
         if state.get("flip") and "flip_game" in state:
             state["flip"] = {**state["flip"], "game": state["flip_game"]}
+        state["seen"] = {**NOTHING_SEEN, **state["seen"]}
         now_random, next_random = state.get("random", (False, False))
         if now_random:
             state["choice"] = RANDOM
@@ -3951,8 +4041,9 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
 
 
 WENT_BACK = {"discards": "discards", "folded": "folded cards", "both": "folded cards and discards"}
-NOTHING_SEEN = {"offers": 0, "turn": None, "open": {}, "due": [], "order": {}}  # never changed in place
+NOTHING_SEEN = {"offers": 0, "turn": None, "open": {}, "due": [], "order": {}, "stamp": {}, "sells": {}, "sold": 0, "sold_at": {}}  # never changed in place
 SEE_OFFERS = 2  # in one hand, of both players together
+SELL_WAIT = 20  # seconds from one offer of yours to the next
 LAST = ("back", "left_at", "free")  # of a ledger line: what its person comes back with
 
 _FIRST_GAMES = {"nlhe", "plo", "plo5", "plo6", "tictac", "drawmaha", "omahabac", "omahajack", "drawmabacc", "drawmajack"}  # every game there was before double boards

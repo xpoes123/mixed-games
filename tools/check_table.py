@@ -2102,6 +2102,32 @@ def sees(args):
             need(bool(s.t.seen["open"]) == yes, "the server has something else")
             look(f"answered-{yes}", s.view())
             if yes: need(g.locator(".card.told").count() == 1, "your shown card has no mark")
+        # The other way round: you sell a look, with everybody in and out of turn. By a tap on each of your cards, and by key.
+        s = p.sim = Sim(6, game); s.version = 700000; me = s.ids[0]
+        while s.who() == me: s.passive()
+        p.still(s.view()); g.wait_for_timeout(300); own = [c["card"] for x in s.view()["hand"]["players"] if x["seat"] == 0 for c in x["cards"]]
+        hands = lambda: sorted(ev("()=>[...document.querySelectorAll('.card.mine')].map(c=>{const r=c.getBoundingClientRect();return[r.x,r.y,r.width,c.code]})"))
+        L = hands()
+        for i, r in enumerate(L):
+            x = (r[0] + (L[i + 1][0] if i + 1 < len(L) else r[0] + r[2])) / 2; g.mouse.click(x, r[1] + 10); g.wait_for_timeout(300)
+            need(g.locator(".paying").count() == 1 and ev("()=>[...document.querySelectorAll('.card.mine.asked')].map(c=>c.code)") == [r[3]], f"a tap on your card {i} offers another, or none")
+            if not i: shot("sell-box"); need(ev("()=>{const b=document.querySelector('.paying').getBoundingClientRect();return b.left>=0&&b.right<=innerWidth&&b.top>=0&&b.bottom<=innerHeight}"), "the box to sell leaves the screen")
+            g.keyboard.press("Escape"); g.wait_for_timeout(700); need(not g.locator(".paying,.card.asked").count(), "Escape does not close the box to sell")
+        sent = len(p.sent); g.mouse.click(x, r[1] + 10); g.wait_for_timeout(300); g.fill(".paying .sum input", "5"); g.keyboard.press("Enter"); g.wait_for_timeout(400)
+        need(len(p.sent) == sent + 1 and {k: p.sent[-1].get(k) for k in ("type", "card", "amount")} == {"type": "sell", "card": own.index(r[3]), "amount": 5} and not g.locator(".paying").count(), f"sent {p.sent[sent:]}")
+        p.catch_up(); buyer = s.t.people[s.ids[1]]
+        if not s.t.seen["sells"]: s.t.command(me, {"type": "sell", "hand": s.t.hand_id, "card": own.index(r[3]), "amount": 5}, s.now)
+        p.push(); g.wait_for_timeout(500); need(ev("()=>[...document.querySelectorAll('.card.mine.asked')].map(c=>c.code)") == [r[3]], "the card on offer is not marked"); look("sell-offered", s.view())
+        s.t.command(buyer.id, {"type": "sell_pay", "hand": s.t.hand_id, "person": me, "n": s.t.seen["sold"]}, s.now); p.push(); g.wait_for_timeout(700); need(ev("()=>[...document.querySelectorAll('.card.mine.told')].map(c=>c.code)") == [r[3]], "your sold card has no mark"); look("sell-sold", s.view())
+        # Others sell: one who is in, and one who has folded, at every seat.
+        for k in (1, 2, 3, 4, 5):
+            for gone in (False, True):
+                s = p.sim = Sim(6, game); s.version = 710000 + 1000 * k + 500 * gone; q = s.t.people[s.ids[k]]
+                while gone and any(x["person"] == q.id and not x["folded"] for x in s.view()["hand"]["players"]): s.act("fold") if s.who() == q.id and s.t.hand.legal()["fold"] else s.passive()
+                p.still(s.view()); g.wait_for_timeout(200)
+                s.t.command(q.id, {"type": "sell", "hand": s.t.hand_id, "card": None, "amount": 5}, s.now); p.push(); g.wait_for_timeout(200)
+                s.t.command(me := s.ids[0], {"type": "sell_pay", "hand": s.t.hand_id, "person": q.id, "n": 1}, s.now); p.push(); g.wait_for_timeout(1000)
+                want = s.view()["shown"][str(q.seat)][0]["card"]; need(ev("()=>[...document.querySelectorAll('.card:not(.mine).up')].map(c=>c.code)").count(want) == 1, f"seat {k}, folded {gone}: the card bought is not on the table"); look(f"sold-{k}-{'folded' if gone else 'in'}", s.view())
         # Off: nothing of it.
         s, q = game_of(); s.version = 900000; s.t.pay_to_see = False; p.still(s.view()); g.wait_for_timeout(200); need(not backs() and not g.locator(".card.asked").count(), "cards can be asked for when it is off")
         bad |= {"page error: " + e for e in p.errs}
