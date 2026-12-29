@@ -18,7 +18,7 @@ CARD = re.compile(r"(?:[2-9TJQKA][cdhs]|X[12])")  # X1 and X2: the jokers of ope
 HEX32, HEX64 = re.compile(r"[0-9a-f]{32}"), re.compile(r"[0-9a-f]{64}")
 ALLOWED_KEYS = {
     "state": {"boot", "release", "updating", "last_round", "done", "news", "turn_id", "flip", "flip_next", "flip_by", "rabbit", "run_twice", "choosing", "rebuy_wait", "bid", "ledger", "rebuys", "bankrolls", "sweats", "type", "version", "now", "table", "you", "people", "watchers", "hand", "legal", "timer", "shown", "next_hand_at", "chat", "pays", "round", "squid", "winner", "sides", "streak", "house", "house_past",
-              "history", "log", "peel", "requests", "pin_locked", "merged", "phones", "credits", "sides_said", "comes_back", "next_settings", "passing", "menu", "docket", "likes", "see", "waitlist", "full", "ofc", "ofc_past", "fantasyland"},
+              "history", "log", "peel", "requests", "pin_locked", "merged", "phones", "credits", "sides_said", "comes_back", "next_settings", "passing", "menu", "docket", "likes", "see", "waitlist", "full", "ofc", "ofc_past", "fantasyland", "openface"},
     "hand": {"hand", "game", "name", "button", "turn", "to_act", "done", "street", "pot", "pots", "board", "boards", "players", "wins",
              "seals", "log", "kind", "roll", "bomb", "double", "rake", "each", "bounty_card", "auction", "dice", "by_dice", "places"},
     "by_dice": {"kind", "seals", "thrown"}, "by_die": {"seat", "n", "i", "salt"},
@@ -42,6 +42,9 @@ ALLOWED_KEYS = {
     "ofc_result": {"foul", "next", "rows", "points", "net", "missing", "bankroll"},
     "ofc_mine": {"round", "now", "cards", "dead", "rows"},
     "ofc_past": {"hand", "at", "point", "jokers", "button", "pairs", "players", "steps"},
+    "match": {"match", "point", "stop", "jokers", "number", "hand", "running", "people", "joining", "waiting", "next", "over"},
+    "match_person": {"person", "name", "points", "net", "fantasy", "leaving"},
+    "face_own": {"open", "match", "turn", "asks", "sent", "wait", "left", "usual", "worst"}, "face_ask": {"ask", "by", "to", "yes", "point", "stop", "jokers", "match", "until"},
     "pay": {"kind", "seat", "person", "name", "each", "missing", "left", "moves"},
     "line": {"person", "name", "bought_in", "stack", "net", "left"},
     "bankroll": {"person", "name", "limit", "at"},
@@ -243,6 +246,25 @@ class Referee:
         salts = lambda places: {d.deck["salts"][i] for i in places}
         self.deals[d.id][1][d.turn] = salts(i for b in d.boards.values() if d.done or not b["fantasy"] for r in b["rows"] for i in r)
         self.deals[d.id][2][d.turn] = {s: salts([*b["hand"], *b["dead"], *(i for r in b["rows"] for i in r)]) for s, b in d.boards.items()}
+
+    def check_matches(self, m):
+        """Open-face beside the game. Who plays in one sees what a seat of that hand may, and everybody else what a watcher of it may."""
+        ok, own = set(), m["you"].get("openface")
+        for x in (m["openface"] or {"matches": []})["matches"]:
+            assert set(x) == ALLOWED_KEYS["match"] and all(set(p) == ALLOWED_KEYS["match_person"] for p in x["people"]) and all(set(p) == {"person", "name"} for p in x["joining"])
+            assert all(set(w) == {"person", "deadline"} for w in x["waiting"]) and set(x["over"] or {"why", "by"}) == {"why", "by"}
+            if h := x["hand"]:
+                me = next((p["seat"] for p in h["players"] if p["person"] == m["you"]["id"]), None)
+                assert not any("stack" in p for p in h["players"])
+                for p in h["players"]:
+                    p["stack"] = None
+                ok |= self.check_deal(h, [], me)
+                if len(h["players"]) > 1 and any(p["fantasy"] for p in h["players"]) and h["to_act"] is not None:
+                    assert len(x["waiting"]) == 1, "it shows who in Fantasyland is done"
+        if own:
+            assert not m["you"].get("watching") and set(own) == ALLOWED_KEYS["face_own"] and all(set(a) == ALLOWED_KEYS["face_ask"] for a in [*own["asks"], *([own["sent"]] if own["sent"] else [])])
+            assert all(a["by"]["person"] != m["you"]["id"] for a in own["asks"]) and (not own["sent"] or own["sent"]["by"]["person"] == m["you"]["id"])
+        return ok
 
     def check_deal(self, h, past, me):
         """The salts and cards that open-face may contain. Takes out what a joker stands for, which is no card of the deck."""
@@ -513,12 +535,12 @@ class Referee:
         assert ("sides_said" in m) == (m["you"]["id"] == m["table"]["host"]) and all(set(x) == {"terms", "no", "open"} for x in m.get("sides_said", []))
         assert all(x is None or set(x) == {"seat", "person", "stake", "got", "held", "why"} for x in [m["squid"], *(h["squid"] for h in m["history"])])
         assert all(set(p) - {"bot", "leaving", "leaving_hands"} == ALLOWED_KEYS["person"] - {"leaving", "leaving_hands"} for p in m["people"])
-        assert all(set(x) - {"side", "mine"} == ALLOWED_KEYS["line"] and ("mine" not in x or m["you"].get("watching")) for x in m.get("ledger", [])) and sum(x["net"] for x in m.get("ledger", [])) == 0
+        assert all(set(x) - {"side", "mine", "beside"} == ALLOWED_KEYS["line"] and ("mine" not in x or m["you"].get("watching")) for x in m.get("ledger", [])) and sum(x["net"] for x in m.get("ledger", [])) == 0
         assert all(set(r) == ALLOWED_KEYS["rebuy"] for r in m.get("rebuys", []))
         assert all(set(r) == ALLOWED_KEYS["bankroll"] for r in m.get("bankrolls", []))
         self.check_auction(m)
         ok_dice, dice_seals = self.check_dice(m)
-        ok = self.entitled(m, me) | self.check_round(m["house"], m["house_past"], m["peel"] if m["house"] else None) | self.check_deal(m["ofc"], m["ofc_past"], me)
+        ok = self.entitled(m, me) | self.check_round(m["house"], m["house_past"], m["peel"] if m["house"] else None) | self.check_deal(m["ofc"], m["ofc_past"], me) | self.check_matches(m)
         assert sum(map(bool, (m["house"], m["hand"], m["ofc"]))) < 2 and all(set(x) == {"person", "cards"} for x in m["fantasyland"])
         every = self.salts()
         ok_cards = {every[s] for s in ok}
@@ -526,7 +548,7 @@ class Referee:
             if hand and "bounty_card" in hand:
                 assert hand.pop("bounty_card") == self.named[hand["hand"]]
         # Whatever the field, however it got there:
-        seals = dice_seals | {s for deck in (m["hand"] or {}).get("seals", []) for s in deck} | set((m["house"] or {}).get("seals", [])) | set((m["ofc"] or {}).get("seals", []))
+        seals = dice_seals | {s for deck in (m["hand"] or {}).get("seals", []) for s in deck} | set((m["house"] or {}).get("seals", [])) | set((m["ofc"] or {}).get("seals", [])) | {s for x in (m["openface"] or {"matches": []})["matches"] for s in (x["hand"] or {"seals": []})["seals"]}
         for s in strings(m):
             if CARD.fullmatch(s):
                 assert s in ok_cards, "a card that is not theirs to see"
@@ -549,6 +571,8 @@ def neutral(state, seat):
     for x in s["sweats"]:
         x.pop("cards", None)
     (s["ofc"] or {}).pop("mine", None)
+    for x in (s["openface"] or {"matches": []})["matches"]:
+        (x["hand"] or {}).pop("mine", None)
     if s["hand"]:
         for p in s["hand"]["players"]:
             p.pop("passed", None), p.pop("passing", None)
