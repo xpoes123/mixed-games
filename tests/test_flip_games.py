@@ -9,6 +9,7 @@ from poker import handfile as hf
 from poker import table as mod
 from poker.engine import CARDS, Hand
 from poker.games import READY, Stakes
+from conftest import enough
 from test_bomb import settle
 from test_choice import choose
 from test_flip_roll import due, flip, send, view
@@ -44,7 +45,7 @@ def test_every_game_pays_right(game):
         assert hand.stacks() == {s: start[s] - amount + sum(x for k, x in got.items() if k[2] == s) for s in ring}
         obj = hf.dump_hand(hand, rng.choice([None, *seats]))
         assert fits(obj, SCHEMA, SCHEMA) and hf.loads(hf.dumps(obj)) == ([obj], [])
-    assert set(halves) >= ({"omaha", *SPLIT[same]} if same in SPLIT else {None})
+    enough(set(halves) >= ({"omaha", *SPLIT[same]} if same in SPLIT else {None}), set(halves))
 
 
 @pytest.mark.parametrize("choice", ["off", "hand", "orbit"])

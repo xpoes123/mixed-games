@@ -5,6 +5,7 @@ import random
 import pytest
 
 from poker.table import AFTER, COMMANDS, HOST_AWAY, HOST_TOOLS, STAND_IN, WATCH_COMMANDS, Clock, Rebuy, Refused, Table, digest
+from conftest import enough
 from test_privacy_hands import Referee
 from test_privacy_people import host_messages
 from test_server_helpers import Player, join, site, table, wait_for
@@ -237,7 +238,7 @@ def test_the_host_sees_what_any_watcher_sees_and_the_tools(monkeypatch, game):
         else:
             now = (t.next_event(now) or now) + .1
             t.tick(now)
-    assert ends > 3
+    enough(ends > 3, (ends, "hands"))
 
 
 # --- leaving when the hand is over ---

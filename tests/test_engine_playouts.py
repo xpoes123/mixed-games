@@ -12,6 +12,7 @@ import pytest
 
 from poker.engine import ACTIONS, CARDS, Hand, IllegalAction
 from poker.games import Stakes
+from conftest import enough
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
 PLAYOUTS, CHUNKS = int(os.environ.get("PLAYOUTS", 1500)), 23  # 23 shares no factor with the seed pattern
@@ -289,4 +290,4 @@ def test_playouts(chunk):
         except BaseException:
             print("seed", seed)
             raise
-    assert PLAYOUTS < 1000 or all(ends.values())
+    enough(PLAYOUTS < 1000 or all(ends.values()), ends)

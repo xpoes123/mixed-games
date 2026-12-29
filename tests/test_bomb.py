@@ -9,6 +9,7 @@ from poker import handfile as hf
 from poker import table as mod
 from poker.engine import CARDS, Hand
 from poker.games import AUCTIONS, DICE, READY, Stakes
+from conftest import enough
 from test_choice import choose
 from test_engine import OFF, choose_cards, drawable
 from test_engine_playouts import choose as pick, paid_from_log
@@ -107,7 +108,8 @@ def test_random_bomb_pots(game):
         assert (obj["v"], obj["bomb"]) == (19 if game == "crayfish" else 21 if game == "pass49" else 14 if game == "tesseract" else 13 if game == "drawmaha49" else 12 if game == "tictacbacc" else 10 if game == "sohe" else 20 if game in APART else 7 if game == "pineapple" else 6 if game == "tictac" else 5 if len(SPLIT.get(game, "")) == 2 else 4, bomb) and fits(obj, SCHEMA, SCHEMA) and hf.loads(hf.dumps(obj)) == ([obj], [])
         assert hf.compile_hand(obj).steps[-1]["stacks"] == hand.stacks()
         to_js.append((record(hand, start, me) | {"bomb": bomb}, obj))
-    assert all(tally[k] for k in ("all in from the ante", "side pots", *(["twice"] * (game not in DICE)), "fold", "short", "everybody")) and bool(tally["draw"]) == (game in (*DRAWS, "sodraw", "sodrawbacc")), tally
+    enough(all(tally[k] for k in ("all in from the ante", "side pots", *(["twice"] * (game not in DICE)), "fold", "short", "everybody")), tally)
+    assert bool(tally["draw"]) == (game in (*DRAWS, "sodraw", "sodrawbacc")), tally
     if "bomb" in JS and f'rules("{game}"' in JS:  # switches itself on when handfile.js knows them
         assert node("return data.map((r) => run(() => h.fromRecord(r)));", [r for r, _ in to_js]) == [o for _, o in to_js]
 

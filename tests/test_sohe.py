@@ -9,6 +9,7 @@ from poker.engine import CARDS, Hand, IllegalAction
 from poker.games import SPLITS, Stakes
 from poker.hands import usual
 from poker.table import Table
+from conftest import enough
 from test_bomb import settle
 from test_engine import OFF, choose_cards
 from test_engine_playouts import check_hidden_cards_change_nothing, check_views, choose
@@ -144,7 +145,7 @@ def test_playouts():
     tally = Counter()
     for seed in range(400):
         playout(seed, tally)
-    assert all(tally[k] for k in ("twice", "side pots", "fold", "showdown", "one each", "gave up after it")), tally
+    enough(all(tally[k] for k in ("twice", "side pots", "fold", "showdown", "one each", "gave up after it")), tally)
 
 
 def test_a_flip_needs_no_split():

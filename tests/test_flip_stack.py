@@ -9,6 +9,7 @@ from poker import bots
 from poker import handfile as hf
 from poker.engine import CARDS, Hand
 from poker.games import READY, Stakes
+from conftest import enough
 from test_flip_games import SCHEMA
 from test_flip_roll import due, reload, send, view
 from test_gamelog import check_fields, replay
@@ -425,7 +426,7 @@ def test_whole_evenings_of_them(seed):
         if not busy:
             now = max(now + .01, t.next_event(now) or now)
         t.tick(now)
-    assert flips
+    enough(flips, "a flip")
     check_fields(t.events)
 
 

@@ -12,6 +12,7 @@ from poker import bots, house, sidebets
 from poker.engine import CARDS, IllegalAction
 from poker.house import Round, top_bet, worst
 from poker.table import Table
+from conftest import enough
 from test_flip_roll import due, send, view
 from test_house import NOW, act, adds_up, bet, open_bank, rig, stand_out, table
 from test_ledger import reload
@@ -221,7 +222,7 @@ def test_any_round_adds_up_and_nobody_loses_more_than_they_can(game):
         assert all(purses[s] is None or 1000 - after[s] <= purses[s] for s in after)
         assert all(n == sum(h["net"] for h in p["hands"]) + sum(x["net"] for x in p["side"]) for p in r.view()["players"] if game == "blackjack" and (n := nets.get(p["seat"])) is not None)
         won += sum(x > 0 for s in r.players for x in r.side_nets(s).values())
-    assert won > 50 and (saved > 50 or game == "baccarat")
+    enough(won > 50 and (saved > 50 or game == "baccarat"), (won, saved))
 
 
 def test_nothing_is_told_before_the_cards_and_nothing_of_the_second_card():

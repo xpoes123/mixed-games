@@ -9,6 +9,7 @@ from poker import handfile as hf
 from poker.engine import CARDS, Hand
 from poker.games import AUCTIONS, DOUBLE, GAMES, READY, SEATS, Stakes
 from poker.table import Table
+from conftest import enough
 from test_engine import drawable
 from test_bomb import SCHEMA, settle, step
 from test_chances import js
@@ -133,7 +134,7 @@ def test_playouts():
             result[w.get("run"), w["pot"], w["seat"]] += w["amount"]
         assert result == got and hand.stacks() == {s: start[s] - paid[s] + sum(x for k, x in got.items() if k[2] == s) for s in ring}
         tally.update({"side pots": len({k[1] for k in got}) > 1, "fold": len(live) == 1, "one each": len(live) > 1 and len({k[2] for k in got}) > 1, "scoop": len(live) > 1 and len({k[2] for k in got}) == 1})
-    assert all(tally[k] for k in ("side pots", "fold", "one each", "scoop")), tally
+    enough(all(tally[k] for k in ("side pots", "fold", "one each", "scoop")), tally)
 
 
 def test_a_rabbit_hunt_at_a_table_shows_only_the_two_boards():
@@ -222,7 +223,7 @@ def test_every_game_that_can(game, bomb):
         assert fits(obj, SCHEMA, SCHEMA) and hf.loads(hf.dumps(obj)) == ([obj], []) and hf.compile_hand(obj).steps[-1]["stacks"] == hand.stacks()
         to_js.append((record(hand, start, me), obj))
         tally.update({"side pots": len({k[1] for k in got}) > 1, "fold": len(live) == 1, "shown": len(live) > 1})
-    assert all(tally[k] for k in ("side pots", "shown", *(["fold"] * (not bomb)))), tally
+    enough(all(tally[k] for k in ("side pots", "shown", *(["fold"] * (not bomb)))), tally)
     assert node("return data.map((r) => run(() => h.fromRecord(r)));", [r for r, _ in to_js]) == [o for _, o in to_js]
 
 

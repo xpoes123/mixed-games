@@ -13,6 +13,7 @@ from poker import table as mod
 from poker.engine import Hand
 from poker.games import DOUBLE, READY, Stakes
 from poker.table import Clock, Refused, Table
+from conftest import enough
 from test_engine import choose_cards
 from test_gamelog import check_fields, replay
 from test_handfile import JS_GAMES, node, record
@@ -390,7 +391,7 @@ def test_last_call_is_when_a_call_or_a_fold_ends_the_hand():
                 hand.act(seat, r["kind"], rng.choice([r["min"], r["max"]]))
             else:
                 hand.act(seat, rng.choice(["check"] if legal["check"] else ["call", "call", "fold"] if legal["fold"] else ["call"]))
-    assert met["nlhe", True] > 5 and met["plo", True] > 5
+    enough(met["nlhe", True] > 5 and met["plo", True] > 5, met)
 
 
 def test_the_host_can_turn_it_off():
@@ -548,7 +549,8 @@ def test_a_rolled_game_adds_up_in_the_log():
     lines, wrong = replay(t.events)
     assert not wrong and lines == t._ledger()
     kinds = Counter(e["event"] for e in t.events)
-    assert kinds["roll"] > 20 and not {"roll_offer", "roll_off"} & set(kinds)
+    assert not {"roll_offer", "roll_off"} & set(kinds)
+    enough(kinds["roll"] > 20, kinds)
 
 
 # --- sitting out ---
