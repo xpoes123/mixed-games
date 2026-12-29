@@ -68,6 +68,14 @@ def check(size, out):
             s.next()
         s.version += 10; p.still(s.view()); g.wait_for_timeout(300); r = s.t.round
         need(words(".stake").endswith(f"{r['remain']} left"), "beside the pot: " + words(".stake")); shot("under-way", s.view())
+        # The host turns it off: the round is paid first, the form says so, and it can be set back.
+        note = lambda: g.locator("#set-form .note").evaluate_all("L=>L.filter(e=>e.checkVisibility()).map(e=>e.innerText).join(' ')")
+        g.keyboard.press("Escape"); p.setting("Extras"); need("A change here waits until this round is paid." in note(), "the form in a round says " + note())
+        g.locator("#set-form .seg label:has-text('Off')").first.click(); p.save(); g.wait_for_timeout(300)
+        need(s.t.round and s.t.side == "squid" and s.t.new_settings == {"side": "off"}, f"off in a round: {s.t.new_settings}"); need("Starts after this round" in g.locator("#view-settings").inner_text(), "the line of Extras does not say when"); need("Saved. It starts after this round." in g.locator("body").inner_text(), "after Save it does not say when"); shot("off-waits")
+        p.setting("Extras"); need("This is for after the round. Until then it is Squid, 50." in note(), "the form with a change that waits says " + note()); shot("off-waits-form")
+        g.locator("#set-form .seg label:has-text('Squid')").first.click(); p.save(); g.wait_for_timeout(300)
+        need(s.t.round and not s.t._held_back() and "Starts after this round" not in g.locator("#view-settings").inner_text(), f"set back: {s.t.new_settings}"); g.keyboard.press("Escape"); g.wait_for_timeout(300)
         for i, n in enumerate((2, 1, 0, 3, 0, 1)): r["people"][s.ids[i]] = n
         r.update(remain=1, stake=1); s.version += 10; p.still(s.view())
         while s.t.hand: s.act("fold") if s.t._actor().id != s.ids[3] else s.passive()
@@ -76,6 +84,11 @@ def check(size, out):
         a, b = s.t.people[s.ids[2]], s.t.people[s.ids[4]]; pays = s.t.history[-1]["pays"]
         need([x["person"] for x in pays] == [a.id, b.id] and all(sum(m["amount"] for m in x["moves"]) == 400 and not x["missing"] for x in pays), "the round did not end as meant")
         need(words(".msg").startswith(f"{a.name} and {b.name} have no squid: pay 50 for each squid, "), "the end says " + words(".msg")); shot("two-pay", s.view())
+        # Somebody else at the table hears of it, and is asked about a new amount.
+        s = p.sim = Sim(sides={"side": "stand", "side_amount": 50}); s.version = 8000; s.t.command(s.t.host, {"type": "transfer", "person": s.ids[1]}, s.now); p.still(s.view()); g.wait_for_timeout(200)
+        s.t.command(s.t.host, {"type": "settings", "side_amount": 20}, s.now); p.push(); g.wait_for_timeout(2200)
+        told = g.locator("body").inner_text(); need(f"{s.t.people[s.t.host].name} changed stand-up to 20 each. After this round." in told, "the table does not hear of the change"); shot("change-waits")
+        g.click(".notice button:has-text('Look')"); g.wait_for_timeout(300); need("It starts after this round, once everybody is in." in words("dialog[open]"), "the question about the next amount says " + words("dialog[open]")); shot("change-question"); g.keyboard.press("Escape"); g.wait_for_timeout(200)
         # Back from away, while it goes on: no cards before the answer.
         s = p.sim = Sim(sides=squid); s.version = 9000; s.t.command(s.t.host, {"type": "transfer", "person": s.ids[1]}, s.now); s.t.command(s.ids[0], {"type": "sit_out"}, s.now); s.t.round["people"].pop(s.ids[0]); s.t.said = {k: x for k, x in s.t.said.items() if k != s.ids[0]}
         while s.t.hand: s.act("fold")

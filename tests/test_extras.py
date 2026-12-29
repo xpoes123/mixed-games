@@ -54,6 +54,24 @@ def test_one_notice_says_who_and_what():
     assert t.news["number"] == n + 1  # nothing of that is news
 
 
+def test_what_waits_for_the_round_says_so():
+    t = make(3, side="stand", side_amount=50)
+    host(t, "start")
+    host(t, "settings", side="off")
+    assert news(t) == "P0 turned off stand-up. After this round."
+    host(t, "settings", straddle=True)
+    assert news(t) == "P0 changed the table. On: straddles. Off: stand-up. From the next hand, stand-up after this round."
+    fold_out(t)
+    assert t.side == "stand" and t.round
+    late, t.news = NOW + NEWS_SECONDS + 1, None  # else it is one with that of the same hand
+    host(t, "settings", late, side="stand", side_amount=20)
+    assert news(t) == "P0 turned on stand-up, 20 each. After this round."
+    host(t, "settings", late + 60, straddle=False, side="squid")
+    assert news(t) == "P0 changed the table. On: squid 20 each. Off: stand-up, straddles. Squid after this round."
+    host(t, "settings", late + 120, straddle=True)
+    assert news(t) == "P0 turned on straddles."
+
+
 def test_what_waits_for_the_next_hand_says_so_and_a_hand_is_one_notice():
     t = make(3)
     host(t, "start")

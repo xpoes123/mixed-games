@@ -8,7 +8,7 @@ import { AUTO, amount, hasCents, num, setCents, whole } from "./money.js";
 import { midway } from "./house.js";
 import { showNews } from "./news.js";
 import { onePick } from "./extras.js";
-import { changed, coming, halfBlind, says, waits } from "./lines.js";
+import { changed, coming, halfBlind, says, SIDE_KEYS, waits, waitsRound } from "./lines.js";
 import { allowNotify, BETS, canNotify, goodBets, USUAL } from "./prefs.js";
 import { presetRows } from "./presets.js";
 import { snd } from "./sound.js";
@@ -58,7 +58,8 @@ const block = (...rows) => el("div", { class: "block" }, rows.map((r) => r.node 
 /** `go(tab)`: another tab of the panel. `keysOpen`: the list of keys. */
 export function settingsView(send, now, go, keysOpen) {
   const cmd = (type, fields) => (e) => run(send(type, typeof fields === "function" ? fields() : fields), e.currentTarget);
-  const said = () => toast(midway(now()) ? "Saved. It starts with the next hand." : "Saved.");
+  /** f: what was sent. A change of stand-up or squid alone waits for the end of its round. */
+  const said = (f = {}) => { const s = now(); toast(Object.keys(f).length && Object.keys(f).every((k) => SIDE_KEYS.includes(k)) && waitsRound({ ...s, next_settings: { ...s.next_settings, ...f } }) ? "Saved. It starts after this round." : midway(s) ? "Saved. It starts with the next hand." : "Saved."); };
 
   // ----- the host's pages: one form, of which each page shows a part -----
   const title = el("input", { type: "text", maxlength: 40, required: true, autocomplete: "off" });
@@ -131,7 +132,7 @@ export function settingsView(send, now, go, keysOpen) {
     const t = coming(now()), chosen = games.games;
     const [card, row3, each, line, rakeCap] = [named, streak, cost, credit, rakeMost].map((x) => (x.value.trim() ? amount(x.value) : 0)), limits = buys.value;
     return { title: title.value.trim(), games: [...t.games.filter((g) => chosen.includes(g)), ...chosen.filter((g) => !t.games.includes(g))], rotate_every: whole(every.value), choice: games.choice, draw: games.draw, even: games.even,
-      bomb: games.choice === "off" ? games.bomb || 0 : games.bomb, house: games.house, ofc_point: point.value.trim() ? amount(point.value) : 0, credit: line, ...limits, bounty_card: cardRow.on.checked ? card : 0, hot_streak: streakRow.on.checked ? row3 : 0, red_black: colourRow.on.checked, red_black_amount: colour.value.trim() ? amount(colour.value) : 0, flips: flipRow.on.checked, side: side(), side_amount: each, squids: side() === "squid" ? total.value : 0, rake: rake.value, rake_cap: rakeCap,
+      bomb: games.choice === "off" ? games.bomb || 0 : games.bomb, house: games.house, ofc_point: point.value.trim() ? amount(point.value) : 0, credit: line, ...limits, bounty_card: cardRow.on.checked ? card : 0, hot_streak: streakRow.on.checked ? row3 : 0, red_black: colourRow.on.checked, red_black_amount: colour.value.trim() ? amount(colour.value) : 0, flips: flipRow.on.checked, side: side(), side_amount: each, squids: side() === "stand" ? 0 : total.value, rake: rake.value, rake_cap: rakeCap,
       act_seconds: act.value, pick_seconds: picking.value, bank_seconds: bank.value, bank_hands: refill.value, stakes: { ...t.stakes, small_blind: amount(small.value), big_blind: amount(big.value) } };
   }
   function wrong(id, f) {
@@ -190,7 +191,8 @@ export function settingsView(send, now, go, keysOpen) {
     costField.hidden = side() === "off"; totalField.hidden = side() !== "squid";
     setCents(more || table);
     const each = amount(cost.value), n = here(), auto = side() !== "squid" || !total.value, most = each * (!auto ? total.value : side() === "squid" ? n + AUTO : n - 1), me = now().you, over = me.limit ? (now().ledger.find((x) => x.person === me.id)?.bought_in || 0) + most - me.limit : 0;
-    top.hidden = side() === "off"; text(top, top.hidden ? "" : `Win more than half of the main pot to ${side() === "squid" ? "get the squid" : "sit down"}.` + (!(each > 0) ? "" : ` At most ${num(most)} each${auto ? ` with ${n} players` : ""}, from the stack first, then the bankroll.${over > 0 ? ` For you that can be ${num(over)} over your own limit.` : ""}${now().round ? " A change here ends the round that is on, and asks everybody again." : ""}`));
+    const playing = now().round, kept = !playing ? "" : waitsRound(now()) ? `This is for after the round. Until then it is ${playing.kind === "squid" ? "Squid" : "Stand-up"}, ${num(playing.amount)}.` : "A change here waits until this round is paid.";
+    text(top, [side() === "off" ? "" : `${side() === "squid" ? "Win more than half of the main pot to get the squid" : "Win the most chips in a hand to sit down"}.` + (!(each > 0) ? "" : ` At most ${num(most)} each${auto ? ` with ${n} players` : ""}, from the stack first, then the bankroll.${over > 0 ? ` For you that can be ${num(over)} over your own limit.` : ""}`), kept].filter(Boolean).join(" ")); top.hidden = !top.textContent;
     setCents(table);
     text(costField.firstChild, side() === "squid" ? "Per squid, from everybody without one" : "To each player, from the last one standing");
     games.tidy(); everyField.hidden = games.games.length < 2 || dealersChoice(games);
@@ -208,7 +210,7 @@ export function settingsView(send, now, go, keysOpen) {
     try {
       await send("settings", f);
       saving = dirty = false;
-      said();
+      said(f);
       home();
     } catch (err) {
       saving = false;
@@ -408,7 +410,7 @@ export function settingsView(send, now, go, keysOpen) {
     text(round, lastOn(s) ? "Take it back" : "Last round");
     round.setAttribute("aria-label", lastOn(s) ? "Take the last round back" : "Last round");
     const words = says(t, Object.keys(GAMES).length, shortName), LATER = "Starts with the next hand";
-    for (const [id, [, keys]] of Object.entries(PAGES)) line[id].set(words[id], waits(s, id === "who" ? keys.filter((k) => !line[k] && !switches[k]) : keys) ? LATER : "");
+    for (const [id, [, keys]] of Object.entries(PAGES)) line[id].set(words[id], waits(s, id === "who" ? keys.filter((k) => !line[k] && !switches[k]) : keys) ? keys.includes("side") && waitsRound(s) ? "Starts after this round" : LATER : "");
     const two = t.games.filter(doubles), one = t.games.filter((g) => !doubles(g)).map((g) => shortName(g)), dealer = dealersChoice(t);
     const about = { double: dealer ? "The button may ask for it. Half the pot on each" : `Half the pot on each${one.length ? `. Not in ${one.join(" or ")}` : ""}`, house: "The button may be the bank", jokers: "Each is the card that is best for its row", openface: "In a tab of its own, from the bankroll. The poker game goes on", side_bets: "On pairs and the like. They cost more than the game itself", twice: "Asks when players are all in",
       roll: "Anybody facing a bet on the river may open everybody's hand and let a number decide. Nobody is asked.", watch: "You approve each of them. They see only what is open to the whole table." };
