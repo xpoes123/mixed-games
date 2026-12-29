@@ -103,8 +103,13 @@ function after(m, telling) {
 function drawAsks() {
   const o = s.you.openface, L = [];
   for (const a of o?.asks || []) L.push({ id: a.ask, words: `${askedWords(a, s.you.id)}${a.match ? "" : ` ${OVER}`}`, no: (b) => answer(send, a, false, b), yes: (b) => answer(send, a, true, b), labels: ["No thanks", "Accept"] });
-  if (s.table.only && s.you.can.includes("approve")) for (const r of (s.requests || []).filter((x) => !x.replaces)) L.push({ id: r.id, words: `${r.name} wants ${r.watch ? "to watch" : "to come in"}.${r.note ? ` "${r.note}"` : ""}`,
-    no: (b) => run(send("decline", { request: r.id }), b), yes: (b) => run(send("approve", { request: r.id }), b), labels: ["Decline", "Let in"] });
+  const asker = s.you.move_request?.request;
+  if (asker) L.push({ id: `move-${asker}`, words: "Is this you on a new device? Someone is taking over your seat.", no: (b) => run(send("move_answer", { request: asker, mine: false }), b), yes: (b) => run(send("move_answer", { request: asker, mine: true }), b), labels: ["No, stop it", "Yes, it is me"] });
+  if (s.table.only && s.you.can.includes("approve")) for (const r of (s.requests || []).filter((x) => !x.replaces)) {
+    const twin = s.people.find((p) => p.id === r.same_name_as); // the same name, so perhaps the same person with another device
+    L.push({ id: r.id, words: `${r.name} wants ${r.watch ? "to watch" : "to come in"}.${twin ? ` ${twin.name} is here already.` : ""}${r.note ? ` "${r.note}"` : ""}`, labels: ["Decline", twin ? `It is ${twin.name}` : "Let in"],
+      no: (b) => run(send("decline", { request: r.id }), b), yes: twin && !s.you.can.includes("kick") ? null : (b) => run(send("approve", { request: r.id, ...(twin && { replaces: twin.id }) }), b) });
+  }
   if (o?.sent) L.push({ id: `sent-${o.sent.ask}`, words: o.sent.match ? "You asked to join. Both have to agree." : `Waiting for ${names(o.sent.to.filter((p) => !o.sent.yes.includes(p.person)))}: ${termWords(o.sent)}.`, no: (b) => takeBack(send, o.sent, b), labels: ["Take it back"] });
   keyed(asks, L, (x) => x.id, (x) => {
     const words = el("p"), node = el("section", {}, words, el("div", {}, button(x.labels[0], (e) => x.no(e.currentTarget)), x.yes && button(x.labels[1], (e) => x.yes(e.currentTarget), "btn white")));

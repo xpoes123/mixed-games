@@ -75,9 +75,11 @@ class Leaks:
         out, away = [], {}  # away: salt -> who threw it away in open-face, which nobody else may ever learn
         for _, m in self.messages:
             away.update({c["salt"]: m["you"]["id"] for c in ((m.get("ofc") or {}).get("mine") or {}).get("dead", []) if "salt" in c})
+            for x in (m.get("openface") or {"matches": []})["matches"]:
+                away.update({c["salt"]: m["you"]["id"] for c in ((x["hand"] or {}).get("mine") or {}).get("dead", []) if "salt" in c})
         for who, m in self.messages:
             me, public, seen = m["you"]["id"], set(), []
-            for o in (m.get("ofc"), *m.get("ofc_past", [])):  # the rows lie open, and your own cards are yours
+            for o in (m.get("ofc"), *m.get("ofc_past", []), *(x["hand"] for x in (m.get("openface") or {"matches": []})["matches"])):  # the rows lie open, and your own cards are yours
                 for x in (*(o["players"] if o else ()), (o or {}).get("mine") or {}):
                     self._walk(x, own := [])
                     public |= set(own)
