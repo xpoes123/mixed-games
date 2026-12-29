@@ -392,7 +392,7 @@ class ChooseGame(Msg):
     name: MixName | None = None  # for a game they put together
 
 
-class PressGame(Msg):
+class MarkGame(Msg):
     game: GameOrRandom | None = None  # None: nothing that could be dealt
     bomb: bool | Literal["dice"] = False
     double: bool = False
@@ -656,7 +656,7 @@ COMMANDS: dict[str, tuple[str, type[Msg]]] = {
     "peel_turn": ("member", PeelHand),
     "runs": ("member", Runs),
     "choose_game": ("member", ChooseGame),
-    "press_game": ("member", PressGame),
+    "mark_game": ("member", MarkGame),
     "pick_game": ("member", PickGame),
     "house_open": ("member", HouseOpen),
     "house_bet": ("member", HouseBet),
@@ -1436,7 +1436,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         self.bombing, self.doubling = m.bomb, m.double
         self._chosen(now, "player")
 
-    def _may_choose(self, p: Person, m: ChooseGame | PressGame) -> None:
+    def _may_choose(self, p: Person, m: ChooseGame | MarkGame) -> None:
         if not self.choosing:
             raise Refused("stale")
         if p.id != self.choosing["person"]:
@@ -1444,7 +1444,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         if m.game and m.game != RANDOM and m.game not in self._choices() and not self._builds(p, m.game) or m.bomb and not self._bomb_kind(m.bomb) or m.double and not self._can_double(m.game):
             raise Refused("illegal")
 
-    def _do_press_game(self, p: Person, m: PressGame, now: float) -> None:
+    def _do_mark_game(self, p: Person, m: MarkGame, now: float) -> None:
         """What is pressed in the menu, not yet dealt. SECRET until then. It counts when the time runs out."""
         self._may_choose(p, m)
         self.choosing = {**self.choosing, "pressed": m.model_dump() if m.game else None}

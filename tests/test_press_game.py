@@ -24,7 +24,7 @@ def who(t):
 
 
 def press(t, p=None, now=NOW, **m):
-    t.command((p or who(t)).id, {"type": "press_game", **m}, now)
+    t.command((p or who(t)).id, {"type": "mark_game", **m}, now)
 
 
 def seen(t, now=NOW):

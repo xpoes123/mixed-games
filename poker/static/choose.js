@@ -128,7 +128,7 @@ export function mountChoose(table, { send, now, done = () => {} }) {
     if (as === told) return;
     told = as;
     clearTimeout(telling);
-    if (!root.hidden) telling = setTimeout(() => { if (state.choosing?.yours) send("press_game", it).catch(() => {}); }, 300); // the arrow keys run through many, and the server takes five messages a second
+    if (!root.hidden) telling = setTimeout(() => { if (state.choosing?.yours) send("mark_game", it).catch(() => {}); }, 300); // the arrow keys run through many, and the server takes five messages a second
   }
   const secsOf = (c) => (c?.deadline ? Math.max(0, Math.ceil((c.deadline - now()) / 1000)) : null); // null: no limit
   const which = (c) => `${c.seat} ${c.deadline}`; // tells one question from the next
