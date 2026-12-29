@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 import { guess, makeClock, makeSync, untold } from "../poker/static/sync.js";
 
+const plain = (x) => JSON.parse(JSON.stringify(x)); // a line without side bets has `side: undefined`, which is no difference
+
 /** Seat 0 is you, facing a bet of 10. */
 function state({ version = 1, hand = "a", turn = 3, log = [{ type: "bet", seat: 1, amount: 10 }], legal = { fold: true, check: false, call: 10, raise: { kind: "raise", min: 20, max: 100 } }, chat = 0, done = false } = {}) {
   return { type: "state", version, turn_id: `${hand}:${turn}`, timer: { seat: 0 }, you: { id: "me", seat: 0 }, chat, ...(legal && { legal }),
@@ -217,7 +219,7 @@ test("payments of a side game are kept back too, also from those who were not in
   const { s, busy, pass } = setup(), [a, z] = ended({}), line = (stack) => ({ person: "gone", bought_in: 100, stack, net: stack - 100 });
   a.ledger.push(line(100)); z.ledger.push(line(40)); z.pays = [{ person: "gone", moves: [] }];
   s.state(a); busy(true); s.state(z);
-  assert.deepEqual(s.told().ledger, a.ledger);
+  assert.deepEqual(plain(s.told().ledger), a.ledger);
   busy(false); pass(200); s.idle();
   assert.equal(s.told(), z);
 });
@@ -227,7 +229,7 @@ test("the rake of a hand tells that it is over, so its line waits too", () => {
     const { s, busy, pass } = setup(), [a, z] = ended({});
     a.ledger.push(...before); z.ledger.push({ person: "rake", bought_in: 0, stack: 17, net: 17 }); z.hand.rake = 10;
     s.state(a); busy(true); s.state(z);
-    assert.deepEqual(s.told().ledger, a.ledger);
+    assert.deepEqual(plain(s.told().ledger), a.ledger);
     assert.equal(s.told().hand.rake, 0);
     busy(false); pass(200); s.idle();
     assert.equal(s.told(), z);
@@ -242,7 +244,7 @@ test("the end is kept back while the table tells it, and nothing else is", () =>
   s.state(z);
   const t = s.told();
   assert.deepEqual(t.people.map((p) => p.stack), [0, 0]);
-  assert.deepEqual(t.ledger, a.ledger);
+  assert.deepEqual(plain(t.ledger), a.ledger);
   assert.deepEqual([t.rebuys, t.log, t.history, t.choosing, t.hand.done, t.hand.wins, t.chat], [[], [], [], null, false, [], 7]);
   assert.equal(s.told(), t); // the same object: nothing to draw again
   assert.deepEqual(z, copy);
@@ -284,7 +286,7 @@ test("a roll is not told early, whether it ends the hand or not", () => {
   s.state(a); busy(true); s.state(r);
   assert.deepEqual([s.told().people[0].stack, s.told().log], [100, []]);
   s.state(end);
-  assert.deepEqual([s.told().people[0].stack, s.told().ledger], [100, a.ledger]);
+  assert.deepEqual([s.told().people[0].stack, plain(s.told().ledger)], [100, a.ledger]);
   busy(false); pass(200); s.idle(); pass(200); s.idle();
   assert.equal(s.told(), end);
   s.stop();
