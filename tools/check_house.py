@@ -544,7 +544,7 @@ def main():
                         b.g.click(f".question .tile[data-id={'baccarat' if 'baccarat' in name else 'blackjack'}]")
                         if not b.g.inner_text(".question .ev").startswith("EV about 0"):
                             found_ev.append("no word about the bank's average gain")
-                    if name.endswith("-wait") and b.g.locator(".question .tile:has-text('in 2 orbits')").count() != 2:
+                    if name.endswith("-wait") and b.g.locator(".question .tile:disabled:has-text('in 2 orbits')").count() != 2:
                         found_ev.append("the tiles of the bank do not say how long to wait")
                     found_ev += b.g.evaluate(TILES)
                     if name.endswith("-over"):  # more than their own limit allows
