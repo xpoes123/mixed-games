@@ -21,7 +21,7 @@ import {mountOver, overText, switched} from './limits.js';
 import {mountOuts} from './outs.js';
 import {mountPeel, RATIO} from './peel.js';
 import {byDice, byNumber as cutPots, countOf, nets, paid, partsWon, rakeOf, rakeShares, tooFew} from './ending.js';
-import {gameOf, keyOf as gameKey, passesTo, passWords, recipe, splitOf} from './recipes.js';
+import {gameOf, keyOf as gameKey, passesFrom, passesTo, passWords, recipe, splitOf} from './recipes.js';
 import {FIVE, partsHtml, partsOf, partsText} from './parts.js';
 import {FOUR, LINES, LINES4} from './review-worker.js';
 
@@ -937,7 +937,8 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
         if (c.code) { turnUp(c); if (!rush && !P[e.seat].i) { c.classList.add('fresh'); setTimeout(() => c.classList.remove('fresh'), 2400); } }
       }
       if (!mine) return; if (!rush) sound(() => snd.flip()); hint(); grab(me());
-      const t = `You passed ${suited(mine.gave)} to ${nameOf(mine.to)}`; if (!rush) { note(t, 3600); live(t); }
+      const t = `You passed ${suited(mine.gave)} to ${nameOf(mine.to)}`, from = L.find(e => e.to == S.you.seat), got = `${from.count} from ${nameOf(from.seat)}`; if (rush) return;
+      note(got, 1800); live(`${got}. ${t}`); setTimeout(() => { if (!bye.signal.aborted && msg.firstChild.textContent == got) note(t, 3000); }, 1700);
     }, 320]);
   }
   /** One entry of Drawmaha's draw: cards go, new ones come, or one card face up that is kept or swapped. */
@@ -1535,10 +1536,11 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     return {n: n || 0, to, go: `Pass ${n} to ${nameOf(to)}`, ask: `Pick ${cards} for ${nameOf(to)}`, mark: `${cards} to pass`, soon: !!n};
   }
   const markable = () => { const m = H && !H.done && (task() ? H.kind != 'flip' : G(H.game).draw) && (H.board.length > 2 || task()?.soon) && H.players.find(x => x.seat == S.you.seat && x.person == S.you.id); return !!m && !m.folded && !faded && (task() ? m.cards.length > 2 && !m.split && !m.ready && task().n > 0 : !m.drew.length); };
-  /** While you choose what to pass, the one who gets it is marked. */
+  /** Until everybody has chosen what to pass, who gets yours and whose you get are marked. Only from the number of places and who is in: never whether anybody has chosen. */
   function gets() {
-    if (!G(H?.game).pass) return; const {n, to} = S.passing && !queue && markable() ? task() : {};
-    for (const p of P) if (n && p.seat == to) drew(p, [n], `Gets ${n}`); else if (p.dw.textContent.startsWith('Gets ')) drew(p);
+    if (!G(H?.game).pass) return; const n = S.passing && !queue && H.kind != 'flip' && PASS[H.street], L = H.players.filter(p => !p.folded).map(p => p.seat).sort((a, b) => a - b), me = S.you.seat;
+    const on = n && L.length > 1 && H.players.some(p => p.seat == me && p.person == S.you.id && !p.folded), to = on && passesTo(me, L, H.places), from = on && passesFrom(me, L, H.places);
+    for (const p of P) { const t = !on ? '' : p.seat == to ? `${to == from ? 'Swap' : 'Gets'} ${n}` : p.seat == from ? `Passes you ${n}` : ''; if (t) drew(p, [n], t); else if (/^(Gets|Swap|Passes you) /.test(p.dw.textContent)) drew(p); }
   }
   let hinted = false;
   function hintMark() { if (hinted || queue || picking() || msg.t || !markable()) return; hinted = true; note(task() ? `Pick ${task().mark}` : g.big ? 'Click a card to mark it for the draw' : 'Tap cards to draw', 2600); msg.hint = true; words(); }

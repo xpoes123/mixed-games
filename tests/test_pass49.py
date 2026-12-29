@@ -138,11 +138,11 @@ def test_the_page_counts_the_same():
                 h.act(h.to_act, "fold" if h.to_act % 3 == 2 and h.legal()["fold"] else "check" if h.legal()["check"] else "call")
             live = sorted(h.to_pass)
             want.append([places, live, [h.next_to(s) for s in live]])
-    code = f"""const {{ passesTo, passWords }} = await import({json.dumps(page.as_uri())}); const L = {json.dumps(want)};
-      console.log(JSON.stringify([L.map(([p, live]) => live.map((s) => passesTo(s, live, p))), passesTo(4, [1, 4, 6]), passWords(3, 1, 6), passWords(2, 3, 6), passWords(1, 3, 3), passWords(1, undefined, 2)]))"""
+    code = f"""const {{ passesFrom, passesTo, passWords }} = await import({json.dumps(page.as_uri())}); const L = {json.dumps(want)};
+      console.log(JSON.stringify([L.map(([p, live]) => live.map((s) => passesTo(s, live, p))), passesTo(4, [1, 4, 6]), passWords(3, 1, 6), passWords(2, 3, 6), passWords(1, 3, 3), passWords(1, undefined, 2), L.every(([p, live, to]) => to.every((x, i) => passesFrom(x, live, p) === live[i]))]))"""
     got = json.loads(subprocess.run(["node", "--input-type=module"], input=code, stdout=subprocess.PIPE, text=True, check=True).stdout)
     assert got[0] == [to for _, _, to in want] and got[1] == 6
-    assert got[2:] == ["Everybody passes 3 cards to the next player", "Everybody passes 2 cards three seats over", "Everybody passes a card to the next player", "Everybody passes a card to the next player"]
+    assert got[2:] == ["Everybody passes 3 cards to the next player", "Everybody passes 2 cards three seats over", "Everybody passes a card to the next player", "Everybody passes a card to the next player", True]
 
 
 def test_the_number_is_drawn_for_every_hand():
