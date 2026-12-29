@@ -144,6 +144,8 @@ export function gameOf(key) {
 export const seatsOver = (places = 1, players = 2) => (places - 1) % (players - 1) + 1;
 /** Who gets the cards of `seat`. seats: those still in, in rising order. */
 export const passesTo = (seat, seats, places) => seats[(seats.indexOf(seat) + seatsOver(places, seats.length)) % seats.length];
+/** Whose cards `seat` gets: the same the other way round. */
+export const passesFrom = (seat, seats, places) => seats.find((s) => passesTo(s, seats, places) === seat);
 const FAR = ["", "", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
 /** What everybody does with n cards, in a sentence. */
 export const passWords = (n, places, players) => { const far = seatsOver(places, players); return `Everybody passes ${n === 1 ? "a card" : `${n} cards`} ${far === 1 ? "to the next player" : `${FAR[far]} seats over`}`; };

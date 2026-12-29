@@ -176,7 +176,7 @@ def scenes():
     """Those of a round come twice, with nothing beside the table and with a notice."""
     for name, make in rounds():
         yield name, make
-        if not name.startswith(("choose", "after", "two", "side-limit")):  # at the own limit nobody can ask for more
+        if not name.startswith(("choose", "after", "two", "side-limit", "bacc-tiemax-bank")):  # at the own limit nobody can ask for more
             yield f"{name}-asked", lambda make=make: _asked(make())
 
 
@@ -189,6 +189,9 @@ def rounds():
     yield "choose-wait", lambda: _hosted(House("blackjack", 6, 0))  # was the bank a short while ago
     yield "choose-many-wait", lambda: _hosted(House("blackjack", 6, 0, games=("nlhe", "plo", "plo5", "tictac", "drawmaha", "omahabac", "omahajack", "drawmabacc", "drawmajack")))
     yield "choose-baccarat-bank", lambda: House("baccarat", 6, 0)
+    yield "choose-baccarat-tiemax", lambda: _few(House("baccarat", 6, 0, cents=True))  # a limit so low that the tie has a lower max
+    yield "bacc-tiemax", lambda: (lambda s: (s.bet(4, 1000, "tie"), s)[-1])(_few(House("baccarat", 6, 3, max_bet=10000, cents=True), 3).open())
+    yield "bacc-tiemax-bank", lambda: _few(House("baccarat", 6, 0, max_bet=10000, cents=True)).open()
     yield "choose-over", lambda: _limited(House("blackjack", 6, 0, cents=True))  # the last question, as the page keeps what was typed
     yield "bets", lambda: bets()
     yield "bets-in", lambda: bets(me=True)
@@ -212,6 +215,8 @@ def rounds():
     yield "done", lambda: _stand(play("Kh 7d Ac 8s Tc 6h Td 7s Kh 5c Td Th 2c 3s 3h 4c 5c"))
     yield "bacc-done", lambda: _bacc()
     yield "bacc-tie", lambda: _bacc("9h 6c Kd 3h 2s 2d 5c 5d")
+    yield "bacc-commission", lambda: _paid()
+    yield "bacc-before", lambda: _paid(True)
     yield "after-broke", lambda: _broke()
     yield "after-flip", lambda: _flip()
     yield "after-vote", lambda: _flip(vote=True)
@@ -261,6 +266,14 @@ def _limited(s):
     return s
 
 
+def _few(s, seat=0):
+    """726.02 is all they can lose."""
+    s.poor(72602, seat)
+    p = s.t.people[s.ids[seat]]
+    p.limit = p.bought_in
+    return s
+
+
 def _in_debt(s):
     s.bet(0, 40)
     return s
@@ -294,6 +307,15 @@ def _bacc(deck=BACC):
     s = House("baccarat", 6, 3, deck=deck).open()
     for seat, a, spot in ((4, 40, "player"), (5, 60, "banker"), (0, 80, "player"), (1, 10, "tie"), (2, 0, None)):
         s.bet(seat, a, spot)
+    return s
+
+
+def _paid(old=False):
+    """You are on Banker, which wins. old: a round from before the commission, which ends with a tie that wins for Player."""
+    s = House("baccarat", 6, 3, deck="Kh Kc 2h 2c 8d 8c" if old else "Kh 3c 6h 4c").open()
+    s.t.hand.fee = 0 if old else s.t.hand.fee
+    for seat, a in ((4, 40), (5, 60), (1, 0), (2, 0), (0, 100)):
+        s.bet(seat, a, "player" if old or seat == 4 else "banker")
     return s
 
 
@@ -516,7 +538,7 @@ def live(pw, size, out):
 
 
 def firsts(pw, size, out):
-    """The first round with a bank in this browser: the lines that surprise people until one's own bet, or for the bank until the cards; the i, which opens this game's rules; and why a low tie pays."""
+    """The first round with a bank in this browser: the lines that surprise people until one's own bet, or for the bank until the cards; the i, which opens this game's rules; and that a tie gives the bets back."""
     bad = []
     for game, bank, asked in ((g, k, q) for g in ("blackjack", "baccarat") for k in (3, 0) for q in (False, True)):
         b = Browser(pw, size)
@@ -542,7 +564,7 @@ def firsts(pw, size, out):
                 i.first.click()
                 g.wait_for_timeout(400)
                 need(g.inner_text("dialog[open] h2").lower() == game, "the i opens other rules")
-                need(g.locator("dialog[open] li").first.inner_text().startswith("Blackjack pays 3 to 2" if game == "blackjack" else "A tie at 0, 1 or 2 wins"), "what surprises is not first in the rules")
+                need(g.locator("dialog[open] li").first.inner_text().startswith("Blackjack pays 3 to 2" if game == "blackjack" else "The rules of a casino. Player pays 1 to 1. Banker pays 95 for 100"), "what surprises is not first in the rules")
                 g.screenshot(path=out / f"{name}-rules.png")
                 g.keyboard.press("Escape")
                 g.wait_for_timeout(300)
@@ -559,9 +581,9 @@ def firsts(pw, size, out):
             need(not first.count(), "the lines stay when the cards come")
             if game == "baccarat":
                 try:
-                    g.wait_for_function("()=>/Tie at 0: Player wins/.test(document.querySelector('.msg.on')?.textContent)", timeout=12000)
+                    g.wait_for_function("()=>/Tie\\. Your bet comes back|Tie\\. (You|The bank) (win|lose|break)/.test(document.querySelector('.msg.on')?.textContent)", timeout=12000)
                 except Exception:
-                    bad.append(f"{name}: a low tie does not say why it pays")
+                    bad.append(f"{name}: a tie does not say what it does")
                 g.wait_for_timeout(300)
                 g.screenshot(path=out / f"{name}-tie.png")
                 bad += [f"{name} tie: {x}" for x in g.evaluate(CHECK)]
@@ -600,7 +622,7 @@ def main():
                     b.g.wait_for_selector(".question:not([hidden])", timeout=8000)
                     if name.endswith(("-bank", "-debt")):
                         b.g.click(f".question .tile[data-id={'baccarat' if 'baccarat' in name else 'blackjack'}]")
-                        if not b.g.inner_text(".question .ev").startswith("EV about 0"):
+                        if not b.g.inner_text(".question .ev").startswith("EV about +" if "baccarat" in name else "EV about 0"):
                             found_ev.append("no word about the bank's average gain")
                     if name.endswith("-wait") and b.g.locator(".question .tile:disabled:has-text('in 2 orbits')").count() != 2:
                         found_ev.append("the tiles of the bank do not say how long to wait")
@@ -608,6 +630,12 @@ def main():
                     if name.endswith("-over"):  # more than their own limit allows
                         b.g.click(".question .tile[data-id=blackjack]")
                         b.g.fill("[aria-label='Another max bet']", "1900")
+                    if name.endswith("-tiemax"):
+                        b.g.click(".question .tile[data-id=baccarat]")
+                        b.g.fill("[aria-label='Another max bet']", "100")
+                        told = b.g.inner_text(".question .deal"), b.g.inner_text(".question .worst")
+                        if "max bet 100, tie 10" not in told[0] or "At worst you lose 500" not in told[1]:
+                            found_ev.append(f"the max of a tie: {told}")
                     if name.endswith("-omaha"):
                         b.g.click(".tile[data-id=plo]")
                 if name.endswith(("-open", "-chosen", "-limit")):  # the rows for the side bets
@@ -617,6 +645,26 @@ def main():
                         for i in (2, 4):
                             b.g.click(f".wager .asides button >> nth={i}")
                         b.g.click(".wager .sidedoor")
+                if name.startswith("bacc-tiemax") and "Max bet 100, Tie 10" not in (cap := b.g.inner_text(".cap")):
+                    found_ev.append(f"the max of a tie is not on the table: {cap}")
+                if want := {"bacc-commission": "Banker wins. You win 95 (5% commission)", "bacc-before": "Tie at 0: Player wins. You win 100"}.get(name):
+                    if (told := b.g.inner_text(".msg")).strip() != want:
+                        found_ev.append(f"{told}, not {want}")
+                if name == "bacc-bets":
+                    for much, words in (("1", "wins 1"), ("25", "wins 23"), ("100", "0.95 to 1")):
+                        b.g.fill("[aria-label='Another amount']", much)
+                        if words not in (told := b.g.inner_text(".wager .a.banker")):
+                            found_ev.append(f"a bet of {much} on Banker: {told}, not {words}")
+                        found_ev += b.g.evaluate(CHECK)
+                if name == "bacc-tiemax":  # more than a tie takes, and not more
+                    for much, words in (("50", "max 10"), ("10", "8 to 1")):
+                        b.g.fill("[aria-label='Another amount']", much)
+                        tie = b.g.locator(".wager .a.tie")
+                        if words not in tie.inner_text() or tie.is_disabled() != (much == "50") or b.g.locator(".wager .a.banker").is_disabled():
+                            found_ev.append(f"a bet of {much}: {tie.inner_text()}")
+                        if much == "50":
+                            b.g.screenshot(path=a.out / f"{name}-over-{size}.png")
+                            found_ev += b.g.evaluate(CHECK)
                 found = found_ev + b.g.evaluate(CHECK) + b.errs
                 if "-debt" in name and not name.endswith("-asked"):  # nobody may miss what comes out of a bankroll
                     v = s.view(0)

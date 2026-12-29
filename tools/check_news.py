@@ -19,7 +19,13 @@ for(const e of document.querySelectorAll('.seat:not(.empty) .plate,.card,.bar bu
 if(e.checkVisibility({opacityProperty:true})&&b.width&&a.left<b.right-1&&b.left<a.right-1&&a.top<b.bottom-1&&b.top<a.bottom-1)out.push('the line lies on '+e.className+' '+e.textContent.slice(0,12))}}return out}"""
 
 
-LAST = re.findall(r'id: "([^"]+)"', (Path(__file__).resolve().parent.parent / "poker/static/news.js").read_text())[1]
+FILE = (Path(__file__).resolve().parent.parent / "poker/static/news.js").read_text()
+LAST = re.findall(r'id: "([^"]+)"', FILE)[1]
+# An update with everything one can have, before the real ones, which leave the list as new ones come.
+TOLD = FILE.replace("NEWS = [", """NEWS = [{ id: "9999-12-31", date: "December 31", short: "New games.", parts: [
+  { title: "New games", rows: [["Crayfish", "Omaha, but dice take board cards away", { rules: ["crayfish"] }]] },
+  { title: "Ask the host for", for: PLAYERS, rows: [["Hot streak", "win three in a row and get paid", { ask: "Can we play with hot streaks?", on: (t) => t.hot_streak > 0 }]] },
+  { title: "For your table", for: HOST, rows: [["Credit line", "friends buy in again without asking you"]], note: "All in Settings, Host." }] },""", 1)
 
 
 def check(pw, size):
@@ -27,6 +33,7 @@ def check(pw, size):
     p = Browser(pw, size, mobile=int(size.split("x")[0]) < 900)
     g = p.g
     g.set_default_timeout(15000)
+    g.route(re.compile(r"/news\.js"), lambda r: r.fulfill(body=TOLD, content_type="text/javascript"))
     news, line = g.locator("dialog.news"), g.locator("#n-news")
 
     def need(ok, what):
@@ -68,11 +75,11 @@ def check(pw, size):
             words = news.inner_text()
             need(("Ask the host for" in words) == (name == "player") and ("Credit line" in words) == (name == "host"), f"{name}: not their part")
             if name == "player":
-                news.get_by_role("button", name="Ask for it in the chat: Hot streak").click()
+                news.get_by_role("button", name="Ask for it in the chat: Hot streak").first.click()
                 g.wait_for_timeout(300)
-                need(news.get_by_role("button", name="Ask for it in the chat: Hot streak").is_disabled() and "Asked" in news.inner_text(), "Ask can be pressed again")
+                need(news.get_by_role("button", name="Ask for it in the chat: Hot streak").first.is_disabled() and "Asked" in news.inner_text(), "Ask can be pressed again")
                 need(p.sim.t.chat[-1]["text"] == "Can we play with hot streaks?", "Ask says nothing in the chat")
-                news.get_by_role("button", name="Crayfish").click()
+                news.get_by_role("button", name="Crayfish").first.click()
                 need("dice" in (x := g.locator("dialog:has(> .rules)").inner_text().lower()), f"the name does not open the rules: {x[:200]!r}")
                 g.keyboard.press("Escape")
             news.get_by_role("button", name="Got it").click()

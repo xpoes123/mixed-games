@@ -40,7 +40,7 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   @media (min-width:700px){&:not(.large) .stage>.mark.made-of span{max-width:260px;font-size:17px;line-height:20px}&:not(.large) .made-of small b{font-size:15px}} /* a tablet held upright */
   .made-of b{position:relative;font-weight:inherit;white-space:nowrap;pointer-events:auto;cursor:pointer}.made-of b:after{content:"";position:absolute;inset:-6px -4px}
   .made-of em b+b:before{content:"+ ";font-weight:600}.made-of small b+b:before{content:"· "}&:not(.large) .made-of small b:first-child{margin-left:.5em} /* a sum: not one of them, and not one after the other */
-  &:not(.large) .stage:has(.msg.on.near) .made-of,&:not(.large) .stage:has(.msg.on:not(.low)) .made-of,&.auction:not(.large) .made-of{opacity:0} /* the words that come and go need the place */
+  &:not(.large) .stage:has(.msg.on.near) .made-of,.stage.crowd:has(.msg.on) .made-of,&:not(.large) .stage:has(.msg.on:not(.low)) .made-of,&.auction:not(.large) .made-of{opacity:0} /* the words that come and go need the place */
   &.large .stage>.mark.made-of span{display:grid;justify-items:center;gap:5px;max-width:none;font-size:19px;-webkit-text-stroke-width:5px;line-height:1.2;letter-spacing:.03em}&.large .made-of em{max-width:184px}&.large.duo .made-of em{max-width:150px}&.large:not(.square) .made-of em:not(:has(b:nth-child(4))){flex-direction:column;align-items:center;gap:1px}&.large.square .stage>.mark.made-of span{gap:1px}&.large .made-of small b+b:before{content:none}&.large .made-of small{font-size:15px;flex-direction:column;align-items:center;gap:0}
   /* the rules of this game. Below cards and bets; the ring is small, the place to press is not */
   .stage>.info.at{width:44px;height:44px;margin:-22px 0 0 -22px;padding:0;display:grid;place-items:center;background:none;border:0;z-index:3;pointer-events:auto;cursor:pointer}
@@ -74,6 +74,7 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   .pips{position:absolute;right:5px;bottom:6px;z-index:2;display:flex;flex-direction:column;gap:4px}
   .pips i{width:8px;height:8px;border-radius:50%;background:linear-gradient(90deg,#f5c542 var(--v),#0000 var(--v));box-shadow:0 0 0 1.5px #8a9099}.seat:is(.win,.tells) .pips i{box-shadow:0 0 0 1.5px #0d0e10}
   #room:has(.notice) &:not(.large) .seat[data-slot="3"] .under{top:auto;right:auto;bottom:calc(100% - 3px);left:4px;translate:none;align-items:flex-start}#room:has(.notice) &:not(.large) .seat[data-slot="3"] .side{right:auto;left:0;top:auto;bottom:-17px} /* a notice stands beside that plate */
+  #room:has(.notice) &.large .seat[data-slot="1"] .under:not(:has(.own)){flex-direction:row} /* a notice may stand right below that plate */
   /* side games: standing, or squids. In the other corner at the foot of the plate */
   .side{position:absolute;bottom:-17px;left:0;z-index:2;display:flex;align-items:center;gap:3px;padding:0 4px;height:16px;border-radius:4px;background:#0d0e10;color:#d5d8dd;box-shadow:0 0 0 1px #ffffff26;font-size:11px;font-weight:700;white-space:nowrap}
   &.large .card.sought:after{width:8px;height:8px}.side:has(.run) .pile2{display:none}

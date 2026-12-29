@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from poker import buying, done, evening, house, ofc
+from poker import buying, done, evening, house, ofc, payments
 from poker import store as store_mod
 from poker import table as mod
 from poker import waitlist, watch
@@ -34,7 +34,7 @@ FIELDS = {
     "put_out": {"person", "by"}, "put_in": {"person", "by"}, "merge": {"person", "into", "by"},
     "unmerge": {"person", "name", "bought_in", "stack", "into", "into_bought_in", "into_stack", "side", "by"},
     "timeout": {"person", "connected"}, "device": {"person", "via"}, "device_approve": {"person", "by"},
-    "device_answer": {"person", "mine"}, "host": {"person", "by"}, "cohost": {"person", "by"}, "lock": {"locked", "by"}, "last_round": {"on", "by"}, "finish": {"on", "by"}, "leaving": {"person", "minutes", "hands"},
+    "device_answer": {"person", "mine"}, "host": {"person", "by"}, "cohost": {"person", "by"}, "lock": {"locked", "by"}, "last_round": {"on", "by"}, "finish": {"on", "by"}, "paid": {"person", "to", "amount", "by"}, "unpaid": {"person", "to", "amount", "by"}, "leaving": {"person", "minutes", "hands"},
     "unlock_pin": {"person", "by"}, "set_pin": {"person"}, "start": {"by"}, "pause": {"by"},
     "set_stack": {"person", "stack", "by"}, "rebuy": {"person", "amount", "limit"}, "rebuy_cancel": {"person"}, "top_up": {"person", "to", "match"}, "bankroll": {"person", "limit", "asks"}, "credit": {"person", "limit", "by"}, "buy_in": {"person", "free", "by"}, "bankroll_answer": {"person", "ok", "limit", "by"},
     "rebuy_answer": {"person", "ok", "amount", "by"}, "chips": {"person", "why", "change", "stack", "bought_in"},
@@ -45,7 +45,7 @@ FIELDS = {
     "stand_in": {"number", "person", "to"},
     "act": {"number", "seat", "person", "action", "amount", "count", "by"},
     "end": {"number", "hand", "pots", "wins", "rake", "players"}, "void": {"number", "hand"},
-    "house_choice": {"person", "game", "max_bet", "sides"}, "house_deal": {"number", "hand", "game", "cap", "max_bet", "sides", "bank", "players"},
+    "house_choice": {"person", "game", "max_bet", "sides"}, "house_deal": {"number", "hand", "game", "cap", "max_bet", "sides", "fee", "bank", "players"},
     "house_act": {"number", "seat", "person", "action", "amount", "spot", "sides", "by"}, "house_end": {"number", "hand", "bank", "players"},
     "ofc_choice": {"person", "point", "jokers"}, "ofc_deal": {"number", "hand", "point", "jokers", "button", "players"}, "ofc_set": {"number", "seat", "person", "round", "by"},
     "ofc_end": {"number", "hand", "point", "players"},
@@ -75,7 +75,7 @@ def recorded(source):
 
 
 def test_every_kind_of_event_is_listed():
-    assert recorded(Path(mod.__file__).read_text()) | recorded(Path(house.__file__).read_text()) | recorded(Path(watch.__file__).read_text()) | recorded(Path(evening.__file__).read_text()) | recorded(Path(buying.__file__).read_text()) | recorded(Path(done.__file__).read_text()) | recorded(Path(waitlist.__file__).read_text()) | recorded(Path(ofc.__file__).read_text()) | {"join"} == set(FIELDS)
+    assert recorded(Path(mod.__file__).read_text()) | recorded(Path(house.__file__).read_text()) | recorded(Path(watch.__file__).read_text()) | recorded(Path(evening.__file__).read_text()) | recorded(Path(buying.__file__).read_text()) | recorded(Path(done.__file__).read_text()) | recorded(Path(waitlist.__file__).read_text()) | recorded(Path(ofc.__file__).read_text()) | recorded(Path(payments.__file__).read_text()) | {"join"} == set(FIELDS)
 
 
 def cards_in(text: str) -> list[str]:
@@ -220,6 +220,11 @@ def test_ledger_from_the_log_alone(seed):
         except mod.Refused:
             pass
         t.tick(now)
+        lines = {x["person"] for x in t._ledger()}
+        if rng.random() < .05 and len(t.payments) < payments.MOST_PAYMENTS:
+            one, two = rng.sample(sorted(lines), 2)
+            host(t, "paid", now, payer=one, to=two, amount=5, seen=sum((x["payer"], x["to"]) == (one, two) for x in t._payments_view()))
+        assert {t._lines_now()(x[k]) for x in t.payments for k in ("payer", "to")} <= lines  # however lines are joined, parted and gone on with
         assert [e["seq"] for e in t.events] == list(range(t.events[0]["seq"], t.seq + 1)) if t.events else True
         events, t.events = events + t.events, []
         lines, wrong = replay(events)

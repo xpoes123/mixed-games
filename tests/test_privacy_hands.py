@@ -17,7 +17,7 @@ from test_server_helpers import act, actor, site, table, wait_for
 CARD = re.compile(r"(?:[2-9TJQKA][cdhs]|X[12])")  # X1 and X2: the jokers of open-face
 HEX32, HEX64 = re.compile(r"[0-9a-f]{32}"), re.compile(r"[0-9a-f]{64}")
 ALLOWED_KEYS = {
-    "state": {"boot", "release", "updating", "last_round", "done", "news", "turn_id", "flip", "flip_next", "flip_by", "rabbit", "run_twice", "choosing", "rebuy_wait", "bid", "ledger", "rebuys", "bankrolls", "sweats", "type", "version", "now", "table", "you", "people", "watchers", "hand", "legal", "timer", "shown", "next_hand_at", "chat", "pays", "round", "squid", "winner", "sides", "streak", "house", "house_past",
+    "state": {"boot", "release", "updating", "last_round", "done", "payments", "news", "turn_id", "flip", "flip_next", "flip_by", "rabbit", "run_twice", "choosing", "rebuy_wait", "bid", "ledger", "rebuys", "bankrolls", "sweats", "type", "version", "now", "table", "you", "people", "watchers", "hand", "legal", "timer", "shown", "next_hand_at", "chat", "pays", "round", "squid", "winner", "sides", "streak", "house", "house_past",
               "history", "log", "peel", "requests", "pin_locked", "merged", "phones", "credits", "sides_said", "comes_back", "next_settings", "passing", "menu", "docket", "likes", "see", "waitlist", "full", "ofc", "ofc_past", "fantasyland"},
     "hand": {"hand", "game", "name", "button", "turn", "to_act", "done", "street", "pot", "pots", "board", "boards", "players", "wins",
              "seals", "log", "kind", "roll", "bomb", "double", "rake", "each", "bounty_card", "auction", "dice", "by_dice", "places"},
@@ -30,7 +30,7 @@ ALLOWED_KEYS = {
     "log": {"type", "seat", "amount", "count", "name", "deck", "run", "pot", "half", "open", "keep", "to", "of"},
     "win": {"pot", "half", "seat", "amount", "hand"},
     "card": {"card", "deck", "i", "salt"},
-    "house": {"hand", "game", "name", "phase", "turn", "to_act", "at", "bank", "cap", "max_bet", "cards", "sides", "won", "room", "players", "log", "seals",
+    "house": {"hand", "game", "name", "phase", "turn", "to_act", "at", "bank", "cap", "max_bet", "tie_max", "fee", "cards", "sides", "won", "room", "players", "log", "seals",
               "deadline", "most", "legal", "own", "side_max", "funds"},
     "house_player": {"seat", "person", "name", "stack", "bet", "spot", "said", "net", "hands", "side"},
     "house_side": {"bet", "amount", "made", "net"},
@@ -511,6 +511,7 @@ class Referee:
             return
         assert set(m) <= ALLOWED_KEYS["state"]
         assert all(set(w) == ALLOWED_KEYS["watcher"] for w in m["watchers"])
+        assert all(set(x) == {"id", "payer", "to", "amount", "by"} for x in m["payments"])
         if m["you"].get("watching"):  # as if nobody had asked: only what is public, and none of the parts for players
             assert me is None and set(m["you"]) == {"id", "name", "watching", "can", "asked", "back", "wait"}
             assert set(m) == ALLOWED_KEYS["state"] - PLAYERS_ONLY
