@@ -390,7 +390,10 @@ nav [aria-expanded=true] { color: #fff; background: var(--surface); }
 .moves::before { content: ""; margin-left: 2px; border: solid transparent; border-width: 4px 0 4px 7px; border-left-color: #0d0e10; }
 :is(.sets, .pick.cloth) button { position: relative; } :is(.sets, .pick.cloth) .moves { position: absolute; right: 5px; top: 5px; box-shadow: 0 0 0 2px #0008; }
 .pick.cloth .moves { right: 4px; top: auto; bottom: 4px; }
-.motion small { color: var(--muted); font-weight: 400; } .motion[hidden] { display: none; }
+.motion { padding: 10px 12px; border-radius: 10px; background: var(--surface-2); } .motion small { color: #b9bec7; font-weight: 400; line-height: 1.35; margin-top: 2px; }
+.looks legend { display: flex; justify-content: space-between; align-items: baseline; width: 100%; } .looks .pick legend .link { all: unset; box-sizing: border-box; display: grid; place-items: center end; min-height: 36px; padding-left: 12px; margin: -9px 0; font-size: 13px; font-weight: 600; white-space: nowrap; color: #b9bec7; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.looks .pick legend .link[hidden] { display: none; } .looks .pick legend .link:focus-visible { outline: 2px solid #fff; border-radius: 4px; }
+.pick.chips small { flex-basis: 100%; font-size: 11px; line-height: 1; font-weight: 650; margin-top: -2px; } .pick.chips button:has(small) { flex-wrap: wrap; align-content: center; padding: 4px 0 6px; }
 .looks, .lookgroup { display: grid; gap: 16px; min-width: 0; }
 .sets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .sets [hidden] { display: none; }

@@ -20,7 +20,7 @@ const L=(d,c,w,a='')=>`<path d="${d}" fill="none" stroke="${c}" stroke-width="${
 const star=(x,y,r,q=.3)=>{let d='';for(let i=0;i<8;i++)d+=(i?'L':'M')+pol(x,y,i%2?r*q:r,i*Math.PI/4-Math.PI/2);return d+'z'};
 const pix=(rows,x,y,u,pal)=>{const by={};rows.forEach((r,j)=>{for(let i=0;i<r.length;){const c=r[i];let n=1;while(r[i+n]==c)n++;if(pal[c])by[c]=(by[c]||'')+`M${f(x+i*u)} ${f(y+j*u)}h${f(n*u)}v${f(u)}h${f(-n*u)}z`;i+=n}});return Object.entries(by).map(([c,d])=>P(d,pal[c],'shape-rendering="crispEdges"')).join('')};
 return[
-{id:'classic',name:'Classic',own:false,svg:(m,l,s)=>card(m,l,s?5.6:4.8,Q(s?lattice(14.67,14.67):lattice(7.2,7.2),`stroke-width="${s?1.25:.75}"`)+circ(s?35:36.5,s?2:1.3,0,0,m)+(s?'':circ(34.3,.6))+Q(petals(s?18:32,s?13:14.5,s?31:32.5,s?4:2.9),`fill="${l}" stroke="none"`)+circ(s?10:12,s?1.6:.8)+Q(petals(8,1,s?7:10,s?3:2.8),`fill="${l}" stroke="none"`),frame(s))},
+{id:'classic',name:'Original',own:false,svg:(m,l,s)=>card(m,l,s?5.6:4.8,Q(s?lattice(14.67,14.67):lattice(7.2,7.2),`stroke-width="${s?1.25:.75}"`)+circ(s?35:36.5,s?2:1.3,0,0,m)+(s?'':circ(34.3,.6))+Q(petals(s?18:32,s?13:14.5,s?31:32.5,s?4:2.9),`fill="${l}" stroke="none"`)+circ(s?10:12,s?1.6:.8)+Q(petals(8,1,s?7:10,s?3:2.8),`fill="${l}" stroke="none"`),frame(s))},
 {id:'scroll',name:'Scroll',own:false,svg:(m,l,s)=>{
   // one quarter, mirrored twice: spirals on one stem, with leaves
   const spi=(x,y,r,a,n,dir,w)=>{let d='';const N=Math.round(n*(s?14:20));for(let i=0;i<=N;i++){const q=i/N;d+=(i?'L':'M')+pol(x,y,r*(1-q*.84),a+dir*q*n*2*Math.PI)}return `<path d="${d}" stroke-width="${w}"/>`};

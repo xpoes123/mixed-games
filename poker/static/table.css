@@ -214,9 +214,11 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   .odds b{display:block;font-size:18px}.odds .slim{font-size:0}.odds .slim b{font-size:0}
   .odds u{position:absolute;top:0;bottom:0;width:4px;margin-left:-2px;background:#0b0c0e;pointer-events:none}.odds u:after{content:"";position:absolute;left:-3px;top:18px;width:10px;height:24px;border-radius:5px;background:#e9ebee;box-shadow:0 0 0 2px #0b0c0e}
   /* the roll itself: the table goes quiet, one side is good and one is bad */
-  .felt{transition:opacity .6s}.stage>.chips{transition:opacity .4s}.mark,.wanted,.seat.out{transition:opacity .6s}
+  .stage>.chips{transition:opacity .4s}.mark,.wanted,.seat.out{transition:opacity .6s}
   &.drawing :is(.mark,.wanted){opacity:0;transition:none}
-  .hush .felt{opacity:.42}.stage.hush>.chips{opacity:0}.hush :is(.mark,.wanted,.seat.out){opacity:.4}.mark span{transition:-webkit-text-stroke-color .6s}.hush .mark span{-webkit-text-stroke-color:#0000} /* its outline has the colour of the bright felt */
+  /* a dimmed table stays solid: the cloth goes dark, the rail only a little, and nothing shines through */
+  .felt{isolation:isolate}.felt:before{content:"";position:absolute;inset:0;border-radius:inherit;background:#08090b;opacity:0;z-index:1;pointer-events:none;transition:opacity .6s}:is(.rest,.life){z-index:2}:is(.rail,.rest,.life){transition:filter .6s}
+  .hush .felt:before{opacity:.56}.hush :is(.rest,.life){filter:brightness(.5)}.hush .rail{filter:brightness(.68)}.stage.hush>.chips{opacity:0}.hush :is(.mark,.wanted,.seat.out){opacity:.4}.mark span{transition:-webkit-text-stroke-color .6s}.hush .mark span{-webkit-text-stroke-color:#0000} /* its outline has the colour of the bright felt */
   .dice{z-index:27;height:24px;margin-top:-12px;display:flex;clip-path:inset(-3px 0);opacity:0;visibility:hidden;transition:opacity .2s,visibility .2s}.dice.on{opacity:1;visibility:visible}
   .dice div{--c:#4a4f58;flex:none;position:relative;font-size:13px;line-height:14px;font-weight:700;text-align:center;white-space:nowrap;text-shadow:0 1px 2px #000c;transition:opacity .25s}.dice .lost{opacity:.2} /* the words stand on the bar, so that the marker never lies on them */
   .dice div:after{content:"";position:absolute;inset:auto 0 0;height:9px;background:var(--c)}.dice div:first-child:after{border-radius:4px 0 0 4px}.dice div:nth-child(2):after{border-radius:0 4px 4px 0}

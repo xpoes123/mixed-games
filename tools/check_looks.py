@@ -12,6 +12,7 @@ from check_table import CONTRAST, Browser, Sim, sync_playwright
 ap = argparse.ArgumentParser(); ap.add_argument("--out", default=str(Path.home() / "data/mixed-games/shots/looks")); SIZES = ["low-phone", "iphone", "sideways", "portrait", "wide"]
 ap.add_argument("--size", choices=SIZES); args = ap.parse_args(); out = Path(args.out); out.mkdir(parents=True, exist_ok=True); SIZES = [args.size] if args.size else SIZES
 GONE = {"weave": "scroll", "rays": "classic", "pinline": "dot", "cat": "cat", "nonsense": "classic", "classic": "classic"}
+ORIGINAL = {"cloth": "classic", "rail": "black", "pat": "classic", "chips": "lodge"}
 ONE_WAY = ("cat", "wave", "seventies", "sun", "pixel")  # pictures with a top
 FAMILIES = {"Classic": 5, "Fun": 12}  # and how many sets each has
 
@@ -66,10 +67,17 @@ with sync_playwright() as pw:
             layer = lambda: ev("document.querySelectorAll('.life').length"); switch = g.locator(".motion input"); family("Fun"); ev(LOOK, "train")
             need(not switch.is_checked(), "Moving tables is on from the start")
             need(after_deal(5000) == 0 and not layer() and not asked and ev("document.querySelectorAll('.rest g').length") >= 4, f"with the switch off something moves, or is loaded, or the train is not there: {asked}")
-            switch.click(); g.wait_for_selector(".life", state="attached"); need(layer() == 1 and not ev("document.querySelectorAll('.rest').length") and ev(MOVES) == 0, "the switch: no layer, or something moves before a deal")
-            got = after_deal(9000); need(got == 4, f"switched on, {got} things move after a deal, not 4"); ev(LOOK, "house"); need(ev(MOVES) == 0, "a table without life moves"); ev(LOOK, "train"); g.wait_for_selector(".life", state="attached")
-            g.emulate_media(reduced_motion="reduce"); g.wait_for_selector(".life", state="detached"); need(not layer() and after_deal(13000) == 0, "it moves for somebody who wants no motion"); family("Fun"); need("your device" in g.locator(".motion").inner_text(), "the switch does not say why nothing moves"); g.locator(".motion").scroll_into_view_if_needed(); g.screenshot(path=out / "iphone-calm.png")
+            switch.click(); g.wait_for_selector(".life", state="attached"); need(layer() == 1 and not ev("document.querySelectorAll('.rest').length") and ev(MOVES) == 4 and "moves now" in g.locator(".motion").inner_text(), "the switch: no layer, or the train does not go at once")
+            got = after_deal(9000); need(got == 4, f"switched on, {got} things move after a deal, not 4"); ev(LOOK, "house"); need(ev(MOVES) == 0 and "stands still" in g.locator(".motion").inner_text(), "a table without life moves, or does not say that it stands still"); ev(LOOK, "train"); g.wait_for_selector(".life", state="attached"); need(ev(MOVES) == 4, "a table that can move does not when it is chosen")
+            g.emulate_media(reduced_motion="reduce"); g.wait_for_selector(".life", state="detached"); need(not layer() and after_deal(13000) == 0, "it moves for somebody who wants no motion"); family("Fun"); need("this device" in g.locator(".motion").inner_text(), "the switch does not say why nothing moves"); g.locator(".motion").scroll_into_view_if_needed(); g.screenshot(path=out / "iphone-calm.png")
             g.emulate_media(reduced_motion="no-preference"); g.wait_for_selector(".life", state="attached"); need(layer() == 1, "with motion allowed again the table stays still"); switch.click(); need(not layer() and ev(CFG)["moving"] is False, "the switch does not turn it off")
+        family("Fun"); ev(LOOK, "doodle")  # from any table one press leads back to the original of each part, and it is the first in its row
+        for name in ("Table", "Cards", "Chips and seats"):
+            g.locator(".lookheads:not(.family) button", has_text=name).click()
+            for part in ev("[...document.querySelectorAll('.lookgroup:not([hidden]) fieldset')].filter(f=>f.checkVisibility()).map(f=>f.className.split(' ')[1])"):
+                first = ORIGINAL.get(part); need(not first or ev(f"document.querySelector('fieldset.{part} button[value]').value") == first, f"{size}: {part}: the original is not the first")
+                back = g.locator(f"fieldset.{part} legend .link"); back.is_visible() and back.click(); need(not back.is_visible(), f"{size}: {part}: no way back to the original")
+        need(ev("import('/static/looks.js').then(m=>Object.keys(m.ORIGINAL).every(k=>m.cfg[k]===m.ORIGINAL[k]))"), f"{size}: not all parts are the original again")
         need(len(p.sent) == sent, f"{size}: a look was sent to the server: {[m['type'] for m in p.sent[sent:]]}")
         if size == "wide":
             drawn = ev(DRAWN, ONE_WAY); need(len(drawn) > 100, f"only {len(drawn)} backs were compared"); blank = p.b.new_page(); bad += blank.evaluate(TURNED, drawn); blank.close()

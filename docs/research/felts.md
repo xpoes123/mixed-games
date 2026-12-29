@@ -18,3 +18,9 @@ What real tables use, and what we took from it. December 2026.
 - So each fun table is one place with somebody in it. Everything is in `poker/static/fun.js`.
 - Free of cards, bets and words are the four corners between the seats, a strip along the edge, and the rail (`corners`, `round`). The first Pond had a fish under a bet.
 - What moves does so only for somebody who turned on Moving tables: once with every deal, at the edge, as one transform of a small element, and then it rests. That code is in `moves.js` and is not loaded otherwise. The still table is a finished drawing. The wish of the system for less motion goes before the switch.
+
+## Rails, December 28 at night
+- A dark rail on a dark cloth, in a dark room, looked like a shadow. So leather and wood are padded now: lighter along the middle, in the rail's own light colour, with a dark seam at the cloth.
+- During a roll the cloth gets a dark cover and the rail loses a third of its light. Before, the whole table was at 42 %, and the room shone through it.
+- Shapes the size of letters (Arcade, Night sky) keep to the edge: `hollow` in `poker/static/looks.js`.
+- Every part has one press back to the original, in both families.
