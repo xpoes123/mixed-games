@@ -21,3 +21,9 @@ def deck_seed(request, monkeypatch):
     seed = int(os.environ.get("POKER_SEED") or secrets.randbits(32))
     print(f'to repeat: POKER_SEED={seed} python -m pytest "{request.node.nodeid}"')
     sow(monkeypatch, seed)
+
+
+def pytest_runtest_logreport(report):
+    """Says at once what failed. The rest of a long run need not be over for it."""
+    if report.failed and not os.environ.get("PYTEST_XDIST_WORKER"):
+        print(f"\nnow failed: {report.nodeid}\n{report.longreprtext[-1500:]}", flush=True)

@@ -217,7 +217,9 @@ def test_nobody_pays_who_has_not_said_yes_to_these_numbers(seed):
     rng, now, new, events = random.Random(seed), NOW, 5, []
     t = make(5, Clock(turn=30, bank=5, between_hands=6), side=rng.choice(["squid", "stand"]), side_amount=30, bounty_card=25)
     cmd(t, 0, "start")
-    for _ in range(1500):
+    for n in range(15000):
+        if n >= 1500 and sum(e["event"] == "side" and bool(e["moves"]) for e in events) > 3:
+            break  # the cards decide how often somebody pays
         now += rng.choice([.5, 3])
         people = [p for p in t.people.values() if p.token]
         p, roll = rng.choice(people), rng.random()
