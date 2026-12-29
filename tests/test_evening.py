@@ -24,7 +24,7 @@ def deal(t, now):
 
 
 def last(t):
-    return t.view_for(t.host, NOW)["last_round"]
+    return t.state_for(t.host, NOW)["last_round"]
 
 
 def reload(t, now):
@@ -50,7 +50,7 @@ def test_everybody_has_the_button_once_more_and_then_the_table_pauses(n):
     t = reload(t, now)
     t.tick(now + 60)
     assert not t.hand and last(t)["over"] and t.next_at is None
-    assert sum(r["net"] for r in t.view_for(t.host, now)["ledger"]) == 0
+    assert sum(r["net"] for r in t.state_for(t.host, now)["ledger"]) == 0
     host(t, "start", now)  # they play on after all
     assert t.hand and last(t) is None
 
@@ -140,7 +140,7 @@ def test_a_flip_that_was_asked_for_comes_first():
 # --- leaving in so many minutes ---
 
 def mark(t, p, now=NOW):
-    return {x["id"]: x.get("leaving") for x in t.view_for(t.host, now)["people"]}[p.id]
+    return {x["id"]: x.get("leaving") for x in t.state_for(t.host, now)["people"]}[p.id]
 
 
 def test_leaving_is_a_mark_and_nobody_is_thrown_out():
@@ -339,9 +339,9 @@ def play_out(t, now, rng, meanwhile=lambda t, now: None):
             break
         now = step(t, now, rng)
         meanwhile(t, now)
-        r = t.view_for(t.host, now)["last_round"]
+        r = t.state_for(t.host, now)["last_round"]
         assert r["hands"] <= len(t.closing["left"]) and left.issuperset(t.closing["left"])
-        assert sum(x["net"] for x in t.view_for(t.host, now)["ledger"]) == 0
+        assert sum(x["net"] for x in t.state_for(t.host, now)["ledger"]) == 0
         left = set(t.closing["left"])
         if t.hand and t.hand_id != hands:
             dealt.add(t.hand_id)
