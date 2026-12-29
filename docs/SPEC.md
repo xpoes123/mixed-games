@@ -89,7 +89,7 @@ A street on which you only pick from your own cards adds a key, only then: `"pic
 
 ## Privacy rules (each has a test)
 1. A client never receives a card it may not see, nor anything derived from one: no hand strength, no hash input, no odd timing or size.
-   Down cards are `{"down": true}`. Opponents' discards are a count, and no order or place of a card tells more. The one exception is a card drawn open: everybody saw it.
+   Down cards are `{"down": true}`. In a game for teams your partner is like anybody else there: their cards come at the showdown, not before. Opponents' discards are a count, and no order or place of a card tells more. The one exception is a card drawn open: everybody saw it.
 2. At showdown only hands the rules require to be shown are sent. Mucked and folded hands stay private, in history too.
 3. Pending, declined and unknown visitors get the four fields above, a declined one also why and for how long. No players, stacks, chat, game or seat count, nor whether anybody watches. Two exceptions: a browser whose person left with chips is told that one number, its own; and at a table with side games everybody is told which, their amounts and the most they cost, and whether it has cents, because taking a seat is the yes to them. Not whether they are played now. A third: who is on the wait list and does not watch is told their own place and when they are asked, nothing about the others. Nobody is told that a table is full before the host has let them in.
 4. Unknown table, malformed code and not permitted all give the same 404.
@@ -123,7 +123,7 @@ A street on which you only pick from your own cards adds a key, only then: `"pic
     code in it knows who will read it, and `view_for` adds to it what a player may see besides. So a watcher gets no closed card in any game or phase, also not when a player shows theirs to somebody who folded: only who shows whom, as everybody is told. They get no legal actions, nobody's private state, no rebuys or
     requests, and no message at all when something changes that only others see. This holds from the moment a player gets up to watch, also for the hand they were just in: their own cards are gone from their page like everybody's.
 22. Whether somebody plays on a phone (yes or no, said by their page from its size, never the device) is known to the host and co-host only, in `phones`. Whoever picks the game is told that somebody does, not who or how many. Nobody else's state holds a
-    word of it, or changes because of it. It lives as long as the connection: not stored, and in no log.
+    word of it, or changes because of it. It lives as long as the connection: not stored, and in no log but the usage log (32), which does not know whose it is.
 23. The bounty card is a card's name said to everybody, and tells nobody anything about the deck. The server draws it from all 52 with `secrets`, by itself, before the hand's deck exists, and the shuffle does not look at it: whatever
     card is named, every order of the deck stays as likely as before, so it is in a hand, on the board or nowhere as often as any other card. It goes out as a bare name, without number or salt, which only dealt cards have.
     Nothing in anybody's state, in the log, in the times or in the game log depends on who holds it, until it lies open at the end. If it does not, only the winner is told that showing it pays. The mark on your own card is made by your own page.
@@ -157,6 +157,11 @@ A street on which you only pick from your own cards adds a key, only then: `"pic
 32. Red or black. A pick hints at the picker's own cards, so until the flop lies it is told to nobody but them, and nor is that somebody has picked: no message, no log line, no event in the game log, no other time, and a player the clock put
     away does not come back by it. With the flop everybody learns the colour and who wins how much, for that is the result; who pays is named when they pay, after the hand. Is nobody on the other side, only those who picked are told, each for
     themselves. It closes as soon as everybody is all in, for then cards lie open. Whether somebody may pick tells their limit, so it is theirs alone. Tests: `tests/test_redblack.py`, the referee in `tests/test_privacy_hands.py`.
+33. The usage log (below) holds names from a fixed list and numbers cut down to fixed steps, and has no place for anything else: no card, no word on a hand, name, chat, typed text, amount, table code, link, cookie or id of a person or
+    table. The server checks it, whatever a page sends. What two answers to one question are is not told apart (fold or raise is `act`), and what is in no log by rules 26, 29 and 32 is not in this one. Nothing of it is ever sent to any page: no answer, no
+    other time, and no route reads it. Who switches it off sends nothing. Tests: `tests/test_uxlog.py`.
+34. Craps. The dice of a roll do not exist before it: they are drawn from the system's randomness in the step that settles the bets, and stored and sent only with the result. What a bank or a bet may be goes by the sum the bank put up, which everybody sees; how far somebody's own limit goes is only in `you.craps` of that person, and no refusal reaches anybody else.
+    That somebody opened with a low max bet, or bets little, says no more than it does at blackjack. Tests: `tests/test_craps.py`, the referee in `tests/test_privacy_hands.py`.
 
 ## Shuffle and seals
 - Shuffle with `secrets.SystemRandom`. Never `random`, never a stored or time seed.
@@ -301,6 +306,23 @@ who is not a member.
   number that came before. So three to five cards are left, and the hand is made with three of those. A card that is out stays where it lies, dimmed and with its die on it. With everybody all in the hands open and the server throws one die after the
   other, 1.8 seconds apart from when the page is done with what came before; the page shows everybody's chances before each, over all 36 throws. Never run twice: the board is there already, and one die for everybody is the moment. Double board: one die takes the same place on both.
   Bomb pot, straddle and flip go with it, in a flip both dice are thrown as in an all in. A rabbit hunt shows the dice that did not come, too.
+- Irish (`irish`): four cards, pot limit. Bet, flop, bet, then everybody throws two cards away, face down and at the same time, and it goes on as Hold'em: turn, bet, river, bet, best five of the two cards and the board. All that is said of Crazy Pineapple's discard holds for both cards: nobody sees them, not even their owner, once they are gone; who runs out of time or has left keeps the two that make the best hand with the flop. A flip is two cards.
+- Big O (`bigo`): Pot Limit Omaha with five cards, high and low. Half of every pot is for the best Omaha hand, half for the best low: five different cards, none above an eight, aces low, straights and flushes do not count. Each is exactly two of your own cards and three from the board, not always the same ones.
+  If nobody has a low, the best hand takes both halves. An odd chip goes to the high half. No low can be there before the third low card on the board, and the page says nothing of one until then. Run twice, bomb pots, straddle, double board and flips go with it as with PLO5.
+- Team PLO (`teamplo`, poker/teams.py): Pot Limit Omaha for teams of two. Partners sit across from each other and get two cards each. Together they are one Omaha hand: exactly two of the four and three from the board, so both from one partner or one from each.
+  - Four players (two teams) or six (three). With another number it cannot be picked, and the menu says "4 or 6 players". If somebody sits down or leaves so that it cannot be dealt when it is due, the next game of the list that can be is dealt, or PLO, and the table's log says so.
+  - Nobody is sent a card of their partner before the showdown, nor anything made from one: "you have" goes by your own two cards until the others lie open. Partners who chat about their cards cannot be stopped; the rules say that one does not.
+  - Who decides: one partner before the flop and on the turn, the other on the flop and the river. What they do counts for both: a fold folds both, a bet of 40 is 40 from each. The buttons say "each". While your partner decides their seat says so, and you have no buttons; on your own streets it says "Partner". In every other pair the one who decides on this street has the mark "Decides".
+  - Order: take the players from the left of the button. The first half of them are the ones who decide first, each for the team with whoever sits across. So the team left of the button is first and the button's team is last, on every street. Three teams: small blind, big blind, button.
+    Two teams: as heads up, the button's team has the small blind and is first before the flop, last after it. Each partner posts the whole blind. The button moves one seat a hand, so in an orbit everybody has every place, and the first and the second decision, equally often.
+  - Money: each has their own stack, puts in half of every bet and gets half of what the team wins. A team can bet up to twice the shorter partner's stack; what the other one has beyond that stays out of the hand. All chips are counted for one partner and stand for two, so there is never an odd chip between partners.
+    Two teams with equal hands share for each partner; an odd chip there goes to both partners of the first team left of the button, as in PLO. The rake is taken for one partner and doubled, so it is even and never above the percentage or the cap.
+  - Showdown: both hands of a team open together or not at all. Side pots are between teams. With everybody all in, a seat shows the chance or the EV of its team, the EV for each partner's half.
+  - Somebody is away, out of time or leaves in their turn: from there on the partner decides for the rest of the hand, with a clock of their own. When both are gone it is a check, or a fold. Who ran out of time sits out from the next hand, who left gets what is left of their half when it ends.
+  - As in PLO: run it twice (both partners are asked, like everybody who is all in), bomb pots, the rabbit hunt, showing your own cards after the hand, the rake.
+  - Off in this game: a second board, straddles, roll for it, the slow river, pay to see, showing your cards to somebody who folded. A dice bomb in which the die says how much is a plain bomb pot. It cannot be a flip.
+    A hand of it does not count for the bounty card, the hot streak, stand-up and squid: they stand still and go on with the next hand of another game. In dealer's choice "random" draws it only with four or six players.
+  - The bots play it. They know no more of their partner's cards than of anybody's.
 - Tic Tac Tomaha: four cards, pot limit, nine board cards in a square: bet, four corners, bet, four edges, bet, the centre, bet. A hand is exactly two of your own and the three of one row, column
   or diagonal. Best high hand wins. Never run twice.
 - Tic Tac Tesseract, short Tesseract: the same with sixteen board cards, four by four, so that every square of three by three in it is a Tic Tac Tomaha board. Bet, four corners, bet, the eight along the sides,
@@ -503,7 +525,7 @@ who is not a member.
 - Sell a look (the same switch): anybody dealt in, also out of turn and after folding, offers to show a card of theirs for a price: one they pick, or a random one. Tap your own card, or Shift K. Where a tap marks it for a draw or a pass, hold it down for half a second; on your turn to draw or pass every press marks.
   - The others get a notice with "Pay 5" (Shift Y). The first who pays gets it, and the whole table sees the card, who watches too: never the buyer alone, or two friends could share cards in secret. Both sides are told so before.
   - Paid like the above: owed at once, moved when the hand is over, and never more than what the buyer's limit surely leaves, so no stack, bet, pot, clock or turn changes. Only who was dealt in can pay: anybody else could leave first.
-  - One offer a player, 20 seconds from one to the next, and it can be taken back. It ends with the hand, and once their cards change.
+  - One offer a player, 20 seconds from one to the next, and it can be taken back. It ends with the hand, and once their cards change. In a game for teams nothing is sold: a partner's card comes at the showdown.
   - Not while cards are passed, split, thrown away or bid for, not in a flip, not with a bank, not in open-face, and not while somebody offers this player money for the same cards.
   - It is no winning: it does not count for the bounty card, streaks, stand-up, squid or the rake.
 - Last round: the host says it, everybody sees it once on the felt and then how many hands are left beside the name of the game. The hand that runs does not count. After it the button goes to or past everybody who could be dealt in when it was
@@ -544,6 +566,21 @@ who is not a member.
 - The host has lists above the switches: a whole night's games with one press, ready ones, what more than one person starred, and up to ten of their own, kept in their browser. A list changes the games and nothing else; Undo brings back what was on.
 - The list of whole games by the number of parts of the pot is in Games, on the page for a new table and under the rules.
 - "Games" shows everybody what is on tonight and how often it was played. What is off is behind one line at the end for players; the host has the switches there and sees what is liked.
+
+### Craps beside the game
+Crapless craps on a page of its own, for the people at the table. It is off at every table, in every preset and at tables from before, until the host switches it on. At the table it is one line under Games and one notice when somebody opens it: nothing asks anybody to play. `poker/craps.py`, `poker/static/craps.js`; what any game beside the table needs is in `poker/beside.py` and `poker/static/beside.js`.
+- Any player opens it as the bank and says the max bet. On the come-out 7 wins the pass line, every other number becomes the point, 2, 3, 11 and 12 too. There is no don't pass and no other bet.
+- It pays what casinos pay, and the rules on the page say what each bet costs on average: pass line 1 to 1 (5.38 %); numbers 2 and 12 11 to 2 (7.14 %), 3 and 11 11 to 4 (6.25 %), 4 and 10 9 to 5 (6.67 %), 5 and 9 7 to 5 (4.00 %), 6 and 8 7 to 6 (1.52 %).
+  Odds behind the line, up to 3 times it, at what they are worth: 6, 3 and 2 to 1, 3 to 2, 6 to 5. A win is rounded down to a whole chip (or hundredth), the rest stays with the bank.
+- Numbers count on every roll, the come-out too. A won line bet comes back with its win, a number stays up. The line can be bet only on the come-out and not taken back once there is a point; odds and numbers any time.
+- **Money** comes from the bankroll, never from a stack. A result changes `bought_in`, on the same ledger line, which also says how much of it is craps. What lies in bets is held: it counts as brought in for the player's own limit and the credit line, so it cannot also be a rebuy, and a rebuy that waits cannot also be bet.
+- **The bank** puts up 50 times the max bet, held in the same way, and can lose no more. A bet is taken only if that covers the worst next roll and after it all line bets. When it runs low the numbers go back to their owners. With less than one max bet and nothing open the table closes.
+- **The dice** go round to the left among those with a bet, on after a seven-out. Who has them has 25 seconds, then they roll by themselves and the next one has them; 8 seconds if nobody is there. Without bets nothing runs. After a roll there are 3 seconds to see it, 7 if several play.
+- Who loses the connection keeps all bets. Who leaves, is removed or gets up to watch: a line bet with a point plays on, on their line in the ledger; the rest goes back.
+- The bank can stop after the next seven-out or at once. It also ends when the bank leaves, the host switches it off, the game is over or the table closes. Whenever it ends, every open bet goes back whole.
+- A restart keeps every bet, the point and the dice, with a little more time to roll. A version of the server from before gives open bets back, and what was won and lost stays.
+- A fault in here closes the craps table and gives the bets back. It never touches a poker hand.
+- Tests: `tests/test_craps.py`, the page: `tools/check_craps.py`.
 
 ## Practice
 One person against three bots, to try the table. Everything works as at a real table, and the bots run inside the server.
@@ -605,7 +642,7 @@ So that chips can always be accounted for, whatever happens to a table. `gamelog
   it happened, and how), roles, buy-ins, rebuys, `set_stack`, limits, credit lines and the answers to them, all with who did it. Flips, whether they needed a majority, and who said yes or no. Rolls: who rolled,
   the percent, the number and what was played. Dealer's choices: who, which game, bomb or not,
   and whether they, the clock, chance or their being away decided. Per hand: number, game, blinds, button, seats, names,
-  starting stacks, every action with its amount and whether the player, the clock, a roll or their leaving did it, pots, refunds, whether it ran twice, who won how
+  starting stacks, every action with its amount and whether the player, the clock, a roll or their leaving did it, whose partner took over in a game for teams, pots, refunds, whether it ran twice, who won how
   much (per run and pot), the rake, ending stacks, cancelled hands. Server starts.
 - Rounds with a bank: who, which game, the max bet, side bets by name and amount (never whether or with what they won), what the bank could lose (`cap`, empty without a limit), every bet, hit, stand, double and split with its amount, and the stacks after. No totals of hands.
 - Side games: who said yes or no to which terms, when a game or a round starts and stops, who got the squid, what somebody who left has to pay, who paid whom. What came from a bankroll is a change of chips with the reason `side`. Kind `card` tells that the bounty card was shown, not which it is; that is the only word about cards in it. Kind `see`: money for cards that were shown.
@@ -616,3 +653,16 @@ So that chips can always be accounted for, whatever happens to a table. `gamelog
   loses and doubles nothing. If the log cannot be written the game goes on, the server's log says so without contents, and the events
   wait with the table, the newest 2000 of them.
 - No endpoint reads it. On the server: `python tools/gamelog.py gamelog.db [table] [--ledger]`, which also checks that every chip adds up.
+
+## Usage log
+So that the page can be made better from what people really do. `ux.db`, next to the main database, mode 0600, and not in the backups. The page collects in `static/ux.js` and sends a batch every 10 seconds and when it is hidden, over its socket;
+`poker/uxlog.py` checks it and writes once a minute, in a thread of its own. Nothing waits for it. What cannot be sent or written is dropped.
+- A row: `evening` (the date it began on, no time of day), `who` (a random number for one browser at one table on one evening, only in memory whose it is), `kind`, `what`, `how`, `n`. Times are in ms, cut down to a step.
+- `page` size and touch or mouse. `press` and `dead` (a switched off button, or a thing that is no button) by name, and how often. `open`, `shut` and `left` (closed with nothing done): tabs, pages of the settings, the hand history, dialogs; how: the button that
+  opened it, or a key; n: how long. `turn`: from the question to the answer, `ahead` if it was decided before, `late` if it ended without them. `pick`: a game, by the menu, the builder, at random or ahead of time. `did` and `no`: commands, and refusals with their code.
+  `set`: which own setting was changed, not to what. `error`: file, line, and of the message only words that browsers use. `gone`: how long without a connection. `speed`: round trip, longest frame of the minute. `slow`: frames over 50 ms in that minute.
+  `release`: which page it was.
+- Names of buttons are in `CONTROLS` of `static/ux.js`: an id or a class and what it is called. A new button without a line there counts as `other`.
+- 60 days, and never more than 50 MB: the oldest go first. Not from practice tables. A file that is broken or locked costs only the log; the server's log says so once.
+- A player's own switch: "Share how I use the page", under You. On at first. It counts at once and in this browser; a no goes along to another device.
+- `python tools/ux_report.py ux.db [--html page.html]` on the server: counts of an evening against the one before. Fewer than 3 people is marked.

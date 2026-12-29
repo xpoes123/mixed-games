@@ -21,6 +21,9 @@ def fewer_seats(monkeypatch, **seats):
         def __init__(self, key):
             self.real, self.seats = real(key), seats.get(key) or real(key).seats
 
+        def takes(self, players):
+            return players <= self.seats and self.real.takes(players)
+
         def __getattr__(self, name):
             return getattr(self.real, name)
     monkeypatch.setattr(mod, "game_of", Game)

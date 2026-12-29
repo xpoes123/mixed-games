@@ -13,6 +13,7 @@ import { allowNotify, BETS, canNotify, goodBets, USUAL } from "./prefs.js";
 import { presetRows } from "./presets.js";
 import { snd } from "./sound.js";
 import { isOver } from "./over.js";
+import { seen } from "./ux.js";
 import { ask, askEnd, askFlip, askLeave, askMove, askPick, askPin, blindsRow, button, canPick, CHIPS, chipsSay, dealersChoice, el, field, GAMES, gamesForm, menu, myself, openBankrolls, openRebuys, run, shortName, text, toast, twice as doubles, why, WHY } from "./panel.js";
 
 /** Your answer to "Run it twice?" ahead of time. The table keeps it, so it holds while this page is closed; the browser keeps it for the next table (app.js). */
@@ -234,7 +235,7 @@ export function settingsView(send, now, go, keysOpen) {
     return { ...f, key, on, label };
   };
   const switches = {
-    double: flip("double", "Double board"), house: flip("house", "Blackjack and baccarat"), openface: flip("openface", "Challenges to open-face beside the game"), side_bets: flip("side_bets", "The bank may allow side bets"), twice: flip("run_twice", "Run it twice", "ask", "off"), straddle: flip("straddle", "Straddles"),
+    double: flip("double", "Double board"), house: flip("house", "Blackjack and baccarat"), openface: flip("openface", "Challenges to open-face beside the game"), craps: flip("craps", "Craps beside the game"), side_bets: flip("side_bets", "The bank may allow side bets"), twice: flip("run_twice", "Run it twice", "ask", "off"), straddle: flip("straddle", "Straddles"),
     roll: flip("roll", "Roll for the last call", "ask", "off"), throws: flip("throws", "Emotes, pictures, throwing things"), sweat: flip("sweat", "Show cards to who has folded"), see: flip("pay_to_see", "Pay to see cards"), jokers: flip("ofc_jokers", "Two jokers in open-face"),
     watch: flip("watch", "Let people watch", true, false, () => now().watchers.length > 0 && ask({ title: "Send away who is watching?", ok: "Send away", danger: true,
       body: `${now().watchers.map((w) => w.name).join(", ")} would have to go.`, onOk: async () => { await send("settings", { watch: false }); said(); } })),
@@ -264,6 +265,7 @@ export function settingsView(send, now, go, keysOpen) {
     deal, block(modes[2], line.who, line.bomb, modes[0], switches.double, switches.straddle),
     bankHead, block(switches.house, modes[3], switches.side_bets),
     el("h3", {}, "Open-face"), block(modes[4], line.ofc, switches.jokers, switches.openface),
+    el("h3", {}, "Craps"), block(switches.craps),
     el("h3", {}, "All in and showdown"), block(switches.twice, modes[1], switches.roll, switches.sweat, switches.see),
     el("h3", {}, "Table and people"), block(line.name, line.time, lock, switches.watch, switches.throws))));
   // A co-host lets people in and answers for chips; the flips are theirs too. Nothing else is shown to them.
@@ -287,9 +289,10 @@ export function settingsView(send, now, go, keysOpen) {
   const bets = betsPage(), betsLine = row("Bet buttons", () => open("bets")), oddsPick = menu([["ev", "Chips (EV)"], ["pct", "Percent"], ["off", "Nothing"]]), odds = el("label", { class: "set" }, el("b", {}, "When all in, show"), oddsPick.node);
   oddsPick.node.onchange = () => setLook("odds", oddsPick.value);
   const left = flick("Buttons for the left hand", (on) => setLook("left", on)), tells = flick("Notice when it is your turn", async (on) => { setLook("notify", on && await allowNotify()); if (on && !cfg.notify) toast("The browser does not allow it. You can change that in its settings for this page."); });
+  const usage = flick("Share how I use the page", (on) => setLook("usage", on));
   const keysRow = row("Keys", () => keysOpen(), "keysrow"), move = row("Move to another device", () => askMove(send, now)), pin = row("", () => askPin(send, now())), whatsNew = row("What\u2019s new", () => showNews(now(), send)), leave = row("", () => askLeave(send, now()), "red");
   const playing = [el("h3", {}, "Playing"), block(ahead, runsLine, bends, under, topLine, sit)];
-  const yours = el("div", {}, stand, heir, playing, el("h3", {}, "What you see and hear"), block(look, unit, betsLine, odds, left, talk, things, keysRow), el("h3", {}, "Sound and notices"), block(sound, volume, moods, tells), el("h3", {}, "Your seat"), block(myPic, move, pin, whatsNew, leave));
+  const yours = el("div", {}, stand, heir, playing, el("h3", {}, "What you see and hear"), block(look, unit, betsLine, odds, left, talk, things, keysRow), el("h3", {}, "Sound and notices"), block(sound, volume, moods, tells), el("h3", {}, "Your seat"), block(myPic, move, pin, whatsNew, leave), el("h3", {}, "Making this better"), block(usage));
   const looks = appearance(el);
   const lookNode = el("div", { id: "set-look" }, looks.node), OWN = { look: ["Appearance", lookNode], runs: ["Run it twice", runs.node], topup: ["Top up by itself", topUp.node], bets: ["Bet buttons", bets.node] };
 
@@ -309,6 +312,7 @@ export function settingsView(send, now, go, keysOpen) {
     if (part === "host" && !role) part = "you";
     bar.hidden = !role || !!page;
     pageNode.hidden = !page;
+    seen("page", page);
     [["you", heads[0]], ["host", heads[1]]].forEach(([id, h]) => { h.setAttribute("aria-selected", String(id === part)); sections[id].hidden = !!page || id !== part; });
     form.hidden = !parts[page];
     for (const id in parts) parts[id].hidden = id !== page;
@@ -346,6 +350,7 @@ export function settingsView(send, now, go, keysOpen) {
     vol.value = cfg.vol; volume.hidden = cfg.mute; moods.set(cfg.moods); moods.node.hidden = cfg.mute || !cfg.talk;
     betsLine.set(bets.says()); bets.paint(); oddsPick.value = cfg.odds; left.set(cfg.left); left.node.hidden = innerWidth >= 900;
     tells.set(cfg.notify, "Only when this page is not in sight. It says no more than that."); tells.node.hidden = !canNotify();
+    usage.set(cfg.usage, "Presses, times, errors and the kind of screen are kept for 60 days, never cards, chat, names or amounts.");
     if (page === "look") looks.paint();
   }
   function update(s) {

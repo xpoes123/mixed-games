@@ -15,6 +15,7 @@ from poker.engine import CARDS, Hand
 from poker.handfile import TYPES, loads
 from poker.hands import LineHand, describe, hand_type
 from poker.table import Clock, Refused
+from poker.teams import TeamHand
 from conftest import enough
 from test_engine import drawable
 from test_table import NOW, host, make, person
@@ -110,12 +111,18 @@ def node(script, data):
     return json.loads(r.stdout)
 
 
-def play(seed, monkeypatch, hands=45, **options):
+def aside(hand, seat):
+    """What the richer of two partners does not play with. It is not in the file."""
+    return hand.aside[seat] if isinstance(hand, TeamHand) else 0
+
+
+def play(seed, monkeypatch, hands=45, players=None, **options):
     """States one player got, and what really happened."""
-    rng, dealt, new = random.Random(seed), [], Hand.new
+    rng, dealt, new, team = random.Random(seed), [], Hand.new, TeamHand.new
     # The table lets go of a hand that is over the moment it is dealt (blinds put everyone all in), so keep them here.
-    monkeypatch.setattr(Hand, "new", lambda *a: dealt.append(new(*a)) or dealt[-1])
-    t = make(rng.choice([2, 3, 6]), Clock(between_hands=6), **{"games": ["nlhe", "plo"], "rotate_every": 4, **options})
+    monkeypatch.setattr(Hand, "new", lambda *a, **k: dealt.append(new(*a, **k)) or dealt[-1])
+    monkeypatch.setattr(TeamHand, "new", lambda *a, **k: dealt.append(team(*a, **k)) or dealt[-1])
+    t = make(players or rng.choice([2, 3, 6]), Clock(between_hands=6), **{"games": ["nlhe", "plo"], "rotate_every": 4, **options})
     me, now, states, truth, cancelled = person(t, 1), NOW, [], {}, False
     for p in t.people.values():
         p.straddle = True  # counts only at a table that allows it
@@ -144,7 +151,7 @@ def play(seed, monkeypatch, hands=45, **options):
         assert hand.id not in truth
         seat = me.seat if t.dealt.get(me.seat) == me.id else None
         v = hand.view(seat)
-        one = truth[hand.id] = {"n": len(truth), "start": dict(sorted(hand.start)), "void": False, "turns": [], "shown": [], "mine": [], "last": []}
+        one = truth[hand.id] = {"n": len(truth), "start": {s: n - aside(hand, s) for s, n in sorted(hand.start)}, "void": False, "turns": [], "shown": [], "mine": [], "last": []}
         if seat is not None:
             one["mine"] = one["last"] = [c["card"] for p in v["players"] if p["seat"] == seat for c in p["cards"]]
         snap()
@@ -215,8 +222,8 @@ def play(seed, monkeypatch, hands=45, **options):
         if not one["void"]:
             v = hand.view(None)
             won = {s: sum(w["amount"] for w in v["wins"] if w["seat"] == s) for s in one["start"]}
-            one |= {"end": dict(sorted(hand.stacks().items())), "pot": v["pot"], "won": won.get(seat, 0),
-                    "net": hand.stacks()[seat] - one["start"][seat] if seat is not None else None,
+            one |= {"end": {s: n - aside(hand, s) for s, n in sorted(hand.stacks().items())}, "pot": v["pot"], "won": won.get(seat, 0),
+                    "net": hand.stacks()[seat] - aside(hand, seat) - one["start"][seat] if seat is not None else None,
                     "board": [c["card"] for b in v.get("boards", [v["board"]]) for c in b], "showdown": any(w["hand"] for w in v["wins"]), "log": v["log"], "seat": seat}
             snap()
             if rng.random() < .3:
@@ -275,6 +282,15 @@ def test_split_games_and_hands_run_twice(seed, monkeypatch):
     short = [h for h in whole if all(h["start"][e["seat"]] == e["amount"] for e in h["log"] if e["type"] == "blind")]
     assert out["ends"]["complete"] >= out["full"]["complete"] - len(short)
     assert out["reload"] == out["full"] == out["blocked"] == out["late"]
+
+
+@pytest.mark.parametrize("seed", range(1, 5))
+def test_teams(seed, monkeypatch):
+    """Two win together, both get back what nobody called, and nothing says what a partner held who never showed it."""
+    states, truth = play(seed, monkeypatch, players=(6, 4)[seed % 2], games=["teamplo"], bomb=(0, 5)[seed % 3 == 2], rake=(0, 5)[seed % 2])
+    got = node(CHECK % {"static": STATIC}, {"states": states, "truth": truth, "seed": seed})
+    assert not got["count"], got["bad"]
+    assert got["out"]["full"]["complete"] > 25
 
 
 def test_picks_of_an_auction_are_not_kept_during_the_hand(monkeypatch):

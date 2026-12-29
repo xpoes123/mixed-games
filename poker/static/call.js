@@ -4,7 +4,7 @@ import { firstLines } from "./rules.js";
 
 const LONG = 1900, SHORT = 1200, KNOWN = 3; // ms, and after so many calls of a game this evening the short one, without its rule
 const N = ["no", "one", "two", "three", "four", "five", "six", "seven"];
-const PARTS = { omaha: "Omaha", holdem: "Hold'em", draw: "the best five in hand", points: "the most points", few: "the fewest points", bacc: "baccarat", blackjack: "blackjack" };
+const PARTS = { omaha: "Omaha", high: "the high hand", low: "a low of eight or better", holdem: "Hold'em", draw: "the best five in hand", points: "the most points", few: "the fewest points", bacc: "baccarat", blackjack: "blackjack" };
 const BOARDS = { 0: "a row of five", 3: "a square of nine", 4: "a square of sixteen" };
 
 /** What is new, when the two differ in one thing only: {cards, board, parts: [...], acts: "..."}. "" when they are not that close. */

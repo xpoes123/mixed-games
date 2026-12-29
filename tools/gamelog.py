@@ -16,6 +16,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from poker import craps  # noqa: E402
 from poker.table import _chips_in  # noqa: E402
 
 
@@ -37,6 +38,7 @@ def replay(events):
     raked = 0
     side = {}  # person -> how much of what they brought paid for side games and the bank
     beside = {}  # game -> person -> what it has done to their line
+    bets, point = None, None  # the craps table that is open
     aside = {}  # person -> chips set aside for a side game. Not in their stack; a line in `gone` has them in it
 
     def check(ok, what):
@@ -57,6 +59,10 @@ def replay(events):
         for nets in beside.values():
             if old in nets:
                 nets[new] = nets.get(new, 0) + nets.pop(old)
+        if bets and old in bets:
+            mine, theirs = bets.pop(old), bets.get(new, {})
+            place = {k: mine.get("place", {}).get(k, 0) + theirs.get("place", {}).get(k, 0) for k in {**mine.get("place", {}), **theirs.get("place", {})}}
+            bets[new] = {**{k: mine.get(k, 0) + theirs.get(k, 0) for k in ("pass", "odds")}, "place": place}
 
     def total():
         return sum(p["stack"] + aside.get(x, 0) - p["bought_in"] for x, p in people.items()) + sum(g["stack"] - g["bought_in"] for g in gone)
@@ -117,6 +123,35 @@ def replay(events):
         elif kind == "openface_end":  # a hand of a match beside the game. What it cost is paid in full
             check(all(x["net"] == x["points"] * e["point"] for x in e["players"]), "points of an open-face match were not paid as they should be")
             pay("openface", e["players"])
+        elif kind == "craps_open":
+            bets, point = {}, None
+        elif kind == "craps_bet" and bets is not None:
+            mine = bets.setdefault(e["person"], {})
+            (mine.setdefault("place", {}) if e["bet"] == "place" else mine)[str(e["number"]) if e["bet"] == "place" else e["bet"]] = e["amount"]
+            if not craps.total(mine):
+                del bets[e["person"]]
+            if not bets:
+                point = None
+        elif kind == "craps_left" and bets is not None:
+            mine = bets.pop(e["person"])
+            check(e["stays"] == (mine.get("pass", 0) if point else 0), "a craps bet was lost or kept when somebody left")
+            if e["stays"]:
+                bets[e["person"]] = {"pass": e["stays"]}
+            if not bets:
+                point = None
+        elif kind == "craps_roll":
+            if bets is not None:  # the same throw, worked out again
+                check(point == e["was"], "another point than before")
+                results, bets, point, _ = craps.throw(bets, point, tuple(e["dice"]))
+                check({who: sum(won.values()) for who, won in results.items()} == {x["person"]: x["net"] for x in e["players"]}, "a craps bet was not paid as it should be")
+                if e["back"]:
+                    bets = {who: rest for who, b in bets.items() if (rest := {k: n for k, n in b.items() if k != "place"})}
+                if not bets:
+                    point = None
+            pay("craps", [*e["players"], {"person": e["bank"], "net": e["bank_net"]}])
+        elif kind == "craps_end":
+            check(bets is None or {x["person"]: x["amount"] for x in e["back"]} == {who: craps.total(b) for who, b in bets.items()}, "other bets came back than were open at craps")
+            bets = None
         elif kind == "deal":
             hand = []
             check(all(people[p["person"]]["stack"] == p["stack"] for p in e["players"]), "dealt in with other chips than they had")
@@ -183,6 +218,8 @@ def replay(events):
             hand = None
         elif kind == "restored":
             check(raked == e.get("raked", raked), "another rake than before the restart")
+            if "craps" not in e.get("beside", []):  # an older version has given back what was open
+                bets = None
             raked = e.get("raked", 0)  # an older version knows of none and has lost count
             # A version from before chips were set aside says nothing of them: it has given them back.
             if e.get("aside") is None:

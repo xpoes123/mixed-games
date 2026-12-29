@@ -37,7 +37,7 @@ def evening(games, weights, n=20_000):
 def test_four_in_five_are_liked_and_the_others_share_the_fifth():
     n, seen = 20_000, evening(list(READY), {"nlhe": 9, "plo5": 4, "drawmaha": 1, "tictac": 1})
     others = [k for g, k in seen.items() if g not in ("nlhe", "plo", "drawmaha", "tictac")]
-    assert abs(sum(others) / n - TAIL) < .015 and len(others) == 12
+    assert abs(sum(others) / n - TAIL) < .015 and len(others) == 15
     assert max(others) < 1.35 * min(others)
     assert seen["nlhe"] > seen["plo"] > seen["drawmaha"] > 2 * max(others)
 
@@ -132,7 +132,7 @@ def test_nobody_is_told():
 
 def test_what_is_liked_but_has_no_cards_for_everybody_is_not_drawn(monkeypatch):
     few = "plo6"
-    small = SimpleNamespace(**{k: getattr(game_of(few), k) for k in ("double", "two")}, seats=2)
+    small = SimpleNamespace(**{k: getattr(game_of(few), k) for k in ("double", "two")}, seats=2, takes=lambda n: n <= 2)
     t = table(3, games=["nlhe", "omahabac", few], choice="random")
     monkeypatch.setattr(mod, "game_of", lambda g: small if g == few else game_of(g))
     t.liked = {few: 50}

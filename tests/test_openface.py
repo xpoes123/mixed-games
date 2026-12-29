@@ -1,11 +1,13 @@
 """Open-face matches beside the poker game: who is asked and told what, the stop loss, the money, and people who go. The hands themselves are in test_ofc.py."""
 import json
+import re
 import random
 import re
 
 import pytest
 
 from poker import bots, openface
+from poker.craps import FUND
 from poker.ofc import Deal, compare, royalty, score
 from poker.openface import AGAIN, ANSWER, EACH, WORST, floor
 from poker.table import MAX_CHIPS, Clock, NewTable, SeatRequest, Table, digest, parse
@@ -162,7 +164,7 @@ def test_what_is_held_cannot_be_a_rebuy_too():
     balanced(t)
 
 
-def test_a_match_a_card_and_a_colour_stand_on_one_limit():
+def test_a_match_a_card_a_colour_and_craps_stand_on_one_limit():
     """What one of them binds the others cannot have, whichever comes first."""
     def begin():
         t = make(3, red_black=True, red_black_amount=10)
@@ -186,6 +188,25 @@ def test_a_match_a_card_and_a_colour_stand_on_one_limit():
     ask(t)
     assert t._surely(p) == 0
     balanced(t)
+    # A bet at craps comes out of the same bankroll, and so does what its bank puts up.
+    t, p, q, buy, pick = begin()
+    t.craps, t.online = True, set(t.people)
+    send(t, q, "craps_open", NOW, max_bet=20)
+    g = t.craps_game
+    def stake(amount):
+        send(t, p, "craps_bet", NOW, game=g["id"], roll=t.craps_game["roll"], bet="pass", number=None, amount=amount)
+    p.limit = p.bought_in + 24
+    buy(), pick()
+    assert t._purse(p) == 9 and code(stake, 10) == "own_limit"
+    stake(9)
+    assert t._surely(p) == t._purse(p) == 0
+    t, p, q, buy, pick = begin()
+    t.craps, t.online = True, set(t.people)
+    send(t, q, "craps_open", NOW, max_bet=20)
+    g = t.craps_game
+    p.limit = p.bought_in + 24
+    stake(20)
+    assert t._surely(p) == 4 and code(buy) == "own_limit" and code(pick) == "illegal" and code(ask, t) == "own_limit"
 
 
 def test_the_host_can_turn_it_off_and_practice_has_none():
@@ -456,7 +477,7 @@ def test_a_table_with_nothing_but_a_match():
     v = view(t, person(t, 1))
     assert v["table"]["only"] == v["you"]["openface"]["usual"] == {**TERMS, "jokers": True} and [p["stack"] for p in v["people"]] == [0, 0, 0] and all(x["bought_in"] == 0 for x in v["ledger"])
     assert t.status_for(None, NOW)["only"] == t.only
-    for kind in ("start", "rebuy", "settings", "flip_start"):
+    for kind in ("start", "rebuy", "settings", "flip_start", "craps_open"):
         assert kind not in view(t)["you"]["can"] and code(t.command, t.host, {"type": kind}, NOW) == "forbidden"
     match(t, 0, (1, 2), jokers=True)
     rig(t, (150, -100, -50))
@@ -479,3 +500,18 @@ def test_it_survives_a_restart_and_becomes_an_ordinary_table_for_an_older_versio
     assert u.only == t.only and m_of(u)["next"]
     old = reload(t, forget=("openface", "openface_game", "beside_net", "only"))
     assert old.only is None and sorted(x["net"] for x in old._ledger()) == [-50, 50]
+
+
+def test_a_match_and_a_craps_table_do_not_use_the_same_chips_twice():
+    t = make(2, craps=True)
+    p = person(t, 0)
+    p.limit = 1600
+    match(t)
+    held = t._held(p)
+    left = 600 - held
+    assert 0 < left and t._purse(p) == left and view(t, p)["you"]["craps"]["offer"]["most"] == left // FUND
+    assert code(send, t, p, "craps_open", max_bet=left // FUND + 1) == "own_limit"
+    send(t, p, "craps_open", max_bet=1)
+    assert t._held(p) == held + FUND and set(t._besides_open()) == {"openface", "craps"}
+    send(t, p, "craps_close", game=t.craps_game["id"], at_once=True)
+    assert t._held(p) == held and t._besides_open() == ["openface"], "one ends, the other goes on"

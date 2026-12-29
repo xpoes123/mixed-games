@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 import { guess, makeClock, makeSync, untold } from "../poker/static/sync.js";
 
+const plain = (x) => JSON.parse(JSON.stringify(x)); // a line without side bets has `side: undefined`, which is no difference
+
 /** Seat 0 is you, facing a bet of 10. */
 function state({ version = 1, hand = "a", turn = 3, log = [{ type: "bet", seat: 1, amount: 10 }], legal = { fold: true, check: false, call: 10, raise: { kind: "raise", min: 20, max: 100 } }, chat = 0, done = false } = {}) {
   return { type: "state", version, turn_id: `${hand}:${turn}`, timer: { seat: 0 }, you: { id: "me", seat: 0 }, chat, ...(legal && { legal }),
@@ -32,6 +34,17 @@ test("a guess touches your own chips and turn, and leaves the state it came from
   assert.equal(guess(s, { action: "raise", amount: 100 }).hand.players[0].all_in, true);
   assert.equal(guess(s, { action: "fold" }).hand.players[0].folded, true);
   assert.equal(guess(s, { action: "discard", cards: [] }), null);
+});
+
+test("teams: what you do is drawn for your partner too, as the server writes it", () => {
+  const s = state(), [me, x] = s.hand.players;
+  s.hand.players = [{ ...me, person: "me", partner: 2 }, x, { ...me, seat: 2, person: "m", stack: 60, partner: 0 }]; s.people.push({ id: "m", seat: 2, stack: 60 });
+  const g = guess(s, { action: "call" }), f = guess(s, { action: "fold" });
+  assert.deepEqual([g.hand.pot, g.people.map((p) => p.stack), g.hand.players.map((p) => p.bet)], [45, [90, 90, 50], [10, 10, 10]]);
+  assert.deepEqual(g.hand.log.slice(-2), [CALL, { type: "join", seat: 2, amount: 10 }]);
+  assert.deepEqual(f.hand.log.slice(-2), [FOLD, { ...FOLD, seat: 2 }]);
+  assert.deepEqual([f.hand.pot, f.hand.players.map((p) => p.folded)], [25, [true, false, true]]);
+  assert.deepEqual(guess(s, { action: "raise", amount: 60 }).hand.players.map((p) => p.all_in), [true, false, true]); // the shorter one has no more
 });
 
 test("an action is drawn before it is answered, carries the turn, and settles without a word", async () => {
@@ -206,7 +219,7 @@ test("payments of a side game are kept back too, also from those who were not in
   const { s, busy, pass } = setup(), [a, z] = ended({}), line = (stack) => ({ person: "gone", bought_in: 100, stack, net: stack - 100 });
   a.ledger.push(line(100)); z.ledger.push(line(40)); z.pays = [{ person: "gone", moves: [] }];
   s.state(a); busy(true); s.state(z);
-  assert.deepEqual(s.told().ledger, a.ledger);
+  assert.deepEqual(plain(s.told().ledger), a.ledger);
   busy(false); pass(200); s.idle();
   assert.equal(s.told(), z);
 });
@@ -216,7 +229,7 @@ test("the rake of a hand tells that it is over, so its line waits too", () => {
     const { s, busy, pass } = setup(), [a, z] = ended({});
     a.ledger.push(...before); z.ledger.push({ person: "rake", bought_in: 0, stack: 17, net: 17 }); z.hand.rake = 10;
     s.state(a); busy(true); s.state(z);
-    assert.deepEqual(s.told().ledger, a.ledger);
+    assert.deepEqual(plain(s.told().ledger), a.ledger);
     assert.equal(s.told().hand.rake, 0);
     busy(false); pass(200); s.idle();
     assert.equal(s.told(), z);
@@ -231,7 +244,7 @@ test("the end is kept back while the table tells it, and nothing else is", () =>
   s.state(z);
   const t = s.told();
   assert.deepEqual(t.people.map((p) => p.stack), [0, 0]);
-  assert.deepEqual(t.ledger, a.ledger);
+  assert.deepEqual(plain(t.ledger), a.ledger);
   assert.deepEqual([t.rebuys, t.log, t.history, t.choosing, t.hand.done, t.hand.wins, t.chat], [[], [], [], null, false, [], 7]);
   assert.equal(s.told(), t); // the same object: nothing to draw again
   assert.deepEqual(z, copy);
@@ -273,7 +286,7 @@ test("a roll is not told early, whether it ends the hand or not", () => {
   s.state(a); busy(true); s.state(r);
   assert.deepEqual([s.told().people[0].stack, s.told().log], [100, []]);
   s.state(end);
-  assert.deepEqual([s.told().people[0].stack, s.told().ledger], [100, a.ledger]);
+  assert.deepEqual([s.told().people[0].stack, plain(s.told().ledger)], [100, a.ledger]);
   busy(false); pass(200); s.idle(); pass(200); s.idle();
   assert.equal(s.told(), end);
   s.stop();

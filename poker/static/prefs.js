@@ -39,7 +39,7 @@ const LOOK = "poker-table", MOST = 3000, BYTES = 3900; // characters, as the ser
 const flag = (v) => typeof v === "boolean", short = (v) => typeof v === "string" && v.length < 25, share = (v) => typeof v === "number" && v >= 0 && v <= 1;
 const map = (good) => (v) => !!v && typeof v === "object" && !Array.isArray(v) && Object.keys(v).length < 12 && Object.entries(v).every(([k, x]) => short(k) && good(x));
 // Without `moving`: whether tables move is for each device to say
-const LOOKS = { vol: share, mute: flag, talk: flag, moods: flag, throws: flag, left: flag, peel: (v) => ["ask", "always"].includes(v), runs: (v) => ["ask", "once", "twice"].includes(v), odds: (v) => ["ev", "pct", "off"].includes(v), bets: (v) => v === null || goodBets(v) };
+const LOOKS = { vol: share, mute: flag, talk: flag, moods: flag, throws: flag, left: flag, peel: (v) => ["ask", "always"].includes(v), runs: (v) => ["ask", "once", "twice"].includes(v), odds: (v) => ["ev", "pct", "off"].includes(v), bets: (v) => v === null || goodBets(v), usage: (v) => v === false }; // usage: a no goes along, a yes does not
 const looks = (v) => !!v && typeof v === "object" && Object.fromEntries(Object.entries(v).filter(([k, x]) => (k in LOOKS ? LOOKS[k](x) : k in CHOICES && (CHOICES[k].some(([c]) => c === x) || k === "face" && short(x)))));
 const word = (v, n = 80) => typeof v === "string" && v.length > 0 && v.length <= n, plain = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 const list = (good, most) => (v) => Array.isArray(v) && v.length <= most && v.every(good); // whether a game exists is for likes.js, mix.js and lists.js to say: they look at all they read

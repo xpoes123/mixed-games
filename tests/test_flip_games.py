@@ -8,7 +8,7 @@ import pytest
 from poker import handfile as hf
 from poker import table as mod
 from poker.engine import CARDS, Hand
-from poker.games import READY, Stakes
+from poker.games import SINGLES, Stakes
 from conftest import enough
 from test_bomb import settle
 from test_choice import choose
@@ -21,7 +21,7 @@ from test_table import NOW, code, fewer_seats, fold_out, host, make, person
 SCHEMA = json.loads((hf.Path(__file__).parent.parent / "docs/hand.schema.json").read_text())
 
 
-@pytest.mark.parametrize("game", READY)
+@pytest.mark.parametrize("game", SINGLES)
 def test_every_game_pays_right(game):
     halves = Counter()
     for seed in range(150):
@@ -45,7 +45,7 @@ def test_every_game_pays_right(game):
         assert hand.stacks() == {s: start[s] - amount + sum(x for k, x in got.items() if k[2] == s) for s in ring}
         obj = hf.dump_hand(hand, rng.choice([None, *seats]))
         assert fits(obj, SCHEMA, SCHEMA) and hf.loads(hf.dumps(obj)) == ([obj], [])
-    enough(set(halves) >= ({"omaha", *SPLIT[same]} if same in SPLIT else {None}), set(halves))
+    enough(set(halves) >= ({"high" if same == "bigo" else "omaha", *SPLIT[same]} if same in SPLIT else {None}), set(halves))
 
 
 @pytest.mark.parametrize("choice", ["off", "hand", "orbit"])

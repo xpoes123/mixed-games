@@ -8,7 +8,7 @@ import pytest
 from poker import handfile as hf
 from poker import table as mod
 from poker.engine import CARDS, Hand
-from poker.games import AUCTIONS, DICE, READY, Stakes
+from poker.games import AUCTIONS, DICE, SINGLES, Stakes
 from conftest import enough
 from test_choice import choose
 from test_engine import OFF, choose_cards, drawable
@@ -53,7 +53,7 @@ def step(hand, rng, fold=.2, push=1):
         hand.act(seat, action, amount)
 
 
-@pytest.mark.parametrize("game", [g for g in READY if g not in AUCTIONS])  # with bids in the pot: tests/test_auction.py
+@pytest.mark.parametrize("game", [g for g in SINGLES if g not in AUCTIONS])  # with bids in the pot: tests/test_auction.py
 def test_random_bomb_pots(game):
     tally, to_js = Counter(), []
     for seed in range(300 if game == "crayfish" else 120):
@@ -68,7 +68,7 @@ def test_random_bomb_pots(game):
         ring = sorted(seats, key=lambda s: (s <= button, s))
         log, behind = hand.view(None)["log"], [s for s in ring if start[s] > bomb]
         assert log[:len(ring) + 1] == [{"type": "ante", "seat": s, "amount": min(bomb, start[s])} for s in ring] + [{"type": "street", "name": "preflop"}]
-        assert log[len(ring) + 1]["type"] == ("street" if game in (*DRAWS, "pineapple", *APART, "pass49") or len(behind) > 1 else "show"), "no betting before the flop"
+        assert log[len(ring) + 1]["type"] == ("street" if game in (*DRAWS, "pineapple", "irish", *APART, "pass49") or len(behind) > 1 else "show"), "no betting before the flop"
         if game in APART:  # the first thing anybody decides
             assert hand.view(None)["street"] == "split" and hand.to_act is None and hand.to_pass == ring
         elif game == "pass49":
@@ -105,7 +105,7 @@ def test_random_bomb_pots(game):
 
         me = rng.choice([None, *seats])
         obj = hf.dump_hand(hand, me)
-        assert (obj["v"], obj["bomb"]) == (24 if hand.places > 1 else 19 if game == "crayfish" else 21 if game == "pass49" else 14 if game == "tesseract" else 13 if game == "drawmaha49" else 12 if game == "tictacbacc" else 10 if game == "sohe" else 20 if game in APART else 7 if game == "pineapple" else 6 if game == "tictac" else 5 if len(SPLIT.get(game, "")) == 2 else 4, bomb) and fits(obj, SCHEMA, SCHEMA) and hf.loads(hf.dumps(obj)) == ([obj], [])
+        assert (obj["v"], obj["bomb"]) == (24 if hand.places > 1 else 19 if game == "crayfish" else 21 if game == "pass49" else 14 if game == "tesseract" else 13 if game == "drawmaha49" else 12 if game == "tictacbacc" else 10 if game == "sohe" else 20 if game in APART else 7 if game == "pineapple" else 25 if game == "irish" else 6 if game == "tictac" else 5 if len(SPLIT.get(game, "")) == 2 else 4, bomb) and fits(obj, SCHEMA, SCHEMA) and hf.loads(hf.dumps(obj)) == ([obj], [])
         assert hf.compile_hand(obj).steps[-1]["stacks"] == hand.stacks()
         to_js.append((record(hand, start, me) | {"bomb": bomb}, obj))
     enough(all(tally[k] for k in ("all in from the ante", "side pots", *(["twice"] * (game not in DICE)), "fold", "short", "everybody")), tally)

@@ -21,14 +21,15 @@ import { makePicker } from "./emotes.js";
 import { hide, isHidden } from "./hide.js";
 import { showDeal } from "./ofc.js";
 import { askPicture, pic, picOf, setPic } from "./picture.js";
+import { asked } from "./ux.js";
 
 export { num };
 const clock = (at) => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 export const GAMES = { nlhe: "No Limit Hold'em", pineapple: "Crazy Pineapple", plo: "Pot Limit Omaha", plo5: "5-Card Pot Limit Omaha", plo6: "6-Card Pot Limit Omaha", sohe: "Simultaneous Omaha Hold'em",
   sobacc: "SOHE Omahabac", sojack: "SOHE Omahajack", sodraw: "SOHE Drawmaha", sodrawbacc: "SOHE Drawmabacc", tictac: "Tic Tac Tomaha", tesseract: "Tic Tac Tesseract", auction: "Auction Hold'em", auctionplo: "Auction Omaha", auctionbacc: "Auction Drawmabacc", crayfish: "Crayfish",
-  drawmaha: "Drawmaha", drawmaha49: "Drawmaha 49", omahabac: "Omahabac", omahajack: "Omahajack", drawmabacc: "Drawmabacc", drawmajack: "Drawmajack", tictacbacc: "Tic Tac Drawmabacc", pass49: "Omaha 49 Pass" };
+  drawmaha: "Drawmaha", drawmaha49: "Drawmaha 49", omahabac: "Omahabac", omahajack: "Omahajack", drawmabacc: "Drawmabacc", drawmajack: "Drawmajack", tictacbacc: "Tic Tac Drawmabacc", pass49: "Omaha 49 Pass", teamplo: "Team Pot Limit Omaha", bigo: "Big O", irish: "Irish" };
 const NOT_YET = []; // games the table cannot play yet
-const SHORT = { nlhe: "Hold'em", pineapple: "Crazy Pineapple", plo: "PLO", plo5: "PLO5", plo6: "PLO6", sohe: "SOHE", tictac: "Tic Tac", tesseract: "Tesseract", auction: "Auction", auctionplo: "Auction PLO", auctionbacc: "Auction Bacc", tictacbacc: "Tic Tac Bacc", pass49: "Pass 49", blackjack: "Blackjack", baccarat: "Baccarat", ofc: "Open-face", random: "Random" };
+const SHORT = { nlhe: "Hold'em", pineapple: "Crazy Pineapple", plo: "PLO", plo5: "PLO5", plo6: "PLO6", sohe: "SOHE", tictac: "Tic Tac", tesseract: "Tesseract", auction: "Auction", auctionplo: "Auction PLO", auctionbacc: "Auction Bacc", tictacbacc: "Tic Tac Bacc", pass49: "Pass 49", teamplo: "Team PLO", bigo: "Big O", irish: "Irish", blackjack: "Blackjack", baccarat: "Baccarat", ofc: "Open-face", random: "Random" };
 export const RANDOM = "random"; // in place of a game: drawn just before the deal
 export const twice = (id) => !!gameOf(id)?.double; // can be dealt with two boards when somebody asks for it: recipes.js
 const listed = (L) => L.join(" or ");
@@ -63,6 +64,7 @@ export const WHY = {
   flip_short: "You have no chips for a flip.", flip_wait: "After a flip, or one that came to nothing, the table first plays an orbit. The host can start one any time.", flip_nobody: "They have no chips now, or are not connected.",
   below_bought_in: "You have already bought in more than that.", own_limit: "That would take you past your own limit. You can change it under your name in the ledger.",
   limit_in_play: "What you are playing for counts on more than that. Lower it when that is over.", side_stale: "The host has changed the side game. Look again.",
+  craps_open: "There is a craps table already.", craps_full: "The bank cannot cover more on that.",
   comes_back: "They come back with what they left with. Let them buy in new first.",
   rebuy_waits: "You have asked for chips that would go past that. Take that back first.", no_request: "That request is gone.", no_person: "They are no longer at the table.",
   no_line: "That line cannot be changed right now. If their hand is still running, wait for its end.",
@@ -173,6 +175,7 @@ export function dialog(title, ...kids) {
   d.onclose = () => d.remove();
   document.body.append(d);
   d.showModal();
+  asked(d);
   return d;
 }
 

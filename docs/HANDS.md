@@ -1,4 +1,4 @@
-# Hand files, versions 1 to 24
+# Hand files, versions 1 to 25
 
 One JSON format for a finished hand of any of our games: written by the reviewer, read back by the reviewer, by `python -m poker.handfile`
 or by anyone else. Shape: `docs/hand.schema.json`. Code: `poker/static/handfile.js` (browser) and `poker/handfile.py` (command line, full rules).
@@ -55,6 +55,13 @@ recipes to replay it. `name`, up to 140 characters, is what the table called it,
 
 **Version 24 adds `places`**: in a game with a pass, how many places over everybody's cards go. Writers use `24` for every hand in which that is not 1. All of version 23 is in it.
 
+**Version 25 adds Irish**: with four cards in the first deal, a `discard` names two cards. After a discard two are always left. Writers use `25` for every hand of such a game but a flip.
+
+**Version 25 also adds teams**: `game` may have `team`, always 2. Then 4 or 6 play, and partners sit across from each other: with the seats in order from the left of the button, the first plays with the one half the table further on.
+Two partners play one hand, and **what one of them does, both do**: a `blind`, `call`, `bet`, `raise`, `return` or `fold` stands in the file once, for one of them, and a reader does the same for the other. So all amounts are what EACH of the two puts in, and the pot grows by twice that.
+Deals, `show`, `muck` and `win` stand there for each of the two, with their own two cards and their own half of the chips. Partners show or muck together. Both have the same `stack` at the start, that of the shorter one: what the other has beyond it is not in the hand. A `rake` is even.
+The hand of a team is the cards of both. Which partner decides is not a rule of the file: either of them may. Writers use `25` for every such hand. All of version 24 is in it.
+
 | Field | |
 |---|---|
 | `v` | `1`, `2` if the hand was run twice, `3` for the games of version 3, `4` for a bomb pot, `5` for the games of version 5, `6` for those of version 6, `7` for those of version 7, `8` at a table with cents, `9` with a straddle, `10` for those of version 10, `11` for those of version 11, `12` for those of version 12, `13` for those of version 13, `14` for those of version 14, `15` for those of version 15, `16` for those of version 16, `17` for one with rake, `18` for one with an auction, `19` for one with dice, `20` for those of version 20, `21` for those of version 21, `22` for a game that somebody put together, `23` for a dice bomb. A hand has the highest version that any word in it needs |
@@ -83,12 +90,12 @@ Never in a file: salts, seals, deck positions, table codes, person ids. There is
 ```
 | Field | |
 |---|---|
-| `key` | `td27 lhe o8 razz stud stud8 nlhe pineapple plo plo5 plo6 sohe sobacc sojack sodraw sodrawbacc auction auctionplo auctionbacc crayfish tictac tesseract drawmaha drawmaha49 omahabac omahajack drawmabacc drawmajack tictacbacc`, or a new one. For a key we know, all rules must be exactly ours (`auctionplo` may have `lots` 3, see version 18). A hand with two boards has its own, like `plo_double` |
+| `key` | `td27 lhe o8 razz stud stud8 nlhe pineapple plo plo5 plo6 sohe sobacc sojack sodraw sodrawbacc auction auctionplo auctionbacc crayfish tictac tesseract drawmaha drawmaha49 omahabac omahajack drawmabacc drawmajack tictacbacc teamplo`, or a new one. For a key we know, all rules must be exactly ours (`auctionplo` may have `lots` 3, see version 18). A hand with two boards has its own, like `plo_double` |
 | `limit`, `cap` | `no`, `pot` or `fixed`. `cap`: bets and raises per street in a fixed game, `null` for none |
 | `forced` | `blinds` or `bring_in` (with antes) |
 | `hands` | what wins: one entry, or two for a split pot, high first; from version 5 up to three, from version 20 up to four. `high`, `omaha_high` and `omaha_low8` (exactly two hole cards), `low8`, `low_a5`, `low27`, `badugi`. Version 3: `own_high` (your own five cards), `bacc_left` and `blackjack_left` (what the three cards are worth that the Omaha hand does not use) Version 6: `line_high`: exactly two hole cards and the three of one row, column or diagonal of a square board of nine Version 12: `line_bacc` (as `bacc_left`, after the best line) Version 13: `own_points` (the sum of your own five cards) Version 21: `own_few` (the sum of your own five cards, and the fewest win) Version 14: `line4_high`: exactly two hole cards and any three neighbours of a square board of sixteen, across, down or diagonally Version 20: `omaha_rest`, `own_rest`, `bacc_rest`, `blackjack_rest` (`omaha_high`, `own_high`, `bacc_left`, `blackjack_left` with the last five of seven cards; the first two are for `holdem_two`) |
 | `opens` | who acts first on the first street, and on later ones: `position low_card high_card high_hand low_hand` |
-| `streets` | `deal`: cards to each player, `d` down then `u` up. `board`: community cards. `draw`: players may discard first; version 7: `"discard"`, on a street without betting: everybody throws one card away and gets none, written in the order of the seats; version 10: `"split"`, the same, but they say which two cards are for Hold'em; version 16: `"pass3"`, everybody passes three cards on; version 19: `"die"`, a die is thrown before the betting. `bet`: `small` or `big`. Version 3: `none`, on a street with only a draw: no betting, and each player is dealt the new cards before the next one draws |
+| `streets` | `deal`: cards to each player, `d` down then `u` up. `board`: community cards. `draw`: players may discard first; version 7: `"discard"`, on a street without betting: everybody throws one card away (two of four from version 25) and gets none, written in the order of the seats; version 10: `"split"`, the same, but they say which two cards are for Hold'em; version 16: `"pass3"`, everybody passes three cards on; version 19: `"die"`, a die is thrown before the betting. `bet`: `small` or `big`. Version 3: `none`, on a street with only a draw: no betting, and each player is dealt the new cards before the next one draws |
 
 ## Actions
 The names and amounts are those of `hand.log` in docs/API.md. **Added** = chips moved from the stack by this action. **Street total** = the
@@ -110,7 +117,7 @@ player's whole bet on this street after the action. New here compared with the l
 | `complete` | `seat amount` | street total | raising the bring-in, or a short all-in, up to a full bet in a fixed game |
 | `draw` | `seat cards` | | the cards thrown away, `[]` for stand pat. All players draw, then the new cards are dealt; in turn if the street's `bet` is `none`. Version 3: `"open": true` when the one new card is dealt `up`; `draw_keep` follows |
 | `draw_keep` | `seat keep` | | version 3: `true` keeps the open card, it stays up. `false` throws it away, and one more is dealt `down` |
-| `discard` | `seat cards` | | version 7: the one card thrown away for good |
+| `discard` | `seat cards` | | version 7: the one card thrown away for good; two of four from version 25 |
 | `split` | `seat cards` | | version 10: the two cards for Hold'em; the others are for Omaha |
 | `pass` | `seat cards` | | version 16: the cards for the player `(places - 1) mod (n - 1) + 1` places to the left, counted among the `n` still in, so for the next one without `places`. One for each player still in, from the left of the button, and only after the last one do all of them move. With `??` it is not known which cards went, so from there on nobody knows who has the giver's other cards either, until somebody shows or passes them by name |
 | `auction` | `lots` (lists of cards) | | version 18: once, when everybody has the cards of their own. The open cards in the middle: a lot for each player and one more |
@@ -122,7 +129,7 @@ player's whole bet on this street after the action. New here compared with the l
 | `show` | `seat cards` | | at showdown: all the player's cards. After the first `win`: cards shown by choice, folded hands too |
 | `muck` | `seat` | | at showdown, without showing |
 | `rake` | `amount` | chips taken | version 17: once, before the first `win`, at most a tenth of the pots. Each pot gives `rake * pot / all pots`, rounded down, and the biggest (the first of them) what is left over; only then are pots cut into boards, halves and winners |
-| `win` | `pot half seat amount hand`, `run` after `run_twice` | chips received | one per pot and winner (and run). `pot` 0 is the main pot. `half`: `high`, `low`, or `null` when not split. Version 3: `omaha` with `draw`, `bacc` or `blackjack`, by the game's `hands` after the first. `hand`: name such as `"Two pair"`, `null` if nothing was shown |
+| `win` | `pot half seat amount hand`, `run` after `run_twice` | chips received | one per pot and winner (and run). `pot` 0 is the main pot. `half`: `high`, `low`, or `null` when not split. Older files of high-low games also have `null` where one hand won a whole pot. Version 3: `omaha` with `draw`, `bacc` or `blackjack`, by the game's `hands` after the first. `hand`: name such as `"Two pair"`, `null` if nothing was shown |
 | `gap` | `board hands wins`, `board2` if run twice, `rake` if known, `dice` in a game with dice: all numbers that were thrown | | last action of an incomplete hand: what is known of the rest. `hands`: `[{"seat", "cards", "folded", "shown"}]`; `wins` as above |
 
 Rules that follow, checked by both readers:

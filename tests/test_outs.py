@@ -96,7 +96,7 @@ def test_who_is_ahead_on_the_turn(game):
 
 
 def test_every_game_is_thought_of():
-    assert {*PARTS, *AUCTIONS, "crayfish"} == set(READY)  # Crayfish: the board is all there before the dice
+    assert {*PARTS, *AUCTIONS, "crayfish", "teamplo"} == set(READY)  # Crayfish: the board is all there before the dice
     one = node('import { oneDue } from "%s/outs.js"; console.log(JSON.stringify([0, 3, 4].map((s) => [...Array(17).keys()].filter((n) => oneDue(s, n)))));' % STATIC, None)
     assert one == [[3, 4], [8], []]  # five in a row, the square of nine, the square of sixteen: never where several cards come at once
 

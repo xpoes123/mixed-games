@@ -206,17 +206,17 @@ globals().update(_more())
 _HALVES = {HoldemTwoHand: "holdem", OwnHighHand: "draw", BaccHand: "bacc", BlackjackHand: "blackjack", FewPointsHand: "few", PointsHand: "points"}  # what comes from one of these is called so too
 
 
-def usual(what: str, hole: list[str], *boards: list[str]) -> list[int]:
-    """What is done for somebody who runs out of time, as places in the hand. "discard": the card without which the other two make the
+def usual(what: str, hole: list[str], *boards: list[str], count: int = 1) -> list[int]:
+    """What is done for somebody who runs out of time, as places in the hand. "discard": the `count` cards without which the other two make the
     best hand with the flop, on the better of two flops first, and of equal ones the lowest. "split": the highest pair is for Hold'em, or else the two highest cards."""
     if what == "split":
         by = sorted(range(len(hole)), key=lambda i: RANKS.index(hole[i][0]), reverse=True)
         pairs = [[i, j] for i, j in zip(by, by[1:]) if hole[i][0] == hole[j][0]]
         return pairs[0] if pairs else by[:2]
-    def kept(i):
-        rest = [c for j, c in enumerate(hole) if j != i]
+    def kept(away):
+        rest = [c for j, c in enumerate(hole) if j not in away]
         return sorted((StandardHighHand.from_game("".join(rest), "".join(b)) for b in boards), reverse=True), sorted((RANKS.index(c[0]) for c in rest), reverse=True)
-    return [max(range(len(hole)), key=kept)]
+    return list(max(combinations(range(len(hole)), count), key=kept))
 
 
 def start_points(hole: list[str]) -> float:

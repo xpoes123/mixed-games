@@ -33,6 +33,7 @@ def ending(game, end, seed):
     """(sim, the state before the last step, the state of the ending) for person 0, who has folded before if somebody can be spared."""
     names = [name for name, *_, bet in game_of(game).rules["streets"] if bet != "none"]
     twice, street, last = "ask" if end in ("asked once", "twice") else "off", names[{"river all in": 3, "turn all in": 2, "flop all in": 1}.get(end, 0)], names[-1]
+    team = game_of(game).team
     if end == "squid round":  # the last but one gets a squid, and person 0 pays the five others
         s = Sim(6, game, stacks=[9000] * 6, sides={"side": "squid", "side_amount": 50}, now=1_000_000.0 + seed)
         for i in (1, 2, 4, 5):
@@ -44,7 +45,8 @@ def ending(game, end, seed):
         return s, before, s.view()
     while True:
         seed += 1
-        s = Sim(3, game, stacks=[2000, 900, 400] if end == "stack flip" else [200] * 3 if "all in" in end or twice == "ask" else [2000] * 3, run_twice=twice, roll="ask" if end.startswith("roll") else "off", now=1_000_000.0 + seed)
+        n = 4 if team else 3
+        s = Sim(n, game, stacks=[2000, 900, 400, 400][:n] if end == "stack flip" else [200] * n if "all in" in end or twice == "ask" else [2000] * n, run_twice=twice, roll="ask" if end.startswith("roll") else "off", now=1_000_000.0 + seed)
         t, before = s.t, None
         if end in ("flip", "stack flip"):  # for a stack: with side pots, each told on its own
             t.command(t.host, {"type": "flip_start", "amount": 100, **({"of": s.ids[0]} if end == "stack flip" else {})}, s.now)
@@ -64,7 +66,7 @@ def ending(game, end, seed):
             elif h.view(None)["street"] == last and end.startswith("roll") and h.legal().get("call") and t.view_for(s.who(), s.now)["legal"].get("roll"):
                 t.command(s.who(), {"type": "roll_offer", "turn_id": t.turn_id, "call": 50}, s.now)
             elif end == "fold" and h.legal()["call"]: s.act("fold")
-            elif s.who() == s.ids[0] and h.legal()["call"] and not end.startswith("roll"): s.act("fold")  # sees every hand open
+            elif s.who() == s.ids[0] and h.legal()["call"] and not end.startswith("roll") and not team: s.act("fold")  # sees every hand open
             else: move(s, end not in ("fold", "showdown") and (h.view(None)["street"] == (last if end.startswith("roll") else street)))
         s.view(); after = s.view(); log = after["hand"]["log"][len(before["hand"]["log"]):]
         streets = sum(e["type"] == "street" for e in log)
@@ -92,7 +94,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--games", default=",".join(READY)); ap.add_argument("--ends", default=",".join(ENDS)); ap.add_argument("--workers", type=int, default=3)
     a = ap.parse_args(); bad = 0
-    jobs = [(g, e, random.randrange(10**6)) for g in [Two(x[:-2]) if x.endswith("+2") else x for x in a.games.split(",")] for e in a.ends.split(",") if (e != "squid round" or game_of(g[:]).seats > 5) and (g not in ONCE and not isinstance(g, Two) or e not in ("asked once", "twice"))]
+    jobs = [(g, e, random.randrange(10**6)) for g in [Two(x[:-2]) if x.endswith("+2") else x for x in a.games.split(",")] for e in a.ends.split(",") if (e != "squid round" or game_of(g[:]).seats > 5) and not (game_of(g[:]).team and e in ("roll", "squid round")) and (g not in ONCE and not isinstance(g, Two) or e not in ("asked once", "twice"))]
     print(f"{'':26}page s  given s  left to read it")
     with ProcessPoolExecutor(a.workers) as ex:
         for game, end, took, given, wins, errs, rest in ex.map(one, jobs):

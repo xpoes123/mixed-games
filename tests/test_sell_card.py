@@ -285,6 +285,23 @@ def test_the_log_says_no_card():
     assert len(lines) == 2 and f'"{name}"' not in json.dumps(lines) and not {"place", "card"} & {k for e in lines for k in e}
 
 
+def test_nothing_is_sold_in_a_game_for_teams_but_a_colour_can_be_picked():
+    """A partner's cards come at the showdown, for the partner as for everybody."""
+    t = begin(6, "teamplo", red_black=True)
+    p = next(iter(t.people.values()))
+    assert view(t, p)["you"]["sell"] is None and view(t, p)["sells"] == [] and code(sell, t, p) == "illegal"
+    picks = dict(zip(t.people, ("red", "black", "red", "black", "red", "black")))
+    for pid, colour in picks.items():
+        assert view(t, t.people[pid])["you"]["red_black"]["pick"] is None
+        send(t, t.people[pid], "red_black", NOW, hand=t.hand_id, colour=colour)
+    while t.hand:
+        move(t, "check" if t.hand.legal()["check"] else "call")
+        for pid in t.people:
+            view(t, t.people[pid])
+    [x] = t.history[-1]["pays"]
+    assert x["kind"] == "colour" and {w["person"] for w in x["wins"]} == {pid for pid, c in picks.items() if c == x["colour"]} and total(t) == 0
+
+
 def test_five_looks_hold_up_the_next_deal_no_longer_than_one():
     """The page shows all of them at once. The money, the log and the history stay one by one."""
     def after(looks, colours=False):

@@ -1,4 +1,4 @@
-"""Crazy Pineapple: three cards, one thrown away for good after the flop betting. What is thrown away is as private as a folded hand."""
+"""Crazy Pineapple: three cards, one thrown away for good after the flop betting. Irish: four, and two of them. What is thrown away is as private as a folded hand."""
 import json
 import random
 from collections import Counter
@@ -6,7 +6,7 @@ from collections import Counter
 import pytest
 
 from poker.engine import Hand, IllegalAction
-from poker.games import Stakes
+from poker.games import Stakes, since_teams
 from poker.hands import usual
 from poker.table import Clock, Table
 from conftest import enough
@@ -15,12 +15,15 @@ from test_engine import OFF, choose_cards
 from test_engine_playouts import check_hidden_cards_change_nothing, check_views, choose
 from test_privacy_draws import all_choose, check_rest
 from test_privacy_hands import Referee, neutral, play_hand
+from test_review import CHECK, STATIC, node, play as evening
 from test_run_twice import faces, rig
 from test_server_helpers import Player, site, table, wait_for
 from test_split_games import paid_from_log
 from test_table import NOW, code, host, make, move, person, to_the_choice
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
+THROWN = {"pineapple": 1, "irish": 2}
+both = pytest.mark.parametrize("game", THROWN)
 
 
 def own(hand, seat):
@@ -106,12 +109,12 @@ class Bare:
         return {**v, "players": [{k: x for k, x in p.items() if k != "passing"} for p in v["players"]]}
 
 
-def playout(seed, tally):
-    rng = random.Random(seed)
+def playout(seed, tally, game="pineapple"):
+    rng, dealt = random.Random(seed), 2 + THROWN[game]
     seats = rng.sample(range(10), rng.randint(2, 6))
     sizes = rng.choice([[1000], [3, 8, 14, 60], [40, 100, 350]])
     start, button = {s: rng.choice(sizes) + rng.randint(0, 2) for s in seats}, rng.choice(seats)
-    d = Hand.new("h", "pineapple", list(start.items()), button, Stakes(), ask_runs=rng.random() < .6).dump()
+    d = Hand.new("h", game, list(start.items()), button, Stakes(), ask_runs=rng.random() < .6).dump()
     d["decks"][0]["order"] = list(range(52))
     hand, ring = Hand.load(d), sorted(seats, key=lambda s: (s <= button, s))
     hole, folded, threw = {s: own(hand, s) for s in ring}, set(), []
@@ -123,7 +126,7 @@ def playout(seed, tally):
         if rng.random() < .1:
             check_hidden_cards_change_nothing(hand, rng.choice([None, *seats]), hole, board, folded, rng)
         if hand.waiting:
-            assert not any(len(hole[s]) == 3 for s in ring if s not in folded), "open before everybody has thrown one away"
+            assert not any(len(hole[s]) == dealt for s in ring if s not in folded), "open before everybody has thrown theirs away"
             hand.choose_runs(rng.choice([1, 2])) if hand.waiting == "runs" else hand.deal_next()
             continue
         assert not any(p["shown"] for p in view["players"])
@@ -149,7 +152,7 @@ def playout(seed, tally):
     paid = paid_from_log(view["log"], ring)
     paid[max(paid, key=paid.get)] = sorted(paid.values())[-2]
     runs = {r: [c["card"] for c in b] for r, b in enumerate(view["boards"], 1)} if "boards" in view else {None: [c["card"] for c in view["board"]]}
-    got = settle("pineapple", ring, paid, folded, hole, runs) if len(live) > 1 else {(None, 0, live[0]): sum(paid.values())}
+    got = settle(game, ring, paid, folded, hole, runs) if len(live) > 1 else {(None, 0, live[0]): sum(paid.values())}
     result = Counter()
     for w in view["wins"]:
         result[w.get("run"), w["pot"], w["seat"]] += w["amount"]
@@ -157,10 +160,11 @@ def playout(seed, tally):
     tally.update({"twice": "boards" in view, "side pots": len({k[1] for k in got}) > 1, "fold": len(live) == 1, "showdown": len(live) > 1, "gave up after it": any(len(hole[s]) == 2 for s in folded)})
 
 
-def test_playouts():
+@both
+def test_playouts(game):
     tally = Counter()
-    for seed in range(500):
-        playout(seed, tally)
+    for seed in range(500 if game == "pineapple" else 250):
+        playout(seed, tally, game)
     enough(all(tally[k] for k in ("twice", "side pots", "fold", "showdown", "gave up after it")), tally)
 
 
@@ -169,14 +173,15 @@ def secrets_of(t):
     return {s: set(own(t.hand, s)) for s in t.dealt}
 
 
-def test_the_clock_and_who_left_throw_one_away():
-    t = make(3, games=["pineapple"], act_seconds=30, bank_seconds=0)
+@both
+def test_the_clock_and_who_left_throw_away(game):
+    t = make(3, games=[game], act_seconds=30, bank_seconds=0)
     host(t, "start")
     now = NOW
     to_the_choice(t)
     late, gone, quick = (person(t, i) for i in range(3))
     had, board = {p.seat: own(t.hand, p.seat) for p in (late, gone)}, [c["card"] for c in t.hand.view(None)["board"]]
-    move(t, "discard", now + 4, quick, cards=[0])
+    move(t, "discard", now + 4, quick, cards=list(range(THROWN[game])))
     t.command(gone.id, {"type": "leave"}, now + 5)
     assert t.hand.to_pass == [late.seat] and t.passing == {late.id: NOW + 30}
     now = t.next_event(now + 5)
@@ -184,16 +189,17 @@ def test_the_clock_and_who_left_throw_one_away():
     t.tick(now)
     assert t.hand.view(None)["street"] == "turn" and t.passing is None
     for p in (late, gone):
-        [i] = usual("discard", had[p.seat], board)
-        assert own(t.hand, p.seat) == had[p.seat][:i] + had[p.seat][i + 1:]
+        away = usual("discard", had[p.seat], board, count=THROWN[game])
+        assert own(t.hand, p.seat) == [c for i, c in enumerate(had[p.seat]) if i not in away] and len(away) == THROWN[game]
     assert [(e["seat"], e["by"]) for e in t.events if e["event"] == "act" and e["action"] == "discard"] == [(quick.seat, "player"), (gone.seat, "left"), (late.seat, "clock")]
     while t.hand:
         move(t, "check" if t.hand.legal()["check"] else "call", now)
 
 
-def test_a_thrown_card_reaches_nobody():
+@both
+def test_a_thrown_card_reaches_nobody(game):
     """Not the state of anyone, its owner included, nor the log, the history, the game log or a rabbit hunt. Also after a fold and a restart."""
-    t = make(3, games=["pineapple"])
+    t, away = make(3, games=[game]), list(range(1, 1 + THROWN[game]))
     host(t, "start")
     to_the_choice(t)
     had = secrets_of(t)
@@ -201,13 +207,13 @@ def test_a_thrown_card_reaches_nobody():
     def nowhere(t):
         for i in range(3):
             text = json.dumps(t.view_for(person(t, i).id, NOW))
-            assert not [c for c in gone.values() if f'"{c}"' in text]
+            assert not [c for L in gone.values() for c in L if f'"{c}"' in text]
         text = json.dumps(t.events)
         assert not [c for cards in had.values() for c in cards if f'"{c}"' in text]
     for n in range(3):
         p = person(t, n)
-        gone[p.seat] = own(t.hand, p.seat)[1]
-        move(t, "discard", who=p, cards=[1])
+        gone[p.seat] = [own(t.hand, p.seat)[i] for i in away]
+        move(t, "discard", who=p, cards=away)
         nowhere(t) if n == 2 else None  # until then it still lies in their own hand
         if n < 2:
             assert all(own(t.hand, s) == own_ for s, own_ in first.items()) and not any(e["type"] == "discard" for e in t.hand.log)
@@ -229,11 +235,12 @@ def test_a_thrown_card_reaches_nobody():
     assert code(t.command, folder.id, {"type": "show", "cards": [2]}, NOW) == "invalid"
     nowhere(t)
     state, hand = t.dump()
-    assert hand is None and not [c for c in gone.values() if f'"{c}"' in json.dumps(state)]
+    assert hand is None and not [c for L in gone.values() for c in L if f'"{c}"' in json.dumps(state)]
 
 
-def test_a_flip_is_two_cards():
-    h = Hand.new("h", "pineapple", [(1, 100), (2, 100)], 1, Stakes(), flip=50)
+@both
+def test_a_flip_is_two_cards(game):
+    h = Hand.new("h", game, [(1, 100), (2, 100)], 1, Stakes(), flip=50)
     v = h.view(None)
     assert h.done and all(len(p["cards"]) == 2 and p["shown"] for p in v["players"]) and "discard" not in {e.get("name") for e in v["log"]}
 
@@ -250,7 +257,25 @@ def test_a_message_with_the_wrong_cards_changes_nothing():
     assert "legal" not in t.view_for(p.id, NOW) and t.view_for(person(t, 1).id, NOW)["legal"]["pick"] == {"do": "discard", "count": 1}
 
 
-@pytest.mark.parametrize("game, seed", [("pineapple", 0), ("pineapple", 1), ("sohe", 2), ("sohe", 3), ("plo double", 4), ("pineapple double", 5), ("sohe double", 6), ("sobacc", 7), ("sojack double", 8)])
+def test_irish_by_hand():
+    """Four cards of which two are played: a flush that needs three of them is none. One card or three are refused."""
+    h = to_the_discard(rig(["AhAdKhQh", "QsQd2c2d"], "3h7h9s" + "Jc" + "4c", [100, 100], "irish"))
+    assert h.legal(1)["pick"] == {"do": "discard", "count": 2} and h.legal(1)["raise"] is None
+    for cards in ([0], [0, 1, 2], [1, 1], [3, 4]):
+        with pytest.raises(IllegalAction):
+            h.act(1, "discard", cards=cards)
+    h.act(1, "discard", cards=[2, 3])
+    assert own(h, 1) == ["Ah", "Ad", "Kh", "Qh"]  # nothing moves before the last one has chosen
+    h.act(2, "discard", cards=[3, 2])
+    assert own(h, 1) == ["Ah", "Ad"] and own(h, 2) == ["Qs", "Qd"]
+    while not h.done:
+        h.act(h.to_act, "check")
+    assert [(w["seat"], w["amount"], w["hand"]) for w in h.view(None)["wins"]] == [(1, 20, "One pair")]
+    assert usual("discard", ["Ah", "2c", "Kh", "2d"], ["3h", "7h", "9h"], count=2) == [1, 3] and since_teams("irish") and not since_teams("pineapple")
+    assert Hand.new("h", "irish", [(1, 1000), (2, 1000)], 1, Stakes()).legal()["raise"]["max"] == 30  # the pot
+
+
+@pytest.mark.parametrize("game, seed", [("pineapple", 0), ("pineapple", 1), ("irish", 1), ("sohe", 2), ("sohe", 3), ("plo double", 4), ("pineapple double", 5), ("sohe double", 6), ("sobacc", 7), ("sojack double", 8)])
 def test_over_real_sockets_nobody_learns_what_was_picked(tmp_path, monkeypatch, game, seed):
     """Rules 1 and 2 with everything a table does around them, checked by a referee that knows the deck."""
     ref, rng, tally, stack = Referee(), random.Random(seed), Counter(), 1000 if "pineapple" in game else 300  # pot limit: all in sooner
@@ -301,3 +326,10 @@ def test_over_real_sockets_nobody_learns_what_was_picked(tmp_path, monkeypatch, 
                 ref.check_frame(json.dumps(m | {"history": [], "log": [{"at": 1, "text": card}]}), seat)
             planted += 1
     assert planted > 3 or game != "pineapple"
+
+
+@pytest.mark.parametrize("seed", (1, 2))
+def test_the_history_of_an_evening_of_irish(seed, monkeypatch):
+    states, truth = evening(seed, monkeypatch, 24, games=["irish", "nlhe"], choice=("off", "hand")[seed % 2], bomb=5, double=True, run_twice="ask")
+    got = node(CHECK % {"static": STATIC}, {"states": states, "truth": truth, "seed": seed})
+    assert not got["count"], got["bad"]

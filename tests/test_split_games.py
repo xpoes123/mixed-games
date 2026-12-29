@@ -19,8 +19,8 @@ from test_run_twice import boards, faces, finish, layers, rig, share, won
 from test_table import NOW, code, host, make, move, person
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
-GAMES = {"drawmaha": ["draw"], "drawmaha49": ["points"], "omahabac": ["bacc"], "omahajack": ["blackjack"],
-         "drawmabacc": ["draw", "bacc"], "drawmajack": ["draw", "blackjack"], "tictacbacc": ["draw", "bacc"], "sohe": ["holdem"], "sobacc": ["holdem", "bacc"], "sojack": ["holdem", "blackjack"], "sodraw": ["holdem", "draw"], "sodrawbacc": ["holdem", "draw", "bacc"], "pass49": ["points", "few"]}  # what is won next to "omaha", in order
+GAMES = {"bigo": ["low"], "drawmaha": ["draw"], "drawmaha49": ["points"], "omahabac": ["bacc"], "omahajack": ["blackjack"],
+         "drawmabacc": ["draw", "bacc"], "drawmajack": ["draw", "blackjack"], "tictacbacc": ["draw", "bacc"], "sohe": ["holdem"], "sobacc": ["holdem", "bacc"], "sojack": ["holdem", "blackjack"], "sodraw": ["holdem", "draw"], "sodrawbacc": ["holdem", "draw", "bacc"], "pass49": ["points", "few"]}  # what is won next to "omaha", in order. Next to a low it is called "high"
 APART = {"sohe": 2, "sobacc": 2, "sojack": 2, "sodraw": 2, "sodrawbacc": 2}  # split in two hands: how many cards are picked. They have their own playouts: test_sohe.py, test_simul.py
 DRAWS = [g for g, parts in GAMES.items() if g not in (*APART, "pass49") and ("draw" in parts or "points" in parts)]
 PLAYOUTS, CHUNKS = int(os.environ.get("PLAYOUTS", 1210)), 11  # not a multiple of the number of games: every chunk plays them all
@@ -52,6 +52,13 @@ def blackjack(three):
     return max((t for t in map(sum, itertools.product(*ways)) if t <= 21), default=None)
 
 
+def low(hole, board):
+    """Minus the cards of the best eight or better, the highest first, so that more is better. None without one."""
+    n = {"A": 1, **{str(i): i for i in range(2, 9)}}
+    made = [sorted((n[c[0]] for c in two + three), reverse=True) for two in itertools.combinations(hole, 2) for three in itertools.combinations(board, 3) if all(c[0] in n for c in two + three)]
+    return max(([-x for x in cards] for cards in made if len(set(cards)) == 5), default=None)
+
+
 def hands_of(game, hole, board):
     """[Omaha hand, the others]. None when bust. APART: `hole` is after the split, the picked cards first."""
     if game in APART:
@@ -64,7 +71,7 @@ def hands_of(game, hole, board):
     pairs = {pair: omaha(pair, board) for pair in itertools.combinations(hole, 2)}
     top = max(pairs.values())
     left = [[c for c in hole if c not in pair] for pair, x in pairs.items() if x == top]
-    side = {"draw": lambda: rank5(hole), "points": lambda: points(hole), "few": lambda: -points(hole), "bacc": lambda: max(map(bacc, left)),
+    side = {"low": lambda: low(hole, board), "draw": lambda: rank5(hole), "points": lambda: points(hole), "few": lambda: -points(hole), "bacc": lambda: max(map(bacc, left)),
             "blackjack": lambda: max((x for x in map(blackjack, left) if x is not None), default=None)}
     return [top, *(side[part]() for part in GAMES[game])]
 
@@ -261,7 +268,7 @@ def playout(seed, tally):
     for w in view["wins"]:
         key = w.get("run"), w["pot"], w["seat"]
         result[key] = result.get(key, 0) + w["amount"]
-        assert w["half"] in (("omaha", *GAMES[game]) if len(live) > 1 else (None,))
+        assert w["half"] in (("high" if game == "bigo" else "omaha", *GAMES[game]) if len(live) > 1 else (None,))
         if w["hand"] and w["half"] in ("bacc", "blackjack"):
             assert w["hand"] == str(hands_of(game, dealer.hole[w["seat"]], full[w.get("run")])[-1])
         if w["hand"] and w["half"] == "points":

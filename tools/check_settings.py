@@ -19,7 +19,7 @@ CUT = """(root)=>[...document.querySelectorAll(root+' :is(.seg span,.sections bu
 
 def gameshort(t):
     """The name of the game as the felt has it, as far as it is the same on every screen."""
-    return {"nlhe": "HOLD'EM", "sohe": "SOHE", "sobacc": "SOHE OMAHABAC", "sojack": "SOHE OMAHAJACK", "sodraw": "SOHE DRAWMAHA", "sodrawbacc": "SOHE DRAWMABACC", "tictac": "TIC TAC", "pass49": "PASS 49", "auctionplo": "AUCTION PLO", "tictacbacc": "TIC TAC BACC", "plo": "PLO", "plo5": "PLO", "plo6": "PLO", "drawmaha49": "49", "pass49": "49", "auctionplo": "AUCTION"}.get(g := t.games[t.game_index], g.upper())
+    return {"nlhe": "HOLD'EM", "sohe": "SOHE", "sobacc": "SOHE OMAHABAC", "sojack": "SOHE OMAHAJACK", "sodraw": "SOHE DRAWMAHA", "sodrawbacc": "SOHE DRAWMABACC", "tictac": "TIC TAC", "pass49": "PASS 49", "auctionplo": "AUCTION PLO", "tictacbacc": "TIC TAC BACC", "plo": "PLO", "plo5": "PLO", "plo6": "PLO", "drawmaha49": "49", "pass49": "49", "auctionplo": "AUCTION", "auctionbacc": "AUCTION"}.get(g := t.games[t.game_index], g.upper())
 
 
 def random_games(pw, size, out):
@@ -239,8 +239,8 @@ def roles(pw, size, out):
         g.wait_for_timeout(200)
     tells = ["Notice when it is your turn"] if g.evaluate("typeof Notification==='function'&&!/Android/.test(navigator.userAgent)&&Notification.permission!=='denied'") else []
     MINE = ["Your next game", "Straddle when I can", "Top up by itself", "Sit out from the next hand", "Appearance", "Amounts in big blinds", "Bet buttons", "When all in, show", *(["Buttons for the left hand"] if p.w < 900 else []), "Messages and emotes at the seats", "Things people throw",
-            *(["Keys"] if p.w >= 900 else []), "Sound", "Volume", "Emote sounds", "Your picture", *tells, "Move to another device", "Change your PIN", "What\u2019s new", "Leave table"]
-    HOST = ["Games tonight", "Blinds", "Extras", "Buy-in", "Credit line", "Rake", "Build a game", "Who picks", "Bomb pots", "Dice bombs", "Double board", "Straddles", "Blackjack and baccarat", "Bank again for the same player", "The bank may allow side bets", "Open-face Chinese", "Challenges to open-face beside the game", "Run it twice", "Peel cards", "Roll for the last call",
+            *(["Keys"] if p.w >= 900 else []), "Sound", "Volume", "Emote sounds", "Your picture", *tells, "Move to another device", "Change your PIN", "What\u2019s new", "Leave table", "Share how I use the page"]
+    HOST = ["Games tonight", "Blinds", "Extras", "Buy-in", "Credit line", "Rake", "Build a game", "Who picks", "Bomb pots", "Dice bombs", "Double board", "Straddles", "Blackjack and baccarat", "Bank again for the same player", "The bank may allow side bets", "Open-face Chinese", "Challenges to open-face beside the game", "Craps beside the game", "Run it twice", "Peel cards", "Roll for the last call",
             "Show cards to who has folded", "Pay to see cards", "Table name", "Timers", "Lock the table", "Let people watch", "Emotes, pictures, throwing things"]
     g.keyboard.press("s")
     g.wait_for_timeout(400)

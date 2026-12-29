@@ -17,6 +17,23 @@ export const NEWS = [
     "Pay to see cards is the switch for selling a look too",
     "When stacks are deep you can raise the blinds with one press",
   ] },
+  { id: "2026-12-29f", date: "December 29", short: "Team PLO, Big O and Irish, if the host has them on.", parts: [
+    { title: "New games", rows: [
+      ["Team PLO", "two against two, or three pairs, one of you decides", { rules: ["teamplo"] }],
+      ["Big O", "five cards, and half the pot for the best low", { rules: ["bigo"] }],
+      ["Irish", "four cards, and two of them go after the flop", { rules: ["irish"] }],
+      ["Crapless craps", "beside the game, at the end of Games", { off: (t) => !t.craps }],
+    ] },
+    { title: "Making this better", rows: [
+      ["The page counts", "what is pressed, never cards, words or amounts"],
+      ["Rather not?", "Settings, You, Share how I use the page"],
+    ] },
+    { title: "New for hosts", for: HOST, rows: [
+      ["The three games", "Settings, Host, Games tonight"],
+      ["All games on before?", "Then these three are on already"],
+      ["Craps", "off until you turn it on: Settings, Host, Craps"],
+    ] },
+  ] },
   { id: "2026-12-29d", date: "December 29", lines: [
     "Tap a seat, Challenge to open-face: a match in a tab of its own",
     "You two agree on what a point is worth, and on a stop loss",
