@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import pytest
 
 from poker import bots
-from poker.engine import CARDS, Hand, IllegalAction
+from poker.engine import CARDS, MAX_SEATS, Hand, IllegalAction
 from poker import handfile as hf
 from poker.games import GAMES, PASSES, SEATS, Stakes, seats_over
 from poker.hands import FewPointsHand, PointsHand, describe
@@ -130,7 +130,7 @@ def test_the_number_goes_on_among_those_left():
 def test_the_page_counts_the_same():
     """The button, the mark and the history say whom before and after: what the engine does."""
     page, want = Path(__file__).parent.parent / "poker/static/recipes.js", []
-    for n in range(2, 9):
+    for n in range(2, MAX_SEATS + 1):
         for places in range(1, n):
             h = over(Hand.new("h", "pass49", [(s, 100) for s in range(n)], 1, Stakes()), places)
             while not h.to_pass:

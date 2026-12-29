@@ -222,6 +222,7 @@ def test_steps_match_the_engine_at_every_decision(played):
         states = [s for s in hf.compile_hand(hf.dump_hand(hand)).steps if s["to_act"] is not None]
         d = hand.dump()
         actions = d.pop("actions")
+        d["v"] %= 100  # nothing is passed yet
         again = Hand.load(d | {"actions": []})
         assert len(states) == sum(a[1] not in ("bid", "order", "take", "deal") for a in actions)
         left = iter(states)

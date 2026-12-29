@@ -166,5 +166,5 @@
 {"why": "places in a game without a pass", "file": "nlhe-side-pot", "edits": [["set", ["v"], 24], ["set", ["places"], 2]], "error": "places: nothing is passed in this game", "at": null},
 {"why": "one place is left out", "file": "pass49-three-parts", "edits": [["set", ["v"], 24], ["set", ["places"], 1]], "error": "places: must be a whole number from 2 to 9", "at": null},
 {"why": "round to oneself", "file": "pass49-three-parts", "edits": [["set", ["v"], 24], ["set", ["places"], 3]], "error": "places: must be less than the number of seats", "at": null},
-{"why": "the cards went to somebody else", "file": "pass49-three-parts", "edits": [["set", ["v"], 24], ["set", ["places"], 2]], "error": "seat 1 does not hold 4h", "at": 18}
+{"why": "the cards went to somebody else", "file": "pass49-three-parts", "edits": [["set", ["v"], 24], ["set", ["places"], 2]], "error": "4h is already out", "at": 20}
 ]

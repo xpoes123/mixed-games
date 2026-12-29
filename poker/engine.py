@@ -335,7 +335,7 @@ def seal(salt: str, i: int, card: str) -> str:
 def _rules(game: str, places: int, actions: list) -> int:
     """The number of the rules a stored hand was played by. Cards that did not go to the next player on the left have another one: a version from before `places` would give them to somebody else,
     so it must cancel the hand, and all bets go back."""
-    return CHANGED.get(game, 1) + 100 * (places > 1 and any(a[1] == "pass" for a in actions))
+    return CHANGED.get(game, 1) + 100 * (places != 1 and any(a[1] == "pass" for a in actions))
 
 
 class Hand:
