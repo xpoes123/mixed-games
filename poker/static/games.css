@@ -1,5 +1,4 @@
 /* Games: where one is picked, the list of all, and the rules of one. What is drawn comes from games.js. */
-.gp { display: block; max-width: 100%; }
 
 /* tiles by type */
 .gm-list { display: grid; gap: 8px; align-content: start; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #4a4e57 #0000; }
@@ -147,10 +146,7 @@ dialog.menu { max-width: 800px; }
 /* the rules of one game */
 dialog.page { max-width: 560px; }
 .kin { font-size: 16px; line-height: 1.4; color: #e7e9ed; }
-.steps { display: flex; flex-wrap: wrap; margin: 12px 0 2px; }
-.steps span { position: relative; flex: 1 1 42px; min-width: 0; display: grid; gap: 5px; justify-items: center; padding: 6px 0 14px; font-size: 12px; line-height: 1.2; font-weight: 600; color: #d5d8dd; white-space: nowrap; }
-.steps .bet::after, .legend i { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #f0c24b; }
-.steps .bet::after { position: absolute; bottom: 3px; }
+.order { margin: 8px 0 2px; font-size: 14px; line-height: 1.4; color: var(--muted); }
 .legend { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
 .rules h3 { margin: 16px 0 8px; }
 .ex { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: start; padding-bottom: 12px; }

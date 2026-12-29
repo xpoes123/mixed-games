@@ -24,17 +24,17 @@ THREE = ((0, 0), (2, 0), (0, 2), (2, 2), (1, 0), (0, 1), (2, 1), (1, 2), (1, 1))
 @pytest.fixture(scope="module")
 def menu():
     code = f"""import * as G from {json.dumps(str(STATIC / "games.js"))};
-        const all = Object.keys(G.FACTS), pics = {{}}, short = {{}};
+        const all = Object.keys(G.FACTS), names = {{}}, short = {{}};
         for (const id of all) short[id] = [2, 3, 4, 5, 6].map((n) => [false, true].map((d) => G.runsShort(id, n, d)));
-        for (const id of all) pics[id] = [...(G.FACTS[id].steps || "").split(" ").filter(Boolean).map((s) => G.stepPic(s, id))];
-        console.log(JSON.stringify({{facts: G.FACTS, steps: G.STEPS, parts: G.PARTS, types: G.TYPES, type: Object.fromEntries(all.map((id) => [id, G.typeOf(G.FACTS[id])])), short, pics}}));"""
+        for (const id of all) names[id] = (G.FACTS[id].steps || "").split(" ").filter(Boolean).map((s) => G.stepName(s, id));
+        console.log(JSON.stringify({{facts: G.FACTS, steps: G.STEPS, parts: G.PARTS, types: G.TYPES, type: Object.fromEntries(all.map((id) => [id, G.typeOf(G.FACTS[id])])), short, names}}));"""
     return json.loads(subprocess.run(["node", "--input-type=module"], input=code, capture_output=True, text=True, check=True).stdout)
 
 
 def test_every_game_is_in_the_menu_with_its_steps(menu):
     assert set(menu["facts"]) == set(READY) | set(HOUSE_GAMES) | {"ofc"}
-    for game, pics in menu["pics"].items():
-        assert all(p.startswith("<svg") for p in pics) and "NaN" not in "".join(pics) and "undefined" not in "".join(pics), game
+    for game, names in menu["names"].items():
+        assert all(names) and "NaN" not in "".join(names) and "undefined" not in "".join(names), game
     assert all(20 < len(f["kin"]) <= 92 for f in menu["facts"].values())
 
 
