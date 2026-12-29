@@ -175,7 +175,7 @@ class Player:
             got = await r.json()
             if r.url.endswith("/api/presets"): got = {}  # the same for everybody, says nothing of a table
             if "/move" in r.url: got.pop("prefs", None)  # their own settings, to who has the link
-            extra = set(got) - {"status", "title", "host", "watch", "code", "error", "back"} | set(got.get("back") or {}) - {"stack", "cents"}
+            extra = set(got) - {"status", "title", "host", "watch", "code", "error", "back", "seat", "sides"} | set(got.get("back") or {}) - {"stack", "cents"}
         except Exception:
             return  # the page moved on before the body was read
         if extra:
