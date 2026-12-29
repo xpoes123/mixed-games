@@ -373,13 +373,12 @@ def test_last_call_is_when_a_call_or_a_fold_ends_the_hand():
         hand = Hand.new(f"h{n}", game, [(i, rng.randint(1, 400)) for i in range(rng.randint(2, 4))], 0, Stakes(), double=game in DOUBLE and rng.random() < .3)
         while not hand.done:
             legal, seat = hand.legal(), hand.to_act
-            ends = []
-            if legal["call"] and legal["fold"]:
+            ends, on_river = [], hand.view(None)["street"] in ("river", "centre", "middle")
+            if on_river and legal["call"] and legal["fold"]:  # before that it is never the last call, whatever a copy would do
                 for action in ("call", "fold"):
                     copy = Hand.load(json.loads(json.dumps(hand.dump())))
                     copy.act(seat, action)
                     ends.append(copy.done)
-            on_river = hand.view(None)["street"] in ("river", "centre", "middle")
             assert hand.last_call == (on_river and ends == [True, True]), game
             met[game, hand.last_call] += 1
             r = legal["raise"]

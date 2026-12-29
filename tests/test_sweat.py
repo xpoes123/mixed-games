@@ -495,12 +495,16 @@ def test_whole_hands_with_shows_in_between_never_leak(tmp_path, monkeypatch, gam
     assert frames > 200 and seen > 8
 
     # The referee can fail: the cards that one person was sent, put into what another one got.
+    sent = {}
+    for f in (f for q in players for f in q.states):
+        for y in f["sweats"]:
+            for c in y.get("cards", ()):
+                sent.setdefault((f["hand"]["hand"], f["hand"]["turn"], y["from"], y["to"]), c)
     for spy in players:
         for m in spy.states:
             for x in m["sweats"]:
                 if "cards" not in x:
-                    leak = next((c for q in players for f in q.states if f["hand"] and f["hand"]["hand"] == m["hand"]["hand"] and f["hand"]["turn"] == m["hand"]["turn"]
-                                 for y in f["sweats"] if (y["from"], y["to"]) == (x["from"], x["to"]) and "cards" in y for c in y["cards"]), None)
+                    leak = sent.get((m["hand"]["hand"], m["hand"]["turn"], x["from"], x["to"]))
                     if leak and x["from"] != spy.id:
                         with pytest.raises(AssertionError, match="one person only"):
                             ref.check_frame(json.dumps(m | {"history": [], "sweats": [{**y, "cards": [leak]} if y is x else y for y in m["sweats"]]}), m["you"]["seat"])

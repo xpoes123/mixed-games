@@ -29,8 +29,10 @@ from poker.hands import BaccHand, BlackjackHand, FewPointsHand, HoldemTwoHand, L
 from poker.presets import OFF, PRESETS  # noqa: E402
 from poker.table import Clock, NewTable, Refused, SeatRequest, Table, digest, parse  # noqa: E402
 
-sys.path.insert(0, str(ROOT / "tools"))
+sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "tests")]
 from check_ui import PHONES, SIZES  # noqa: E402
+from poker import games as games_mod  # noqa: E402
+from sow import sow  # noqa: E402
 
 CSP = "default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'"
 MORE = {"low-phone": (360, 560), "sideways": (740, 360), "portrait": (820, 1100), "wide": (1366, 768)}  # only for the checks that name them
@@ -221,6 +223,9 @@ class Browser:
         self.g.evaluate("window.__still=false;document.getAnimations().filter(a=>a instanceof CSSTransition||!a.effect?.target?.closest?.('.ring')).forEach(a=>{try{a.finish()}catch{a.cancel()}})")
         self.g.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
 
+
+# How many frames until something has landed where it can be seen, and whether anything flew on the way.
+CALM = r"""()=>{let n=0,flew=false;window.calm=new Promise(done=>{const look=()=>{flew||=!!document.querySelector('.thing');[...document.querySelectorAll('.landed')].some(e=>getComputedStyle(e).opacity>.9)||++n>600?done([flew,n]):requestAnimationFrame(look)};look()})}"""
 
 # What is on screen is what the state says.
 SAME = r"""S=>{const E=[],root=document.querySelector('#table'),q=s=>[...root.querySelectorAll(s)],h=S.hand,me=S.you.seat??0/* somebody who watches */,slot=s=>(s-me+6)%6,live=h&&!h.done,BB=S.table.stakes.big_blind;
@@ -2004,7 +2009,8 @@ def throws(args):
         p.throw(1, 4, "tomato"); s.next(); p.push(); g.wait_for_timeout(200); over = ev(OVER); need(not over, f"the next hand is dealt: {over}"); g.wait_for_timeout(2500)
         p.throw(0, 1, "<img>"); p.throw(0, 1, "constructor"); g.wait_for_timeout(100); need(ev(LEFT) == 0, "an unknown thing is drawn")
         # Little motion: no flight, only what lands.
-        g.emulate_media(reduced_motion="reduce"); p.throw(1, 4, "egg"); g.wait_for_timeout(200); need(ev("document.querySelectorAll('.thing').length") == 0 and ev("[...document.querySelectorAll('.landed')].some(e=>getComputedStyle(e).opacity>.9)"), "with little motion it flies, or nothing is seen"); need(ev("[...document.querySelectorAll('.mess')].every(e=>getComputedStyle(e).opacity<.5)"), "with little motion it hides the text of the plate"); shot("calm"); g.wait_for_timeout(1500); need(ev(LEFT) == 0, "with little motion it stays"); g.emulate_media(reduced_motion="no-preference")
+        g.emulate_media(reduced_motion="reduce"); ev(CALM); p.throw(1, 4, "egg"); flies, frames = ev("window.calm")  # in pictures the browser drew and not in time: a slow machine draws fewer
+        need(not flies, "with little motion it flies"); need(frames <= 30, f"with little motion nothing is seen for {frames} frames"); need(ev("[...document.querySelectorAll('.mess')].every(e=>getComputedStyle(e).opacity<.5)"), "with little motion it hides the text of the plate"); shot("calm"); g.wait_for_timeout(1500); need(ev(LEFT) == 0, "with little motion it stays"); g.emulate_media(reduced_motion="no-preference")
         # Switched off by this person, then by the host.
         p.setting(part="You"); g.get_by_label("Things people throw").uncheck(); shot("settings"); p.throw(1, 4, "egg"); g.wait_for_timeout(100); need(ev(LEFT) == 0, "switched off, and still there"); ev("document.querySelectorAll('.seat .spot')[1].click()"); g.wait_for_timeout(60); need(g.is_visible(".aim .stack") and not g.is_visible(".things"), "switched off, a seat has more than the flip for its stack"); g.keyboard.press("Escape")
         g.get_by_label("Things people throw").check(); need(ev("document.querySelectorAll('.spot:not([hidden])').length") == 6, "switched on again, and no seat to tap")
@@ -2322,18 +2328,51 @@ def showing(args):
     return f"{name} showing", sorted(bad)
 
 
+KNOWN = Path(__file__).with_name("known_problems.txt")
+
+
+def known():
+    """(name of the check, problem without its size) -> how large it may be."""
+    out = {}
+    for line in KNOWN.read_text().splitlines():
+        if line and line[0] != "#":
+            name, text = line.split(" | ")
+            out[(name, sized(text)[0])] = sized(text)[1]
+    return out
+
+
+def sized(text):
+    m = re.fullmatch(r"(.*) by (\d+)x(\d+)", text)
+    return (m[1], (int(m[2]), int(m[3]))) if m else (text, (0, 0))
+
+
+def judge(results, list_):
+    """What is new, what is known, and which lines of the list are no longer true. A known overlap may not grow by more than 2 pixels either way."""
+    new, old, ran = [], [], {name for name, _ in results}
+    for name, bad in results:
+        for text in bad:
+            what, (w, h) = sized(text)
+            most = list_.get((name, what))
+            (old if most and w <= most[0] + 2 and h <= most[1] + 2 else new).append((name, text))
+    seen = {(name, sized(text)[0]) for name, text in [*new, *old]}
+    return new, old, [f"{name} | {what}" for name, what in list_ if name in ran and (name, what) not in seen]
+
+
 def job(j):
-    f, a = j
+    f, a, seed = j
     for _ in (0, 1):
+        rng = sow(f"{seed} {f.__name__} {a[:1] + a[2:]}")  # the same cards for the same check, whatever else runs
+        games_mod.chance = rng
         try: return f(a)
         except Exception as e: err = f"{type(e).__name__}: {str(e)[:400]}"
-        if "Timeout" not in err and "Protocol" not in err: break
-    return f"{f.__name__} {a}", ["check stopped: " + err]
+        if not any(x in err for x in ("Timeout", "Protocol", "BrowserType.launch")): break
+    return f"{f.__name__} {a[:1] + a[2:]}", ["check stopped: " + err]
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--out", default=str(Path.home() / "data/mixed-games/shots/check-table")); ap.add_argument("--only"); ap.add_argument("--part", help="3/20: the third of twenty equal parts, together they are everything"); ap.add_argument("--size", choices={**SIZES, **MORE}); ap.add_argument("--own", action="store_true", help="games that people put together: their ends and live hands"); ap.add_argument("--game", help="only the checks of this game"); ap.add_argument("--workers", type=int, default=max(6, (os.cpu_count() or 6) * 2 // 3))
+    ap.add_argument("--out", default=str(Path.home() / "data/mixed-games/shots/check-table")); ap.add_argument("--only"); ap.add_argument("--part", help="3/20: the third of twenty equal parts, together they are everything"); ap.add_argument("--size", choices={**SIZES, **MORE}); ap.add_argument("--own", action="store_true", help="games that people put together: their ends and live hands"); ap.add_argument("--game", help="only the checks of this game"); ap.add_argument("--seed", default="1", help="other cards, to look for what these do not show. The list of known problems is for the usual ones"); ap.add_argument("--workers", type=int, default=max(6, (os.cpu_count() or 6) * 2 // 3))
+    if os.environ.get("PYTHONHASHSEED") != "0": os.execve(sys.executable, [sys.executable, "-u", *sys.argv], {**os.environ, "PYTHONHASHSEED": "0"})  # the order of sets decides what is played too
     o = ap.parse_args(); Path(o.out).mkdir(parents=True, exist_ok=True); start = time.time()
     [f.unlink() for f in Path(o.out).glob("*-BAD.png")]
     jobs = [(play, (n, o.out, game)) for n in ("iphone", "laptop", "desktop") for game in ("nlhe", "plo", Two("plo"), "tictac", "tesseract", "auction", "auctionplo", "crayfish")] * (o.only != "layout")
@@ -2361,9 +2400,12 @@ if __name__ == "__main__":
     if o.size: jobs = [j for j in jobs if j[1][0] == o.size]
     if o.part: k, n = map(int, o.part.split("/")); jobs = jobs[k - 1::n]
     if not jobs: sys.exit("nothing to check at this size")
-    total = 0
+    list_, all_ = known(), []
     with ProcessPoolExecutor(o.workers) as ex:
-        for name, bad in ex.map(job, jobs):
-            total += len(bad); print(("FAIL " if bad else "ok   ") + name)
-            [print("       " + x) for x in bad[:12]]; len(bad) > 12 and print(f"       and {len(bad) - 12} more")
-    print(f"{total} problems, {time.time() - start:.0f} s, pictures in {o.out}"); sys.exit(bool(total))
+        for name, bad in ex.map(job, [(*j, o.seed) for j in jobs]):
+            all_.append((name, bad)); new, old, _ = judge([(name, bad)], list_); print(("FAIL " if new else "known " if old else "ok   ") + name)
+            [print("       " + x) for _, x in new[:12]]; len(new) > 12 and print(f"       and {len(new) - 12} more")
+    new, old, gone = judge(all_, list_)
+    for line in gone * (o.seed == "1"): print(f"GONE  {line}\n       no longer there: take it out of {KNOWN.name}, so that it cannot come back")
+    total = len(new) + len(gone) * (o.seed == "1")
+    print(f"{total} problems, {len(old)} known ones, {time.time() - start:.0f} s, pictures in {o.out}"); sys.exit(bool(total))

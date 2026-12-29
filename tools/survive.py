@@ -65,6 +65,15 @@ async def health(base: str) -> dict | None:
         return None
 
 
+async def started(server, base: str) -> None:
+    end = time.monotonic() + 60
+    while not await health(base):
+        running(server)
+        if time.monotonic() > end:
+            raise AssertionError("waited 60 s for the server to start")
+        await asyncio.sleep(.1)
+
+
 def money(s: dict) -> dict:
     """Everything a player can see that a restart must not change."""
     return {"stacks": {p["id"]: p["stack"] for p in s["people"]}, "ledger": s["ledger"], "pot": s["hand"]["pot"],
@@ -82,8 +91,7 @@ async def restart(a) -> None:
     with tempfile.TemporaryDirectory(dir=a.data) as folder:
         server = start_server(a.port, folder)
         try:
-            await asyncio.sleep(2)
-            running(server)
+            await started(server, base)
             tables = await seat(base, a.tables, 4, (.2, .9))
             everyone = [b for bots in tables for b in bots]
             same = moved = 0

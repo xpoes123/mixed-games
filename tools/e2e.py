@@ -507,12 +507,14 @@ async def rebuy(w: World) -> str:
     """All in until somebody is broke, then ask for chips, approve, and check the ledger."""
     a, b = await w.table("Maya", "Leo", stack=300)
     for _ in range(4):
-        await w.play([a, b], len({m["hand"]["hand"] for _, m in w.leaks.messages if m["hand"] and m["hand"]["done"]}) + 1,
-                     lambda p, hand: "allin", 40)
+        await w.play([a, b], 1, lambda p, hand: "allin", 40)  # one: after a split pot the next one may be the last there is
+        for p in (a, b):  # whoever does not see the end yet is all in, and that is 0 as well
+            await p.until("the end of the hand", lambda s: s["hand"]["done"], 20)
         if broke := next((p for p in (a, b) if p.me()["stack"] == 0), None):
             break
         done = a.state["hand"]["hand"]
-        await a.until("the next hand", lambda s: s["hand"]["hand"] != done, 20)
+        for p in (a, b):  # both: for whoever still sees the last one, a hand is over at once
+            await p.until("the next hand", lambda s: s["hand"]["hand"] != done, 20)
     else:
         raise AssertionError("four all-ins and nobody is broke")
     # Below the table while the next hand waits, as a notice after that.
