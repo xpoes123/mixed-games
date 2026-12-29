@@ -199,7 +199,7 @@ async function toNext() {
 }
 const NEXT = ["Go to the new table", toNext];
 
-const leftPage = ({ left, name }) => { tell(name ? `Welcome back, ${name}` : "Welcome back", [info.back && comesWith(), !info.seat && left, info.seat === "line" ? "No seat is free right now. You are asked when one is." : info.seat && "Nobody has to let you in."].filter(Boolean).join(" "), info.seat ? againSeat() : ASK, ...(info.watch ? [["Watch", () => askFor(true)]] : []), NEW);
+const leftPage = ({ left, name }) => { tell(name ? `Welcome back, ${name}` : "Welcome back", [info.back && comesWith(), !info.seat && left, info.seat === "line" ? "No seat is free right now. Join the list and you are asked when one is." : info.seat && "Nobody has to let you in."].filter(Boolean).join(" "), info.seat ? againSeat() : ASK, ...(info.watch ? [["Watch", () => askFor(true)]] : []), NEW);
   if (info.seat && info.sides) $("say-more").replaceChildren(...seatSides());
 };
 

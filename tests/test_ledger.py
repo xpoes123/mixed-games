@@ -567,8 +567,8 @@ def test_random_evenings(seed):
                     t.watch_command(w.id, {"type": "ask_seat", "stack": 500 + amount}, now)
                 else:
                     t.request(digest(browser), parse(SeatRequest, {"name": name, "stack": 500 + amount}), None, now)
-                if t.requests:
-                    host(t, "approve", now, request=next(r["id"] for r in t.requests.values() if r["token"] == digest(browser)))
+                if r := t._request_of(digest(browser)):  # another one may still wait from when the host could not say yes
+                    host(t, "approve", now, request=r["id"])
                 new = person(t, browser)
                 t.set_online(new.id, True, now)
                 was = books.lines.pop(old) if old else [0, 0, False]

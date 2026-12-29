@@ -253,6 +253,7 @@ def test_a_restart_does_not_begin_the_day_anew_and_a_host_who_is_here_keeps_it()
 def test_a_host_who_watches_sets_a_pin():
     t = make(3)
     t.people[t.host].pin = None  # who was made host may have none
+    other = let_in(t, 9)
     w = up(t)
     assert t.watch_view(w.id, NOW)["you"]["has_pin"] is False
     say(t, w, "set_pin", pin="135790")
@@ -264,7 +265,6 @@ def test_a_host_who_watches_sets_a_pin():
     for _ in range(5):
         assert code(say, t, w, "set_pin", pin="222222", old="000000") == "wrong_pin"
     assert code(say, t, w, "set_pin", pin="333333", old="222222") == "pin_locked"
-    other = let_in(t, 9)
     assert code(say, t, other, "set_pin", pin="135790") == "forbidden" and "has_pin" not in t.watch_view(other.id, NOW)["you"]
 
 
