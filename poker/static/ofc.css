@@ -31,8 +31,8 @@
 .board3 header u.bank { --ring: #f0b23a; } .board3 header u.late { --ring: #ff6f7d; }
 .board3 header i { position: absolute; right: -7px; bottom: -7px; width: 19px; height: 19px; border-radius: 50%; background: radial-gradient(#fff 70%, #d9dbe0); color: #111; font: 800 11px/19px var(--font); text-align: center; box-shadow: 0 2px 5px #0009; }
 .mine3 header i { right: auto; left: 6px; bottom: -11px; }
-.board3 header em { position: absolute; left: 50%; translate: -50% 0; top: -14px; padding: 0 6px; border-radius: 4px; background: #0d0e10; color: #d5d8dd; box-shadow: 0 0 0 1px #ffffff26; font: 650 11px/16px var(--font); white-space: nowrap; }
-.board3 header em:empty { display: none; }
+.board3 header em { position: absolute; left: 50%; translate: -50% 0; top: -12px; padding: 0 6px; border-radius: 4px; background: #0d0e10; color: #d5d8dd; box-shadow: 0 0 0 1px #ffffff26; font: 650 11px/16px var(--font); white-space: nowrap; }
+.board3 header em:empty { display: none; } .big3 .board3 header em { top: -13px; font-size: 13px; line-height: 18px; }
 .board3.won header { background: #fff; } .board3.won header :is(b, span) { color: #0d0e10; }
 .board3.down header span { color: #ff8d92; }
 
@@ -49,12 +49,14 @@
 .over3 .slot3 { background: none; }
 .mine3 .row3[data-name]:not([data-name=""])::after { content: attr(data-name); position: absolute; inset: 0; display: grid; place-items: center; font-size: 15px; font-weight: 650; color: #ffffff9c; pointer-events: none; }
 .big3 .mine3 .row3::after { font-size: 19px !important; }
-.row3 > p { position: absolute; right: 0; transform: translateX(min(50%, var(--hang))); bottom: -9px; z-index: 5; margin: 0; padding: 0 6px; display: flex; gap: 5px; border-radius: 5px; background: #0d0e10; color: #fff; box-shadow: 0 0 0 1px #ffffff26, 0 1px 4px #0008; font-size: 12px; line-height: 17px; font-weight: 600; white-space: nowrap; pointer-events: none; }
-.row3[data-row="0"] > p { right: calc(var(--w) + var(--g)); }
-.others3 .row3 > p { --hang: 14px; padding: 0 5px; font-size: 11px; line-height: 14px; bottom: -7px; }
+/* A tag lies in the gap below its row. It reaches a few pixels into the cards above and below, but not as far as a suit or a rank: tools/check_ofc.py measures that. */
+.row3 > p { --h: 16px; position: absolute; right: -3px; bottom: calc((var(--rg) + var(--h)) / -2); z-index: 5; margin: 0; padding: 0 6px; display: flex; gap: 5px; border-radius: 5px; background: #0d0e10; color: #fff; box-shadow: 0 0 0 1px #ffffff26, 0 1px 4px #0008; font-size: 12px; line-height: var(--h); font-weight: 600; white-space: nowrap; pointer-events: none; }
+.row3[data-row="0"] > p { right: calc(var(--w) + var(--g) - 3px); }
+.others3 .row3 > p { --h: 14px; padding: 0 5px; font-size: 11px; }
+.big3 .others3 .row3 > p { --h: 20px; padding: 0 7px; font-size: 15px; }
 .row3 > p:empty { display: none; }
 .row3 > p b { font-weight: 750; }
-.big3 .mine3 .row3 > p { font-size: 15px; line-height: 22px; bottom: -11px; padding: 0 8px; }
+.big3 .mine3 .row3 > p { --h: 22px; font-size: 15px; padding: 0 8px; }
 .row3 > p.up3 { background: #0f7a45; } .row3 > p.down3 { background: #a3262f; }
 .row3.wrong > p { background: #a3262f; }
 .row3.wrong .card .f { box-shadow: 0 0 0 2px #ff6f7d; }
@@ -64,14 +66,16 @@
 
 .ptable .ofc .card { --w: inherit; position: absolute; inset: 0; margin: 0; z-index: auto; transition: translate .16s cubic-bezier(.2, .9, .25, 1); }
 .ofc .card.move { cursor: grab; }
-.ofc .row3 .card.move { translate: 0 -3px; } .ofc .row3 .card.move .f { box-shadow: 0 0 0 .5px #0006, 0 7px 12px #000b; } /* still to be moved */
+.ofc .row3 .card.move .f { box-shadow: 0 0 0 .5px #0006, 0 7px 12px #000b; } /* still to be moved */
 .ofc .card.picked { translate: 0 -12px; }
 .ofc .card.picked .f { box-shadow: 0 0 0 .5px #0006, 0 16px 24px #000d; }
 .ofc .card.held { z-index: 50; cursor: grabbing; transition: none; rotate: 0deg; }
 .ofc .card.held .f { box-shadow: 0 0 0 .5px #0006, 0 14px 28px #000b; }
 .ofc :has(> .slot3 > .held), .ofc :has(> .held) { z-index: 50; }
 .ofc .card.new .f { box-shadow: 0 0 0 2px #fff, 0 0 12px 3px #ffe9a8; }
-.ofc .card[data-stands]:not([data-stands=""])::after { content: attr(data-stands); position: absolute; left: 0; right: 0; bottom: 0; text-align: center; font: 700 calc(var(--w) * .34)/1.2 var(--font); color: #0d0e10; background: #fff; border-radius: 0 0 calc(var(--w) * .085) calc(var(--w) * .085); }
+.ofc .card[data-stands]:not([data-stands=""])::after { content: attr(data-stands); position: absolute; left: 0; right: 0; bottom: 0; padding-bottom: calc(var(--w) * .07); text-align: center; font: 700 calc(var(--w) * .34)/1.2 var(--font); color: #0d0e10; background: #fff; border-radius: 0 0 calc(var(--w) * .085) calc(var(--w) * .085); }
+
+.ofc .card[data-stands]:not([data-stands=""]) .f svg { transform-origin: 50% 0; transform: translateY(-7%) scale(.8); } .ofc .card[data-stands]:not([data-stands=""]) .f text { display: none; } /* its star above that, whole */
 
 /* your hand on the edge of the table, and Set where it was */
 .hand3 { --w: var(--fw); z-index: 6; display: grid; align-content: start; justify-items: center; pointer-events: none; }
@@ -113,7 +117,7 @@
 .foot3 { left: 0; right: 0; bottom: 0; height: 26px; z-index: 6; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 10px; padding: 0 10px; font-size: 13px; line-height: 17px; font-weight: 600; color: #ffffffc8; }
 .big3 .foot3 { height: 34px; font-size: 15px; padding: 0 16px; }
 .ptable.open3:has(.pills button:not([hidden])) .watch3 .foot3 { bottom: 60px; }
-.say3 { grid-column: 2; margin: 0; text-align: center; white-space: nowrap; }
+.say3 { grid-column: 2; margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: center; white-space: nowrap; }
 .wide3 .say3 { position: absolute; grid-column: auto; left: var(--cx); translate: -50% 0; }
 .say3.bad { color: #ff8d92; }
 .foot3 button { position: relative; min-height: 0; padding: 0; background: none; font: inherit; color: #ffffff9c; white-space: nowrap; }
@@ -144,6 +148,7 @@
 .dealbox .ptable { display: block; height: auto; }
 .dealbox .ofc { position: static; display: flex; flex-flow: row wrap; justify-content: center; gap: 22px 26px; padding: 22px 14px 18px; border-radius: 40px; background: url(grain.svg), radial-gradient(95% 80% at 50% 36%, var(--felt-hi), var(--felt) 70%); background-blend-mode: soft-light, normal; box-shadow: inset 0 0 0 7px #202329; --sw: 34px; --sgap: 3px; --srow: 8px; --ph: 40px; }
 .dealbox .ofc > * { position: relative; }
+@media (min-width: 900px) { .dealbox .ofc { --srow: 9px; } .dealbox .row3 > p { --h: 17px; font-size: 13px; } }
 .dealbox .say3 { margin: 10px 0; }
 .rounds button { display: block; width: 100%; padding: 10px 0; border-top: 1px solid #ffffff14; font-size: 14px; line-height: 1.4; text-align: left; }
 .rounds button :is(b, span) { display: block; }

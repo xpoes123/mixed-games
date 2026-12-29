@@ -60,6 +60,8 @@ same hand without one. Royalties and Fantasyland count. What each was is shown o
 - One table, the felt and rail picked for poker. Everybody's rows lie on it as a pyramid, 3 over 5 over 5, yours large, with your hand on the table's edge below them. A table with corners that round has room for two others side by side on a phone, so there the oval is squarer.
 - One card is always lifted, so a tap on a row sets it: three cards are two taps and Set. A tap on a card set this round takes it back, but not in its first 0.9 seconds, when a second tap on the same row is meant. With all set and the one left over lifted, a tap on a set card makes them change places.
 - Set appears only when it can be pressed, where the hand was. The card left over says "Goes away".
+- Nothing on the table changes its place or size from the first card of a hand to its end, also when the match is over: `layout()` keeps the room for the result, and for the buttons of a match (`under`), free from the start. Fantasyland has its sizes for the whole hand too.
+- A tag lies in the gap below its row and never over a rank or a suit; 11 px at least on a phone, 13 on a large screen. Both are measured by the checks.
 - The end is told from the back row to the front one, as `PACE` says. The table of points opens with a tap on the result.
 
 ## Matches
@@ -69,6 +71,7 @@ Several hands in a row for two or three, beside the poker game and on a page of 
 - The match is over for all, also with three, after the hand in which somebody is down by the stop loss or more. That hand is paid in full: 95 down, loses 30, pays 125. The most one hand can cost is 103 points against one other player and 206 against two (three rows, all three of them, 22 + 50 + 25 royalties), and a point can only be worth so much that the stop loss and that hand stay below the most chips there can be.
 - Money comes from the bankroll, never from the stack. The stop loss has to fit into the own limit and is held from the challenge or the yes on, together with what was won since: so it cannot also be a rebuy. What the last hand costs beyond it goes on the ledger line even past the limit; the page says so before the yes. A limit that is too small is told to that person alone: for the others it is a challenge without an answer.
 - A third player asks to join, both players agree, and they play from the next hand on.
+- The line above the table is how far everybody is from the stop loss, and at the end why the match is over and who won what. Play again says the point and whether there are jokers; Other terms opens with the same terms, to change them.
 - The next hand comes by itself. "Leave after this hand" ends it for that person. Fantasyland stays in the match, between hands of it; who leaves while owed one loses it, and so does everybody when the match is over: no extra hand.
 - The poker game and the match have their own clocks and do not wait for each other. 60 seconds to set cards, 30 more in Fantasyland, 10 for who let the clock do it the last time. Who sets nothing in a whole hand is out.
 - Connection lost: the clock goes on, nothing else happens. Leaving the table, being removed or only watching from now on: the hand that runs is set by the bots' rule and is paid, then they are out.

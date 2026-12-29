@@ -1,10 +1,12 @@
 """Matches of open-face beside the game, in real browsers against a server it starts itself: a challenge at a table, a third player, the end by the stop loss, and a table with nothing else.
+`rows` needs no server: one hand after another with fouls, jokers, royalties, Fantasyland, long names and high points, from the first cards to the end of the match. No card may move by a pixel in a hand.
 Pictures of every moment on five sizes, and nothing over anything else on any of them.
 
-    ~/code/games/games/venv/bin/python tools/check_openface.py [--out DIR] [--port N, else a free one] [table] [three] [alone]
+    ~/code/games/games/venv/bin/python tools/check_openface.py [--out DIR] [--port N, else a free one] [rows] [table] [three] [alone]
 """
 import argparse
 import asyncio
+import json
 import os
 import random
 import re
@@ -29,8 +31,9 @@ AROUND = """() => {
   const bad = [], W = innerWidth, H = innerHeight, box = e => e.getBoundingClientRect(), seen = e => { const r = box(e); return r.width > 1 && r.height > 1 && getComputedStyle(e).visibility !== 'hidden'; };
   const root = document.querySelector('#openface'), what = e => `${e.tagName} ${e.className} "${(e.textContent || '').slice(0, 30)}"`, all = q => [...root.querySelectorAll(q)].filter(seen);
   for (const e of all('header a, header h1, .btn, .stops, .after, .calls section, .door > *')) { const r = box(e); if (r.left < -1 || r.right > W + 1 || r.top < -1 || r.bottom > H + 1 && !e.closest('.door')) bad.push('off the screen: ' + what(e)); if (e.matches('.btn, h1, a') && e.scrollWidth > e.clientWidth + 1) bad.push('cut: ' + what(e)); }
-  const parts = [root.querySelector(':scope > header'), ...all('.stops, .calls, .after, .door, .ofc')];
-  parts.forEach((a, i) => parts.slice(i + 1).forEach(b => { const p = box(a), q = box(b); if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1) bad.push('over each other: ' + what(a) + ' / ' + what(b)); }));
+  const parts = [root.querySelector(':scope > header'), ...all('.stops, .calls, .after, .door, .ofc')], inside = all('.ofc .card, .ofc header, .ofc .row3 > p, .ofc .sums3 > *');
+  for (const a of all('.after > *')) for (const b of inside) { const p = box(a), q = box(b); if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1) bad.push('over each other: ' + what(a) + ' / ' + what(b)); }
+  parts.forEach((a, i) => parts.slice(i + 1).forEach(b => { if (a.matches('.after, .ofc') && b.matches('.after, .ofc')) return; const p = box(a), q = box(b); if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1) bad.push('over each other: ' + what(a) + ' / ' + what(b)); }));
   for (const e of all('.btn')) if (box(e).height < 43) bad.push('low button: ' + what(e));
   if (document.documentElement.scrollWidth > W) bad.push('wider than the screen');
   return [...new Set(bad)];
@@ -61,8 +64,6 @@ async def look(p, page, name: str, out: Path) -> None:
         await page.wait_for_timeout(350)
         await page.screenshot(path=out / f"{name}-{size}.png")
         rows = await page.evaluate(ROWS) if await page.locator("#openface .ofc:visible").count() else []
-        if await page.locator("#openface .after:visible").count():  # after the end there is nothing to press in the rows, and what comes next needs the room
-            rows = [x for x in rows if not re.fullmatch("your cards are 3[0-5] wide", x)]
         found.extend(f"{name} {size}: {x}" for x in [*rows, *(await page.evaluate(AROUND) if await page.locator("#openface").count() else [])])
     await page.set_viewport_size(p.view)
 
@@ -256,7 +257,8 @@ async def table(w: World) -> str:
     assert not a.state["you"]["held"] and not b.state["you"]["held"], "still held"
     await look(a, pa, "over", OUT)
     await look(b, pb, "over-lost", OUT)
-    await expect(pa.locator(".after")).to_contain_text("The match is over")
+    await expect(pa.locator("h1")).to_have_text("Match over")
+    await expect(pa.locator(".stops")).to_contain_text("Ben reached the stop loss")
     assert a.state["hand"]["hand"] != first_poker, "the poker game stood still"
     # with three: Cleo is asked together with Ann, on the page of the match, and one of three reaches the stop loss for all
     LOSES.clear()
@@ -389,6 +391,137 @@ async def alone(w: World) -> str:
     return f"{n} hands without a poker game"
 
 
+# ---- rows: a match whose states are made here
+
+PLACES = """() => { const z = [...document.querySelectorAll('.ofc .row3')].map(r => [`${r.closest('.mine3') ? 'your' : 'their'} row ${r.dataset.row}`, r]); z.push(['the felt', document.querySelector('.felt3')]);
+  const cards = [...document.querySelectorAll('.ofc .row3 .card:not(.move)')].map(c => ['card ' + c.place, c.parentElement]);
+  return Object.fromEntries([...z, ...cards].map(([n, e], i) => { const r = e.getBoundingClientRect(); return [n.startsWith('card') ? n : n + ' ' + i, [r.left, r.top, r.width, r.height]]; })); }"""
+
+
+def scene(people: int, jokers=False, land=None, fouls=(), long=False, stop=100, point=5, number=1):
+    """A match of `people`, you are the first. land: {person: cards}. fouls: who sets their best cards in front. Gives {moment: state}."""
+    from check_table import Sim
+    from poker import bots
+    s = Sim(people)
+    t, ids = s.t, s.ids
+    if long:
+        for i, name in enumerate(("Wilhelmina Longworth", "Bartholomew Williams", "Maximiliane Hohenau")[:people]):
+            t.people[ids[i]].name = name
+    t.openface = True
+    t.command(ids[0], {"type": "openface_ask", "to": ids[1:], "terms": {"point": point, "stop": stop, "jokers": jokers}}, s.now)
+    ask = t.openface_game["asks"][-1]["id"]
+    if land:
+        real, t._face_deal = t._face_deal, lambda m, now: (m["fantasy"].update({ids[k]: n for k, n in land.items()}), real(m, now))
+    for p in ids[1:]:
+        t.command(p, {"type": "openface_answer", "ask": ask, "ok": True}, s.now)
+    if land:
+        del t._face_deal
+    rng, out = random.Random(number), {}
+
+    def see() -> dict:
+        s.version += 1
+        return json.loads(json.dumps({**t.state_for(ids[0], s.now), "type": "state", "now": int(s.now * 1000), "version": s.version}))
+
+    out["first"] = see()
+    while (m := t.openface_game["matches"][-1])["deal"]:
+        pid = next(iter(m["until"]))
+        v = next(x for x in t.view_for(pid, s.now)["openface"]["matches"] if x["match"] == m["id"])
+        have, seat = v["hand"]["mine"], m["people"].index(pid)
+        move = bots.ofc_set({"ofc": v["hand"], "you": {"seat": seat}}, rng, 3)
+        move.pop("type")
+        if ids.index(pid) in fouls:
+            left = [n - len(r) for n, r in zip((3, 5, 5), next(x for x in v["hand"]["players"] if x["seat"] == seat)["rows"])]
+            best = sorted((k for n in ("front", "middle", "back") for k in move[n]), key=lambda k: "23456789TJQKAX".index(have["cards"][k]["card"][0]), reverse=True)
+            move.update({n: [best.pop(0) for _ in range(min(left[i], len(best)))] for i, n in enumerate(("front", "middle", "back"))})
+        if pid == ids[0]:
+            out[f"turn-{have['round']}"] = see()
+        t.command(pid, {"type": "openface_set", "match": m["id"], **move}, s.now)
+        if pid == ids[0]:
+            out["set"] = see()
+    out["end"] = see()
+    return out
+
+
+SCENES = {"plain-2": {"people": 2}, "plain-3": {"people": 3}, "jokers-2": {"people": 2, "jokers": True, "fouls": (1,), "number": 2}, "jokers-3": {"people": 3, "jokers": True, "fouls": (2,), "number": 3},
+          "foul-2": {"people": 2, "fouls": (0,)}, "foul-3": {"people": 3, "fouls": (0, 1), "stop": 10}, "land-2": {"people": 2, "land": {0: 17}, "jokers": True}, "land-3": {"people": 3, "land": {0: 14, 1: 17}, "jokers": True},
+          "names-3": {"people": 3, "long": True, "land": {1: 16}, "stop": 10, "point": 1000}, "over-2": {"people": 2, "fouls": (1,), "stop": 10}}
+
+
+async def rows(browser, only: str = "") -> str:
+    import mimetypes
+    from urllib.parse import urlparse
+    seen, tags = 0, 0
+    for name, how in SCENES.items():
+        if only and not name.startswith(only):
+            continue
+        states, now = scene(**how), {}
+        shapes = {k: v for k, v in states.items()}
+
+        async def files(route):
+            path = urlparse(route.request.url).path
+            f = ROOT / "poker/static" / (path.removeprefix("/static/") if path.startswith("/static/") else "openface.html")
+            await (route.fulfill(body=f.read_bytes(), content_type=mimetypes.guess_type(f.name)[0] or "font/woff2") if f.is_file() else route.fulfill(status=204))
+
+        def socket(ws):
+            now["ws"] = ws
+            ws.on_message(lambda x: json.loads(x)["type"] == "ping" and ws.send(json.dumps({"type": "pong", "t": json.loads(x)["t"], "now": now["state"]["now"]})))
+            ws.send(json.dumps(now["state"]))
+
+        for size, (w, h) in SIZES.items():
+            ctx = await browser.new_context(viewport={"width": w, "height": h}, device_scale_factor=2 if w < 900 else 1)
+            await ctx.route("**/*", files)
+            page = await ctx.new_page()
+            page.on("pageerror", lambda e: found.append(f"{name}: {e}"))
+            await page.route_web_socket(re.compile("/ws$"), socket)
+            now["state"] = shapes["first"]
+            await page.goto("http://table.test/t/" + "x" * 16 + "/openface")
+            await page.wait_for_selector(".ofc:visible")
+            await page.evaluate("document.fonts.ready")
+            places: dict = {}
+
+            async def still(moment: str) -> None:
+                """Nothing that was there before may have moved, not by a tenth of a pixel."""
+                for k, v in (await page.evaluate(PLACES)).items():
+                    was = places.setdefault(k, (moment, v))
+                    if off := max(abs(x - y) for x, y in zip(was[1], v)):
+                        found.append(f"{name} {size}: {k if not k.startswith('card') else 'a card'} {'moves' if off > .05 else 'is off'} by {off:.1f} px from {was[0]} to {moment}")
+
+            for moment, state in shapes.items():
+                now["state"] = state
+                now["ws"].send(json.dumps(state))
+                if moment != "end":
+                    await page.wait_for_timeout(200)
+                    await page.wait_for_function("() => !document.getAnimations().some(a => a.playState === 'running' && a.effect.getComputedTiming().duration < 1500)")  # the cards have flown
+                    if moment.startswith("turn") and (moment == "turn-5" or moment == "turn-0"):  # all of yours set, and the last one still to be sent
+                        for _ in range(13):
+                            if await page.locator(".set3:visible").count():
+                                break
+                            free = page.locator(".mine3 .slot3:not(:has(.card))").last
+                            await free.click()
+                            await page.wait_for_timeout(30)
+                        await page.wait_for_timeout(400)
+                    await still(moment)
+                else:
+                    if name in ("plain-2", "plain-3"):
+                        for k in range(16):  # while it is told
+                            await page.wait_for_timeout(400)
+                            await still(f"{k * .4:.1f} s into the end")
+                    else:
+                        await page.wait_for_selector(".ofc.over3")
+                        await page.evaluate("Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange'))")
+                        await page.wait_for_timeout(700)
+                        await page.wait_for_selector(".sums3:visible")
+                    await still("the end")
+                if moment in ("first", "turn-0", "turn-5", "end", "set"):
+                    small = "your cards are 3[45] wide" if size == "side" and "land" in name else "-"  # a phone on its side with two lines of cards to set
+                    found.extend(f"{name}-{moment} {size}: {x}" for x in [*await page.evaluate(ROWS), *await page.evaluate(AROUND)] if not re.fullmatch(small, x))
+                    await page.screenshot(path=OUT / f"{name}-{moment}-{size}.png")
+                    seen += 1
+                    tags += await page.locator(".row3 > p:not(:empty)").count()
+            await ctx.close()
+    return f"{seen} moments measured, {tags} tags"
+
+
 async def main(a) -> int:
     base, failed = f"http://127.0.0.1:{a.port}", 0
     with tempfile.TemporaryDirectory(dir=OUT) as folder:
@@ -400,7 +533,14 @@ async def main(a) -> int:
             async with async_playwright() as pw:
                 browser = await pw.chromium.launch()
                 try:
-                    for i, step in enumerate(a.steps or ["table", "three", "alone"]):
+                    for i, step in enumerate(a.steps or ["rows", "table", "three", "alone"]):
+                        if step.startswith("rows"):
+                            try:
+                                print(step, "ok:", await rows(browser, step[5:]))  # rows:foul for one kind of them
+                            except Exception:
+                                failed += 1
+                                print(step, "FAILED", traceback.format_exc()[-1500:])
+                            continue
                         w = World(browser, base, step, i)
                         try:
                             print(step, "ok:", await {"table": table, "three": three, "alone": alone}[step](w))
@@ -424,7 +564,7 @@ async def main(a) -> int:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("steps", nargs="*", metavar="table|three|alone")
+    ap.add_argument("steps", nargs="*", metavar="rows[:scene]|table|three|alone")
     ap.add_argument("--out", default=str(Path.home() / "data/mixed-games/shots/ofc/side"))
     ap.add_argument("--port", type=int, default=free_port())
     args = ap.parse_args()

@@ -13,16 +13,17 @@ const RULES = ["For two or three. What a point is worth and the stop loss are ag
   "The stop loss and what you have won are set aside in your bankroll while you play. Your stack is not touched. The result is on your line in the ledger.",
   "Fantasyland is gone when the match is over or you leave it.", "If you leave after this hand, with two the match is over, with three the others play on.",
   "Out of time: your cards are set for you. After a whole hand of that you are out. If you leave in a hand, it is set for you and counts."];
-const WHY = { stop: (n) => `${n} reached the stop loss`, left: (n) => `${n} left`, away: (n) => `${n} did not answer`, done: () => "the game was ended", off: () => "the host turned matches off", closed: () => "the table is closed", fault: () => "something went wrong, and the last hand does not count" };
+const WHY = { stop: " reached the stop loss.", left: " left.", away: " did not answer.", done: "The game was ended.", off: "The host turned matches off.", closed: "The table is closed.", fault: "Something went wrong, the last hand does not count." }; // the first three after a name
 
 let s = null, looking = "", past = "", offline = false; // looking: a match of others. past: one that is over and has been put away
 const buzz = (p) => { if (navigator.vibrate && navigator.userActivation?.hasBeenActive) navigator.vibrate(p); };
 const { body, send, clock } = mountBeside(root, { title: "Open-face", rules, onState, onOnline: (on) => { offline = !on; setTimeout(() => { document.getElementById("offline").hidden = !offline; }, on ? 0 : 1500); }, refused: "Open-face is for people at the table." });
 const live = el("p", { class: "live", "aria-live": "polite" }), asks = el("div", { class: "calls" }), stops = el("p", { class: "stops" }), felt = el("div", { class: "ptable" }), foot = el("div", { class: "after" }), door = el("div", { class: "door" });
 body.append(live, asks, el("div", { class: "play" }, stops, felt, foot), door);
-const play = body.querySelector(".play"), back = root.querySelector("header a");
+const play = body.querySelector(".play"), back = root.querySelector("header a"), title = root.querySelector("header h1");
 back.addEventListener("click", (e) => { if (s?.table.practice) { e.preventDefault(); leavePractice(send); } });
-const ofc = mountOfc({ root: felt, now: clock.now, fmt: num, stands: signed, live: (t) => text(live, t), buzz, redraw: draw, idle: draw, outWords: "Leave after this hand",
+const ofc = mountOfc({ root: felt, now: clock.now, fmt: num, stands: signed, live: (t) => text(live, t), buzz, redraw: draw, idle: draw, outWords: "Leave after this hand", under: 44,
+ 
   send: (_, x) => send("openface_set", { match: shown().match, ...x }), sitOut: () => leave(shown()) });
 
 const mine = (m) => [...m.people, ...m.joining].some((p) => p.person === s.you.id);
@@ -67,20 +68,32 @@ function draw() {
   play.hidden = !board;
   drawAsks();
   if (board) {
-    const to = (p) => Math.max(0, m.stop + p.points);
-    if (!telling) text(stops, m.over ? "" : `Points to the stop loss: ${m.people.map((p) => `${p.person === s.you.id ? "you" : p.name} ${to(p)}`).join(", ")}`);
-    stops.hidden = !!m.over;
+    if (!telling) standing(m);
     after(m, telling);
   }
+  text(title, board && m.over && !telling ? "Match over" : "Open-face");
   doors(board ? null : m);
 }
 
+/** The line above the table, always one: how far everybody is from the stop loss, and at the end why it is over and who won what. Only names give way when it gets long. */
+let stood = "";
+function standing(m) {
+  const by = m.people.find((p) => p.person === m.over?.by), who = (p) => (p.person === s.you.id ? "you" : p.name), big = (w) => w[0].toUpperCase() + w.slice(1);
+  const L = m.over ? [[by ? big(who(by)) : "", WHY[m.over.why]], ...m.people.map((p, i, all) => [big(who(p)), ` ${p.net ? signed(p.net) : "even"}${i < all.length - 1 ? "," : ""}`])]
+    : [["", "Points to the stop loss:"], ...m.people.map((p, i, all) => [who(p), ` ${Math.max(0, m.stop + p.points)}${i < all.length - 1 ? "," : ""}`])];
+  if (stood === (stood = JSON.stringify(L))) return;
+  stops.classList.toggle("over", !!m.over);
+  stops.classList.toggle("long", m.over?.why === "stop" && L.flat().join("").length > 58); // on a phone the amounts say who that was
+  stops.replaceChildren(...L.flatMap(([name, more]) => [el("span", { class: /^you$/i.test(name) ? "all" : "" }, name && el("b", {}, name), more), " "]));
+  if (m.over && !first) text(live, `Match over. ${stops.textContent}`);
+}
+
 let count = 0, footed = "";
-/** Under the end of a hand: when the next one comes, or that it is over and what then. */
+/** After a hand: when the next one comes, or what one can do when the match is over. */
 function after(m, telling) {
   clearTimeout(count);
   foot.hidden = m.running;
-  foot.style.visibility = telling ? "hidden" : ""; // it has its room from the start of the end, or all rows change their size once more
+  foot.style.visibility = telling ? "hidden" : "";
   if (foot.hidden) return void (footed = "");
   const own = m.people.some((p) => p.person === s.you.id), o = s.you.openface, others = m.people.filter((p) => p.person !== s.you.id);
   const free = own && !!o?.open && !o.sent && !o.match, can = free && others.every((p) => { const x = s.people.find((y) => y.id === p.person); return !!x && mayAsk(s, x); });
@@ -89,13 +102,11 @@ function after(m, telling) {
     footed = shape;
     const terms = { point: m.point, stop: m.stop, jokers: m.jokers }, ids = others.map((p) => p.person), off = (b) => { b.disabled = !can; return b; };
     const again = (e) => run(send("openface_ask", { to: ids, terms }), e.currentTarget, null, { own_limit: "Your bankroll does not reach that far any more.", illegal: "That is not possible now." });
-    foot.replaceChildren(...[el("p"), ...(m.over ? [free && off(button("Play again", again, "btn white")), free && off(button("Other terms", () => askMatch(send, s, others, terms))), button("Close", () => { past = m.match; looking = ""; draw(); })]
-      : [own && button("Leave the match", () => leave(m))])].filter(Boolean));
+    const now = `${num(m.point)} a point, ${m.jokers ? "two" : "no"} jokers`; // what Play again plays: whoever wants it otherwise sees that here, and Other terms begins with the same
+    foot.replaceChildren(...(m.over ? [free && off(el("button", { type: "button", class: "btn white again", title: termWords(terms), onclick: again }, "Play again", el("small", {}, now))), free && off(button("Other terms", () => askMatch(send, s, others, terms))), button("Close", () => { past = m.match; looking = ""; draw(); })]
+      : [el("p"), own && button("Leave the match", () => leave(m))]).filter(Boolean));
   }
-  if (m.over) {
-    const by = m.people.find((p) => p.person === m.over.by), why = WHY[m.over.why](by?.person === s.you.id ? "you" : by?.name);
-    text(foot.firstChild, `The match is over: ${why}. ${m.people.map((p) => `${p.person === s.you.id ? "You" : p.name} ${p.net ? signed(p.net) : "even"}`).join(", ")}`);
-  } else {
+  if (!m.over) {
     text(foot.firstChild, `Next hand in ${Math.max(0, Math.ceil(((m.next || 0) - clock.now()) / 1000))} s${m.joining.length ? `, with ${names(m.joining)}` : ""}`);
     count = setTimeout(draw, 500);
   }

@@ -2194,7 +2194,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     turnOver() { words() /* a flop may follow at once */; for (const p of P) if (!p.i) { p.word = ''; rest(p); } else { drew(p); p.el.classList.remove('beside', 'far'); p.ce.forEach(c => { if (c.code) blank(c); c.style.zIndex = ''; c.open = c.pub = false; }); if (p.ce.length) p.ce.forEach((c, i) => { const [x, y, r, s] = spot(p, i, p.ce.length); mv(c, x, y, {r, s, ms: 420}); }); } }});
   house = mountRound({root, stage, P, geo: () => g, choose: $('.choose'), send, now: serverNow, idle() { draw(); idle(); }, fmt, live, buzz, note, mkCard, face, turnUp, upNow, put, mv, dealTo, mkChips, lean, slide, outside, pan, peel: {...peel, see: p => { $('.bends').hidden = true; peel.see(p); }},
     under() { msgBase = under(); if (!msg.t) baseNote(); }, redraw(s) { S = s; draw(); }});
-  ofc = mountOfc({root, send, now: serverNow, fmt, live, buzz, redraw(s) { S = s; draw(); }, idle() { draw(); if (S.flip) ofc.play(false, true); idle(); }, sitOut: () => $('.sit').onclick()});
+  ofc = mountOfc({root, send, under: 48, now: serverNow, fmt, live, buzz, redraw(s) { S = s; draw(); }, idle() { draw(); if (S.flip) ofc.play(false, true); idle(); }, sitOut: () => $('.sit').onclick()});
   return {
     // For choose.js: a place over the action buttons, which are away while anything is in it, and the seat that decides with its time running.
     choose: $('.choose'), highlight,
