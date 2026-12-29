@@ -462,7 +462,7 @@ export function mountRound(k) {
     question() {
       if (!h) return "";
       if (h.phase === "done") return told ? outcome() : "";
-      if (h.phase === "bets") { const n = h.players.filter((p) => p.seat !== h.bank && !p.said).length; return mine()?.said || h.bank === S.you.seat ? `Waiting for ${n}. ${secs()}` : `Place your bets. ${secs()}`; }
+      if (h.phase === "bets") { const n = h.players.filter((p) => p.seat !== h.bank && !p.said).length; return mine()?.said || h.bank === S.you.seat ? `Waiting for ${n}. ${secs()}` : `Place your bets against ${nameOf(h.bank)}. ${secs()}`; }
       return timer || h.sides ? "" : h.legal ? h.players.find((p) => p.seat === S.you.seat).hands.length > 1 ? `Your ${h.at ? "second" : "first"} hand` : "Your turn" : k.geo().big ? `${nameOf(h.to_act)} is playing` : "";
     },
     /** Baccarat: where the card lies large that is being peeled. Below everybody's chips: on a wide table on its own side of your plate, on a phone above it. */
