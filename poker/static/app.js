@@ -24,7 +24,7 @@ import { askAdd, boughtWords, limitsForm, mayAdd, usualRebuy } from "./buyin.js"
 import { notifyTurn, turnSeen, unpack } from "./prefs.js";
 import { newsWords, paidLine } from "./extras.js";
 import { askedAgo, askEnd, askFlip, sideRows, askBankroll, askGiveSeat, askLeave, nowWatching, askMove, askPick, bankrollAsk, canPick, comesDouble, copyLink, nth, dealersChoice, dialog, el, gameName, gamesForm, blindsRow, hush, icon, mountPanel, MOST, NAME, openBankrolls, openRebuys, run, toast, undrawn,
-  askSide, beyond, rebuyBelow, nameGames, rebuyMore, shortName, showSettle, leftToBuy, why } from "./panel.js";
+  askSide, beyond, rebuyBelow, nameGames, rebuyMore, shortName, leftToBuy, why } from "./panel.js";
 
 const $ = (id) => document.getElementById(id);
 const code = location.pathname.startsWith("/t/") ? location.pathname.slice(3) : null;
@@ -543,7 +543,7 @@ function tellRest() {
   const s = room.sync.told(), behind = room.sync.behind();
   if (s !== room.told || behind !== room.behind) {
     if (s !== room.told) try { room.panel.update(s); } catch (e) { broke("panel", e); }
-    if (s !== room.told) { const here = room; lastRound(code, room.told, s, room.table.note || (() => {}), () => { if (room !== here) return; room.panel.open("ledger"); if (!document.querySelector("dialog[open]")) showSettle(s); }); }
+    if (s !== room.told) { const here = room; lastRound(code, room.told, s, room.table.note || (() => {}), () => { if (room !== here) return; room.panel.open("ledger"); if (!document.querySelector("dialog[open]")) room.panel.settle(); }); }
     room.told = s;
     room.behind = behind;
     if (s === room.state) record();
@@ -570,13 +570,13 @@ function drawOver(s) {
     room.asked = true;
     status(code).then((x) => { info = x; if (room) { box.shape = null; drawOver(room.told); } }).catch(() => {});
   }
-  const mine = s.you.watching && !host ? info.done?.ledger && info.done : { ledger: s.ledger, paid: s.done.paid, you: [s.you.id, ...s.ledger.filter((r) => r.mine).map((r) => r.person)] };
+  const mine = s.you.watching && !host ? info.done?.ledger && { ...info.done, payments: s.payments } : { ledger: s.ledger, payments: s.payments, you: [s.you.id, ...s.ledger.filter((r) => r.mine).map((r) => r.person)] };
   const shape = JSON.stringify([s.table.title, s.done, mine, host]);
   if (box.shape === shape) return;
   box.shape = shape;
   const again = async (e) => { const btn = e.currentTarget; btn.disabled = true; try { location.href = `/t/${(await post(code, "again", {})).code}`; } catch (x) { toast(why(x)); btn.disabled = false; } };
   box.replaceChildren(...overPage({
-    title: s.table.title, at: s.done.at, ...mine, tick: s.you.watching && !host ? null : (p, paid) => run(send("paid", { ...p, paid })).then(() => { box.shape = null; }),
+    title: s.table.title, at: s.done.at, ...mine, ...(s.you.can.includes("paid") ? { now: () => room.state, send } : {}),
     actions: [s.done.next ? [...NEXT, "white"] : host && ["Play again at a new table", again, "white"], host && ["Open this game again", (e) => run(send("finish", { on: false }), e.currentTarget)]].filter(Boolean),
   }));
 }
@@ -748,7 +748,7 @@ function noticesFor(s) {
     if (!can("settings")) { /* the felt says who we are waiting for */ }
     else if (ready < 2) out.length || add("alone", "Send friends the link. Starting needs 2 players.", ["Copy link", () => copyLink(code), "white"]);
     else add("start", `${ready} players are ready.`, copy, ["Start", go("start"), "white"]);
-  } else if (s.last_round?.over && s.table.status === "paused") midway(s) || add("over", "The last round is over.", !can("finish") && ["Settle up", () => showSettle(room.state)], can("start") && ["Play on", go("start")], can("finish") && ["End the game", () => askEnd(send, room.state), "white"]);
+  } else if (s.last_round?.over && s.table.status === "paused") midway(s) || add("over", "The last round is over.", !can("finish") && ["Settle up", () => room.panel.settle()], can("start") && ["Play on", go("start")], can("finish") && ["End the game", () => askEnd(send, room.state), "white"]);
   else if (s.table.status === "paused" && can("start")) add("paused", midway(s) ? "Pausing after this hand." : "The game is paused.", ["Resume", go("start"), "white"]);
   else if (s.table.status === "paused") paused();
   else if (s.table.status === "playing" && !s.table.practice && ready < 2 && !midway(s)) add("few", "Dealing needs 2 players with chips.", copy);

@@ -220,14 +220,14 @@ def test_over_real_sockets(tmp_path, monkeypatch):
         players[0].do("approve", request=request["id"])
         watcher.open()
         players[0].do("start")
-        ended, phases = set(), set()
-        for step in range(1500):
+        ended, phases, want = set(), set(), {(g, x) for g in ("auction", "auctionplo") for x in ("bids", "picks", "look", "over")}
+        for step in range(4000):  # as many as it takes: how fast hands end is chance
             st = players[0].state
             if st["hand"]:
                 phases.add((st["hand"]["game"], (st["hand"].get("auction") or {}).get("phase")))
                 if st["hand"]["done"]:
                     ended.add(st["hand"]["hand"])
-            if len(ended) >= 6:
+            if len(ended) >= 6 and want <= phases:
                 break
             if step % 9 == 4:
                 p = rng.choice([*players, watcher])
@@ -244,7 +244,7 @@ def test_over_real_sockets(tmp_path, monkeypatch):
                         if p.send(kind, **reply).get("ok"):
                             wait_for(lambda: len(p.states) > seen)
             time.sleep(.03)
-        assert len(ended) >= 6 and {(g, x) for g in ("auction", "auctionplo") for x in ("bids", "picks", "look", "over")} <= phases, phases
+        assert len(ended) >= 6 and want <= phases, (len(ended), phases)
     n = 0
     for p in [*players, stranger, watcher]:
         for text in p.got:

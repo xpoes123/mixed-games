@@ -8,6 +8,14 @@ import { button, dialog, el, run } from "./panel.js";
 
 const HOST = "host", PLAYERS = "players";
 export const NEWS = [
+  { id: "2026-12-29c", date: "December 29", lines: [
+    "Baccarat: normal casino rules, 5% commission on Banker",
+    "Passing games: see who passes to you, too",
+    "Settle up: write down who already paid whom, any time",
+  ], host: [
+    "Let them flip: say yes to a flip without being in it",
+    "A bank can take bigger bets in baccarat: Tie has its own max",
+  ] },
   { id: "2026-12-29b", date: "December 29", lines: [
     "Open-face Chinese for 2 or 3 players, when you pick the game",
     "Fantasyland from queens up, and points go by the row",
@@ -95,7 +103,7 @@ export const NEWS = [
     ], note: "All in Settings, Host." },
   ] },
 ];
-const HOLD = "poker.news", KEEP = 5; // in this browser: the newest entry that was seen. How many entries the list shows
+const HOLD = "poker.news", KEEP = 6; // in this browser: the newest entry that was seen. How many entries the list shows
 const newest = NEWS[0], asked = new Set();
 
 /** null: nothing kept here yet. "~" is after every id: nothing is told where it could not be remembered, nor to a test that did not ask. */

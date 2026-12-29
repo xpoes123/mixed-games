@@ -222,6 +222,7 @@ def test_a_restart_in_the_middle(turns, old):
         state, hand = json.loads(json.dumps(a.dump()))
         for k in ("peel", "turned"):
             hand["house"].pop(k)
+        hand["house"] |= {"game": "baccarat"}  # but what is paid is told by `fee`, and a version from before that calls it off: tests/test_house.py
         b = Table.load(state, hand, a.clock, NOW)
         for p in b.people.values():
             b.set_online(p.id, True, NOW)

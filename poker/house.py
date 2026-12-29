@@ -4,19 +4,22 @@
 While a round runs it is `Table.hand`, in place of a poker hand: so it is stored, held for an update, voided and waited for in the same way.
 Stacks do not change until it is over. Nothing here may put a card in an exception message or a log.
 
-The rules are chosen so that nobody has an edge worth the name. tools/bank_odds.py measures it and says what the other rules would give.
+In blackjack and the side bets the rules are chosen so that nobody has an edge worth the name; baccarat is the one of every casino. tools/bank_odds.py measures it and says what other
+rules would give.
 
 Blackjack: two packs, shuffled for every round. The bank stands on every 17 and looks for a blackjack at once. A blackjack pays 3 to 2, and bets
 are even amounts so that this is never rounded. Double on any first two cards, also after a split. One split for each player, any two cards of the
 same worth, aces too, and those are played on like any hand. No insurance, no surrender. All cards of the players lie open, only the bank's second
 card does not.
-Baccarat: punto banco, one pack. Player and banker pay 1 to 1. On a tie they get their bets back, but one at 0, 1 or 2 counts as a win for the
-player's side: that makes up for the banker drawing last. A tie pays 9 to 1, or 11 to 1 when both sides took a third card.
+Baccarat: punto banco, one pack. Player pays 1 to 1, banker the same less a commission of 5 %, which stays with the bank. On a tie both get their bets back, and a bet on it pays 8 to 1.
+What a win on the banker pays is rounded down to a whole chip (or cent), but is at least 1: nobody wins nothing.
+Until December 29 there was no commission: a tie at 0, 1 or 2 counted as a win for the player's side, and a tie paid 9 to 1, or 11 to 1 when both sides took a third card. A round from then has
+no `fee` and is paid by that. The other way round, a version from before the commission cannot read a round that has one (`dump`): it calls it off, and nobody has lost anything.
 
 The bank sets the max bet, the most that one player may bet, and every bet up to it is good. Whoever loses more than their stack, the bank or a player, pays the rest
 from their bankroll: an automatic buy-in when the round is over, see `Table._from_bankroll`. Only somebody's own limit can stop that, so `purses` has for each seat the
 most it can lose, None without a limit. The max bet of a bank with a limit is so low that it can pay whatever happens (`WORST`): then nothing in the round is ever
-refused because of the bank, and nobody can read its limit off that.
+refused because of the bank, and nobody can read its limit off that. A tie pays so much that it has a max of its own (`tie_top`): what such a bank can still pay, as a round number.
 With `sides_on` there are small side bets too, see poker/sidebets.py: up to a fifth of the max bet each, only together with a bet, and paid when the round is over.
 They are decided by the first cards, and kept from then on (`side_made`), as a split moves those. The bank's worst case has them in it (`worst`).
 Baccarat may be peeled, see `turned`: whoever bet the most on a side turns that side's cards, as in a casino. The whole round is dealt in one go, as without it; what still lies
@@ -34,14 +37,16 @@ from poker.engine import CARDS, IllegalAction, seal
 
 GAMES = {"blackjack": {"name": "Blackjack", "packs": 2, "spots": ("hand",)},
          "baccarat": {"name": "Baccarat", "packs": 1, "spots": ("player", "banker", "tie")}}
-LOW_TIE = 2  # a tie up to here wins for the player's side
-TIE, LONG_TIE = 9, 11  # what a tie pays, and with six cards. A low tie always has six
+FEE = 5  # percent of a win on the banker, for the bank
+TIE = 8
+LOW_TIE, OLD_TIE, LONG_TIE = 2, 9, 11  # only for rounds without a fee: a tie up to here wins for the player's side, what a tie pays, and with six cards
 MAX_PAST = 20
-# What the bank gains on average, in percent of what is bet: from, to. In blackjack against the best play and against a sensible friend, in baccarat by where the bets are.
+# What the bank gains on average, in percent of what is bet: from, to. In blackjack against the best play and against a sensible friend, in baccarat on banker and on player
+# (on a tie it is 15.746, which would say nothing about a usual round).
 # From tools/bank_odds.py, which reads them here; tests/test_house_odds.py measures them again.
-EDGE = {"blackjack": (.055, .911), "baccarat": (-.034, .046)}
+EDGE = {"blackjack": (.055, .911), "baccarat": (1.012, 1.286)}
 WAITS = (0, 2, 3, 5)  # orbits before somebody can be the bank again. No 1: the button never comes back sooner, so that would be no wait
-WORST = {"blackjack": 4, "baccarat": LONG_TIE}  # times their bet, the most one player can win: a split with both hands doubled, a tie with six cards
+WORST = {"blackjack": 4, "baccarat": 1}  # times the max bet, the most one player can win: a split with both hands doubled. A tie pays TIE times its own max
 MAX_BET = 10_000_000  # table.MAX_CHIPS
 PAUSE = 2.6  # seconds before the first decision, while the page shows the deal
 DEALT, TURNED = 1.6, 1.9  # peeling: what the page needs to deal four cards and open the first, and to turn over a card that was peeled and get to the next. See PACE in static/house.js
@@ -73,7 +78,7 @@ def _new_deck(packs: int) -> dict:
 
 
 def _pay(spot: str, bet: int) -> int:
-    """The most this bet can win."""
+    """The most this bet can win where the bank has a `cap`: by the rules before the fee, which paid more."""
     return bet * 3 // 2 if spot == "hand" else bet * LONG_TIE if spot == "tie" else bet
 
 
@@ -87,15 +92,24 @@ def cover(game: str, stack: int, others: int) -> int:
     return _bet_for(GAMES[game]["spots"][0], stack // others)
 
 
-def worst(game: str, max_bet: int, sides: bool = False) -> int:
-    """The most one player can win from the bank."""
-    return max_bet * WORST[game] + sides * sidebets.side_max(max_bet) * sidebets.WORST[game]
+def worst(game: str, max_bet: int, sides: bool = False, tie_max: int = 0, tie: int = TIE) -> int:
+    """The most one player can win from the bank. They have one bet, so it is on a tie or not."""
+    return max(max_bet * WORST[game], tie_max * tie) + sides * sidebets.side_max(max_bet) * sidebets.WORST[game]
 
 
 def top_bet(game: str, purse: int | None, others: int, sides: bool = False) -> int:
     """The highest max bet of a bank that can lose this much in all. None: as much as a bet can be."""
     most = MAX_BET if purse is None else max(0, bisect_right(range(MAX_BET + 1), purse // others, key=lambda n: worst(game, n, sides)) - 1)
     return most - most % 2 if game == "blackjack" else most
+
+
+def tie_top(purse: int | None, others: int, max_bet: int, sides: bool = False) -> int:
+    """The most for a bet on the tie: the max bet, or if the bank cannot pay that to all of them 1, 2 or 5 and noughts. Everybody sees it, and the exact amount would say how far
+    the bank's limit goes. choose.js works it out too. 0: no bets on a tie."""
+    if purse is None or (n := (purse // others - sides * sidebets.side_max(max_bet) * sidebets.WORST["baccarat"]) // TIE) >= max_bet:
+        return max_bet
+    ten = 10 ** (len(str(n)) - 1)
+    return max((d * ten for d in (1, 2, 5) if d * ten <= n), default=0)
 
 
 # ---- the book: the best move by our own rules, for a hand and the bank's open card. Cards here are 1 for an ace to 10 for all tens ----
@@ -146,6 +160,8 @@ class Round:
         r.id, r.game, r.bank, r.cap, r.max_bet, r.start = round_id, game, bank, cap, max_bet, [list(s) for s in ring]
         r.purses = purses and dict(purses)
         r.sides_on = sides_on
+        r.tie_max = None if game != "baccarat" else tie_top(purses[bank], len(seats) - 1, max_bet, sides_on) if purses and max_bet else max_bet
+        r.fee = FEE if game == "baccarat" else 0  # by which rules it is paid
         r.side_bets = {}  # seat -> {side bet: amount}. Only who has a bet too
         r.side_made = {}  # seat -> {side bet: what it won with, or None}, from the deal on
         r.deck, r.used = _new_deck(GAMES[game]["packs"]), 0
@@ -166,18 +182,24 @@ class Round:
         if self.squeezed:
             # Kept as it was before the cards, and how far it has got. load() deals the same cards again, and so does a version from before there was peeling, after a rollback.
             kept |= {"betting": True, "used": 0, "sides": {k: [] for k in self.sides}, "turn": self.turn - self.turned - 1, "log": [e for e in self.log if e["type"] not in ("deal", "turn")]}
-        return {"v": 1, "house": {**kept, "peel": self.peel, "turned": None if self.done else self.turned, "bets": [[s, b] for s, b in self.bets.items()],
+        if self.fee:
+            del kept["game"]  # so that a version without the commission calls it off, and does not pay it by the old rules
+        return {"v": 1, "house": {**kept, "fee": self.fee, "peel": self.peel, "turned": None if self.done else self.turned, "bets": [[s, b] for s, b in self.bets.items()],
                                   "hands": [[s, h] for s, h in self.hands.items()], "purses": self.purses and [[s, n] for s, n in self.purses.items()],
-                                  "sides_on": self.sides_on, "side_bets": [[s, x] for s, x in self.side_bets.items()], "side_made": [[s, x] for s, x in self.side_made.items()]}}
+                                  "tie_max": self.tie_max, "sides_on": self.sides_on, "side_bets": [[s, x] for s, x in self.side_bets.items()], "side_made": [[s, x] for s, x in self.side_made.items()]}}
 
     @classmethod
     def load(cls, d: dict) -> "Round":
-        r, d = cls(), d["house"]
+        r, d = cls(), {"fee": 0, **d["house"]}
+        if d["fee"]:
+            d["game"] = "baccarat"
+        r.fee = d["fee"]
         for k in cls._KEPT:
             setattr(r, k, d.get(k) if k == "max_bet" else d[k])  # a round of the version before has none
         r.bets, r.hands = {s: b for s, b in d["bets"]}, {s: h for s, h in d["hands"]}
         r.purses = {s: n for s, n in d["purses"]} if d.get("purses") else None
         r.sides_on = d.get("sides_on", False)
+        r.tie_max = d.get("tie_max", r.max_bet if r.game == "baccarat" else None)  # before it had its own, a tie went up to the max bet, which was low enough for that
         r.side_bets, r.side_made = ({s: x for s, x in d.get(k, [])} for k in ("side_bets", "side_made"))
         r.peel, r.turned = d.get("peel", False), None
         if (n := d.get("turned")) is not None:
@@ -224,7 +246,7 @@ class Round:
 
     def at_stake(self, seat: int) -> int:
         """The most this seat can lose by what it has said so far. The bank stands behind the max bet for everybody."""
-        return worst(self.game, self.max_bet, self.sides_on) * len(self.players) if seat == self.bank else self._staked(seat)
+        return worst(self.game, self.max_bet, self.sides_on, self.tie_max or 0, TIE if self.fee else LONG_TIE) * len(self.players) if seat == self.bank else self._staked(seat)
 
     # ---- bets
 
@@ -236,7 +258,7 @@ class Round:
     def most(self, seat: int, spot: str) -> int:
         """The biggest bet of this seat now. The max bet of everybody else is set aside, whatever they have said so far, so only a tie can be limited by the bank."""
         if self.purses:
-            own = int(min(self.max_bet, self._purse(seat)))
+            own = int(min(self.tie_max if spot == "tie" else self.max_bet, self._purse(seat)))
             return own - own % 2 if spot == "hand" else own
         stack = dict(self.start)[seat]
         own = min(stack, self.max_bet or stack)
@@ -447,9 +469,12 @@ class Round:
         if self.game == "blackjack":
             return {s: sum(map(self._won, hands)) for s, hands in self.hands.items()}
         won, tie = self.winner(), self.winner() == "tie"
+        if self.fee:
+            pays = {"player": lambda n: n, "banker": lambda n: n * (100 - self.fee) // 100 or 1, "tie": lambda n: n * TIE}
+            return {s: pays[spot](bet) if spot == won else 0 if tie else -bet for s, (bet, spot) in self.bets.items()}
         low = tie and points(self._codes(self.sides["player"])) <= LOW_TIE
         times = {"player": 1 if low or won == "player" else 0 if tie else -1, "banker": -1 if low or won == "player" else 0 if tie else 1,
-                 "tie": -1 if not tie else LONG_TIE if len(self.sides["player"]) == len(self.sides["banker"]) == 3 else TIE}
+                 "tie": -1 if not tie else LONG_TIE if len(self.sides["player"]) == len(self.sides["banker"]) == 3 else OLD_TIE}
         return {s: bet * times[spot] for s, (bet, spot) in self.bets.items()}
 
     def stacks(self) -> dict[int, int]:
@@ -479,7 +504,7 @@ class Round:
         left, spots = self.stacks() if over else self.left(), GAMES[self.game]["spots"]
         return {
             "hand": self.id, "game": self.game, "name": GAMES[self.game]["name"], "phase": "bets" if self.betting else "done" if over else "play",
-            "turn": self.turn, "to_act": self.to_act, "at": self.at and self.at[1], "bank": self.bank, "cap": None if self.purses else self.cap, "max_bet": self.max_bet, "side_max": self.side_max, "cards": bank,
+            "turn": self.turn, "to_act": self.to_act, "at": self.at and self.at[1], "bank": self.bank, "cap": None if self.purses else self.cap, "max_bet": self.max_bet, "tie_max": self.tie_max, "fee": self.fee, "side_max": self.side_max, "cards": bank,
             "sides": {k: [{"down": True} if i is None else self.face(i) for i in self._lies(k)] for k in ("player", "banker")} if self.game == "baccarat" else None,
             "won": self.winner() if over and self.bets and self.game == "baccarat" else None,
             # what could be bet in all. Each player's own limit is in `most`
@@ -565,8 +590,9 @@ class HouseTable:
         first = max(0, min(sizes.index(usual) - 1, len(sizes) - 3))
         low = min(max(2, big), high)
         sides = {g: n for g in most if (n := top_bet(g, purse, others, True)) >= low}  # the same with side bets, where the bank can stand behind those too
-        return {"games": list(most), "sides": sides, "min": low, "max": high, "most": most, "usual": usual, "quick": sizes[first:first + 3],
-                "worst": {g: WORST[g] * others for g in most}, "side_worst": {g: sidebets.WORST[g] * others for g in sides}}  # times the max bet, and times the most for one side bet: the very most to lose
+        return {"games": list(most), "sides": sides, "share": None if purse is None else purse // others, "min": low, "max": high, "most": most, "usual": usual, "quick": sizes[first:first + 3],
+                # Times the max bet, the most on a tie and the most for one side bet: the very most to lose. share: what can be lost to each, which tie_top needs
+                "worst": {g: WORST[g] * others for g in most}, "tie_worst": TIE * others, "side_worst": {g: sidebets.WORST[g] * others for g in sides}}
 
     def _do_house_open(self, p, m, now: float) -> None:
         """In place of a poker game: one round with this player as the bank."""
@@ -613,7 +639,7 @@ class HouseTable:
                               {p.seat: self._can_pay(p) for p in players} if most else None, bool(most and plan.get("sides")), self.peel != "off")
         self.hand_number += 1
         self.logged = self.told = 0
-        self._record(now, "house_deal", number=self.hand_number, hand=self.hand_id, game=plan["game"], cap=self.hand.purses[bank.seat] if most else self.hand.cap, max_bet=most, sides=self.hand.sides_on, bank=bank.id,
+        self._record(now, "house_deal", number=self.hand_number, hand=self.hand_id, game=plan["game"], cap=self.hand.purses[bank.seat] if most else self.hand.cap, max_bet=most, sides=self.hand.sides_on, fee=self.hand.fee, bank=bank.id,
                      players=[{"seat": p.seat, "person": p.id, "name": p.name, "stack": p.stack} for p in players])
         self.deadline = now + self.clock.bets
         self._advance(now, moved=True)
