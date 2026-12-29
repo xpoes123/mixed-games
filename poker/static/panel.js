@@ -75,6 +75,7 @@ export const WHY = {
   done: "The game is over.", closed: "This table is not taking requests right now.", declined: "The host said no. You cannot ask again yet.",
   buy_full: "Your stack is as large as it may be bought here.", buy_range: "That is outside your own limits for this table.", no_match: "Nobody has more than you now.",
   rebuy_open: "You already asked. Wait for the host.", no_rebuy: "That was already answered or taken back.",
+  face_busy: "You have an open-face match or a challenge already.", face_taken: "They are in an open-face match already.", face_wait: "They said no a moment ago. Ask again later.",
   get too_many_chips() { return `That is more than ${num(MOST)} chips.`; }, already_member: "That browser already has a seat at this table.", busy: "Too many tables are open. Try again later.", origin: "Open the page from its own address.",
 };
 export const NAME = "That name does not work. Use letters of one alphabet only, and no invisible characters.";
@@ -197,6 +198,7 @@ export function ask({ title, body, fields = [], ok, danger, onOk, no }) {
   form.querySelector("input")?.select();
   return d;
 }
+const BESIDE = { openface: "open-face beside the game" }; // where the name of the game is not the word for it
 const say = (message) => Object.assign(new Error("say"), { say: message });
 
 /** Runs a command from a button: no double clicks, and a refusal is said out loud. */
@@ -363,9 +365,10 @@ export const openRebuys = (s) => s.you.can.includes("rebuy_answer") ? (s.rebuys 
 
 export const boughtIn = (s) => s.ledger?.find((r) => r.person === s.you.id)?.bought_in ?? 0;
 /** Chips you may still buy before your own limit, or null if you set none. */
-export const leftToBuy = (s) => s.you.limit ? Math.max(0, s.you.limit - boughtIn(s)) : null;
+export const held = (s) => s.you.held || 0; // bound in games beside this one
+export const leftToBuy = (s) => s.you.limit ? Math.max(0, s.you.limit - boughtIn(s) - held(s)) : null;
 /** Chips the host lets you buy without asking: the credit line, or what was agreed for you alone. Never past your own limit. */
-export const free = (s) => Math.max(0, Math.min(s.you.credit ? s.you.credit - boughtIn(s) : 0, leftToBuy(s) ?? Infinity));
+export const free = (s) => Math.max(0, Math.min(s.you.credit ? s.you.credit - boughtIn(s) - held(s) : 0, leftToBuy(s) ?? Infinity));
 
 /** Has just lost everything while the next hand waits, while the game for it is chosen, or when too few are left to deal one. */
 export const justBroke = (s) => s.you.can.includes("rebuy") && !!(s.rebuy_wait?.people.includes(s.you.id)
@@ -962,7 +965,7 @@ function ledgerView(send, now, log) {
   const row = (first) => {
     if (first.mine) return mineRow();
     let r;
-    const cells = [el("th", { scope: "row" }), el("td"), el("td"), el("td")], name = el("span"), joined = el("div"), side = el("small", { class: "bk", title: "Paid from the bankroll for side games and rounds with a bank. It is part of Bought in." });
+    const cells = [el("th", { scope: "row" }), el("td"), el("td"), el("td")], name = el("span"), joined = el("div"), beside = el("div", { class: "note", title: "Won or lost in a game beside the table. It is counted in Bought in, as chips taken away or brought." }), side = el("small", { class: "bk", title: "Paid from the bankroll for side games and rounds with a bank. It is part of Bought in." });
     const same = button("Same person as…", () => askSame(send, now(), r), "sub"), anew = button("", () => askAnew(send, now().comes_back.find((x) => x.line === r.person), r), "sub");
     cells[0].append(name, joined);
     return { node: el("tr", {}, cells), set(next) {
@@ -970,6 +973,7 @@ function ledgerView(send, now, log) {
       const s = now(), rake = r.person === "rake"; // nobody's: no plus, and no colour
       (rake ? ["Rake", "", "", num(r.net)] : [r.mine ? `${r.name} (you)` : r.left ? `${r.name} (left)` : r.name, num(r.bought_in), num(r.stack), signed(r.net)]).forEach((v, i) => text(i ? cells[i] : name, v));
       if (r.side) { text(side, `${num(r.side)} from bankroll`); joined.before(side); } else side.remove();
+      if (r.beside) { text(beside, Object.entries(r.beside).map(([x, n]) => `${signed(n)} at ${BESIDE[x] || x}`).join(", ")); joined.before(beside); } else beside.remove();
       const ask = r.left && r.person !== "earlier" && !rake && s.you.can.includes("merge") && !s.table.practice && !s.people.some((p) => p.id === r.person);
       if (ask === !same.parentNode) ask ? name.after(same) : same.remove(); // not only hidden: a row says nothing but its numbers
       const mine = s.comes_back?.find((x) => x.line === r.person);

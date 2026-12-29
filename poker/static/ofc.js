@@ -1,5 +1,6 @@
 // A hand of open-face Chinese: everybody's rows, your cards to set, and the end, in place of the oval that table.js draws.
-// table.js keeps the clock's sounds and what is asked after a hand. `k` is what it lends, see the end of mountTable.
+// table.js keeps the clock's sounds and what is asked after a hand. `k` is what it lends, see the end of mountTable. openface.js lends the same for a match beside the game,
+// and `stands` and `outWords`: how to write what is beside a name, and what the button on your own rows is called.
 import { button, dialog, el } from "./panel.js";
 import { ROOM, best, chain, isJoker, royalty, word } from "./ofcscore.js";
 import { num, signed } from "./money.js";
@@ -55,7 +56,7 @@ export function mountOfc(k) {
   const root = el("section", { class: "ofc", "aria-label": "Open-face Chinese", hidden: true }), others = el("div", { class: "others3" }), own = board(true);
   const line = el("p", { class: "say3", role: "status" }), hand = el("div", { class: "hand3" }), sums = el("div", { class: "sums3", hidden: true });
   const set = button("Set", () => send(), "btn white set3"), suits = button("By suit", () => { suited = !suited; render(); }, "btn suits3");
-  const out = el("button", { type: "button", class: "out3", onclick: () => k.sitOut() }, el("i"), "Sit out next hand");
+  const out = el("button", { type: "button", class: "out3", onclick: () => k.sitOut() }, el("i"), k.outWords || "Sit out next hand");
   const tray = el("div", { class: "tray3" }, line, hand, sums, el("div", { class: "acts3" }, suits, set));
   root.append(others, own.el, tray);
   own.more.append(out);
@@ -247,7 +248,7 @@ export function mountOfc(k) {
     const over = h.phase === "done", who = S.people.find((x) => x.id === p.person);
     b.name.textContent = isMe(p) ? "You" : p.name;
     b.chips.hidden = !!(land(p) && b !== own); // no room for both on a phone
-    b.chips.textContent = k.fmt(over && !told ? p.stack - p.result.net - p.result.bankroll : p.stack);
+    b.chips.textContent = (k.stands || k.fmt)(over && !told ? p.stack - p.result.net - p.result.bankroll : p.stack);
     b.dealer.hidden = h.button !== p.seat;
     const net = over && told ? p.result.net : 0;
     b.tag.textContent = over ? (net ? signed(net) : told ? "Even" : p.result.foul && seen.rows ? "Fouled" : "") : p.fantasy ? "Fantasyland" : who && (who.left ? "Left" : !who.connected || who.away ? "Away" : "");

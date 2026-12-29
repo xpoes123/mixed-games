@@ -1,0 +1,144 @@
+// The page of a match of open-face beside the poker game, or at a table that has nothing else: /t/CODE/openface. The rows are drawn by ofc.js, as at the table.
+import { mountBeside, tableLink } from "./beside.js";
+import { OVER, answer, askJoin, askMatch, askedWords, matchOf, matches, mayAsk, names, takeBack, termWords } from "./facedoor.js";
+import { num, signed } from "./money.js";
+import { mountOfc } from "./ofc.js";
+import { ask, askEnd, button, copyLink, el, keyed, run, showSettle, text } from "./panel.js";
+import { showRules } from "./rules.js";
+
+const code = location.pathname.split("/")[2], root = document.getElementById("openface");
+const RULES = ["Two people play, or three. Everybody sees what a point is worth and the stop loss before they say yes, and neither changes.",
+  "One hand follows the other. The match is over for all when somebody is down by the stop loss or more.", OVER,
+  "The stop loss is set aside from your bankroll while you play, together with what you have won. Your chips at the poker table are not touched. The result is on your line in the ledger.",
+  "Fantasyland holds in this match alone. When the match is over, or you leave it, it is gone.", "Leave after this hand ends it for you: with two the match is over, with three the others play on.",
+  "Out of time: your cards are set for you. Who lets that happen for a whole hand is out. If you leave the table in a hand, it is set for you and counts.",
+  "The poker game goes on meanwhile and waits for nobody."];
+const WHY = { stop: (n) => `${n} reached the stop loss`, left: (n) => `${n} left`, away: (n) => `${n} did not answer`, done: () => "the game was ended", off: () => "the host turned matches off", closed: () => "the table is closed", fault: () => "something went wrong, and the last hand does not count" };
+
+let s = null, looking = "", past = "", offline = false; // looking: a match of others. past: one that is over and has been put away
+const buzz = (p) => { if (navigator.vibrate && navigator.userActivation?.hasBeenActive) navigator.vibrate(p); };
+const { body, send, clock } = mountBeside(root, { title: "Open-face", rules, onState, onOnline: (on) => { offline = !on; setTimeout(() => { document.getElementById("offline").hidden = !offline; }, on ? 0 : 1500); }, refused: "Open-face is for people at the table." });
+const live = el("p", { class: "live", "aria-live": "polite" }), asks = el("div", { class: "calls" }), stops = el("p", { class: "stops" }), felt = el("div", { class: "ptable" }), foot = el("div", { class: "after" }), door = el("div", { class: "door" });
+body.append(live, asks, el("div", { class: "play" }, stops, felt, foot), door);
+const play = body.querySelector(".play"), back = root.querySelector("header a");
+const ofc = mountOfc({ root: felt, now: clock.now, fmt: num, stands: signed, live: (t) => text(live, t), buzz, redraw: draw, idle: draw, outWords: "Leave after this hand",
+  send: (_, x) => send("openface_set", { match: shown().match, ...x }), sitOut: () => leave(shown()) });
+
+const mine = (m) => [...m.people, ...m.joining].some((p) => p.person === s.you.id);
+/** Your match, or the one you look at, or the last one of yours that is over. */
+function shown() {
+  const L = matches(s);
+  return matchOf(s) || L.find((m) => m.match === looking) || L.findLast((m) => m.over && mine(m) && m.match !== past) || null;
+}
+const leave = (m) => run(send("openface_leave", { match: m.match, on: !m.people.find((p) => p.person === s.you.id)?.leaving }));
+
+/** The match as ofc.js knows a hand at the table. What stands beside a name is where they stand in the match. */
+function asTable(m) {
+  const me = m.hand.players.find((p) => p.person === s.you.id), own = m.people.find((p) => p.person === s.you.id), net = (id) => m.people.find((p) => p.person === id)?.net ?? 0;
+  return { people: m.hand.players.map((p) => s.people.find((x) => x.id === p.person) || { id: p.person, name: p.name, left: true }), timer: null,
+    you: { id: s.you.id, seat: me?.seat ?? 0, sitting_out: !!own?.leaving, can: own && !m.over ? [own.leaving ? "sit_in" : "sit_out"] : [] },
+    passing: { waiting: m.waiting.map((w) => ({ seat: m.hand.players.find((p) => p.person === w.person)?.seat, deadline: w.deadline, bank_deadline: w.deadline })) },
+    ofc: { ...m.hand, players: m.hand.players.map((p) => ({ ...p, stack: net(p.person), ...(p.result && { result: { ...p.result, next: m.over ? 0 : p.result.next } }) })) } };
+}
+
+let first = true;
+function onState(state) {
+  if (state.done?.over) return void location.replace(`/t/${code}`); // the results are there
+  s = state;
+  if (s.table.only) root.classList.add("alone");
+  back.hidden = !!s.table.only;
+  const m = shown();
+  if (m?.hand) { ofc.take(asTable(m), first); play.hidden = false; ofc.play(first, false); }
+  first = false;
+  draw();
+}
+
+function draw() {
+  if (!s) return;
+  const m = shown(), telling = m?.hand && ofc.busy(), board = !!m?.hand;
+  if (!board && ofc.on()) ofc.take({ you: s.you, people: [], ofc: null });
+  play.hidden = !board;
+  drawAsks();
+  if (board) {
+    const to = (p) => Math.max(0, m.stop + p.points);
+    if (!telling) text(stops, m.over ? "" : `Points to the stop loss: ${m.people.map((p) => `${p.person === s.you.id ? "you" : p.name} ${to(p)}`).join(", ")}`);
+    stops.hidden = !!m.over;
+    after(m, telling);
+  }
+  doors(board ? null : m);
+}
+
+let count = 0;
+/** Under the end of a hand: when the next one comes, or that it is over and what then. */
+function after(m, telling) {
+  clearTimeout(count);
+  foot.hidden = telling || m.running;
+  if (foot.hidden) return;
+  const kids = [], own = m.people.some((p) => p.person === s.you.id), o = s.you.openface;
+  if (m.over) {
+    const who = m.people.find((p) => p.person === m.over.by)?.name, others = m.people.filter((p) => p.person !== s.you.id);
+    kids.push(el("p", {}, el("b", {}, "The match is over"), who || m.over.by === null ? `: ${WHY[m.over.why](m.over.by === s.you.id ? "you" : who)}. ` : ". ", m.people.map((p) => `${p.person === s.you.id ? "You" : p.name} ${p.net ? signed(p.net) : "even"}`).join(", ")));
+    const can = own && others.every((p) => { const x = s.people.find((y) => y.id === p.person); return x && mayAsk(s, x); }), terms = { point: m.point, stop: m.stop, jokers: m.jokers };
+    kids.push(el("div", { class: "pair" }, own && o?.open && !o.sent ? button("Play again", (e) => run(send("openface_ask", { to: others.map((p) => p.person), terms }), e.currentTarget, null, { own_limit: "Your bankroll does not reach that far any more.", illegal: "That is not possible now." }), "btn white") : null,
+      own && o?.open && !o.sent ? button("Other terms", () => askMatch(send, s, others, terms)) : null, button("Close", () => { past = m.match; looking = ""; draw(); })));
+    if (own && o?.open && !o.sent && !can) kids.at(-1).querySelectorAll(".btn:not(:last-child)").forEach((b) => { b.disabled = true; });
+  } else {
+    const left = m.next ? Math.max(0, Math.ceil((m.next - clock.now()) / 1000)) : 0;
+    kids.push(el("p", {}, `Next hand in ${left} s${m.joining.length ? `, with ${names(m.joining)}` : ""}`), own && button("Leave the match", () => leave(m)));
+    count = setTimeout(draw, 500);
+  }
+  const shape = kids.map((k) => k && k.textContent).join("|") + kids.length;
+  if (foot.shape === shape && !m.over) return;
+  if (foot.shape === shape && [...foot.querySelectorAll("button")].map((b) => b.disabled).join() === [...kids].flatMap((k) => [...(k?.querySelectorAll?.("button") || [])]).map((b) => b.disabled).join()) return;
+  foot.shape = shape;
+  foot.replaceChildren(...kids.filter(Boolean));
+}
+
+/** Who asks something of you: to play, to join, or for a seat. */
+function drawAsks() {
+  const o = s.you.openface, L = [];
+  for (const a of o?.asks || []) L.push({ id: a.ask, words: `${askedWords(a, s.you.id)}${a.match ? "" : ` ${OVER}`}`, no: (b) => answer(send, a, false, b), yes: (b) => answer(send, a, true, b), labels: ["No thanks", "Accept"] });
+  if (s.table.only && s.you.can.includes("approve")) for (const r of (s.requests || []).filter((x) => !x.replaces)) L.push({ id: r.id, words: `${r.name} wants ${r.watch ? "to watch" : "to come in"}.${r.note ? ` "${r.note}"` : ""}`,
+    no: (b) => run(send("decline", { request: r.id }), b), yes: (b) => run(send("approve", { request: r.id }), b), labels: ["Decline", "Let in"] });
+  if (o?.sent) L.push({ id: `sent-${o.sent.ask}`, words: o.sent.match ? "You asked to join. Both have to agree." : `Waiting for ${names(o.sent.to.filter((p) => !o.sent.yes.includes(p.person)))}: ${termWords(o.sent)}.`, no: (b) => takeBack(send, o.sent, b), labels: ["Take it back"] });
+  keyed(asks, L, (x) => x.id, (x) => {
+    const words = el("p"), node = el("section", {}, words, el("div", {}, button(x.labels[0], (e) => x.no(e.currentTarget)), x.yes && button(x.labels[1], (e) => x.yes(e.currentTarget), "btn white")));
+    return { node, set: (y) => text(words, y.words) };
+  });
+}
+
+let shape = "", picked = null;
+/** Without a match: who could be asked, the matches of others, and at a table with nothing else the way in and out. */
+function doors(joining) {
+  const show = !shown()?.hand;
+  door.hidden = !show;
+  if (!show) return void (shape = "");
+  const o = s.you.openface, only = s.table.only, host = s.table.host === s.you.id, here = s.people.filter((p) => mayAsk(s, p)), L = matches(s).filter((m) => !m.over && !mine(m)), can = (c) => s.you.can.includes(c);
+  const next = JSON.stringify([joining?.match, o?.open, !!o?.sent, here.map((p) => [p.id, p.name]), L.map((m) => [m.match, m.people.length, m.joining.length]), host, s.people.length, only]);
+  if (next === shape) return;
+  shape = next;
+  picked = new Set(picked && [...picked].some((id) => here.some((p) => p.id === id)) ? [...picked].filter((id) => here.some((p) => p.id === id)) : here.slice(0, 2).map((p) => p.id));
+  const kids = [];
+  if (joining) kids.push(el("p", {}, "You play from the next hand on."));
+  else if (here.length && !o.sent) {
+    const go = button("", () => { const who = here.filter((p) => picked.has(p.id)); only ? run(send("openface_ask", { to: who.map((p) => p.id), terms: only }), go) : askMatch(send, s, who); }, "btn white wide");
+    const label = () => { const who = here.filter((p) => picked.has(p.id)); go.disabled = !who.length || who.length > 2; text(go, who.length > 2 ? "Two others at most" : who.length ? `Play with ${names(who)}` : "Pick who plays"); };
+    if (here.length > 1) kids.push(el("div", { class: "who" }, here.map((p) => el("label", { class: "check" }, el("input", { type: "checkbox", checked: picked.has(p.id), onchange: (e) => { picked[e.target.checked ? "add" : "delete"](p.id); label(); } }), p.name))));
+    label();
+    kids.push(go);
+    if (only) kids.push(el("p", { class: "note" }, `${termWords(only)}.`), button("Other terms", () => askMatch(send, s, here.filter((p) => picked.has(p.id)).slice(0, 2), only), "btn wide"));
+  } else if (!o?.sent && !L.length && !s.you.watching) kids.push(el("p", {}, only ? "Nobody else is here yet. Send the link to one or two friends." : "Nobody at the table can play now."));
+  for (const m of L) kids.push(el("div", { class: "pair" }, button(`Watch ${names(m.people)}`, () => { looking = m.match; first = true; onState(s); }), o?.open && !o.sent && m.people.length + m.joining.length < 3 && button("Ask to join", (e) => askJoin(send, m, e.currentTarget))));
+  if (only) {
+    kids.push(host && button("Copy the link for your friends", () => copyLink(code), `btn wide${here.length ? "" : " white"}`), button("Results and who pays whom", () => showSettle(s), "btn wide"));
+    if (can("finish")) kids.push(button("End the game", () => askEnd(send, s), "btn wide"));
+    else if (can("leave")) kids.push(button("Leave", () => ask({ title: "Leave the table?", body: "Your line in the ledger is kept.", ok: "Leave", onOk: () => send("leave") }), "btn wide"));
+  } else kids.push(tableLink("Back to the poker table"));
+  door.replaceChildren(...kids.filter(Boolean));
+}
+
+function rules() {
+  const d = showRules({ open: "ofc", games: [], banks: ["ofc"], table: s?.table || {} });
+  d.querySelector(".rules")?.prepend(el("details", { open: true }, el("summary", {}, "The match"), el("ul", {}, RULES.map((x) => el("li", {}, x)))));
+}
+addEventListener("keydown", (e) => { if (!document.querySelector("dialog[open]") && !e.target.matches?.("input") && !e.ctrlKey && !e.metaKey && !e.altKey && ofc.on() && ofc.key(e)) e.preventDefault(); });
