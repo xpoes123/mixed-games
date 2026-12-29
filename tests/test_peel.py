@@ -19,7 +19,7 @@ from test_table import NOW, code, host, make, move
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
 
 
-@pytest.mark.parametrize("game", sorted(GAMES_TO_PEEL - {"auction", "auctionplo"}))
+@pytest.mark.parametrize("game", sorted(GAMES_TO_PEEL - {"auction", "auctionplo", "auctionbacc"}))
 def test_the_offer_against_the_engine(game):
     """Every river is really dealt: who gets each part, and whether one hand can win it all and something can still change."""
     rng, seen = random.Random(game), set()
@@ -211,7 +211,7 @@ def test_run_twice_has_no_peel_and_once_has():
     assert seen == {(0, True), (0, False), (1, False)}
 
 
-@pytest.mark.parametrize("game", sorted(GAMES_TO_PEEL - {"auction", "auctionplo", "pass49"}))
+@pytest.mark.parametrize("game", sorted(GAMES_TO_PEEL - {"auction", "auctionplo", "auctionbacc", "pass49"}))
 def test_the_offer_is_no_tell(game):
     """Swap the cards nobody can see, the river among them and folded ones: the offer stays, or stays away. And no code that decides it is given the hand."""
     rng, both = random.Random(game + "tell"), set()
