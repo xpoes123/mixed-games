@@ -529,15 +529,10 @@ async def leave(w: World) -> str:
     await a.until("Leo to be gone", lambda s: all(p["name"] != "Leo" or p["left"] for p in s["people"]))
     line = next(r for r in a.state["ledger"] if r["name"] == "Leo" and r["left"])
     chips = f"{line['stack']:,}"
-    await b.button("Ask for a seat").click()
-    await expect(b.page.locator("#ask-back")).to_contain_text(f"You come back with {chips}")
-    await b.page.evaluate("document.getElementById('ask-more').open=true")
-    await expect(b.page.locator("#ask [name=stack]")).to_be_hidden()
-    await b.page.screenshot(path=SHOTS / "back-ask.png")
-    await b.page.locator("#ask").get_by_label("Your name", exact=True).fill("Leo")
-    await b.page.locator("#ask button.white").click()
+    await b.page.reload()  # the page as it is on coming back later
     await expect(b.page.locator("#say-text")).to_contain_text(chips)
-    await w.notice(a, f"Leo is back with {chips}", "Approve")
+    await b.page.screenshot(path=SHOTS / "back-ask.png")
+    await b.button("Take your seat again").click()  # who left by themselves asks nobody
     await a.until("Leo with the same chips", lambda s: any(r["name"] == "Leo" and not r["left"] and r["bought_in"] == line["bought_in"] for r in s["ledger"]))
     return "left mid hand, the others played on, and came back with the same chips"
 
