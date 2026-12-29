@@ -20,7 +20,7 @@ export const NEWS = [
       ["Ledger", "a total, and what is on the table"],
     ] },
     { title: "New for hosts", for: HOST, rows: [
-      ["Time", "type any number of seconds, to act and to pick a game"],
+      ["Any time you like", "to act and to pick: Settings, Host, Timers"],
     ] },
   ] },
   { id: "2026-12-28b", date: "December 28", lines: [
