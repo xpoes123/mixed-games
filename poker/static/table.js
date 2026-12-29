@@ -2,6 +2,7 @@
 // Everything on screen is set to its final place at once; motion is laid on top. Steps that must follow each other
 // (sweep, flop, show, win) sit in a queue, and a newer state runs whatever is left of it before drawing itself.
 import {snd} from './sound.js';
+import {mountRemind} from './remind.js';
 import {FACES, backOf, cfg, clothOf, isFun, moving, nextLook, onLook, railOf, setLook, stillOf} from './looks.js';
 import {amount, cardText, colourLine, fromBankroll, keys, num, payWords} from './money.js';
 import {ownBets} from './prefs.js';
@@ -1963,8 +1964,15 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   function lastOne(silent) {
     const only = () => { const h = S?.hand, L = S?.passing && h && !h.done ? h.players.filter(p => 'ready' in p) : [], open = L.filter(p => !p.ready); return L.length > 1 && open.length == 1 && open[0].person == S.you.id && picking() ? `${h.hand} ${h.street}` : null; }, now = only();
     if (!now || now == lastFor) return;
-    lastFor = now; clearTimeout(lastT); if (!silent) lastT = setTimeout(() => { if (!bye.signal.aborted && only() == now) { snd.turn(); buzz([12, 60, 12]); live('Everybody waits for you'); } }, Math.max(0, 3000 - (performance.now() - t0)));
+    lastFor = now; clearTimeout(lastT); if (!silent) lastT = setTimeout(() => { if (!bye.signal.aborted && only() == now) { remind.said(); snd.turn(); buzz([12, 60, 12]); live('Everybody waits for you'); } }, Math.max(0, 3000 - (performance.now() - t0)));
   }
+  /** What waits for you: your turn in any form, also a pass, a draw or a pick, a hand against the bank, and the choice of the next game. */
+  const waiting = () => turn ? turn.key : queue || $('.choose').querySelector(':scope > :not([hidden])') == null ? '' : S?.choosing?.yours ? 'game ' + S.choosing.deadline : S?.house?.legal ? 'bank ' + S.house.hand : '';
+  const remind = mountRemind({root, key: waiting, signal: bye.signal, late: () => !!clock && clock.p.seat == S.you.seat && (clock.alerted || clock.t.deadline - serverNow() < 11e3), again() {
+    snd.turn(); if (!cfg.mute) buzz([12, 60, 12]); if (calm) return;
+    const L = turn && !bar.classList.contains('wait') ? [$('.go')] : root.querySelectorAll('.pills button:not([hidden]), .choose .act21:not([hidden]) .a:enabled, .choose .question:not([hidden]) .doit > button');
+    for (const e of L) e.animate([{scale: 1}, {scale: 1.035}, {scale: 1}], {duration: 420, iterations: 2, easing: 'ease-in-out'});
+  }});
   /** Puts the right buttons on screen for the newest state. Only one set exists at a time. */
   function controls(silent = quiet) {
     const h = S.hand, m = h && !h.done && h.players.find(x => x.seat == S.you.seat && x.person == S.you.id), key = keyOf(S);

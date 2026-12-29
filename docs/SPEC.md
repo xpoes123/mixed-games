@@ -565,6 +565,8 @@ who is not a member.
   price changes. None of them ever puts a whole stack in without asking. Held in the browser and sent only when the turn
   comes, after a random delay of about 1 to 3 seconds, so others cannot tell.
 - Every action has a key. Sounds are layered from studio recordings (design/sounds/mix.py), never synthesized. A sound means "look here": your turn, time running low, bets, new board cards. Other players' folds, checks and calls are quiet. No sounds for dealing, collecting the pot or interface taps.
+- A turn that nobody seems to notice is said once more (`static/remind.js`): after 10 seconds without a press the same sound, and the buttons pulse twice (not with reduced motion). It goes for a turn, a pass or throwing cards away, a draw, bids, a hand against
+  the bank and picking the game; not for an auction pick, which has 5 seconds. Moving the mouse, scrolling or typing in the chat puts it off, a press at the table ends it. Not twice, not after "Everybody waits for you", not when the warning of the last 8 seconds is about to come, and silent with the sound off.
 - The host, or the stand-in, may sit somebody out from the next hand and deal them in again. They see who did it and can come back by themselves.
 - Kick or leave mid-hand folds first. Stack changes wait for the hand to end.
 
