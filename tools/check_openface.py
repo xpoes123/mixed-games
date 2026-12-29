@@ -1,7 +1,7 @@
 """Matches of open-face beside the game, in real browsers against a server it starts itself: a challenge at a table, a third player, the end by the stop loss, and a table with nothing else.
 Pictures of every moment on five sizes, and nothing over anything else on any of them.
 
-    ~/code/games/games/venv/bin/python tools/check_openface.py [--out DIR] [--port 7890] [table] [alone]
+    ~/code/games/games/venv/bin/python tools/check_openface.py [--out DIR] [--port N, else a free one] [table] [alone]
 """
 import argparse
 import asyncio
@@ -21,6 +21,7 @@ sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
 sys.path += [str(p) for p in Path(__file__).resolve().parent.parent.glob(".venv/lib/python3*/site-packages")]
 import e2e  # noqa: E402
 from e2e import DESKTOP, ROOT, World  # noqa: E402
+from ports import free_port  # noqa: E402
 
 SIZES = {"small": (360, 560), "phone": (390, 664), "side": (740, 360), "tablet": (820, 1100), "laptop": (1366, 768)}
 ROWS = re.search(r'CHECK = """(.*?)"""', (ROOT / "tools/check_ofc.py").read_text(), re.S)[1]  # of the rows themselves
@@ -97,8 +98,7 @@ async def challenge(a, b, stop: int, shots: bool):
     """a taps b's seat and asks; b accepts in the notice, whose press opens the tab."""
     who = b.state["you"]["id"]
     await a.until("the other one to be there", lambda s: any(x["id"] == who and x["connected"] for x in s["people"]))
-    plate = a.page.locator(f"#table [data-person='{who}'], #table .plate", has_text=b.name).first
-    await plate.click()
+    await a.page.get_by_role("button", name=re.compile(f"challenge {b.name} to open-face", re.I)).click()
     button = a.page.get_by_role("button", name="Challenge to open-face")
     await expect(button).to_be_visible()
     if shots:
@@ -202,7 +202,7 @@ async def alone(w: World) -> str:
     await a.page.set_viewport_size(DESKTOP)
     await a.page.get_by_role("button", name="Play open-face").click()
     d = a.page.locator("dialog[open]")
-    await d.get_by_label("Your name").fill("Ann")
+    await d.get_by_label("Your name", exact=True).fill("Ann")
     await d.get_by_label("A point is worth").fill("2")
     await d.get_by_label("Stop loss in points").fill("10")
     await d.get_by_label("6-digit PIN").fill("135790")
@@ -260,7 +260,7 @@ async def main(a) -> int:
                             print(step, "ok:", await {"table": table, "alone": alone}[step](w))
                         except Exception:
                             failed += 1
-                            print(step, "FAILED", e2e.clean(traceback.format_exc())[-1800:])
+                            print(step, "FAILED", e2e.clean("".join(x for x in traceback.format_exc().splitlines(True) if "site-packages" not in x))[-1500:])
                             for p in w.players:
                                 for k, page in enumerate(p.ctx.pages):
                                     await page.screenshot(path=OUT / f"failed-{step}-{p.name}-{k}.png")
@@ -279,9 +279,9 @@ async def main(a) -> int:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("steps", nargs="*", choices=["table", "alone", []])
+    ap.add_argument("steps", nargs="*", metavar="table|alone")
     ap.add_argument("--out", default=str(Path.home() / "data/mixed-games/shots/ofc/side"))
-    ap.add_argument("--port", type=int, default=7890)
+    ap.add_argument("--port", type=int, default=free_port())
     args = ap.parse_args()
     OUT = Path(args.out)
     OUT.mkdir(parents=True, exist_ok=True)
