@@ -74,6 +74,7 @@ def check(pw, size):
         tap = (lambda: p.g.touchscreen.tap(*at)) if w < 900 else (lambda: p.g.mouse.click(*at))
         tap(); p.g.wait_for_timeout(600)
         need(p.g.locator(".colours").count() == 1, "a tap on the board opens nothing"); shot("box")
+        need(p.g.evaluate("()=>document.activeElement.className") == "aim colours", "one of the colours looks chosen")
         bad.extend(f"box: {x}" for x in p.g.evaluate(LIES))
         colour = coming(s.t); n = len(p.sent)
         p.g.locator(f".colours .{colour}").click(); p.g.wait_for_timeout(500)

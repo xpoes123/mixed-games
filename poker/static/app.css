@@ -304,7 +304,8 @@ nav [aria-expanded=true] { color: #fff; background: var(--surface); }
 .paying .sum input { width: 100%; font-size: 16px; }
 .paying .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 /* red or black, where the flop will lie */
-.colours > div { width: 232px; }
+.colours { outline: 0; }
+.colours > div { width: 252px; }
 .colours p { max-width: none; }
 .colours .two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .colours .btn { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0; color: #fff; }

@@ -24,15 +24,14 @@ export function mountColours(root, { send, now, may, spot, said }) {
       catch (err) { if (err.message !== "closed") toast(["stale", "illegal"].includes(err.message) ? "Too late for this flop." : why(err)); }
     };
     const pick = (colour, label, suits) => el("button", { type: "button", class: `btn ${colour}`, onclick: () => take(colour) }, el("i", { "aria-hidden": "true" }, suits), label);
-    const red = pick("red", "Red", "\u2665\ufe0e\u2666\ufe0e");
-    box = el("section", { class: "aim colours", role: "dialog", "aria-label": `Red or black flop, for ${cost}` },
-      el("div", {}, el("p", {}, "Red or black flop, for ", el("b", {}, cost)), el("div", { class: "two" }, red, pick("black", "Black", "\u2660\ufe0e\u2663\ufe0e")), el("small", {}, s.hand.boards ? "Most cards of the top flop. Secret until then." : "Most of its three cards. Secret until then.")));
+    box = el("section", { class: "aim colours", role: "dialog", tabindex: "-1", "aria-label": `Red or black flop, for ${cost}` },
+      el("div", {}, el("p", {}, "Red or black flop, for ", el("b", {}, cost)), el("div", { class: "two" }, pick("red", "Red", "\u2665\ufe0e\u2666\ufe0e"), pick("black", "Black", "\u2660\ufe0e\u2663\ufe0e")), el("small", {}, s.hand.boards ? "Most of the top flop. Secret until then." : "Most of 3 cards. Secret until then.")));
     box.addEventListener("keydown", (e) => {
       const colour = { r: "red", b: "black" }[e.key.toLowerCase()];
       if (colour && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); take(colour); }
       if (e.key !== "Escape") e.stopPropagation(); // the keys of the table are not meant
     });
-    root.append(box); put(); red.focus({ preventScroll: true });
+    root.append(box); put(); box.focus({ preventScroll: true }); // on neither colour, or it looks chosen
   }
   function put() {
     if (!box) return;
