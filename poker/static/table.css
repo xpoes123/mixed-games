@@ -153,6 +153,7 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   .card.short .s1{width:44%;bottom:7%}
   .card .r{position:absolute;left:8%;top:2%;font-size:calc(var(--w)*.66);line-height:1;font-weight:700;letter-spacing:-.03em;transform-origin:0 0}.card .r.ten{transform:scaleX(.72)}
   .card svg{position:absolute}
+  .card text{text-rendering:geometricPrecision} /* else Chrome may keep the size it had before the card was made smaller, and cuts its top off */
   .card .s1{right:8%;bottom:6%;width:50%;fill:currentColor}
   .card.fan .r{left:6%;font-size:calc(var(--w)*.5)}.card.fan .s1{left:8%;right:auto;bottom:auto;top:40%;width:34%}
   .card .f.solid{background:currentColor;box-shadow:inset 0 0 0 calc(var(--w)*.035) #fff,0 0 0 .5px #0006,0 2px 6px #0006}.card .solid .r{color:#fff}.card .solid .s1{fill:#fff}
