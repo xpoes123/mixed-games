@@ -281,7 +281,7 @@ def test_full_random(seeded, monkeypatch):
 
 def test_the_page_says_the_same_chances():
     page = (Path(mod.__file__).parent / "static/panel.js").read_text()
-    assert f"About 1 time in {mod.BOMB_IN} it comes as a bomb pot, and 1 time in {mod.BOARDS_IN} with two boards" in page
+    assert f"About 1 in {mod.BOMB_IN} is a bomb pot, 1 in {mod.BOARDS_IN} has two boards" in page
 
 
 @pytest.mark.parametrize("draw", ["bombs", "double_bombs"])

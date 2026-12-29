@@ -34,8 +34,8 @@ export function askAdd(send, now) {
   const input = el("input", { ...CHIPS, required: false, "aria-label": "Other amount", placeholder: "Other amount" }), about = el("p", { class: "note", role: "status" });
   const tell = () => {
     const n = amount(input.value), out = n > 0 && outside(s, n);
-    text(about, short ? `The least to sit down with is ${num(s.table.buy_min)}, and your own limit leaves ${num(left)}. Raise your limit in the ledger, or ask the host for less.`
-      : out && mine ? `That is ${out} than your limits for this table allow. You can set a stack by hand under Players.` : out ? `That is ${out} than the table allows, so the host is asked.` : n > 0 && asks(n) ? "The host is asked." : "");
+    text(about, short ? `The least here is ${num(s.table.buy_min)}, and your own limit leaves ${num(left)}. Raise it in the ledger, or ask the host for less.`
+      : out && mine ? `That is ${out} than your limits for this table allow. Set a stack by hand under Players.` : out ? `That is ${out} than the table allows, so the host is asked.` : n > 0 && asks(n) ? "The host is asked." : "");
     about.hidden = !about.textContent;
   };
   input.oninput = tell;
@@ -59,7 +59,7 @@ export function askAdd(send, now) {
 export function boughtWords(b) {
   if (b.why === "top_up") return `Topped up by ${num(b.amount)}.`;
   if (b.amount === b.asked) return "";
-  return b.amount ? `Added ${num(b.amount)}, not ${num(b.asked)}: the stacks have changed.` : "No chips were added: your stack is large enough now.";
+  return b.amount ? `Added ${num(b.amount)}, not ${num(b.asked)}: the stacks have changed.` : "No chips added: your stack is large enough now.";
 }
 
 /** Topping up before a hand: off, back to an amount, or to the largest stack. */
@@ -76,7 +76,7 @@ export function topUpPage(send, now, done) {
     const s = now();
     toField.hidden = ok.hidden = kind() !== "to";
     radios[2][0].parentNode.hidden = !s.table.match;
-    text(note, kind() === "off" ? "" : `Before a hand, when you have less. Only with what you may buy without asking${s.table.host === s.you.id ? "" : `, now ${num(free(s))}`}. You are told each time.`);
+    text(note, kind() === "off" ? "" : `Before a hand, with what you may buy without asking${s.table.host === s.you.id ? "" : `, now ${num(free(s))}`}.`);
   };
   return {
     node: el("form", { onsubmit: (e) => { e.preventDefault(); save(); } }, el("div", { class: "seg", role: "group", "aria-label": "Top up" }, radios.map(([r, label]) => el("label", {}, r, el("span", {}, label)))), toField, note, error, ok),
@@ -96,8 +96,8 @@ export function limitsForm(big) {
   const fields = [field("Minimum", low, " "), field("Maximum", high, " ")], n = (x) => (x.value.trim() ? amount(x.value) : 0);
   const form = {
     inputs: [low, high],
-    nodes: [el("div", { class: "two" }, fields), el("p", { class: "note" }, "The least to sit down with or start again with, and the most a stack may be bought up to. Nobody loses what they win."),
-      el("label", { class: "set" }, el("b", {}, "Match the stack", el("small", {}, "Anybody may buy up to the largest stack, also past the maximum.")), match)],
+    nodes: [el("div", { class: "two" }, fields), el("p", { class: "note" }, "The least to sit down with, and the most a stack may be bought up to."),
+      el("label", { class: "set" }, el("b", {}, "Match the stack", el("small", {}, "Anybody may buy up to the largest stack, past the maximum too.")), match)],
     get value() { return { buy_min: n(low), buy_max: n(high), match: match.checked }; },
     set(t) { low.value = t.buy_min ? num(t.buy_min) : ""; high.value = t.buy_max ? num(t.buy_max) : ""; match.checked = t.match; form.tidy(); },
     get wrong() { const v = form.value; return Number.isNaN(v.buy_min + v.buy_max) ? chipsSay() : v.buy_max && v.buy_min > v.buy_max ? "The minimum cannot be above the maximum." : ""; },
