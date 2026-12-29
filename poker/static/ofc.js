@@ -332,7 +332,7 @@ export function mountOfc(k) {
     out.hidden = !(h.players.some(isMe) && h.phase === "play" && S.you.can.includes(S.you.sitting_out ? "sit_in" : "sit_out"));
     out.setAttribute("aria-pressed", String(!!S.you.sitting_out));
     sums.hidden = !over || !seen.sum;
-    if (over && seen.sum) sums.replaceChildren(el("b", { class: outcome().length > 44 ? "long" : "" }, outcome()), el("span", {}, extras(), el("i", {}, "Points")));
+    if (over && seen.sum) sums.replaceChildren(el("b", { class: outcome().length > 36 ? "long" : "" }, outcome()), el("span", {}, extras(), el("i", {}, "Points")));
   }
   /** Scoops and royalties, said once. */
   function extras() {
@@ -413,6 +413,7 @@ export function mountOfc(k) {
     const ty = Math.min(fy + (fh3 - bh) / 2 - (big ? 10 : 0), fan ? handY - 18 - bh : H); // theirs, on a wide screen: clear of the many cards of Fantasyland
     ring.forEach((e, i) => (alone ? box(e, cx - ow / 2 - beside - bw, ty, bw) : wide ? box(e, i ? W - fx - off - bw : fx + off, ty, bw) : box(e, n > 1 ? fx + between + i * (bw + between) : (W - bw) / 2, side + spare * .3, bw)));
 const pw = big ? 104 : wide ? 84 : Math.min(92, w + gap - 6 + (W - ow) / 2 - fx - 4);
+    own.plate.hidden = low && wide && !big; // a phone on its side has no room for it above those buttons, and the result says the same
     if (wide) box(own.plate, -Math.max(0, handWide(fw, w) - ow) / 2 - pw - (big ? 22 : 12), fy + fh3 - oy - plate / 2, pw); // on the rail, at the left of your hand
     else box(own.plate, w + gap - 6 - pw, (w * 1.4 - plate) / 2, pw);
     box(hand, cx - W / 2, handY, W);

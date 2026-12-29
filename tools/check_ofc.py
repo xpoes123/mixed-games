@@ -129,7 +129,7 @@ def live(pw, size, out):
             g.keyboard.press(str(row + 1))
         else:
             r = card.bounding_box()
-            a = (r["x"] + min(r["width"] / 2, 16), r["y"] + min(r["height"] / 2, 24))
+            a = (r["x"] + r["width"] * .3, r["y"] + r["height"] * .25)
             if how == "drag":
                 g.mouse.move(*a); g.mouse.down(); g.mouse.move((a[0] + z[0]) / 2, (a[1] + z[1]) / 2, steps=3)
                 one = g.locator(".card.held").bounding_box()
@@ -142,7 +142,7 @@ def live(pw, size, out):
                 if not lifted():
                     g.wait_for_timeout(330)  # the hand has moved together
                     r = card.bounding_box()
-                    g.mouse.click(r["x"] + min(r["width"] / 2, 16), r["y"] + min(r["height"] / 2, 24))
+                    g.mouse.click(r["x"] + r["width"] * .3, r["y"] + r["height"] * .25)
                 g.mouse.click(*z)
         g.wait_for_timeout(60 if how == "tap" else 330)
 
