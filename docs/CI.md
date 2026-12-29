@@ -3,7 +3,7 @@
 `tools/release.sh` on `main` runs `tools/suite.py` and tags what passes. `deploy/deploy.sh` takes only such a tag.
 
 1. **Quick** (seconds): every module of the page parses, the engine, the table. A failure here ends the run.
-2. **At the same time**: the whole of pytest, the longest tests first (`tests/slow.txt`), and beside it the browser steps, then restarts in the middle of hands. Each failure is printed at once as `now failed`.
+2. **At the same time**: the whole of pytest, the longest tests first (`tests/slow.txt`), and beside it the browser steps and restarts in the middle of hands. Each failure is printed at once as `now failed`.
 3. **Second tries**, on the same files, when nothing else runs. See below.
 
 The last line is `PASSED`, `PASSED, FLAKY: names` or `FAILED: names`. If none of them is there, the run was killed: look for `oom` in the journal.
@@ -46,7 +46,7 @@ To repeat a failure: the line `to repeat: POKER_SEED=...` in its output. The see
 `tools/check_table.py` looks at the real table at all sizes, in 16 parts on the branch `screens` (`screens.yml`) or anywhere with `--part 3/14`. It is no part of a release.
 
 - It deals the same cards each time, so what is new comes from the change. `--seed 7` deals others: that finds what the usual cards do not show, and is worth a run now and then.
-- `tools/known_problems.txt` lists what is known and not repaired. All else is red, also a known overlap that has grown and a line that is no longer true. `tests/test_known.py` says how long the list may be, and that number only goes down.
+- `tools/known_problems.txt` lists what is known and not repaired. All else is red, also a known overlap that has grown and a line that is no longer true. `tests/test_known.py` says how long the list may be, and that number only goes down. When a change deals a check other cards, a line with a step in it may move to another step: look at the picture, and change the line only if it is the same problem.
 
 ## GitHub Actions
 An extra, not the way to a release. `.github/workflows/tests.yml` runs the same tests in parts on GitHub's machines, when a commit is pushed to the branch `test` or somebody starts it. It has no secrets, may only read the code, and its actions are pinned to a commit.

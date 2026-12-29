@@ -223,10 +223,12 @@ class Suite:
         bad = {x["step"]: x["why"] for x in lines if x["why"]}
         return bad if bad or not code else {name: [f"ended with {code} and named no step"]}
 
-    def beside(self) -> None:
-        self.bad_steps = self.steps("e2e")
+    def survive(self) -> None:
         if self.run("survive", [self.python, "tools/survive.py", "restart", "--rounds", "4"]):
             self.failed["survive"] = "see above"
+
+    def browsers(self) -> None:
+        self.bad_steps = self.steps("e2e")
 
     def again(self, bad: list[dict]) -> None:
         """Nothing else runs now, and that is fair: what counts against the game is no question of time."""
@@ -261,10 +263,12 @@ class Suite:
         if bad:
             self.failed = {x["test"]: x["why"].split("\n")[0][:200] for x in bad}
         else:
-            other = threading.Thread(target=self.beside)
-            other.start()
+            others = [threading.Thread(target=x) for x in (self.browsers, self.survive)]
+            for x in others:
+                x.start()
             bad = self.whole()
-            other.join()
+            for x in others:
+                x.join()
             self.again(bad)
         if self.far:
             self.far.clean()
