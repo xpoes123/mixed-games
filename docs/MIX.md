@@ -16,7 +16,7 @@ On the page the same: `recipe({cards, board, steps, parts, limit})`, `keyOf`, `r
 |---|---|
 | `cards`, one | `holdem` 2, `pineapple` 3 and one goes, `omaha4` `omaha5` `omaha6`, `sohe4` 2 + 4, `sohe5` 2 + 5 |
 | `board`, one | `row`, `two` rows, square of `nine`, two of them (`nines`), square of `sixteen`, `dice` (Crayfish) |
-| `steps`, any | `draw`, `pass`, `auction` |
+| `steps`, any | `draw`, `pass`, `auction`, `team` (two partners share the cards, see SPEC, Team PLO) |
 | `parts`, any | `omaha` and `holdem` (always there with their cards, never with others), `five`, `bacc`, `jack`, `most`, `fewest`. Equal parts, five at most |
 | `limit`, one | `no` or `pot`; usual: no limit with the cards of Hold'em, else pot limit |
 
@@ -55,11 +55,12 @@ and a recipe that is a game with a name has only that name (`drawmabacc`, never 
 - `draw` with `pass`: both would come after the first board cards, and nobody could say in a sentence who holds what.
 - `draw` with Pineapple: a card is thrown away at that point already.
 - `pass` with four cards or fewer: passing three would be passing the hand. `pass` in SOHE: the hands are split before it, so whose two cards would go?
-- `auction` goes with all.
+- `auction` goes with all but `team`.
+- `team` needs four cards, two each, one normal board and no other step or part than betting and Omaha (with `five`, `bacc` and the like "the cards" would lie in two hands). Four or six players.
 
 **The deck.** No card is burned. There must be enough for all hands, all boards and the card that nobody picks in an auction. When a draw empties the deck, folded cards and discards are shuffled back in, but nobody gets
 back what they threw away in that draw; so after the first board cards at least as many cards as one player can throw away must lie outside the hands. All recipes go with four players, most with six; `seats` says how many.
-4,512 recipes go together, 2,256 if the limit is not counted.
+4,514 recipes go together, 2,257 if the limit is not counted.
 
 ## Where it is used
 - `games.game(key)` gives the facts of a game, from the recipe: cards, board, parts, seats, whether it can be doubled or run twice, passes, bids, moves. The engine, the bots, the chances, the table, the hand files and the page

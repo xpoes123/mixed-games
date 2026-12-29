@@ -78,6 +78,13 @@
 - With two boards one die counts for the same place on both. `games.ONCE`: never run twice, for the board is already there.
 - `rest_of_dice()`: those that did not come, once the hand is done. SECRET, as `rest_of_board()`. In a flip both are thrown one by one as well.
 
+## Teams of two: Team PLO
+- `poker/teams.py: TeamHand` has the interface of `Hand` for the table and is made by `hand_class(game)`. Inside it (`one`) an ordinary hand of Omaha is played by two or three seats with four cards each, and the chips of one partner. `engine.py` knows nothing of teams.
+- `teams_of(seats, button)` says who plays with whom and in which order. `partner(seat)`, `to_act` (who decides now), `stand_in(seat)` (that one is away: the partner decides from here on; `False` when both are).
+- `view(seat)` doubles the pots, and gives each partner their own two cards by the order of the deal. What a richer partner cannot bet is in `aside` and in their `stack`.
+- `log`: what the one who decides does, with their seat, followed by `{"type": "join", "seat", "amount"}` for the partner's chips after a call, bet or raise, `amount` being what they add; a fold is there for both. Antes, blinds, `show`, `muck` and `win` come for both.
+- `dump()` is SECRET like that of a `Hand`, with the seats of people and the actions, also `"away"`. A version without teams refuses it, and the table gives all bets back.
+
 ## Run it twice
 `Hand.new(..., ask_runs=True)` stops the hand when everybody is all in, two or more hands are live (and shown) and board cards are due.
 - `hand.waiting`: `"runs"` = call `choose_runs(1)` or `choose_runs(2)`; `"deal"` = it runs twice, call `deal_next()` for each further street; else `None`.

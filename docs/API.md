@@ -234,6 +234,11 @@ in `cards` start there, and an earlier one is `bad_cards`. The two always come f
 - To pick: `legal.take` is the list of the numbers in `lots` that are left, and missing on every other turn; all else is off. `{"type": "act", "action": "take", "cards": [2], ...}` takes number 2. Players may choose before their turn, but only the page knows.
 - `hand.log` has `{"type": "auction"}`, a `bid` with `seat` and `amount` for everybody at once, `{"type": "take", "seat": 1}` without the card, and `{"type": "turned"}` when the picks are turned over.
 
+**Teams** in `teamplo`. Every entry of `hand.players` has `partner` (a seat) and `decides` (`true` for the one of the two who bets in this betting round; `false` for all once the hand is done). Both fields are missing in other games. Your partner's cards are `{"down": true}` like anybody's until they are shown.
+- `hand.to_act` is always one who decides, and only they have `state.legal`. Its amounts are what **each** of the two puts in, as are `bet`, `call` and `raise` everywhere; `pot` and `pots` have the chips of both.
+- `hand.log`: after a `call`, `bet` or `raise` comes `{"type": "join", "seat": 4, "amount": 40}`, what the partner adds. A `fold` comes twice, once for each. `wins` has a line for each partner, half of the team's chips.
+- When the one who decides is out of time or gone, `decides` goes to the partner for the rest of the hand, and `turn` goes up by one. With four or six players in the hand only; else another game is dealt.
+
 **The dice in Crayfish.** The streets are `"preflop"`, `"flop"` (all five board cards), `"turn"` and `"river"`, with a betting round after each. The last two deal no card: a die is thrown for each. Only in `crayfish`, `hand` has
 `"dice": {"seals": ["…", "…"], "thrown": [{"n": 3, "i": 52, "salt": "…"}], "out": [2]}`, also in `history`, there without `seals`.
 - `seals`: of both dice, from the start of the hand. `thrown`: those that lie on the table; `sha256(salt + byte i + "d3")` is `seals[i - 52]`. Of one that has not been thrown there is only its seal.

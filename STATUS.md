@@ -2,6 +2,7 @@
 
 ## Now
 - Real tables run at poker.djiang.xyz: twenty-two games (SOHE with seven cards is the newest: two for Hold'em, and five that are a hand of Omahabac, Omahajack, Drawmaha or Drawmabacc), a double board as an option for every game but Tic Tac Tesseract, SOHE Drawmaha and SOHE Drawmabacc, dealer's choice, bomb pots, flips anybody can propose, also for somebody's whole stack and in a game of their choice, run it twice, roll for it, throws, showing your cards to somebody who has folded, win chances, ledger, rebuys, cents, straddles, stand-up, squid, rake, time bank, felts and card backs.
+- Team PLO (branch `teamplo`, not released): two partners share an Omaha hand and decide in turn, off in the default list. Hand files are version 25 for it.
 - Side games start when everybody who plays has said yes to what they cost, and nothing is set aside any more; squid has a number of squids for the round. Debts from them and from the bank come from the bankroll once the chips are gone (docs/SPEC.md, Side games). Blackjack has a Book button.
 - Play with bots from the start page: one person, three bots, nothing kept.
 - Updates: `tools/release.sh` on main, push main and the tag, `deploy/deploy.sh` on the server (deploy/README.md). On a game night: deploy/GAMENIGHT.md.
