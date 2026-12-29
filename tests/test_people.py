@@ -20,7 +20,7 @@ def agreed(t):
     """The nets sum to zero, and the game log tells the same ledger."""
     balanced(t)
     lines, wrong = replay(t.events)
-    assert not wrong and lines == view(t)["ledger"]
+    assert not wrong and lines == t._ledger()
 
 
 def left(t, i, stack):

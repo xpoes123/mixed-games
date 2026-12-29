@@ -364,5 +364,5 @@ def test_real_hands_add_up(seed):
         assert sum(x["net"] for x in t.state_for(t.host, now)["ledger"]) == 0 and all(p.stack >= 0 for p in t.people.values())
     events += t.events
     lines, wrong = replay(events)
-    assert not wrong and lines == t.state_for(t.host, now)["ledger"]
+    assert not wrong and lines == t._ledger()
     assert {e["kind"] for e in events if e["event"] == "side"} >= {"card", "streak"}

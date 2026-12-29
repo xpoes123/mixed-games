@@ -218,7 +218,7 @@ def test_ledger_from_the_log_alone(seed):
         events, t.events = events + t.events, []
         lines, wrong = replay(events)
         assert not wrong, wrong
-        assert lines == t.state_for(t.host, now)["ledger"]
+        assert lines == t._ledger()
         assert sum(x["net"] for x in lines) == 0
     check_fields(events)
     assert sum(e["event"] == "end" for e in events) > 3

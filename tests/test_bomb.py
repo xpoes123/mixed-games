@@ -296,7 +296,7 @@ def test_short_stacks_and_everybody_all_in_at_a_table():
     assert len(view(t)["hand"]["boards"]) == 2
     balanced(t)
     lines, wrong = replay(t.events)
-    assert not wrong and lines == view(t)["ledger"]
+    assert not wrong and lines == t._ledger()
 
 
 def test_drawmaha_draws_after_the_flop():

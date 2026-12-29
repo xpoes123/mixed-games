@@ -78,7 +78,7 @@ def test_the_host_can_switch_until_the_first_hand():
     host(t, "settings", cents=True, stakes=new)  # again: nothing is multiplied twice
     assert a.stack == 2000 and t.stakes["big_blind"] == 20
     lines, wrong = replay(t.events)
-    assert not wrong and lines == t.state_for(t.host, NOW)["ledger"]
+    assert not wrong and lines == t._ledger()
     host(t, "start")
     whole = make()
     host(whole, "start")
@@ -191,7 +191,7 @@ def test_hands_with_cents_add_up(seed):
         assert sum(x["net"] for x in v["ledger"]) == 0
         assert not any(isinstance(x, float) for x in numbers([v["ledger"], v["people"], v["hand"], v["table"]["stakes"], v["rebuys"]]))
     lines, wrong = replay(t.events)
-    assert not wrong and lines == t.state_for(t.host, now)["ledger"]
+    assert not wrong and lines == t._ledger()
     assert t.events[0]["cents"] is True
 
 

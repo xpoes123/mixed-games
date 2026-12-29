@@ -291,4 +291,4 @@ def test_nobody_pays_who_has_not_said_yes_to_these_numbers(seed):
     assert paid > 3
     check_fields(events)
     lines, wrong = replay(events)
-    assert not wrong and lines == t.state_for(t.host, now)["ledger"]
+    assert not wrong and lines == t._ledger()
