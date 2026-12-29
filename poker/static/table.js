@@ -431,7 +431,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     layParts();
     const near = duo && !g.big && !P.some(p => p.bet) && (msg.hint == 'news' || msg.hint && !choosing(H)); msg.classList.toggle('near', !!near || !g.big && !!H?.done && (square == 4 || duo)); // then it may be three lines, in the place of the parts
     if (msg.hint == 'dice' && !(square && g.big)) put(msg, g.cx, g.board); // no board yet, and bets all round it
-    else put(msg, g.mx, square && g.big ? Math.max(g.msg, wanted.classList.contains('off') ? 0 : wanted.at[1] + (wanted.offsetHeight + msg.offsetHeight) / 2 + 2) : mixing() || msg.hint == 'news' || msg.hint && !choosing(H) /* no bets while everybody picks, but cards held up */ ? g.big ? g.msg - 5 : near ? g.pot + 14 : g.seats[1][1] + 26 /* clear of the bets, which still count */ : low ? H?.done && (square == 4 || duo) && !stage.classList.contains('hush') ? below() : g.seats[1][1] + 10 : two && !double(H) ? g.board + g.bw * 1.2 + 24 : g.msg);
+    else put(msg, g.mx, square && g.big ? Math.max(g.msg, wanted.classList.contains('off') ? 0 : wanted.at[1] + (wanted.offsetHeight + msg.offsetHeight) / 2 + 2) : mixing() || msg.hint == 'news' || msg.hint && !choosing(H) /* no bets while everybody picks, but cards held up */ ? g.big ? g.msg - 5 : near ? g.pot + (g.felt[2] > 450 ? 26 : 22) : g.seats[1][1] + 26 /* clear of the bets, which still count */ : low ? H?.done && (square == 4 || duo) && !stage.classList.contains('hush') ? below() : g.seats[1][1] + 10 : two && !double(H) ? g.board + g.bw * 1.2 + 24 : g.msg);
     if (mid) return tellThere();
     if (square == 4 || duo) msgRoom();
     // Two runs need a long line, but with the panel open the plates beside it are close.
