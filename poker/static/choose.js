@@ -41,6 +41,12 @@ export function mountChoose(table, { send, now, done = () => {} }) {
   const other = el("input", { type: "text", autocomplete: "off", maxlength: 10, placeholder: "Other", "aria-label": "Another max bet", oninput: () => { most = amount(other.value) || 0; draw(false); } });
   const house = () => state?.choosing?.house, bank = () => !!house()?.games.includes(game) && !house().wait, fit = () => (game === "blackjack" ? most - most % 2 : most); // half of a blackjack bet must be payable
   const high = () => (sides.checked ? house().sides : house().most)[game];
+  const atSide = (max) => (sides.checked ? Math.max(1, Math.floor(max / 5)) * house().side_worst[game] : 0); // the most to lose by side bets
+  /** The most on a tie, as tie_top in poker/house.py: the max bet, or when your limit is too low for that 1, 2 or 5 and noughts. */
+  const tieMax = (max) => {
+    const h = house(), n = h.share === null ? max : Math.floor((h.share * h.others - atSide(max)) / h.tie_worst), ten = 10 ** (String(n).length - 1);
+    return n >= max ? max : n < 1 ? 0 : ten * [5, 2, 1].find((d) => d * ten <= n);
+  };
   const ev = el("small", { class: "ev", role: "status", title: "On average, if all bet the max" }); // what being the bank is worth on average: no gift
   const worst = el("small", { class: "worst", role: "status" }); // only for who is to be the bank
   const cost = el("div", { class: "cost" }, worst, ev); // beside the button that takes the bank
@@ -100,10 +106,11 @@ export function mountChoose(table, { send, now, done = () => {} }) {
     if (!ev.hidden) ev.textContent = `EV about ${range(...h.edge[game], (n) => num(Math.round(n * max * h.others / 100)))} of ${num(max * h.others)}`;
     const stop = own || chance ? "" : list.recipe ? blocked(list.recipe, here(), ready(state)) : "";
     deal.disabled = own ? !(max >= h.min && max <= top) : !!stop;
-    const lose = own && !deal.disabled ? max * h.worst[game] + (sides.checked ? Math.max(1, Math.floor(max / 5)) * h.side_worst[game] : 0) : 0, more = Math.max(0, lose - (state.people.find((p) => p.id === state.you.id)?.stack || 0));
+    const tie = own && !deal.disabled && game === "baccarat" ? tieMax(max) : max;
+    const lose = own && !deal.disabled ? Math.max(max * h.worst[game], game === "baccarat" ? tie * h.tie_worst : 0) + atSide(max) : 0, more = Math.max(0, lose - (state.people.find((p) => p.id === state.you.id)?.stack || 0));
     worst.hidden = !lose;
     worst.replaceChildren(`At worst you lose ${num(lose)}${more ? ", " : "."}`, more ? el("i", { class: "bk" }, `${num(more)} from your bankroll`) : "");
-    deal.replaceChildren(!own ? (stop || "Deal") : max > top ? state.you.limit ? `Your limit allows up to ${num(top)}` : `Up to ${num(top)}` : max < h.min ? `At least ${num(h.min)}` : `Be the bank, max bet ${num(max)}`, el("kbd", {}, "\u21b5"));
+    deal.replaceChildren(!own ? (stop || "Deal") : max > top ? state.you.limit ? `Your limit allows up to ${num(top)}` : `Up to ${num(top)}` : max < h.min ? `At least ${num(h.min)}` : `Be the bank, max bet ${num(max)}${tie < max ? `, ${tie ? `tie ${num(tie)}` : "no tie"}` : ""}`, el("kbd", {}, "\u21b5"));
   }
   const secsOf = (c) => (c?.deadline ? Math.max(0, Math.ceil((c.deadline - now()) / 1000)) : null); // null: no limit
   const which = (c) => `${c.seat} ${c.deadline}`; // tells one question from the next

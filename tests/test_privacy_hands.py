@@ -30,7 +30,7 @@ ALLOWED_KEYS = {
     "log": {"type", "seat", "amount", "count", "name", "deck", "run", "pot", "half", "open", "keep", "to", "of"},
     "win": {"pot", "half", "seat", "amount", "hand"},
     "card": {"card", "deck", "i", "salt"},
-    "house": {"hand", "game", "name", "phase", "turn", "to_act", "at", "bank", "cap", "max_bet", "cards", "sides", "won", "room", "players", "log", "seals",
+    "house": {"hand", "game", "name", "phase", "turn", "to_act", "at", "bank", "cap", "max_bet", "tie_max", "cards", "sides", "won", "room", "players", "log", "seals",
               "deadline", "most", "legal", "own", "side_max", "funds"},
     "house_player": {"seat", "person", "name", "stack", "bet", "spot", "said", "net", "hands", "side"},
     "house_side": {"bet", "amount", "made", "net"},

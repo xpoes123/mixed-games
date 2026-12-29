@@ -353,7 +353,7 @@ def test_off_until_the_host_allows_it():
     p = t.people[t.choosing["person"]]
     assert view(t)["choosing"]["house"] is None and code(send, t, p, "house_open", game="blackjack", max_bet=100) == "illegal"
     host(t, "settings", house=True)
-    assert view(t)["choosing"]["house"] == {"games": ["blackjack", "baccarat"], "min": 10, "max": house.MAX_BET, "most": {"blackjack": house.MAX_BET, "baccarat": house.MAX_BET}, "usual": 100, "quick": [50, 100, 250], "wait": 0, "others": 2, "edge": house.EDGE, "worst": {"blackjack": 8, "baccarat": 22},
+    assert view(t)["choosing"]["house"] == {"games": ["blackjack", "baccarat"], "min": 10, "max": house.MAX_BET, "most": {"blackjack": house.MAX_BET, "baccarat": house.MAX_BET}, "usual": 100, "quick": [50, 100, 250], "wait": 0, "others": 2, "edge": house.EDGE, "share": None, "worst": {"blackjack": 8, "baccarat": 2}, "tie_worst": 22,
                                                "sides": {"blackjack": house.MAX_BET, "baccarat": house.MAX_BET}, "side_worst": {"blackjack": 76, "baccarat": 64}}
     assert code(send, t, person(t, 1), "house_open", game="blackjack", max_bet=100) == "forbidden"
     for n in (8, 51):
@@ -614,11 +614,11 @@ def test_the_bank_has_what_it_has_at_the_deal():
     open_bank(t)
     bet(t, 1, 0)
     bet(t, 2, 0)
-    send(t, person(t, 1), "house_open", game="baccarat", max_bet=500)
-    person(t, 1).limit = 1600  # 1000 and 600 more: 72 for each of two ties at 11 to 1
+    send(t, person(t, 1), "house_open", game="baccarat", max_bet=800)
+    person(t, 1).limit = 1110  # 1000 and 110 more: 555 for each of two
     due(t, NOW + 30)
-    assert t.hand.max_bet == 50 and view(t, person(t, 2))["house"]["most"] == {"player": 50, "banker": 50, "tie": 50}
-    assert any("max bet is 50 now" in x["text"] for x in t.log)
+    assert t.hand.max_bet == 500 and view(t, person(t, 2))["house"]["most"] == {"player": 500, "banker": 500, "tie": 50}
+    assert any("max bet is 500 now" in x["text"] for x in t.log)
     adds_up(t)
 
 
@@ -829,7 +829,7 @@ def test_the_sizes_offered(big, stack, others, usual, quick):
     t = table()
     t.stakes["big_blind"] = big
     offer = t._max_bets(stack, others)
-    assert t._max_bets(9, 2, 7) is None and t._max_bets(9, 2, 16)["games"] == ["blackjack"]  # 2 each, for a split with both doubled
+    assert t._max_bets(9, 2, 1) is None and t._max_bets(9, 2, 7)["games"] == ["baccarat"] and t._max_bets(9, 2, 16)["games"] == ["blackjack", "baccarat"]  # 2 each, for a split with both doubled
     assert (offer["usual"], offer["quick"]) == (usual, quick) and all(n % 2 == 0 and offer["min"] <= n <= offer["max"] for n in quick)
 
 

@@ -182,8 +182,8 @@ def test_a_limit_stops_the_bank():
     p = person(t, 0)
     p.limit = 2600
     host(t, "start")
-    assert view(t, p)["choosing"]["house"]["most"] == {"blackjack": 324, "baccarat": 118}  # two players: 4 and 11 times their bets
-    assert code(send, t, p, "house_open", game="baccarat", max_bet=119) == "illegal"
+    assert view(t, p)["choosing"]["house"]["most"] == {"blackjack": 324, "baccarat": 1300}  # two players: 4 times their bets and once
+    assert code(send, t, p, "house_open", game="baccarat", max_bet=1301) == "illegal"
     open_bank(t, max_bet=324)
     assert code(send, t, p, "bankroll", limit=2591) == "limit_in_play"
     send(t, p, "bankroll", limit=2592)

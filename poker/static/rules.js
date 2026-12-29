@@ -102,7 +102,7 @@ const BANK = { // first what differs from a casino, or surprises, then how it is
     "About even: with perfect play the bank keeps 0.06 % of your bet, playing by feel about 1 %.", "Book makes the best move by these rules, from your cards and the bank's open one."],
   "baccarat": ["A tie at 0, 1 or 2 wins for Player: bets on Player are paid, and bets on Banker lose. This makes up for the banker drawing last.", "On any other tie, bets on Player and Banker come back.", "Player and Banker both pay 1 to 1. Nothing is kept from a win on Banker.",
     "A bet on the tie wins on every tie. It pays 9 to 1, or 11 to 1 when both sides have three cards.", "One pack, shuffled fresh for every round.", ENOUGH,
-    "The bank sets the max bet.", "Bet up to that, once, on the player's hand, the banker's hand or a tie. You play no cards yourself.", "Aces count 1, tens and pictures 0. Only the last digit of the total counts. 9 is the best.",
+    "The bank sets the max bet. The tie can have a lower one, as it pays so much more: the table says so.", "Bet up to that, once, on the player's hand, the banker's hand or a tie. You play no cards yourself.", "Aces count 1, tens and pictures 0. Only the last digit of the total counts. 9 is the best.",
     "Both hands get two cards. With 8 or 9 on either side, that is all.", "Otherwise the player draws a third card on 0 to 5, and the banker by the usual fixed rules.", "Even: no bet gains or loses more than 0.05 % on average."],
 };
 /** And with side bets on at this table. */

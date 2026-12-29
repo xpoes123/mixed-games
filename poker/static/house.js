@@ -161,7 +161,7 @@ export function mountRound(k) {
     const g = k.geo(), betting = h.phase === "bets";
     cap.classList.toggle("bets", betting);
     cap.hidden = !betting && (!!h.sides || g.big && k.root.classList.contains("topped") || h.phase === "done" && (S.table.status !== "playing" || !S.next_hand_at && !S.choosing)); // the table says there what it waits for
-    cap.replaceChildren(el("b", {}, h.bank === S.you.seat ? "You are the bank" : `${nameOf(h.bank)} is the bank`), !betting ? "" : el("span", {}, h.max_bet ? `Max bet ${k.fmt(h.max_bet)}` : `Pays up to ${k.fmt(h.cap)}`)); // no max bet: a round from before there was one
+    cap.replaceChildren(el("b", {}, h.bank === S.you.seat ? "You are the bank" : `${nameOf(h.bank)} is the bank`), !betting ? "" : el("span", {}, h.max_bet ? `Max bet ${k.fmt(h.max_bet)}${h.tie_max < h.max_bet && h.sides ? `, ${h.tie_max ? `Tie ${k.fmt(h.tie_max)}` : "no Tie"}` : ""}` : `Pays up to ${k.fmt(h.cap)}`)); // no max bet: a round from before there was one
     k.put(cap, g.cx, betting ? g.board : g.pot);
   }
 
@@ -317,7 +317,7 @@ export function mountRound(k) {
     } else for (const b of sizes.querySelectorAll("button")) b.setAttribute("aria-pressed", "false");
     const b = (label, small, key, n, spot) => el("button", { type: "button", class: `a ${n === 0 ? "no" : spot || "hand"}`, disabled: n !== 0 && !good(spot), onclick: () => place(n, spot) }, el("span", {}, label), small && el("small", {}, small), el("kbd", {}, key));
     const bets = m && bet <= m ? `Bet ${num(bet)}` : m === h.max_bet ? `Max bet ${num(m)}` : h.own != null ? `Your limit allows ${num(m)}` : h.max_bet ? `You have ${num(me.stack + me.bet)}` : `The most is ${num(m)}`, debt = bet > 0 && bet <= m && beyond(bet + total()), over = bet > 0 && bet <= m && !good("player") && `max ${num(h.funds)} in all`; // over: only the side bets are too much
-    spots.replaceChildren(b("No bet", "", "N", 0), ...(h.sides ? Object.entries(SPOTS).map(([id, [name, pays, key]]) => b(name, over || (bet > h.most[id] ? `max ${num(h.most[id])}` : debt ? blue(`${num(debt)} bankroll`) : pays), key, null, id)) : [b(bets, over || (debt ? blue(`${num(debt)} from your bankroll`) : total() && bet <= m ? `and ${num(total())} at the side` : ""), "\u21b5", null)]));
+    spots.replaceChildren(b("No bet", "", "N", 0), ...(h.sides ? Object.entries(SPOTS).map(([id, [name, pays, key]]) => b(name, over || (bet > h.most[id] ? h.most[id] || !m ? `max ${num(h.most[id])}` : "not this time" : debt ? blue(`${num(debt)} bankroll`) : pays), key, null, id)) : [b(bets, over || (debt ? blue(`${num(debt)} from your bankroll`) : total() && bet <= m ? `and ${num(total())} at the side` : ""), "\u21b5", null)]));
   }
   /** Can what is chosen be bet, with the side bets? */
   const good = (spot) => bet > 0 && bet <= (h.most[spot || "hand"] ?? top()) && !(h.funds != null && total() && bet + total() > h.funds);

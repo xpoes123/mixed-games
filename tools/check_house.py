@@ -176,7 +176,7 @@ def scenes():
     """Those of a round come twice, with nothing beside the table and with a notice."""
     for name, make in rounds():
         yield name, make
-        if not name.startswith(("choose", "after", "two", "side-limit")):  # at the own limit nobody can ask for more
+        if not name.startswith(("choose", "after", "two", "side-limit", "bacc-tiemax-bank")):  # at the own limit nobody can ask for more
             yield f"{name}-asked", lambda make=make: _asked(make())
 
 
@@ -189,6 +189,9 @@ def rounds():
     yield "choose-wait", lambda: _hosted(House("blackjack", 6, 0))  # was the bank a short while ago
     yield "choose-many-wait", lambda: _hosted(House("blackjack", 6, 0, games=("nlhe", "plo", "plo5", "tictac", "drawmaha", "omahabac", "omahajack", "drawmabacc", "drawmajack")))
     yield "choose-baccarat-bank", lambda: House("baccarat", 6, 0)
+    yield "choose-baccarat-tiemax", lambda: _few(House("baccarat", 6, 0, cents=True))  # a limit so low that the tie has a lower max
+    yield "bacc-tiemax", lambda: (lambda s: (s.bet(4, 1000, "tie"), s)[-1])(_few(House("baccarat", 6, 3, max_bet=10000, cents=True), 3).open())
+    yield "bacc-tiemax-bank", lambda: _few(House("baccarat", 6, 0, max_bet=10000, cents=True)).open()
     yield "choose-over", lambda: _limited(House("blackjack", 6, 0, cents=True))  # the last question, as the page keeps what was typed
     yield "bets", lambda: bets()
     yield "bets-in", lambda: bets(me=True)
@@ -258,6 +261,14 @@ def _side(all_in=False, game="blackjack", me=20, cents=False, limit=None):
 def _limited(s):
     p = s.t.people[s.ids[0]]
     p.limit = p.bought_in + 100
+    return s
+
+
+def _few(s, seat=0):
+    """726.02 is all they can lose."""
+    s.poor(72602, seat)
+    p = s.t.people[s.ids[seat]]
+    p.limit = p.bought_in
     return s
 
 
@@ -608,6 +619,12 @@ def main():
                     if name.endswith("-over"):  # more than their own limit allows
                         b.g.click(".question .tile[data-id=blackjack]")
                         b.g.fill("[aria-label='Another max bet']", "1900")
+                    if name.endswith("-tiemax"):
+                        b.g.click(".question .tile[data-id=baccarat]")
+                        b.g.fill("[aria-label='Another max bet']", "100")
+                        told = b.g.inner_text(".question .deal"), b.g.inner_text(".question .worst")
+                        if "max bet 100, tie 10" not in told[0] or "At worst you lose 550" not in told[1]:
+                            found_ev.append(f"the max of a tie: {told}")
                     if name.endswith("-omaha"):
                         b.g.click(".tile[data-id=plo]")
                 if name.endswith(("-open", "-chosen", "-limit")):  # the rows for the side bets
@@ -617,6 +634,17 @@ def main():
                         for i in (2, 4):
                             b.g.click(f".wager .asides button >> nth={i}")
                         b.g.click(".wager .sidedoor")
+                if name.startswith("bacc-tiemax") and "Max bet 100, Tie 10" not in (cap := b.g.inner_text(".cap")):
+                    found_ev.append(f"the max of a tie is not on the table: {cap}")
+                if name == "bacc-tiemax":  # more than a tie takes, and not more
+                    for much, words in (("50", "max 10"), ("10", "9 to 1")):
+                        b.g.fill("[aria-label='Another amount']", much)
+                        tie = b.g.locator(".wager .a.tie")
+                        if words not in tie.inner_text() or tie.is_disabled() != (much == "50") or b.g.locator(".wager .a.banker").is_disabled():
+                            found_ev.append(f"a bet of {much}: {tie.inner_text()}")
+                        if much == "50":
+                            b.g.screenshot(path=a.out / f"{name}-over-{size}.png")
+                            found_ev += b.g.evaluate(CHECK)
                 found = found_ev + b.g.evaluate(CHECK) + b.errs
                 if "-debt" in name and not name.endswith("-asked"):  # nobody may miss what comes out of a bankroll
                     v = s.view(0)
