@@ -12,7 +12,7 @@ from test_flip_roll import due, facing_a_bet, flip, offer, reload, send, view
 from test_table import NOW, all_pass, host, make, move, person, through
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
-ONE = {"nlhe", "pineapple", "plo", "plo5", "plo6", "tictac", "tesseract", "auction", "auctionplo", "crayfish"}  # the pot is not split
+ONE = {"nlhe", "pineapple", "irish", "plo", "plo5", "plo6", "tictac", "tesseract", "auction", "auctionplo", "crayfish"}  # the pot is not split
 
 
 def play(game, street=None, answers=None, fold=False, players=3):
@@ -67,7 +67,7 @@ def test_what_has_more_to_show_gets_more(game):
     if game == "crayfish":
         return  # the server throws each die by itself, so only the last one is left at the end
     if game in ONE:
-        assert waits[0] > waits[1] + (0 if game == "pineapple" else 2)  # there the flop is out before the last decision, whatever came first
+        assert waits[0] > waits[1] + (0 if game in ("pineapple", "irish") else 2)  # there the flop is out before the last decision, whatever came first
     if game in ONCE:
         return
     # Each street of two runs is sent alone, and shown while the server waits for the next. Only the last one is left at the end.

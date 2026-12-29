@@ -12,7 +12,7 @@ import { STAR, starred, stars } from "./likes.js";
 const ORDER = Object.keys(FACTS), FEW = 8, WITH = { Omahabac: "Bacc", Omahajack: "Jack", Drawmaha: "Draw", Drawmabacc: "Draw, bacc" }; // FEW: up to so many tiles need no headings. WITH: short enough for five in a line
 
 // The words on the buttons. What they are called in recipes.js, and in which order they stand.
-const KINDS = [["holdem", "Hold'em", [["holdem", "2 cards"], ["pineapple", "3, toss one"]]], ["omaha", "Omaha", [["omaha4", "4 cards"], ["omaha5", "5 cards"], ["omaha6", "6 cards"]]], ["both", "Both", [["sohe4", "2 + 4 cards"], ["sohe5", "2 + 5 cards"]]]];
+const KINDS = [["holdem", "Hold'em", [["holdem", "2 cards"], ["pineapple", "3, toss one"], ["irish", "4, toss two"]]], ["omaha", "Omaha", [["omaha4", "4 cards"], ["omaha5", "5 cards"], ["omaha6", "6 cards"]]], ["both", "Both", [["sohe4", "2 + 4 cards"], ["sohe5", "2 + 5 cards"]]]];
 const ROWS = { Pot: [["parts", "low", "Low"], ["parts", "five", "Best five"], ["parts", "bacc", "Baccarat"], ["parts", "jack", "Blackjack"], ["parts", "most", "High points"], ["parts", "fewest", "Low points"]],
   Board: [["board", "row", "Normal"], ["board", "nine", "Tic Tac"], ["board", "sixteen", "Tesseract"], ["board", "dice", "Dice"], ["two", "two", "Two boards"]],
   Extra: [["steps", "draw", "Draw"], ["steps", "pass", "Pass cards"], ["steps", "auction", "Auction"], ["steps", "team", "Teams"], ["limit", "no", "No limit"]] };

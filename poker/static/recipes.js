@@ -4,7 +4,8 @@
 export const MIX = /* data */ {
   "cards": {
     "holdem": {"key": "h2", "count": 2, "name": "Hold'em", "limit": "no", "parts": ["holdem"]},
-    "pineapple": {"key": "h3", "count": 3, "name": "Pineapple", "limit": "no", "parts": ["holdem"]},
+    "pineapple": {"key": "h3", "count": 3, "name": "Pineapple", "limit": "no", "parts": ["holdem"], "discard": 1},
+    "irish": {"key": "h4", "count": 4, "name": "Irish", "limit": "pot", "parts": ["holdem"], "discard": 2},
     "omaha4": {"key": "o4", "count": 4, "name": "Omaha", "limit": "pot", "parts": ["omaha"]},
     "omaha5": {"key": "o5", "count": 5, "name": "5-card Omaha", "limit": "pot", "parts": ["omaha"]},
     "omaha6": {"key": "o6", "count": 6, "name": "6-card Omaha", "limit": "pot", "parts": ["omaha"]},
@@ -41,27 +42,27 @@ export const MIX = /* data */ {
   "seats": 6,
   "teams": [4, 6],
   "never": [
-    {"if": {"parts": ["low"], "cards": ["holdem", "pineapple", "sohe4", "sohe5"]}, "why": "The low is made with two Omaha cards."},
+    {"if": {"parts": ["low"], "cards": ["holdem", "pineapple", "irish", "sohe4", "sohe5"]}, "why": "The low is made with two Omaha cards."},
     {"if": {"parts": ["low"], "and": ["draw", "pass", "auction", "team"]}, "why": "The low goes with plain Omaha only."},
     {"if": {"parts": ["low"], "board": ["nine", "nines", "sixteen", "dice"]}, "why": "The low needs a normal board."},
     {"if": {"parts": ["low"], "with": ["five", "bacc", "jack", "most", "fewest"]}, "why": "High and low are two halves, there is no third part."},
-    {"if": {"cards": ["holdem", "pineapple"], "parts": ["five", "bacc", "jack", "most", "fewest"]}, "why": "Hold'em has too few cards for more parts."},
-    {"if": {"cards": ["holdem", "pineapple"], "parts": ["omaha"]}, "why": "That part needs Omaha cards."},
+    {"if": {"cards": ["holdem", "pineapple", "irish"], "parts": ["five", "bacc", "jack", "most", "fewest"]}, "why": "Hold'em has too few cards for more parts."},
+    {"if": {"cards": ["holdem", "pineapple", "irish"], "parts": ["omaha"]}, "why": "That part needs Omaha cards."},
     {"if": {"cards": ["omaha4", "omaha5", "omaha6"], "parts": ["holdem"]}, "why": "That part needs Hold'em or SOHE cards."},
     {"if": {"cards": ["omaha4", "sohe4"], "parts": ["five"]}, "why": "The best five in hand needs five cards for Omaha."},
     {"if": {"cards": ["omaha4", "sohe4"], "parts": ["bacc", "jack"]}, "why": "Omaha must leave three cards. Of four it leaves two."},
     {"if": {"cards": ["omaha6"], "parts": ["bacc", "jack"]}, "why": "Omaha must leave three cards. Of six it leaves four."},
-    {"if": {"steps": ["draw"], "cards": ["pineapple"]}, "why": "In Pineapple you throw a card away at that point."},
-    {"if": {"steps": ["pass"], "cards": ["holdem", "pineapple", "omaha4"]}, "why": "Passing three cards needs at least five."},
+    {"if": {"steps": ["draw"], "cards": ["pineapple", "irish"]}, "why": "You throw cards away at that point already."},
+    {"if": {"steps": ["pass"], "cards": ["holdem", "pineapple", "irish", "omaha4"]}, "why": "Passing three cards needs at least five."},
     {"if": {"steps": ["pass"], "cards": ["sohe4", "sohe5"]}, "why": "In SOHE your cards have been split by then."},
     {"if": {"steps": ["draw"], "and": ["pass"]}, "why": "A draw or passing, not both: they come at the same point."},
-    {"if": {"steps": ["team"], "cards": ["holdem", "pineapple", "omaha5", "omaha6", "sohe4", "sohe5"]}, "why": "A team has four cards, two each."},
+    {"if": {"steps": ["team"], "cards": ["holdem", "pineapple", "irish", "omaha5", "omaha6", "sohe4", "sohe5"]}, "why": "A team has four cards, two each."},
     {"if": {"steps": ["team"], "and": ["draw", "pass", "auction"]}, "why": "A team only bets."},
     {"if": {"steps": ["team"], "board": ["two", "nine", "nines", "sixteen", "dice"]}, "why": "Teams play on one normal board."},
     {"if": {"steps": ["team"], "parts": ["most", "fewest"]}, "why": "A team plays for one hand."}
   ],
   "named": {
-    "nlhe": "h2", "pineapple": "h3", "plo": "o4", "plo5": "o5", "plo6": "o6", "teamplo": "o4-team", "bigo": "o5-low", "sohe": "s4",
+    "nlhe": "h2", "pineapple": "h3", "plo": "o4", "plo5": "o5", "plo6": "o6", "teamplo": "o4-team", "bigo": "o5-low", "irish": "h4", "sohe": "s4",
     "sobacc": "s5-bacc", "sojack": "s5-jack", "sodraw": "s5-draw-five", "sodrawbacc": "s5-draw-five-bacc",
     "auction": "h2-bid", "auctionplo": "o4-bid", "auctionbacc": "o5-draw-bid-five-bacc", "crayfish": "o4-dice", "tictac": "o4-9", "tesseract": "o4-16",
     "drawmaha": "o5-draw-five", "drawmaha49": "o5-draw-most", "omahabac": "o5-bacc", "omahajack": "o5-jack",
@@ -69,7 +70,7 @@ export const MIX = /* data */ {
   },
   "names": {
     "nlhe": "No Limit Hold'em", "pineapple": "Crazy Pineapple", "plo": "Pot Limit Omaha", "plo5": "5-Card Pot Limit Omaha",
-    "plo6": "6-Card Pot Limit Omaha", "teamplo": "Team Pot Limit Omaha", "bigo": "Big O", "sohe": "Simultaneous Omaha Hold'em", "sobacc": "SOHE Omahabac", "sojack": "SOHE Omahajack",
+    "plo6": "6-Card Pot Limit Omaha", "teamplo": "Team Pot Limit Omaha", "bigo": "Big O", "irish": "Irish", "sohe": "Simultaneous Omaha Hold'em", "sobacc": "SOHE Omahabac", "sojack": "SOHE Omahajack",
     "sodraw": "SOHE Drawmaha", "sodrawbacc": "SOHE Drawmabacc", "auction": "Auction Hold'em", "auctionplo": "Auction Omaha", "auctionbacc": "Auction Drawmabacc",
     "crayfish": "Crayfish", "tictac": "Tic Tac Tomaha", "tesseract": "Tic Tac Tesseract", "drawmaha": "Drawmaha",
     "drawmaha49": "Drawmaha 49", "omahabac": "Omahabac", "omahajack": "Omahajack", "drawmabacc": "Drawmabacc",
@@ -135,7 +136,7 @@ export function gameOf(key) {
     if (facts.size > 500) facts.clear();
     facts.set(key, r && Object.freeze({ key, recipe: r, own: !Object.hasOwn(MIX.names, key), split: r.parts.length > 1 ? halvesOf(r) : null, omaha: r.parts.includes("omaha"),
       cards: cardsOf(r), cut: CARDS[r.cards].cut || 0, side: b.side || 0, full: sum(b.deals), two: b.boards === 2, double: doubles(r), dice: b.dice || 0,
-      draw: has("draw"), pass: has("pass"), auction: has("auction"), team: has("team"), discard: r.cards === "pineapple" }));
+      draw: has("draw"), pass: has("pass"), auction: has("auction"), team: has("team"), discard: CARDS[r.cards].discard || 0 }));
   }
   return facts.get(key);
 }
@@ -158,7 +159,7 @@ export function rulesOf(r) {
     bacc: left("bacc"), jack: left("blackjack"), low: "omaha_low8", most: cut ? "points_rest" : "own_points", fewest: cut ? "few_rest" : "own_few" };
   const quiet = (name, draw) => ({ name, deal: "", board: 0, draw, bet: "none" }), streets = [{ name: "preflop", deal: "d".repeat(count), board: 0, draw: false, bet: "small" }, ...(cut ? [quiet("split", "split")] : [])];
   deals.forEach((n, i) => {
-    if (i === 1 && r.cards === "pineapple") streets.push(quiet("discard", "discard"));
+    if (i === 1 && CARDS[r.cards].discard) streets.push(quiet("discard", "discard"));
     if (i === 1 && r.steps.includes("draw")) streets.push(quiet("draw", true));
     if (r.steps.includes("pass")) streets.push(quiet(PASSES[i], `pass${3 - i}`));
     streets.push({ name: STREETS[side][i], deal: "", board: n, draw: n ? false : "die", bet: i ? "big" : "small" });

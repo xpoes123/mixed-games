@@ -81,4 +81,4 @@ def test_the_page_knows_the_same_facts_of_every_game():
         g = game(key)
         r = g.recipe
         assert said == [key not in NAMED, r.halves if len(r.parts) > 1 else None, "omaha" in r.parts, g.cards, g.cut, r.side, g.board, g.two, g.double, g.dice,
-                        "draw" in r.steps, "pass" in r.steps, g.auction, r.cards == "pineapple", mix.title(r)], key
+                        "draw" in r.steps, "pass" in r.steps, g.auction, r.discard, mix.title(r)], key

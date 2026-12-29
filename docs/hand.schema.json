@@ -106,7 +106,7 @@
               "name": {"$ref": "#/$defs/text"},
               "deal": {"type": "string", "maxLength": 7, "pattern": "^d*u*$"},
               "board": {"description": "more than 5 from version 14", "type": "integer", "minimum": 0, "maximum": 8},
-              "draw": {"description": "a word: nobody gets new cards. discard, from version 7: players throw a card away. split, from version 10: they say which two are for Hold'em. pass3, from version 16: everybody passes three on. die, from version 19: a die is thrown for the five board cards, and then there is betting", "enum": [true, false, "die", "discard", "split", "pass1", "pass2", "pass3", "pass4", "pass5", "pass6"]},
+              "draw": {"description": "a word: nobody gets new cards. discard, from version 7: players throw a card away, or two of four from version 25. split, from version 10: they say which two are for Hold'em. pass3, from version 16: everybody passes three on. die, from version 19: a die is thrown for the five board cards, and then there is betting", "enum": [true, false, "die", "discard", "split", "pass1", "pass2", "pass3", "pass4", "pass5", "pass6"]},
               "bet": {"enum": ["small", "big", "none"]}
             }
           },
@@ -240,7 +240,7 @@
           "type": "object",
           "additionalProperties": false,
           "required": ["type", "seat", "cards"],
-          "properties": {"type": {"const": "discard"}, "seat": {"$ref": "#/$defs/seat"}, "cards": {"type": "array", "items": {"$ref": "#/$defs/card_or_unknown"}, "minItems": 1, "maxItems": 1}}
+          "properties": {"type": {"const": "discard"}, "seat": {"$ref": "#/$defs/seat"}, "cards": {"type": "array", "items": {"$ref": "#/$defs/card_or_unknown"}, "minItems": 1, "maxItems": 2}}
         },
         {
           "description": "version 10. The two cards for Hold'em; the others are for Omaha",

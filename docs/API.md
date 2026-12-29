@@ -6,7 +6,7 @@ the hand and three from the board, as in `plo`), `sohe` Simultaneous Omaha Hold'
 `omahajack` Omahajack, `drawmabacc` Drawmabacc, `drawmajack` Drawmajack, and `tictacbacc` Tic Tac Drawmabacc, the same with a square. And `pass49` Omaha 49 Pass, with five cards that go round.
 The API does not change when the others arrive; `complete` is already in it.
 
-**Crazy Pineapple.** Three cards each, no limit. The streets are `"preflop"`, `"flop"`, `"discard"`, `"turn"`, `"river"`; there is no betting on `"discard"`, see `act`.
+**Crazy Pineapple.** Three cards each, no limit. The streets are `"preflop"`, `"flop"`, `"discard"`, `"turn"`, `"river"`; there is no betting on `"discard"`, see `act`. **Irish** goes the same way with four cards each and pot limit, and two go.
 
 **Tic Tac Tomaha.** Four cards each, pot limit, nine board cards that lie in a square. The streets are `"preflop"`, `"corners"` (4 board cards), `"edges"` (4) and `"centre"` (1), with a
 betting round after each. `hand.board` is in dealing order: top left, top right, bottom left, bottom right; top, left, right, bottom; centre. A hand is exactly two of the player's cards and the
@@ -255,7 +255,7 @@ in `cards` start there, and an earlier one is `bad_cards`. The two always come f
 - How many cards somebody has is public, `players[].cards` has one entry for each; which ones they are is not.
 - The log says ", dice bomb" where it says ", bomb pot" of the others.
 
-**The discard in Crazy Pineapple.** `hand.street` is `"discard"`; everybody still in, also all in, throws one card away, at the same time: `legal.pick` is `{"do": "discard", "count": 1}`, and all else is off.
+**The discard in Crazy Pineapple.** `hand.street` is `"discard"`; everybody still in, also all in, throws one card away, at the same time: `legal.pick` is `{"do": "discard", "count": 1}`, and all else is off. In Irish `count` is 2 and `cards` names both.
 It goes exactly as the passes below, with `state.passing`, `ready` and your own `passing`. When the last one has chosen, `hand.log` gets `{"type": "discard", "seat": 1}` for everybody at once, in the order of the seats,
 and all have one card fewer in `cards`. The card itself is sent to nobody, ever, its owner included. Time over: the server picks (docs/SPEC.md).
 

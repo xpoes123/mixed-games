@@ -83,7 +83,7 @@ class _Seat:
         for p in hand["players"] if not r.team else ():
             if p["seat"] != self.seat and not p["folded"] and (p["cards"] or r.count):
                 known = [odds.card(c["card"]) for c in p["cards"] if "card" in c]
-                count = len(p["cards"]) if self.free or r.cards == "pineapple" and hand["street"] in ("turn", "river") else r.count
+                count = len(p["cards"]) if self.free or r.discard and hand["street"] in ("turn", "river") else r.count
                 best = who.trust * pushed.get(p["seat"], 0)
                 if p["drew"]:  # they kept what was good, and more so who wanted no card, or only one
                     best += .8 + who.trust * (1.5 if not p["drew"][-1] else .5 if p["drew"][-1] == 1 else 0)
@@ -169,8 +169,8 @@ def _pick(s: _Seat, legal: dict, rng: random.Random) -> dict | None:
                 game = odds.showdown(s.r)
                 options = [(kept := odds.keep(game, hand, None), len(hand) - len(kept)) for hand, _ in options]
             return {"action": "split", "cards": _places(s.mine, twos[s.best(options, rng, [.01 * odds.START[a][b] for a, b in twos], split=True)])}  # a pair or two high cards look right for Hold'em
-        options = [([c for c in s.mine if c != away], 0) for away in s.mine]
-        return {"action": "discard", "cards": [s.best(options, rng)]}
+        ways = list(combinations(range(len(s.mine)), pick["count"]))
+        return {"action": "discard", "cards": list(ways[s.best([([c for i, c in enumerate(s.mine) if i not in away], 0) for away in ways], rng)])}
     if legal["draw"]:
         return _draw(s, legal["draw"].get("from", 0), rng)
     if legal["draw_keep"]:  # the open card is the last one

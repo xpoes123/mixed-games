@@ -45,7 +45,7 @@ const HOW = { nine: "The board is a square of nine", nines: "The board is a squa
 /** What it is, in a sentence or two. */
 export function sentenceOf(r) {
   const c = MIX.cards[r.cards], n = c.count, bid = r.steps.includes("auction"), more = [r.steps.includes("draw") && "a draw after the flop", r.steps.includes("pass") && "you pass three, two, then one"].filter(Boolean);
-  const cards = bid ? `${NUMBER[n - 1]} card${n > 2 ? "s" : ""} and one from an auction` : c.cut ? `${NUMBER[n]} cards: two for Hold'em, ${small(n - c.cut)} for Omaha` : r.cards === "pineapple" ? "Three cards, one goes after the flop" : `${NUMBER[n]} cards`;
+  const cards = bid ? `${NUMBER[n - 1]} card${n > 2 ? "s" : ""} and one from an auction` : c.cut ? `${NUMBER[n]} cards: two for Hold'em, ${small(n - c.cut)} for Omaha` : c.discard ? `${NUMBER[n]} cards, ${small(c.discard)} ${c.discard > 1 ? "go" : "goes"} after the flop` : `${NUMBER[n]} cards`;
   if (isTeam(r)) return "Two cards. With the player across you make one Omaha hand.";
   return `${[cards, ...more].join(", ")}.${r.board === "row" && !r.double ? "" : ` ${HOW[r.board] || HOW.two}${r.double && HOW[r.board] ? ", on two boards" : ""}.`}`;
 }

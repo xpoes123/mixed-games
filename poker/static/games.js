@@ -13,7 +13,7 @@ export const TYPES = [["one", "One winner"], ["two", "Halves"], ["three", "Third
 export const KINDS = [["one", "One pot"], ["split", "Split pot"], ["draw", "Draw"], ["board", "Board"], ["own", "Yours"], ["bank", "Bank"]];
 export const kindOf = (f) => (f.type === "bank" ? "bank" : f.board !== "row" || f.act === "die" ? "board" : f.parts.length < 2 ? "one" : f.act === "draw" ? "draw" : "split");
 export const STEPS = { cards: ["", 1], one: ["", 0], bid: ["Bid", 0], pick: ["Pick", 1], flop: ["Flop", 1], turn: ["Turn", 1], river: ["River", 1], corners: ["Corners", 1], edges: ["Edges", 1], centre: ["Centre", 1],
-  corners4: ["Corners", 1], sides4: ["Sides", 1], middle4: ["Middle", 1], all: ["Board", 1], die1: ["A die", 1], die2: ["Again", 1], away: ["One away", 0], split: ["Split", 0], draw: ["Draw", 0], pass3: ["Pass 3", 0], pass2: ["Pass 2", 0], pass1: ["Pass 1", 0] }; // 1: then a round of betting
+  corners4: ["Corners", 1], sides4: ["Sides", 1], middle4: ["Middle", 1], all: ["Board", 1], die1: ["A die", 1], die2: ["Again", 1], away: ["One away", 0], away2: ["Two away", 0], split: ["Split", 0], draw: ["Draw", 0], pass3: ["Pass 3", 0], pass2: ["Pass 2", 0], pass1: ["Pass 1", 0] }; // 1: then a round of betting
 const BACC = "Aces 1, tens and pictures 0, and only the last digit counts. 9 is the best.", JACK = "Aces 1 or 11, pictures 10. 21 is the best, over 21 is bust.";
 export const PARTS = { // name, how it is won, how many of your cards play it, are those drawn open
   holdem: ["Best hand", "The best five of your two cards and the board."],
@@ -46,6 +46,7 @@ const WORDS = {
   plo6: { kin: "Six cards. You must use two of them, and three from the board.", ex: { you: `${FIVE} Qh`, board: BOARD, use: [FLUSH] } },
   teamplo: { kin: "You and the player across are a team. Two cards each make one Omaha hand.", ex: { you: "As 7d", mate: "Js 4h", board: BOARD, use: [FLUSH] } },
   bigo: { kin: "Omaha with five cards. The best hand and the best low each win half.", ex: { you: FIVE, board: BOARD, use: [FLUSH, ["As 4h", "8s 2d 3s", "8-4-3-2-A"]] } },
+  irish: { kin: "Four cards. After the flop you throw two away and go on as in Hold'em.", ex: { you: "As Js", out: "7d 7c", board: BOARD, use: [FLUSH] } },
   auction: { kin: "Hold'em, but you get one card and bid for the pick of the others.", ex: { you: "As Js", board: BOARD, use: [FLUSH] } },
   auctionplo: { kin: "Omaha, but you get three cards and bid for the pick of the fourth.", ex: { you: "As Js 7d 4h", board: BOARD, use: [FLUSH] } },
   auctionbacc: { kin: "Drawmabacc, but you get four cards and bid for the pick of the fifth.", ex: { you: FIVE, board: BOARD, use: [FLUSH, PAIR, EIGHT] } },
@@ -72,9 +73,9 @@ const STREETS = { 3: ["corners", "edges", "centre"], 4: ["corners4", "sides4", "
 export function factsOf(r) {
   const c = MIX.cards[r.cards], b = MIX.board[r.board], step = (x) => r.steps.includes(x), part = (x) => r.parts.includes(x), deals = b.dice ? ["all", "die1", "die2"] : STREETS[b.side] || ["flop", "turn", "river"];
   const kind = { holdem: b.side ? "twoline" : c.cut ? "two" : "holdem", most: "points", fewest: "low", low: "eight", omaha: { 3: "line", 4: "line4" }[b.side] || { sohe4: "four", sohe5: "omaha5" }[r.cards] || "omaha" };
-  return { hand: handSize(r), split: c.cut, hollow: part("bacc") || part("jack") ? 3 : undefined, lot: step("auction") ? 1 : undefined, act: step("draw") ? "draw" : step("pass") ? "pass" : b.dice ? "die" : r.cards === "pineapple" ? "away" : undefined,
+  return { hand: handSize(r), split: c.cut, hollow: part("bacc") || part("jack") ? 3 : undefined, lot: step("auction") ? 1 : undefined, act: step("draw") ? "draw" : step("pass") ? "pass" : b.dice ? "die" : c.discard ? "away" : undefined,
     goal: part("bacc") ? 9 : part("jack") ? 21 : part("most") ? 49 : undefined, board: b.side ? `sq${b.side}` : "row", parts: r.parts.map((p) => kind[p] || p),
-    steps: [...(step("auction") ? ["one", "bid", "pick"] : ["cards"]), c.cut && "split", ...deals.flatMap((x, i) => [i === 1 && r.cards === "pineapple" && "away", i === 1 && step("draw") && "draw", step("pass") && `pass${3 - i}`, x])].filter(Boolean).join(" ") };
+    steps: [...(step("auction") ? ["one", "bid", "pick"] : ["cards"]), c.cut && "split", ...deals.flatMap((x, i) => [i === 1 && c.discard && (c.discard > 1 ? "away2" : "away"), i === 1 && step("draw") && "draw", step("pass") && `pass${3 - i}`, x])].filter(Boolean).join(" ") };
 }
 export const FACTS = {
   ...Object.fromEntries(Object.entries(WORDS).map(([id, words]) => [id, { ...factsOf(recipeOf(id)), ...words }])),
@@ -124,6 +125,7 @@ export function stepPic(step, id) {
     corners4: () => sq(4, corner(4), none), sides4: () => sq(4, rim(4), corner(4)), middle4: () => sq(4, inner(4), () => true),
     draw: () => big(ACT.draw), pass: () => big(ACT.pass),
     away: () => solid(7, 9, 8, 13) + solid(17, 9, 8, 13) + pale(open(30, 13, 8, 13, true), .6),
+    away2: () => solid(2, 9, 8, 13) + solid(12, 9, 8, 13) + pale(open(24, 13, 8, 13, true) + open(34, 13, 8, 13, true), .6),
     split: () => { const k = g.split, w = 4.5, all = n * 6 + 5; return Array.from({ length: n }, (_, i) => solid((W - all) / 2 + i * 6 + (i >= k ? 6 : 0), 10, w, 11)).join("") + `<path d="M${(W - all) / 2 + k * 6 + 2} 7v17" stroke="currentColor" stroke-width="1.500" stroke-dasharray="2 2"/>`; },
   }[step.replace(/^(pass|die)\d/, "$1")](), "step");
 }

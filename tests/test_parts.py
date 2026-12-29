@@ -9,7 +9,7 @@ import pytest
 from poker import recipes
 
 STATIC = Path(__file__).parent.parent / "poker/static"
-WORDS = {"omaha": "Omaha", "holdem": "Hold'em", "five": "Draw hand", "bacc": "Bacc", "jack": "Jack", "most": "Most points", "fewest": "Fewest points"}
+WORDS = {"omaha": "Omaha", "low": "Low, 8 or better", "holdem": "Hold'em", "five": "Draw hand", "bacc": "Bacc", "jack": "Jack", "most": "Most points", "fewest": "Fewest points"}
 
 
 def said(asked):
@@ -25,12 +25,12 @@ def test_every_game_says_all_its_parts():
     for r, p in zip(all_, said([[recipes.key_of(r), {}] for r in all_]), strict=True):
         key = recipes.key_of(r)
         if p is None:
-            assert len(r.parts) == 1 and r.board == "row" and not r.steps and r.cards != "pineapple", key
+            assert len(r.parts) == 1 and r.board == "row" and (not r.steps and not r.discard or key == "teamplo"), key
             continue
         pot, acts, text, _ = p
         n = len(r.parts) if r.board in ("two", "nines") and {"five", "most", "fewest"} & {*r.parts} else 0  # two boards, and a part that needs none: paid once, the others once on each board
         share = lambda x: f" 1/{n}" if n and x in ("five", "most", "fewest") else ""
-        assert pot == [("Own five" if x == "five" and "draw" not in r.steps else "Draw" if x == "five" and n else WORDS[x]) + share(x) for x in r.parts], key
+        assert pot == [("Own five" if x == "five" and "draw" not in r.steps else "Draw" if x == "five" and n else "High" if x == "omaha" and "low" in r.parts else WORDS[x]) + share(x) for x in r.parts], key
         assert not n or acts[0].endswith(f" 1/{2 * n} a board"), key
         assert (any(x.startswith("Draw") for x in pot) or "One draw" in acts) == ("draw" in r.steps), key
         assert ("Pass 3-2-1 cards" in acts, "Auction" in acts, "Dice" in acts, any(x == "Two boards" or "a board" in x for x in acts)) == ("pass" in r.steps, "auction" in r.steps, r.board == "dice", r.board in ("two", "nines")), key

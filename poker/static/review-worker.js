@@ -97,11 +97,11 @@ export function words(v) {
     `${lead(a)} high flush`, `${cap(many(a))} full of ${many(b)}`, `Four ${many(a)}`, a === 12 ? "Royal flush" : `${lead(a)} high straight flush`][v >> 20];
 }
 
-/** What a hand is called, on any street. `lines`: the board is a square, and these are its lines. `any`: cards by number, the best five of all. */
-export function strength(hole, board, lines, any = false) {
+/** What a hand is called, on any street. `lines`: the board is a square, and these are its lines. `any`: cards by number, the best five of all. `two`: Hold'em with more cards than two until some go, as three always are. */
+export function strength(hole, board, lines, any = false, two = false) {
   if (any && board.length) return words(bestAny(...masks([...hole, ...board])));
   if (lines && board.length) { const v = lineValue(hole, board, lines); return v < 0 ? "No line yet" : words(v); }
-  if (board.length >= 3 && hole.length === 3) return words(Math.max(...hole.map((c) => value([...hole.filter((x) => x !== c), ...board])))); // Crazy Pineapple, before one goes
+  if (board.length >= 3 && (hole.length === 3 || two && hole.length > 3)) return words(Math.max(...hole.flatMap((a, i) => hole.slice(i + 1).map((b) => value([a, b, ...board])))));
   if (board.length >= 3) return words(hole.length > 2 ? omahaValue(hole, board) : value([...hole, ...board]));
   const r = hole.map((c) => RANKS.indexOf(c[0])).sort((x, y) => y - x);
   const suits = Object.values(Object.groupBy(hole, (c) => c[1])).filter((g) => g.length > 1).length;

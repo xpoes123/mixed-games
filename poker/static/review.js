@@ -240,7 +240,7 @@ function sentence(s, hand, who, open = true) {
     case "straddle": return say("straddle", "straddles", n);
     case "ante": case "blind": case "bring_in": return say("post", "posts", n);
     case "draw": return a.cards.length ? say("draw", "draws", ` ${a.cards.length}${a.open ? ", face up" : ""}`) : say("stand pat", "stands pat");
-    case "discard": return say("throw", "throws", a.cards[0] === "??" ? " a card away" : ` the ${a.cards[0]} away`);
+    case "discard": return say("throw", "throws", a.cards[0] === "??" ? ` ${a.cards.length > 1 ? "two cards" : "a card"} away` : ` the ${a.cards.join(" and the ")} away`);
     case "split": {
       return a.cards[0] === "??" ? say("split", "splits", ` for Hold'em and Omaha`) : say("keep", "keeps", ` ${a.cards.join(" ")} for Hold'em`);
     }
@@ -1100,7 +1100,7 @@ export function mountReview(root, { code, art: drawings, unit = () => "chips", e
     const got = chances.get(id) || [];
     parts.review.classList.toggle("parts", sides.length > 0);
     parts.review.replaceChildren(el("thead", "", null, head), el("tbody", "", null, ...rows.map((x, i) => {
-      const cells = [el("th", "", x.run > 1 ? `${x.name} 2` : x.name), el("td", "", f.mate !== null && x.board.length > 2 ? words(omahaValue(x.cards, x.board)) : strength(x.split ? x.cards.slice(cut) : x.cards, x.board, isWide(hand.game) ? LINES4 : isSquare(hand.game) && LINES, Boolean(hand.by_dice) && hand.by_dice.kind !== "pay"))];
+      const cells = [el("th", "", x.run > 1 ? `${x.name} 2` : x.name), el("td", "", f.mate !== null && x.board.length > 2 ? words(omahaValue(x.cards, x.board)) : strength(x.split ? x.cards.slice(cut) : x.cards, x.board, isWide(hand.game) ? LINES4 : isSquare(hand.game) && LINES, Boolean(hand.by_dice) && hand.by_dice.kind !== "pay", factsOf(hand.game)?.discard > 0))];
       for (const side of sides) cells.push(el("td", "", cut && !x.split ? "" : sideHand(side, x.cards, x.board).replace(/ points?$/, ""))); // the column says points
       if (versus) cells.push(el("td", "rv-chance", got[i] ? percent(got[i].share) : "..."));
       const tr = el("tr", "", null, ...cells);

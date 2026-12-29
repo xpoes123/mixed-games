@@ -24,7 +24,9 @@ const ALL = [[2, HANDS], [3, HANDS_3], [6, HANDS_6], [10, HANDS_10], [12, HANDS_
 /** How many cards a split picks, by the hand type they are for. They are the first of the hand from then on. 0 in a game without. */
 export const cutOf = (g) => (g.hands.some((h) => h.startsWith("holdem_two")) ? 2 : 0);
 // `draw` of a street on which nobody gets new cards, the action it asks for: how many cards that names, and since which version. A split names cutOf(game).
-const PICKS = { discard: [1, 7], split: [2, 10], pass: [0, 16] }; // for a pass the street says it: "pass3"
+const PICKS = { discard: [0, 7], split: [2, 10], pass: [0, 16] }; // for a pass the street says it: "pass3". After a discard two cards are left: thrownOf
+/** How many cards everybody throws away for good: one, or two of four from version 25. */
+const thrownOf = (g) => (g.streets[0].deal.length === 4 ? 2 : 1);
 const isPick = (x) => typeof x === "string" && Object.hasOwn(PICKS, x);
 /** The action that a street without new cards asks for, null on any other street. */
 const pickOf = (draw) => (typeof draw !== "string" ? null : /^pass[1-6]$/.test(draw) ? "pass" : isPick(draw) && draw !== "pass" ? draw : null);
@@ -138,7 +140,7 @@ const hasDice = (g) => g.streets.some((s) => s.draw === "die");
 /** The cards of a board that count: a die takes one away for good, but for a 6. */
 export const inPlay = (board, dice = []) => board.filter((_, i) => !dice.includes(i + 1));
 /** The streets of a flip, in which nobody decides anything, so everyone gets only what they would keep. */
-const flipStreets = (g) => g.streets.filter((s) => !s.draw || s.draw === "die").map((s) => (s.deal && g.streets.some((x) => x.draw === "discard") ? { ...s, deal: s.deal.slice(1) } : s));
+const flipStreets = (g) => g.streets.filter((s) => !s.draw || s.draw === "die").map((s) => (s.deal && g.streets.some((x) => x.draw === "discard") ? { ...s, deal: s.deal.slice(thrownOf(g)) } : s));
 
 function readGame(o, v) {
   fields(o, "game", ["key", "name", "limit", "cap", "forced", "hands", "opens", "streets"], [...(v > 10 ? ["boards"] : []), ...(v > 17 ? ["lots"] : []), ...(v > 24 ? ["team"] : [])]);
@@ -241,7 +243,7 @@ function readAction(o, v) {
     else if (k === "lots") a.lots = list(o.lots, "lots", 3, LIMITS.seats + 1).map((lot) => cards(lot, "lots", 1, 6, false));
     else if (k === "name") a.name = text(o.name, "name", LIMITS.name);
     else if (k === "keep") a.keep = bool(o.keep, "keep");
-    else if (k === "cards") a.cards = cards(o.cards, "cards", PICKS[type]?.[0] || (type === "draw" ? 0 : 1), PICKS[type]?.[0] || (type === "board" && v > 13 ? 8 : 7), type === "draw" || isPick(type));
+    else if (k === "cards") a.cards = cards(o.cards, "cards", type === "discard" && v < 25 ? 1 : PICKS[type]?.[0] || (type === "draw" ? 0 : 1), type === "take" ? 6 : type === "discard" ? (v < 25 ? 1 : 2) : PICKS[type]?.[0] || (type === "board" && v > 13 ? 8 : 7), type === "draw" || isPick(type));
     else if (Object.hasOwn(o, k)) a[k] = cards(o[k], k, 1, 7, k === "down");
   }
   if (Object.hasOwn(o, "open")) a.open = bool(o.open, "open") || fail("open: must be true or left out"); // only written when it is
@@ -672,6 +674,7 @@ class Table {
       if (pick !== a.type || this.toDraw[0] !== p.seat) fail(isPick(pick) && this.toDraw.length ? `seat ${this.toDraw[0]} must ${pick} first` : `there is no ${a.type} now`);
       if (a.type === "pass") return this.passOn(p, a.cards, Number(draw[4]));
       if (a.type === "split" && a.cards.length !== this.cut) fail(this.cut ? `a split names ${this.cut} cards in this game` : "nothing in this game says what a split is for");
+      if (a.type === "discard" && a.cards.length !== thrownOf(this.hand.game)) fail(`a discard names ${thrownOf(this.hand.game)} cards in this game`);
       this.forget(p, a.cards);
       const picked = [];
       for (const card of a.cards) {
@@ -1075,7 +1078,7 @@ export function fromRecord(rec) {
   // Of two partners the richer one plays with what the other has: the rest is not in the hand.
   const from = (p) => p.stack_start ?? p.start, ring = ringOf(people, rec.button), beside = new Map(game.team ? ring.map((p, i) => [p.seat, from(p) - Math.min(from(p), from(ring[(i + ring.length / 2) % ring.length]))]) : []);
   const boards = rec.boards ? rec.boards.map(faces) : [faces(rec.board)];
-  const hand = { v: Math.max(rec.cents ? 8 : 0, rec.log?.some((e) => e.type === "straddle") ? 9 : 0, rec.rake ? 17 : 0, game.lots ? 18 : 0, GAMES.has(rec.game) ? 0 : 22, ...game.streets.map((s) => (s.draw === "die" ? 19 : pickOf(s.draw) ? PICKS[pickOf(s.draw)][1] : 0)),
+  const hand = { v: Math.max(rec.cents ? 8 : 0, rec.log?.some((e) => e.type === "straddle") ? 9 : 0, rec.rake ? 17 : 0, game.lots ? 18 : 0, GAMES.has(rec.game) ? 0 : 22, ...game.streets.map((s) => (s.draw === "die" ? 19 : s.draw === "discard" && thrownOf(game) > 1 ? 25 : pickOf(s.draw) ? PICKS[pickOf(s.draw)][1] : 0)),
     ...ALL.slice(1).map(([since, kinds]) => (game.hands.some((h) => kinds.includes(h)) ? since : 0)), game.boards ? 11 : 0, game.hands.length > 2 ? 5 : 0, rec.bomb ? 4 : 0, rec.by_dice ? 23 : 0, rec.places > 1 ? 24 : 0, game.team ? 25 : 0, newWords(game) ? 3 : 0, boards.length) };
   if (rec.id !== undefined && rec.id !== null) hand.id = rec.id;
   if (rec.at !== undefined && rec.at !== null) hand.at = rec.at;
@@ -1093,10 +1096,10 @@ export function fromRecord(rec) {
   /** Your own cards after each draw. What was not seen follows from what was: kept cards stay in front, new ones come behind them. */
   const own = (p) => {
     if (passing) return [dealtFirst(p)];
-    if (picks(game) && !draws) { // three cards before, two after
+    if (picks(game) && !draws) { // three or four cards before, two after
       const end = faces(p.cards);
       if (splits) return [end, end];
-      return picked(p.seat) ? [p.held?.[0] || [...end, "??"], end] : [end];
+      return picked(p.seat) ? [p.held?.[0] || [...end, ...Array(thrownOf(game)).fill("??")], end] : [end];
     }
     const counts = log.filter((e) => e.type === "draw" && e.seat === p.seat).map((e) => e.count);
     const all = Array.from({ length: counts.length + 1 }, (_, i) => p.held?.[i] || null);
@@ -1167,7 +1170,7 @@ export function fromRecord(rec) {
       if (log[i + 1]?.type !== "pass") given.shift(); // the last one of this pass
     } else if (isPick(type)) {
       const before = held(seat, 0) || [], after = held(seat, draws ? 0 : 1) || [], thrown = before.filter((c) => !after.includes(c));
-      add({ type, seat, cards: type === "split" ? after.length ? after.slice(0, cutOf(game)) : Array(cutOf(game)).fill("??") : thrown.length === 1 ? thrown : ["??"] });
+      add({ type, seat, cards: type === "split" ? after.length ? after.slice(0, cutOf(game)) : Array(cutOf(game)).fill("??") : thrown.length === thrownOf(game) ? thrown : Array(thrownOf(game)).fill("??") });
     } else if (type === "draw_open") add({ type: "deal", seat, up: [face(e.card)] });
     else if (type === "draw_keep") add({ type, seat, keep: e.keep });
     else if (type === "die") add({ type, n: e.n });

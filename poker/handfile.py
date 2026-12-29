@@ -44,7 +44,7 @@ ALL = [(2, HANDS), (3, HANDS_3), (6, HANDS_6), (10, HANDS_10), (12, HANDS_12), (
 TYPES = HANDS | HANDS_3 | HANDS_6 | HANDS_10 | HANDS_12 | HANDS_13 | HANDS_14 | HANDS_20 | HANDS_21 | HANDS_22
 # `draw` of a street on which nobody gets new cards, the action it asks for: how many cards that names, and since which version. A split names
 # as many as go to the hand type with a `cut`.
-PICKS = {"discard": (1, 7), "split": (2, 10), "pass": (0, 16)}  # for a pass the street says it: "pass3"
+PICKS = {"discard": (0, 7), "split": (2, 10), "pass": (0, 16)}  # for a pass the street says it: "pass3". After a discard two cards are left: _thrown
 PASS = re.compile("pass[1-6]")
 HALVES = ["high", "low", "omaha", "draw", "bacc", "blackjack", "holdem", "points", "few"]  # the first two are all that versions 1 and 2 know
 OPENS = ["position", "low_card", "high_card", "high_hand", "low_hand"]
@@ -176,9 +176,14 @@ def _new_words(g):
     return any(h in HANDS_3 for h in g["hands"]) or any(s["bet"] == "none" for s in g["streets"])
 
 
+def _thrown(g):
+    """How many cards everybody throws away for good: one, or two of four from version 25."""
+    return 2 if len(g["streets"][0]["deal"]) == 4 else 1
+
+
 def _picks(g):
     """The version it needs for a street on which players throw a card away for good, split their cards or pass some on, or for one with a die. 0 without one."""
-    return max(19 if s["draw"] == "die" else PICKS[_pick(s["draw"])][1] if _pick(s["draw"]) else 0 for s in g["streets"])
+    return max(19 if s["draw"] == "die" else 25 if s["draw"] == "discard" and _thrown(g) > 1 else PICKS[_pick(s["draw"])][1] if _pick(s["draw"]) else 0 for s in g["streets"])
 
 
 def _read_game(o, v=3):
@@ -303,8 +308,8 @@ def _read_action(o, v=3):
         elif k == "keep":
             a[k] = _bool(o[k], k)
         elif k == "cards":
-            count = PICKS[kind][0] if kind in PICKS else 0  # 0: the street says how many
-            a[k] = _cards(o[k], k, count or int(kind != "draw"), count or (8 if kind == "board" and v > 13 else 7), kind == "draw" or kind in PICKS)
+            count = 1 if kind == "discard" and v < 25 else PICKS[kind][0] if kind in PICKS else 0  # 0: the street says how many
+            a[k] = _cards(o[k], k, count or int(kind != "draw"), count or (8 if kind == "board" and v > 13 else 2 if kind == "discard" else 6 if kind == "take" else 7), kind == "draw" or kind in PICKS)
         elif k in o:
             a[k] = _cards(o[k], k, 1, 7, k == "down")
     if "open" in o:  # only written when it is
@@ -803,6 +808,8 @@ class _Table:
                 return self.pass_on(p, a["cards"], int(draw[4:]))
             if kind == "split" and len(a["cards"]) != self.cut:
                 fail(f"a split names {self.cut} cards in this game" if self.cut else "nothing in this game says what a split is for")
+            if kind == "discard" and len(a["cards"]) != _thrown(self.hand["game"]):
+                fail(f"a discard names {_thrown(self.hand['game'])} cards in this game")
             self.forget(p, a["cards"])
             picked = []
             for card in a["cards"]:
@@ -1546,7 +1553,7 @@ def dump_hand(hand: Hand, seat: int | None = None, names: dict[int, str] | None 
                 passes.pop(0)
         elif kind in PICKS:
             own = kind == "split" and e["seat"] == seat and not draws  # with a draw to come the cards were dealt unknown
-            add(kind, seat=e["seat"], cards=cards[seat][:table.cut] if own else ["??"] * (table.cut if kind == "split" else PICKS[kind][0]))
+            add(kind, seat=e["seat"], cards=cards[seat][:table.cut] if own else ["??"] * (table.cut if kind == "split" else _thrown(rules)))
         elif kind == "draw_open":
             add("deal", seat=e["seat"], up=[e["card"]["card"]])
         elif kind == "draw_keep":

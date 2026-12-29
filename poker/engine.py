@@ -23,7 +23,7 @@ ACTIONS = ("fold", "check", "call", "bet", "raise", "complete", "draw", "draw_ke
 _STORED = {"auctionplo": "auctionplo_3", "auctionbacc": "o5-draw-bid-five-bacc"}  # dump() writes this name: for a few hours on Dec 28 2026 one card was dealt and three picked. A hand of the one kind cannot go on as the other, so both versions refuse it. Auction Drawmabacc was a game that people put together, with that key and the same rules: it goes on in both
 BY_DICE = "_dice"  # dump() adds it to the game of a dice bomb: a version that knows no such bombs refuses the hand then, and the chips go back
 NUMBERS = ("pay", "cards", "both")
-PICKS = ("discard", "split")  # what a street without new cards asks for (games.py): one card, or as many as the game cuts off
+PICKS = ("discard", "split")  # what a street without new cards asks for (games.py): as many as the game throws away or cuts off
 LIMITS = {"fixed": BettingStructure.FIXED_LIMIT, "pot": BettingStructure.POT_LIMIT, "no": BettingStructure.NO_LIMIT}
 AUTOMATIONS = tuple(set(Automation) - {Automation.CARD_BURNING, Automation.HOLE_DEALING, Automation.BOARD_DEALING})
 
@@ -450,7 +450,7 @@ class Hand:
         self.street = self.run = None
         self.held = [[] for _ in ring]  # [card, is it up] per player, kept after folding
         self.drew = [[] for _ in ring]
-        self.cut = kind.cut
+        self.cut, self.discard = kind.cut, kind.recipe.discard if kind.recipe else 0
         # Who has put their cards in two parts: then the first `cut` of `held` are those that were picked. In a flip the cards come like that.
         self.split = set(range(n)) if flip and kind.cut else set()
         self.tossed = [[] for _ in ring]  # discards of the current draw
@@ -794,7 +794,7 @@ class Hand:
         if self.done or s.stand_patter_or_discarder_index is None:
             return None
         kind = self.rules["streets"][s.street_index][3]
-        return ("pass", passing(kind)) if passing(kind) else (kind, self.cut if kind == "split" else 1) if kind in PICKS else None
+        return ("pass", passing(kind)) if passing(kind) else (kind, self.cut if kind == "split" else self.discard) if kind in PICKS else None
 
     @property
     def to_pass(self) -> list[int]:
@@ -819,7 +819,7 @@ class Hand:
         held, (kind, count) = self.held[self.seats.index(seat)], self._choosing
         if kind == "pass":
             return secrets.SystemRandom().sample(range(len(held)), count)
-        return usual(kind, [c for c, _ in held], *[self._board(run) for run in range(1, self.state.board_count + 1)])
+        return usual(kind, [c for c, _ in held], *[self._board(run) for run in range(1, self.state.board_count + 1)], count=count)
 
     def legal(self, seat: int | None = None) -> dict:
         """`seat` matters only while everybody chooses at the same time."""

@@ -105,6 +105,7 @@ function pick(a, n) { return n == 0 ? [[]] : a.length < n ? [] : [...pick(a.slic
 const G = game => gameOf(game) || {}; // what the parts of a game say: recipes.js
 /* Streets on which everybody picks from their own cards, at the same time. ask: what the line says. mark: said once, for you can pick while the betting runs. all: what it says to who has no part in it. did: told when the last one has. */
 const PICK = {discard: {n: 1, go: 'Throw it away', ask: 'Throw one card away', mark: 'the card to throw away', all: 'Everybody throws a card away', did: 'Everybody has thrown a card away'}, split: {all: 'Everybody splits their cards', did: 'Everybody has split their cards'}};
+const TWO = {n: 2, go: 'Throw them away', ask: 'Throw two cards away', mark: 'two cards to throw away', all: 'Everybody throws two cards away', did: 'Everybody has thrown two cards away'}, picksOf = (street, game) => street == 'discard' && G(game).discard > 1 ? TWO : PICK[street];
 const cutOf = game => G(game).cut || 0, TELL = {2: 'two', 3: 'three', 4: 'four', 5: 'five'};
 /** A game in which you split your cards in two hands: how many you pick, for what, what the others are for, and how many you hold. The picked ones come first in the hand. */
 function apart(game) {
@@ -114,7 +115,7 @@ function apart(game) {
 }
 /** What everybody has to pick once in this game, other than for a draw or a pass. soon: before the flop already. */
 function taskOf(game) {
-  const L = apart(game); if (!L) return G(game).discard ? PICK.discard : null;
+  const L = apart(game); if (!L) return G(game).discard ? picksOf('discard', game) : null;
   const [n, what] = L; return {n, go: 'Split them', ask: `Pick ${TELL[n]} for ${what}`, mark: `${TELL[n]} cards for ${what}`, soon: true};
 }
 /* Passing: how many cards everybody passes on which street. To whom: passesTo in recipes.js. There everybody chooses at the same time, so it is nobody's turn. */
@@ -903,15 +904,15 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     }
     Q.push([() => { (r.picked == 'call' ? fold : call).className = 'lost'; say1(rollWord(r)); if (!rush) buzz([20, 60, 30]); }, 1500], [() => { hush(false); who.word = ''; rest(who); }, 200]);
   }
-  /** Everybody has thrown a card away, or split their cards. Yours is the card that is gone from the newest state. `L`: the entries, one for each player still in. */
+  /** Everybody has thrown one or two cards away, or split their cards. Yours are the cards that are gone from the newest state. `L`: the entries, one for each player still in. */
   function picked(Q, L, h) {
-    Q.push([() => { live(PICK[L[0].type].did); sound(() => L[0].type == 'split' ? snd.tick(0) : snd.fold(0, 1)); L.forEach(e => pickedBy(P[e.seat], e, h)); }, 450]);
+    Q.push([() => { live(picksOf(L[0].type, h.game).did); sound(() => L[0].type == 'split' ? snd.tick(0) : snd.fold(0, 1)); L.forEach(e => pickedBy(P[e.seat], e, h)); }, 450]);
   }
   function pickedBy(p, e, h) {
     const have = codes(p.peek && shownMe(p.seat) || h.players.find(x => x.seat == p.seat)?.cards || []);
     if (e.type == 'split') { const L = p.i && !p.peek || have.includes(null) ? [] : order(have); p.cut = cutOf(h.game); p.ce.sort((a, b) => L.indexOf(a.code) - L.indexOf(b.code)).forEach((c, i) => { c.sel = false; if (!p.i) c.style.zIndex = 30 + i; }); refan(p); if (!p.i) { hint(); hinted = false; /* a draw may come */ } return; }
-    const out = p.i && !p.peek ? p.ce.at(-1) : p.ce.find(c => have.length ? !have.includes(c.code) : c.sel), rest = p.ce.filter(c => c != out); if (!out) return;
-    p.ce = [out]; mucked(p); p.ce = rest; rest.forEach(c => { c.sel = false; c.classList.toggle('fan', rest.length > 2); }); refan(p); if (!p.i) hint();
+    const out = p.i && !p.peek ? p.ce.slice(-G(h.game).discard) : p.ce.filter(c => have.length ? !have.includes(c.code) : c.sel), rest = p.ce.filter(c => !out.includes(c)); if (!out.length) return;
+    p.ce = out; mucked(p); p.ce = rest; rest.forEach(c => { c.sel = false; c.classList.toggle('fan', rest.length > 2); }); refan(p); if (!p.i) hint();
   }
   /** What you hold after each pass and what you know of it, worked back from the newest state: [{hand, gave, to}]. */
   const passes = h => { let hand = codes(h.players.find(p => p.seat == S.you.seat && p.person == S.you.id)?.cards || []); return (h.players.find(p => p.seat == S.you.seat)?.passed || []).toReversed().map(x => { const now = {...x, hand}; hand = [...hand.filter(c => !x.got.includes(c)), ...x.gave]; return now; }).reverse(); };
@@ -1511,7 +1512,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     if (S.house && !later) return house.question();
     if (S.passing && H && !H.done) { // everybody at once
       const L = H.players.filter(p => p.ready === false); if (markable()) return task().ask;
-      return L.length && L.length < 3 && mine()?.ready ? `Waiting for ${L.map(p => nameOf(p.seat)).join(' and ')}` : mine()?.ready ? `Waiting for ${L.length} players` : PICK[H.street]?.all || passWords(PASS[H.street], H.places, H.players.filter(p => !p.folded).length);
+      return L.length && L.length < 3 && mine()?.ready ? `Waiting for ${L.map(p => nameOf(p.seat)).join(' and ')}` : mine()?.ready ? `Waiting for ${L.length} players` : picksOf(H.street, H.game)?.all || passWords(PASS[H.street], H.places, H.players.filter(p => !p.folded).length);
     }
     if (auctioning(H)) return auction.question();
     if (turn?.legal.draw) return 'Pick cards to replace';

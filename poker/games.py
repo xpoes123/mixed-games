@@ -27,7 +27,7 @@ class Stakes:
 
 
 # street: (name, cards dealt to each player (d = down, u = up), board cards, is there a draw first, size of the bet)
-# "discard" for the draw: everybody throws one card away, at the same time, and gets none back. "split": everybody says, also at the same time, which of their cards are for which of two hands (Game.cut).
+# "discard" for the draw: everybody throws one or two cards away (Game.discard), at the same time, and gets none back. "split": everybody says, also at the same time, which of their cards are for which of two hands (Game.cut).
 # "pass3": everybody at the same time chooses three cards for one other player, and the cards move together when the last one has chosen (passing()). Whom: see seats_over().
 # "die": no card comes. A die is thrown for the board, and 1 to 5 turns that card of it face down, out of the hand. 6, or a card that is out already: nothing happens.
 # Bet "none", on a draw street: no betting. Everybody in turn draws and gets the new cards before the next one decides, and may take a
@@ -172,7 +172,7 @@ def playable(key) -> bool:
 def since_teams(key: str) -> bool:
     """Is it made of something that a version from before there were teams does not know?"""
     recipe = game(key).recipe
-    return recipe is not None and (recipe.team or "low" in recipe.parts)
+    return recipe is not None and (recipe.team or "low" in recipe.parts or recipe.discard > 1)
 
 
 def may_reshuffle(key: str, players: int, more: bool = False) -> bool:
@@ -239,5 +239,5 @@ def flip_streets(key: str) -> list[tuple]:
     """The streets of a flip, in which nobody decides anything: no draw, and no card to throw away either, so everyone gets only what they would keep.
     Nor a split: the first cards dealt count as those picked."""
     streets = [street for street in game(key).rules["streets"] if not street[3] or street[3] == "die"]
-    thrown = sum(street[3] == "discard" for street in game(key).rules["streets"])
+    thrown = game(key).recipe.discard
     return [("preflop", streets[0][1][thrown:], *streets[0][2:]), *streets[1:]]

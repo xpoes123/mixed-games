@@ -39,6 +39,11 @@ class Recipe:
         return CARDS[self.cards].get("cut", 0)
 
     @property
+    def discard(self) -> int:
+        """How many everybody throws away for good after the flop betting."""
+        return CARDS[self.cards].get("discard", 0)
+
+    @property
     def side(self) -> int:
         """Cards to a side of the square, 0 when the board is a row."""
         return BOARDS[self.board].get("side", 0)
@@ -182,7 +187,7 @@ def streets(r: Recipe) -> list[tuple]:
     if r.cut:
         out.append(("split", "", 0, "split", "none"))
     for n, (name, cards) in enumerate(zip(_STREETS[r.side], r.deals)):
-        if n == 1 and r.cards == "pineapple":
+        if n == 1 and r.discard:
             out.append(("discard", "", 0, "discard", "none"))
         if n == 1 and "draw" in r.steps:
             out.append(("draw", "", 0, True, "none"))

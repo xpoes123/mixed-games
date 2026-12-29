@@ -46,6 +46,8 @@ def test_the_facts_are_those_of_the_rules(menu, game):
     assert f["parts"] == [KIND[h] for h in rules["hands"]] and menu["type"][game] == ("one", "two", "three")[min(len(rules["hands"]), 3) - 1]
     assert f.get("split") == (SPLITS[game].cut if game in SPLITS else None)
     steps = [{"flop": "all", "turn": "die1", "river": "die2"}[s[0]] if game == "crayfish" and s[0] != "preflop" else STREET.get(s[0], s[0]) + "4" * (s[0] == "corners" and game_of(game).board == 16) for s in rules["streets"]]
+    if game_of(game).recipe.discard == 2:
+        steps = [s + "2" * (s == "away") for s in steps]
     if game_of(game).auction:
         steps = ["one", "bid", "pick", *steps[1:]]
     assert f["steps"].split() == steps
@@ -68,7 +70,8 @@ def test_the_example_is_right(menu, game):
     ex, rules = menu["facts"][game]["ex"], GAMES[game]
     you, board = ex["you"].split(), ex["board"].split()
     size = {5: None, 9: THREE, 16: FOUR}[game_of(game).board]
-    assert len(board) == game_of(game).board and len(you) == len(rules["streets"][0][1]) - ("out" in ex) and (game == "pineapple") == ("out" in ex)
+    assert len(board) == game_of(game).board and len(you) == len(rules["streets"][0][1]) - game_of(game).recipe.discard == len(rules["streets"][0][1]) - len(ex.get("out", "").split())
+    you += ex.get("mate", "").split()  # in a team the cards of both
     everything = [*you, *board, *ex.get("out", "").split()]
     assert len(set(everything)) == len(everything)
     if size:  # from the order one reads it in to the order it is dealt in
