@@ -5,7 +5,9 @@ import pytest
 
 from poker.table import SELL_WAIT, Table
 from test_flip_roll import send, view
+from test_cents import needs_node
 from test_pay_to_see import at, cards_of, fold_out, last_two, leaks, total
+from test_review import STATIC, node
 from test_table import NOW, add, all_pass, code, host, make, move
 
 
@@ -281,3 +283,39 @@ def test_the_log_says_no_card():
     name = cards_of(t, q)[0]
     lines = [e for e in t.events if e["event"] in ("sell", "see")]
     assert len(lines) == 2 and f'"{name}"' not in json.dumps(lines) and not {"place", "card"} & {k for e in lines for k in e}
+
+
+def test_five_looks_hold_up_the_next_deal_no_longer_than_one():
+    """The page shows all of them at once. The money, the log and the history stay one by one."""
+    def after(looks, colours=False):
+        t = begin(6, red_black=True)
+        people = list(t.people.values())
+        for i in range(looks):
+            sell(t, people[i], amount=5 + i)
+            pay(t, people[5], people[i])
+        if colours:  # to the flop, or nobody wins
+            for x, colour in zip(people, ("red", "black", "red")):
+                send(t, x, "red_black", NOW, hand=t.hand_id, colour=colour)
+        while not t.hand.view(None)["board"]:
+            move(t, "check" if t.hand.legal()["check"] else "call")
+        while t.hand:
+            if t.hand.legal()["check"]:
+                move(t, "bet", amount=20)
+            move(t, "fold")
+        pays = t.history[-1]["pays"]
+        assert [p["kind"] for p in pays] == ["see"] * looks + ["colour"] * colours and [p["each"] for p in pays[:looks]] == [5 + i for i in range(looks)]
+        assert sum("they showed" in e["text"] for e in t.log) == looks and total(t) == 0
+        return t.next_at - NOW
+
+    one = after(1)
+    assert after(5) == pytest.approx(one) and after(5, True) == pytest.approx(one) and after(0) < one
+
+
+@needs_node
+def test_what_the_page_says_of_several_payments_at_once():
+    look = {"kind": "see", "person": "a", "name": "Ann", "to": "b", "to_name": "Ben", "each": 5, "cards": "one", "left": False, "moves": []}
+    colour = {"kind": "colour", "person": "a", "name": "Ann", "each": 10, "colour": "red", "wins": [{"person": "a", "name": "Ann", "amount": 10}], "left": False, "moves": []}
+    squid = {"kind": "squid", "person": "a", "name": "Ann", "each": 50, "left": False, "moves": []}
+    said = node(f"""import {{payWords}} from "{STATIC}/money.js"; const [look, colour, squid] = {json.dumps([look, colour, squid])};
+        console.log(JSON.stringify([[look], [look, look, look], [look, look, colour], [look, {{...colour, kind: "card"}}, colour], [look, look, squid]].map((x) => payWords(x, "z", false))))""", None)
+    assert said == ["Ann pays Ben 5 for a card", "3 looks paid, 15 in all", "Paid: the red flop and 2 looks", "Paid: the bounty card, the red flop and a look", "Ann has no squid: pays 50 for each squid"]

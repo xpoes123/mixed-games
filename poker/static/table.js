@@ -1626,9 +1626,10 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     clearTimeout(opens); opens = setTimeout(toColour, free() ? 360 : 0); // two taps are a check
   });
   /** One thing at a time: a hint waits until nothing else asks or tells you something. */
-  const nothingAsked = () => !msg.t && !msgBase && !document.querySelector('#notices .notice');
+  const nothingAsked = () => !msg.t && !msgBase && !P.some(p => !p.i && p.bet) /* your own chips lie where the words go: another hand will do */ && !document.querySelector('#notices .notice');
   function colourMarks() {
     colourBox.update(); const can = mayColour(); $('.flop').hidden = !can;
+    if (!can && msg.t && msg.firstChild.textContent.endsWith('red or black flop')) { clearTimeout(msg.t); baseNote(); } // too late for it
     if (can && nothingAsked()) try { if (!localStorage.getItem('poker-colours')) { localStorage.setItem('poker-colours', 1); note(matchMedia('(hover: none)').matches ? 'Tap the empty board to bet on a red or black flop' : 'Click the empty board, or Shift\u00a0R, to bet on a red or black flop', 5000); } } catch { /* then without */ }
     const x = colours(); if (queue || flopTold == H?.hand || !S.red_black && !x?.flop || H?.done) return;
     flopTold = H.hand; const t = S.red_black ? colourLine(S.red_black, S.you.id) : `${x.flop == 'red' ? 'Red' : 'Black'}. Nobody took the other side: your ${fmt(x.amount)} stays`; note(t, 3600); live(t);

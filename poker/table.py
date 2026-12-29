@@ -4295,7 +4295,7 @@ def _show_time(h: dict, told: int, pays: list[dict] = ()) -> float:
     sees counts. A roll has Clock.roll on top of this. tools/check_pace.py measures the page against it."""
     if pays:  # there are 2 seconds before the first one, with the squid on its way, and the last one needs as much less
         lost = [_pay_time(p) for p in pays if p["kind"] in ROUNDS and not p["left"]]  # all who lose a round pay at once
-        return _show_time(h, told) + max(lost, default=0) + sum(_pay_time(p) for p in pays if p["kind"] not in ROUNDS or p["left"])
+        return _show_time(h, told) + max(lost, default=0) + (PAY if len(lost) < len(pays) else 0)  # and before or after them everything else does
     game = game_of(h["game"])
     parts = len(game.rules["hands"])
     won: dict[int, int] = {}

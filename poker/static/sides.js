@@ -142,7 +142,7 @@ export function mountSides({stage, seats: P, potEl, calm, fmt, put, mv, slide, m
   const sums = L => { const m = new Map(); for (const x of L) for (const {from, to, amount} of x.moves) { if (from != null) m.set(from, (m.get(from) || 0) - amount); m.set(to, (m.get(to) || 0) + amount); } return m; };
   const sum = p => { const n = hand()?.done && sums(state().pays || []).get(p.seat); return n ? plus(n) : ''; };
 
-  /** The payments, one after the other. done: those told before, whose sums stand at the seats already. */
+  /** The payments: who lost a round pays with all others who did, and everything else is paid at once too. So there are two steps at most. done: those told before, whose sums stand at the seats already. */
   function pays(L, done = []) {
     const told = sums(done), Q = [];
     const show = s => { const p = P[s]; p.word = plus(told.get(s)); say(p); };
@@ -154,11 +154,11 @@ export function mountSides({stage, seats: P, potEl, calm, fmt, put, mv, slide, m
       b.stack += amount; money(b); told.set(to, (told.get(to) || 0) + amount); show(to);
       if (a) { told.set(from, (told.get(from) || 0) - amount); show(from); a.stack = Math.max(0, a.stack - amount); money(a); }
     };
-    // Who lost a round pays with all others who did.
-    const ends = x => !FRONT.includes(x.kind) && !x.left, groups = L.filter((x, i) => !ends(x) || L.findIndex(ends) == i).map(x => ends(x) ? L.filter(ends) : [x]);
+    const ends = x => !FRONT.includes(x.kind) && !x.left, groups = L.filter((x, i) => L.findIndex(y => ends(y) == ends(x)) == i).map(x => L.filter(y => ends(y) == ends(x)));
+    const between = all => { const m = new Map(); for (const x of all) for (const v of x.moves) { const k = v.from + ' ' + v.to; m.set(k, {...v, amount: v.amount + (m.get(k)?.amount || 0)}); } return [...m.values()]; }; // one move of chips from each to each
     groups.forEach((all, i) => {
       const x = all[0], end = i < groups.length - 1 ? NEXT : 600, line = () => { say(null, payWords(all, state().you.id)); all.forEach(owe); };
-      if (x.kind != 'squid' || x.left) return Q.push([() => { line(); if (x.kind == 'streak') flare(P[x.seat]); x.moves.forEach(m => pay(x, m)); }, end]);
+      if (x.kind != 'squid' || x.left) return Q.push([() => { line(); for (const y of all) if (y.kind == 'streak') flare(P[y.seat]); between(all).forEach(m => pay(x, m)); }, end]);
       Q.push([line, 200]);
       x.moves.forEach((m, k) => Q.push([() => { // their squids light up and are counted, and that is what they get
         const p = P[m.to], count = n => { mark(p, {kind: 'squid', won: n, lit: true}); };

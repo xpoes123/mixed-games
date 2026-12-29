@@ -1,5 +1,5 @@
 """What saves waiting: the next game picked during the hand, a draw said ahead, the last one to pass, and blinds for deep stacks. On the real page, at five sizes.
-  ~/code/games/games/venv/bin/python tools/check_faster.py [--out DIR] [--size NAME] [--only soon|draw|last|deep|both]"""
+  ~/code/games/games/venv/bin/python tools/check_faster.py [--out DIR] [--size NAME] [--only soon|draw|last|deep|both|paid]"""
 import argparse, sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -127,7 +127,7 @@ def both(p, need, shot):
         if p.g.evaluate(NOTE): need("Red or black" not in p.g.evaluate(msg) and "empty board" not in p.g.evaluate(msg), "a hint beside a notice")
         p.g.wait_for_timeout(50)
     if p.g.locator(".notice.first").count(): p.g.locator(".notice.first").click(); p.g.wait_for_timeout(300)
-    p.push(); p.g.wait_for_timeout(500); need("empty board" in p.g.evaluate(msg), f"no hint about the colours: {p.g.evaluate(msg)!r}"); shot("both-hint")
+    p.push(); p.g.wait_for_timeout(500); need(not p.g.evaluate(msg), "a hint over your own blind"); shot("both-hint")
     p.g.keyboard.press("Shift+R"); p.g.wait_for_timeout(300); r = p.g.evaluate("()=>{const b=document.querySelector('.colours').getBoundingClientRect();return[b.x+12,b.y+b.height/2,b.x+b.width/2]}")
     p.g.keyboard.press("Escape"); p.g.keyboard.press("Shift+K"); p.g.wait_for_timeout(300); need(p.g.locator(".paying").count() == 1, "no box to sell")
     box = p.g.evaluate("()=>{const b=document.querySelector('.paying').getBoundingClientRect();return[b.x,b.y,b.right,b.bottom]}")
@@ -144,7 +144,32 @@ def both(p, need, shot):
     t.command(q.id, {"type": "sell_off"}, s.now) if t._sells() else None; p.push(); p.g.wait_for_timeout(700); need("You pick next" in p.g.evaluate(NOTE), f"after it: {p.g.evaluate(NOTE)!r}"); shot("both-after")
 
 
-PARTS = {f.__name__: f for f in (soon, draw, last, deep, both)}
+def paid(p, need, shot):
+    """Five looks sold in a hand, alone and with red or black: paid at once, told once, and long read before the next deal."""
+    for colours in (False, True):
+        s = p.sim = Sim(6, "nlhe", sides={"red_black": True}); t = s.t; people = [t.people[i] for i in s.ids]
+        for i in range(5):
+            t.command(people[i].id, {"type": "sell", "hand": t.hand_id, "card": None, "amount": 5}, s.now); t.command(people[5].id, {"type": "sell_pay", "hand": t.hand_id, "person": people[i].id, "n": t.seen["sold"]}, s.now)
+        for x, c in zip(people, ("red", "black", "red") if colours else ()): t.command(x.id, {"type": "red_black", "hand": t.hand_id, "colour": c}, s.now)
+        p.push(); p.g.wait_for_timeout(1500)
+        while not t.hand.view(None)["board"]: s.passive()
+        p.push(); p.g.wait_for_timeout(2500)
+        while t.hand:
+            if t.hand.legal()["check"]: s.act("bet", amount=20)
+            s.act("fold")
+        n = len(t.history[-1]["pays"]); need(n == 5 + colours, f"{n} payments in the history")
+        p.g.evaluate("()=>{window.__said=[];const m=document.querySelector('.msg');window.__o=new MutationObserver(()=>{const t=m.textContent;if(m.classList.contains('on')&&__said.at(-1)?.[0]!=t)__said.push([t,performance.now()])});__o.observe(m,{subtree:true,childList:true,characterData:true,attributes:true});window.__t=performance.now()}")
+        due = t.next_at - s.now; p.push(); want = "Paid: the" if colours else "5 looks paid, 25 in all"
+        for _ in range(100):
+            if want in p.g.evaluate("()=>__said.map(x=>x[0]).join('|')"): break
+            p.g.wait_for_timeout(60)
+        p.g.wait_for_timeout(700); shot(f"paid{'-colours' * colours}")
+        said = p.g.evaluate("()=>{__o.disconnect();return __said.map(([t,at])=>[t,(at-__t)/1000])}"); told = [x for x in said if want in x[0] or "for a card" in x[0]]
+        need(len(told) == 1, f"told as {[x[0] for x in said]}"); need(told and due - told[0][1] > 1.5, f"only {due - told[0][1] if told else 0:.1f} s to read it"); need(due < 12, f"the next deal waits {due:.1f} s")
+        p.g.wait_for_timeout(1500)
+
+
+PARTS = {f.__name__: f for f in (soon, draw, last, deep, both, paid)}
 
 
 def one(a):

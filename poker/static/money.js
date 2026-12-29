@@ -51,9 +51,20 @@ export function payLine(p, you, c = cents) {
     squid: `${who} ${me ? "have" : "has"} no squid: pay${s} ${num(p.each, c)} for each squid` }[p.kind] + (sum ? `, ${num(sum, c)} from ${["stand", "squid"].includes(p.kind) ? "the bankroll" : debts.length > 1 ? "bankrolls" : debts[0].person === you ? "your bankroll" : `the bankroll of ${debts[0].name}`}` : "") + (p.missing ? `, ${num(p.missing, c)} missing` : "");
 }
 
-/** The last thing the side games of a hand paid. All who lost a round of squid pay at once, so they are one line. */
+const PAID = { bounty: SEVEN_DEUCE, card: "the bounty card", streak: "the hot streak" };
+/** Several payments that end no round come at once: what they are for. The sums stand at the seats, and the log has each of them. */
+function together(all, c) {
+  const looks = all.filter((p) => p.kind === "see" && !p.left), n = looks.length, sum = looks.reduce((k, p) => k + p.each, 0);
+  if (n === all.length) return `${n} looks paid, ${num(sum, c)} in all`;
+  const rest = all.filter((p) => !looks.includes(p)).map((p) => (p.left ? `what ${p.name} left` : p.kind === "colour" ? `the ${p.colour} flop` : PAID[p.kind]));
+  const what = [...rest, ...(n ? [n > 1 ? `${n} looks` : "a look"] : [])];
+  return `Paid: ${what.slice(0, -1).join(", ")} and ${what.at(-1)}`;
+}
+
+/** The last thing the side games of a hand paid. All who lost a round of squid pay at once, so they are one line, and so is everything else. */
 export function payWords(pays, you, c = cents) {
   const last = pays.at(-1), all = ["stand", "squid"].includes(last.kind) && !last.left ? pays.filter((p) => p.kind === last.kind && !p.left) : [];
+  if (!all.length) { const rest = pays.filter((p) => !["stand", "squid"].includes(p.kind) || p.left); return rest.length < 2 ? payLine(last, you, c) : together(rest, c); }
   if (all.length < 2) return payLine(last, you, c);
   const names = all.map((p) => (p.person === you ? "You" : p.name)).sort((a, b) => (b === "You") - (a === "You")), debts = all.flatMap((p) => p.bankroll || []);
   return `${names.length > 3 ? `${names[0]} and ${names.length - 1} others` : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`} have no squid: pay ${num(last.each, c)} for each squid`
