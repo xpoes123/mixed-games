@@ -15,6 +15,7 @@ import { rulesOf, showRules } from "./rules.js";
 import { lastRound, lastWords, mountFirst, timeUp } from "./evening.js";
 import { dayOf, isOver, overPage, ownNet } from "./over.js";
 import { mountNews } from "./news.js";
+import { askAlone, askMatch, matchNews, matchNotices, pageOf, termWords } from "./facedoor.js";
 import { AUTO, amount, hasCents, num, setCents, signed, SIDE } from "./money.js";
 import { makeClock, makeSync } from "./sync.js";
 import { snd } from "./sound.js";
@@ -143,11 +144,11 @@ const seatSides = () => (info.sides ? [el("p", { class: "note" }, "With a seat y
 /** Who left with chips is not asked how many they want. */
 function sameStack() {
   const field = $("ask").elements.stack.closest(".field"), line = $("ask-back");
-  field.hidden = !!info.back;
+  field.hidden = !!info.back || !!info.only;
   line.hidden = !info.back;
   if (info.back) { $("ask").elements.stack.value = ""; line.textContent = comesWith(); }
-  $("ask-sides").replaceChildren(...seatSides());
-  $("ask-sides").hidden = toWatch || !info.sides;
+  $("ask-sides").replaceChildren(...(info.only ? [`Open-face, ${termWords(info.only)}. You see the terms again before you play.`] : seatSides()));
+  $("ask-sides").hidden = toWatch || !info.sides && !info.only;
 }
 
 /** Asks the server who we are here, and shows that. `again`: they pressed "Ask again". */
@@ -164,6 +165,7 @@ async function refresh(again) {
     return;
   }
   info = s;
+  if (s.only && !s.done && ["member", "watching"].includes(s.status)) return void location.replace(pageOf()); // a table with nothing but a match of open-face
   if (s.status === "member" || s.status === "watching" && !s.done?.ledger) return enter();
   if (s.done?.ledger) return results();
   if (s.done) return tell("The game is over", `${s.host} ended it. The results are there for those who played.`, ...(s.done.next ? [NEXT] : []), NEW);
@@ -301,6 +303,7 @@ async function playBots() {
   }
 }
 $("bots").onclick = playBots;
+$("ofc").onclick = () => askAlone(createTable, $("create").elements.name.value.trim() || lastName());
 addEventListener("pageshow", () => { $("bots").disabled = false; }); // back from the table
 submit("ask", async (f) => {
   if (toWatch) { await post(code, "request", { name: f.name, watch: true, ...(f.note && { note: f.note }) }); return void await asked("watch", f.name); }
@@ -370,7 +373,7 @@ function preview() {
   const watch = toWatch;
   $("ask-title").textContent = watch ? "Watch" : "Take a seat";
   $("ask-host").textContent = `${info.title}. ${info.host} lets you in.`;
-  for (const x of $("ask").querySelectorAll(".seats")) x.hidden = watch || !!info?.back && x.contains($("ask").elements.stack); // sameStack
+  for (const x of $("ask").querySelectorAll(".seats")) x.hidden = watch || !!info?.only && !x.querySelector("[name=pin]") || !!info?.back && x.contains($("ask").elements.stack); // sameStack
   $("ask-back").hidden = watch || !info?.back;
   $("ask-go").textContent = watch ? "Ask to watch" : "Ask for a seat";
   games.tidy();
@@ -380,7 +383,7 @@ function preview() {
   $("print").lastChild.textContent = create ? `${what} ${f.small}/${f.big}` : "";
   $("plate").hidden = !form || watch;
   $("plate").firstChild.textContent = f.name || "You";
-  $("plate").lastChild.textContent = f.stack && !Number.isNaN(amount(f.stack)) ? num(amount(f.stack)) : create ? "0" : info.back ? info.back.stack ? num(info.back.stack) : "" : "Usual buy-in";
+  $("plate").lastChild.textContent = f.stack && !Number.isNaN(amount(f.stack)) ? num(amount(f.stack)) : create ? "0" : info.only ? "" : info.back ? info.back.stack ? num(info.back.stack) : "" : "Usual buy-in";
 }
 
 // ---------- the table ----------
@@ -425,7 +428,7 @@ async function enter() {
   const allIn = () => r.table.allIn?.() || [];
   r.talk = mountTalk($("room"), $("table"), { send, now: clock.now, chat: () => r.panel.open("chat"), read: () => { r.panel.read(); dot("chat", r.panel.unread()); }, picture: () => askPicture(send, () => r.state), allIn });
   r.pictures = mount((_, args) => mountPictures($("table"), args), null, code);
-  r.throws = mount((_, args) => mountThrows($("room"), $("table"), args), null, { send, busy: () => r.sync.behind(), react: () => r.talk.open(), flip: (id) => askFlip(send, () => r.state, id), allIn });
+  r.throws = mount((_, args) => mountThrows($("room"), $("table"), args), null, { send, busy: () => r.sync.behind(), react: () => r.talk.open(), flip: (id) => askFlip(send, () => r.state, id), match: (id) => askMatch(send, r.state, r.state.people.filter((p) => p.id === id)), allIn });
   r.news = mountNews(send, { busy: () => document.querySelector("dialog[open]") || !$("review").hidden || innerWidth < 900 && r.panel.tab || document.activeElement?.matches("input, textarea"), redraw: () => room === r && r.told && drawNotices(r.told) });
   r.emotes = mount((_, args) => mountEmotes($("table"), args), null, { busy: () => r.sync.behind() });
   r.review = mount(review.mountReview, $("review"), { code, art: table.art, unit: () => cfg.unit, entries, short: shortName }, "Hand history is not available yet.");
@@ -499,6 +502,7 @@ function onState(state) {
   // The server runs another version than this page. Load it, but not in the middle of a hand. The seat is in the cookie.
   release ??= state.release;
   if (state.release !== release && !midway(state)) return location.reload();
+  if (state.table.only && !isOver(state)) return void location.replace(pageOf()); // the ended game was opened again
   state.sweats ??= []; // a server from before it could be done
   const up = room.state && state.you.watching && !room.state.you.watching;
   if (up && (room.leaving || room.state.you.going === "leave")) return ended({ why: "left" }); // the host: kept as somebody who watches and is not there
@@ -508,6 +512,9 @@ function onState(state) {
   if (mine && !room.state) keep(code, { name: mine });
   if (state.you.wait && !room.state && room.came) toast("No seat is free yet. You are in line, and can watch until then.");
   hearSeat(state);
+  const match = matchNews(room.state, state);
+  if (match) toast(match);
+  if (state.you.openface?.turn && room.state && !room.state.you.openface?.turn && !document.hidden) snd.turn(); // the page of the match says so itself when it is in front
   room.state = state;
   setCents(state.table.cents);
   nameGames(state);
@@ -684,6 +691,7 @@ function noticesFor(s) {
       ["No, stop it", go("move_answer", { request, mine: false }), "red"], ["Yes, it is me", go("move_answer", { request, mine: true })]);
   }
   if (isOver(s)) return out;
+  matchNotices(send, s, add);
   if (s.you.pick_next && s.you.pick && !midway(s)) add("pick", `${pickName(s).replace(/^Random/, "A random game")} is next, your pick.`, ["Change", go("pick_game", {})]); // only they are told. It holds up nothing: without a press it is dealt
   const playing = s.people.filter((p) => !p.left && !p.sitting_out && p.stack).length, side = (terms) => s.sides.asked.find((x) => x.terms === terms), names = (ids) => and(ids.map((id) => s.people.find((p) => p.id === id)?.name));
   for (const { terms, ask } of s.you.sides || []) {
@@ -751,7 +759,7 @@ function noticesFor(s) {
     if (no.length) add(`said-${terms}`, `${SIDE[game]} ${s.sides.on.includes(game) ? "stops" : "does not start"}: ${names(no)} ${no.length > 1 ? "are" : "is"} not in.`, ["Turn it off", off], ["Ask again", go("side_ask", { terms }), "white"]);
     else if (open.length && !s.sides.on.includes(game)) add(`said-${terms}`, `${SIDE[game]} starts when ${names(open)} ${open.length > 1 ? "have" : "has"} said yes.`);
   }
-  const lines = room.first.get(s);
+  const lines = !s.ofc && room.first.get(s); // those rows say it themselves
   if (lines) out.push({ key: "first", words: lines.join(" "), lines, actions: [], tap: () => { room.first.done(); drawNotices(room.told); } });
   return out;
 }
@@ -811,7 +819,7 @@ const KEYS = [
   ["Your action", [["F", "Fold"], ["C", "Check or call"], ["R", "Bet or raise, rabbit hunt after a hand"], ["Y", "Call any, before your turn"], ["Shift P", "Pay the other to see a card, when two are left"], ["1 to 5", "Bet sizes"], ["\u2190 \u2192", "Change the size"], ["Enter", "Type an exact size"], ["O", "Outs, when everybody is all in"], ["O ", "Roll for it, on the last call"], ["Z", "Peel the river. Hold it down to bend the card"], ["1 2", "Answer when the table asks"], ["Swipe", "Flick your cards up to fold"], ["Tap", "Double-tap the felt to check"]]],
   ["Table", [["P", "Players"], ["L", "Ledger"], ["T", "Chat"], ["Q", "Emotes, then a digit"], ["Shift T", "Throw something, then 1 to 8, or Enter for good luck. \u2190 \u2192 change who"], ["Shift C", "Show your cards to somebody who folded, then Enter. After a hand: to everybody, or only those picked with 1 to 7"], ["A", "Games"], ["S", "Settings"], ["E", "Table log"], ["V", "Appearance"], ["H", "Hand history"], ["I", "Copy the link"], ["W", "Rules of the games"], ["Esc", "Close"], ["?", "This list"]]],
   ["Dealer's choice", [["N", "Pick your game ahead of time"], ["1 to 5", "Pick the game, again for more cards"], ["/", "Find a game"], ["R", "A random game"], ["← →", "Number of cards"], ["B", "Bomb or no bomb"], ["D", "Two boards"], ["J K", "Be the bank: blackjack or baccarat"], ["O", "Open-face, X for jokers"], ["Enter", "Deal"]]],
-  ["Open-face", [["1 to 9", "Pick up a card"], ["\u2190 \u2192", "The next card"], ["F M B", "Into the front, middle or back"], ["\u232b", "Take the last one back"], ["Enter", "Set"]]],
+  ["Open-face", [["1 2 3", "Into the front, middle or back"], ["\u2190 \u2192", "Lift the next card"], ["\u232b", "Take the last one back"], ["Enter", "Set them"]]],
   ["You", [["1 2", "Sit down or pass, when you waited and a seat is free"], ["Shift O", "Sit out, or back in"], ["Shift B", "Add chips"], ["Shift F", "Start or propose a flip"], ["Shift M", "Move to another device"], ["Shift X", "Leave"]]],
   ["Hand history", [["\u2191 \u2193", "Hand above or below"], ["\u2190 \u2192", "Step by step"], ["F", "Filters"]]],
   ["Look and sound", [["M", "Sound on or off"], ["G B X", "Felt, card back, card style"], ["Shift G", "Felt colour"], ["D", "Two or four suit colours"], ["U", "Chips or big blinds"]]],

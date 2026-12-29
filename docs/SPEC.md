@@ -24,6 +24,8 @@ One Python 3.12+ process, one uvicorn worker, FastAPI + WebSocket, SQLite, vanil
 | `poker/games.py` | the game definitions as data | PokerKit |
 | `poker/hands.py` | the hands for the other parts of the split pot games | PokerKit |
 | `poker/engine.py` | `Hand`: deck, seals, legal actions, apply, per-viewer view | games.py |
+| `poker/beside.py` | what games beside the table share: money held from the bankroll, clock, page, ledger note | |
+| `poker/openface.py` | open-face matches beside the game, and tables with nothing else (docs/OFC.md) | ofc.py, beside.py |
 | `poker/ofc.py`, `poker/ofcplay.py` | open-face Chinese for two or three, and how bots set the cards (docs/OFC.md) | engine.py |
 | `poker/house.py` | a round of blackjack or baccarat with the button as the bank, and the table's side of it | engine.py, sidebets.py |
 | `poker/sidebets.py` | the side bets of those rounds: what wins, what it pays. Pure | nothing |
@@ -438,6 +440,7 @@ who is not a member.
 - Throwing things: tap somebody's seat and pick one of eight. It flies there and leaves a mark on their plate for about a second. After a hand and during one, because friends react to a bet as well as to a result, and it
   holds up nothing: while a hand runs it passes under cards, chips and plates, and the name and chips on a plate that is hit stay readable. No sound. Each person can switch it off, the host for the table (`throws`).
 - Open-face Chinese, host setting `ofc`: rules, decisions and privacy in docs/OFC.md.
+- Open-face matches beside the game, host setting `openface`: tap a seat, or "Play open-face" on the first page for a table with nothing else. They stand nowhere on the felt. Decisions on money, leaving, closing, restart and rollback: Matches in docs/OFC.md.
 - Emotes: a poker chip in fifteen moods, drawn here. Tap your own seat or Chat, then one: two presses; on a keyboard Q and a digit. It pops up from behind the sender's plate for one and a half to two seconds, larger once the hand is over. It looks for a free place at the
   plate: over the backs of closed cards if need be, never over an open card, a bet, a name or a button, and it is painted under those as well. The last used come first; one that is in the first row stays where it is. Not in the chat.
 - "Good luck" is the emote for an all-in. While somebody is all in and a card is still to come it stands first in the choice (Q, then 1); otherwise it is the last, and the others keep their places. The order never changes while the choice is open. A tap on the seat of somebody who is all in has "Good luck, Sam" on top of what a tap opens there (Enter), or sends it at once where a tap opens nothing else. Sent to somebody, a small clover drifts from the emote to that player's plate, under every card, bet and number, and stays beside it for a second if there is a free place. The same waits, switches and hiding as for every emote. Not in flips and games with a bank: there it is only the last in the choice.

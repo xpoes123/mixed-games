@@ -410,7 +410,8 @@ def test_the_timer_asks_and_goes_on_to_the_next(s):
     b.wait(lambda st: st["you"]["wait"]["until"])  # Ann said nothing
     b.do("wait", do="sit")
     b.wait(lambda st: "seat" in st["you"])
-    assert [p["name"] for p in b.state["people"]].count("Ben") == 1 and a.state["you"]["wait"]["place"] == 1
+    assert [p["name"] for p in b.state["people"]].count("Ben") == 1
+    a.wait(lambda st: st["you"]["wait"]["place"] == 1)  # her page hears it a moment after his
 
 
 def test_waiting_without_watching_over_http(s):
