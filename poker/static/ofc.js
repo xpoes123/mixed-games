@@ -321,7 +321,7 @@ export function mountOfc(k) {
     else if (over) t = "";
     else if (foul && !lost) t = "A foul: back must beat middle, middle front";
     else if (full3 && left) t = m.now ? "" : `${turn} sets`;
-    else if (lost) t = "Your hand is fouled. Set the rest";
+    else if (lost) t = "Fouled. Set the rest";
     else if (open && !hinted && m.round < 2) t = many() || !m.now && m.round ? "Back must beat middle, middle front" : "Tap a row to set the lifted card";
     else if (open && !m.now) t = `${turn} sets. Place yours ahead`;
     else if (open) t = full3 ? "" : !m.round ? `Set 13 of ${m.cards.length}` : m.round === 1 ? "Set all five" : "Set two, one goes away";
