@@ -224,14 +224,14 @@ export function settingsView(send, now, go, keysOpen) {
   };
   const lock = flick("Lock the table", async (on, input) => { await run(send("lock", { locked: on }), input); update(now()); });
   // Settings with a few words to choose from, from any version of the server that has them: {key: [label, [value, word]...]}
-  const modes = Object.entries({ bomb_dice: ["Dice bombs", ["off", "Off"], ["both", "Chips and cards"], ["pay", "Chips"], ["cards", "Cards"]], peel: ["Peel the river", ["off", "Off"], ["big", "Big pots"], ["any", "Any pot"]], build: ["Make your own games", ["off", "Off"], ["host", "Host only"], ["all", "Players can build too"]],
+  const modes = Object.entries({ bomb_dice: ["Dice bombs", ["off", "Off"], ["both", "Chips and cards"], ["pay", "Chips"], ["cards", "Cards"]], peel: ["Peel cards", ["off", "Off"], ["big", "Big pots"], ["any", "Any pot"]], build: ["Make your own games", ["off", "Off"], ["host", "Host only"], ["all", "Players can build too"]],
     house_wait: ["Bank again for the same player", [0, "Any time"], [2, "After 2 orbits"], [3, "After 3 orbits"], [5, "After 5 orbits"]] }).map(([key, [label, ...values]]) => {
     const small = el("small"), pick = menu(values, (n) => `After ${n} orbits`);
     pick.node.onchange = async () => { if (await run(send("settings", { [key]: pick.value }), pick.node)) said(); update(now()); };
     return { key, label, node: el("label", { class: "set" }, el("b", {}, label, small), pick.node), values, set(v, more) { pick.value = v; text(small, more); } };
   });
   modes[0].node.title = "Beside the bomb pots: everybody's die says how many big blinds they put in, how many cards they get, or both.";
-  modes[1].node.title = "When everybody is all in, a player may bend the last card up slowly for the table. Only if it can still win somebody everything. Big pots: 60 big blinds or more.";
+  modes[1].node.title = "When everybody is all in, a player may bend the last card up slowly for the table. Only if it can still win somebody everything. Big pots: 60 big blinds or more. In baccarat with a bank: whoever bet the most on a side turns its cards, in every round.";
   switches.see.node.title = "When two are left, whoever decides can tap a card of the other and offer money to see it. They may say no.";
   /** What every setting that a preset can change is called, and what it is set to. */
   const titles = (t) => {

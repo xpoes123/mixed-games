@@ -1028,8 +1028,8 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
 
   /* ---------- the river peel: see peel.js ---------- */
   let peeled = null, tookPeel = '', lookedAt = ''; // peeled: what the state before said of it, while its river is being dealt. tookPeel: the hand in which this page has asked for it
-  const peel = mountPeel({calm, suit: SUIT, zoom, back: () => backOf(cfg.pat), bend: at => S?.hand && bend(S.hand.hand, at), turn: () => { buzz(12); tell('peel_turn', {hand: S.hand.hand}); },
-    room() { // on a phone between the board and your cards, on a wide table where the river goes, on a phone on its side beside the table
+  const peel = mountPeel({calm, suit: SUIT, zoom, back: () => backOf(cfg.pat), bend: at => { const id = (S?.hand || S?.house)?.hand; if (id) bend(id, at); }, turn: () => { buzz(12); tell('peel_turn', S.hand ? {hand: S.hand.hand} : {hand: S.house.hand, turn: S.house.turn}); },
+    room() { if (S?.house) return house.room(RATIO); // on a phone between the board and your cards, on a wide table where the river goes, on a phone on its side beside the table
       const top = g.board + g.bw * .72 + 8, end = g.hero - g.hw * .78 - 8, from = bx(3) + g.bw / 2 + 16, edge = g.felt[0] + g.felt[2] + 50, at = (x, y, h) => ({x, y, h, w: h * RATIO});
       if (g.big) { const w = Math.min(270, g.seats[5][0] - 90 - from); return at(from + w / 2, g.board, w / RATIO); }
       return end - top < 80 && g.w - edge > 160 ? at((edge + g.w) / 2, g.board, Math.min(170, (g.w - edge - 24) / RATIO)) : at(g.cx, (top + end) / 2, Math.min(150, end - top));
@@ -1038,12 +1038,12 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   const mayPeel = () => !!S?.peel && !S.peel.by && !queue && !!H?.players.some(x => x.person == S.you.id && !x.folded);
   function takePeel() { if (!mayPeel() || tookPeel == H.hand) return; tookPeel = H.hand; $('.peelit').hidden = true; tell('peel', {hand: H.hand}); }
   function peelIt() {
-    const p = S?.peel, mine = p?.by == S?.you.id, who = p?.by && calls(S, S.people.find(x => x.id == p.by) || {name: 'Somebody'}), offer = mayPeel() && tookPeel != H.hand, was = peel.on();
+    const p = S?.peel, side = p?.side && {player: 'Player', banker: 'Banker'}[p.side], mine = p?.by == S?.you.id, who = p?.by && calls(S, S.people.find(x => x.id == p.by) || {name: 'Somebody'}), offer = mayPeel() && tookPeel != H.hand, was = peel.on();
     if (offer && cfg.peel == 'always' && !document.hidden) takePeel(); else { if (offer && $('.peelit').hidden) buzz(12); $('.peelit').hidden = !offer; }
     if (p?.by || outs.open()) lookedAt = H?.hand; root.classList.toggle('over', !!H && lookedAt == H.hand);
-    if (queue) return; // still being played, what came before
-    peel.see(p?.by ? {hand: H.hand, card: p.card.card, mine, who} : null);
-    const b = $('.bends'); b.hidden = !p?.by; if (p?.by) { const t = mine ? calm ? 'Tap the card to turn it' : 'Drag an edge. Tap to turn' : `${who} peels the river`; b.textContent = `${t}. ${secs(p.deadline)}`; if (!was) live(t); }
+    if (queue || house.busy()) return; // still being played, what came before
+    peel.see(p?.by ? {hand: side ? S.house.hand + S.house.turn : H.hand, card: p.card.card, mine, who, what: side ? `A card for ${side}` : 'The river'} : null); if (side) house.lift();
+    const b = $('.bends'); b.hidden = !p?.by; if (p?.by) { const t = mine ? calm ? 'Tap the card to turn it' : 'Drag an edge. Tap to turn' : `${who} peels ${side || 'the river'}`; b.textContent = `${t}. ${secs(p.deadline)}`; if (!was) live(t); }
   }
   /** It turns over where it lies, for everybody to read, then takes its place in the row. TURNED in poker/table.py knows how long. */
   function landing(Q, h) {
@@ -1968,12 +1968,12 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     bid(seat, n, word) { const p = P[seat]; p.stack -= n; money(p); p.i ? bidTag(p, word) : speak(p, word, true); if (n && !rush) slide(mkChips(n, ...g.seats[p.i]), g.px, potEl.at[1], 520); setPot([pot + n]); },
     give(p, card) { p.ce.push(card); const n = p.ce.length; p.ce.forEach((c, i) => { c.classList.toggle('fan', n > 2); c.classList.toggle('mine', !p.i); if (c.code) face(c, c.code); c.style.zIndex = p.i ? 25 : 30 + i; const w = p.i ? g.sw : g.hw; rush ? size(c, w) : widen(c, w); mv(c, ...spotOf(p, i).slice(0, 2), {r: spotOf(p, i)[2], s: spotOf(p, i)[3], ms: 460}); }); },
     turnOver() { words() /* a flop may follow at once */; for (const p of P) if (!p.i) { p.word = ''; rest(p); } else { drew(p); p.el.classList.remove('beside'); p.ce.forEach(c => { if (c.code) blank(c); c.style.zIndex = ''; c.open = c.pub = false; }); if (p.ce.length) p.ce.forEach((c, i) => { const [x, y, r, s] = spot(p, i, p.ce.length); mv(c, x, y, {r, s, ms: 420}); }); } }});
-  house = mountRound({root, stage, P, geo: () => g, choose: $('.choose'), send, now: serverNow, idle() { draw(); idle(); }, fmt, live, buzz, note, mkCard, face, turnUp, upNow, put, mv, dealTo, mkChips, lean, slide, outside, pan,
+  house = mountRound({root, stage, P, geo: () => g, choose: $('.choose'), send, now: serverNow, idle() { draw(); idle(); }, fmt, live, buzz, note, mkCard, face, turnUp, upNow, put, mv, dealTo, mkChips, lean, slide, outside, pan, peel: {...peel, see: p => { $('.bends').hidden = true; peel.see(p); }},
     under() { msgBase = under(); if (!msg.t) baseNote(); }, redraw(s) { S = s; draw(); }});
   return {
     // For choose.js: a place over the action buttons, which are away while anything is in it, and the seat that decides with its time running.
     choose: $('.choose'), highlight,
-    bent: m => { if (S?.hand?.hand == m.hand) peel.bent(m.at); }, update, mute, holds: call.holds, see: toSee, unsee: () => seeBox.close(), busy: () => !!queue || house.busy(), key: e => house.key(e), hurry, note,
+    bent: m => { if ((S?.hand || S?.house)?.hand == m.hand) peel.bent(m.at); }, update, mute, holds: call.holds, see: toSee, unsee: () => seeBox.close(), busy: () => !!queue || house.busy(), key: e => house.key(e), hurry, note,
     destroy() { bye.abort(); call.end(); house.destroy(); side.destroy(); stopLooking(); ro.disconnect(); clearTimeout(timer); clearInterval(tickT); clearInterval(askT); clearTimeout(auto?.t); clearTimeout(msg.t); P.forEach(p => clearTimeout(p.tm)); queue = null; endTurn(); root.replaceChildren(); root.classList.remove('ptable'); },
   };
 }

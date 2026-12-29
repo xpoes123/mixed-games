@@ -94,7 +94,7 @@ export function mountPeel(k) {
     if (was && w === room.w) return;
     const had = a && [a[0] / w, a[1] / h, to[0] / w, to[1] / h]; w = room.w; h = room.h; on = was ? on : { ...p }; for (const [size, v] of [["width", w], ["height", h], ["--long", w], ["--short", h]]) root.style.setProperty(size, v + "px"); lies.innerHTML = k.back(); draw(p.card);
     if (had) { a = [had[0] * w, had[1] * h]; to = [had[2] * w, had[3] * h]; x = [...to]; } paint(); root.hidden = false; root.classList.toggle("mine", p.mine);
-    root.tabIndex = p.mine ? 0 : -1; root.setAttribute("aria-label", p.mine ? "The river, face down. Press to turn it over" : `The river, face down. ${p.who} peels it`);
+    root.tabIndex = p.mine ? 0 : -1; root.setAttribute("aria-label", `${p.what}, face down. ${p.mine ? "Press to turn it over" : `${p.who} peels it`}`);
     if (!was && !k.calm && !document.hidden) root.animate([{ opacity: 0, scale: .5 }, { opacity: 1, scale: 1 }], { duration: 320, easing: "cubic-bezier(.2,.9,.3,1)" });
   }
   root.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && on?.mine) { e.preventDefault(); e.stopPropagation(); over(); } });

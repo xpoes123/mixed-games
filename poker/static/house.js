@@ -5,7 +5,8 @@ import { amount, keys, num } from "./money.js";
 import { snd } from "./sound.js";
 
 // Seconds before what follows. show_time in poker/house.py adds up the same ones, so change both.
-const PACE = { deal: .11, dealt: .6, hole: .7, draw: .7, side: .5, sides: .4, third: 1.1, result: 1 };
+// shut to lands: baccarat with the cards peeled. A card dealt face down, one opened by the dealer, a peeled one turned over large, and on its way back to its place.
+const PACE = { deal: .11, dealt: .6, hole: .7, draw: .7, side: .5, sides: .4, third: 1.1, result: 1, shut: .25, open: .6, over: .8, lands: .5 };
 const SPOTS = { player: ["Player", "1 to 1", "P"], banker: ["Banker", "1 to 1", "B"], tie: ["Tie", "9 to 1", "T"] };
 /** Side bets, poker/sidebets.py: the name, what it pays, and what it wins with in words. */
 const EXTRAS = { pairs: ["Perfect Pairs", "12 or 24 to 1"], three: ["21+3", "9, 10, 14 or 19 to 1"], player_pair: ["Player pair", "16 to 1"], banker_pair: ["Banker pair", "16 to 1"] };
@@ -28,6 +29,7 @@ const points = (codes) => codes.reduce((n, c) => n + (c[0] === "A" ? 1 : "TJQK".
 export function mountRound(k) {
   let h = null, S = null, key = "", told = true, news = false, queue = [], timer = 0, rush = false; // told: its end is on the table
   let open = false, asked = "", since = 0, sent = "", changing = false, bet = 0, ticker = 0;
+  let peeling = ""; // the card that lies out large, by its key
   let decided = false, extra = {}, more = false, line = 0; // are the cards out that decide the side bets? Yours, by their ids, and whether you are at them
   const cards = new Map(), tags = new Map(), bets = new Map(); // by the card's place in the deck ("hole": the bank's second), by hand, by seat
   const cap = el("div", { class: "cap at" });
@@ -44,7 +46,7 @@ export function mountRound(k) {
     if (!h) return [];
     const list = h.players.flatMap((p) => p.hands.map((x, n) => ({ id: `${p.seat}/${n}`, seat: p.seat, n, of: p.hands.length, hand: x, cards: x.cards.map((c) => [c.i, c]) })));
     if (h.cards.length) list.push({ id: "bank", of: 1, n: 0, cards: h.cards.map((c, i) => [i === 1 ? "hole" : c.i, c]) });
-    if (h.sides) for (const [n, id] of ["player", "banker"].entries()) if (h.sides[id].length) list.push({ id, n, of: 2, cards: h.sides[id].map((c) => [c.i, c]) });
+    if (h.sides) for (const [n, id] of ["player", "banker"].entries()) if (h.sides[id].length) list.push({ id, n, of: 2, cards: h.sides[id].map((c, i) => [id + i, c]) });
     return list;
   }
   /** Middle of a hand, width of its cards, and from card to card. `at`: how many cards it has now. */
@@ -83,6 +85,7 @@ export function mountRound(k) {
       out.forEach(([c, card], i) => {
         const e = cards.get(c), at = [b.x + (i - (out.length - 1) / 2) * b.step, b.y];
         e.style.setProperty("--w", `${b.w}px`);
+        if (e.away) return; // being turned over, large
         e.style.zIndex = 12 + i;
         const over = h.at !== null && h.to_act === x.seat && x.of > 1 && h.at !== x.n;
         e.classList.toggle("dim", x.hand?.end === "bust" || over);
@@ -183,6 +186,18 @@ export function mountRound(k) {
     if (up) { if (rush) k.upNow(e); else setTimeout(() => { k.turnUp(e); if (h) paint(); }, 130); }
     if (!rush) snd.fold(0, .25);
   }
+  const onOffer = () => S.peel.side + (h.sides[S.peel.side].length - 1); // the last one there of its side
+  /** Baccarat: a card that lay face down. If it was being peeled it turns over where it lies, large, for everybody to read, and then takes its place. */
+  function turn(c, card) {
+    const e = cards.get(c), big = k.peel.on() && k.peel.at();
+    k.peel.see(null); peeling = ""; e.style.visibility = "";
+    k.face(e, card.card);
+    if (rush) return void (e.away = false, k.upNow(e), paint());
+    if (big) { const [x, y, w] = big, s = w / parseFloat(e.style.getPropertyValue("--w")); e.away = true; e.style.zIndex = 37; k.put(e, x, y, -90, s); k.turnUp(e); k.mv(e, x, y, { s: s * .8, ms: 340 }); } else k.turnUp(e);
+    snd.flip(); if (big) k.buzz(20);
+    if (!big) setTimeout(() => { if (h) paint(); }, 130);
+  }
+  function land(c) { const e = cards.get(c); if (!e?.away) return; e.away = false; paint(); }
   function openHole() {
     const e = cards.get("hole"), c = h.cards[1];
     if (!e || !c?.card || e.classList.contains("up")) return;
@@ -195,7 +210,15 @@ export function mountRound(k) {
     const Q = [], all = hands(), bank = all.find((x) => x.id === "bank"), rest = all.filter((x) => x.seat !== undefined), first = !cards.size;
     if (h.sides) {
       const [a, b] = ["player", "banker"].map((id) => all.find((x) => x.id === id));
-      if (a && first) {
+      const peeled = S.peel || h.log.some((e) => e.type === "turn");
+      if (a && peeled && !(first && h.phase === "done")) {
+        const shut = (c) => !cards.get(c)?.classList.contains("up"), pairs = [a, b].flatMap((x) => x.cards.slice(0, 2).map((c) => [x, ...c]));
+        if (first) for (const i of [0, 1]) for (const x of [a, b]) Q.push([() => deal(x, x.cards[i][0], {}, false), PACE.shut]);
+        const open = (c, card) => { const big = k.peel.on() && peeling === c; Q.push([() => turn(c, card), big ? PACE.over : PACE.open]); if (big) Q.push([() => land(c), PACE.lands]); };
+        for (const [, c, card] of pairs) if (card.card && shut(c)) open(c, card);
+        if (!decided && pairs.every(([,, card]) => card.card)) Q.push([decide, PACE.sides]);
+        for (const x of [a, b]) if (x.cards[2]) { const [c, card] = x.cards[2]; if (cards.has(c)) { if (card.card && shut(c)) open(c, card); } else Q.push([() => deal(x, c, card, !!card.card), card.card ? PACE.third : PACE.shut]); }
+      } else if (a && first) {
         for (const i of [0, 1]) for (const x of [a, b]) Q.push([() => { deal(x, ...x.cards[i]); }, PACE.side]);
         Q.push([decide, PACE.sides]);
         for (const x of [a, b]) if (x.cards[2]) Q.push([() => { deal(x, ...x.cards[2]); }, PACE.third]);
@@ -385,6 +408,8 @@ export function mountRound(k) {
     cards.clear(); tags.clear(); bets.clear();
     clearTimeout(line);
     k.root.classList.remove("topped", "sidewon");
+    if (peeling) k.peel.see(null);
+    peeling = "";
     h = null;
     key = "";
     told = true;
@@ -437,10 +462,21 @@ export function mountRound(k) {
       if (!h) return "";
       if (h.phase === "done") return told ? outcome() : "";
       if (h.phase === "bets") { const n = h.players.filter((p) => p.seat !== h.bank && !p.said).length; return mine()?.said || h.bank === S.you.seat ? `Waiting for ${n}. ${secs()}` : `Place your bets. ${secs()}`; }
-      return timer ? "" : h.legal ? h.players.find((p) => p.seat === S.you.seat).hands.length > 1 ? `Your ${h.at ? "second" : "first"} hand` : "Your turn" : k.geo().big ? `${nameOf(h.to_act)} is playing` : "";
+      return timer || h.sides ? "" : h.legal ? h.players.find((p) => p.seat === S.you.seat).hands.length > 1 ? `Your ${h.at ? "second" : "first"} hand` : "Your turn" : k.geo().big ? `${nameOf(h.to_act)} is playing` : "";
     },
-    /** Is the end on the table? */
-    told: () => told,
+    /** Baccarat: where the card lies large that is being peeled. On a wide table under its side of the board, on a phone between the board and your chips, on its side beside the table. */
+    room(ratio) {
+      const g = k.geo(), c = peeling || onOffer(), b = box({ n: +c.startsWith("banker") }, +c.at(-1) + 1), top = b.y + b.w * .72 + 8, at = (x, y, w) => ({ x, y, w, h: w / ratio });
+      if (g.big) { const w = Math.min(230, (g.bets[0][1] - 26 - top) * ratio); return at(b.x, top + w / ratio / 2, w); }
+      const end = g.bets[0][1] - 18, edge = g.felt[0] + g.felt[2] + 50;
+      return end - top < 80 && g.w - edge > 160 ? at((edge + g.w) / 2, g.board, Math.min(220, g.w - edge - 24)) : at(g.cx, (top + end) / 2, Math.min(210, (end - top) * ratio));
+    },
+    /** It has been taken up: its place in the row is empty. */
+    lift() {
+      peeling = onOffer();
+      const e = cards.get(peeling);
+      if (e) e.style.visibility = "hidden";
+    },
     layout() { if (h) paint(true); },
     key: onKey,
     /** Split or long hands beside the words under the bank's cards, on a phone. */
