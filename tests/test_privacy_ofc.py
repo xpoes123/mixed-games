@@ -30,7 +30,9 @@ def test_hands_never_leak_a_card(tmp_path, monkeypatch, jokers):
         room = s.room(ps[0].code)
         ps[0].do("start")
         last = None
-        for n in range(6):
+        for n in range(20):
+            if n >= 6 and looked >= 60 and landed >= 3:  # a hand with Fantasyland in it has fewer turns
+                break
             wait_for(lambda: (st := settled(ref, ps)) and st[0]["ofc"]["hand"] != last and st[0]["ofc"]["phase"] == "play")
             while True:
                 states = wait_for(lambda: settled(ref, ps))
