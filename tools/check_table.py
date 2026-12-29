@@ -2361,7 +2361,7 @@ def job(j):
         games_mod.chance = rng
         try: return f(a)
         except Exception as e: err = f"{type(e).__name__}: {str(e)[:400]}"
-        if "Timeout" not in err and "Protocol" not in err: break
+        if not any(x in err for x in ("Timeout", "Protocol", "BrowserType.launch")): break
     return f"{f.__name__} {a[:1] + a[2:]}", ["check stopped: " + err]
 
 
