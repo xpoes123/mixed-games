@@ -61,7 +61,7 @@ A pending person has no WebSocket, so polling is the only way to hear of the dec
 ### `POST /api/tables`
 ```json
 {"title": "Friday", "name": "Maya", "stack": 1000, "pin": "135790", "games": ["nlhe", "plo"], "rotate_every": 6, "run_twice": "ask", "roll": "ask", "peel": "big", "choice": "off",
- "act_seconds": 30, "bank_seconds": 60, "bank_hands": 20, "bomb": 0, "bomb_dice": "off", "double": false, "straddle": false, "bounty_card": 0, "hot_streak": 0, "side": "off", "side_amount": 0, "squids": 0, "rake": 0, "rake_cap": 0,
+ "act_seconds": 30, "pick_seconds": 30, "bank_seconds": 60, "bank_hands": 20, "bomb": 0, "bomb_dice": "off", "double": false, "straddle": false, "bounty_card": 0, "hot_streak": 0, "side": "off", "side_amount": 0, "squids": 0, "rake": 0, "rake_cap": 0,
  "stakes": {"small_bet": 20, "ante": 4, "bring_in": 5, "small_blind": 5, "big_blind": 10}}
 ```
 -> `{"code": "Zk3v9QeXw0aB_c1D"}` and the cookie. The caller is host, in seat 0. Then go to `/t/{code}`.
@@ -70,7 +70,8 @@ A pending person has no WebSocket, so polling is the only way to hear of the dec
   0 to 9, common punctuation, accents and emoji. Mixed scripts, invisible and rare look-alike letters give `invalid`. Same in `request` and `approve`.
 - `games`: at least one, no repeats: keys of games with a name, or of games that somebody put together (docs/MIX.md), at most 40 of those. `names`, optional: what such games are called at this table, `{key: text}`, 1 to 24 characters each. `rotate_every`: hands per game, 1 to 100, default 6.
 - `act_seconds`: time for a decision, 5 to 600, or `null` for no limit. Default 30.
-- `bank_seconds`: the most a time bank holds, 0 (none) or 5 to 300. Default 60. `bank_hands`: hands that fill an empty one, 2 to 200. Default 20.
+- `pick_seconds`: time to pick the game with dealer's choice, also to say the max bet as the bank, 10 to 300, or `null` for no limit. Default 30.
+- `bank_seconds`: the most a time bank holds, 0 (none) to 600. Default 60. `bank_hands`: hands that fill an empty one, 2 to 200. Default 20.
 - `stakes`: any key left out takes the value above. NLHE and PLO use only the two blinds. `small_blind` may not exceed `big_blind`.
   `small_bet` at least 2 and above `bring_in`, even if unused.
 - `cents`: `true` makes a table with cents. Then every amount of that table, sent or received, now and later, is a whole number of
@@ -84,7 +85,7 @@ Nothing about presets is stored or sent at a table: the host's page sends what a
 
 ### `POST /api/practice`
 `{"name": "Maya"}` or `{}` (then "Guest") -> `{"code": "..."}` and the cookie, as for a new table. The caller is host in seat 0, without a PIN, with three bots that run in the
-server. It starts when the caller first connects, however long that takes: the first state has `choosing.yours`, with 20 seconds from then. All games, dealer's choice every hand, bomb pots of 5 big blinds, 5/10, 1,000 chips each, run twice and rolls on.
+server. It starts when the caller first connects, however long that takes: the first state has `choosing.yours`, with `pick_seconds` from then. All games, dealer's choice every hand, bomb pots of 5 big blinds, 5/10, 1,000 chips each, run twice and rolls on.
 - `state.table.practice` is `true`, and `people[].bot` is `true` for the bots. Both fields are absent at other tables and for people.
 - Nobody else gets in: `request` always answers `closed`, also after `lock` with `false`. So offer no link. `transfer` and `cohost` to a bot give `invalid`. All else works as at any table;
   a kicked bot does not come back.
@@ -300,9 +301,9 @@ that can have them. A bomb is as big as `bomb` says, so all but `"game"` need on
 - `"bomb": "dice"` is a dice bomb, see there. `choosing.bomb` is the ante of an ordinary one.
 - A bomb pot: everyone dealt in antes that much, or all they have. No blinds and no betting before the flop; then as always, from the left of the button. `hand.bomb` is the
   ante. The log has the `ante`s, then the streets `preflop` (only the deal) and `flop`. Hands can be all in, or run twice, from the antes on.
-- `state.choosing` appears as soon as the hand before is over, so the wait after a hand counts: about 20 seconds in all, or 14 from the end of the animation when there is more to show. The hand is
+- `state.choosing` appears as soon as the hand before is over, so the wait after a hand counts: `table.pick_seconds` in all, 6 less from the end of the animation when there is more to show. `deadline` is `null` without a limit. The hand is
   dealt when the choice is made and `next_hand_at` would have come. No choice in time, or the player is away (`connected` false): the last game goes on.
-- It holds up nothing but the deal. Who leaves, sits out or goes broke while choosing passes it on to the next player, with a new 20 seconds. Who is choosing keeps it, and gets the
+- It holds up nothing but the deal. Who leaves, sits out or goes broke while choosing passes it on to the next player, with new time. Who is choosing keeps it, and gets the
   button, even if somebody sits down before them. While the table is paused or a flip is offered `choosing` is `null`; afterwards it is asked anew, unless it was already made.
 - The choice is final. The table log says "Maya chose Pot Limit Omaha", or "Maya did not choose, so Pot Limit Omaha goes on". `table.game` is the chosen game at once.
 - `"game": "random"` (not in `choosing.games`; also in `pick_game`): the server draws one of them. From then on it is a pick ahead: `choosing` is `null`, `you.pick` has `"game": "random"` for its owner only, and it can be changed
@@ -509,7 +510,7 @@ the host gets numbers in `state.likes`, and nothing is written to a log.
 **`docket`** (host) `{"id": 62, "type": "docket", "games": ["sohe", "sobacc"], "on": true}`: puts these on tonight's list, or takes them off, on top of what already waits for the next hand (`state.docket`). A mix takes `names` with it, `{key: name}`; without, the name it was starred by. Otherwise as `settings` with `games`. `last_game` when none would be left.
 
 **`settings`** `{"id": 27, "type": "settings", "stakes": {"small_blind": 10, "big_blind": 20}}`: any of `title`, `stakes`, `games`,
-`rotate_every`, `run_twice` and `roll` (both `"ask"` or `"off"`; for `roll` `"ask"` means on, see The roll), `peel` (`"big"`, `"any"` or `"off"`, see The river peel), `choice` (`"off"`, `"random"`, `"hand"` or `"orbit"`), `draw` (`"game"`, `"all"`, `"bombs"` or `"double_bombs"`; used with `choice` `"random"`, see Random games), `even` (`true`: random games come all equally often, `false`: mostly what the table likes; also `table.even`), `act_seconds`, `bank_seconds`,
+`rotate_every`, `run_twice` and `roll` (both `"ask"` or `"off"`; for `roll` `"ask"` means on, see The roll), `peel` (`"big"`, `"any"` or `"off"`, see The river peel), `choice` (`"off"`, `"random"`, `"hand"` or `"orbit"`), `draw` (`"game"`, `"all"`, `"bombs"` or `"double_bombs"`; used with `choice` `"random"`, see Random games), `even` (`true`: random games come all equally often, `false`: mostly what the table likes; also `table.even`), `act_seconds`, `pick_seconds`, `bank_seconds`,
 `bank_hands`, `bomb` (0 for none, or up to 200 big blinds, also a fraction: 7.5 at 5/10 is 75 chips; not used with `choice` `"off"`; with `"random"` `draw` says when), `double` (`true` or `false`), `bomb_dice` (`"off"`, `"pay"`, `"cards"` or `"both"`, see Dice bombs; counts only while `bomb` is not 0), `straddle`, `house` and `side_bets` (`true` or `false`), `house_wait` (0, 2, 3 or 5), `bounty_card`, `hot_streak`, `side`, `side_amount` and `squids` (see Side games), `rake` and `rake_cap` (see Rake), `throws` (`true` or `false`: may people send emotes, have pictures and throw things), `build` (`"off"`, `"host"` or `"all"`: who may put a game together where they pick theirs), `flips` (`true` or `false`: may there be flips; when off, nobody has a `flip_` command in `you.can`, `flip_start` answers `illegal`, and one that waits is called off), `buy_min` and `buy_max` (0 for none: the least to sit down with or have after buying when broke, the most a stack may be bought up to; `invalid` when the least is above the most), `match` (`true` or `false`: may anybody buy up to the largest stack, also past `buy_max`), `pay_to_see` (`true` or `false`: may one of the last two offer the other money to show cards), `credit` (0, or up to how much in all anybody may buy in again without asking), `sweat` (`true` or `false`: may players show their cards to somebody who has folded), `watch` (`true` or `false`: may people watch; `false` sends away who does). Here `"act_seconds": null` means no limit; to leave it as it is, do not send it.
 Error `no_double`: see Random games. Error `too_many_players`: more people are seated than one of the `games` has cards for (`plo5` 8, `plo6` 7), so it cannot happen with six seats. Applied when the hand ends. `stakes` is replaced whole; keys left out go back to the defaults.
 **`transfer`** `{"id": 28, "type": "transfer", "person": "c96fe4c7b93eb33c"}`: they become host at once.
@@ -548,7 +549,7 @@ If your connection is slow, states in between are skipped. For animation and sou
  "table": {"title": "Friday", "status": "playing", "locked": false, "host": "9c40d0b4f9c16bb9", "cohost": null,
            "stakes": {"small_bet": 20, "ante": 4, "bring_in": 5, "small_blind": 5, "big_blind": 10},
            "games": ["nlhe"], "rotate_every": 6, "run_twice": "ask", "roll": "ask", "peel": "big", "choice": "off", "draw": "game", "even": false, "drawn": null,
-           "act_seconds": 30, "bank_seconds": 60, "bank_hands": 20, "bomb": 0, "bomb_dice": "off", "double": false, "straddle": false,
+           "act_seconds": 30, "pick_seconds": 30, "bank_seconds": 60, "bank_hands": 20, "bomb": 0, "bomb_dice": "off", "double": false, "straddle": false,
            "house": false, "house_wait": 3, "side_bets": false, "bounty_card": 0, "hot_streak": 0, "side": "off", "side_amount": 0, "squids": 0, "rake": 0, "rake_cap": 0, "throws": true, "sweat": true, "build": "host", "pay_to_see": true, "watch": true, "flips": true, "credit": 0, "names": {}, "buy_min": 0, "buy_max": 0, "match": true, "game": "nlhe", "next_game": "nlhe", "hands_left": 6},
  "you": {"id": "9c40d0b4f9c16bb9", "seat": 0, "sitting_out": false, "has_pin": true, "limit": null, "credit": null, "pick": null, "straddle": false, "runs": null, "likes": null, "bounty_card": null, "top_up": null, "bought": null, "flip_wait": null, "put_out": null,
          "can": ["act", "roll_offer", "roll_answer", "run_twice", "peel", "peel_turn", "runs", "choose_game", "house_open", "house_bet", "house_act", "like", "flip_join", "flip_start", "flip_cancel", "sit_out", "sit_in", "leave", "watch", "show", "rabbit", "chat", "throw", "emote", "picture", "sweat", "move", "move_answer", "set_pin", "rebuy", "rebuy_cancel", "side_answer", "bankroll", "approve", "decline",

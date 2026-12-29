@@ -15,7 +15,7 @@ GAMES = ["nlhe", "plo", "plo5"]
 
 
 def table(n=3, choice="hand", **over):
-    return make(n, **{"games": GAMES, "choice": choice, **over})
+    return make(n, **{"games": GAMES, "choice": choice, "pick_seconds": 20, **over})
 
 
 def chooser(t):
@@ -227,7 +227,7 @@ def test_a_flip_neither_uses_nor_moves_anything():
 
 
 def test_the_choice_waits_for_a_roll_to_be_shown():
-    t = make(3, games=["nlhe", "plo"])
+    t = make(3, games=["nlhe", "plo"], pick_seconds=20)
     facing_a_bet(t)
     host(t, "settings", choice="hand")
     offer(t)

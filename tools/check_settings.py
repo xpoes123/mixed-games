@@ -241,7 +241,7 @@ def roles(pw, size, out):
     MINE = ["Your next game", "Straddle when I can", "Top up by itself", "Sit out from the next hand", "Appearance", "Amounts in big blinds", "Bet buttons", "When all in, show", *(["Buttons for the left hand"] if p.w < 900 else []), "Messages and emotes at the seats", "Things people throw",
             *(["Keys"] if p.w >= 900 else []), "Sound", "Volume", "Emote sounds", "Your picture", *tells, "Move to another device", "Change your PIN", "What\u2019s new", "Leave table"]
     HOST = ["Games tonight", "Blinds", "Extras", "Buy-in", "Credit line", "Rake", "Make your own games", "Who picks", "Bomb pots", "Dice bombs", "Double board", "Straddles", "Blackjack and baccarat", "Bank again for the same player", "The bank may allow side bets", "Run it twice", "Peel the river", "Roll for the last call",
-            "Show cards to who has folded", "Pay to see cards", "Table name", "Time to act", "Lock the table", "Let people watch", "Emotes, pictures, throwing things"]
+            "Show cards to who has folded", "Pay to see cards", "Table name", "Timers", "Lock the table", "Let people watch", "Emotes, pictures, throwing things"]
     g.keyboard.press("s")
     g.wait_for_timeout(400)
     kinds(p, view)
@@ -260,9 +260,25 @@ def roles(pw, size, out):
         s.now = max(s.now, t._deal_at())
         t.tick(s.now)
     p.push()
+    def timers(f):
+        """Any number of seconds, in the row of the menu. One that is too big says so and sends nothing."""
+        f.get_by_label("Time to act").select_option(label="Other\u2026")
+        p.need(f.get_by_label("Seconds to act").evaluate("e=>e===document.activeElement") and not f.get_by_label("Seconds to pick the game").is_visible(), "Other opens no field, or all of them")
+        f.get_by_label("Time to pick the game").select_option(label="Other\u2026")
+        f.get_by_label("Seconds to pick the game").fill("301")
+        f.get_by_label("Seconds to act").fill("45")
+        f.get_by_label("Time bank").select_option(label="Other\u2026")
+        f.get_by_label("Seconds in the bank").fill("90")
+        n = len(p.sent)
+        p.save()
+        p.need(len(p.sent) == n and "Seconds to pick the game: 10 to 300." in f.inner_text(), "a time that is too long is sent, or nothing is said")
+        view("page-timers-other")
+        f.get_by_label("Seconds to pick the game").fill("90")
+        f.get_by_label("Time bank").select_option(label="None")
+
     for line, do, want, says in (
             ("Table name", lambda f: f.get_by_label("Table name").fill("Saturday"), {"title": "Saturday"}, "Saturday"),
-            ("Time to act", lambda f: f.get_by_label("Time to act").select_option(label="1 min"), {"act_seconds": 60}, "1 min, bank 1 min"),
+            ("Timers", timers, {"act_seconds": 45, "pick_seconds": 90, "bank_seconds": 0}, "45 s, no bank, pick 90 s"),
             ("Credit line", lambda f: f.get_by_label("Credit line").fill("5000"), {"credit": 5000}, "5,000"),
             ("Extras", lambda f: (f.locator(".extra", has_text="Bounty card").locator(".switch").click(), f.locator(".extra", has_text="Bounty card").locator(".field input").fill("50")), {"bounty_card": 50}, None),
             ("Bomb pots", lambda f: f.get_by_label("Bomb pots").first.select_option(label="200 each"), {"bomb": 10}, "200 each"),
@@ -280,7 +296,7 @@ def roles(pw, size, out):
         p.need(ONLY(p.sent[-1]) == want, f"{line}: saving sends {ONLY(p.sent[-1])}")
         got = value(line)
         p.need((says is None or got[-1] == says) and "Starts with the next hand" in got, f"{line}: afterwards it says {got}")
-    p.need(t.hand and t.title == "Friday" and {"title", "act_seconds", "credit", "bounty_card", "bomb", "stakes", "rake", "hot_streak"} == set(t.new_settings), f"waiting: {t.new_settings}")
+    p.need(t.hand and t.title == "Friday" and {"title", "act_seconds", "pick_seconds", "bank_seconds", "credit", "bounty_card", "bomb", "stakes", "rake", "hot_streak"} == set(t.new_settings), f"waiting: {t.new_settings}")
     p.need("Starts with the next hand" not in value("Who picks"), "a bomb that waits marks Who picks too")
     view("host-waiting")
     # A switch counts at once, and can be taken back before the hand is over.
