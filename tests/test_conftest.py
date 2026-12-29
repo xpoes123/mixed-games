@@ -71,10 +71,10 @@ def test_the_real_decks_know_no_seed():
     for f in sorted((ROOT / "poker").glob("*.py")):
         text = f.read_text()
         assert not any(x in text for x in ("POKER_SEED", "conftest", "quick_lookup")), f.name
-        if f.name not in ("bots.py", "server.py"):  # what the bots feel like
+        if f.name not in ("bots.py", "server.py", "ofcplay.py"):  # what the bots feel like, and where they set a card. None of them deals
             tree = ast.parse(text)
             names = {a.name for x in ast.walk(tree) if isinstance(x, ast.Import) for a in x.names} | {x.module for x in ast.walk(tree) if isinstance(x, ast.ImportFrom)}
             assert not names & {"random", "numpy"}, f"{f.name} imports random"
-    code = "import random; random.seed(1); from poker.engine import _new_deck; from poker.house import _new_deck as h; print(_new_deck(), h(1))"
+    code = "import random; random.seed(1); from poker.engine import _new_deck; from poker.house import _new_deck as h; from poker.ofc import new_deck as o; print(_new_deck(), h(1)); print('open-face', o(True)['cards'])"
     decks = [subprocess.run([sys.executable, "-c", code], cwd=ROOT, env={**os.environ, "POKER_SEED": "1", "PYTHONHASHSEED": "1"}, capture_output=True, text=True, check=True).stdout for _ in range(3)]
-    assert len(set(decks)) == 3
+    assert len(set(decks)) == 3 == len({x.split("open-face")[1] for x in decks})
