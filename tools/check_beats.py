@@ -16,7 +16,7 @@ from playwright.sync_api import sync_playwright
 # the part, what of it, and whether each time it gets there counts or only the first. y: 2D matrix d, x: a, up/down: how far it is moved, seen: opacity
 WHAT = {"laugh": ("jaw", "tall", "all"), "cry": ("wail", "tall", "all"), "tilt": ("puffL[data-i='1']", "seen", "first"), "sweat": ("gulp", "flat", "first"), "think": ("brow", "up", "first"), "nh": ("hat", "fast", "first"),
         "wow": ("drop", "tall", "first"), "clown": ("honk", "flat", "all"), "sleep": ("bubble", "tall", "first"), "rich": ("shades", "down", "first"), "bye": ("off", "left", "first"), "beg": ("plead", "flat", "all"),
-        "sus": ("glass", "tall", "first"), "cooler": ("ice", "down", "first")}
+        "sus": ("glass", "tall", "first"), "cooler": ("ice", "down", "first"), "luck": ("leaf", "tall", "all")}
 JS = """async (WHAT) => {
   const {EMOTES, TIME, drawEmote, play} = await import('/moods.js'), {CLIPS} = await import('/moodclips.js'), ac = new OfflineAudioContext(1, 48000, 48000), out = {};
   for (const [id, [part, how, often]] of Object.entries(WHAT)) {
