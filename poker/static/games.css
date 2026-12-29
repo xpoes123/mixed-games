@@ -23,6 +23,8 @@ button.tile[aria-pressed=true] .liked { fill: #9a6b00; }
 .ruled h2 { margin: 0; }
 .nights { display: flex; gap: 6px; overflow: auto hidden; scrollbar-width: none; }
 .nights .tile { flex: 0 0 auto; width: auto; height: 54px; padding: 0 10px; }
+.nights .tile small { color: var(--muted); }
+.nights .tile[aria-pressed=true] small { color: #50555f; }
 .night { display: flex; align-items: center; gap: 14px; min-height: 44px; margin: 0 0 4px; font-size: 14px; color: var(--muted); }
 .night span { flex: 1; min-width: 0; }
 .night .link { height: 44px; white-space: nowrap; }
@@ -176,8 +178,7 @@ div.foot > :first-child:has(+ [hidden]) { grid-column: 1 / -1; }
 /* the games of tonight: a grid of four, kind after kind, never sideways. With room each kind has its line and a heading */
 .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
 .grid .kind { display: contents; }
-.grid h4, .grid .avg { display: none; }
-.grid i { font-style: normal; }
+.grid h4 { display: none; }
 .grid button.tile { justify-items: center; gap: 0; height: 40px; padding: 0 2px; text-align: center; }
 .grid .tile b { font-size: 14px; white-space: normal; text-wrap: balance; }
 .grid .tile.long { grid-column: span 2; }
@@ -186,14 +187,12 @@ div.foot > :first-child:has(+ [hidden]) { grid-column: 1 / -1; }
 .grid .tile:disabled small { opacity: 1; color: #a4a9b1; }
 .grid .tile kbd { display: none; }
 .grid .tile .liked { top: 4px; right: 4px; bottom: auto; width: 9px; height: 9px; }
-@media (max-width: 379px) { .grid .tile b { font-size: 13px; } .grid .tile small { font-size: 11px; } }
+@media (max-width: 379px) { .grid .tile b { font-size: 13px; } }
 @media (min-width: 700px) and (min-height: 561px) {
   .grid .tile kbd { display: block; top: 50%; translate: 0 -50%; }
   .grid:not(.few) { gap: 5px; grid-template-columns: minmax(0, 1fr); }
   .grid:not(.few) .kind { display: grid; grid-template-columns: 74px repeat(4, minmax(0, 1fr)); gap: 5px; margin: 0; }
   .grid:not(.few) .kind > :nth-child(4n + 6) { grid-column: 2; } /* the fifth and ninth go under the first */
-  .grid:not(.few) .avg { display: inline; }
-  .grid:not(.few) .bnk { display: none; }
   .grid:not(.few) h4 { display: block; padding: 0; grid-row: 1; margin: 0; font-size: 13px; line-height: 40px; font-weight: 600; color: var(--muted); }
   .grid .tile b { font-size: 15px; }
   .grid button.tile:has(kbd) { padding: 0 16px; }
