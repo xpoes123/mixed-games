@@ -7,10 +7,7 @@ from poker import table as mod
 from test_flip_roll import due, reload, send, view
 from test_gamelog import check_fields
 from test_ledger import balanced
-from test_table import NOW, code, host, make, move, person, total
-
-WAIT = 60
-
+from test_table import NOW, add, code, host, make, move, person, total
 
 def propose(t, i=1, amount=100, now=NOW):
     send(t, person(t, i), "flip_start", now, amount=amount)
@@ -121,37 +118,117 @@ def test_who_may_propose_and_what():
     assert t.flip
 
 
-@pytest.mark.parametrize("how", ["cancel", "no"])
-def test_taking_it_back_and_the_wait(how):
-    t = make(3)
-    propose(t)
-    send(t, person(t, 1), "flip_cancel") if how == "cancel" else send(t, person(t, 1), "flip_join", yes=False)
-    assert not t.flip and last(t) == "P1 took the flip back" and code(send, t, person(t, 1), "flip_cancel") == "no_flip"
-    assert view(t, person(t, 1))["you"]["flip_wait"] == mod._ms(NOW + WAIT)
-    assert all(view(t, person(t, i))["you"]["flip_wait"] is None for i in (0, 2))  # nobody else's business
-    assert code(send, t, person(t, 1), "flip_start", NOW + WAIT - 1, amount=100) == "flip_wait"
-    propose(t, 2, now=NOW + 1)  # only the one person waits
-    host(t, "flip_cancel", NOW + 2)
-    assert last(t) == "The flip is off"
-    host(t, "flip_start", NOW + 3, amount=5)  # and never the host
-    host(t, "flip_cancel", NOW + 3)
-    host(t, "flip_start", NOW + 3, amount=5)
-    host(t, "flip_cancel", NOW + 3)
-    t = reload(t, NOW + 4)
-    assert code(send, t, person(t, 1), "flip_start", NOW + WAIT - 1, amount=100) == "flip_wait"
-    propose(t, 1, now=NOW + WAIT)
-    assert t.flip and view(t, person(t, 1), NOW + WAIT)["you"]["flip_wait"] is None
+def waits(t, now=NOW):
+    """Hands until a flip may be proposed. The same for everybody but the host, and the server holds to it."""
+    said = {view(t, p, now)["you"]["flip_wait"] for p in t.people.values() if p.id != t.host}
+    assert len(said) == 1 and view(t, None, now)["you"]["flip_wait"] is None
+    n = said.pop()
+    if n:
+        for p in t.people.values():
+            if p.id != t.host:
+                assert code(send, t, p, "flip_start", now, amount=100) == "flip_wait"
+    return n or 0
 
 
-def test_the_wait_after_a_no_but_not_after_a_flip():
+def fold(t, now):
+    """One hand, whoever it is for."""
+    if not t.hand:
+        host(t, "start", now) if t.status != "playing" else t.tick(t.next_event(now))
+        while not t.hand:
+            t.tick(t.next_event(now))
+    while t.hand:
+        move(t, "fold", now)
+
+
+@pytest.mark.parametrize("how", ["cancel", "no", "host", "nobody"])
+@pytest.mark.parametrize("n", [2, 3, 5])
+def test_a_proposal_that_came_to_nothing_costs_the_table_an_orbit(how, n):
+    t = make(n)
+    propose(t)
+    if how == "cancel":
+        send(t, person(t, 1), "flip_cancel")
+    elif how == "no":
+        send(t, person(t, 1), "flip_join", yes=False)
+    elif how == "host":
+        host(t, "flip_cancel")
+    else:
+        due(t, NOW + 100)
+    assert not t.flip and not t.history
+    now = NOW + 10_000  # time alone changes nothing
+    for left in range(max(3, n), 0, -1):
+        assert waits(t, now) == left
+        now += 100
+        fold(t, now)
+    assert waits(t, now) == 0
+    send(t, person(t, 1), "flip_start", now, amount=100)
+    assert t.flip
+
+
+def test_people_cannot_take_turns_or_come_back_as_somebody_new():
     t = make(3)
     propose(t)
-    say(t, 0, True)
-    say(t, 2, False)
-    assert len(t.history) == 1
-    propose(t, now=NOW + 1)
-    due(t, NOW + 100)
-    assert len(t.history) == 1 and code(send, t, person(t, 1), "flip_start", NOW + 101, amount=5) == "flip_wait"
+    send(t, person(t, 1), "flip_cancel")
+    assert waits(t) == 3
+    send(t, person(t, 1), "leave")
+    assert waits(t) == 3
+    add(t, 4)
+    t.set_online(person(t, 4).id, True, NOW)
+    t.set_online(person(t, 2).id, False, NOW)
+    t.set_online(person(t, 2).id, True, NOW)
+    assert waits(t) == 3
+    t = reload(t, NOW + 5)
+    assert waits(t, NOW + 5) == 3
+    host(t, "settings", NOW + 5, games=["plo"])
+    host(t, "settings", NOW + 5, flips=False)
+    assert view(t, person(t, 2), NOW + 5)["you"]["flip_wait"] is None and code(send, t, person(t, 2), "flip_start", NOW + 5, amount=5) != "flip_wait"
+    host(t, "settings", NOW + 5, flips=True)
+    fold(t, NOW + 9)
+    assert waits(t, NOW + 9) == 2
+
+
+def test_the_host_and_co_host_start_one_at_any_time():
+    t = make(4)
+    host(t, "cohost", person=person(t, 1).id)
+    propose(t, 2)
+    send(t, person(t, 2), "flip_cancel")
+    assert view(t, person(t, 1))["you"]["flip_wait"] is None and view(t, person(t, 2))["you"]["flip_wait"] == 4
+    for i in (0, 1, 0):
+        send(t, person(t, i), "flip_start", amount=5)
+        send(t, person(t, i), "flip_cancel")
+    assert view(t, person(t, 2))["you"]["flip_wait"] == 4
+    host(t, "transfer", person=person(t, 2).id)  # who was the host waits now
+    assert code(send, t, person(t, 0), "flip_start", amount=5) == "flip_wait"
+    send(t, person(t, 2), "flip_start", amount=5)
+
+
+@pytest.mark.parametrize("by", [0, 1])
+def test_a_flip_that_was_dealt_starts_it_and_counts_as_no_hand(by):
+    t = make(4)
+    for turn, now in enumerate((NOW, NOW + 100)):
+        if not turn or not by:  # the host has another, and it starts again
+            if turn:
+                fold(t, now)
+                now += 50
+            send(t, person(t, by), "flip_start", now, amount=10)
+            due(t, now)
+            for i in range(4):
+                if t.flip:
+                    say(t, i, True, now)
+            due(t, now)
+            assert t.history[-1]["kind"] == "flip"
+        assert waits(t, now) == 4
+    assert waits(reload(t, now), now) == 4
+    fold(t, now + 100)
+    assert waits(t, now + 100) == 3
+
+
+def test_a_table_saved_by_the_version_before():
+    t = make(3)
+    state, hand = t.dump()
+    del state["flip_hands"]
+    state["flip_wait"] = {person(t, 1).id: NOW + 50}
+    t = mod.Table.load(state, hand, t.clock, NOW)
+    assert waits(t) == 0 and "flip_wait" not in t.dump()[0]  # which that version would read as times
 
 
 def test_during_a_hand_it_is_asked_after_it():
@@ -161,8 +238,13 @@ def test_during_a_hand_it_is_asked_after_it():
     v = view(t)
     assert v["flip"] is None and v["flip_next"] == 100 and v["flip_by"] == {"person": person(t, 1).id, "vote": True}
     assert code(send, t, person(t, 2), "flip_join", yes=True) == "no_flip"
-    send(t, person(t, 1), "flip_cancel")  # nobody was asked, so a slip costs little
-    assert view(t, person(t, 1))["you"]["flip_wait"] == mod._ms(NOW + 10)
+    send(t, person(t, 1), "flip_cancel")
+    assert waits(t) == 3
+    for left in (2, 1, 0):  # the hand that runs counts
+        fold(t, NOW + 10)
+        assert waits(t, NOW + 10) == left
+    while not t.hand:
+        t.tick(t.next_event(NOW + 10))
     propose(t, amount=50, now=NOW + 10)
     while t.hand:
         move(t, "fold", NOW + 10)
@@ -284,7 +366,7 @@ def test_a_flip_open_in_a_table_of_the_version_before():
     due(t)
     say(t, 1, True)
     state, hand = t.dump()
-    del state["flip"]["vote"], state["flip_wait"]
+    del state["flip"]["vote"], state["flip_hands"]
     t = mod.Table.load(state, hand, t.clock, NOW)
     assert view(t)["flip"]["needs"] is None and view(t)["flip_by"] == {"person": t.host, "vote": False}
     say(t, 0, False)
@@ -436,13 +518,14 @@ def test_a_rebuy_while_it_is_asked_and_cents():
 
 
 def test_once_more_the_same():
-    """What the page sends for "Flip again": an ordinary flip."""
+    """What the page of the host sends for "Flip again": an ordinary flip."""
     t = make(3, games=["nlhe", "plo"])
     send(t, person(t, 0), "flip_start", amount=50, game="plo")
     due(t)
     for i in range(3):
         say(t, i, True)
     assert view(t)["history"][-1]["each"] == 50
-    send(t, person(t, 1), "flip_start", amount=50, game="plo")
+    assert code(send, t, person(t, 1), "flip_start", amount=50, game="plo") == "flip_wait"
+    host(t, "flip_start", amount=50, game="plo")
     due(t, t.own_until)
-    assert view(t)["flip"]["game"] == "plo" and view(t)["flip"]["needs"] == 2 and view(t)["flip"]["in"] == [person(t, 1).id]
+    assert view(t)["flip"]["game"] == "plo" and view(t)["flip"]["amount"] == 50

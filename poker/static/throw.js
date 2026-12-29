@@ -81,7 +81,7 @@ export function mountThrows(root, table, { send, busy, react, flip }) {
   const low = (on) => { for (const x of [layer, there]) x.classList.toggle("low", on); return on; };
   const live = () => !!state && midway(state) || busy();
   const throwing = () => !!state?.table.throws && cfg.throws && !state.you.watching;
-  const flippable = (p) => !!state && !!flip && !state.flip_by && state.you.can.includes("flip_start") && flipStacks(state).some((x) => x.id === p.id);
+  const flippable = (p) => !!state && !!flip && !state.flip_by && !state.you.flip_wait && state.you.can.includes("flip_start") && flipStacks(state).some((x) => x.id === p.id);
   /** May I show this person my cards: I am still in, nobody sees them yet, and they have folded. The server checks it all again. */
   function showable(p) {
     const h = state?.hand, of = (id) => h.players.find((x) => x.person === id);

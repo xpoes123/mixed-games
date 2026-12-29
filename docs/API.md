@@ -457,7 +457,7 @@ betting. Any time, also while paused or before the first hand. From the host or 
 - More than half of `flip.eligible` must say yes (`flip.needs`), or there is none. Sending it is the proposer's own yes, so they are in `flip.in` from the start. The same `flip_join` answers both.
 - It closes at once when no majority is possible any more, or when the proposer leaves the table. Otherwise like the host's. The log says "No flip: 2 of 5 said yes, 3 needed".
 - The host or co-host can let it go on without the majority: with their own yes, or with **`flip_ok`** (host, co-host) `{"id": 38, "type": "flip_ok"}`, also while it still waits for the hand to end. `flip.needs` is `null` from then on and `flip_by.ok` is `true`; two who say yes are enough, and nobody is in it without their own yes. `no_flip` when there is no proposal to approve.
-- After one that came to nothing the proposer waits 60 seconds before the next, 10 if nobody had been asked yet: `you.flip_wait`.
+- After any flip that was dealt, and after a proposal that came to nothing (also one taken back), nobody but the host and co-host can propose one until the table has played an orbit: as many hands as people were dealt in, at least 3. A round with a bank counts, a flip does not. It holds for the whole table: `you.flip_wait`.
 
 **For somebody's whole stack**: `{"type": "flip_start", "of": "c96fe4c7b93eb33c", "amount": 1240}`. The server keeps who, not the number: `amount` is only what the page showed for them.
 - The amount is what they have when `state.flip` appears, so after the hand or round that is running, with rebuys. From then on it is fixed. The log says "The flip for Leo's stack is for 1310 each".
@@ -618,7 +618,7 @@ If your connection is slow, states in between are skipped. For animation and sou
 | `flip` | `null`, or while people may answer `{"amount": 100, "game": "nlhe", "deadline": 1798334245595, "in": ["9c40d0b4f9c16bb9"], "needs": null, "yours": null, "eligible": ["9c40d0b4f9c16bb9", "c96fe4c7b93eb33c"]}`. Everybody sees who is in. `needs`: how many must say yes to a proposal, it changes when people come or go; `null` for the host's. `yours`: your own answer, `null`, `true` or `false`. For somebody's stack also `share`: the most it takes from you, `null` if you are not in `eligible` |
 | `flip_next` | the amount of a flip that waits for this hand to end, or `null`. For somebody's stack what they had when it was started: show their stack of now |
 | `flip_by` | `null`, or whose flip is waiting or open: `{"person": <id>, "vote": true}`. `vote`: it is a proposal and needs a majority. `of`: whose whole stack it is for, missing for a plain amount. `game`: the game that was picked, or `"random"`, missing if none was. `ok`: `true` when the host or co-host has approved a proposal, else missing |
-| `you.flip_wait` | when you may propose a flip again, or `null`. Nobody else is told. It does not hold for the host and co-host |
+| `you.flip_wait` | hands the table still has to play before you may propose a flip, or `null`. The same for everybody, always `null` for the host and co-host |
 | `hand.double` | `true` in a hand with two boards all along, else missing |
 | `hand.rake` | only in a hand that is over and from which some was taken, also in `history`: chips that nobody won. `hand.pot` is `wins` and `rake` together; `pots` are as before it was taken |
 | `hand.bomb` | the ante of a bomb pot, or `null`. In `history` too, but missing in hands from before there were any |
