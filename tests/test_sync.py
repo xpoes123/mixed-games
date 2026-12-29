@@ -605,6 +605,7 @@ def test_chaos(tmp_path, monkeypatch, seed):
     class Dealt:  # the same cards in every run with this seed
         SystemRandom = staticmethod(lambda: cards)
         token_hex = staticmethod(lambda n: cards.randbytes(n).hex())
+        randbelow = staticmethod(cards.randrange)
 
     monkeypatch.setattr(engine, "secrets", Dealt)
     monkeypatch.setattr(mod.secrets, "randbelow", cards.randrange)
