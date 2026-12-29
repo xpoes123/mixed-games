@@ -420,7 +420,7 @@ export function mountOfc(k) {
     hand.style.height = `${fh.toFixed(1)}px`;
     const mid = handY + fh / 2;
     box(set, cx - (big ? 120 : 92), mid - 26);
-    const sw3 = big ? 460 : wide ? Math.max(ow, k.stands ? 234 : 0) : W - 16;
+    const sw3 = big ? 460 : wide ? Math.max(ow, k.stands ? 234 : Math.min(ow + 20, 208)) : W - 16;
     box(sums, cx - sw3 / 2, sumsY, sw3);
     k.root.style.setProperty("--pillx", `${wide && !big ? cx - ow / 2 : Math.max(6, cx - 230)}px`); // where Sit out and the like stand after a hand
     k.root.style.setProperty("--pillw", `${Math.min(wide && !big ? W - cx + ow / 2 - 6 : W - 12, 460)}px`);
