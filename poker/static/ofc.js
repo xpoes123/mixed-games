@@ -410,7 +410,7 @@ export function mountOfc(k) {
     box(own.el, cx - ow / 2, oy, ow);
     root.style.setProperty("--cx", `${cx.toFixed(1)}px`);
     const ring = [...others.children], between = n > 1 && !wide ? (tw - 2 * bw) / 3 : 0;
-    const ty = Math.min(fy + (fh3 - bh) / 2 - (big ? 10 : 0), land ? handY - 18 - bh : H); // theirs, on a wide screen: clear of the many cards of Fantasyland
+    const ty = Math.min(fy + (fh3 - bh) / 2 - (big ? 10 : tight ? 6 : 0), land ? handY - 18 - bh : H); // theirs, on a wide screen: clear of the many cards of Fantasyland
     ring.forEach((e, i) => (alone ? box(e, cx - ow / 2 - beside - bw, ty, bw) : wide ? box(e, i ? W - fx - off - bw : fx + off, ty, bw) : box(e, n > 1 ? fx + between + i * (bw + between) : (W - bw) / 2, side + spare * .3, bw)));
     const pw = big ? 104 : wide ? 84 : Math.min(92, w + gap - 6 + (W - ow) / 2 - fx - 4);
     own.plate.hidden = !!k.stands && h.phase === "done" && wide && !big; // a phone on its side has no room for it above the buttons then, and the result says the same
