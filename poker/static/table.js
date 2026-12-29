@@ -1566,7 +1566,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     const soon = drawSoon(), n = picking() || soon ? me().ce.filter(c => c.sel).length : 0, open = n == 1 && (soon || turn?.legal.draw?.open);
     $('.dr').hidden = !picking() && !soon || soon && ahead == 'down'; $('.dn').hidden = !open || soon && ahead == 'up'; for (const [b, how] of [['.dr', 'up'], ['.dn', 'down']]) if (soon) $(b).setAttribute('aria-pressed', String(ahead == how)); else $(b).removeAttribute('aria-pressed');
     $('.dn').firstChild.data = soon && ahead == 'down' ? 'Drawing 1 face down on your turn' : 'Face down'; $('.keep').hidden = $('.swap').hidden = !deciding();
-    $('.dr span').textContent = n ? (soon && ahead ? 'Drawing ' : 'Draw ') + n + (open ? ' face up' : '') + (soon ? ahead ? ' on your turn' : ' when it\'s my turn' : '') : 'Stand pat';
+    $('.dr span').textContent = n ? (soon && ahead ? 'Drawing ' : 'Draw ') + n + (open ? ' face up' : '') + (soon ? ahead ? ' on your turn' : ' on my turn' : '') : 'Stand pat';
   }
   // After a hand: mark what everybody may see, then the button says how much that is. Without a mark it is all of them. What is owed a bounty is chosen already.
   const offering = () => !$('.show').hidden && !S.you.bounty_card;

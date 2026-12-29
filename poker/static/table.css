@@ -325,7 +325,7 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
     @media (max-height:499px){ /* a phone on its side: sizes and buttons share one row */
       .later .mine{height:40px;font-size:16px;line-height:19px}
       .bar{grid-template-columns:1fr 1fr;max-width:none;padding:4px 12px calc(6px + env(safe-area-inset-bottom));align-items:center}
-      .size{grid-area:1/1;grid-template-columns:1fr;gap:0}.pre{min-height:0}.go{grid-area:1/2}.adv{grid-row:1}.mix{grid-area:1/2}.made{margin-top:0}.pills{bottom:calc(6px + env(safe-area-inset-bottom))}
+      .size{grid-area:1/1;grid-template-columns:1fr;gap:0}.pre{min-height:0}.go{grid-area:1/2}.adv{grid-row:1}.mix{grid-area:1/2}.made{margin-top:0}.pills{bottom:calc(6px + env(safe-area-inset-bottom))}.pills [aria-pressed]{height:36px;min-height:0;flex:none;padding:0 14px;white-space:nowrap} /* said ahead: one line, clear of the name of your hand */
       &.lefty{.size{grid-area:1/2}.go,.adv,.mix{grid-area:1/1}}
     }
   }
