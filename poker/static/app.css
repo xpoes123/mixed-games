@@ -250,7 +250,7 @@ nav [aria-expanded=true] { color: #fff; background: var(--surface); }
 .notice:not([data-more]:not([data-more=""]))::after { content: none; }
 #room:has(.ptable.large) {
   & #notices { align-self: end; height: auto; margin-bottom: calc((var(--low) + 6px) / var(--grow)); }
-  & .notice { flex-direction: column; gap: 4px; width: min(270px, 50% - 225px); margin: 0 0 calc(38px * var(--zoom, 1) / var(--grow)) 12px; padding: 6px 10px; border-radius: 8px; background: var(--surface); box-shadow: 0 0 0 1px #ffffff14; pointer-events: auto; font-size: 14px; line-height: 18px; }
+  & .notice { flex-direction: column; gap: 4px; width: min(270px, 50% - 225px); margin: 0 0 calc(38px * var(--zoom, 1) / var(--grow)) 12px; padding: 5px 10px 4px; border-radius: 8px; background: var(--surface); box-shadow: 0 0 0 1px #ffffff14; pointer-events: auto; font-size: 14px; line-height: 18px; }
   & .notice > * { width: 100%; border: 0; border-radius: 0; background: none; }
   & .notice.first { display: block; max-width: 228px; padding: 5px 10px; font-size: 12.5px; line-height: 15px; } & .notice.first p { display: inline; } & .notice.first p + p::before { content: " "; } & .notice.first:not(:first-child) { display: none; } /* one text, below the dealer button of the first seat and beside its bet */
   & .notice .btn { border-radius: 8px; }
