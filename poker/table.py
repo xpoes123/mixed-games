@@ -833,6 +833,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
         self.kept: str | None = None  # was asked and wants a random game: gets the button, also if somebody sits down before them
         self.picked: dict[str, str] = {}  # person id -> the game they last had by choice or by chance. Not a field of Person, see `bots`
         self.drawing = False  # memory only: the next deal is a random game that has not been drawn
+        self.ahead: str | None = None  # memory only: whose pick made ahead the next deal uses. They are told, as they are not asked
         self.spare = DRAW  # memory only: seconds between the last hand and the next that nobody needs to look at the hand
         self.bomb = 0  # big blinds everyone antes in a bomb pot, 0: there are none
         self.bomb_dice = "off"  # see BombDice: what the dice say in the dice bombs that are on offer beside the others. With "pay" and "both" a point is one big blind
@@ -2564,7 +2565,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
         """Dealer's choice: ask whoever gets the button, or stop asking when it is not the time. Who is asked stays asked, also when
         somebody sits down before them, until they leave or sit out: then it goes to the next one. Who has picked a game ahead is
         not asked, and may change it until the deal, which uses it."""
-        players, self.drawing = self._ready(), False
+        players, self.drawing, self.ahead = self._ready(), False, None
         if self.choice == RANDOM:
             self.choosing = None
             return self._draw_for_all(now, dealing)
@@ -2581,6 +2582,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
             return
         if p.pick and (p.pick["game"] in (*self._choices(), RANDOM) or self._builds(p, p.pick["game"])):
             self.choosing, self.drawing = None, p.pick["game"] == RANDOM and not dealing
+            self.ahead = None if dealing or p.id == self.kept else p.id  # `kept`: they were asked a moment ago and said random
             if dealing:
                 chance = p.pick["game"] == RANDOM
                 game = draw_game(self._choices(), self.picked.get(p.id), self._weights()) if chance else p.pick["game"]
@@ -3641,7 +3643,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
         view = {
             **self.public_view(now),
             "you": {
-                "id": me.id, "seat": me.seat, "sitting_out": me.sitting_out, "has_pin": me.pin is not None, "limit": me.limit, "pick": me.pick, "straddle": me.straddle,
+                "id": me.id, "seat": me.seat, "sitting_out": me.sitting_out, "has_pin": me.pin is not None, "limit": me.limit, "pick": me.pick, "pick_next": me.id == self.ahead and self.status == "playing" and not self.hand, "straddle": me.straddle,
                 "runs": self.runs.get(me.id),
                 "going": self.going.get(me.id),  # what they pressed in the middle of this hand
                 "likes": self.likes.get(me.id),

@@ -633,7 +633,7 @@ function drawTop(s) {
   $("nav-leave").hidden = !s.you.can.includes("leave");
   $("game").classList.toggle("last", !!lastWords(s));
   const picks = canPick(s), mine = s.you.pick;
-  if (picks && !next && !hides && !lastWords(s)) more.textContent = mine ? `${mine.always ? "Always" : "Next"}: ${shortName(mine.game, mine.double)}${mine.bomb === "dice" ? ", dice bomb" : mine.bomb ? ", bomb" : ""}` : "Pick your game";
+  if (picks && !next && !hides && !lastWords(s)) more.textContent = mine ? `${mine.always ? "Always" : "Next"}: ${pickName(s)}` : "Pick your game";
   $("game").disabled = false;
   $("game").title = also ? "On tonight (A)" : picks ? "Pick your game for when you get the button (N)" : "Rules (W)";
   $("nav-link").hidden = !!t.practice;
@@ -673,6 +673,8 @@ function toggleReview(open = $("review").hidden) {
 
 // ---------- notices: they stand where nothing is played, and never move the table. Your own open rebuy is a line beside your seat (table.js) ----------
 
+/** What your pick ahead deals. With cards by number that is Hold'em, whatever was picked. */
+const pickName = ({ you: { pick: p }, table: t }) => (p.bomb === "dice" && t.bomb_dice !== "pay" ? "Dice bomb" : `${shortName(p.game, p.double)}${p.bomb === "dice" ? ", dice bomb" : p.bomb ? ", bomb" : ""}`);
 function noticesFor(s) {
   const can = (c) => s.you.can.includes(c), out = [], { send } = room;
   const me = s.people.find((p) => p.id === s.you.id), host = s.people.find((p) => p.id === s.table.host);
@@ -686,6 +688,7 @@ function noticesFor(s) {
       ["No, stop it", go("move_answer", { request, mine: false }), "red"], ["Yes, it is me", go("move_answer", { request, mine: true })]);
   }
   if (isOver(s)) return out;
+  if (s.you.pick_next && s.you.pick && !midway(s)) add("pick", `${pickName(s).replace(/^Random/, "A random game")} is next, your pick.`, ["Change", go("pick_game", {})]); // only they are told. It holds up nothing: without a press it is dealt
   const playing = s.people.filter((p) => !p.left && !p.sitting_out && p.stack).length, side = (terms) => s.sides.asked.find((x) => x.terms === terms), names = (ids) => and(ids.map((id) => s.people.find((p) => p.id === id)?.name));
   for (const { terms, ask } of s.you.sides || []) {
     const x = side(terms), up = x.most && Math.min(x.most, x.squids || x.game === "card" ? x.most : x.amount * (Math.max(3, playing) + (x.game === "squid" ? AUTO : -1)));

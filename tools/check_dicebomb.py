@@ -130,7 +130,7 @@ def menus(pw, size, out):
     ask.get_by_role("button", name="Bomb").click()
     p.need(ask.get_by_role("button", name="Dice bomb").is_visible(), "a second press is no dice bomb")
     p.shot("menu-question")
-    p.need("always hold'em" in ask.inner_text(), "the question does not say that it is hold'em")
+    p.need("Dice bomb: Hold'em, the dice give the cards" in ask.inner_text(), "the question does not say that it is hold'em")
     g.keyboard.press("n")
     g.wait_for_timeout(300)
     p.shot("menu-ahead")

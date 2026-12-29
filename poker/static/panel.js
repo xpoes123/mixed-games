@@ -1078,8 +1078,8 @@ function chatView(send) {
 
 const BOMBS = {
   pay: "Everybody's die says how many big blinds they put in. Betting starts on the flop.",
-  cards: "Everybody puts this in, and their die says how many cards they get. It is always hold'em.",
-  both: "Everybody's die says how many big blinds they put in and how many cards they get. It is always hold'em.",
+  cards: "Dice bomb: Hold'em, the dice give the cards. Everybody puts in the same.",
+  both: "Dice bomb: Hold'em, the dice give the cards, and how many big blinds you put in.",
 };
 /** The button for a bomb: no bomb, a bomb pot, and where the host has them on offer a dice bomb (bomb_dice in poker/table.py), one after the other. kind: false, true or "dice". each: chips. */
 export const nextBomb = (t, kind) => (!kind ? true : kind !== "dice" && t.bomb_dice !== "off" && "dice");

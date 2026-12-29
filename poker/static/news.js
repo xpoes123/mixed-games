@@ -8,13 +8,20 @@ import { button, dialog, el, run } from "./panel.js";
 
 const HOST = "host", PLAYERS = "players";
 export const NEWS = [
-  { id: "2026-12-29", date: "December 29", lines: [
-    "Table full? Get in line, and you are asked when a seat opens",
-    "Left tonight? Take your seat again with one press, chips and all",
-    "Blackjack and baccarat show their rules when you first play",
-  ], host: [
-    "Move people in line up, or off the list, under Players",
-    "The table stays open while you only watch",
+  { id: "2026-12-29", date: "December 29", short: "A line for a full table, and your seat back with one press.", parts: [
+    { title: "", rows: [
+      ["Table full?", "get in line, and you are asked when a seat opens"],
+      ["Left tonight?", "take your seat again with one press, chips and all"],
+      ["Pass 49", "who you pass to changes every hand", { rules: ["pass49"] }],
+      ["Peeling", "the card stays in your hand until nearly all of it is open"],
+      ["Good luck", "a new emote, for anybody who is all in"],
+      ["Picked ahead?", "you can still change it just before the deal"],
+      ["Blackjack and baccarat", "show their rules when you first play"],
+    ] },
+    { title: "New for hosts", for: HOST, rows: [
+      ["Players", "move people in line up, or off the list"],
+      ["Only watching?", "the table stays open all the same"],
+    ] },
   ] },
   { id: "2026-12-28c", date: "December 28", short: "One more game, and the table says what you play for.", parts: [
     { title: "", rows: [

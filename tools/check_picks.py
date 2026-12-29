@@ -1,5 +1,5 @@
 """Your limit and the credit line, and the number of cards where a game is picked, on the real page. And a random game: the choice, and the names that run by.
-  ~/code/games/games/venv/bin/python tools/check_picks.py [--out DIR] [--only bankroll|cards|chance] [--size WxH]
+  ~/code/games/games/venv/bin/python tools/check_picks.py [--out DIR] [--only bankroll|cards|chance|ahead] [--size WxH]
 Get 0 problems, then LOOK at the pictures."""
 import argparse
 import sys
@@ -336,6 +336,51 @@ def chance(pw, size, out):
     return bad
 
 
+def ahead(pw, size, out):
+    """Your pick ahead is the next deal: only you are told, Change opens the menu on what you had, and without a press it is dealt."""
+    bad, mobile = [], int(size.split("x")[0]) < 1000
+    for press in (True, False):
+        p = Page(pw, size, out, mobile)
+        g = p.g
+        s = p.sim = Sim(3, sides={"games": list(READY), "choice": "hand", "bomb": 10, "bomb_dice": "both", "double": True})
+        t, me = s.t, s.ids[0]
+        while t._next_button(t._ready()).id != me or t.choosing:  # until yours is the next button, in the middle of a hand
+            t.command(t.choosing["person"], {"type": "choose_game", "game": "nlhe"}, s.now)
+            s.now = max(s.now, t._deal_at()); t.tick(s.now)
+            if t._next_button(t._ready()).id == me: break
+            while t.hand: s.act("fold")
+        t.command(me, {"type": "pick_game", "game": "crayfish", "always": True}, s.now)
+        p.still(s.view())
+        p.need(not g.locator("#n-pick").count(), "it is told in the middle of a hand")
+        while t.hand: s.act("fold")
+        p.still(s.view())
+        g.wait_for_selector("#n-pick", timeout=8000)
+        words = g.locator("#n-pick").inner_text().split("\n")
+        p.need(words[0] == "Crayfish is next, your pick." and words[-1] == "Change", f"the words are {words}")
+        p.need(not g.locator(".question:visible").count(), "the menu is open without a press")
+        p.fits("#n-pick", 3, "ahead-told")
+        if press:
+            g.wait_for_timeout(200)
+            g.locator("#n-pick button").click()
+            g.wait_for_selector(".question:not([hidden]) .deal", timeout=1500)
+            p.need(p.sent[-1]["type"] == "pick_game" and not p.sent[-1].get("game") and t.choosing and t.choosing["person"] == me, f"Change sends {p.sent[-1]}")
+            p.need(g.locator(".question .tile[aria-pressed=true] b").all_inner_texts() == ["Crayfish"] and g.locator(".question .check input").first.is_checked(), "the menu does not start from what was picked")
+            p.fits(".choose", 3, "ahead-menu")
+            bomb = g.locator(".question .bombs button").first
+            bomb.click(); bomb.click()
+            p.need("Dice bomb: Hold'em, the dice give the cards" in g.locator(".question").inner_text(), "it does not say that a dice bomb is Hold'em")
+            p.fits(".choose", 3, "ahead-dice")
+            g.locator(".question .deal").click()
+            g.wait_for_timeout(300)
+            p.need(t.bombing == "dice" and not g.locator("#n-pick").count(), "it is not dealt as picked")
+        else:
+            s.now = max(s.now, t._deal_at()); t.tick(s.now)
+            p.still(s.view())
+            p.need(t.hand and t.hand.game == "crayfish" and not g.locator("#n-pick").count(), "without a press it is not dealt")
+        bad += p.end()
+    return bad
+
+
 if __name__ == "__main__":
     a = argparse.ArgumentParser()
     a.add_argument("--out", default="/tmp")
@@ -345,7 +390,7 @@ if __name__ == "__main__":
     Path(a.out).mkdir(parents=True, exist_ok=True)
     wrong = []
     with sync_playwright() as pw:
-        for check in (bankroll, cards, chance):
+        for check in (bankroll, cards, chance, ahead):
             for w, h in FIVE:
                 if a.only in (None, check.__name__) and a.size in (None, f"{w}x{h}"):
                     found = check(pw, f"{w}x{h}", a.out)

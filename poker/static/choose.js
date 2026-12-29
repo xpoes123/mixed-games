@@ -32,7 +32,7 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
 export function mountChoose(table, { send, now, done = () => {} }) {
   const root = el("section", { class: "question", "aria-label": "Pick the game", hidden: true });
   table.choose?.append(root);
-  let state = null, asked = 0, free = 0, ticker = 0, game = "", bomb = false, double = false, most = 0, said = null, second = 0, lit = 0, reel = 0;
+  let state = null, asked = 0, free = 0, ticker = 0, game = "", bomb = false, double = false, most = 0, said = null, second = 0, lit = 0, reel = 0, atOnce = false; // atOnce: they pressed Change on their pick ahead, so the menu opens at once
   const canDouble = () => state.choosing.double && (game === RANDOM ? doubles(game, state.choosing.games) : !!gameOf(game)?.double);
   const left = el("span", { class: "left" }), every = el("input", { type: "checkbox" }), sides = el("input", { type: "checkbox", onchange: () => { try { localStorage.setItem(SIDES, sides.checked ? "on" : "off"); } catch { /* storage blocked */ } draw(false); } }); // from now on without asking; the game's name at the top changes it
   const bombs = el("div", { class: "bombs", role: "group", "aria-label": "Bomb pot and boards" }), what = el("div", { class: "gm-what" });
@@ -110,7 +110,7 @@ export function mountChoose(table, { send, now, done = () => {} }) {
   function tick() {
     const c = state.choosing, t = performance.now(), secs = secsOf(c), beat = secs ?? Math.floor(t / 1000);
     if (table.busy?.()) free = t + READ;
-    if (t < free && (secs === null || secs > HURRY)) return;
+    if (!(c.yours && atOnce) && t < free && (secs === null || secs > HURRY)) return;
     left.textContent = secs ?? "";
     if (lit !== which(c)) { lit = which(c); table.highlight?.(c.seat, c.deadline); }
     if (c.yours && root.hidden) { list.reset(); draw(); root.hidden = false; snd.turn(); }
@@ -168,7 +168,11 @@ export function mountChoose(table, { send, now, done = () => {} }) {
         page = null;
         return;
       }
-      if (which(c) !== asked) { asked = which(c); root.hidden = true; game = mine(next.table.game); bomb = double = every.checked = false; most = c.house?.usual || 0; other.value = ""; }
+      if (which(c) !== asked) { asked = which(c); root.hidden = true; game = mine(next.table.game); bomb = double = every.checked = false;
+        const p = c.yours && was?.you.pick_next && was.you.pick;
+        atOnce = !!p;
+        if (p) { if (c.games.includes(p.game) || p.game === RANDOM) game = p.game; bomb = p.bomb; double = p.double; every.checked = p.always; } // it starts from what they had
+        most = c.house?.usual || 0; other.value = ""; }
       if (root.hidden && !c.games.includes(game) && game !== RANDOM && !bank()) game = mine(c.games[0]);
       if (!c.yours) root.hidden = true;
       if (!root.hidden) draw(document.activeElement !== other);

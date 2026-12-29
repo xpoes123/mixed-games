@@ -316,6 +316,23 @@ def test_a_game_picked_ahead_is_dealt_without_asking(always):
     assert nxt.pick == ({"game": "plo5", "bomb": True, "double": False, "always": True} if always else None) and "chose" in t.log[-1]["text"]
 
 
+def test_who_picked_ahead_is_told_between_the_hands_and_only_they():
+    t = table()
+    host(t, "start")
+    p = chooser(t)
+    send(t, p, "choose_game", NOW, game="random")  # asked a moment ago: nothing to tell
+    assert not view(t, p)["you"]["pick_next"]
+    due(t)
+    nxt = t._next_button(t._ready())
+    send(t, nxt, "pick_game", NOW, game="nlhe")
+    assert not view(t, nxt)["you"]["pick_next"]  # not in the middle of a hand
+    fold_out(t)
+    at = t._deal_at()
+    assert [q.id for q in t.people.values() if view(t, q)["you"]["pick_next"]] == [nxt.id] and "pick_next" not in json.dumps(t.public_view(NOW))
+    due(t, at)  # nobody pressed, nothing waited
+    assert t.hand.game == "nlhe" and not view(t, nxt)["you"]["pick_next"]
+
+
 def test_taking_the_pick_back_asks_again_and_a_pick_answers_the_question():
     t = table()
     host(t, "start")
