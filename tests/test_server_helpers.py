@@ -34,7 +34,7 @@ class Site:
         assert self.uvicorn.started, "server did not start"
         self.port = self.uvicorn.servers[0].sockets[0].getsockname()[1]
         self.url = f"http://127.0.0.1:{self.port}"
-        self.http = httpx.Client(base_url=self.url, timeout=10)
+        self.http = httpx.Client(base_url=self.url, timeout=10, limits=httpx.Limits(keepalive_expiry=2))  # the server hangs up after 5 seconds: a request at that very moment would fail
 
     @property
     def server(self) -> srv.Server:
