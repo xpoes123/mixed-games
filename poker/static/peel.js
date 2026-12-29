@@ -2,7 +2,7 @@
    The card lies on its side, as in baccarat: the long edge comes first and shows nothing, two, three or four pips, or the frame of a court card. Its number is never on it:
    that is seen once it has turned over, on the card as everybody has chosen it. The server sends the card only when somebody peels it, and nothing about who wins. */
 
-export const RATIO = 1.42, SINK = .45, TURNS = .6, EVERY = 90; // sinks back to this much when let go; turns over once this much of it lies open; ms between two positions sent
+export const RATIO = 1.42, SINK = .45, TURNS = .88, FAR = .85, EVERY = 90; // sinks back to this much when let go; turns over once this much of it lies open; how far past the card's edges a finger still pulls (1: folded right over); ms between two positions sent
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
 /** Where the pips are on an upright card, in hundredths of its width and height. [] for court cards. */
@@ -59,12 +59,12 @@ export function mountPeel(k) {
   const go = () => { if (!raf) raf = requestAnimationFrame(step); };
   function tellAll(now = false) {
     if (!a || !on?.mine) return;
-    const t = performance.now(), at = [a[0] / w, a[1] / h, to[0] / w, to[1] / h].map((v, i) => clamp(Math.round(v * 1000), i < 2 ? 0 : -300, i < 2 ? 1000 : 1300)), key = at.join();
+    const t = performance.now(), at = [a[0] / w, a[1] / h, to[0] / w, to[1] / h].map((v, i) => clamp(Math.round(v * 1000), i < 2 ? 0 : -1000 * FAR, i < 2 ? 1000 : 1000 + 1000 * FAR)), key = at.join();
     if (key === last || !now && t - sent < EVERY) return; sent = t; last = key; k.bend(at);
   }
   function over() { if (!on?.mine || on.done) return; on.done = true; held = null; k.turn(); }
   const at = (e) => { const r = root.getBoundingClientRect(), z = k.zoom(); return [(e.clientX - r.left) / z, (e.clientY - r.top) / z]; };
-  const limit = (p) => [clamp(p[0], -.3 * w, 1.3 * w), clamp(p[1], -.3 * h, 1.3 * h)];
+  const limit = (p) => [clamp(p[0], -FAR * w, (1 + FAR) * w), clamp(p[1], -FAR * h, (1 + FAR) * h)];
   function sink() { if (a) { to = [a[0] + (to[0] - a[0]) * SINK, a[1] + (to[1] - a[1]) * SINK]; go(); setTimeout(() => tellAll(true), EVERY); } }
 
   root.addEventListener("pointerdown", (e) => {
@@ -84,7 +84,7 @@ export function mountPeel(k) {
     if (!down) { if (held?.key) { held = null; sink(); } return; }
     if (k.calm) return over(); // no movement: it just turns
     if (!a || a[1] !== h) { a = [w * .5, h]; x = [...a]; to = [...a]; }
-    held = { key: true }; key = setInterval(() => { to = limit([to[0], to[1] - h * .011]); go(); }, 30);
+    held = { key: true }; key = setInterval(() => { to = limit([to[0], to[1] - h * .015]); go(); }, 30);
   }
   function close() { clearInterval(key); cancelAnimationFrame(raf); raf = 0; on = held = a = x = to = null; last = ""; root.hidden = true; side.replaceChildren(); }
   /** `p`: {hand, card, mine, who}, or null. */

@@ -112,7 +112,7 @@ def place(raw: object) -> list[int] | None:
     if type(raw) is not list or len(raw) != 4 or any(type(x) is not int for x in raw):
         return None
     a, b, x, y = raw
-    return raw if 0 <= a <= 1000 and 0 <= b <= 1000 and (a in (0, 1000) or b in (0, 1000)) and -300 <= x <= 1300 and -300 <= y <= 1300 else None
+    return raw if 0 <= a <= 1000 and 0 <= b <= 1000 and (a in (0, 1000) or b in (0, 1000)) and -850 <= x <= 1850 and -850 <= y <= 1850 else None
 
 
 def _no(code: str) -> Exception:

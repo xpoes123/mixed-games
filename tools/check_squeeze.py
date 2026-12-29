@@ -78,7 +78,7 @@ def go(size, n, out, how, deck):
                     me.keyboard.down("z"); me.wait_for_timeout(700); shot(); me.wait_for_timeout(4500); me.keyboard.up("z")
                 else:
                     m.move(cx + 10, y1 - 4); m.down()
-                    for k, up in enumerate((.2, .5)):
+                    for k, up in enumerate((.2, .5, 1.1, 1.5)):  # it stays with the hand until nearly all of it lies open
                         m.move(cx + 10 + 6 * k, y1 - 4 - up * h_, steps=8); me.wait_for_timeout(500); shot()
                         one, two = me.evaluate(SHOW), friend.evaluate(SHOW)
                     if not one or not two: shot(); strip(b, shots, f"{out}/{tag}.png", w, h); raise RuntimeError(f"gone: {one} {two} turn {room.table.hand and room.table.hand.turned}")
