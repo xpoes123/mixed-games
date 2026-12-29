@@ -126,6 +126,11 @@ def test_the_card_and_the_streak():
     assert not t.named and set(t.on) == {"streak"} and t.streak["won"] >= 1
 
 
+def as_host(t, raw, now):
+    """With a seat or without."""
+    return (t.command if t.host in t.people else t.watch_command)(t.host, raw, now)
+
+
 @pytest.mark.parametrize("ok", [True, False])
 def test_back_from_away_is_asked_before_the_deal(ok):
     t = make(4, Clock(between_hands=6))
@@ -230,15 +235,15 @@ def test_nobody_pays_who_has_not_said_yes_to_these_numbers(seed):
                 new += 1
                 terms = list(t._asks().values())
                 t.request(digest(str(new)), parse(SeatRequest, {"name": f"P{new}", "sides": rng.choice([[], terms, terms])}), None, now)
-                t.command(t.host, {"type": "approve", "request": list(t.requests)[-1]}, now)
+                as_host(t, {"type": "approve", "request": list(t.requests)[-1]}, now)
                 t.set_online(t.person(digest(str(new))).id, True, now)
             elif roll < .03:
                 t.command(p.id, {"type": rng.choice(["sit_out", "sit_in", "sit_in"])}, now)
             elif roll < .035:
-                t.command(t.host, {"type": "settings", **rng.choice([{"side": "off"}, {"side": "squid", "side_amount": rng.choice([10, 30]), "squids": rng.choice([0, 4, 6])}, {"side": "stand", "side_amount": 20},
+                as_host(t, {"type": "settings", **rng.choice([{"side": "off"}, {"side": "squid", "side_amount": rng.choice([10, 30]), "squids": rng.choice([0, 4, 6])}, {"side": "stand", "side_amount": 20},
                                                                        {"bounty_card": rng.choice([0, 15])}, {"hot_streak": rng.choice([0, 10])}])}, now)
             elif roll < .04:
-                t.command(t.host, {"type": "side_ask", "terms": rng.choice(list(t._asks().values()) or ["x"])}, now)
+                as_host(t, {"type": "side_ask", "terms": rng.choice(list(t._asks().values()) or ["x"])}, now)
             elif roll < .05:
                 t = Table.load(*json.loads(json.dumps(t.dump())), t.clock, now)
                 t.restored(now, 0)
@@ -249,7 +254,7 @@ def test_nobody_pays_who_has_not_said_yes_to_these_numbers(seed):
                 if x["ask"] or rng.random() < .1:
                     t.command(p.id, {"type": "side_answer", "terms": x["terms"], "ok": rng.random() < .95}, now)
             elif not p.stack and not t.hand:
-                t.command(t.host, {"type": "set_stack", "person": p.id, "stack": rng.choice([30, 500])}, now)
+                as_host(t, {"type": "set_stack", "person": p.id, "stack": rng.choice([30, 500])}, now)
             elif t.hand and t._actor():
                 legal = t.hand.legal()
                 if legal["raise"] and rng.random() < .1:
