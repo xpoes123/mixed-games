@@ -47,7 +47,7 @@ export function mountLists(send, now, changed) {
   }
   function ask(games, names) {
     const name = el("input", { type: "text", maxlength: LONGEST, required: true, autocomplete: "off" }), error = el("p", { class: "error", role: "alert" });
-    const form = el("form", {}, el("label", { class: "field" }, el("span", {}, "Name"), name), el("p", { class: "note" }, "It stays in this browser, for your next table too."), error, el("button", { class: "btn white wide" }, "Save"));
+    const form = el("form", {}, el("label", { class: "field" }, el("span", {}, "Name"), name), el("p", { class: "note" }, "It stays in this browser."), error, el("button", { class: "btn white wide" }, "Save"));
     form.onsubmit = (e) => {
       e.preventDefault();
       const said = name.value.trim();

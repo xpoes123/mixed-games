@@ -19,19 +19,27 @@ def rules(what: str):
     return json.loads(subprocess.run(["node", "--input-type=module"], input=code, capture_output=True, text=True, check=True).stdout)
 
 
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
 def test_every_game_has_rules():
-    source = (Path(__file__).parent.parent / "poker/static/rules.js").read_text()
-    told = dict(re.findall(r"^  (\w+): (\[.*)", source.split("const DICED")[0], re.M))
-    assert set(told) == {g for g in READY if game_of(g).recipe.cards != "sohe5"}  # those are put together from the parts: the next test reads them
-    for game, text in told.items():
+    """The page of a game says how many cards there are, every step and round of betting, the limit, each part of the pot, and what only this game has."""
+    F = json.dumps((STATIC / "games.js").as_uri())
+    pages = rules(f"await import({F}).then((G) => Object.fromEntries({json.dumps(READY)}.map((g) => [g, {{ first: G.FACTS[g].kin, order: R.order(G.FACTS[g], M.recipeOf(g).limit), parts: G.FACTS[g].parts.map((p) => G.PARTS[p][1]), more: R.told(g) }}])))")
+    number = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven"}
+    for game, page in pages.items():
+        g, order, more = game_of(game), page["order"], " ".join(page["more"])
         cards = len(GAMES[game]["streets"][0][1])
-        if game_of(game).auction:  # the last card comes from the middle
-            assert "AUCTION(" in text and ("POT" in source.split(f"  {game}: ")[1].split("],\n")[0]) == (GAMES[game]["limit"] == "pot")
-            continue
-        assert ("DRAW" in text or "FIVE" in text) == (len(GAMES[game]["hands"]) > 1 and cards == 5 and game not in ("pass49", "bigo"))  # both say five cards
-        word = {2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven"}[cards]
-        assert "DRAW" in text or "FIVE" in text or word in (text if game_of(game).team else text.split(".")[0])
-        assert ("POT" in source.split(f"  {game}: ")[1].split("],\n")[0]) == (GAMES[game]["limit"] == "pot")
+        assert order.startswith((f"{cards - g.auction} cards", "One card"))
+        assert order.count(", bet") == sum(s[4] != "none" for s in GAMES[game]["streets"]), game
+        assert ("The most you can bet is the size of the pot." in order) == (GAMES[game]["limit"] == "pot") and ("No limit." in order) == (GAMES[game]["limit"] != "pot")
+        assert len(page["parts"]) == len(GAMES[game]["hands"]) and all(page["parts"])
+        kinds = [s[3] for s in GAMES[game]["streets"]]
+        assert ("in turn from the left of the button" in more and "face up" in more) == (True in kinds), game
+        assert ("ten big blinds" in more and "drawn by lot" in more) == bool(g.auction), game
+        assert ("If everybody is bust" in more) == any("Blackjack" in h for h in GAMES[game]["hands"]), game
+        assert ("at the same time" in more) == bool(g.auction or "discard" in kinds or "pass3" in kinds or g.recipe.cards.startswith("sohe")), game
+    assert all(number[GAMES[g]["streets"][0][1].__len__()] in pages[g]["first"].lower() for g in ("nlhe", "pineapple", "plo", "plo5", "plo6", "irish", "sohe", "bigo"))
+    assert all(x in " ".join(pages["bigo"]["more"]) for x in ("different cards", "highest card counts first", "Straights and flushes do not hurt", "If nobody has a low the best hand wins it all"))
+    assert all(x in " ".join(pages["teamplo"]["more"]) for x in ("Four or six", "exactly two of its four", "A fold folds both", "twice what its shorter partner has", "half of what the team wins", "the partner decides"))
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="needs node")

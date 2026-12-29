@@ -36,8 +36,8 @@ export const timeUp = (s, now) => { const me = myself(s); return me && !s.last_r
 /** For the dialog that asks whether you want to leave: later, and the friends see it. */
 export function laterRow(send, s, now, close) {
   const me = myself(s), said = goes(me, now), say = (what, done) => async (e) => { e.preventDefault(); if (await run(send("leaving", what), e.currentTarget, done)) close(); };
-  if (said && said !== "Leaving") return el("div", { class: "laterrow" }, el("p", {}, me.leaving_hands === 0 ? "Your friends see that this is your last hand." : `Your friends see that you leave in ${me.leaving ? `${minutes(me.leaving, now)} min` : hands(me.leaving_hands)}.`), button("Take it back", say({ minutes: null })));
-  const inHands = (n) => say({ hands: n }, `Your friends see it. You are asked after ${hands(n)}.`), row = el("div", { class: "four" });
+  if (said && said !== "Leaving") return el("div", { class: "laterrow" }, el("p", {}, me.leaving_hands === 0 ? "All see that this is your last hand." : `All see that you leave in ${me.leaving ? `${minutes(me.leaving, now)} min` : hands(me.leaving_hands)}.`), button("Take it back", say({ minutes: null })));
+  const inHands = (n) => say({ hands: n }, `You are asked after ${hands(n)}.`), row = el("div", { class: "four" });
   // Only now, or the dialog opens with the keyboard. In the form of the dialog this is the first button that submits, so Enter presses it and never Leave.
   const other = () => {
     const n = el("input", { inputmode: "numeric", maxlength: 2, autocomplete: "off", "aria-label": "How many hands, 1 to 99", placeholder: "1\u201399" }), go = button("Say it", (e) => inHands(+n.value)(e));
@@ -48,7 +48,7 @@ export function laterRow(send, s, now, close) {
     n.focus();
   };
   row.append(...[5, 10, 20].map((n) => button(hands(n), inHands(n))), button("Other", other));
-  return el("div", { class: "laterrow" }, el("p", {}, "Or say when, so your friends know"), el("div", {}, [15, 30, 60].map((n) => button(`${n} min`, say({ minutes: n }, `Your friends see it. You are asked in ${n} minutes.`)))), row);
+  return el("div", { class: "laterrow" }, el("p", {}, "Or say when, for all to see"), el("div", {}, [15, 30, 60].map((n) => button(`${n} min`, say({ minutes: n }, `You are asked in ${n} minutes.`)))), row);
 }
 
 /** The rules in one or two lines, the first time this browser is dealt a game, or is in a round with a bank: there while bets are made, until your own. get(s) gives the lines while they are to be seen; done() when there was a tap or an action. */

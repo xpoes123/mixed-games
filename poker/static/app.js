@@ -66,11 +66,9 @@ function screen(name) {
   for (const id of ["create", "door", "ask", "pin", "over", "say"]) $(`s-${id}`).hidden = id !== name;
   document.title = info.title || "Poker";
   $("door-title").textContent = info.title;
-  $("door-host").textContent = `${info.host} is hosting.`;
-  $("to-ask").lastChild.textContent = `${info.host} lets you in`;
-  $("to-watch").lastChild.textContent = `No chips, no cards. ${info.host} lets you in`;
+  $("door-host").textContent = `${info.host} is hosting and lets you in.`;
   $("to-watch").hidden = !info.watch;
-  $("pin-note").textContent = `With it you are in at once. Without it ${info.host} is asked.`;
+  $("pin-note").textContent = `Without it ${info.host} is asked.`;
   $("no-pin").hidden = true;
   $("no-pin").textContent = `Ask ${info.host} instead`;
   if (code && ["ask", "pin"].includes(name)) $(name).elements.name.value ||= recall(code).name || lastName();
@@ -121,15 +119,15 @@ function refused({ refused: { why, left } = {} }, more = "") {
 function waiting() {
   const { asked, name } = recall(code), { host } = info;
   const what = asked && name && { seat: `${name} wants a seat`, watch: `${name} wants to watch`, back: `${name} wants their seat back` }[asked];
-  const more = [info.back && asked !== "watch" && comesWith(), asked === "back" && "If the old device is still on, it can say no for 30 seconds. You sit down between hands."].filter(Boolean).join(" ");
-  passing(`Asking ${host}`, `${what ? `${host} sees that ${what}.` : `${host} has been told.`} Tell them to open Players. This page goes on by itself.`);
+  const more = [info.back && asked !== "watch" && comesWith(), asked === "back" && "The old device can say no for 30 seconds. You sit down between hands."].filter(Boolean).join(" ");
+  passing(`Asking ${host}`, `${what ? `${host} sees that ${what}.` : `${host} has been told.`} Keep this page open.`);
   $("say-more").replaceChildren(...[more && el("p", {}, more), ...(["watch", "back"].includes(asked) ? [] : seatSides())].filter(Boolean));
 }
 
 let wasInLine = false, keptFor = 0; // on the wait list without watching. keptFor: milliseconds left at the last look
 function inLine({ place, left }) {
   const title = left ? "Your seat is ready" : `${nth(place)} in line`;
-  const words = left ? `It is kept for you for ${Math.ceil(left / 1000)} more seconds.` : `You are asked when a seat is free. Keep this page open: it makes a sound then.`;
+  const words = left ? `It is kept for ${Math.ceil(left / 1000)} more seconds.` : `You are asked when a seat is free. Keep this page open.`;
   const say = (what) => async (e) => {
     const btn = e.currentTarget;
     btn.disabled = true;
@@ -145,7 +143,7 @@ function inLine({ place, left }) {
   keptFor = left || 0;
 }
 
-const comesWith = () => { setCents(info.back.cents); return info.back.stack ? `You come back with ${num(info.back.stack)}, what you left with.` : "You come back with what you have left when the hand ends."; };
+const comesWith = () => { setCents(info.back.cents); return info.back.stack ? `You come back with ${num(info.back.stack)}.` : "You come back with what is left when the hand ends."; };
 /** The side games that somebody is in with a seat. */
 const and = (l) => (l.length > 1 ? `${l.slice(0, -1).join(", ")} and ${l.at(-1)}` : l[0] || "");
 const seatSides = () => (info.sides ? [el("p", { class: "note" }, "With a seat you are in:"), sideRows(info.sides.games, info.sides.cents)] : []);
@@ -169,7 +167,7 @@ async function refresh(again) {
     if (e.message === "not_found") shut(code);
     if (e.message === "not_found" && recall(code).shut) info = { ...info, title: recall(code).title };
     if (e.message === "not_found" && recall(code).shut) return tell("The table is closed", "This link does not open it any more.", NEW);
-    if (e.message === "not_found") return tell("This link does not work", "The table is closed or the link is not complete. Ask your friend to send it again.", NEW);
+    if (e.message === "not_found") return tell("This link does not work", "The table is closed or the link is not complete.", NEW);
     if ($("gate").hidden || !$("s-say").hidden || !info.title) passing("No connection", "Trying again.");
     poll = setTimeout(refresh, 3000 + Math.random() * 1000);
     return;
@@ -178,7 +176,7 @@ async function refresh(again) {
   if (s.only && !s.done && ["member", "watching"].includes(s.status)) return void location.replace(pageOf()); // a table with nothing but a match of open-face
   if (s.status === "member" || s.status === "watching" && !s.done?.ledger) return enter();
   if (s.done?.ledger) return results();
-  if (s.done) return tell("The game is over", `${s.host} ended it. The results are there for those who played.`, ...(s.done.next ? [NEXT] : []), NEW);
+  if (s.done) return tell("The game is over", `${s.host} ended it. Only those who played can see the results.`, ...(s.done.next ? [NEXT] : []), NEW);
   const was = recall(code);
   const left = wasInLine && !s.wait && s.status === "none";
   wasInLine = !!s.wait;
@@ -210,7 +208,7 @@ async function toNext() {
 }
 const NEXT = ["Go to the new table", toNext];
 
-const leftPage = ({ left, name }) => { tell(name ? `Welcome back, ${name}` : "Welcome back", [info.back && comesWith(), !info.seat && left, info.seat === "line" ? "No seat is free right now. Join the list and you are asked when one is." : info.seat && "Nobody has to let you in."].filter(Boolean).join(" "), info.seat ? againSeat() : ASK, ...(info.watch ? [["Watch", () => askFor(true)]] : []), NEW);
+const leftPage = ({ left, name }) => { tell(name ? `Welcome back, ${name}` : "Welcome back", [info.back && comesWith(), !info.seat && left, info.seat === "line" && "No seat is free. On the list you are asked when one is."].filter(Boolean).join(" "), info.seat ? againSeat() : ASK, ...(info.watch ? [["Watch", () => askFor(true)]] : []), NEW);
   if (info.seat && info.sides) $("say-more").replaceChildren(...seatSides());
 };
 
@@ -223,17 +221,17 @@ function ended(why) {
   if (why.title) info = why;
   if (why.why === "gone") shut(code);
   else if (why.why !== "tabs") keep(code, { seated: false });
-  if (why.why === "tabs") return passing("Open in too many tabs", "This table is open in more than 4 tabs. This one was closed.", ["Use this tab", enter]);
+  if (why.why === "tabs") return passing("Open in too many tabs", "More than 4 were open, so this one was closed.", ["Use this tab", enter]);
   if (leaving && hosts && watched) return tell("You left the table", "You are still the host.", HOSTS, NEW);
   if (leaving && watched) return tell("You stopped watching", "To come back, ask the host again.", ASK, NEW);
   if (leaving) {
     const round = state && midway(state) && state.house?.players.find((p) => p.person === state.you.id && p.said !== null && p.bet);
     const mine = state?.hand && !state.hand.done && state.hand.players.find((p) => p.person === state.you.id);
     const left = mine ? me?.stack : row?.stack ?? me?.stack, net = row && left - row.bought_in; // chips bet in this hand are gone
-    const words = !me ? "" : round ? "Your chips in this round still count. The ledger at the table shows your result when it ends." : mine?.all_in ? "You were all in. The ledger at the table shows your result when the hand ends."
-      : `You left with ${num(left)} chips.${row ? ` Net ${signed(net)}.` : ""}${left > 0 ? " If you come back, you come back with them." : ""}`;
+    const words = !me ? "" : round ? "Your chips in this round still count. The ledger shows your result when it ends." : mine?.all_in ? "You were all in. The ledger shows your result when the hand ends."
+      : `You left with ${num(left)} chips${left > 0 && why.why !== "gone" ? ", and come back with them" : ""}.${row ? ` Net ${signed(net)}.` : ""}`;
     if (why.why === "gone") return tell("You left the table", words, NEW);
-    const line = row ? "Your line in the ledger is kept, and goes on if you come back in this browser." : "";
+    const line = row ? "Your line in the ledger goes on if you come back in this browser." : "";
     keep(code, { left: line || "You left the table." });
     const asked = state?.sides?.asked || []; // the server says no if it cannot be, and then the first page asks
     if (me) info = { ...info, seat: state.waitlist?.length ? "line" : "free", sides: asked.length ? { cents: state.table.cents, games: asked } : undefined };
@@ -242,13 +240,13 @@ function ended(why) {
   if (why.why === "gone") return tell("The table is closed", "Everyone has left, or nobody played for 2 days.", NEW);
   if (why.status === "declined") return refused(why, row ? " Your line in the ledger is kept." : "");
   if (why.status === "pending") return refresh();
-  if (watched) return tell("You are not watching any more", "The host let nobody watch any longer, or you went on in another browser.", ASK);
+  if (watched) return tell("You are not watching any more", "The host ended watching, or you went on in another browser.", ASK);
   tell("Signed out here", "Your seat is open on another device, or you left from another tab.", BACK, ASK);
 }
 
 // ---------- forms ----------
 
-const SEATED = "This browser already has a seat here. One seat per browser.";
+const SEATED = "This browser already has a seat here.";
 
 function submit(id, work) {
   const form = $(id), error = form.querySelector(".error"), btn = form.querySelector(".btn.white");
@@ -308,13 +306,13 @@ submit("ask", async (f) => {
   const cents = hasCents(f.stack) || hasCents(f.limit), stack = amount(f.stack, cents);
   if (f.stack && !(stack > 0 && stack <= MOST)) return "Type a number of chips, or leave it empty.";
   const limit = amount(f.limit, cents);
-  if (f.limit && !(limit >= (stack || 1) && limit <= MOST)) return "Your limit counts the buy-in too, so it cannot be less than that.";
+  if (f.limit && !(limit >= (stack || 1) && limit <= MOST)) return "Your limit cannot be less than the buy-in.";
   await post(code, "request", { name: f.name, ...(f.stack && { stack }), ...(f.limit && { limit }), ...(cents && { cents }), ...(f.note && { note: f.note }), ...(f.pin && { pin: f.pin }), ...(info.sides && { sides: info.sides.games.map((x) => x.terms) }) });
   await asked("seat", f.name);
 });
 const asked = (what, name) => { keep(code, { asked: what, name }); return refresh(); };
 async function askBack(name) {
-  if (name.toLowerCase() === info.host.toLowerCase()) return "The host's seat comes back only with the PIN, or from the old device. There is nobody else who could say yes.";
+  if (name.toLowerCase() === info.host.toLowerCase()) return "The host's seat comes back only with the PIN, or from the old device.";
   try {
     await post(code, "request", { name, back: true });
   } catch (e) {
@@ -527,7 +525,7 @@ function onState(state) {
   if (room.state?.you.watching && !state.you.watching) toast("You have a seat.");
   const mine = state.you.name || state.people.find((p) => p.id === state.you.id)?.name;
   if (mine && !room.state) keep(code, { name: mine, title: state.table.practice ? null : state.table.title });
-  if (state.you.wait && !room.state && room.came) toast("No seat is free yet. You are in line, and can watch until then.");
+  if (state.you.wait && !room.state && room.came) toast("No seat is free yet. You are in line, and can watch.");
   hearSeat(state);
   const match = matchNews(room.state, state);
   if (match) toast(match);
@@ -781,7 +779,7 @@ function noticesFor(s) {
 
   if (s.you.put_out && !inHand) add("out", `${s.you.put_out} sat you out.`); // "I'm back" is the big button below
   if (me?.away) add("away", inHand ? "You ran out of time. From the next hand you are away." : "You ran out of time, so you are away.");
-  if (s.updating) add("update", midway(s) ? "Updating the site after this hand." : "Updating the site. The next hand comes in a moment.");
+  if (s.updating) add("update", midway(s) ? "Updating the site after this hand." : "Updating the site.");
   const paused = () => (midway(s) || s.hand?.board.length || s.house || s.ofc) && add("paused", midway(s) ? "Pausing after this hand." : "The game is paused."); // else the felt says it
   if (s.you.watching && s.table.host !== s.you.id) { if (s.table.status === "paused" && !s.last_round?.over) paused(); return out; } // the felt says what else the table waits for
   const now = room.clock.now();
@@ -792,7 +790,7 @@ function noticesFor(s) {
   const ready = s.people.filter((p) => !p.left && !p.sitting_out && p.stack > 0).length, copy = !s.table.practice && ["Copy link", () => copyLink(code)];
   if (s.table.status === "waiting") {
     if (!can("settings")) { /* the felt says who we are waiting for */ }
-    else if (ready < 2) out.length || add("alone", "Send friends the link. Starting needs 2 players.", ["Copy link", () => copyLink(code), "white"]);
+    else if (ready < 2) out.length || add("alone", "Starting needs 2 players.", ["Copy link", () => copyLink(code), "white"]);
     else add("start", `${ready} players are ready.`, copy, ["Start", go("start"), "white"]);
   } else if (s.last_round?.over && s.table.status === "paused") midway(s) || add("over", "The last round is over.", !can("finish") && ["Settle up", () => room.panel.settle()], can("start") && ["Play on", go("start")], can("finish") && ["End the game", () => askEnd(send, room.state), "white"]);
   else if (s.table.status === "paused" && can("start")) add("paused", midway(s) ? "Pausing after this hand." : "The game is paused.", ["Resume", go("start"), "white"]);

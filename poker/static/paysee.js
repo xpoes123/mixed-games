@@ -62,7 +62,7 @@ export function mountSee(root, { send, now, cards, mark }) {
     one.onchange = every.onchange = () => { all = every.checked; show(); };
     const form = el("form", {}, el("p", {}, "Pay ", el("b", {}, who), " to see"),
       there.length > 1 && el("div", { class: "which" }, step(-1, "Card to the left", "‹"), el("div", { class: "seg", role: "radiogroup", "aria-label": "Cards" }, el("label", {}, one, el("span", {}, "This card")), el("label", {}, every, el("span", {}, "All cards"))), step(1, "Card to the right", "›")),
-      el("div", { class: "sum" }, sum, ok), el("small", {}, see.most === null ? "Paid after the hand. Everybody sees it." : `At most ${num(see.most)}, as you can still lose your stack. Everybody sees it.`), error, which);
+      el("div", { class: "sum" }, sum, ok), el("small", {}, see.most === null ? "Paid after the hand. Everybody sees it." : `At most ${num(see.most)} now. Everybody sees it.`), error, which);
     form.onsubmit = async (e) => {
       e.preventDefault();
       const chips = amount(sum.value);
@@ -97,7 +97,7 @@ export function mountSell(root, { send, now, cards, mark, shown }) {
     const free = el("button", { type: "button", class: "btn free", onclick: () => sure() }, "Show it for free");
     const form = el("form", {}, el("p", {}, el("b", {}, "Show the table a card")),
       el("div", { class: "seg", role: "radiogroup", "aria-label": "Card" }, picked && el("label", {}, one, el("span", {}, "This card")), el("label", {}, chance, el("span", {}, "A random card"))),
-      ...(open_ ? [] : [el("div", { class: "sum" }, sum, ok), el("small", {}, "Whoever pays first, the whole table sees it, live. Paid after the hand.")]), error, free);
+      ...(open_ ? [] : [el("div", { class: "sum" }, sum, ok), el("small", {}, "The first to pay shows it to the whole table, live. Paid after the hand.")]), error, free);
     form.onsubmit = async (e) => {
       e.preventDefault();
       if (open_) return;

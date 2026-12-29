@@ -53,16 +53,16 @@ export function mountChoose(table, { send, now, done = () => {} }) {
   // Or one hand of open-face, see ofc.js: `game` is "ofc" then, and what a point is worth and the jokers are picked with it.
   const open3 = () => state?.choosing?.ofc, face = () => game === "ofc" && !!open3()?.fits, points = el("div", { class: "caps", role: "group", "aria-label": "What a point is worth" });
   let point = 0, jokers = false;
-  const deal = button("Deal", () => face() ? run(send("ofc_open", { point, jokers }), deal, "", { forbidden: "Somebody else is choosing now.", illegal: "That cannot be dealt now. Pick another point value.", too_many_players: "Open-face is for 2 or 3 players." }) : remember(game) || bank() ? run(send("house_open", { game, max_bet: fit(), sides: sides.checked }), deal, "", { forbidden: "Somebody else is choosing now.", illegal: "That cannot be dealt now. Pick another max bet or game.", bank_wait: "You were the bank a short while ago. Pick another game." }) : run(send("choose_game", { game, ...(bomb && { bomb }), ...(double && canDouble() && { double }), ...(every.checked && { always: true }), ...called(game) }), deal, "", { forbidden: "Somebody else is choosing now.", illegal: "That mode cannot be dealt now. Pick another." }), "btn deal");
+  const deal = button("Deal", () => face() ? run(send("ofc_open", { point, jokers }), deal, "", { forbidden: "Somebody else is choosing now.", illegal: "That cannot be dealt now. Pick another.", too_many_players: "Open-face is for 2 or 3 players." }) : remember(game) || bank() ? run(send("house_open", { game, max_bet: fit(), sides: sides.checked }), deal, "", { forbidden: "Somebody else is choosing now.", illegal: "That cannot be dealt now. Pick another max bet or game.", bank_wait: "You were the bank a short while ago. Pick another game." }) : run(send("choose_game", { game, ...(bomb && { bomb }), ...(double && canDouble() && { double }), ...(every.checked && { always: true }), ...called(game) }), deal, "", { forbidden: "Somebody else is choosing now.", illegal: "That mode cannot be dealt now. Pick another." }), "btn deal");
   const title = el("span", {}, "Pick the game"), note = el("small", { role: "status" }); // on a phone it stands in the place of the title, so nothing moves
   const list = mountBuilder({ pick: (o) => { double = o.double; pick(o.game); }, numbered: true, changed: () => draw(), ask: askFor(send, () => state) });
   let page = null; // the rules, open over the question
   const rules = button("Rules", () => { page = showRules({ open: game === RANDOM ? state.table.game : list.recipe ? keyOf(list.recipe) : game, ...rulesOf(state), games: state.choosing.games, banks: [...(house()?.games || []), ...(open3() ? ["ofc"] : [])], left: () => secsOf(state.choosing),
     deal: (id) => { if (id !== game) { double = false; pick(id); } deal.click(); }, can: (id) => state.choosing?.yours && !house()?.games.includes(id) && (id !== "ofc" || open3()?.fits) && (!recipeOf(id) || !blocked(recipeOf(id), here())) }); }, "link");
-  root.append(el("p", {}, el("b", {}, el("i", {}, "Your button. "), title), note, el("label", { class: "check", title: "Deal this whenever you get the button. The game's name at the top changes it." }, every, "Every time"), rules, left),
+  root.append(el("p", {}, el("b", {}, el("i", {}, "Your button. "), title), note, el("label", { class: "check", title: "Deal this whenever you get the button." }, every, "Every time"), rules, left),
     list.node, el("div", { class: "gm-side" }, list.told, what, el("div", { class: "doit" }, bombs, cost, deal)));
 
-  const allow = el("label", { class: "check", title: "Small bets at the side of theirs: a pair, 21+3" }, sides, "Side bets");
+  const allow = el("label", { class: "check", title: "On pairs and 21+3" }, sides, "Side bets");
   /** A bank: side bets as the last time and at first none, as they make its worst case much worse. Not when your own limit would not allow this max bet then. */
   const pick = (id) => {
     game = id;
@@ -74,7 +74,7 @@ export function mountChoose(table, { send, now, done = () => {} }) {
     draw();
   };
   /** What stands in the corner of a bank's tile: how long somebody who just was the bank waits, or what it wins on average. */
-  const corner = (h) => Object.fromEntries(h.games.map((id) => [id, h.wait ? { text: `in ${h.wait} orbit${h.wait > 1 ? "s" : ""}`, title: "You were the bank a short while ago. An orbit is once around the table.", off: true }
+  const corner = (h) => Object.fromEntries(h.games.map((id) => [id, h.wait ? { text: `in ${h.wait} orbit${h.wait > 1 ? "s" : ""}`, title: "You were the bank a short while ago.", off: true }
     : h.edge ? { text: `EV ${range(...h.edge[id], (n) => n.toFixed(1)).replace(" to ", "\u2013")}%`, title: `EV: what the bank wins on average, of all bets${id === "baccarat" ? " on Player and Banker. Of bets on the tie more" : ""}` } : null]));
   const called = (id) => { const own = !state.choosing.games.includes(id) && recipeOf(id) && ownOf(recipeOf(id)); return own && { name: own.name }; };
   const here = () => ({ ...state.choosing, build: mayBuild(state) });

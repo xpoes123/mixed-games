@@ -8,12 +8,11 @@ import { showRules } from "./rules.js";
 import { snd } from "./sound.js";
 
 const code = location.pathname.split("/")[2], root = document.getElementById("openface");
-const RULES = ["Two people play, or three. Everybody sees what a point is worth and the stop loss before they say yes, and neither changes.",
-  "One hand follows the other. The match is over for all when somebody is down by the stop loss or more.", OVER,
-  "The stop loss is set aside from your bankroll while you play, together with what you have won. Your chips at the poker table are not touched. The result is on your line in the ledger.",
-  "Fantasyland holds in this match alone. When the match is over, or you leave it, it is gone.", "Leave after this hand ends it for you: with two the match is over, with three the others play on.",
-  "Out of time: your cards are set for you. Who lets that happen for a whole hand is out. If you leave the table in a hand, it is set for you and counts.",
-  "The poker game goes on meanwhile and waits for nobody."];
+const RULES = ["For two or three. What a point is worth and the stop loss are agreed on before, and do not change.",
+  "The match is over for all when somebody is down by the stop loss or more.", OVER,
+  "The stop loss and what you have won are set aside in your bankroll while you play. Your stack is not touched. The result is on your line in the ledger.",
+  "Fantasyland is gone when the match is over or you leave it.", "If you leave after this hand, with two the match is over, with three the others play on.",
+  "Out of time: your cards are set for you. After a whole hand of that you are out. If you leave in a hand, it is set for you and counts."];
 const WHY = { stop: (n) => `${n} reached the stop loss`, left: (n) => `${n} left`, away: (n) => `${n} did not answer`, done: () => "the game was ended", off: () => "the host turned matches off", closed: () => "the table is closed", fault: () => "something went wrong, and the last hand does not count" };
 
 let s = null, looking = "", past = "", offline = false; // looking: a match of others. past: one that is over and has been put away
@@ -140,7 +139,7 @@ function doors(joining) {
     label();
     kids.push(go);
     if (only) kids.push(el("p", { class: "note" }, `${termWords(only)}.`), button("Other terms", () => askMatch(send, s, here.filter((p) => picked.has(p.id)).slice(0, 2), only), "btn wide"));
-  } else if (!o?.sent && !L.length && !s.you.watching) kids.push(el("p", {}, only ? "Nobody else is here yet. Send the link to one or two friends." : "Nobody at the table can play now."));
+  } else if (!o?.sent && !L.length && !s.you.watching) kids.push(el("p", {}, only ? "Nobody else is here yet." : "Nobody at the table can play now."));
   for (const m of L) kids.push(el("div", { class: "pair" }, button(`Watch ${names(m.people)}`, () => { looking = m.match; first = true; onState(s); }), o?.open && !o.sent && m.people.length + m.joining.length < 3 && button("Ask to join", (e) => askJoin(send, m, e.currentTarget))));
   if (s.table.practice) kids.push(button("Leave", () => leavePractice(send), "btn wide"));
   else if (only) {

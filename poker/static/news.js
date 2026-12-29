@@ -29,13 +29,13 @@ export const NEWS = [
     "All the games you have on are still on, and still drawn at random",
   ] },
   { id: "2026-12-29g", date: "December 29", lines: [
-    "Sell a look: tap a card of yours, name a price, and all see it",
+    "Sell a look: tap your card, name a price, all see it",
     "Red or black flop: tap the empty board and pick a colour",
-    "Less waiting: pick your next game, or mark your draw, ahead of time",
+    "Pick your next game, or mark your draw, ahead of time",
   ], host: [
-    "Red or black is off at first: Settings, Host, Extras",
-    "Pay to see cards is the switch for selling a look too",
-    "When stacks are deep you can raise the blinds with one press",
+    "Red or black is off: Settings, Host, Extras",
+    "Pay to see cards also switches selling a look",
+    "Deep stacks: raise the blinds with one press",
   ] },
   { id: "2026-12-29f", date: "December 29", short: "Team PLO, Big O and Irish, if the host has them on.", parts: [
     { title: "New games", rows: [

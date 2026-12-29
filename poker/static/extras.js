@@ -15,16 +15,16 @@ export function extras(t, n = 6) {
     t.side === "squid" && { key: "side", game: "squid", paid: true, name: "Squid", price: `${num(t.side_amount)} each`, says: `Win a pot to get a squid. Who has none at the end pays for each.${most(t.side_amount * (t.squids || all + AUTO))}` },
     t.side === "stand" && { key: "side", game: "stand", paid: true, name: "Stand-up", price: `${num(t.side_amount)} each`, says: `Win a pot to sit down. The last one standing pays everybody.${most(t.side_amount * (all - 1))}` },
     t.bounty_card && { key: "bounty_card", game: "card", paid: true, name: "Bounty card", price: `${num(t.bounty_card)} each`, says: `Win with the card named before the hand, and each player pays you. Most you can lose: ${num(t.bounty_card)} a hand.` },
-    t.hot_streak && { key: "hot_streak", game: "streak", paid: true, name: "Hot streak", price: `${num(t.hot_streak)} each`, says: "From each player for the third win in a row. The fourth costs twice as much, and so on, so there is no most." },
-    t.red_black && { key: "red_black", name: "Red or black", price: `${num(t.red_black_amount || onePick(t))} a pick`, says: "Only if you like: tap the empty board before the flop and pick the colour most of it will have." },
+    t.hot_streak && { key: "hot_streak", game: "streak", paid: true, name: "Hot streak", price: `${num(t.hot_streak)} each`, says: "From each player for the third win in a row. Twice as much for the fourth, and so on, without a limit." },
+    t.red_black && { key: "red_black", name: "Red or black", price: `${num(t.red_black_amount || onePick(t))} a pick`, says: "Before the flop, tap the empty board and bet on the colour of most of it." },
     t.rake && { key: "rake", paid: true, name: "Rake", price: rakeLine(t), says: "A part of each pot that nobody at the table gets." },
     t.bomb && t.choice !== "off" && !(t.choice === "random" && t.draw === "game") && { key: "bomb", name: "Bomb pots", price: `${pot(t)} each`, says: `${dealer(t) ? "The button may ask for one. " : ""}Everybody puts this in, and betting starts on the flop.` },
     t.bomb && t.bomb_dice !== "off" && t.choice !== "off" && !(t.choice === "random" && t.draw === "game") && { key: "bomb_dice", name: "Dice bombs", price: "", says: DICE[t.bomb_dice] },
     t.double && t.choice !== "random" && { key: "double", name: "Double board", price: "", says: `${dealer(t) ? "The button may ask for it. " : ""}Half the pot on each board.` },
-    t.house && dealer(t) && { key: "house", name: "Blackjack and baccarat", price: "", says: "The button may be the bank. Nobody has to play." },
+    t.house && dealer(t) && { key: "house", name: "Blackjack and baccarat", price: "", says: "The button may be the bank." },
     (t.ofc === "only" || t.ofc === "on" && dealer(t)) && { key: "ofc", name: "Open-face Chinese", price: `${num(t.ofc_point || Math.max(1, Math.floor(t.stakes.big_blind / 2)))} a point`, says: `${t.ofc === "only" ? "Every hand, with 2 or 3 players." : "The button may pick it, with 2 or 3 players."}${t.ofc_jokers ? " With two jokers." : ""}` },
-    t.straddle && { key: "straddle", name: "Straddles", price: `${num(t.stakes.big_blind * 2)}`, says: "Only if you like: twice the big blind left of it, and you act last before the flop." },
-    t.flips && { key: "flips", name: "Flips", price: "", says: "Everybody who is in puts in the same, and the cards decide. Nobody has to." },
+    t.straddle && { key: "straddle", name: "Straddles", price: `${num(t.stakes.big_blind * 2)}`, says: "Left of the big blind you may put in twice as much, and act last before the flop." },
+    t.flips && { key: "flips", name: "Flips", price: "", says: "Who wants to puts in the same, and the cards decide." },
   ].filter(Boolean);
 }
 /** "Squid, bounty card", and with more than two "Squid, bounty card +2". */

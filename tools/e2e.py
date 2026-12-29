@@ -392,7 +392,7 @@ async def join(w: World) -> str:
     g = guest.page
     await g.goto(f"/t/{w.code}")
     await expect(g.get_by_role("heading", name="Friday")).to_be_visible()
-    await expect(g.get_by_text("Maya is hosting.")).to_be_visible()
+    await expect(g.get_by_text("Maya is hosting and lets you in.")).to_be_visible()
     await g.get_by_role("button", name="Take a seat").click()
     await g.locator("#ask").get_by_label("Your name", exact=True).fill("Leo")
     await g.locator("#ask-more summary").click()

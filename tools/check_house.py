@@ -564,7 +564,7 @@ def firsts(pw, size, out):
                 i.first.click()
                 g.wait_for_timeout(400)
                 need(g.inner_text("dialog[open] h2").lower() == game, "the i opens other rules")
-                need(g.locator("dialog[open] li").first.inner_text().startswith("Blackjack pays 3 to 2" if game == "blackjack" else "The rules of a casino. Player pays 1 to 1. Banker pays 95 for 100"), "what surprises is not first in the rules")
+                need(g.locator("dialog[open] li").first.inner_text().startswith("Blackjack, an ace and a ten on the first two cards, pays 3 to 2" if game == "blackjack" else "Player pays 1 to 1. Banker pays 95 for 100"), "what surprises is not first in the rules")
                 g.screenshot(path=out / f"{name}-rules.png")
                 g.keyboard.press("Escape")
                 g.wait_for_timeout(300)

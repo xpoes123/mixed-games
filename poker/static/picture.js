@@ -143,7 +143,7 @@ export function askPicture(send, now) {
   if (again) createImageBitmap(new Blob([bytesOf(own)], { type: "image/jpeg" })).then((b) => paint(last, b), () => { again.hidden = true; });
   const none = had && button("No picture", () => face(null, none), "btn wide");
   const first = el("div", { class: "picking" }, again, el("div", { class: touch.matches ? "pair" : "" }, button("Choose a photo", () => album.click(), touch.matches ? "btn white" : "btn white wide"), touch.matches && button("Take one", () => camera.click())), album, camera, grid, none,
-    el("p", { class: "note" }, "Everybody at this table sees it. It is deleted when you leave."));
+    el("p", { class: "note" }, "The table sees it. It is deleted when you leave."));
   const second = el("div", { class: "picking", hidden: true });
   d = dialog("Your picture", first, second);
   d.classList.add("picture");

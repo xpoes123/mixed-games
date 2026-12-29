@@ -846,7 +846,7 @@ export function mountReview(root, { code, art: drawings, unit = () => "chips", e
     });
     wipe.disabled = !total;
     foot.replaceChildren(send, wipe, el("p", own && !store.saving ? "bad" : "", !own ? "Not saved. Gone when you close the page."
-      : store.saving ? `Saved in this browser only. Last ${num(KEEP, false)} hands.` : "This browser is not saving hands. They are gone when you close the page."));
+      : store.saving ? `Saved in this browser only. Last ${num(KEEP, false)} hands.` : "Not saved. Gone when you close the page."));
   }
 
   // ---- import and export
@@ -992,7 +992,7 @@ export function mountReview(root, { code, art: drawings, unit = () => "chips", e
       if (f.wins.length) line("Pot", num(f.pot, f.cents));
       if (f.rake) line("Rake", num(f.rake, f.cents));
       pane.append(el("div", "rv-scroll", null, el("p", "note", f.void ? "The table stopped this hand and gave every bet back."
-        : v.broken || v.rec?.log.length ? "This hand cannot be replayed step by step. This is how it ended." : "This browser was not connected during the hand, so only the end is known."), lines));
+        : v.broken || v.rec?.log.length ? "This hand cannot be replayed step by step. This is how it ended." : "Not connected during the hand: only the end is known."), lines));
       return;
     }
     seen = stops(f.states);
@@ -1124,7 +1124,7 @@ export function mountReview(root, { code, art: drawings, unit = () => "chips", e
     parts.review.hidden = false;
     if (!versus) return;
     const others = f.players.filter((p) => f.against.includes(p.seat)).map((p) => p.name);
-    parts.note.textContent = `Chance: ${own ? "your" : "the"} share of the pot against the cards ${listed(others)} showed, over every board that could still come. Hands nobody showed are not counted.`;
+    parts.note.textContent = `${own ? "Your" : "The"} share of the pot against the cards ${listed(others)} showed. Hands nobody showed are not counted.`;
     parts.note.hidden = false;
     if (got.length < rows.length && wanted !== id) ask(id, [f.cards, ...f.against.map((s) => end.cards[s].map((c) => c.card))], rows.map((x) => x.board));
   }
@@ -1168,13 +1168,13 @@ export function mountReview(root, { code, art: drawings, unit = () => "chips", e
     const dl = el("dl", "rv-numbers");
     for (const [label, value, more, what] of [
       ["Hands", num(s.hands, false), "", "Hands you were dealt at this table."],
-      ["VPIP", share(s.vpip), of(s.vpip), "You put chips in before the flop by choice. Blinds alone do not count."],
+      ["VPIP", share(s.vpip), of(s.vpip), "Chips in before the flop, not counting blinds."],
       ["PFR", share(s.pfr), of(s.pfr), "You raised before the flop."],
       ["Went to showdown", share(s.showdown), of(s.showdown), "You saw a flop and stayed until hands were shown."],
-      ["Won at showdown", share(s.won), of(s.won), "You got there and won at least part of the pot."],
+      ["Won at showdown", share(s.won), of(s.won), "You won at least part of the pot there."],
       ["Biggest pot won", num(s.biggest, s.cents), "", "The most you collected in one hand, your own chips included."],
     ]) dl.append(el("div", "", null, el("dt", "", label), el("dd", "", null, el("b", "", value), el("span", "", more)), el("dd", "what", what)));
-    const net = el("div", "rv-chart", null, el("h2", "", null, "Net chips ", el("b", "", signed(s.net, s.cents))), el("p", "note", "Won and lost in hands. Chips you bought do not count."));
+    const net = el("div", "rv-chart", null, el("h2", "", null, "Net chips ", el("b", "", signed(s.net, s.cents))), el("p", "note", "Won and lost in hands, without chips bought."));
     if (s.line.length > 2) net.append(chart(s.line, s.cents));
     const notes = [];
     if (s.partial) notes.push(`${s.partial === 1 ? "1 hand was" : `${s.partial} hands were`} not seen from start to end and ${s.partial === 1 ? "is" : "are"} left out of the percentages.`);

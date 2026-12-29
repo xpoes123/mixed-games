@@ -51,7 +51,7 @@ export const dealersChoice = (t) => t.choice === "hand" || t.choice === "orbit";
 export const undrawn = (t) => t.choice === "random" && t.games.length > 1 && !t.hands_left;
 /** Where nobody picks, the host's setting is for every hand of the games that can. */
 export const comesDouble = (t, id) => t.choice === "random" ? id === t.game && !!t.drawn?.double : !!t.double && !dealersChoice(t) && twice(id);
-export const chipsSay = () => (keys() === "decimal" ? `Type an amount like 20 or 0.50, up to ${num(MOST)}.` : "Type a number of chips, up to 10,000,000.");
+export const chipsSay = () => (keys() === "decimal" ? `Type an amount like 20 or 0.50, up to ${num(MOST)}.` : "Type a number up to 10,000,000.");
 export const CHIPS = { type: "text", get inputmode() { return keys(); }, autocomplete: "off", maxlength: 10, required: true }; // copied for each field, so each gets the keys of its table
 export const PIN = { type: "text", inputmode: "numeric", autocomplete: "off", maxlength: 6, pattern: "[0-9]{6}", title: "6 digits" };
 
@@ -61,12 +61,12 @@ export const WHY = {
   offline: "No connection. Try again in a moment.", server: "That did not work. Nothing was changed.",
   invalid: "That was not accepted. Check what you typed.", forbidden: "Only the host can do that.",
   flip_open: "A flip is already on.", flip_too_big: "A flip needs 2 connected players with chips, and one with that many.", no_flip: "The flip is already over.",
-  flip_short: "You have no chips for a flip.", flip_wait: "After a flip, or one that came to nothing, the table first plays an orbit. The host can start one any time.", flip_nobody: "They have no chips now, or are not connected.",
-  below_bought_in: "You have already bought in more than that.", own_limit: "That would take you past your own limit. You can change it under your name in the ledger.",
-  limit_in_play: "What you are playing for counts on more than that. Lower it when that is over.", side_stale: "The host has changed the side game. Look again.",
+  flip_short: "You have no chips for a flip.", flip_wait: "After a flip, also a failed one, the table first plays an orbit. The host can start one any time.", flip_nobody: "They have no chips now, or are not connected.",
+  below_bought_in: "You have already bought in more than that.", own_limit: "That is past your own limit. You can change it in the ledger.",
+  limit_in_play: "You are playing for more than that now. Lower it afterwards.", side_stale: "The host has changed the side game. Look again.",
   craps_open: "There is a craps table already.", craps_full: "The bank cannot cover more on that.",
   comes_back: "They come back with what they left with. Let them buy in new first.",
-  rebuy_waits: "You have asked for chips that would go past that. Take that back first.", no_request: "That request is gone.", no_person: "They are no longer at the table.",
+  rebuy_waits: "The chips you asked for would go past that. Take that back first.", no_request: "That request is gone.", no_person: "They are no longer at the table.",
   no_line: "That line cannot be changed right now. If their hand is still running, wait for its end.",
   wrong_pin: "That is not the PIN you have now. After 5 wrong tries it is locked for an hour, or until the host unlocks it.",
   pin_locked: "Too many wrong tries. The PIN is locked for an hour, or until the host unlocks it.",
@@ -298,7 +298,7 @@ export function askFlip(send, now, of) {
     if (!myFlip(s)) return toast(WHY.flip_open);
     if (mayApprove(s)) {
       const off = button("Call it off", async () => { if (await run(send("flip_cancel"), off)) d.close(); }, "btn wide redtext");
-      const d = ask({ title: "Approve this flip?", ok: "Approve", fields: [off], body: "Then it needs no majority, only two who say yes. Nobody is in it without their own yes, you neither.", onOk: () => send("flip_ok") });
+      const d = ask({ title: "Approve this flip?", ok: "Approve", fields: [off], body: "Then two who say yes are enough. Nobody is in without their own yes, you neither.", onOk: () => send("flip_ok") });
       return d;
     }
     return ask({ title: "Call off the flip?", ok: "Call it off", danger: true, onOk: () => send("flip_cancel") });
@@ -388,14 +388,14 @@ export const bankrollAsk = (r) => `${r.name} asks for a credit line of ${num(r.l
 export function askBankroll(send, now) {
   const s = now(), had = boughtIn(s), top = el("input", { ...CHIPS, required: false, placeholder: "No limit", value: s.you.limit ? num(s.you.limit) : "" });
   ask({
-    title: "Your limit", ok: "Save", fields: [field("Chips", top, "Leave it empty for no limit.")],
-    body: `The most chips you will bring in all. So far that is ${num(had)}. It counts at once, and nobody can take you past it.`,
+    title: "Your limit", ok: "Save", fields: [field("Chips", top, "Empty: no limit.")],
+    body: `The most chips you bring in all, ${num(had)} so far. Only a side game you said yes to can go past it.`,
     onOk: async () => {
       const typed = top.value.trim(), limit = typed ? amount(typed) : null;
       if (typed && !(limit > 0 && limit <= MOST)) throw say(chipsSay());
       if (typed && limit < had && limit !== s.you.limit) throw say(`You have already bought in ${num(had)}.`);
       await send("bankroll", { limit });
-      toast(!s.table.credit && limit > (s.you.credit || 0) && limit !== s.you.limit && s.table.host !== s.you.id ? "Saved. The host is asked for a credit line up to it." : "Saved.");
+      toast(!s.table.credit && limit > (s.you.credit || 0) && limit !== s.you.limit && s.table.host !== s.you.id ? "Saved. The host is asked for a credit line." : "Saved.");
     },
   });
 }
@@ -426,7 +426,7 @@ export function askPick(send, now) {
     row.replaceChildren(choice("Ask me", !pick, null), ...(t.games.length > 1 ? [choice("Random", pick?.game === RANDOM, { game: RANDOM }, "Any game that is on tonight, drawn just before the deal")] : []));
     list.draw({ games: t.games, usual: now().menu?.usual, on: mix ? keyOf(mix) : soon ? put.game : pick?.game, two: !mix && !!(soon ? put : pick)?.double, build, players: ready(now()), option: t.double, twice: t.run_twice !== "off" });
     list.told.hidden = !pick && !mix && !soon;
-    what.replaceChildren(...(mix ? [el("p", { class: "why" }, `${blocked(mix, here())}. ${pick ? `Your next game is still ${shortName(pick.game, pick.double)}.` : "You are asked when you get the button."}`)] : pick?.bomb && t.bomb_dice !== "off" ? [el("p", {}, bombSays(t, pick.bomb))] : pick || soon ? [] : [el("p", {}, `You are asked when you get the button.${t.house ? ` Then you can also be the bank for blackjack or baccarat${t.ofc === "on" ? ", or pick open-face" : ""}.` : t.ofc === "on" ? " Then you can also pick open-face." : ""}`)]));
+    what.replaceChildren(...(mix ? [el("p", { class: "why" }, `${blocked(mix, here())}. ${pick ? `Your next game is still ${shortName(pick.game, pick.double)}.` : "You are asked when you get the button."}`)] : pick?.bomb && t.bomb_dice !== "off" ? [el("p", {}, bombSays(t, pick.bomb))] : []));
     const boards = t.double && pick && (pick.game === RANDOM || !list.making);
     extra.hidden = !t.bomb && !boards;
     extra.replaceChildren(...(t.bomb ? [Object.assign(choice(bombName(pick?.bomb, Math.max(1, Math.round(t.bomb * t.stakes.big_blind))), !!pick?.bomb, { bomb: nextBomb(t, pick?.bomb) }, bombSays(t, pick?.bomb)), { disabled: !pick })] : []),
@@ -438,7 +438,7 @@ export function askPick(send, now) {
     every.classList.toggle("off", !pick);
   }
   draw();
-  const d = dialog("Your next game", el("div", { class: "ahead" }, el("p", {}, "Dealt when you get the button. Nobody sees it until then."), row, list.node, list.told, what, extra, small, every,
+  const d = dialog("Your next game", el("div", { class: "ahead" }, el("p", {}, "Nobody sees it before you get the button."), row, list.node, list.told, what, extra, small, every,
     button("Rules", () => showRules({ open: !pick || pick.game === RANDOM ? t.game : pick.game, ...rulesOf(now()) }), "btn wide")));
   d.classList.add("menu");
   addEventListener("stars", draw);
@@ -460,7 +460,7 @@ export function takeSeat(send, now) {
 export const nth = (n) => n + (["", "st", "nd", "rd"][n] || "th"); // up to 10 wait
 /** Pressed on "2nd in line". */
 export function askLine(send, wait) {
-  const d = ask({ title: `${nth(wait.place)} in line`, ok: "Get off the list", no: ["Stay in line", async () => true], body: "When a seat is free you hear it, and have 45 seconds to sit down.", onOk: () => send("wait", { do: "off" }) });
+  const d = ask({ title: `${nth(wait.place)} in line`, ok: "Get off the list", no: ["Stay in line", async () => true], body: "When a seat is free you have 45 seconds to sit down.", onOk: () => send("wait", { do: "off" }) });
   d.id = "in-line"; // app.js closes it when a seat is there
   d.querySelector(".pair .btn").focus();
 }
@@ -469,13 +469,13 @@ export function askSeat(send, now) {
   const s = now(), { back } = s.you, stack = el("input", { ...CHIPS, required: false, placeholder: "Table's usual buy-in" }), limit = el("input", { ...CHIPS, required: false, placeholder: "No limit set" }), note = el("input", { type: "text", maxlength: 140, autocomplete: "off" });
   const told = s.sides?.asked || [], hosts = s.table.host === s.you.id;
   ask({
-    title: s.full ? "Join the wait list" : hosts ? "Take a seat" : "Ask for a seat", ok: s.full ? "Join" : hosts ? "Sit down" : "Ask", body: (s.full ? `No seat is free. ${hosts ? "You" : "The host says yes once, then you"} wait in line, go on watching, and are asked when a seat is yours.` : hosts ? "You are the host, so nobody is asked." : "The host has to say yes. Until then you go on watching.")
-      + (!back ? "" : back.stack ? ` You come back with ${num(back.stack)}, what you left with.` : " You come back with what you have left when the hand ends.") + (told.length ? ` With a seat you are in: ${told.map((x) => sideWords(x)).join(" ")}` : ""),
-    fields: [!back && field("Buy-in", stack, "Leave it empty for the usual amount."), field("Your limit", limit, "The most chips you will bring in all, the buy-in included. You can change it later."), !hosts && field("Note to the host", note)].filter(Boolean),
+    title: s.full ? "Join the wait list" : hosts ? "Take a seat" : "Ask for a seat", ok: s.full ? "Join" : hosts ? "Sit down" : "Ask", body: (s.full ? `No seat is free. ${hosts ? "You" : "Once the host says yes, you"} are asked when one is.` : hosts ? "" : "The host has to say yes.")
+      + (!back ? "" : back.stack ? ` You come back with ${num(back.stack)}.` : " You come back with what is left when the hand ends.") + (told.length ? ` With a seat you are in: ${told.map((x) => sideWords(x)).join(" ")}` : ""),
+    fields: [!back && field("Buy-in", stack), field("Your limit", limit, "The most chips you bring in all. Only a side game you say yes to can go past it."), !hosts && field("Note to the host", note)].filter(Boolean),
     onOk: async () => {
       const chips = amount(stack.value), most = amount(limit.value);
       if (stack.value.trim() && !(chips > 0 && chips <= MOST) || limit.value.trim() && !(most > 0 && most <= MOST)) throw say(chipsSay());
-      if (limit.value.trim() && most < (chips || 1)) throw say("Your limit counts the buy-in too, so it cannot be less than that.");
+      if (limit.value.trim() && most < (chips || 1)) throw say("Your limit cannot be less than the buy-in.");
       await send("ask_seat", { ...(told.length && { sides: told.map((x) => x.terms) }), ...(stack.value.trim() && { stack: chips }), ...(limit.value.trim() && { limit: most }), ...(note.value.trim() && { note: note.value.trim() }) });
     },
   });
@@ -488,13 +488,13 @@ export function nowWatching() {
   gotUp = performance.now();
   document.querySelectorAll("dialog[open]").forEach((d) => d.close());
 }
-const STILL = (s) => `You stay the host: come back in this browser${s.you.has_pin ? " or with your name and PIN" : ""}. Until then somebody at the table can let people in, nothing more.`;
+const STILL = (s) => `You stay the host: come back in this browser${s.you.has_pin ? " or with your name and PIN" : ""}. Until then others can only let people in.`;
 
 export function askLeave(send, state) {
   const hosts = state.table.host === state.you.id, quit = (fields) => send("leave", fields).catch((e) => { if (e.message !== "closed") throw e; });
   if (state.you.watching) {
     if (performance.now() - gotUp < 1500) return;
-    const d = ask({ title: hosts ? "Leave the table?" : "Stop watching?", ok: hosts ? "Leave" : "Stop watching", body: hosts && !state.people.some((p) => !p.left) ? "Nobody has a seat, so the table closes for good." : hosts ? STILL(state) : "To come back, the host has to let you in again.", onOk: () => quit() });
+    const d = ask({ title: hosts ? "Leave the table?" : "Stop watching?", ok: hosts ? "Leave" : "Stop watching", body: hosts && !state.people.some((p) => !p.left) ? "Nobody has a seat: the table closes for good." : hosts ? STILL(state) : "To come back, the host has to let you in again.", onOk: () => quit() });
     d.querySelector(".pair .btn").focus(); // Cancel: Enter is easily pressed once too often
     return;
   }
@@ -507,9 +507,9 @@ export function askLeave(send, state) {
   const d = ask({
     title: "Leave the table?", ok: live ? `Leave after this ${hand}` : "Leave", danger: true, fields: [!alone && laterRow(send, state, Date.now() + skew, () => d.close()), canWatch(state) && button("Leave the seat and watch", async (e) => { if (await run(send("watch", { after: live }), e.currentTarget)) d.close(); }, "btn wide"),
       live && button(state.hand ? "Leave now and fold" : state.ofc ? "Leave now, your cards are set for you" : "Leave now", async (e) => { if (await run(quit(), e.currentTarget)) d.close(); }, "link")].filter(Boolean),
-    body: alone ? "You are the last one here, so the table closes for good."
-      : live ? `You finish this ${hand}, then your seat opens up. The ledger keeps your result, and if you come back you come back with your chips. ${hosts ? STILL(state) : ""}`.trim()
-      : `${aside + owed ? `${num(aside + owed)} for the ${game} round goes to the others${debt ? `, ${num(debt)} of it from your bankroll` : ""}. ` : ""}You leave with ${num(me.stack - owed + debt)} chips and your seat opens up. The ledger keeps your result${me.stack > owed ? ", and if you come back you come back with these chips" : ""}.${hosts ? ` ${STILL(state)}` : ""}`,
+    body: alone ? "You are the last one here: the table closes for good."
+      : live ? `You finish this ${hand} first. If you come back, you come back with your chips. ${hosts ? STILL(state) : ""}`.trim()
+      : `${aside + owed ? `${num(aside + owed)} for the ${game} round goes to the others${debt ? `, ${num(debt)} of it from your bankroll` : ""}. ` : ""}You leave with ${num(me.stack - owed + debt)} chips${me.stack > owed ? ", and come back with them" : ""}.${hosts ? ` ${STILL(state)}` : ""}`,
     onOk: () => quit({ after: live }),
   });
 }
@@ -520,7 +520,7 @@ export function askPin(send, state) {
   for (const i of [old, next]) i.addEventListener("input", () => { i.value = i.value.replace(/\D/g, ""); });
   ask({
     title: has ? "Change your PIN" : "Set a PIN", ok: "Save", fields: [has && field("The PIN you have now", old), field(has ? "New PIN" : "6-digit PIN", next)].filter(Boolean),
-    body: "With your name and this PIN you get your seat back at once, on another phone or browser.",
+    body: "Your name and this PIN get your seat back on another device.",
     onOk: async () => { await send("set_pin", { pin: next.value, ...(has && { old: old.value }) }); toast("PIN saved."); },
   });
 }
@@ -546,19 +546,19 @@ function askSame(send, s, r) {
   }
   ask({
     title: `${r.name} is the same person as`, ok: "Make one line", fields: [pick, result],
-    body: `${r.name} left with ${num(r.stack)}, bought in ${num(r.bought_in)}. Both lines become one. No chips move at the table, and you can undo it.`,
+    body: `${r.name} left with ${num(r.stack)}, bought in ${num(r.bought_in)}. Both lines become one. No chips move, and you can undo it.`,
     onOk: () => send("merge", { line: r.person, into: pick.value }),
   });
 }
 /** Somebody who left with chips comes back with those. The host may let them buy in like somebody new, and take that back. */
 const askAnew = (send, back, r) => back.free ? run(send("buy_in", { line: r.person, free: false })) : ask({
   title: `Let ${r.name} buy in new?`, ok: "Let them", onOk: () => send("buy_in", { line: r.person, free: true }),
-  body: `${r.name} left with ${num(back.stack)} and would come back with exactly that. This lets them ask for any amount instead. The ledger keeps their result.`,
+  body: `${r.name} left with ${num(back.stack)} and would come back with exactly that. This lets them ask for any amount. The ledger keeps their result.`,
 });
 /** The host ends the evening, or takes that back. */
 export const askEnd = (send, s) => ask({
   title: "End the game?", ok: "End the game", onOk: () => send("finish", { on: true }),
-  body: `${midway(s) ? "This hand is played first. " : ""}After that there are no more hands, seats or chips. Everybody finds the results and who pays whom behind the same link for 30 days. If it was a slip, you can open it again.`,
+  body: `${midway(s) ? "This hand is played first. " : ""}Then there are no more hands, seats or chips. The link shows the results and who pays whom for 30 days. You can open the game again.`,
 });
 /** What the line of x says once r is in it. At the table their chips stay what they have in front of them. */
 const afterwards = (r, x) => `bought in ${num(x.bought_in + r.bought_in - (x.left ? 0 : r.stack))}, ${x.left ? `left with ${num(x.stack + r.stack)}` : `now ${num(x.stack)}`}, net ${signed(x.net + r.stack - r.bought_in)}`;
@@ -566,7 +566,7 @@ const askApart = (send, s, m) => {
   const into = s.ledger.find((x) => x.person === m.into), net = m.stack - m.bought_in;
   ask({
     title: `Take ${m.name} apart again?`, ok: "Take apart", onOk: () => send("unmerge", { line: m.line }),
-    body: `${m.name} gets a separate line again: bought in ${num(m.bought_in)}, left with ${num(m.stack)}, net ${signed(net)}. ${into.name} then has net ${signed(into.net - net)}. No chips move at the table.`,
+    body: `${m.name} gets a separate line again: bought in ${num(m.bought_in)}, left with ${num(m.stack)}, net ${signed(net)}. ${into.name} then has net ${signed(into.net - net)}. No chips move.`,
   });
 };
 
@@ -653,8 +653,8 @@ export function showSettle(now, send) {
     if (next === shape) return;
     shape = next;
     body.replaceChildren(...[...settleList({ ...s, ...(s.you.can.includes("paid") && !s.table.practice ? { now, send } : {}) }),
-      s.ledger.some((r) => r.person === "rake") && el("p", { class: "note" }, "The rake is nobody's at the table. Agree on who keeps it."),
-      el("p", { class: "note" }, midway(s) ? "Up to the last hand. The one being played is not in it yet." : "Up to the last hand."),
+      s.ledger.some((r) => r.person === "rake") && el("p", { class: "note" }, "Agree on who keeps the rake."),
+      midway(s) && el("p", { class: "note" }, "The hand being played is not in it yet."),
       settleText(s).length > 0 && button("Copy", () => copy(settleText(now()).join("\n"), "Payments copied."), "btn wide")].filter(Boolean));
   };
   draw();
@@ -804,7 +804,7 @@ function playersView(send, code, now, log) {
   const waiting = el("div", { class: "rows" }), people = el("div", { class: "rows" });
   const head = el("h3", {}, "Asking for a seat"), count = el("h3");
   const quick = quickRow(send, code, now), friends = button("New table with friends", () => leavePractice(send), "btn wide");
-  const note = el("p", { class: "note" }, "Friends open the link and ask for a seat. Nobody sits down until the host approves.");
+  const note = el("p", { class: "note" }, "Nobody sits down until the host approves.");
   const eyes = el("h3"), watchers = el("div", { class: "rows" });
   const lineHead = el("h3"), inRow = el("div", { class: "rows" });
   const node = el("div", {}, quick.node, head, waiting, count, people, lineHead, inRow, eyes, watchers, note, friends);
@@ -847,7 +847,7 @@ function playersView(send, code, now, log) {
       anew.hidden = !now().you.can.includes("buy_in") || !!r.back?.waits || !with_ && !(same.value ? left() : r.back?.stack);
       text(anew, with_ ? "Let them buy in new" : "Back with what they left with");
       const who = r.back ? "Was here before in this browser" : old?.name;
-      text(before, !old ? "" : r.back?.waits ? "Their last hand still runs. They come back with what is left after it."
+      text(before, !old ? "" : r.back?.waits ? "Their last hand still runs. They come back with what is left."
         : with_ ? `${who}, bought in ${num(old.bought_in)}. Comes back with the ${num(with_)} they left with.`
         : `${who}${r.back ? " and" : ""} left with ${num(old.stack)}, bought in ${num(old.bought_in)}.${stack > 0 && stack <= MOST ? ` With ${num(stack)} now, bought in becomes ${num(old.bought_in - old.stack + stack)}.` : ""}`);
       before.hidden = !old;
@@ -861,7 +861,7 @@ function playersView(send, code, now, log) {
         text(about, [r.watch ? "Wants to watch." : r.wants_back ? "Wants their seat back." : r.watching && "Is watching.", r.outside && `Asks for ${beyond(r.outside, s.table)}.`, r.note && `"${r.note}"`, r.played_before && !r.back && "Has played at this table before.", askedAgo(r.at, Date.now() + skew)].filter(Boolean).join(" "));
         about.hidden = !about.textContent;
         const host = s.you.can.includes("kick");
-        text(info, r.replaces ? "Seat handed over. It moves when the hand ends and the old device has had its chance to say no."
+        text(info, r.replaces ? "Seat handed over. It moves after the hand, unless the old device says no."
           : r.refused ? `${twin ? twin.name : "The player"} said no from the current device.`
           : twin ? `${twin.name} is already seated. This may be ${twin.name} on a new device${host ? "." : ". Only the host can hand the seat over."}` : "");
         info.hidden = !info.textContent;
@@ -903,7 +903,7 @@ function playersView(send, code, now, log) {
       act("Set chips", () => {
         const input = el("input", { ...CHIPS, value: num(p.stack) });
         ask({ title: `Set ${p.name}'s chips`, ok: "Set", fields: [field("Chips", input)],
-          body: "The change goes in the ledger as chips bought or handed back. During a hand it waits for the end.",
+          body: "It counts as chips bought or handed back, and waits for the end of the hand.",
           onOk: async () => {
             const n = amount(input.value);
             if (!(n >= 0 && n <= MOST)) throw say(chipsSay());
@@ -912,8 +912,8 @@ function playersView(send, code, now, log) {
       }),
       act("Credit line", () => {
         const s = now(), had = s.credits?.find((x) => x.person === p.id)?.limit, input = el("input", { ...CHIPS, required: false, placeholder: s.table.credit ? num(s.table.credit) : "None", value: had ? num(had) : "" });
-        ask({ title: `Credit line for ${p.name}`, ok: "Save", fields: [field("Chips", input, s.table.credit ? `Leave it empty for what everybody has, ${num(s.table.credit)}.` : "Leave it empty to be asked every time.")],
-          body: `Up to this many chips in all, ${p.name} buys in again without asking you. So far that is ${num(s.ledger.find((r) => r.person === p.id)?.bought_in ?? 0)}.`,
+        ask({ title: `Credit line for ${p.name}`, ok: "Save", fields: [field("Chips", input, s.table.credit ? `Empty: ${num(s.table.credit)}, like everybody.` : "Empty: you are asked every time.")],
+          body: `Up to this many chips in all, ${p.name} buys in again without asking you. So far: ${num(s.ledger.find((r) => r.person === p.id)?.bought_in ?? 0)}.`,
           onOk: async () => {
             const typed = input.value.trim(), limit = typed ? amount(typed) : null;
             if (typed && !(limit > 0 && limit <= MOST)) throw say(chipsSay());
@@ -925,13 +925,13 @@ function playersView(send, code, now, log) {
         body: `You ${now().you.watching ? "" : "stay in your seat and "}lose the host tools.`, onOk: () => send("transfer", { person: p.id }) })),
       unlock,
       act("Remove", () => ask({ title: `Remove ${p.name}?`, ok: "Remove", danger: true,
-        body: "They are signed out at once and lose the seat. They can ask again after 5 minutes.", onOk: () => send("kick", { person: p.id }) }), "btn redtext"));
+        body: "They lose the seat. They can ask again after 5 minutes.", onOk: () => send("kick", { person: p.id }) }), "btn redtext"));
     const phone = el("span", { class: "phone", role: "img", "aria-label": "On a phone", title: "On a phone" }, icon("phone"));
     const more = button("", () => { tools.hidden = !tools.hidden; more.setAttribute("aria-expanded", !tools.hidden); }, "icon small unfold");
     more.setAttribute("aria-expanded", "false");
     const face = pic(null), noPic = act("Remove picture", (e) => run(send("unpicture", { person: p.id }), e.currentTarget));
     tools.append(noPic);
-    const eyeBtn = el("button", { type: "button", class: "mutes", onclick: () => { const on = !isHidden(p.id); hide(p.id, on); paint(); setPic(face, picOf(p)); toast(on ? `You no longer see ${p.name}'s emotes, throws and picture.` : `You see ${p.name}'s emotes, throws and picture again.`); } }, icon("eye"), icon("noeye"));
+    const eyeBtn = el("button", { type: "button", class: "mutes", onclick: () => { const on = !isHidden(p.id); hide(p.id, on); paint(); setPic(face, picOf(p)); toast(on ? `${p.name}'s emotes, throws and picture are hidden for you.` : `${p.name}'s emotes, throws and picture are back.`); } }, icon("eye"), icon("noeye"));
     const paint = () => { const on = isHidden(p.id); eyeBtn.setAttribute("aria-pressed", String(on)); eyeBtn.title = `${on ? "Show" : "Hide"} emotes, throws and picture`; eyeBtn.setAttribute("aria-label", `Hide ${p.name}'s emotes, throws and picture`); };
     return {
       node: el("div", { class: "person" }, el("div", { class: "line" }, face, el("div", { class: "who" }, name, phone, tags), stack, eyeBtn, more), tools),
@@ -960,10 +960,10 @@ function playersView(send, code, now, log) {
   function watcher(first) {
     let w = first;
     const name = el("b"), tags = el("small"), out = button("Remove", () => ask({ title: `Remove ${w.name}?`, ok: "Remove", danger: true,
-      body: "They stop watching at once. They can ask again after 5 minutes.", onOk: () => send("kick", { person: w.id }) }), "btn small");
+      body: "They can ask again after 5 minutes.", onOk: () => send("kick", { person: w.id }) }), "btn small");
     out.setAttribute("aria-label", `Remove ${w.name}`);
     const lead = button("Make host", () => ask({ title: `Make ${w.name} the host?`, ok: "Make host",
-      body: `They go on watching, with the host's tools and without seeing any cards. You ${now().you.watching ? "" : "stay in your seat and "}lose the tools.`, onOk: () => send("transfer", { person: w.id }) }), "btn small");
+      body: `They get the host's tools and still see no cards. You ${now().you.watching ? "" : "stay in your seat and "}lose the tools.`, onOk: () => send("transfer", { person: w.id }) }), "btn small");
     lead.setAttribute("aria-label", `Make ${w.name} the host`);
     return { node: el("div", { class: "person" }, el("div", { class: "line" }, el("div", { class: "who" }, name, tags), lead, out)), set(next) {
       w = next;
@@ -1027,7 +1027,7 @@ function ledgerView(send, now, log) {
   const rounds = el("div"), past = el("section", { class: "rounds" }, el("h3", {}, "Rounds with a bank"), rounds);
   const deals = el("div"), faces = el("section", { class: "rounds" }, el("h3", {}, "Open-face hands"), deals);
   const node = el("div", {}, asks, tops, table, none, el("div", { class: "pair" }, share, rebuy), even, past, faces,
-    el("p", { class: "note" }, "Play chips. Net is chips now minus chips bought. The numbers move when a hand ends."), lineRow("Table log", log).node);
+    el("p", { class: "note" }, "Play chips. Net is chips now minus chips bought, after each hand."), lineRow("Table log", log).node);
   // Under your own line, and only you see it: the most you will bring in all, and what you need not ask for.
   const mineRow = () => {
     const words = el("span");
@@ -1037,7 +1037,7 @@ function ledgerView(send, now, log) {
   const row = (first) => {
     if (first.mine) return mineRow();
     let r;
-    const cells = [el("th", { scope: "row" }), el("td"), el("td"), el("td")], name = el("span"), joined = el("div"), beside = el("div", { class: "note", title: "Won or lost in a game beside the table. It is counted in Bought in, as chips taken away or brought." }), side = el("small", { class: "bk", title: "Paid from the bankroll for side games and rounds with a bank. It is part of Bought in." });
+    const cells = [el("th", { scope: "row" }), el("td"), el("td"), el("td")], name = el("span"), joined = el("div"), beside = el("div", { class: "note", title: "Won or lost beside the table. Part of Bought in." }), side = el("small", { class: "bk", title: "Paid for side games and rounds with a bank. Part of Bought in." });
     const same = button("Same person as…", () => askSame(send, now(), r), "sub"), anew = button("", () => askAnew(send, now().comes_back.find((x) => x.line === r.person), r), "sub");
     cells[0].append(name, joined);
     return { node: el("tr", {}, cells), set(next) {
@@ -1259,17 +1259,17 @@ export function gamesForm(prefix, big, every) {
       form.tidy();
     },
     /** Only double board bombs, and no game for them: said at once where that is set, and again on saving. */
-    get boardless() { return drawn("double_bombs") && !form.games.some(twice) ? "None of these games can have two boards. Add one that can, or draw something else." : ""; },
+    get boardless() { return drawn("double_bombs") && !form.games.some(twice) ? "None of these games can have two boards." : ""; },
     /** What is wrong with it, or nothing. */
     get wrong() { return !form.games.length ? "Pick at least one game." : form.boardless ? form.boardless : !bombField.hidden && !(form.bomb >= 0 && form.bomb <= 200 && (bomb.value !== "own" || amount(own.value))) ? `Type how many chips a bomb pot costs each, up to ${num(200 * blind())}.`
-      : dealersChoice(form) && form.games.length < 2 && !form.bomb && !form.double && !form.house ? "Dealer's choice needs at least 2 games to pick from, bomb pots, double boards or a bank." : ""; },
+      : dealersChoice(form) && form.games.length < 2 && !form.bomb && !form.double && !form.house ? "Dealer's choice needs 2 games, bomb pots, double boards or a bank." : ""; },
     tidy() {
       const { choice } = form, dealer = dealersChoice(form), hands = whole(every?.value ?? "1");
       for (const m of more) m.tidy();
       text(legend, dealer ? "Games to pick from" : "Games");
       turnsRow.hidden = !dealer;
-      text(note, form.boardless || { off: "", random: `Nobody picks. ${hands > 1 ? `Every ${hands} hands` : "For every hand"} a game is drawn by chance, never the same twice in a row.${even.checked ? "" : " Mostly what you play, now and then something else."}${{
-        game: "", all: " About 1 time in 5 it comes as a bomb pot, and 1 time in 4 with two boards.", bombs: " Always as a bomb pot.", double_bombs: " Always as a bomb pot with two boards, so only games that can have two are drawn." }[draws.value]}`, hand: "Whoever gets the button picks the game for that hand.", orbit: "The button picks a game, with or without bombs or two boards, and it stays until the button has gone once around." }[choice]);
+      text(note, form.boardless || { off: "", random: `A random game ${hands > 1 ? `every ${hands} hands` : "every hand"}, never the same twice in a row.${even.checked ? "" : " Those you play most come most."}${{
+        game: "", all: " About 1 in 5 is a bomb pot, 1 in 4 has two boards.", bombs: " Always a bomb pot.", double_bombs: " Always a bomb pot with two boards, so only games that can have two." }[draws.value]}`, hand: "", orbit: "The button picks a game. It stays until the button has gone once around." }[choice]);
       note.hidden = !note.textContent;
       drawField.hidden = evenField.hidden = how !== RANDOM;
       bombField.hidden = choice === "off" || drawn("game");
@@ -1318,7 +1318,7 @@ export function sideRow(send, now, terms) {
     const on = s.sides.on.includes(x.game), round = ["squid", "stand"].includes(x.game);
     name.data = SIDE[x.game]; seg.setAttribute("aria-label", SIDE[x.game]);
     text(about, `${sideText(s, x, mine)} ${
-      !on ? "It is played once everybody is in." : mine.answer === false ? `It stops for everybody after this ${round ? "round" : "hand"}.` : ""}`.trim());
+      !on ? "It starts once everybody is in." : mine.answer === false ? `It stops for everybody after this ${round ? "round" : "hand"}.` : ""}`.trim());
   };
   return { node: el("div", { class: "extra" }, el("div", { class: "set about" }, el("b", {}, name, about)), seg), set };
 }
@@ -1331,7 +1331,7 @@ export async function askMove(send, now) {
   const left = el("p", { class: "note" }), link = button("Copy link", () => copy(url, "Link copied. Open it on the other device."), "btn white wide");
   const again = button("Make a new one", () => { d.close(); askMove(send, now); }, "btn white wide");
   const code = qr(url);
-  const d = dialog("Move to another device", el("p", {}, `Scan this with the other device, or open the link there. ${now().you.watching ? "You go on watching there." : "You keep your seat, chips and cards."} This device is signed out.`),
+  const d = dialog("Move to another device", el("p", {}, `Scan this with the other device, or open the link there. This device is signed out.`),
     code, left, link, again);
   const tick = () => {
     const s = Math.max(0, Math.round((reply.expires_at - Date.now() - skew) / 1000));
@@ -1352,7 +1352,7 @@ function logView() {
   let last = "";
   return {
     node: el("div", {}, list, el("h3", {}, "Deck check"), seals,
-      el("p", { class: "note" }, "The deck is sealed before each deal. This proves it was not changed after the deal. It does not prove the server did not look.")),
+      el("p", { class: "note" }, "This proves that the deck was not changed after the deal. It does not prove that the server did not look.")),
     update(s, sealLine) {
       text(seals, sealLine || "Cards are checked as you see them.");
       const key = `${s.log.length}/${s.log.at(-1)?.at}/${s.log.at(-1)?.text}`;

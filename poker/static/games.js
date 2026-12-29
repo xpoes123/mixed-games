@@ -1,5 +1,5 @@
 // The one place that says what a game looks like: its cards, what happens to them, the board, what the pot is split for, one sentence and a worked example.
-// The tiles, the strip under them, the list of games and the page with the rules are all drawn from it. Names are in panel.js, families in families.js.
+// The tiles, the list of games and the page with the rules are all drawn from it. Names are in panel.js, families in families.js.
 // A new game is one more entry in WORDS. tests/test_menu_facts.py compares it with poker/games.py and works out its example with poker/hands.py: without an entry it fails.
 //
 // WORDS: kin, the sentence, two lines on a phone at most, and ex. The rest comes from the recipe in recipes.js, for a game that somebody put together too:
@@ -12,24 +12,24 @@ export const TYPES = [["one", "One winner"], ["two", "Halves"], ["three", "Third
 /** Where a game stands when one is picked: always in this order, whatever is on or played most, so that a finger finds it again. With a full list each kind fills whole rows of four. */
 export const KINDS = [["one", "One pot"], ["split", "Split pot"], ["draw", "Draw"], ["board", "Board"], ["own", "Yours"], ["bank", "Bank"]];
 export const kindOf = (f) => (["bank", "rows"].includes(f.type) ? "bank" : f.board !== "row" || f.act === "die" ? "board" : f.parts.length < 2 ? "one" : f.act === "draw" ? "draw" : "split");
-export const STEPS = { cards: ["", 1], one: ["", 0], bid: ["Bid", 0], pick: ["Pick", 1], flop: ["Flop", 1], turn: ["Turn", 1], river: ["River", 1], corners: ["Corners", 1], edges: ["Edges", 1], centre: ["Centre", 1],
-  corners4: ["Corners", 1], sides4: ["Sides", 1], middle4: ["Middle", 1], all: ["Board", 1], die1: ["A die", 1], die2: ["Again", 1], away: ["One away", 0], away2: ["Two away", 0], split: ["Split", 0], draw: ["Draw", 0], pass3: ["Pass 3", 0], pass2: ["Pass 2", 0], pass1: ["Pass 1", 0] }; // 1: then a round of betting
-const BACC = "Aces 1, tens and pictures 0, and only the last digit counts. 9 is the best.", JACK = "Aces 1 or 11, pictures 10. 21 is the best, over 21 is bust.";
+export const STEPS = { cards: ["", 1], one: ["", 0], bid: ["Bid", 0], pick: ["Pick", 1], flop: ["Flop", 1], turn: ["Turn", 1], river: ["River", 1], corners: ["Four corners", 1], edges: ["Four edges", 1], centre: ["The centre", 1],
+  corners4: ["Four corners", 1], sides4: ["The eight between them", 1], middle4: ["The middle four", 1], all: ["The whole board", 1], die1: ["A die", 1], die2: ["A second die", 1], away: ["Throw one away", 0], away2: ["Throw two away", 0], split: ["Split them", 0], draw: ["Draw", 0], pass3: ["Pass 3", 0], pass2: ["Pass 2", 0], pass1: ["Pass 1", 0] }; // 1: then a round of betting
+const BACC = "Aces 1, tens and pictures 0, only the last digit counts. 9 is the best.", JACK = "Aces 1 or 11, pictures 10. 21 is the best, over 21 is bust.";
 export const PARTS = { // name, how it is won, how many of your cards play it, are those drawn open
   holdem: ["Best hand", "The best five of your two cards and the board."],
   omaha: ["Best hand", "Exactly two of your cards and three from the board.", 2],
   line: ["Best hand", "Exactly two of your cards and the three of one line: a row, a column or a diagonal.", 2],
   line4: ["Best hand", "Exactly two of your cards and three side by side: across, down or diagonally.", 2],
-  two: ["Hold'em", "The best five of the two cards you picked for it and the board.", 2],
+  two: ["Hold'em", "The best five of your two Hold'em cards and the board.", 2],
   twoline: ["Hold'em", "Two cards of your own and three of the board in one line.", 2],
-  four: ["Omaha", "Exactly two of your four cards for Omaha and three from the board.", 4],
-  omaha5: ["Omaha", "Exactly two of your five cards for Omaha and three from the board.", 2],
+  four: ["Omaha", "Exactly two of your four Omaha cards and three from the board.", 4],
+  omaha5: ["Omaha", "Exactly two of your five Omaha cards and three from the board.", 2],
   five: ["Your five", "Your five cards alone, without the board.", 5],
   points: ["Points", "Your cards added up, without the board. Aces 1, pictures 0.", 5],
-  low: ["Low points", "Your cards added up, without the board. The fewest points win this part. Aces 1, pictures 0.", 5],
+  low: ["Low points", "Your cards added up, without the board. The fewest points win. Aces 1, pictures 0.", 5],
   eight: ["Low", "Five different cards, none above an eight: two of yours and three from the board. Aces are low.", 2],
-  bacc: ["Baccarat", `The three your Omaha hand leaves. ${BACC}`, 3, 1],
-  jack: ["Blackjack", `The three your Omaha hand leaves. ${JACK}`, 3, 1],
+  bacc: ["Baccarat", `The three of your five that your Omaha hand leaves. ${BACC}`, 3, 1],
+  jack: ["Blackjack", `The three of your five that your Omaha hand leaves. ${JACK}`, 3, 1],
   bacc3: ["Baccarat", `The three cards you picked for it. ${BACC}`, 3],
   jack3: ["Blackjack", `The three cards you picked for it. ${JACK}`, 3],
 };
@@ -91,42 +91,3 @@ export const runsShort = (id, players, double = false) => { const r = recipeOf(i
 /** The name of a part of the pot: with others beside it, the best hand is the Omaha hand. */
 export const partName = (id, k) => (FACTS[id].parts.includes("eight") && !k ? "High" : FACTS[id].parts.length > 1 && /^(omaha5?$|line)/.test(FACTS[id].parts[k]) ? "Omaha" : FACTS[id].parts[k] === "points" && FACTS[id].parts.includes("low") ? "High points" : PARTS[FACTS[id].parts[k]][0]);
 export const cardsOf = (text) => (text ? text.split(" ") : []);
-
-// ---------- pictures: SVG as text, in the colour of the words around them. Nothing in them comes from outside this file ----------
-
-const svg = (w, h, body, cls = "") => `<svg class="gp ${cls}" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true">${body}</svg>`;
-const solid = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="1.6" fill="currentColor"/>`;
-const open = (x, y, w, h, dash) => `<rect x="${x + .75}" y="${y + .75}" width="${w - 1.5}" height="${h - 1.5}" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.5"${dash ? ' stroke-dasharray="2 1.8"' : ""}/>`;
-const pale = (s, by = .34) => `<g opacity="${by}">${s}</g>`;
-const line = (d, w = 1.5) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
-/** What can happen to your cards, 14 by 14. "away" has none: the card itself is dashed. */
-const ACT = {
-  draw: line("M2 5.200h8.500M8 2.500l2.700 2.700L8 7.900M12 9.800H3.500M6 7.100L3.300 9.800 6 12.500"),
-  die: '<rect x="1.750" y="1.750" width="10.500" height="10.500" rx="2" fill="none" stroke="currentColor" stroke-width="1.500"/><path d="M4.500 4.500h.01M7 7h.01M9.500 9.500h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
-  pass: line("M12 7H2.500M6 3.300L2.300 7 6 10.700", 1.7),
-  bid: '<circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="7" cy="7" r="1.700" fill="currentColor"/>', // a chip
-};
-const at = (x, y, s) => `<g transform="translate(${x} ${y})">${s}</g>`;
-/** The board as a square of n by n. shade(row, column): how strong, 1 is full. */
-const square = (n, u, x = 0, y = 0, shade = () => 1) => Array.from({ length: n * n }, (_, i) => [i / n | 0, i % n]).map(([r, c]) => `<rect x="${x + c * (u + 1.5)}" y="${y + r * (u + 1.5)}" width="${u}" height="${u}" rx="1" fill="currentColor" opacity="${shade(r, c)}"/>`).join("");
-
-/** A step of the hand, 46 by 32. */
-export function stepPic(step, id) {
-  const W = 46, H = 32, g = FACTS[id] || id;
-  const row = (n, w, h, put = solid) => Array.from({ length: n }, (_, i) => put((W - n * (w + 1.5) + 1.5) / 2 + i * (w + 1.5), (H - h) / 2, w, h)).join("");
-  const five = (from, to) => Array.from({ length: 5 }, (_, i) => pale(solid(1 + i * 9, 10, 7.5, 12), i < from ? .5 : i < to ? 1 : .16)).join("");
-  const sq = (n, now, before) => { const u = n === 3 ? 9 : 6.6, o = n * u + (n - 1) * 1.5; return square(n, u, (W - o) / 2, (H - o) / 2, (r, c) => (now(r, c) ? 1 : before(r, c) ? .5 : .16)); };
-  const corner = (n) => (r, c) => r % (n - 1) === 0 && c % (n - 1) === 0, inner = (n) => (r, c) => r % (n - 1) !== 0 && c % (n - 1) !== 0, rim = (n) => (r, c) => !corner(n)(r, c) && !inner(n)(r, c), none = () => false;
-  const big = (s) => `<g transform="translate(${W / 2 - 14} ${H / 2 - 14}) scale(2)">${s}</g>`;
-  const n = g.hand, w = n > 6 ? 5 : n > 4 ? 6.5 : 9;
-  return svg(W, H, {
-    cards: () => row(n, w, n > 4 ? 11 : 14), one: () => row(n - g.lot, 9, 14), bid: () => big(ACT.bid), pick: () => row(g.lot, 9, 14),
-    flop: () => five(0, 3), all: () => five(0, 5), die: () => big(ACT.die), turn: () => five(3, 4), river: () => five(4, 5),
-    corners: () => sq(3, corner(3), none), edges: () => sq(3, rim(3), corner(3)), centre: () => sq(3, inner(3), () => true),
-    corners4: () => sq(4, corner(4), none), sides4: () => sq(4, rim(4), corner(4)), middle4: () => sq(4, inner(4), () => true),
-    draw: () => big(ACT.draw), pass: () => big(ACT.pass),
-    away: () => solid(7, 9, 8, 13) + solid(17, 9, 8, 13) + pale(open(30, 13, 8, 13, true), .6),
-    away2: () => solid(2, 9, 8, 13) + solid(12, 9, 8, 13) + pale(open(24, 13, 8, 13, true) + open(34, 13, 8, 13, true), .6),
-    split: () => { const k = g.split, w = 4.5, all = n * 6 + 5; return Array.from({ length: n }, (_, i) => solid((W - all) / 2 + i * 6 + (i >= k ? 6 : 0), 10, w, 11)).join("") + `<path d="M${(W - all) / 2 + k * 6 + 2} 7v17" stroke="currentColor" stroke-width="1.500" stroke-dasharray="2 2"/>`; },
-  }[step.replace(/^(pass|die)\d/, "$1")](), "step");
-}

@@ -94,7 +94,7 @@ def check(name, out):
         p.still(s.view()); g.keyboard.press("l"); g.wait_for_timeout(450); rows = g.locator("#panel tbody tr").all_inner_texts()
         need(rows and rows[-1].split() == ["Rake", "36"], f"the last line of the ledger: {rows[-1:]}"); g.locator("#panel tbody tr").last.scroll_into_view_if_needed(); g.wait_for_timeout(150); shot("ledger")
         g.locator("button:has-text('Settle up')").first.click(); g.wait_for_timeout(300); said = g.locator("dialog[open]").inner_text()
-        need("pays the rake" in said.replace("\n", " ") and "Agree on who keeps it" in said, "Settle up says " + said); shot("settle"); g.keyboard.press("Escape"); g.wait_for_timeout(200); g.keyboard.press("Escape"); g.wait_for_timeout(300)
+        need("pays the rake" in said.replace("\n", " ") and "Agree on who keeps the rake" in said, "Settle up says " + said); shot("settle"); g.keyboard.press("Escape"); g.wait_for_timeout(200); g.keyboard.press("Escape"); g.wait_for_timeout(300)
         g.keyboard.press("w"); g.wait_for_timeout(300); g.click("dialog[open] summary:has-text('Rake')"); g.wait_for_timeout(200); shot("rules"); need("Rake, 10%" in g.locator("dialog[open]").inner_text(), "the rules do not say how much"); g.keyboard.press("Escape"); g.wait_for_timeout(200)
         s.next(); p.push(); g.wait_for_timeout(600)
         while s.t.hand: s.passive(); p.push(); g.wait_for_timeout(60)

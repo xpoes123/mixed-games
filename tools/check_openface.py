@@ -264,7 +264,7 @@ async def table(w: World) -> str:
     past = pb.locator(".calls section").get_by_role("button", name="Accept")  # his limit is used up, and only he is told
     if lost > 0:
         await past.click()
-        await expect(pb.locator("#toast")).to_contain_text("Your bankroll does not reach that far", timeout=5000)
+        await expect(pb.locator("#toast")).to_contain_text("That is past your own limit", timeout=5000)
         await pb.screenshot(path=OUT / "too-small.png")
         assert "limit" not in await pa.locator("#openface").inner_text()
         await pb.locator(".calls section").get_by_role("button", name="No thanks").click()
