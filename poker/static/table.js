@@ -1527,7 +1527,8 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     peelIt(); const sells = !queue && selling(); if (sells && $('.sell').hidden) { sellsAt = performance.now(); live(under()); if (!quiet) { snd.turn(); buzz([12, 60, 12]); } }
     $('.sell').hidden = $('.nosell').hidden = !sells; if (sells) $('.sell span').textContent = `Show, +${fmt(S.see.amount)}`;
     seeBox.update(); sellBox.update(); seeMarks();
-    if (S.you.sell && !S.you.sell.no && faded && !queue && calm()) try { if (!localStorage.getItem('poker-sell')) { localStorage.setItem('poker-sell', 1); note('Tap a card of yours to sell a look at it', 4000); } } catch { /* then without */ }
+    if (S.you.sell && !S.you.sell.no && faded && !queue && nothingAsked()) try { if (!localStorage.getItem('poker-sell')) { localStorage.setItem('poker-sell', 1); note('Tap a card of yours to sell a look at it', 4000); } } catch { /* then without */ }
+    colourMarks();
     const open = !queue && answering(); $('.once').hidden = $('.twice').hidden = !open;
     if (open && asked != S.run_twice.deadline) { asked = S.run_twice.deadline; live('Run it twice?'); if (!quiet) { snd.turn(); buzz([12, 60, 12]); } }
   }
@@ -1625,10 +1626,10 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     clearTimeout(opens); opens = setTimeout(toColour, free() ? 360 : 0); // two taps are a check
   });
   /** One thing at a time: a hint waits until nothing else asks or tells you something. */
-  const calm = () => !msg.t && !msgBase && !document.querySelector('#notices .notice');
+  const nothingAsked = () => !msg.t && !msgBase && !document.querySelector('#notices .notice');
   function colourMarks() {
     colourBox.update(); const can = mayColour(); $('.flop').hidden = !can;
-    if (can && calm()) try { if (!localStorage.getItem('poker-colours')) { localStorage.setItem('poker-colours', 1); note(matchMedia('(hover: none)').matches ? 'Tap the empty board to bet on a red or black flop' : 'Click the empty board, or Shift\u00a0R, to bet on a red or black flop', 5000); } } catch { /* then without */ }
+    if (can && nothingAsked()) try { if (!localStorage.getItem('poker-colours')) { localStorage.setItem('poker-colours', 1); note(matchMedia('(hover: none)').matches ? 'Tap the empty board to bet on a red or black flop' : 'Click the empty board, or Shift\u00a0R, to bet on a red or black flop', 5000); } } catch { /* then without */ }
     const x = colours(); if (queue || flopTold == H?.hand || !S.red_black && !x?.flop || H?.done) return;
     flopTold = H.hand; const t = S.red_black ? colourLine(S.red_black, S.you.id) : `${x.flop == 'red' ? 'Red' : 'Black'}. Nobody took the other side: your ${fmt(x.amount)} stays`; note(t, 3600); live(t);
   }

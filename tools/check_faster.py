@@ -1,5 +1,5 @@
 """What saves waiting: the next game picked during the hand, a draw said ahead, the last one to pass, and blinds for deep stacks. On the real page, at five sizes.
-  ~/code/games/games/venv/bin/python tools/check_faster.py [--out DIR] [--size NAME] [--only soon|draw|last|deep]"""
+  ~/code/games/games/venv/bin/python tools/check_faster.py [--out DIR] [--size NAME] [--only soon|draw|last|deep|both]"""
 import argparse, sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -111,7 +111,39 @@ def deep(p, need, shot):
     p.push(); p.g.wait_for_timeout(2500); need("deep" not in p.g.evaluate(NOTE), "asked again within the hour")
 
 
-PARTS = {f.__name__: f for f in (soon, draw, last, deep)}
+def both(p, need, shot):
+    """Two offers at once: the one with money stands, the other waits for it. One hint at a time, and a tap beside a box is no tap on the board."""
+    msg = "()=>{const m=document.querySelector('.msg');return m&&m.classList.contains('on')?m.textContent:''}"
+    s = p.sim = Sim(6, "nlhe", sides={"red_black": True}); t, me = s.t, s.ids[0]
+    t.command(t.host, {"type": "settings", "choice": "hand", "games": ["nlhe", "plo"]}, s.now)
+    while True:  # to a hand after which the button comes to you
+        while t.hand: s.act("fold")
+        if t.choosing: t.command(t.choosing["person"], {"type": "choose_game", "game": "nlhe"}, s.now)
+        s.next()
+        if t._picks_soon() == me: break
+    p.push(); p.g.wait_for_timeout(1500)
+    for _ in range(40):  # what is told about a new game goes first
+        if p.g.evaluate(NOTE): need("Red or black" not in p.g.evaluate(msg) and "empty board" not in p.g.evaluate(msg), "a hint beside a notice")
+        p.g.wait_for_timeout(50)
+    if p.g.locator(".notice.first").count(): p.g.locator(".notice.first").click(); p.g.wait_for_timeout(300)
+    p.push(); p.g.wait_for_timeout(500); need("empty board" in p.g.evaluate(msg), f"no hint about the colours: {p.g.evaluate(msg)!r}"); shot("both-hint")
+    p.g.keyboard.press("Shift+R"); p.g.wait_for_timeout(300); r = p.g.evaluate("()=>{const b=document.querySelector('.colours').getBoundingClientRect();return[b.x+12,b.y+b.height/2,b.x+b.width/2]}")
+    p.g.keyboard.press("Escape"); p.g.keyboard.press("Shift+K"); p.g.wait_for_timeout(300); need(p.g.locator(".paying").count() == 1, "no box to sell")
+    box = p.g.evaluate("()=>{const b=document.querySelector('.paying').getBoundingClientRect();return[b.x,b.y,b.right,b.bottom]}")
+    free = next(([x, r[1]] for x in (r[2], r[0], 2 * r[2] - r[0]) if not (box[0] <= x <= box[2] and box[1] <= r[1] <= box[3])), None)
+    if free:
+        p.g.mouse.click(*free); p.g.wait_for_timeout(700); need(not p.g.locator(".paying,.colours").count(), "a tap beside the box opens the other one")
+        p.g.mouse.click(*free); p.g.wait_for_timeout(700); need(p.g.locator(".colours").count() == 1, "the board does not open the colours"); shot("both-colours"); p.g.keyboard.press("Escape")
+    p.g.keyboard.press("Escape")
+    while t._actor().id != me: s.passive()
+    s.act("fold"); p.push(); p.g.wait_for_timeout(2500); need("You pick next" in p.g.evaluate(NOTE), f"after folding: {p.g.evaluate(NOTE)!r}")
+    q = next(x for x in t.people.values() if x.id != me); t.command(q.id, {"type": "sell", "hand": t.hand_id, "card": None, "amount": 5}, s.now); p.push(); p.g.wait_for_timeout(700)
+    said = p.g.evaluate(NOTE); need("sells a look" in said and "Pay 5" in said, f"the look for sale does not go first: {said!r}"); shot("both-money")
+    n = len(p.sent); p.g.keyboard.press("Shift+Y"); p.g.wait_for_timeout(600); need([m["type"] for m in p.sent[n:]] == ["sell_pay"], f"Shift Y sent {p.sent[n:]}")
+    t.command(q.id, {"type": "sell_off"}, s.now) if t._sells() else None; p.push(); p.g.wait_for_timeout(700); need("You pick next" in p.g.evaluate(NOTE), f"after it: {p.g.evaluate(NOTE)!r}"); shot("both-after")
+
+
+PARTS = {f.__name__: f for f in (soon, draw, last, deep, both)}
 
 
 def one(a):
