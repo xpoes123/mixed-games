@@ -19,6 +19,8 @@ most it can lose, None without a limit. The max bet of a bank with a limit is so
 refused because of the bank, and nobody can read its limit off that.
 With `sides_on` there are small side bets too, see poker/sidebets.py: up to a fifth of the max bet each, only together with a bet, and paid when the round is over.
 They are decided by the first cards, and kept from then on (`side_made`), as a split moves those. The bank's worst case has them in it (`worst`).
+Baccarat may be peeled, see `turned`: whoever bet the most on a side turns that side's cards, as in a casino. The whole round is dealt in one go, as without it; what still lies
+face down is in no view, nor is there a result, a third card nobody has got to yet or what a side bet has won.
 Rounds from before this have no `purses`: there the bank stands behind the bets with its stack, `cap`, and a double, a split or a tie can be too much for it. Rounds from
 before there was a max bet have no `max_bet` either, and a `cap` that the bank had set and all share. Both are only played to their end.
 """
@@ -42,6 +44,7 @@ WAITS = (0, 2, 3, 5)  # orbits before somebody can be the bank again. No 1: the 
 WORST = {"blackjack": 4, "baccarat": LONG_TIE}  # times their bet, the most one player can win: a split with both hands doubled, a tie with six cards
 MAX_BET = 10_000_000  # table.MAX_CHIPS
 PAUSE = 2.6  # seconds before the first decision, while the page shows the deal
+DEALT, TURNED = 1.6, 1.9  # peeling: what the page needs to deal four cards and open the first, and to turn over a card that was peeled and get to the next. See PACE in static/house.js
 
 
 def worth(cards: list[str]) -> tuple[int, bool]:
@@ -134,7 +137,7 @@ class Round:
 
     @classmethod
     def new(cls, round_id: str, game: str, seats: list[tuple[int, int]], bank: int, cap: int, max_bet: int | None = None,
-            purses: dict[int, int | None] | None = None, sides_on: bool = False) -> "Round":
+            purses: dict[int, int | None] | None = None, sides_on: bool = False, peel: bool = False) -> "Round":
         if game not in GAMES or not 1 <= cap <= dict(seats)[bank] or len(seats) < 2 or max_bet is not None and not 1 <= max_bet <= (
                 top_bet(game, purses[bank], len(seats) - 1, sides_on) if purses else cover(game, cap, len(seats) - 1)) or sides_on and not (purses and max_bet):
             raise ValueError("bad round")
@@ -151,6 +154,7 @@ class Round:
         r.sides = {"bank": [], "player": [], "banker": []}  # positions. "bank" in blackjack, the other two in baccarat
         r.hidden = False  # the bank's second card
         r.at = None  # [seat, which hand]
+        r.peel, r.turned = peel and game == "baccarat", None  # turned: how many cards have been, once they are dealt to be peeled
         r.betting, r.done, r.turn, r.log = True, False, 0, []
         return r
 
@@ -158,7 +162,11 @@ class Round:
 
     def dump(self) -> dict:
         """SECRET. JSON has no numbers as keys, hence the lists."""
-        return {"v": 1, "house": {**{k: getattr(self, k) for k in self._KEPT}, "bets": [[s, b] for s, b in self.bets.items()],
+        kept = {k: getattr(self, k) for k in self._KEPT}
+        if self.squeezed:
+            # Kept as it was before the cards, and how far it has got. load() deals the same cards again, and so does a version from before there was peeling, after a rollback.
+            kept |= {"betting": True, "used": 0, "sides": {k: [] for k in self.sides}, "turn": self.turn - self.turned - 1, "log": [e for e in self.log if e["type"] not in ("deal", "turn")]}
+        return {"v": 1, "house": {**kept, "peel": self.peel, "turned": None if self.done else self.turned, "bets": [[s, b] for s, b in self.bets.items()],
                                   "hands": [[s, h] for s, h in self.hands.items()], "purses": self.purses and [[s, n] for s, n in self.purses.items()],
                                   "sides_on": self.sides_on, "side_bets": [[s, x] for s, x in self.side_bets.items()], "side_made": [[s, x] for s, x in self.side_made.items()]}}
 
@@ -171,6 +179,10 @@ class Round:
         r.purses = {s: n for s, n in d["purses"]} if d.get("purses") else None
         r.sides_on = d.get("sides_on", False)
         r.side_bets, r.side_made = ({s: x for s, x in d.get(k, [])} for k in ("side_bets", "side_made"))
+        r.peel, r.turned = d.get("peel", False), None
+        if (n := d.get("turned")) is not None:
+            for _ in range(n + 1):
+                r.deal_next()
         return r
 
     # ---- what the table asks
@@ -181,7 +193,26 @@ class Round:
 
     @property
     def waiting(self) -> str | None:
-        return "bets" if self.betting else None
+        return "bets" if self.betting else "peel" if self.squeezed else None
+
+    @property
+    def _order(self) -> list[tuple[str, int]]:
+        """The cards that are peeled: (side, which). The second of the player's side, the second of the banker's, and one third card, the player's if there is one. The other cards just open.
+        Which one it is follows from what lies open by then: a banker's third card is not waited for after a player's, and that alone says nothing about either."""
+        third = next((k for k in ("player", "banker") if len(self.sides[k]) > 2), None)
+        return [("player", 1), ("banker", 1), *([(third, 2)] if third else [])]
+
+    @property
+    def squeezed(self) -> tuple[str, int] | None:
+        """The card that is being peeled."""
+        return None if self.turned is None or self.done else self._order[self.turned]
+
+    @property
+    def leader(self) -> int:
+        """Who peels it: the biggest bet on that side, of equal ones the one that was there first. Nobody bet on it: the bank."""
+        side, _ = self.squeezed
+        last = {e["seat"]: (e["amount"], -n) for n, e in enumerate(self.log) if e["type"] == "bet" and e["spot"] == side and (self.bets.get(e["seat"]) or [0, None])[1] == side}
+        return max(last, key=last.get, default=self.bank)
 
     @property
     def players(self) -> list[int]:
@@ -243,7 +274,12 @@ class Round:
         self.log.append({"type": "bet" if amount else "skip", "seat": seat, "amount": amount, "spot": spot if amount else None, **({"sides": dict(sides)} if sides else {})})
 
     def deal_next(self) -> None:
-        """No more bets. Who said nothing is out."""
+        """No more bets. Who said nothing is out. Or: the card that was peeled is turned over."""
+        if self.squeezed:
+            self.log.append({"type": "turn", "spot": self.squeezed[0]})
+            self.turn, self.turned = self.turn + 1, self.turned + 1
+            self.done = self.turned == len(self._order)
+            return
         self.betting, self.turn = False, self.turn + 1
         self.bets = {s: self.bets[s] for s in self.players if self.bets.get(s)}
         if not self.bets:
@@ -291,7 +327,22 @@ class Round:
                 player.append(self._next())
             if banker_draws(value(banker), value(player[2:]) if len(player) > 2 else None):
                 banker.append(self._next())
-        self.done = True
+        self.turned, self.done = (0, False) if self.peel else (None, True)
+
+    def _lies(self, side: str) -> list[int | None]:
+        """Baccarat: the cards of a side as far as they are on the table, None for one face down."""
+        cards = self.sides[side]
+        if not self.squeezed:
+            return cards
+        at, n = self._order.index(self.squeezed), len(cards)
+        shut = {"player": (1, 2, 2), "banker": (0, 1, 2)}[side][at]  # so many lie open
+        n = 3 if self.squeezed == (side, 2) else 2
+        return [i if k < shut else None for k, i in enumerate(cards[:n])]
+
+    @property
+    def sides_told(self) -> bool:
+        """Do the cards lie open that decide the side bets?"""
+        return not self.squeezed or self.turned > 1
 
     def _decide(self, cards) -> None:
         """The side bets, by the first cards. cards(seat, bet): those that count for it."""
@@ -418,26 +469,26 @@ class Round:
 
     # ---- what people see: the same for everybody
 
-    def _face(self, i: int) -> dict:
+    def face(self, i: int) -> dict:
         return {"card": self.deck["cards"][i], "deck": 0, "i": i, "salt": self.deck["salts"][i]}
 
     def view(self, seat: int | None = None) -> dict:
         """Every card on the table lies open but the bank's second one. That one, and the deck, are in here only as seals."""
         nets, over = self.nets() if self.done else {}, self.done
-        bank = [{"down": True} if self.hidden and n else self._face(i) for n, i in enumerate(self.sides["bank"])]
+        bank = [{"down": True} if self.hidden and n else self.face(i) for n, i in enumerate(self.sides["bank"])]
         left, spots = self.stacks() if over else self.left(), GAMES[self.game]["spots"]
         return {
             "hand": self.id, "game": self.game, "name": GAMES[self.game]["name"], "phase": "bets" if self.betting else "done" if over else "play",
             "turn": self.turn, "to_act": self.to_act, "at": self.at and self.at[1], "bank": self.bank, "cap": None if self.purses else self.cap, "max_bet": self.max_bet, "side_max": self.side_max, "cards": bank,
-            "sides": {k: [self._face(i) for i in self.sides[k]] for k in ("player", "banker")} if self.game == "baccarat" else None,
+            "sides": {k: [{"down": True} if i is None else self.face(i) for i in self._lies(k)] for k in ("player", "banker")} if self.game == "baccarat" else None,
             "won": self.winner() if over and self.bets and self.game == "baccarat" else None,
             # what could be bet in all. Each player's own limit is in `most`
             "room": {k: _bet_for(k, self.room(k)) for k in spots} if self.betting and not self.purses else None,
             "players": [{"seat": s, "stack": max(0, left[s]), **({"bankroll": -left[s]} if left[s] < 0 else {}), "bet": self._main(s), "spot": (self.bets.get(s) or [0, None])[1], "said": s in self.bets,
                          # both None until the cards that decide it lie open
-                         "side": [{"bet": k, "amount": n, "made": self.side_made.get(s, {}).get(k), "net": self.side_nets(s).get(k)} for k, n in self.side_bets.get(s, {}).items()],
+                         "side": [{"bet": k, "amount": n, "made": self.side_made.get(s, {}).get(k) if self.sides_told else None, "net": self.side_nets(s).get(k) if self.sides_told else None} for k, n in self.side_bets.get(s, {}).items()],
                          "net": (sum(-n for n in nets.values()) if s == self.bank else nets.get(s, 0)) if over else None,
-                         "hands": [{"cards": [self._face(i) for i in h["cards"]], "bet": h["bet"], "end": h["end"], "doubled": h["doubled"],
+                         "hands": [{"cards": [self.face(i) for i in h["cards"]], "bet": h["bet"], "end": h["end"], "doubled": h["doubled"],
                                     "net": self._won(h) if over else None} for h in self.hands.get(s, [])]} for s, _ in self.start],
             "log": [dict(e) for e in self.log],
             "seals": [seal(salt, i, card) for i, (salt, card) in enumerate(zip(self.deck["salts"], self.deck["cards"]))],
@@ -449,6 +500,9 @@ def show_time(v: dict, told: int) -> float:
     if not v["log"] or all(e["type"] != "deal" for e in v["log"]):
         return 0
     time, dealt = 1.0, any(e["type"] == "deal" for e in v["log"][:told])
+    if v["game"] == "baccarat" and any(e["type"] == "turn" for e in v["log"]) and dealt:
+        # the last one that was peeled, those after it of people who have gone, and a banker's third card that nobody peels
+        return time + TURNED * sum(e["type"] == "turn" for e in v["log"][told:]) - .2 + 1.1 * all(len(L) > 2 for L in v["sides"].values())
     if v["game"] == "baccarat":
         return time + 4 * .5 + .4 + sum(len(L) - 2 for L in v["sides"].values()) * 1.1
     if not dealt:
@@ -556,7 +610,7 @@ class HouseTable:
         self.hand_id = secrets.token_hex(8)
         most = plan.get("max_bet")
         self.hand = Round.new(self.hand_id, plan["game"], [(p.seat, p.stack) for p in players], bank.seat, bank.stack if most else min(plan["cap"], bank.stack), most,
-                              {p.seat: self._can_pay(p) for p in players} if most else None, bool(most and plan.get("sides")))
+                              {p.seat: self._can_pay(p) for p in players} if most else None, bool(most and plan.get("sides")), self.peel != "off")
         self.hand_number += 1
         self.logged = self.told = 0
         self._record(now, "house_deal", number=self.hand_number, hand=self.hand_id, game=plan["game"], cap=self.hand.purses[bank.seat] if most else self.hand.cap, max_bet=most, sides=self.hand.sides_on, bank=bank.id,
@@ -602,6 +656,14 @@ class HouseTable:
                 return
             self._house_close(now)
             moved = True
+        while r.squeezed and not self._squeezer():
+            r.deal_next()  # nobody there who would peel it
+            moved = True
+        if r.squeezed:
+            if moved:
+                new = [e["type"] for e in r.log[self.told:]]
+                self.deadline = now + DEALT * ("deal" in new) + TURNED * new.count("turn") + self.clock.squeeze
+            return
         while not r.done and not self._actor().token:
             self._play(now, "left", "stand")
             moved = True
@@ -610,6 +672,11 @@ class HouseTable:
         elif moved:
             self.deadline = None if self.act_seconds is None else now + (self.clock.again if self._actor().id in self.quiet else self.act_seconds) + (PAUSE if r.turn == 1 else 0)
             self.watch(now)
+
+    def _squeezer(self) -> str | None:
+        """Who peels the card that waits: the biggest bettor on that side, or the bank. None when they are not there."""
+        p = self.people[self.dealt[self.round_now.leader]]
+        return p.id if p.token and p.id in self.online else None
 
     def _house_close(self, now: float) -> None:
         """No more bets. Also from `tick`, when the time for them is up."""

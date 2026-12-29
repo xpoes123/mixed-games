@@ -86,6 +86,7 @@ class Referee:
         self.bought = {}  # hand id -> seat -> card -> the turn on which its owner said yes to money for it
         self.order = {}  # hand id -> cards in the order the deck is dealt
         self.hunted = {}  # hand id -> who asked for the cards that would have come
+        self.squeezes = {}  # round id, turn -> the salt of the card that is being peeled then
         self.rounds = {}  # round id -> (salt -> card, {(turn, is it over): salts that lie open})
         self.named = {}  # hand id -> the bounty card, as it was drawn before there was a deck
         self.sweats = {}  # hand id -> (owner's person id, the other's) -> the turn on which the owner showed that one their cards
@@ -172,13 +173,19 @@ class Referee:
         return any(have.items() <= sent.items() for sent in reversed(list(self.sends)))
 
     def look_round(self, r):
-        """What was dealt, by the deck's own order. The last card of the first deal is the bank's second: shut until all is over."""
+        """What was dealt, by the deck's own order. The last card of the first deal is the bank's second: shut until all is over.
+        Baccarat that is peeled: player, banker, player, banker, and the cards after them. One of them is being turned."""
         out = r.deck["order"][:r.used]
-        if not r.done and r.used:
+        if r.squeezed:
+            a, b, c, d, *more = out
+            turns = sum(e["type"] == "turn" for e in r.log)
+            self.squeezes[r.id, r.turn] = r.deck["salts"][[c, d, *more][turns]]
+            out = [[a], [a, b, c], [a, b, c, d]][turns]
+        elif not r.done and r.used:
             del out[2 * (len(r.bets) + 1) - 1]
         self.rounds[r.id][1][r.turn, r.done] = {r.deck["salts"][i] for i in out}
 
-    def check_round(self, h, past):
+    def check_round(self, h, past, peel=None):
         """The salts it may contain. Everything in it is named here."""
         for x in past:
             assert set(x) - {"bankroll"} == ALLOWED_KEYS["house_past"] and all(set(p) - {"bankroll", "side"} == {"person", "name", "bet", "net"} for p in x["players"])  # bankroll: what somebody lost beyond their stack. side: what the side bets won or lost
@@ -192,9 +199,15 @@ class Referee:
         assert h["phase"] == "done" or all(p["net"] is None and all(x["net"] is None for x in p["hands"]) for p in h["players"]) and h["won"] is None
         sent = [*h["cards"], *(c for L in (h["sides"] or {}).values() for c in L), *(c for p in h["players"] for x in p["hands"] for c in x["cards"])]
         down = [c for c in sent if c == {"down": True}]
-        assert len(down) == (h["phase"] == "play") and all(set(c) == ALLOWED_KEYS["card"] and cards[c["salt"]] == c["card"] for c in sent if c not in down)
+        if peel or h["game"] == "baccarat":
+            squeezed = self.squeezes.get((h["hand"], h["turn"]))
+            assert (peel is not None) == (squeezed is not None) == (h["phase"] == "play") and (len(down) == (0 if not peel else 3 if len(open_) == 1 else 1))
+            if peel:
+                assert set(peel) == {"by", "deadline", "from", "side", "card"} and peel["card"]["salt"] == squeezed and cards[squeezed] == peel["card"]["card"] and set(peel["card"]) == ALLOWED_KEYS["card"]
+                assert not any(x["made"] or x["net"] is not None for p in h["players"] for x in p["side"]) or len(open_) == 4, "a side bet before its cards lie open"
+        assert (h["game"] == "baccarat" or len(down) == (h["phase"] == "play")) and all(set(c) == ALLOWED_KEYS["card"] and cards[c["salt"]] == c["card"] for c in sent if c not in down)
         assert {c["salt"] for c in sent if c not in down} == open_
-        return open_
+        return open_ | ({peel["card"]["salt"]} if peel else set())
 
     def salts(self):
         """Salt -> card, of everything that was dealt. Made anew only when there is a new hand, round or second deck."""
@@ -443,7 +456,7 @@ class Referee:
         assert all(set(r) == ALLOWED_KEYS["bankroll"] for r in m.get("bankrolls", []))
         self.check_auction(m)
         ok_dice, dice_seals = self.check_dice(m)
-        ok = self.entitled(m, me) | self.check_round(m["house"], m["house_past"])
+        ok = self.entitled(m, me) | self.check_round(m["house"], m["house_past"], m["peel"] if m["house"] else None)
         assert not (m["house"] and m["hand"])
         every = self.salts()
         ok_cards = {every[s] for s in ok}

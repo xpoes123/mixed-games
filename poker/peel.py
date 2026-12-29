@@ -148,12 +148,14 @@ class PeelTable:
 
     def _do_peel_turn(self, p, m, now: float) -> None:
         """It is turned over: the hand goes on, and only now is there a result."""
-        if not self.hand or m.hand != self.hand_id or not self.may_bend(p.id, m.hand):
+        if not self.hand or m.hand != self.hand_id or not self.may_bend(p.id, m.hand) or m.turn != (self.round_now.turn if self.round_now else None):  # late, that press must not turn the next card
             raise _no("stale")
         self._present(p, now)
         self._river(now)
 
     def may_bend(self, person_id: str, hand: object) -> bool:
+        if r := self.round_now:  # baccarat, see house.py
+            return bool(hand == r.id and r.squeezed and self.dealt[r.leader] == person_id)
         return bool(self.hand and self.peeling and self.peeling["by"] == person_id and hand == self.hand_id)
 
     def _river(self, now: float) -> None:
@@ -163,6 +165,9 @@ class PeelTable:
 
     def _peel_view(self) -> dict | None:
         from poker.table import _card, _ms
+        if (r := self.round_now) and r.squeezed:
+            side, n = r.squeezed
+            return {"by": self.dealt[r.leader], "deadline": _ms(self.deadline), "from": _ms(self.deadline - self.clock.squeeze), "side": side, "card": r.face(r.sides[side][n])}
         if not self.hand or not self.peeling:
             return None
         by = self.peeling["by"]

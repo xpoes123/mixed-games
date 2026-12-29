@@ -312,6 +312,8 @@ def asked(state: dict) -> tuple | None:
     if (q := state.get("bid")) and q["yours"] is None:
         return "bid", hand["hand"]
     if (h := state.get("house")) and h["phase"] != "done":
+        if q := state.get("peel"):
+            return ("peel_turn", h["hand"], h["turn"]) if q["by"] == you["id"] else None
         if h["legal"]:
             return "house_act", state["turn_id"]
         said = any(p["seat"] == you["seat"] and p["said"] for p in h["players"])
@@ -370,6 +372,8 @@ def reply(state: dict, rng: random.Random) -> dict:
         return {"type": what, **house_bet(state, rng)}
     if what == "house_act":
         return {"type": what, **turn, "action": house_act(state)}
+    if what == "peel_turn":
+        return {"type": what, "hand": state["house"]["hand"], "turn": state["house"]["turn"]}
     if what == "sweat":
         return {"type": "sweat", "hand": state["hand"]["hand"], "person": more[0]}
     if what == "run_twice":
@@ -400,6 +404,8 @@ def delay(state: dict, rng: random.Random) -> float:
     """Seconds a person would take. Only what everybody can see changes it, so it says nothing about the cards.
     Three times faster when no person is left in the hand."""
     hand, legal = state["hand"], state.get("legal")
+    if hand is None and (q := state.get("peel")):
+        return max(0, q["from"] - state["now"]) / 1000 + rng.uniform(.8, 1.8)  # once the page has dealt the card. No bot keeps the table waiting for a card
     wait = min(7, max(.8, exp(rng.gauss(log(1.9), .55))))  # as people here: half of their answers in 2 seconds, one in ten takes over 4
     if legal and hand and (legal.get("pick") or legal["draw"]):
         wait = min(9, 2.2 * wait)  # which cards to keep takes them twice as long and more

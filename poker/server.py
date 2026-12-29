@@ -493,7 +493,7 @@ class Server:
     # --- bots at practice tables. They answer from the state their seat would be sent, and from nothing else ---
 
     def _bot_state(self, room: Room, pid: str, now: float) -> dict:
-        return json.loads(json.dumps(room.table.view_for(pid, now)))
+        return {**json.loads(json.dumps(room.table.view_for(pid, now))), "now": int(now * 1000)}
 
     def _wake_bots(self, room: Room, now: float) -> None:
         """Lets every bot that has something new to answer do so after a moment."""

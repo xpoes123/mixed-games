@@ -33,12 +33,12 @@ def settled(ref, ps):
     return v if len(marks) == 1 and None not in marks and ref.one_send(v) else None
 
 
-@pytest.mark.parametrize("game", house.GAMES)
-def test_rounds_never_leak_a_card(tmp_path, monkeypatch, game):
+@pytest.mark.parametrize("game, peel", [("blackjack", "big"), ("baccarat", "off"), ("baccarat", "big")])
+def test_rounds_never_leak_a_card(tmp_path, monkeypatch, game, peel):
     ref, rng, looked, sided = Referee(), random.Random(4), 0, []
     ref.watch(monkeypatch)
-    with site(tmp_path / "p.db", clock=Clock(between_hands=.1, choose=30)) as s:
-        ps = table(s, 4, games=["nlhe", "plo"], choice="hand", house=True, house_wait=0, side_bets=True)
+    with site(tmp_path / "p.db", clock=Clock(between_hands=.1, choose=30, squeeze=60)) as s:
+        ps = table(s, 4, games=["nlhe", "plo"], choice="hand", house=True, house_wait=0, side_bets=True, peel=peel)
         ps[0].do("start")
         for _ in range(10):
             p = wait_for(lambda: next((p for p in ps if (p.state["choosing"] or {}).get("yours")), None))
@@ -53,7 +53,7 @@ def test_rounds_never_leak_a_card(tmp_path, monkeypatch, game):
                     sided += states[0]["house"]["log"]
                     break
                 n = len(states[0]["house"]["log"])
-                q = next(q for q in ps if (bots.asked(q.state) or ("",))[0].startswith("house_"))
+                q = next(q for q in ps if (bots.asked(q.state) or ("",))[0].startswith(("house_", "peel_turn")))
                 assert q.send(**bots.reply(q.state, rng)).get("ok")
                 wait_for(lambda: all(len(x.state["house"]["log"]) > n for x in ps))
             for x in ps[0].state["people"]:
@@ -71,6 +71,7 @@ def test_rounds_never_leak_a_card(tmp_path, monkeypatch, game):
             stranger.http("GET", path)
         assert not [v for v in secret if any(v in text for text in stranger.got)] and "blackjack" not in str(stranger.got)
     assert looked >= 40 and any(e.get("sides") for e in sided), "nobody made a side bet, so this shows little"
+    assert (len(ref.squeezes) >= 20) == (game == "baccarat" and peel != "off")
     for file in tmp_path.iterdir():
         if file.name.startswith("p.db"):
             raw = file.read_bytes().decode("latin1")

@@ -327,6 +327,7 @@ class Runs(Msg):
 
 class PeelHand(Msg):
     hand: Id
+    turn: int | None = None  # baccarat: house.turn, which card is meant
 
 
 class RollOffer(Msg):
@@ -739,6 +740,7 @@ class Clock:
     between_hands: float = 6
     ask: float = 10  # to answer "run it twice?"
     peel: float = 8  # to bend the river up, before it turns over by itself
+    squeeze: float = 5  # and a card in baccarat: there are up to three in a round
     roll: float = 7.6  # what browsers need to show a roll, on top of the time between hands
     runout: float = 1.5  # between streets while it runs twice
     flip: float = 15  # to say yes to a flip
@@ -2360,7 +2362,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
 
     @property
     def turn_id(self) -> str | None:
-        if not self.hand or self.hand.waiting in ("deal", "bids", "look", "throw", "river"):
+        if not self.hand or self.hand.waiting in ("deal", "bids", "look", "throw", "river", "peel"):
             return None
         return f"{self.hand_id}:{self.hand.turn}"
 
