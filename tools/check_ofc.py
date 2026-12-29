@@ -119,7 +119,7 @@ def live(pw, size, out):
 
     def place(n, row, how):
         card = g.locator(".hand3 .card").nth(n)
-        to = g.locator(f".mine3 [data-row='{row}']").bounding_box()
+        to = g.locator(f".mine3 [data-row='{row}'] .slot3:not(:has(.card))").first.bounding_box()  # on a card of this round a tap takes it back
         z = (to["x"] + to["width"] / 2, to["y"] + to["height"] / 2)
         lifted = lambda: card.evaluate("e => e.matches('.picked')")
         if how == "keys":
@@ -140,7 +140,9 @@ def live(pw, size, out):
                 g.mouse.up()
             else:
                 if not lifted():
-                    g.mouse.click(*a)
+                    g.wait_for_timeout(330)  # the hand has moved together
+                    r = card.bounding_box()
+                    g.mouse.click(r["x"] + min(r["width"] / 2, 16), r["y"] + min(r["height"] / 2, 24))
                 g.mouse.click(*z)
         g.wait_for_timeout(60 if how == "tap" else 330)
 
@@ -173,7 +175,7 @@ def live(pw, size, out):
         g.wait_for_timeout(450)
         sent = [m for m in b.sent if m["type"] == "ofc_set"]
         if len(sent) != before + 1 or any(sorted(sent[-1][x]) != sorted(want[x]) for x in ("front", "middle", "back")):
-            bad.append(f"{size} live: what was sent is not what was placed")
+            bad.append(f"{size} live: what was sent is not what was placed, by {how} in round {d.round}: {sent[before:]} for {want}, {cards}")
             break
         rounds += 1
     if s.t.deal_now:  # it could not be played on

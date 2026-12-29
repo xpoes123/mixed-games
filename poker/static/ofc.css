@@ -130,7 +130,7 @@
 .ptable.open3 .pills { left: var(--pillx); right: auto; width: var(--pillw); bottom: calc(6px + env(safe-area-inset-bottom)); }
 .ptable.open3 .pills button { height: 48px; font-size: 15px; white-space: normal; line-height: 1.15; }
 .ptable.open3.large .pills { bottom: 8px; }
-@media (max-height: 480px) and (orientation: landscape) { .ptable.open3 .pills button { height: 44px; padding: 0 4px; font-size: 13px; letter-spacing: -.01em; } .ptable.open3 .pills kbd { display: none; } }
+@media (max-height: 480px) and (orientation: landscape) { .ptable.open3 .pills { bottom: 3px; } .ptable.open3 .pills button { height: 44px; padding: 0 4px; font-size: 13px; letter-spacing: -.01em; } .ptable.open3 .pills kbd { display: none; } }
 @media (prefers-reduced-motion: reduce) { .ofc .set3 { animation: none; } }
 
 /* A notice has no free place on these rows, so here it stands above them. */
