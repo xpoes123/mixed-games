@@ -114,7 +114,7 @@ def bankroll(pw, size, out):
     return bad
 
 
-GROUPS = {"Cards": ["k-holdem", "holdem", "pineapple", "k-both", "sohe4", "sohe5", "k-omaha", "omaha4", "omaha6", "omaha5"], "Pot": ["five", "bacc", "jack", "most", "fewest"], "Board": ["row", "nine", "two", "sixteen", "dice", "row"], "Extra": ["pass", "auction", "draw", "no", "pass", "draw"]}
+GROUPS = {"Cards": ["k-holdem", "holdem", "pineapple", "irish", "k-both", "sohe4", "sohe5", "k-omaha", "omaha4", "omaha6", "omaha5"], "Pot": ["five", "bacc", "jack", "most", "fewest", "low"], "Board": ["row", "nine", "two", "sixteen", "dice", "row"], "Extra": ["pass", "auction", "draw", "no", "pass", "draw", "team"]}
 
 
 def toggle(p, t, where=".question"):
