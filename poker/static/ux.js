@@ -122,11 +122,11 @@ export function turn(t) {
 }
 export function sent(type, fields, answer) {
   if (SECRET.has(type)) return;
-  const at = now(), m = ANSWERS[type] && ANSWERS[type] === mine?.what ? mine : null, self = at - input < NEAR;
+  const at = now(), m = ANSWERS[type] && ANSWERS[type] === mine?.what ? mine : null, self = at - input < NEAR, ahead = m && input < m.at;
   if (self) for (const p of places) p.used = true;
   if (m) mine = null;
   const random = fields?.game === "random", asks = type === "pick_game" && fields?.game && [...places].at(-1);
-  if (m) note(() => (m.what === "game" ? add("pick", type === "house_open" ? "bank" : "game", random ? "random" : m.built ? "builder" : "menu", at - m.at) : add("turn", m.what, input < m.at ? "ahead" : "", at - m.at)));
+  if (m) note(() => (m.what === "game" ? add("pick", type === "house_open" ? "bank" : "game", random ? "random" : m.built ? "builder" : "menu", at - m.at) : add("turn", m.what, ahead ? "ahead" : "", at - m.at)));
   if (asks) note(() => add("pick", "game", "ahead", at - asks.at));
   answer.then(() => note(() => add("did", type)), (e) => note(() => add("no", type, e.message)));
 }
@@ -175,6 +175,11 @@ export function start({ tell, state, rtt }) {
   return on.stop;
 }
 
-onLook((k) => { if (k === "usage" && !cfg.usage) { out = []; notes = []; } if (SETTINGS.includes(k)) add("set", k); });
+const was = { ...cfg };
+onLook((k) => {
+  if (k === "usage" && !cfg.usage) { out = []; notes = []; }
+  if (SETTINGS.includes(k) && was[k] !== cfg[k]) add("set", k); // looks.js also says so when a file of its own has come
+  was[k] = cfg[k];
+});
 // Switched off in another tab of this browser: off here too.
 addEventListener("storage", (e) => { if (e.key === "poker-table") try { cfg.usage = JSON.parse(e.newValue)?.usage !== false; if (!cfg.usage) out = []; } catch { /* not ours */ } });

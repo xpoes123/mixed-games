@@ -118,7 +118,7 @@ A street on which you only pick from your own cards adds a key, only then: `"pic
     code in it knows who will read it, and `view_for` adds to it what a player may see besides. So a watcher gets no closed card in any game or phase, also not when a player shows theirs to somebody who folded: only who shows whom, as everybody is told. They get no legal actions, nobody's private state, no rebuys or
     requests, and no message at all when something changes that only others see. This holds from the moment a player gets up to watch, also for the hand they were just in: their own cards are gone from their page like everybody's.
 22. Whether somebody plays on a phone (yes or no, said by their page from its size, never the device) is known to the host and co-host only, in `phones`. Whoever picks the game is told that somebody does, not who or how many. Nobody else's state holds a
-    word of it, or changes because of it. It lives as long as the connection: not stored, and in no log.
+    word of it, or changes because of it. It lives as long as the connection: not stored, and in no log but the usage log (32), which does not know whose it is.
 23. The bounty card is a card's name said to everybody, and tells nobody anything about the deck. The server draws it from all 52 with `secrets`, by itself, before the hand's deck exists, and the shuffle does not look at it: whatever
     card is named, every order of the deck stays as likely as before, so it is in a hand, on the board or nowhere as often as any other card. It goes out as a bare name, without number or salt, which only dealt cards have.
     Nothing in anybody's state, in the log, in the times or in the game log depends on who holds it, until it lies open at the end. If it does not, only the winner is told that showing it pays. The mark on your own card is made by your own page.
@@ -147,6 +147,9 @@ A street on which you only pick from your own cards adds a key, only then: `"pic
     only a JPEG by its bytes, a square of 64 to 128 pixels, 12 KB at most, and it keeps only the segments a picture needs, so place, camera, comments and whatever is behind the end are gone (`poker/photo.py`). State names it by a random 128-bit id;
     the bytes come once, by HTTP, with the cookie of somebody at the table, and any other request gets the 404 of a table that does not exist. Photos are only in the server's memory: never on disk, so in no backup. After a restart the
     pages of those who are there send theirs again. A photo goes with the seat, the table, a new picture, the owner's word or the host's; what the host took away does not come back by itself. Tests: `tests/test_picture.py`.
+32. The usage log (below) holds names from a fixed list and numbers cut down to fixed steps, and has no place for anything else: no card, no word on a hand, name, chat, typed text, amount, table code, link, cookie or id of a person or
+    table. The server checks it, whatever a page sends. What two answers to one question are is not told apart (fold or raise is `act`), and what is in no log by rules 26 and 29 is not in this one. Nothing of it is ever sent to any page: no answer, no
+    other time, and no route reads it. Who switches it off sends nothing. Tests: `tests/test_uxlog.py`.
 
 ## Shuffle and seals
 - Shuffle with `secrets.SystemRandom`. Never `random`, never a stored or time seed.
@@ -585,3 +588,16 @@ So that chips can always be accounted for, whatever happens to a table. `gamelog
   loses and doubles nothing. If the log cannot be written the game goes on, the server's log says so without contents, and the events
   wait with the table, the newest 2000 of them.
 - No endpoint reads it. On the server: `python tools/gamelog.py gamelog.db [table] [--ledger]`, which also checks that every chip adds up.
+
+## Usage log
+So that the page can be made better from what people really do. `ux.db`, next to the main database, mode 0600, and not in the backups. The page collects in `static/ux.js` and sends a batch every 10 seconds and when it is hidden, over its socket;
+`poker/uxlog.py` checks it and writes once a minute, in a thread of its own. Nothing waits for it. What cannot be sent or written is dropped.
+- A row: `evening` (the date it began on, no time of day), `who` (a random number for one browser at one table on one evening, only in memory whose it is), `kind`, `what`, `how`, `n`. Times are in ms, cut down to a step.
+- `page` size and touch or mouse. `press` and `dead` (a switched off button, or a thing that is no button) by name, and how often. `open`, `shut` and `left` (closed with nothing done): tabs, pages of the settings, the hand history, dialogs; how: the button that
+  opened it, or a key; n: how long. `turn`: from the question to the answer, `ahead` if it was decided before, `late` if it ended without them. `pick`: a game, by the menu, the builder, at random or ahead of time. `did` and `no`: commands, and refusals with their code.
+  `set`: which own setting was changed, not to what. `error`: file, line, and of the message only words that browsers use. `gone`: how long without a connection. `speed`: round trip, longest frame of the minute. `slow`: frames over 50 ms in that minute.
+  `release`: which page it was.
+- Names of buttons are in `CONTROLS` of `static/ux.js`: an id or a class and what it is called. A new button without a line there counts as `other`.
+- 60 days, and never more than 50 MB: the oldest go first. Not from practice tables. A file that is broken or locked costs only the log; the server's log says so once.
+- A player's own switch: "Share how I use the page", under You. On at first. It counts at once and in this browser; a no goes along to another device.
+- `python tools/ux_report.py ux.db [--html page.html]` on the server: counts of an evening against the one before. Fewer than 3 people is marked.
