@@ -1363,6 +1363,16 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     if (key != sureKey) { sureKey = key; sureOf = {}; }
     return sureOf[part + run] ??= sure(part, H.game, hole, board, [...RANKS].flatMap(r => [...SUITS].map(x => r + x)).filter(c => !seen.has(c)));
   }
+  /** Where your best line lies, until the hand is over: on two squares one in each, from the first line that is complete. Your own two cards with it, on two squares only when both take the same. */
+  function ownLines(hole) {
+    if (!square || !H || H.done || rEl.length) return;
+    const all = linesOf(H.game), found = (duo ? [1, 2] : [0]).map(run => {
+      const b = bEl.filter(c => c.run == run).map(c => c.code), whole = b.length == square * square, v = whole ? best(H.game, hole, b) : b.length > 3 && (!duo || all.some(L => L.every(i => i < b.length))) ? surely('omaha', run) : null;
+      return v && {own: v.use.filter(x => hole.some(c => id(c) == x)), board: v.use.filter(x => b.some(c => id(c) == x)), line: lineOf(v.use, b, all)};
+    }).filter(Boolean);
+    const same = found.every(x => String([...x.own].sort()) == String([...found[0].own].sort()));
+    marked(found.flatMap(x => [...x.board, ...same ? x.own : []]), found.flatMap((x, n) => (x.line || []).map(i => i + 9 * n)));
+  }
   // What you hold; after a fold, dimmed, what you would have by now.
   function hint() {
     $('.made').classList.toggle('past', faded); marked([]);
@@ -1371,7 +1381,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     const hole = [...m.ce, ...known ? q.ce : []].map(c => c.code).filter(Boolean), codesOf = L => L.filter(c => !c.out).map(c => c.code), all = [...bEl, ...rEl];
     const open = all.every(c => c.out || c.classList.contains('up')), hunted = H?.dice ? H.done && !!S.rabbit && !toThrow(H, thrown) : !!rEl.length, after = hunted && all.length == full(H.game) && open, v = !H || !hole.length || after && q && !known ? null : unsure() ? surely('omaha', +duo) : best(H.game, hole, codesOf(after ? all : bEl));
     const past = double(H) && hunted && all.length == 2 * full(H.game) && open, mineOn = n => (past ? all : bEl).filter(c => !c.run || c.run == n);
-    if (unsure() && !faded && !duo && hole.length) { const u = surely('omaha').use; marked(u, lineOf(u, codesOf(bEl), linesOf(H.game))); }
+    if (hole.length && !faded) ownLines(hole);
     if (splitOf(H?.game)) {
       const boards = !hole.length || cutOf(H.game) && !m.cut ? [] : after ? [all] : two ? [1, 2].map(mineOn) : [bEl], brief = two && (!g.big || splitOf(H.game)?.length > 3);
       const said = splitOf(H.game).filter((x, _, L) => x != 'few' || !L.includes('points')).flatMap(part => { // on a phone two boards leave room for the kind of hand only

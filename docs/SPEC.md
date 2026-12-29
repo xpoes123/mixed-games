@@ -376,6 +376,7 @@ who is not a member.
   until the next deal (an uncalled bet is neither). Small marks at the plate say which parts you got. On the square a line goes through the winning three. Without motion the cards are only lit.
 - The line under your cards in the Tic Tac games says what you are sure of: with one card to come the worst that can still happen, after the corners what any two cards of a line already make.
 - EV: when every hand still in lies open and board cards are to come, each player's plate shows the chips they get back on average, over all parts of a split pot, each side pot they are in, and both boards.
+- Your own best line on the square is lit, quietly, from the first line that is complete until the hand is over; on two squares one in each. Your own two cards too, on two squares only when both take the same. Not after a fold.
   The browser works it out (`static/chances.js`) from the open cards alone: every board from the flop on, 20,000 sampled ones before it. Cards refused in an open draw are out of the deck.
   Never from the server or the deck. In the draw games nothing is shown before the last draw: the hands are still closed, and what somebody would throw away is their own decision.
 - Flip: anybody names an amount, any that one connected player has, 15 seconds to say yes. Nobody is in without their own yes; sitting out does not matter. Everyone in puts
