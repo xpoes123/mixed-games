@@ -399,6 +399,10 @@ class FlipJoin(Msg):
     amount: Stack | None = None  # what the page said it takes. A yes to less than it takes by now does not count
 
 
+class FlipOk(Msg):
+    out: bool = False  # and I am not in it myself
+
+
 class Show(Msg):
     cards: Annotated[Positions, Field(min_length=1)]
 
@@ -605,7 +609,7 @@ COMMANDS: dict[str, tuple[str, type[Msg]]] = {
     "like": ("member", Like),
     "flip_join": ("member", FlipJoin),
     "flip_start": ("member", FlipStart),  # from anybody but the host and co-host it is a proposal, which needs a majority
-    "flip_ok": ("approve", Empty),  # a proposal goes on without its majority
+    "flip_ok": ("approve", FlipOk),  # a proposal goes on without its majority
     "flip_cancel": ("member", Empty),  # host, co-host, or whoever started it
     "sit_out": ("member", Empty),
     "sit_in": ("member", Empty),
@@ -1383,13 +1387,20 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
         self.flip = {**self.flip, "answers": {**self.flip["answers"], p.id: m.yes}, "shares": {**self.flip.get("shares", {}), p.id: share}}
         self._record(now, "flip_join", person=p.id, yes=m.yes)
         if m.yes and self._flip_voting() and self._allowed(p, "approve", now):
-            self._do_flip_ok(p, m, now)
+            self._do_flip_ok(p, FlipOk(), now)
 
-    def _do_flip_ok(self, p: Person, m: Msg, now: float) -> None:
-        """The host or co-host lets a proposal go on: no majority any more, two who say yes are enough. Nobody is in it by that."""
-        if not self.flip or not self._flip_voting():
+    def _do_flip_ok(self, p: Person, m: FlipOk, now: float) -> None:
+        """The host or co-host lets a proposal go on: no majority any more, two who say yes are enough. Nobody is in it by that. `out` is their own no in the same step."""
+        if not self.flip or not (self._flip_voting() or m.out and self.flip.get("vote")):  # approved a moment ago: the no still counts
             raise Refused("no_flip")
+        if m.out and p.id == self.flip["by"]:
+            raise Refused("forbidden")
         self._present(p, now)
+        if m.out and p.id in self._flippers() and self.flip["answers"].get(p.id) is not False:
+            self.flip = {**self.flip, "answers": {**self.flip["answers"], p.id: False}}
+            self._record(now, "flip_join", person=p.id, yes=False)
+        if not self._flip_voting():
+            return
         self.flip = {**self.flip, "ok": True}
         self._record(now, "flip_ok", by=p.id)
         self._say(now, f"{p.name} approves the flip")
