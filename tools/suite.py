@@ -12,23 +12,24 @@ What failed is tried again on the same files, but a second try can only excuse w
 then passes five times, twice with the same cards and three times with others. It is named as FLAKY here, in result.json and in the tag. A wrong chip, a card in the wrong
 place or any other failure stands, even if it never comes back: it was seen, and somebody has to look. More than two flaky ones fail the run too.
 
-Last line: "PASSED", "PASSED, FLAKY: names" or "FAILED: names". Without one of these the run did not end by itself: it was killed, say for want of memory.
+Last line: "PASSED", "PASSED, FLAKY: names" or "FAILED: names", or "STOPPED" by somebody. Without one of these the run was killed, say for want of memory.
 """
 import argparse
 import json
 import os
 import re
 import shlex
+import signal
 import subprocess
 import sys
 import threading
 import time
 from pathlib import Path
 
-from part import available, differ
+from part import MEMORY, PER_WORKER, available, differ
 
 ROOT = Path(__file__).resolve().parent.parent
-PER_WORKER, BROWSERS, SPARE = 600, 2600, 1000  # MB, measured: a worker at its peak, four browser steps at the same time, what the machine keeps
+BROWSERS, SPARE = 2600, 2000  # MB, measured: four browser steps at the same time, and what the machine keeps
 FIRST = ["tests/test_modules.py", "tests/test_seed.py", "tests/test_engine.py", "tests/test_table.py"]
 THERE, THERE_PYTHON = "data/mixed-games-test/suite", "data/mixed-games-test/venv/bin/python"
 SPEED = .6  # of a worker there, next to one here
@@ -91,6 +92,10 @@ class Suite:
     def __init__(self, a):
         self.python, self.browser, self.out = sys.executable, os.environ["PLAYWRIGHT"], Path(a.out).resolve()
         self.out.mkdir(parents=True, exist_ok=True)
+        try:
+            self.last = [x for x in json.loads((self.out / "result.json").read_text())["failed"] if x.startswith("tests/")][:20]
+        except (OSError, ValueError, KeyError):
+            self.last = []
         for old in self.out.glob("*.jsonl"):
             old.unlink()
         room = (available() - BROWSERS - SPARE) // PER_WORKER
@@ -100,13 +105,23 @@ class Suite:
         self.failed: dict[str, str] = {}  # name -> why
         self.flaky: dict[str, str] = {}
         self.took: dict[str, float] = {}
+        self.running: list[subprocess.Popen] = []
         self.counts: dict[str, int] = {}  # where -> how many tests ran there
         self.far = Far(name) if not a.alone and (name := host()) else None
+
+    def stop(self, *_) -> None:
+        for p in self.running:
+            os.killpg(p.pid, signal.SIGTERM)
+        print("STOPPED", flush=True)
+        os._exit(1)  # with it goes the connection to the second machine, which then stops by itself
 
     def run(self, name: str, command: list, nice: bool = True, **env) -> int:
         """Its output goes on as it comes."""
         start = time.monotonic()
-        code = subprocess.run(["nice", "-n", "10", *command] if nice else command, cwd=ROOT, env={**os.environ, **env}).returncode
+        p = subprocess.Popen(["nice", "-n", "10", *command] if nice else command, cwd=ROOT, env={**os.environ, **MEMORY, **env}, start_new_session=True)
+        self.running.append(p)  # each with all it starts, so that stop() leaves no browser and no worker behind
+        code = p.wait()
+        self.running.remove(p)
         self.took[name] = round(time.monotonic() - start)
         say(f"{name}: {'ok' if not code else f'exit code {code}'} after {self.took[name]} s")
         return code
@@ -123,6 +138,13 @@ class Suite:
         report = self.out / f"{name}.jsonl"
         code = self.run(name, [self.python, "-m", "pytest", "-q", *args], POKER_REPORT=str(report), **env)
         return [json.loads(x) for x in report.read_text().splitlines()] if report.exists() else [], code
+
+    def once_more(self) -> list[dict]:
+        """What failed in the run before comes first: if it still does, that is known in seconds. It runs with all the others again."""
+        if not self.last:
+            return []
+        lines, code = self.results("failed last time", *self.last)
+        return self.bad("failed last time", lines, code) if code != 4 else []  # 4: one of them has another name now
 
     def whole(self) -> list[dict]:
         """All of pytest, here and on the second machine. The failures; and a test without a result is one."""
@@ -194,7 +216,7 @@ class Suite:
         asking = threading.Thread(target=self.far.ready) if self.far else None
         if asking:
             asking.start()
-        bad = [{"test": "packages", "why": f"not those of the server: {', '.join(x)}"}] if (x := differ()) else self.pytest("quick", *FIRST)
+        bad = [{"test": "packages", "why": f"not those of the server: {', '.join(x)}"}] if (x := differ()) else self.pytest("quick", *FIRST) or self.once_more()
         if asking:
             asking.join()
         if bad:
@@ -234,4 +256,7 @@ if __name__ == "__main__":
     if a.what:
         slow(a.folder)
     else:
-        sys.exit(not Suite(a).all())
+        suite = Suite(a)
+        for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+            signal.signal(s, suite.stop)
+        sys.exit(not suite.all())

@@ -22,7 +22,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PLACE = Path.home() / "data/mixed-games-test/suite"
-MOST, PER_WORKER, KEEP = 12, 450, 4000  # MB: what a worker needs at its peak, and what the machine keeps
+MOST, PER_WORKER, KEEP = 12, 300, 4000  # MB: what a worker needs at its peak, and what the machine keeps
+MEMORY = {"MALLOC_MMAP_THRESHOLD_": "32768", "MALLOC_TRIM_THRESHOLD_": "1000000"}  # a state is a text of 60 KB: given back when it is gone. Without this a worker grows from test to test, to three times as much
 LISTS = [ROOT / "deploy/constraints.txt", ROOT / "deploy/test-constraints.txt"]
 GIVEN_UP = 75
 
@@ -83,7 +84,7 @@ def run(shard: str, shares: str, workers: str) -> int:
         print("another run is on there", file=sys.stderr)
         return GIVEN_UP
     report = ROOT / "report.jsonl"
-    env = {**os.environ, "PYTHONPATH": str(ROOT), "POKER_REPORT": str(report), "POKER_SHARD": shard, "POKER_SHARES": shares}
+    env = {**os.environ, **MEMORY, "PYTHONPATH": str(ROOT), "POKER_REPORT": str(report), "POKER_SHARD": shard, "POKER_SHARES": shares}
     tests = subprocess.Popen(["nice", "-n", "10", python(), "-m", "pytest", "-q", "-n", workers, "--dist", "loadgroup", "--no-loadscope-reorder"], cwd=ROOT, env=env,
                              stdin=subprocess.DEVNULL, stdout=sys.stderr, start_new_session=True)
     said, why = 0, None
