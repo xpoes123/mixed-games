@@ -340,7 +340,9 @@ def test_a_wild_evening(seed, monkeypatch):
         p.limit = rng.choice([None, None, p.bought_in, p.bought_in + 70, 2000])
     host(t, "start")
     debts, rounds, voids, events, came, said = 0, 0, 0, [], [], []
-    for _ in range(2500):
+    for _ in range(25000):
+        if _ >= 2500 and debts > 3 and rounds > 5:
+            break  # the cards decide how often there is a debt or a bank
         now += rng.choice([0, .5, 3])
         people = [p for p in t.people.values() if p.token]
         p, roll = rng.choice(people), rng.random()
