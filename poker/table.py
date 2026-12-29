@@ -11,6 +11,7 @@ import unicodedata
 from dataclasses import asdict, dataclass
 from difflib import SequenceMatcher
 from fractions import Fraction
+from functools import lru_cache
 from typing import Annotated, Any, Literal, get_args
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationError, model_validator
@@ -742,6 +743,7 @@ _LOOKALIKES = str.maketrans({
 _GREEK_CAPITALS = str.maketrans("ΗΥ", "HY")
 
 
+@lru_cache(1000)  # asked for every pair of people in every state of a long evening
 def fold_name(name: str) -> str:
     """Two names with the same fold are treated as the same name."""
     text = unicodedata.normalize("NFKD", unicodedata.normalize("NFKD", name).casefold()).translate(_LOOKALIKES)
