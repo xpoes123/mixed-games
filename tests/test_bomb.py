@@ -104,7 +104,7 @@ def test_random_bomb_pots(game):
 
         me = rng.choice([None, *seats])
         obj = hf.dump_hand(hand, me)
-        assert (obj["v"], obj["bomb"]) == (19 if game == "crayfish" else 21 if game == "pass49" else 14 if game == "tesseract" else 13 if game == "drawmaha49" else 12 if game == "tictacbacc" else 10 if game == "sohe" else 20 if game in APART else 7 if game == "pineapple" else 6 if game == "tictac" else 5 if len(SPLIT.get(game, "")) == 2 else 4, bomb) and fits(obj, SCHEMA, SCHEMA) and hf.loads(hf.dumps(obj)) == ([obj], [])
+        assert (obj["v"], obj["bomb"]) == (24 if hand.places > 1 else 19 if game == "crayfish" else 21 if game == "pass49" else 14 if game == "tesseract" else 13 if game == "drawmaha49" else 12 if game == "tictacbacc" else 10 if game == "sohe" else 20 if game in APART else 7 if game == "pineapple" else 6 if game == "tictac" else 5 if len(SPLIT.get(game, "")) == 2 else 4, bomb) and fits(obj, SCHEMA, SCHEMA) and hf.loads(hf.dumps(obj)) == ([obj], [])
         assert hf.compile_hand(obj).steps[-1]["stacks"] == hand.stacks()
         to_js.append((record(hand, start, me) | {"bomb": bomb}, obj))
     assert all(tally[k] for k in ("all in from the ante", "side pots", *(["twice"] * (game not in DICE)), "fold", "short", "everybody")) and bool(tally["draw"]) == (game in (*DRAWS, "sodraw", "sodrawbacc")), tally

@@ -57,7 +57,7 @@ const WORDS = {
   sodrawbacc: { kin: "Seven cards: two play Hold'em, five play Drawmabacc. Four parts of the pot.", ex: { you: SEVEN, board: BOARD, use: [FLUSH, NINES, PAIR, EIGHT] } },
   drawmaha: { kin: "Omaha with five cards and a draw. The five you hold are worth half.", ex: { you: FIVE, board: BOARD, use: [FLUSH, PAIR] } },
   drawmaha49: { kin: "Drawmaha, but your five cards play for points. 49 is the most.", ex: { you: FIVE, board: BOARD, use: [FLUSH, SUM] } },
-  pass49: { kin: "Omaha, most points, fewest points. You pass cards to the left: three, two, then one.", ex: { you: FIVE, board: BOARD, use: [FLUSH, SUM, SUM] } },
+  pass49: { kin: "Omaha, most points, fewest points. You pass cards on: three, two, then one.", ex: { you: FIVE, board: BOARD, use: [FLUSH, SUM, SUM] } },
   omahabac: { kin: "Omaha with five cards. The three your Omaha hand leaves play baccarat.", ex: { you: FIVE, board: BOARD, use: [FLUSH, EIGHT] } },
   omahajack: { kin: "Omaha with five cards. The three your Omaha hand leaves play blackjack.", ex: { you: FIVE, board: BOARD, use: [FLUSH, EIGHTEEN] } },
   drawmabacc: { kin: "Drawmaha. The three cards your Omaha hand leaves play baccarat.", ex: { you: FIVE, board: BOARD, use: [FLUSH, PAIR, EIGHT] } },

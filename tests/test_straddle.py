@@ -121,7 +121,7 @@ def test_random_hands_of_every_game_with_one(game):
         assert sum(h.stacks().values()) == sum(start.values())
         me = rng.choice(list(start))
         obj = hf.dump_hand(h, me)
-        assert obj["v"] == {"sohe": 10, "sobacc": 20, "sojack": 20, "sodraw": 20, "sodrawbacc": 20, "tictacbacc": 12, "drawmaha49": 13, "tesseract": 14, "pass49": 21, "auction": 18, "auctionplo": 18, "auctionbacc": 18, "crayfish": 19}.get(game, 9) and hf.loads(hf.dumps(obj)) == ([obj], [])
+        assert obj["v"] == (24 if h.places > 1 else {"sohe": 10, "sobacc": 20, "sojack": 20, "sodraw": 20, "sodrawbacc": 20, "tictacbacc": 12, "drawmaha49": 13, "tesseract": 14, "pass49": 21, "auction": 18, "auctionplo": 18, "auctionbacc": 18, "crayfish": 19}.get(game, 9)) and hf.loads(hf.dumps(obj)) == ([obj], [])
         assert hf.compile_hand(obj).steps[-1]["stacks"] == h.stacks()
         records.append(record(h, start, me))
         want.append(obj)

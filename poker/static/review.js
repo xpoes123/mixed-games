@@ -1,7 +1,7 @@
 // Hand history: records hands from the states this browser gets, replays them, and counts your numbers.
 // Hands are kept in this browser only. Nothing here talks to the server.
 import { byDice, countOf, paid, partsWon } from "./ending.js";
-import { gameOf as factsOf } from "./recipes.js";
+import { gameOf as factsOf, passWords, passesTo } from "./recipes.js";
 import { GAMES, LIMITS, anonymize, cutOf, fromRecord, halves, inPlay, outline, parse, steps, stringify } from "./handfile.js";
 import { num, payLine, signed } from "./money.js";
 import { KIND, ORDER, YOURS, count, measure, none, order, players, potSteps, press, pressSize, test, would } from "./review-filters.js";
@@ -54,7 +54,7 @@ export function capture(hand, state, shown = {}, rabbit = null, pays = [], squid
   const offered = log.findLast((e) => (e.type === "draw_open" || e.type === "draw_keep") && e.seat === me?.seat)?.type === "draw_open";
   if (log.length && me && !offered && hasDraw(hand.game) && me.cards.every((c) => "visible" in c) && me.cards.length === full && known(names(me.cards)) === full) held[log.filter((e) => e.type === "draw" && e.seat === me.seat).length] = names(me.cards);
   return {
-    id: hand.hand, at: state.now, game: hand.game, ...(SEVEN.includes(hand.game) ? { v: 2 } : {}), ...(facts?.own ? { name: hand.name.replace(/, double board$/, "") } : {}), ...(hand.kind ? { kind: hand.kind } : {}), ...(hand.bomb ? { bomb: hand.bomb } : {}), ...(hand.by_dice ? { by_dice: { kind: hand.by_dice.kind, thrown: hand.by_dice.thrown.map(({ seat, n }) => ({ seat, n })) } } : {}), ...(hand.double ? { double: true } : {}), ...(hand.rake ? { rake: hand.rake } : {}), ...(state.table.cents ? { cents: true } : {}), held: Array.from(held, (x) => x || null), button: hand.button, stakes, sure: !hand.done, vague,
+    id: hand.hand, at: state.now, game: hand.game, ...(SEVEN.includes(hand.game) ? { v: 2 } : {}), ...(facts?.own ? { name: hand.name.replace(/, double board$/, "") } : {}), ...(hand.kind ? { kind: hand.kind } : {}), ...(hand.bomb ? { bomb: hand.bomb } : {}), ...(hand.by_dice ? { by_dice: { kind: hand.by_dice.kind, thrown: hand.by_dice.thrown.map(({ seat, n }) => ({ seat, n })) } } : {}), ...(hand.double ? { double: true } : {}), ...(hand.places ? { places: hand.places } : {}), ...(hand.rake ? { rake: hand.rake } : {}), ...(state.table.cents ? { cents: true } : {}), held: Array.from(held, (x) => x || null), button: hand.button, stakes, sure: !hand.done, vague,
     me: me?.seat ?? null, ...(me?.passed ? { passed: me.passed.map((x) => ({ ...x })) } : {}), // only the server's word to you: what you passed and got
     players: hand.players.map((p) => ({
       seat: p.seat, name: p.name, start: start[p.seat] ?? null, end: hand.done ? p.stack : null,
@@ -237,8 +237,8 @@ function sentence(s, hand, who, open = true) {
     case "split": {
       return a.cards[0] === "??" ? say("split", "splits", ` for Hold'em and Omaha`) : say("keep", "keeps", ` ${a.cards.join(" ")} for Hold'em`);
     }
-    case "pass": { // to the next one still in. `open`: with the cards, if they are known
-      const { seats } = hand, at = seats.findIndex((p) => p.seat === s.seat), to = who([...seats.slice(at + 1), ...seats.slice(0, at)].find((p) => !s.folded.includes(p.seat)).seat);
+    case "pass": { // `open`: with the cards, if they are known
+      const to = who(passesTo(s.seat, hand.seats.map((p) => p.seat).filter((x) => !s.folded.includes(x)), hand.places));
       return say("pass", "passes", ` ${open && a.cards[0] !== "??" ? a.cards.join(" ") : a.cards.length} to ${to ?? "you"}`);
     }
     case "draw_keep": { // the card was dealt right before
@@ -1016,7 +1016,7 @@ export function mountReview(root, { code, art: drawings, unit = () => "chips", e
     if (last && wins.length) text = [text, ...bust(f, hand)].join(wins.length > 2 ? "\n" : ". ");
     if (s.type === "pass") { // all at once: who gave what to whom is news only where you know the cards
       const all = group.filter((x) => x.type === "pass");
-      text = [`Everybody passes ${hand.actions[i].cards.length} to the left`, ...all.filter((x) => hand.actions[x.n - 1].cards[0] !== "??").map((x) => sentence(x, hand, who))].join(all.length > 2 ? "\n" : ". ");
+      text = [passWords(hand.actions[i].cards.length, hand.places, hand.seats.length - s.folded.length), ...all.filter((x) => hand.actions[x.n - 1].cards[0] !== "??").map((x) => sentence(x, hand, who))].join(all.length > 2 ? "\n" : ". ");
     }
     if (s.type === "street") text = cap(s.street);
     if (s.type === "board") text = `${cap(s.street)} dealt${hand.actions[i].run ? `, ${RUN[hand.actions[i].run]} board` : ""}`;

@@ -125,7 +125,7 @@ def record(hand, start, me, shown=None):
     """What the browser has: the state's hand, with names and starting stacks added."""
     view = plain(hand.view(me))
     return {"id": view["hand"], "game": view["game"], "button": view["button"], "stakes": asdict(hand.stakes), "me": me,
-            "board": view["board"], **{k: view[k] for k in ("boards", "kind", "bomb", "by_dice", "double", "rake") if k in view}, **({"lots": view["auction"]["lots"]} if "auction" in view else {}), "log": view["log"], "wins": view["wins"], "shown": shown or {}, **({"dice": [d["n"] for d in view["dice"]["thrown"]]} if "dice" in view else {}),
+            "board": view["board"], **{k: view[k] for k in ("boards", "kind", "bomb", "by_dice", "places", "double", "rake") if k in view}, **({"lots": view["auction"]["lots"]} if "auction" in view else {}), "log": view["log"], "wins": view["wins"], "shown": shown or {}, **({"dice": [d["n"] for d in view["dice"]["thrown"]]} if "dice" in view else {}),
             "players": [{"seat": p["seat"], "name": f"Seat {p['seat']}", "stack_start": start[p["seat"]], "end": p["stack"],
                          "cards": p["cards"], "folded": p["folded"], "shown": p["shown"]} for p in view["players"]],
             "passed": next((p["passed"] for p in view["players"] if "passed" in p), [])}
@@ -401,10 +401,10 @@ def test_hands_run_twice_round_trip():
         last = hf.compile_hand(obj).steps[-1]
         assert last["stacks"] == hand.stacks() and last["pot"] == 0 and last["board"] == [c["card"] for c in view["board"]]
         if "boards" not in view:
-            assert obj["v"] == SPLIT_V.get(hand.game, 1) and "boards" not in last and "run" not in text.replace("runs", "")
+            assert obj["v"] == max(24 * (hand.places > 1), SPLIT_V.get(hand.game, 1)) and "boards" not in last and "run" not in text.replace("runs", "")
             continue
         twice += 1
-        assert obj["v"] == SPLIT_V.get(hand.game, 2) and last["boards"] == [[c["card"] for c in b] for b in view["boards"]]
+        assert obj["v"] == max(24 * (hand.places > 1), SPLIT_V.get(hand.game, 2)) and last["boards"] == [[c["card"] for c in b] for b in view["boards"]]
         assert [{k: w[k] for k in w if k != "type"} for w in obj["actions"] if w["type"] == "win"] == view["wins"]
         anonymous = hf.dumps(hf.dump_hand(hand, me, anonymous=True))
         public = open_cards(hand) | {c["card"] for p in hand.view(None)["players"] for c in p["cards"] if "card" in c} | {c for b in last["boards"] for c in b}
@@ -438,6 +438,7 @@ def test_records_of_omaha_49_pass_by_its_old_rules(monkeypatch):
         records = []
         for seed in range(12):
             hand, rng = Hand.new("h", "pass49", [(1, 300), (2, 300), (3, 300)], 1, Stakes(), ask_runs=seed % 3 == 0, double=seed % 3 == 1, flip=100 if seed % 4 == 2 and seed % 3 != 1 else None), random.Random(seed)
+            hand = hand if hand.flip else Hand.load(hand.dump() | {"places": 1})  # so it was then
             while not hand.done:
                 if hand.waiting == "runs":
                     hand.choose_runs(2)

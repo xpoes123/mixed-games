@@ -1,15 +1,19 @@
-"""Omaha 49 Pass: five cards, and before the flop, the turn and the river three, two and one of them go to the next player on the left, all at once.
+"""Omaha 49 Pass: five cards, and before the flop, the turn and the river three, two and one of them go to another player, all at once and equally far.
 Nobody finds out what anybody else passed, and no card is ever lost or twice."""
 import json
 import random
+import shutil
+import subprocess
 from collections import Counter
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from poker import bots
 from poker.engine import CARDS, Hand, IllegalAction
-from poker.games import GAMES, PASSES, SEATS, Stakes
+from poker import handfile as hf
+from poker.games import GAMES, PASSES, SEATS, Stakes, seats_over
 from poker.hands import FewPointsHand, PointsHand, describe
 from poker.server import Server
 from poker.table import Clock, Refused, Table, _show_time, hand_winner
@@ -34,6 +38,11 @@ def to_the_pass(h, name="first pass"):
     return h
 
 
+def over(h, places):
+    """The same hand, dealt to pass so many places over."""
+    return Hand.load(h.dump() | {"places": places})
+
+
 def ready(h):
     return {p["seat"]: p["ready"] for p in h.view(None)["players"] if "ready" in p}
 
@@ -45,7 +54,7 @@ def test_the_numbers_stand_in_one_place():
 
 
 def test_the_streets_one_by_one():
-    h = Hand.new("h", "pass49", [(1, 1000), (2, 1000), (3, 1000)], 3, Stakes())
+    h = over(Hand.new("h", "pass49", [(1, 1000), (2, 1000), (3, 1000)], 3, Stakes()), 1)
     seen = []
     while not h.done:
         v = h.view(None)
@@ -74,7 +83,7 @@ def test_the_streets_one_by_one():
 
 
 def test_folded_players_are_skipped_and_two_swap():
-    h = Hand.new("h", "pass49", [(s, 1000) for s in (0, 2, 4, 5)], 5, Stakes())
+    h = over(Hand.new("h", "pass49", [(s, 1000) for s in (0, 2, 4, 5)], 5, Stakes()), 1)
     h.act(h.to_act, "fold")  # seat 4, left of the big blind
     to_the_pass(h)
     assert h.to_pass == [0, 2, 5] and [h.next_to(s) for s in (0, 2, 5)] == [2, 5, 0]
@@ -90,6 +99,96 @@ def test_folded_players_are_skipped_and_two_swap():
     h.act(0, "bet", 10)
     h.act(5, "fold")
     assert h.done and [e["type"] for e in h.log].count("pass") == 5, "only one is left: nothing is passed"
+
+
+def test_everybody_passes_equally_far():
+    """All cards move round by the same number, never 0, so everybody gives and gets as many, and nothing comes back to the giver."""
+    for players in range(2, 9):
+        for places in range(1, 10):
+            far = seats_over(places, players)
+            assert 1 <= far < players and (far == places or places >= players)
+    assert [seats_over(3, n) for n in (6, 5, 4, 3, 2)] == [3, 3, 3, 1, 1]
+
+
+def test_the_number_goes_on_among_those_left():
+    h = over(Hand.new("h", "pass49", [(s, 1000) for s in (0, 2, 4, 5)], 5, Stakes()), 3)
+    assert [h.next_to(s) for s in (0, 2, 4, 5)] == [5, 0, 2, 4] and h.view(None)["places"] == 3  # three to the left of four is one to the right
+    h.act(h.to_act, "fold")  # seat 4
+    to_the_pass(h)
+    assert [h.next_to(s) for s in (0, 2, 5)] == [2, 5, 0] and h.view(None)["places"] == 3
+    h = over(Hand.new("h", "pass49", [(s, 1000) for s in (0, 2, 4, 5)], 5, Stakes()), 2)
+    to_the_pass(h)
+    before = {s: own(h, s) for s in h.seats}
+    for s in (5, 0, 4, 2):
+        h.act(s, "pass", cards=[0, 1, 2])
+    assert all(set(own(h, b)) >= set(before[a][:3]) for a, b in ((0, 4), (4, 0), (2, 5), (5, 2)))
+    to_the_pass(h, "second pass") if h.view(None)["street"] != "second pass" else None
+    assert h.next_to(0) == 4, "the same number at every pass"
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_the_page_counts_the_same():
+    """The button, the mark and the history say whom before and after: what the engine does."""
+    page, want = Path(__file__).parent.parent / "poker/static/recipes.js", []
+    for n in range(2, 9):
+        for places in range(1, n):
+            h = over(Hand.new("h", "pass49", [(s, 100) for s in range(n)], 1, Stakes()), places)
+            while not h.to_pass:
+                h.act(h.to_act, "fold" if h.to_act % 3 == 2 and h.legal()["fold"] else "check" if h.legal()["check"] else "call")
+            live = sorted(h.to_pass)
+            want.append([places, live, [h.next_to(s) for s in live]])
+    code = f"""const {{ passesTo, passWords }} = await import({json.dumps(page.as_uri())}); const L = {json.dumps(want)};
+      console.log(JSON.stringify([L.map(([p, live]) => live.map((s) => passesTo(s, live, p))), passesTo(4, [1, 4, 6]), passWords(3, 1, 6), passWords(2, 3, 6), passWords(1, 3, 3), passWords(1, undefined, 2)]))"""
+    got = json.loads(subprocess.run(["node", "--input-type=module"], input=code, stdout=subprocess.PIPE, text=True, check=True).stdout)
+    assert got[0] == [to for _, _, to in want] and got[1] == 6
+    assert got[2:] == ["Everybody passes 3 cards to the next player", "Everybody passes 2 cards three seats over", "Everybody passes a card to the next player", "Everybody passes a card to the next player"]
+
+
+def test_the_number_is_drawn_for_every_hand():
+    seen = Counter(Hand.new("h", "pass49", [(s, 100) for s in range(6)], 0, Stakes()).places for _ in range(600))
+    assert set(seen) == {1, 2, 3, 4, 5} and min(seen.values()) > 70
+    assert {Hand.new("h", "pass49", [(1, 100), (2, 100)], 1, Stakes()).places for _ in range(20)} == {1}
+    for game, more in (("plo", {}), ("pass49", {"flip": 50})):  # nothing is passed
+        h = Hand.new("h", game, [(s, 100) for s in range(6)], 0, Stakes(), **more)
+        assert h.places == 1 and "places" not in h.view(None) and "places" not in h.dump()
+    assert Hand.new("h", "o6-9-pass-few", [(s, 100) for s in range(3)], 0, Stakes()).view(None)["places"] in (1, 2)
+    d = Hand.new("h", "pass49", [(1, 100), (2, 100), (3, 100)], 1, Stakes()).dump()
+    for bad in (0, 3, -1, True, "1", 1.0):
+        with pytest.raises(ValueError):
+            Hand.load(d | {"places": bad})
+
+
+def test_a_stored_hand_without_the_number_passes_to_the_left():
+    h = over(Hand.new("h", "pass49", [(s, 1000) for s in range(4)], 3, Stakes()), 1)
+    d = to_the_pass(h).dump()
+    assert "places" not in d and d["v"] == 2
+    old = Hand.load(d)
+    assert old.view(None)["places"] == 1 and [old.next_to(s) for s in range(4)] == [1, 2, 3, 0]
+
+
+def test_a_version_from_before_cancels_a_hand_that_it_would_play_on_wrongly():
+    """It takes only the 2 in `v`. Until cards have been passed it can go on: to the left, which nobody there was told otherwise."""
+    h = to_the_pass(over(Hand.new("h", "pass49", [(s, 1000) for s in range(4)], 3, Stakes()), 2))
+    assert h.dump()["v"] == 2
+    h.act(1, "pass", cards=[0, 1, 2])
+    d = json.loads(json.dumps(h.dump()))
+    assert d["v"] == 102 and Hand.load(d).dump() == d
+    for wrong in ({"v": 2}, {"places": 1}):
+        with pytest.raises(ValueError, match="older rules"):
+            Hand.load(d | wrong)
+
+
+def test_the_hand_file_knows_where_the_cards_went():
+    for places in (1, 2, 3):
+        for seed in range(20):
+            rng = random.Random(f"{places}{seed}")
+            hand = over(Hand.new("h", "pass49", [(s, 300) for s in (1, 2, 4, 6)], rng.choice([1, 2, 4, 6]), Stakes()), places)
+            while not hand.done:
+                choose_cards(hand, rng) or (hand.act(hand.to_act, "fold") if hand.legal()["fold"] and rng.random() < .15 else call(hand))
+            for me in (None, 2):
+                o = hf.dump_hand(hand, me)
+                assert (o["v"], o.get("places")) == ((21, None) if places == 1 else (24, places)) and hf.loads(hf.dumps(o)) == ([o], [])
+                assert hf.compile_hand(o).steps[-1]["stacks"] == hand.stacks() and hf.compile_hand(hf.anonymize(o))
 
 
 def test_what_is_refused():
@@ -231,6 +330,7 @@ def playout(seed, tally, double=False, bomb=None):
     hand, ring = Hand.load(d), sorted(seats, key=lambda s: (s <= button, s))
     hole, folded, chosen, passes = {s: own(hand, s) for s in ring}, set(), {}, 0
     known = {s: [] for s in ring}  # what each has passed and got
+    tally[f"{hand.places} places"] += 1
     calm = rng.choice([.05, .15, .3])
     while not hand.done:
         view, seat = hand.view(None), hand.to_act
@@ -263,8 +363,9 @@ def playout(seed, tally, double=False, bomb=None):
             hand.act(who, "pass", cards=chosen[who])
             if set(chosen) == set(live):
                 gave = {s: sorted((hole[s][c] for c in chosen[s]), key=CARDS.index) for s in live}
+                far = seats_over(hand.places, len(live))
                 for k, s in enumerate(live):
-                    giver, to = live[k - 1], live[(k + 1) % len(live)]
+                    giver, to = live[k - far], live[(k + far) % len(live)]
                     known[s].append({"to": to, "gave": gave[s], "from": giver, "got": gave[giver]})
                     hole[s] = [c for i, c in enumerate(hole[s]) if i not in chosen[s]] + gave[giver]
                 chosen, passes = {}, passes + 1
@@ -301,7 +402,7 @@ def test_no_card_is_ever_lost_or_twice(part):
     tally = Counter()
     for seed in range(part * 400, part * 400 + 400):
         playout(seed, tally)
-    assert all(tally[k] > 5 for k in ("twice", "side pots", "fold", "showdown", "all in", "two", "six", "gave up after a pass")), tally
+    assert all(tally[k] > 5 for k in ("twice", "side pots", "fold", "showdown", "all in", "two", "six", "gave up after a pass", "1 places", "2 places", "5 places")), tally
 
 
 @pytest.mark.parametrize("more", [{"double": True}, {"bomb": 20}, {"double": True, "bomb": 20}])
@@ -415,7 +516,8 @@ def test_who_does_not_choose_passes_by_chance():
     assert set(got) == set(range(5)) and min(got.values()) > 150 and sum(got.values()) == 1200
 
 
-def test_how_somebody_passed_reaches_only_who_got_it():
+@pytest.mark.parametrize("places", [1, 2, 3])
+def test_how_somebody_passed_reaches_only_who_got_it(places):
     """The same hand played with other cards passed gives everybody but the giver the same bytes until the cards move, and those who have not got them the same to the end:
     states, logs, history, game log, the rabbit, after a restart and after a fold, to somebody who is shown a hand too."""
     def play(ways, order=(0, 1, 2, 3)):
@@ -423,7 +525,7 @@ def test_how_somebody_passed_reaches_only_who_got_it():
         host(t, "start")
         d = t.hand.dump()  # the same cards every time
         d["decks"][0] |= {"cards": CARDS, "order": list(range(52)), "salts": [f"{i:032x}" for i in range(52)]}
-        t.hand = Hand.load(d | {"id": "h"})
+        t.hand = Hand.load(d | {"id": "h", "places": places})
         while not t.hand.to_pass:
             move(t, "check" if t.hand.legal()["check"] else "call")
         told = {i: [] for i in range(4)} | {"events": []}
@@ -458,7 +560,8 @@ def test_how_somebody_passed_reaches_only_who_got_it():
     for i, seat in seats.items():
         t1, b, _ = play([[2, 3, 4] if j == i else [0, 1, 2] for j in range(4)])
         assert {j: seat_of(t1, j) for j in range(4)} == seats and a["events"] == b["events"]
-        taker = next(j for j in seats if seats[j] == min((s for s in seats.values() if s > seat), default=min(seats.values())))
+        ring = sorted(seats.values())
+        taker = next(j for j in seats if seats[j] == ring[(ring.index(seat) + places) % 4])
         for j in seats:
             if j not in (i, taker):
                 assert a[j] == b[j], "a state told what somebody else passed"

@@ -28,10 +28,16 @@ class Stakes:
 
 # street: (name, cards dealt to each player (d = down, u = up), board cards, is there a draw first, size of the bet)
 # "discard" for the draw: everybody throws one card away, at the same time, and gets none back. "split": everybody says, also at the same time, which of their cards are for which of two hands (Game.cut).
-# "pass3": everybody at the same time chooses three cards for the next player to the left who is still in, and the cards move together when the last one has chosen (passing()).
+# "pass3": everybody at the same time chooses three cards for one other player, and the cards move together when the last one has chosen (passing()). Whom: see seats_over().
 # "die": no card comes. A die is thrown for the board, and 1 to 5 turns that card of it face down, out of the hand. 6, or a card that is out already: nothing happens.
 # Bet "none", on a draw street: no betting. Everybody in turn draws and gets the new cards before the next one decides, and may take a
 # single card face up (Hand.act).
+
+
+def seats_over(places: int, players: int) -> int:
+    """How far to the left everybody's cards go with `players` still in, in a hand that was dealt to pass them `places` seats over. All go equally far, so everybody gets as many as they give.
+    It goes round those left without the giver: with four and `places` 3 to the right, with three of them left 1 to the left. Never 0, which would be back to the giver. The page has the same in recipes.js."""
+    return (places - 1) % (players - 1) + 1
 
 
 def passing(draw) -> int:

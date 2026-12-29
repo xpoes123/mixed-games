@@ -1,4 +1,4 @@
-# Hand files, versions 1 to 23
+# Hand files, versions 1 to 24
 
 One JSON format for a finished hand of any of our games: written by the reviewer, read back by the reviewer, by `python -m poker.handfile`
 or by anyone else. Shape: `docs/hand.schema.json`. Code: `poker/static/handfile.js` (browser) and `poker/handfile.py` (command line, full rules).
@@ -32,7 +32,7 @@ Every field below is required unless marked optional. **Unknown fields are refus
 **Version 15 is not used any more.** It had SOHE with seven cards in another way (three cards for baccarat or blackjack, or five without Omaha). A hand of `sobacc`, `sojack` or `sodraw` from before version 20 is
 refused, and the message says why. A game's name may have 48 characters since then.
 
-**Version 16 adds Omaha 49 Pass**: `draw` may be `pass1` to `pass6`, how many cards everybody passes to the next player on the left who is still in, and the action `pass`. Writers use `16` for every hand of such a game but a flip. All of version 13 is in it.
+**Version 16 adds Omaha 49 Pass**: `draw` may be `pass1` to `pass6`, how many cards everybody passes to another player, and the action `pass`. Writers use `16` for every hand of such a game but a flip. All of version 13 is in it.
 
 **Version 17 adds rake**: one action, `rake`, right before the first `win`, and `rake` in a `gap`: chips that nobody won. Writers use `17` for every hand from which some was taken. All of version 15 is in it. (16 is not used yet.)
 
@@ -53,11 +53,14 @@ recipes to replay it. `name`, up to 140 characters, is what the table called it,
 
 **Version 23 adds dice bombs**: one field, `by_dice`, in a bomb pot in which everybody's die says how much they put in, how many cards they get, or both. Writers use `23` for every such hand. All of version 22 is in it.
 
+**Version 24 adds `places`**: in a game with a pass, how many places over everybody's cards go. Writers use `24` for every hand in which that is not 1. All of version 23 is in it.
+
 | Field | |
 |---|---|
 | `v` | `1`, `2` if the hand was run twice, `3` for the games of version 3, `4` for a bomb pot, `5` for the games of version 5, `6` for those of version 6, `7` for those of version 7, `8` at a table with cents, `9` with a straddle, `10` for those of version 10, `11` for those of version 11, `12` for those of version 12, `13` for those of version 13, `14` for those of version 14, `15` for those of version 15, `16` for those of version 16, `17` for one with rake, `18` for one with an auction, `19` for one with dice, `20` for those of version 20, `21` for those of version 21, `22` for a game that somebody put together, `23` for a dice bomb. A hand has the highest version that any word in it needs |
 | `bomb` | from version 4, only in a bomb pot: the ante in chips. Written after `stakes` |
 | `by_dice` | from version 23, only with `bomb`: `{"kind": "both", "numbers": [6, 1, 3]}`, the dice in the order of `seats`. See A dice bomb. Written after `bomb` |
+| `places` | from version 24, only in a game with a pass, 2 up to one less than the number of `seats`: where the cards go, see `pass`. Left out it is 1. Written after `by_dice` |
 | `cents` | from version 8, `true` or left out: amounts are hundredths. Written before `button` |
 | `id` | optional. Hand id, up to 40 of `A-Z a-z 0-9 _ -` |
 | `at` | optional. When it was played, epoch ms |
@@ -109,7 +112,7 @@ player's whole bet on this street after the action. New here compared with the l
 | `draw_keep` | `seat keep` | | version 3: `true` keeps the open card, it stays up. `false` throws it away, and one more is dealt `down` |
 | `discard` | `seat cards` | | version 7: the one card thrown away for good |
 | `split` | `seat cards` | | version 10: the two cards for Hold'em; the others are for Omaha |
-| `pass` | `seat cards` | | version 16: the cards for the next player on the left who is still in. One for each player still in, from the left of the button, and only after the last one do all of them move. With `??` it is not known which cards went, so from there on nobody knows who has the giver's other cards either, until somebody shows or passes them by name |
+| `pass` | `seat cards` | | version 16: the cards for the player `(places - 1) mod (n - 1) + 1` places to the left, counted among the `n` still in, so for the next one without `places`. One for each player still in, from the left of the button, and only after the last one do all of them move. With `??` it is not known which cards went, so from there on nobody knows who has the giver's other cards either, until somebody shows or passes them by name |
 | `auction` | `lots` (lists of cards) | | version 18: once, when everybody has the cards of their own. The open cards in the middle: a lot for each player and one more |
 | `bid` | `seat amount` | added; in the main pot, never a bet to match. `0` for no bid | version 18: everybody once, the highest first |
 | `take` | `seat cards` | | version 18: in the order of the bids, a whole lot. The table saw it, so it is never `"??"` |
@@ -165,14 +168,14 @@ A state is the table **after** the action. Objects are keyed by seat number:
 ```js
 {id?, at?, game: "nlhe", stakes: table.stakes, button, me: seat | null,
  players: [{seat, name, stack_start, cards, held?, end?, folded?, shown?}],
- board, boards?, kind?, bomb?, by_dice?, double?, log: hand.log, wins: hand.wins, rake?, shown: {seat: cards}?, complete: true}
+ board, boards?, kind?, bomb?, by_dice?, places?, double?, log: hand.log, wins: hand.wins, rake?, shown: {seat: cards}?, complete: true}
 ```
 - Cards may be strings or the server's card objects; only `card` is read, `{"down": true}` becomes `"??"`. `stack_start` is before the blinds
   (`start` works too). `shown` is `state.shown` (`extra` works too).
 - `cards`: the most you saw of that hand, in the server's order. For stud keep the up cards of players who folded: the server stops sending them.
 - `held`: draw games only, your own cards after each number of draws: `[[before any draw], [after draw 1], ...]`, `null` for what you did not see. Gaps are filled from the entries around them where that is certain;
   otherwise your cards before the last draw stay `"??"`.
-- `boards`, `kind`, `bomb`, `by_dice`, `double` and `rake` as in `state.hand`: a hand run twice, a flip, a bomb pot.
+- `boards`, `kind`, `bomb`, `by_dice`, `places`, `double` and `rake` as in `state.hand`: a hand run twice, a flip, a bomb pot.
 - `return` is worked out here, since the log has none. `results` too, unless `complete` is `false`.
 - `complete: false`: `log` may stop anywhere or be empty. `board`, `cards`, `wins` and each `end` then go into the `gap`. End stacks that do not add up are dropped.
 
@@ -359,7 +362,7 @@ Files already saved must keep loading, unchanged, for good.
 - **A new game** that fits the words above (Big O, badugi, 2-7 single draw, no-limit stud) needs a new `key` and its rules. No new version: files carry
   their rules, so the current reader replays it at once. Add it to `GAMES` in both readers, with a fixture. Never change the rules of a key that is in use:
   a house variant is a new key (`plo5`, `lhe_cap5`).
-- **A new word** (an action, field, hand type, opening rule: a kill pot) makes a new version, as running it twice made `2`, the split pot games `3`, bomb pots `4`, three parts `5`, the square of nine cards `6`, the discard `7`, cents `8`, straddles `9`, the split `10`, two boards all along `11`, passing `16` and dice bombs `23`. Old readers then refuse the file with a clear message
+- **A new word** (an action, field, hand type, opening rule: a kill pot) makes a new version, as running it twice made `2`, the split pot games `3`, bomb pots `4`, three parts `5`, the square of nine cards `6`, the discard `7`, cents `8`, straddles `9`, the split `10`, two boards all along `11`, passing `16`, dice bombs `23` and passing further than to the next player `24`. Old readers then refuse the file with a clear message
   instead of replaying it wrongly. New readers keep reading the older ones by filling in what they meant.
 - An action's meaning, above all what `amount` means, never changes. If it has to, it gets a new name.
 - Both readers, the schema, this page and one good and one broken fixture change in the same commit.

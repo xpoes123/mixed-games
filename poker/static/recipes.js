@@ -122,6 +122,13 @@ export function gameOf(key) {
   }
   return facts.get(key);
 }
+/** How far to the left everybody's cards go with `players` still in, in a hand dealt to pass them `places` seats over: the same as seats_over in poker/games.py. */
+export const seatsOver = (places = 1, players = 2) => (places - 1) % (players - 1) + 1;
+/** Who gets the cards of `seat`. seats: those still in, in rising order. */
+export const passesTo = (seat, seats, places) => seats[(seats.indexOf(seat) + seatsOver(places, seats.length)) % seats.length];
+const FAR = ["", "", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+/** What everybody does with n cards, in a sentence. */
+export const passWords = (n, places, players) => { const far = seatsOver(places, players); return `Everybody passes ${n === 1 ? "a card" : `${n} cards`} ${far === 1 ? "to the next player" : `${FAR[far]} seats over`}`; };
 /** The equal parts of a split pot, named as in wins[].half. Null in a game without. */
 export const splitOf = (key) => gameOf(key)?.split || null;
 

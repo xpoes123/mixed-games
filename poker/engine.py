@@ -11,7 +11,7 @@ from dataclasses import asdict
 from pokerkit import Automation, BettingStructure, Card, Deck, Mode, Opening, Pot, RankOrder, State, Street
 from pokerkit import state as ops
 
-from poker.games import CAP, CHANGED, MOST_BID, Stakes, can_straddle, flip_streets, game as game_of, name_of, passing, playable
+from poker.games import CAP, CHANGED, MOST_BID, Stakes, can_straddle, flip_streets, game as game_of, name_of, passing, playable, seats_over
 from poker.hands import RANKS, best_lot, describe, halves, hand_type, usual
 
 # PokerKit's warnings can contain cards, and Python prints warnings to stderr.
@@ -332,6 +332,12 @@ def seal(salt: str, i: int, card: str) -> str:
     return hashlib.sha256(bytes.fromhex(salt) + bytes([i]) + card.encode()).hexdigest()
 
 
+def _rules(game: str, places: int, actions: list) -> int:
+    """The number of the rules a stored hand was played by. Cards that did not go to the next player on the left have another one: a version from before `places` would give them to somebody else,
+    so it must cancel the hand, and all bets go back."""
+    return CHANGED.get(game, 1) + 100 * (places > 1 and any(a[1] == "pass" for a in actions))
+
+
 class Hand:
     @classmethod
     def new(cls, hand_id: str, game: str, seats: list[tuple[int, int]], button: int, stakes: Stakes,
@@ -347,19 +353,19 @@ class Hand:
         `by_dice`: a dice bomb. Everybody's die is thrown before the deal. "pay": they put in `bomb` times their number. "cards": all put in `bomb` and get as many cards as their
         number. "both": both. With cards by number the game is Hold'em, and the best five of all your cards and the board count."""
         return cls(hand_id, game, seats, button, stakes, [_new_deck()], ask_runs, flip, bomb, straddle, double, rake, _new_dice(game_of(game).dice if playable(game) else 0), name, hold,
-                   by_dice, _new_dice(len(seats)) if by_dice else ())
+                   by_dice, _new_dice(len(seats)) if by_dice else (), 1 + secrets.randbelow(max(1, len(seats) - 1)))
 
     @classmethod
     def load(cls, d: dict) -> "Hand":
         if d["game"] in _STORED:  # from before
             raise ValueError("the rules of this game have changed")
-        if d.get("v", 1) != CHANGED.get(d["game"], 1):
+        if d.get("v", 1) != _rules(d["game"], d.get("places", 1), d["actions"]):
             raise ValueError("a hand of older rules")  # the server cancels it and all bets go back
         rolls = d.get("by_dice"), d.get("numbers", ())
         if rolls[0]:
             d = {**d, "game": d["game"].removesuffix(BY_DICE)}
         hand = cls(d["id"], next((k for k, v in _STORED.items() if v == d["game"]), d["game"]), d["seats"], d["button"], Stakes(**d["stakes"]), d["decks"], d.get("ask_runs", False),
-                   d.get("flip"), d.get("bomb"), d.get("straddle", False), d.get("double", False), d.get("rake"), d.get("dice", []), d.get("name"), d.get("hold", False), *rolls)
+                   d.get("flip"), d.get("bomb"), d.get("straddle", False), d.get("double", False), d.get("rake"), d.get("dice", []), d.get("name"), d.get("hold", False), *rolls, d.get("places", 1))
         for seat, action, amount, cards, *flag in d["actions"]:
             if action == "runs":
                 hand.choose_runs(amount)
@@ -376,14 +382,15 @@ class Hand:
         return hand
 
     def dump(self) -> dict:
-        return {"v": CHANGED.get(self.game, 1), "id": self.id, "game": _STORED.get(self.game, self.game) + BY_DICE * bool(self.by_dice), "seats": [list(s) for s in self.start], "button": self.button,
+        return {"v": _rules(self.game, self.places, self.actions), "id": self.id, "game": _STORED.get(self.game, self.game) + BY_DICE * bool(self.by_dice), "seats": [list(s) for s in self.start], "button": self.button,
                 "stakes": asdict(self.stakes), "ask_runs": self.ask_runs, "flip": self.flip, "bomb": self.bomb, "straddle": self.straddle, "double": self.double,
                 **({"rake": list(self.rake)} if self.rake else {}), **({"name": self.name} if self.name else {}), **({"dice": [dict(d) for d in self.dice]} if self.dice else {}), **({"hold": True} if self.hold else {}),
                 **({"by_dice": self.by_dice, "numbers": [dict(d) for d in self.numbers]} if self.by_dice else {}),
+                **({"places": self.places} if self.places > 1 else {}),
                 "decks": [{k: list(v) for k, v in d.items()} for d in self.decks],
                 "actions": [list(a) for a in self.actions]}
 
-    def __init__(self, hand_id, game, seats, button, stakes, decks, ask_runs, flip=None, bomb=None, straddle=False, double=False, rake=None, dice=(), name=None, hold=False, by_dice=None, rolls=()):
+    def __init__(self, hand_id, game, seats, button, stakes, decks, ask_runs, flip=None, bomb=None, straddle=False, double=False, rake=None, dice=(), name=None, hold=False, by_dice=None, rolls=(), places=1):
         """Use new() or load()."""
         numbers = [s for s, _ in seats]
         if not playable(game):
@@ -413,6 +420,10 @@ class Hand:
         self.straddle = straddle
         if flip:  # nothing to decide, so no draw either: the cards dealt count
             self.rules = {**self.rules, "streets": flip_streets(game)}
+        if type(places) is not int or not 1 <= places < len(seats):
+            raise ValueError("bad places")
+        self.passes = any(passing(street[3]) for street in self.rules["streets"])  # not in a flip
+        self.places = places if self.passes else 1  # drawn like the deck, and everybody sees it from the deal on
         ring = sorted(self.start, key=lambda s: (s[0] <= button, s[0]))  # left of the button first, the button last
         self.seats = [s for s, _ in ring]
         n = len(ring)
@@ -790,9 +801,9 @@ class Hand:
         return [n for i, n in enumerate(self.seats) if self.state.statuses[i] and i not in self.chosen] if self._choosing else []
 
     def next_to(self, seat: int) -> int:
-        """Who gets what `seat` passes: the next one to the left who is still in."""
-        n, i = len(self.seats), self.seats.index(seat)
-        return next(self.seats[(i + k) % n] for k in range(1, n) if self.state.statuses[(i + k) % n])
+        """Who gets what `seat` passes: so many places to the left among those still in as games.seats_over() says."""
+        left = [n for i, n in enumerate(self.seats) if self.state.statuses[i]]
+        return left[(left.index(seat) + seats_over(self.places, len(left))) % len(left)]
 
     def stacks(self) -> dict[int, int]:
         return dict(zip(self.seats, map(sum, zip(self.state.stacks, self.aside))))
@@ -1048,7 +1059,7 @@ class Hand:
         mine = {} if viewer is None else ({"passed": [dict(p) for p in self.passed[viewer]]} if self.passed[viewer] else {}) \
             | ({"passing": sorted((self.held[viewer][c][0] for c in self.chosen[viewer]), key=CARDS.index)} if viewer in self.chosen else {})
         return {
-            "hand": self.id, "game": self.game, "name": self.rules["name"], **({"kind": "flip"} if self.flip else {}), "bomb": self.bomb, **({"double": True} if self.double else {}), "button": self.button, "turn": self.turn,
+            "hand": self.id, "game": self.game, "name": self.rules["name"], **({"kind": "flip"} if self.flip else {}), "bomb": self.bomb, **({"double": True} if self.double else {}), **({"places": self.places} if self.passes else {}), "button": self.button, "turn": self.turn,
             "to_act": self.to_act, "done": self.done, "street": self.rules["streets"][self.street][0],
             "board": [self._face(c) for c in self._board()],
             **({"boards": [[self._face(c) for c in self._board(run)] for run in (1, 2)]} if self.state.board_count == 2 else {}),

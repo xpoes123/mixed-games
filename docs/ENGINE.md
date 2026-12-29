@@ -44,6 +44,7 @@
 ## Streets on which everybody passes cards: Omaha 49 Pass
 - `games.PASSES` = `(3, 2, 1)`; the streets have the draw `"pass3"`, `"pass2"`, `"pass1"`, and `games.passing(draw)` is the number.
 - Nobody is `to_act`. `hand.to_pass` has the seats that have not chosen, `legal(seat)` gives their `pick`, `act(seat, "pass", cards=[...])` is taken in any order. `turn` counts the choices only when all are in.
+- `Hand.new` draws `places`; `view()["places"]` has it in a game with a pass, and `games.seats_over(places, players)` says how far that is among those still in.
 - With the last one all cards move together to `next_to(seat)`. PokerKit has no such move: `_State.passed(hands)` sets the hole cards, after asserting that they are the same cards as before, and marks everybody as standing pat.
   `held` moves along, so seals and salts stay with their cards.
 - `usual_pick(seat)` draws the cards by chance. `passed` keeps who gave what to whom, for `view(seat)` of those two only.
