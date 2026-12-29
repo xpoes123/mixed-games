@@ -1,0 +1,54 @@
+# All tests on GitHub's machines, by hand only: Actions > Tests > Run workflow. It says whether a commit is good. It makes no release, and no server listens to it: see docs/CI.md.
+name: Tests
+on: workflow_dispatch
+permissions: {}
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  PIP_DISABLE_PIP_VERSION_CHECK: 1
+
+jobs:
+  pytest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - run: |
+          pip install --only-binary=:all: --no-deps -r deploy/constraints.txt && pip install pytest==9.2.0 pytest-xdist==3.9.0
+      - run: python -m pytest -q -n 4 --dist loadgroup --no-loadscope-reorder
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+          POKER_SHARD: ${{ matrix.part }}/6
+
+  browsers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: |
+          python -m venv .venv && .venv/bin/pip install --only-binary=:all: --no-deps -r deploy/constraints.txt
+      - run: pip install playwright==1.59.0 && playwright install --with-deps --only-shell chromium
+      - run: python tools/e2e.py
+      - run: .venv/bin/python tools/survive.py restart --rounds 4

@@ -101,19 +101,26 @@ def pytest_terminal_summary(terminalreporter):
 
 def pytest_collection_modifyitems(config, items):
     """With several workers: the longest tests first, so that none of them is still running when all others are done.
-    Tests that share an expensive fixture of their file go to one worker, together. slow.txt only sets the order: what is missing there comes last."""
-    if not hasattr(config, "workerinput"):
+    Tests that share an expensive fixture of their file go to one worker, together. slow.txt only sets the order: what is missing there comes last.
+    POKER_SHARD=2/6 leaves the second of six parts that take about as long as each other, for six machines."""
+    shard = os.environ.get("POKER_SHARD")
+    if not hasattr(config, "workerinput") and not shard:
         return
     seconds = {name: float(n) for n, name in (line.split(" ", 1) for line in SLOW.read_text().splitlines())}
-    took = {}
+    took, unit_of = {}, {}
     for item in items:
         shared = sorted({x for x in item.fixturenames if x in ("played", "played_js", "menu")})
         unit = f"{item.path.stem}-{shared[0]}" if shared else item.nodeid
         if shared:
             item.add_marker(pytest.mark.xdist_group(unit))
-        item.stash[UNIT] = unit
-        took[unit] = took.get(unit, 0) + seconds.get(item.nodeid, 0)
-    items.sort(key=lambda item: -took[item.stash[UNIT]])
-
-
-UNIT = pytest.StashKey[str]()
+        unit_of[item] = unit
+        took[unit] = took.get(unit, 0) + seconds.get(item.nodeid, .05)
+    items.sort(key=lambda item: -took[unit_of[item]])
+    if shard:
+        part, parts = map(int, shard.split("/"))
+        assert 1 <= part <= parts
+        sums, place = [0.] * parts, {}
+        for unit in dict.fromkeys(unit_of[item] for item in items):
+            place[unit] = n = sums.index(min(sums))
+            sums[n] += took[unit]
+        items[:] = [item for item in items if place[unit_of[item]] == part - 1]
