@@ -185,6 +185,7 @@ none -> pending -> member, or declined. Host sees name and requested stack, may 
 - Names are unique per table, with lookalike letters treated as equal, so nobody can pose as someone already seated.
   A name uses one script, and no invisible or rare look-alike letters.
 - After a no that cookie waits 5 minutes, after the second and any later one 30, and nobody is shut out for good; being let in clears it. The page says whether they were declined or removed and when they can ask again, also after a reload. Only that browser is told.
+- Two open requests under the same name: at each the host has "Same person" in place of "Decline" (`decline` with `same`). It takes that request away without a wait; the other stays. Before, the no to somebody's second device shut them out.
 - A request that is older than 2 minutes shows its age to the host. The host can lock the table to new requests.
 - The host may name a co-host, who can approve and decline new people, answer other players' rebuys (never their own, never more than was asked), and nothing else. Only the host can hand an existing seat to a new device. Nobody new is ever approved automatically; for who had a seat tonight see A seat again.
 - What is new is told once in each browser, from `static/news.js`, which is written by hand for every update. While the table waits the list comes by itself, in a running game a line at the notices when you

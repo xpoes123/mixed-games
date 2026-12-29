@@ -828,7 +828,7 @@ function playersView(send, code, now, log) {
       if (same.value && !sameField.hidden) extra.line = same.value;
       run(send("approve", { request: r.id, stack, ...extra }), e.currentTarget, "", extra.name && { invalid: NAME });
     }, "btn white");
-    const no = button("Decline", (e) => run(send("decline", { request: r.id }), e.currentTarget));
+    const no = button("", (e) => run(send("decline", { request: r.id, ...(r.twice && { same: true }) }), e.currentTarget));
     const give = button("", () => askGiveSeat(send, r, now().people.find((p) => p.id === r.same_name_as)), "btn wide");
     const form = el("div", {}, el("div", { class: "two" }, field("Chips", chips), field("Credit line", top)), sameField, before, seatField);
     const pair = el("div", { class: "pair" }, no, yes);
@@ -870,6 +870,7 @@ function playersView(send, code, now, log) {
         renameField.hidden = !twin || !!r.replaces;
         yes.hidden = !!r.replaces;
         seatField.hidden = s.full;
+        text(no, r.twice ? "Same person" : "Decline");
         text(yes, s.full && !r.watch ? "Put in line" : "Approve");
         form.hidden = yes.hidden || r.watch;
         const near = r.back ? [] : s.ledger.filter((x) => r.near?.includes(x.person)), key = JSON.stringify(near.map((x) => [x.person, x.name]));

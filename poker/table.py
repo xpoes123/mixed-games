@@ -511,6 +511,10 @@ class RequestId(Msg):
     request: Id
 
 
+class Decline(RequestId):
+    same: bool = False  # the same person asks from another device too: this request goes, and nobody is shut out
+
+
 class Target(Msg):
     person: Id
 
@@ -691,7 +695,7 @@ COMMANDS: dict[str, tuple[str, type[Msg]]] = {
     "bankroll": ("member", Bankroll),
     "top_up": ("member", TopUp),
     "approve": ("approve", Approve),
-    "decline": ("approve", RequestId),
+    "decline": ("approve", Decline),
     "wait_first": ("approve", RequestId),  # the wait list: `request` is what they came with
     "wait_off": ("approve", RequestId),
     "rebuy_answer": ("approve", RebuyAnswer),
@@ -1008,11 +1012,11 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         self.own_until: float | None = None
         # Memory only too: the board cards that would have come, until the next deal. The rest of the deck is gone.
         self.hunt: list[dict] = []
+        self.no_chips: dict[str, dict] = {}  # person id -> {"amount", "by", "until"}: the host's no to more chips, for their own page only. Memory only
         self.hunt_dice: list[dict] = []  # Crayfish: the dice that were not thrown. Kept like the cards: memory only, until the next deal
         self.luggage: dict[str, list] = {}  # memory only, until the move or two minutes: id -> [SHA-256 of the transfer secret, expires, how their page is set up]
         self.news: dict | None = None  # memory only: what the host changed last, for a notice
         self.held = False  # memory only: an update of the server is coming, so no new hand or flip starts
-        self.no_chips: dict[str, dict] = {}  # person id -> {"amount", "by", "until"}: the host's no to more chips, for their own page only. Memory only
         self.owed_card: dict | None = None  # {"person", "amount"}: won with the bounty card and nobody saw it, and their share of it. SECRET: only they are told
 
     @classmethod
@@ -2022,11 +2026,18 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         view = self.hand.view(None)  # poker, a round with a bank or open-face
         return next((s["stack"] for s in view["players"] if s["seat"] == p.seat), 0)
 
-    def _do_decline(self, p: Person, m: RequestId, now: float) -> None:
-        r = self.requests.pop(m.request, None)
+    def _twin_request(self, r: dict) -> bool:
+        """Is somebody else at the door under the same name?"""
+        return not r["replaces"] and any(x is not r and not x["replaces"] and same_name(x["name"], r["name"]) for x in self.requests.values())
+
+    def _do_decline(self, p: Person, m: Decline, now: float) -> None:
+        r = self.requests.get(m.request)
         if not r:
             raise Refused("no_request")
-        self._refuse(r["token"], now + (DECLINE_WAIT if not self.declined.get(r["token"], (0,))[0] else DECLINED_AGAIN), count=1)
+        if m.same and not self._twin_request(r):
+            raise Refused("illegal")
+        del self.requests[r["id"]]
+        if not m.same: self._refuse(r["token"], now + (DECLINE_WAIT if not self.declined.get(r["token"], (0,))[0] else DECLINED_AGAIN), count=1)
         self._record(now, "decline", request=r["id"], by=p.id)
 
     def _do_kick(self, p: Person, m: Target, now: float) -> None:
@@ -2149,6 +2160,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
             if within and asks:  # the chips need no yes, the rest does
                 self.raises[p.id] = {"limit": asks, "at": now}
         at = now if self.hand or self.next_at is None else max(now, self.next_at)  # while the end is still shown the host's page keeps quiet about it: their time to answer runs from after it
+        self.no_chips = _without(self.no_chips, p.id)
         p.rebuy = {"amount": amount, "at": at, "limit": None if within else asks, "approved": within, "auto": within, "match": m.match}
         self._record(now, "rebuy", person=p.id, amount=amount, limit=m.limit)
         if not self.hand:
@@ -2160,7 +2172,6 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         p.rebuy = None
         self._record(now, "rebuy_cancel", person=p.id)
 
-        self.no_chips = _without(self.no_chips, p.id)
     def _do_rebuy_answer(self, p: Person, m: RebuyAnswer, now: float) -> None:
         target = self._target(m.person)
         if target is p and p.id != self.host:
@@ -2168,6 +2179,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         if not target.rebuy or target.rebuy["approved"]:
             raise Refused("no_rebuy")  # also the second click, or the second of two approvers
         if not m.ok:
+            self.no_chips = {**self.no_chips, target.id: {"amount": target.rebuy["amount"], "by": None if p.id == self.host else p.name, "until": now + NO_CHIPS}}
             target.rebuy = None
             self._record(now, "rebuy_answer", person=target.id, ok=False, amount=None, by=p.id)
             return
@@ -2179,7 +2191,6 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
             raise Refused("own_limit")  # not even the host
         if target.rebuy.get("limit"):
             self.credits = {**self.credits, target.id: target.rebuy["limit"]}
-            self.no_chips = {**self.no_chips, target.id: {"amount": target.rebuy["amount"], "by": None if p.id == self.host else p.name, "until": now + NO_CHIPS}}
         target.rebuy = {**target.rebuy, "amount": amount, "approved": True, "limit": None, "match": target.rebuy.get("match", False) and amount == target.rebuy["amount"]}
         self._record(now, "rebuy_answer", person=target.id, ok=True, amount=amount, by=p.id)
         if not self.hand:
@@ -3939,6 +3950,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
                 "can": [kind for kind, (need, _) in COMMANDS.items() if (self._allowed(me, need, now) or self._fills_in(me, kind, now)) and (self.flips or not kind.startswith("flip_")) and not self._beside_off(kind) and not self._shut(kind) and (not self.over or kind in AFTER)
                         and (kind != "rabbit" or self.hand or self.hunt or self.hunt_dice)],  # nothing to look at: a draw was still to come, or the server restarted
                 "put_out": self.put_out.get(me.id),  # by whom
+                "no_chips": {"amount": no["amount"], "by": no["by"]} if (no := self.no_chips.get(me.id)) and now < no["until"] else None,
                 "held": self._held(me),  # bound in games beside this one, see beside.py
                 "openface": self._openface_own(me, now),
                 "craps": self._craps_own(me),
@@ -3950,7 +3962,6 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
             **self._book_view(me, now),
         }
         view["sweats"] = self._sweats_for(me)
-                "no_chips": {"amount": no["amount"], "by": no["by"]} if (no := self.no_chips.get(me.id)) and now < no["until"] else None,
         if self._face_of(me.id):
             view["openface"] = self._openface_view(me)  # with their own cards
         if view["house"]:
@@ -4015,6 +4026,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
                  "played_before": r["token"] in self.played,
                  "same_name_as": next((p.id for p in self.people.values()
                                        if p.token and same_name(p.name, r["name"])), None),
+                 "twice": self._twin_request(r),
                  # What this very browser left with. Nothing says which name that was under.
                  "back": back,
                  # Names alone, so only a question to the host.

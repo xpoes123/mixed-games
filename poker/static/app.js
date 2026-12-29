@@ -747,13 +747,13 @@ function noticesFor(s) {
     if (r.replaces) continue;
     const old = askedAgo(r.at, room.clock.now()), add = (key, words, ...actions) => out.push({ key, words: old + words, actions });
     const line = !s.table.credit && r.limit > r.stack ? `, and asks for a credit line of ${num(r.limit)}` : "";
-    const twin = s.people.find((p) => p.id === r.same_name_as), no = ["Decline", go("decline", { request: r.id }), "", "no"];
+    const twin = s.people.find((p) => p.id === r.same_name_as), no = r.twice ? ["Same person", go("decline", { request: r.id, same: true }), "", "no"] : ["Decline", go("decline", { request: r.id }), "", "no"]; // the first of two requests under one name: the later one stays
     const more = [r.outside && `That is ${beyond(r.outside, s.table)}.`, r.note && `"${r.note}"`, r.back?.with ? "" : r.back ? `Was here before and left with ${num(r.back.stack)}.` : r.played_before && "Has played here before.",
       !r.back && r.near?.length && `Is it ${s.ledger.find((x) => x.person === r.near[0])?.name}, who left?`].filter(Boolean).join(" ");
     const approve = ["Approve", go("approve", { request: r.id }), "white", "yes"], who = r.watching ? `${r.name}, who is watching,` : r.name;
     if (r.watch && !twin) add(`r${r.id}`, `${r.name} wants to watch. ${more}`, no, approve);
     else if (r.refused) add(`r${r.id}`, `${r.name} asked for a seat already taken. ${twin?.name || "The player"} said it is not them.`, no, ["Look", () => room.panel.open("players"), "white"]);
-    else if (r.wants_back && twin) add(`r${r.id}`, `${twin.name} wants their seat back, on another device.${can("kick") ? "" : ` Only ${host?.name} can give it.`}`, [`Not ${twin.name}`, no[1], "", "no"],
+    else if (r.wants_back && twin) add(`r${r.id}`, `${twin.name} wants their seat back, on another device.${can("kick") ? "" : ` Only ${host?.name} can give it.`}`, [`Not ${twin.name}`, go("decline", { request: r.id }), "", "no"],
       can("kick") ? ["Give it back", () => askGiveSeat(send, r, twin), "white", "yes"] : ["Look", () => room.panel.open("players"), "white"]);
     else if (r.wants_back && !r.back?.with) add(`r${r.id}`, `${r.name} wants a seat back but has none. ${more}`, no, ["Look", () => room.panel.open("players"), "white"]);
     else if (twin) add(`r${r.id}`, `${r.name} wants to come in. ${twin.name} is already seated.`, no,

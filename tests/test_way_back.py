@@ -8,9 +8,10 @@ import time
 import pytest
 
 from poker import server as srv
-from poker.table import digest
+from poker.table import SeatRequest, digest, parse
 from test_privacy_people import clock, pin  # noqa: F401
 from test_server_helpers import FREE, Player, join, site, table, wait_for
+from test_table import NOW, code, host, make
 
 
 @pytest.fixture
@@ -250,3 +251,17 @@ def test_who_watches_sees_no_wish_for_a_seat_and_comes_back_with_their_own_chips
     host.do("approve", request=r["id"])
     assert next(p["stack"] for p in host.wait(lambda st: any(p["name"] == "Leo" for p in st["people"]))["people"] if p["name"] == "Leo") == had
     phone.close()
+
+
+def test_one_person_who_asks_from_two_devices_is_not_shut_out():
+    t = make(2)
+    for n, name in ((7, "Noor"), (8, "Noor"), (9, "Zed")):
+        t.request(digest(f"new{n}"), parse(SeatRequest, {"name": name, "stack": 1000}), None, NOW)
+    first, second, zed = t.requests
+    assert [r["twice"] for r in t.view_for(t.host, NOW)["requests"]] == [True, True, False]
+    assert code(host, t, "decline", request=zed, same=True) == "illegal" and zed in t.requests
+    host(t, "decline", request=first, same=True)
+    assert not t.declined and t.status_for(digest("new7"), NOW)["status"] == "none" and [r["twice"] for r in t.view_for(t.host, NOW)["requests"]] == [False, False]
+    assert code(host, t, "decline", request=second, same=True) == "illegal"
+    host(t, "decline", request=second)
+    assert t.status_for(digest("new8"), NOW)["status"] == "declined"
