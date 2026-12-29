@@ -143,7 +143,7 @@ export function connect(code, { onState, onClosed, onThrow = () => {}, onBend = 
   function ping(patience = Math.max(1500, Math.min(3000, 4 * (clock.rtt ?? 500)))) {
     clearTimeout(pinger);
     if (!ready) return;
-    ws.send(JSON.stringify({ type: "ping", t: Math.round(now()) }));
+    if (ws.readyState === 1) ws.send(JSON.stringify({ type: "ping", t: Math.round(now()) })); // else it is closing: nothing is heard, and `listen` opens another
     listen(patience);
     // Behind other windows only now and then: enough to notice that "your turn" could not get through.
     pinger = setTimeout(ping, document.hidden ? 30_000 : ++pings < QUIET ? 1000 : QUIET * 1000);
