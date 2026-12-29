@@ -314,6 +314,16 @@ nav [aria-expanded=true] { color: #fff; background: var(--surface); }
 .paying .sum { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
 .paying .sum input { width: 100%; font-size: 16px; }
 .paying .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* red or black, where the flop will lie */
+.colours { outline: 0; }
+.colours > div { width: 252px; }
+.colours p { max-width: none; }
+.colours .two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.colours .btn { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0; color: #fff; }
+.colours .red { background: #a5282d; }
+.colours .black { background: #050506; box-shadow: inset 0 0 0 1px #ffffff40; }
+.colours .btn i { font-style: normal; font-size: 13px; }
+.colours small { display: block; padding: 6px 4px 0; color: var(--muted); font-size: 12px; line-height: 1.3; }
 /* on somebody who has folded: show them your cards. A line and the heading lie between it and the things, and then it asks */
 .offer, .wish button { width: 192px; min-height: 44px; padding: 0 10px; border-radius: 8px; background: var(--surface-2); font-size: 14px; line-height: 1.2; font-weight: 650; overflow-wrap: anywhere; }
 .offer:disabled { opacity: .45; }

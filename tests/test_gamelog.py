@@ -23,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "tools"))
 from gamelog import read, replay  # noqa: E402
 
 # Written out on purpose: a new field in the log must be added here, and so be looked at, before the suite passes.
-SETTINGS = {"build", "title", "stakes", "games", "names", "rotate_every", "run_twice", "roll", "peel", "choice", "draw", "even", "act_seconds", "pick_seconds", "bank_seconds", "bank_hands", "bomb", "bomb_dice", "double", "straddle", "house", "openface", "ofc", "ofc_point", "ofc_jokers", "house_wait", "side_bets", "bounty_card", "hot_streak", "side", "side_amount", "squids", "rake", "rake_cap", "throws", "sweat", "pay_to_see", "watch", "credit", "flips", "buy_min", "buy_max", "match"}
+SETTINGS = {"build", "title", "stakes", "games", "names", "rotate_every", "run_twice", "roll", "peel", "choice", "draw", "even", "act_seconds", "pick_seconds", "bank_seconds", "bank_hands", "bomb", "bomb_dice", "double", "straddle", "house", "openface", "ofc", "ofc_point", "ofc_jokers", "red_black", "red_black_amount", "house_wait", "side_bets", "bounty_card", "hot_streak", "side", "side_amount", "squids", "rake", "rake_cap", "throws", "sweat", "pay_to_see", "watch", "credit", "flips", "buy_min", "buy_max", "match"}
 FIELDS = {
     "create": SETTINGS | {"starting_stack", "cents"}, "snapshot": SETTINGS | {"host", "people", "gone", "cents", "raked"}, "settings": SETTINGS | {"names", "by"},
     "settings_now": SETTINGS, "restored": {"number", "aside", "raked", "beside"}, "close": {"why"},
@@ -170,7 +170,7 @@ def test_ledger_from_the_log_alone(seed):
     """Everything that moves chips, at random. After each step the log must tell the same ledger as the state."""
     rng = random.Random(seed)
     print("seed", seed)
-    t, now, events, new = make(3, Clock(turn=30, bank=5, between_hands=6), games=["nlhe", "plo"], rotate_every=3, run_twice="ask",
+    t, now, events, new = make(3, Clock(turn=30, bank=5, between_hands=6), games=["nlhe", "plo"], rotate_every=3, run_twice="ask", red_black=True,
                              bounty_card=15, double=seed % 2 == 0, side=("off", "stand", "squid")[seed % 3], side_amount=(0, 40, 25)[seed % 3], squids=(0, 3, 6, 12)[seed % 4], rake=(0, 5, 10)[seed % 3], rake_cap=(0, 12)[seed // 3 % 2]), NOW, [], 3
     host(t, "start")
     for _ in range(500):
@@ -179,6 +179,8 @@ def test_ledger_from_the_log_alone(seed):
         p = rng.choice(people)
         roll = rng.random()
         try:
+            if t.state_for(p.id, now)["you"]["red_black"] and p.id not in t.colours:
+                t.command(p.id, {"type": "red_black", "hand": t.hand_id, "colour": rng.choice(["red", "black"])}, now)
             if t.asked and roll < 0.7:
                 t.command(rng.choice(sorted(t.asked)), {"type": "run_twice", "yes": rng.random() < 0.9}, now)
             elif t.hand and t.hand.waiting and roll < 0.7:

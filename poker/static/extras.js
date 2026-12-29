@@ -3,6 +3,8 @@
 import { AUTO, num, rakeLine } from "./money.js";
 
 const pot = (t) => num(Math.round(t.bomb * t.stakes.big_blind));
+/** What a pick of red or black costs unless the host says so, as _red_black_worth in poker/redblack.py. */
+export const onePick = (t) => t.stakes.big_blind || 2 * t.stakes.small_bet;
 const dealer = (t) => t.choice === "hand" || t.choice === "orbit";
 
 const DICE = { pay: "Everybody's die says how many big blinds they put in.", cards: "Everybody's die says how many cards they get.", both: "Everybody's die says how many big blinds they put in and how many cards they get." };
@@ -14,6 +16,7 @@ export function extras(t, n = 6) {
     t.side === "stand" && { key: "side", game: "stand", paid: true, name: "Stand-up", price: `${num(t.side_amount)} each`, says: `Win a pot to sit down. The last one standing pays everybody.${most(t.side_amount * (all - 1))}` },
     t.bounty_card && { key: "bounty_card", game: "card", paid: true, name: "Bounty card", price: `${num(t.bounty_card)} each`, says: `Win with the card named before the hand, and each player pays you. Most you can lose: ${num(t.bounty_card)} a hand.` },
     t.hot_streak && { key: "hot_streak", game: "streak", paid: true, name: "Hot streak", price: `${num(t.hot_streak)} each`, says: "From each player for the third win in a row. The fourth costs twice as much, and so on, so there is no most." },
+    t.red_black && { key: "red_black", name: "Red or black", price: `${num(t.red_black_amount || onePick(t))} a pick`, says: "Only if you like: tap the empty board before the flop and pick the colour most of it will have." },
     t.rake && { key: "rake", paid: true, name: "Rake", price: rakeLine(t), says: "A part of each pot that nobody at the table gets." },
     t.bomb && t.choice !== "off" && !(t.choice === "random" && t.draw === "game") && { key: "bomb", name: "Bomb pots", price: `${pot(t)} each`, says: `${dealer(t) ? "The button may ask for one. " : ""}Everybody puts this in, and betting starts on the flop.` },
     t.bomb && t.bomb_dice !== "off" && t.choice !== "off" && !(t.choice === "random" && t.draw === "game") && { key: "bomb_dice", name: "Dice bombs", price: "", says: DICE[t.bomb_dice] },
@@ -29,7 +32,7 @@ export const short = (list) => list.slice(0, 2).map((x, i) => (i ? x.name.replac
 /** The line under the name of the game: only what costs chips outside the pot, so most tables have none. `on`: the side games that are played, as state.sides says. The others still wait for a yes. */
 export const paidLine = (t, on) => short(extras(t).filter((x) => x.paid && !(x.game && on && !on.includes(x.game))));
 
-const NAMES = { side: { squid: "squid", stand: "stand-up" }, bounty_card: "bounty card", hot_streak: "hot streak", rake: "rake", bomb: "bomb pots", bomb_dice: "dice bombs", double: "double board", house: "blackjack and baccarat", ofc: "open-face", straddle: "straddles", flips: "flips" };
+const NAMES = { side: { squid: "squid", stand: "stand-up" }, bounty_card: "bounty card", hot_streak: "hot streak", red_black: "red or black", rake: "rake", bomb: "bomb pots", bomb_dice: "dice bombs", double: "double board", house: "blackjack and baccarat", ofc: "open-face", straddle: "straddles", flips: "flips" };
 /** What the host changed, in a sentence, or nothing. `news` as the server sends it, `t` the table. */
 export function newsWords(news, t) {
   const { was, will } = news, now = { ...t, ...will }, on = [], off = [];
@@ -41,6 +44,7 @@ export function newsWords(news, t) {
     if (now.side !== "off") on.push([NAMES.side[now.side], `${num(now.side_amount)} each`, before === now.side]);
   }
   for (const k of ["bounty_card", "hot_streak", "double", "house", "straddle", "flips", "bomb"]) if (k in will) add(NAMES[k], cost(k), was[k], will[k]);
+  if ("red_black" in will || "red_black_amount" in will && now.red_black) add(NAMES.red_black, `${num(now.red_black_amount || onePick(now))} a pick`, "red_black" in was ? was.red_black : now.red_black, now.red_black);
   if ("bomb_dice" in will && now.bomb) add(NAMES.bomb_dice, "", was.bomb_dice !== "off", will.bomb_dice !== "off");
   if ("ofc" in will) add(NAMES.ofc, now.ofc === "only" ? "every hand" : "", was.ofc !== "off", will.ofc !== "off");
   if ("rake" in will || "rake_cap" in will && now.rake) add("rake", cost("rake"), "rake" in was ? was.rake : now.rake, now.rake);

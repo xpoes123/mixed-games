@@ -1,4 +1,4 @@
-// What the page shows of the side games: stand-up, squid, the bounty card and the hot streak. Marks at the seats, the squid beside the pot, and who pays whom.
+// What the page shows of the side games: stand-up, squid, the bounty card, the hot streak and red or black. Marks at the seats, the squid beside the pot, and who pays whom.
 // table.js mounts it once and gives it its own hands: places, chips, motion. States come in through `state()`.
 import {payWords} from './money.js';
 
@@ -10,7 +10,7 @@ const SQUID = `<svg class="squid" viewBox="2 0 20 30" aria-hidden="true"><path d
 const STANDS = '<svg viewBox="0 0 10 14" aria-hidden="true"><circle cx="5" cy="2.600" r="2.100"/><path d="M2.200 6h5.600v4H6.700v4H3.300v-4H2.200z"/></svg>';
 const PILE = '<svg class="pile2" viewBox="0 0 14 12" aria-hidden="true"><rect y="8.500" width="14" height="3.200" rx="1.600" opacity=".6"/><rect x=".6" y="4.500" width="14" height="3.200" rx="1.600" opacity=".85"/><rect y=".5" width="14" height="3.200" rx="1.600"/></svg>';
 const FLAME = '<svg class="flame" viewBox="0 0 16 20" aria-hidden="true"><path d="M8.600.6c.5 3.200-1.300 4.700-2.900 6.500C5.100 6.300 4.900 5.400 5 4.300 2.700 6.300 1 9.200 1 12.400 1 16.600 4.100 19.400 8 19.400s7-2.800 7-7C15 7.500 11.900 3.800 8.600.6z"/><path class="core" d="M8.300 9.300c.2 1.900-2.900 3.100-2.900 5.900 0 1.700 1.100 2.900 2.600 2.900s2.700-1.200 2.700-2.900c0-2.500-1.600-4-2.400-5.900z"/></svg>';
-const FRONT = ['bounty', 'card', 'streak', 'see']; // everybody pays one, and it ends no round. 'bounty' is the 7-2 of older versions, here and in payLine
+const FRONT = ['bounty', 'card', 'streak', 'see', 'colour']; // everybody pays one, and it ends no round. 'bounty' is the 7-2 of older versions, here and in payLine
 const NAME = {squid: 'Squid', stand: 'Stand-up'};
 const squids = n => n == 1 ? '1 squid' : n + ' squids';
 

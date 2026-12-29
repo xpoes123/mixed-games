@@ -1,5 +1,5 @@
 // What the lines of the host's settings say, and which of them a page changed. No page here, so tests can ask it.
-import { extras, short } from "./extras.js";
+import { extras, onePick, short } from "./extras.js";
 import { num, rakeLine } from "./money.js";
 
 /** The settings as they will be with the next hand: those of now, and over them what already waits. Only the host is told what waits. */
@@ -12,7 +12,7 @@ export const changed = (before, after, keys) => Object.fromEntries(keys.filter((
 
 const secs = (n) => (n >= 60 && n % 60 === 0 ? `${n / 60} min` : `${n} s`);
 const chips = (n) => (n ? num(n) : "Off");
-const EXTRA = ["side", "bounty_card", "hot_streak", "flips"]; // what has its place on the page Extras
+const EXTRA = ["side", "bounty_card", "hot_streak", "red_black", "flips"]; // what has its place on the page Extras
 /** What a point of open-face is worth unless the host says so, as _ofc_worth in poker/ofc.py. */
 export const halfBlind = (t) => Math.max(1, Math.floor(t.stakes.big_blind / 2));
 const HANDS = (n) => (n > 1 ? `${n} hands` : "hand");
@@ -31,7 +31,7 @@ export function says(t, all, name) {
     extras: short(extras(t).filter((x) => EXTRA.includes(x.key))) || "None",
     buyin: t.buy_min && t.buy_max ? `${num(t.buy_min)} to ${num(t.buy_max)}` : t.buy_min ? `${num(t.buy_min)} or more` : t.buy_max ? `Up to ${num(t.buy_max)}` : "Any amount",
     ofc: num(t.ofc_point || halfBlind(t)),
-    card: chips(t.bounty_card), streak: chips(t.hot_streak),
+    card: chips(t.bounty_card), streak: chips(t.hot_streak), colours: t.red_black ? num(t.red_black_amount || onePick(t)) : "Off",
     side: { off: "Off", stand: `Stand-up, ${num(t.side_amount)}`, squid: `Squid, ${num(t.side_amount)}` }[t.side],
     name: t.title,
   };

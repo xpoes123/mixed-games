@@ -19,6 +19,7 @@ from poker.beside import BesideTable
 from poker.buying import BuyTable
 from poker.done import AFTER, WATCH_AFTER, DoneTable, Finish
 from poker.payments import Paid, PaymentsTable, Unpaid
+from poker.redblack import RedBlack, RedBlackTable
 from poker.evening import EveningTable, LastRound, Leaving
 from poker.engine import CARDS, Hand, IllegalAction
 from poker.games import AUCTIONS, DICE, RANDOM, READY, Stakes, can_straddle, draw_game, game as game_of, name_of, playable
@@ -35,7 +36,7 @@ from poker.watch import Watcher, WatchTable
 
 SEATS = 6
 AUTO_SQUIDS = 2  # so many more than players: by the hands of bots a round is then 5 to 10 hands, and one or two pay at up to six players
-TOLD = ("side", "side_amount", "squids", "bounty_card", "hot_streak", "rake", "rake_cap", "bomb", "bomb_dice", "double", "house", "ofc", "straddle", "flips", "stakes")  # settings of which everybody is told when they change
+TOLD = ("side", "side_amount", "squids", "bounty_card", "hot_streak", "red_black", "red_black_amount", "rake", "rake_cap", "bomb", "bomb_dice", "double", "house", "ofc", "straddle", "flips", "stakes")  # settings of which everybody is told when they change
 NEWS_SECONDS = 20
 MAX_CHIPS = 10_000_000
 MOST_OWN = 40  # games on a table's list that somebody put together
@@ -245,6 +246,8 @@ class NewTable(Msg):
     watch: bool = True  # may people without a seat watch
     bounty: Annotated[Any, Field(exclude=True)] = None  # the 7-2 bounty of older versions: their pages still send it, and nothing comes of it
     bounty_card: SideAmount = 0  # one card is named before each hand: who wins with it gets this from everybody else dealt in, or their share of it. 0: off
+    red_black: bool = False  # see redblack.py
+    red_black_amount: SideAmount = 0  # what a pick costs, 0: one big blind
     hot_streak: SideAmount = 0  # from everybody else dealt in, to who wins three hands in a row, twice as much for the fourth and so on. 0: off
     side: Side = "off"  # a game that goes on over many hands: stand-up or squid
     side_amount: SideAmount = 0  # stand-up: to each other player. Squid: for each squid
@@ -595,6 +598,8 @@ class Settings(Msg):
     bounty: Annotated[Any, Field(exclude=True)] = None  # the 7-2 bounty of older versions: their pages still send it, and nothing comes of it
     bounty_card: SideAmount | None = None
     hot_streak: SideAmount | None = None
+    red_black: bool | None = None
+    red_black_amount: SideAmount | None = None
     side: Side | None = None
     side_amount: SideAmount | None = None
     throws: bool | None = None  # may people send emotes and throw things at each other
@@ -660,6 +665,7 @@ COMMANDS: dict[str, tuple[str, type[Msg]]] = {
     "sell": ("member", Sell),
     "sell_off": ("member", Empty),
     "sell_pay": ("member", SellPay),
+    "red_black": ("member", RedBlack),
     "move": ("member", Move),
     "move_answer": ("member", MoveAnswer),
     "set_pin": ("member", SetPin),
@@ -824,7 +830,7 @@ class Clock:
     alone: float = 60  # after this long without the person, no more hands are dealt at a practice table
 
 
-class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTable, DoneTable, PaymentsTable, PeelTable, WaitTable, BesideTable, FaceTable):
+class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTable, DoneTable, PaymentsTable, RedBlackTable, PeelTable, WaitTable, BesideTable, FaceTable):
     no, MOST = Refused, MAX_CHIPS
 
     BESIDE = ("openface",)  # games beside this one, see beside.py
@@ -837,6 +843,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         self._taste()
         self._done()
         self._payments()
+        self._red_black()
         self._waiting()
         self._besides()
         self._openfacing()
@@ -1003,6 +1010,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         t.rake, t.rake_cap = m.rake, m.rake_cap
         t.ofc, t.ofc_point, t.ofc_jokers = m.ofc, m.ofc_point, m.ofc_jokers
         t.bounty_card, t.hot_streak = m.bounty_card, m.hot_streak
+        t.red_black, t.red_black_amount = m.red_black, m.red_black_amount
         for key in m.model_fields_set & {"act_seconds", "pick_seconds", "bank_seconds", "bank_hands"}:
             setattr(t, key, getattr(m, key))
         t.starting_stack = m.stack
@@ -1729,7 +1737,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         return max(0, p.limit - p.bought_in - self._held(p) - self._see_owed(p)) if p.limit else None
 
     def _see_owed(self, p: Person) -> int:
-        return sum(x["amount"] for x in self.seen["due"] if x["from"] == p.id) + (self.see["amount"] if self.see and self.see["by"] == p.id else 0)
+        return sum(x["amount"] for x in self.seen["due"] if x["from"] == p.id) + (self.see["amount"] if self.see and self.see["by"] == p.id else 0) + self._colour_owed(p)
 
     def _do_see_ask(self, p: Person, m: SeeAsk, now: float) -> None:
         self._check_turn(p, m.turn_id, None)
@@ -1781,7 +1789,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         owed, self.see, self.seen = self.seen["due"], None, dict(NOTHING_SEEN)
         for x in owed:
             p, q = self.people[x["from"]], self.people[x["to"]]
-            debts = self._hand_over(q, [(p, x["amount"])], now, "see", p, x["amount"], told, to=q.id, to_name=q.name, cards=x["cards"])
+            debts = self._hand_over([(p, q, x["amount"])], now, "see", p, x["amount"], told, to=q.id, to_name=q.name, cards=x["cards"])
             self._say(now, f"{p.name} pays {q.name} ¤ for {'the card' if x['cards'] == 'one' else 'the cards'} they showed", x["amount"])
             self._say_debts(now, debts)
 
@@ -2068,7 +2076,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         self.side_in = {**self.side_in, p.id: self.side_in.get(p.id, 0) + amount}
 
     def _promised(self, p: Person) -> int:
-        """What their bankroll already stands behind: a bet or the bank in the round that runs, or money for cards they saw. Side games they have said yes to, whatever their limit."""
+        """What their bankroll already stands behind: a bet or the bank in the round that runs, or money for cards they saw or on a colour. Side games they have said yes to, whatever their limit."""
         r = self.round_now
         return max(0, r.at_stake(p.seat) - p.stack) if r and r.purses and self._in_hand(p) else self._see_owed(p)
 
@@ -2277,6 +2285,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         self._buying_to_cents(MAX_CHIPS)
         self.bounty_card, self.hot_streak = min(MAX_CHIPS, self.bounty_card * 100), min(MAX_CHIPS, self.hot_streak * 100)
         self.ofc_point = min(MAX_CHIPS, self.ofc_point * 100)
+        self.red_black_amount = min(MAX_CHIPS, self.red_black_amount * 100)
         if self.ofc_next:
             self.ofc_next = {**self.ofc_next, "point": self.ofc_next["point"] * 100}
         same = {terms: self._asks()[game] for game, terms in before.items()}  # the same chips in another unit: nobody is asked again
@@ -2942,7 +2951,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         # Before there is a deck, and nothing of it goes into the deck: the card says nothing about where any card is.
         self.named = secrets.choice(CARDS) if "card" in self.on and not flip else None
         self.rolled = self.passing = self.peeling = self.see = None
-        self.seen = dict(NOTHING_SEEN)
+        self.seen, self.colours = dict(NOTHING_SEEN), {}
         self.quiet = []
         self.dealt = {p.seat: p.id for p in players}
         self.names = {p.seat: p.name for p in players}
@@ -3144,6 +3153,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         each = {"each": max(e["amount"] for e in view["log"] if e["type"] == "ante")} if view.get("kind") == "flip" else {}
         self.history = [*self.history, {**view, "shown": shown, "rabbit": None, "pays": [], "squid": None, "winner": None if hand.flip else {"seat": hand_winner(hand)}, **each}][-MAX_HISTORY:]
         self._see_pay(now)
+        self._colour_pay(hand, now)
         self.hands_in_game += not hand.flip and not self._dealers_choice  # a flip is on top of the rotation
         if self.hands_in_game >= self.rotate_every:
             self.hands_in_game = 0
@@ -3426,24 +3436,27 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
     def _pay_bounty(self, p: Person, amount: int, now: float, kind: str, won: int | None = None) -> None:
         """From everybody else dealt in: from the stack, and the rest from the bankroll. They were all in when the hand was dealt. won: for a streak, how many in a row."""
         payers = [q for q in sorted(self.people.values(), key=lambda q: q.seat) if q is not p and self.dealt.get(q.seat) == q.id]
-        debts = self._hand_over(p, [(q, amount) for q in payers], now, kind, p, amount, **({"won": won} if won else {}))
+        debts = self._hand_over([(q, p, amount) for q in payers], now, kind, p, amount, **({"won": won} if won else {}))
         what = {"card": "won with the bounty card", "streak": f"won {won} in a row"}[kind]
         self._say(now, f"{p.name} {what} and gets ¤ from each player", amount)
         self._say_debts(now, debts)
 
-    def _hand_over(self, p: Person, moves: list[tuple[Person, int]], now: float, kind: str, who: Person, each: int, told: bool = True, **more) -> dict:
-        """Everybody in `moves` pays `p`, from the stack and the rest from the bankroll. who: whose payment it is in the words. Returns what came from bankrolls."""
-        debts = self._debts([(q, n, max(0, n - q.stack)) for q, n in moves])
-        for q, n in moves:
-            if n > q.stack:
-                self._from_bankroll(q, n - q.stack, now)
+    def _hand_over(self, moves: list[tuple[Person, Person, int]], now: float, kind: str, who: Person, each: int, told: bool = True, **more) -> dict:
+        """Moves are (who pays, whom, how much): from the stack, and the rest from the bankroll. who: whose payment it is in the words. Returns what came from bankrolls."""
+        due: dict[str, int] = {}
+        for q, _, n in moves:
+            due[q.id] = due.get(q.id, 0) + n
+        debts = self._debts([(self.people[pid], n, max(0, n - self.people[pid].stack)) for pid, n in due.items()])
+        for x in debts.get("bankroll", []):
+            self._from_bankroll(self.people[x["person"]], x["amount"], now)
+        for q, p, n in moves:
             q.stack -= n
             p.stack += n
         self._record(now, "side", kind=kind, number=self.hand_number, person=who.id, each=each, missing=0, aside=0, left=False,
-                     moves=[{"from": q.id, "to": p.id, "amount": n} for q, n in moves])
+                     moves=[{"from": q.id, "to": p.id, "amount": n} for q, p, n in moves])
         if told:
             self.history[-1]["pays"].append({"kind": kind, "seat": who.seat, "person": who.id, "name": who.name, "each": each, "missing": 0, "left": False, **more,
-                                             "moves": [{"from": q.seat, "to": p.seat, "amount": n, "squids": None} for q, n in moves], **debts})
+                                             "moves": [{"from": q.seat, "to": p.seat, "amount": n, "squids": None} for q, p, n in moves], **debts})
         return debts
 
     def _end_round(self, now: float) -> None:
@@ -3475,7 +3488,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
                 "run_twice": self.run_twice, "roll": self.roll, "peel": self.peel, "choice": self.choice, "draw": self.draw, "even": self.even,
                 "act_seconds": self.act_seconds, "pick_seconds": self.pick_seconds, "bank_seconds": self.bank_seconds, "bank_hands": self.bank_hands, "bomb": self.bomb, "bomb_dice": self.bomb_dice, "double": self.double, "straddle": self.straddle,
                 "house": self.house, "house_wait": self.house_wait, "side_bets": self.side_bets, "bounty_card": self.bounty_card, "hot_streak": self.hot_streak, "side": self.side, "side_amount": self.side_amount, "squids": self.squids, "rake": self.rake, "rake_cap": self.rake_cap, "throws": self.throws, "sweat": self.sweat, "pay_to_see": self.pay_to_see, "watch": self.watch_on, "credit": self.credit, "build": self.build, "flips": self.flips, "openface": self.openface, "buy_min": self.buy_min, "buy_max": self.buy_max, "match": self.match,
-                "ofc": self.ofc, "ofc_point": self.ofc_point, "ofc_jokers": self.ofc_jokers}
+                "ofc": self.ofc, "ofc_point": self.ofc_point, "ofc_jokers": self.ofc_jokers, "red_black": self.red_black, "red_black_amount": self.red_black_amount}
 
     def _say_rake(self, now: float) -> None:
         if not self.rake:
@@ -3509,7 +3522,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
             self.hands_in_game, self.chooser = 0, None  # drawn anew
         had, played_for, raked = self.games, self._played_for(), (self.rake, self.rake and self.rake_cap)
         for key in ("title", "stakes", "games", "rotate_every", "run_twice", "roll", "peel", "choice", "draw", "even", "act_seconds", "pick_seconds", "bank_seconds", "bank_hands", "bomb", "bomb_dice", "double", "straddle",
-                    "house", "house_wait", "side_bets", "bounty_card", "hot_streak", "side", "side_amount", "squids", "rake", "rake_cap", "throws", "sweat", "pay_to_see", "credit", "build", "flips", "openface", "buy_min", "buy_max", "match", "ofc", "ofc_point", "ofc_jokers"):
+                    "house", "house_wait", "side_bets", "bounty_card", "hot_streak", "side", "side_amount", "squids", "rake", "rake_cap", "throws", "sweat", "pay_to_see", "credit", "build", "flips", "openface", "buy_min", "buy_max", "match", "ofc", "ofc_point", "ofc_jokers", "red_black", "red_black_amount"):
             if key in new:
                 setattr(self, key, new[key])
         self.own_names = _named({**self.own_names, **new.get("names", {})}, self.games)
@@ -3544,7 +3557,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
     def void_hand(self, now: float) -> None:
         """The rules engine failed. Stacks still hold their pre-hand values, so drop the hand and pause."""
         self.hand = self.next_at = self.asked = self.rolled = self.passing = self.peeling = None
-        self.sweats = {}
+        self.sweats, self.colours = {}, {}
         self.status = "paused"
         self._record(now, "void", number=self.hand_number, hand=self.hand_id)
         self._see_pay(now, told=False)  # the cards were seen all the same
@@ -3741,6 +3754,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
                 "act_seconds": self.act_seconds, "pick_seconds": self.pick_seconds, "bank_seconds": self.bank_seconds, "bank_hands": self.bank_hands, "bomb": self.bomb, "bomb_dice": self.bomb_dice, "double": self.double, "straddle": self.straddle,
                 "throws": self.throws, "sweat": self.sweat, "pay_to_see": self.pay_to_see, "watch": self.watch_on, "credit": self.credit, "build": self.build, "flips": self.flips, "openface": self.openface, "buy_min": self.buy_min, "buy_max": self.buy_max, "match": self.match,
                 "ofc": self.ofc, "ofc_point": self._ofc_worth(), "ofc_jokers": self.ofc_jokers,
+                "red_black": self.red_black, "red_black_amount": self._red_black_worth(),
                 "house": self.house, "house_wait": self.house_wait, "side_bets": self.side_bets, "bounty_card": self.bounty_card, "hot_streak": self.hot_streak, "side": self.side, "side_amount": self.side_amount, "squids": self.squids, "rake": self.rake, "rake_cap": self.rake_cap, "game": self.games[self.game_index],
                 # With dealer's choice nobody knows what comes next, or when.
                 "next_game": self.games[(self.game_index + 1) % len(self.games)] if self.choice == "off" else None,
@@ -3771,6 +3785,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
             "shown": last["shown"] if last else {seat: self._seen_names(seat, self.hand) for seat in self.seen["open"]},
             "see": self._see_view(),
             "sells": self._sells_view(),
+            "red_black": self._colour_view(),
             "rabbit": last.get("rabbit") if last else None,
             "pays": last.get("pays", []) if last else [],
             # Who got the squid of the last hand.
@@ -3831,6 +3846,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
                 "bounty_card": self.owed_card["amount"] if self.owed_card and self.owed_card["person"] == me.id else None,
                 "top_up": self.tops.get(me.id) and {"to": self.tops[me.id]["to"], "match": self.tops[me.id]["to"] is None},
                 "bought": self.bought.get(me.id),
+                "red_black": self._my_colour(me),
                 "flip_wait": self.flip_hands or None if self.flips and not self._allowed(me, "approve", now) else None,
                 "can": [kind for kind, (need, _) in COMMANDS.items() if (self._allowed(me, need, now) or self._fills_in(me, kind, now)) and (self.flips or not kind.startswith("flip_")) and not self._beside_off(kind) and not self._shut(kind) and (not self.over or kind in AFTER)
                         and (kind != "rabbit" or self.hand or self.hunt or self.hunt_dice)],  # nothing to look at: a draw was still to come, or the server restarted
@@ -4003,7 +4019,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
               "bounty_card", "hot_streak", "named", "streak", "side", "side_amount", "squids", "said", "on", "rake", "rake_cap", "raked", "round", "aside", "side_in", "raises", "throws", "flips", "flip_hands",
               "house", "house_wait", "hosted", "side_bets", "house_next", "house_last", "house_past", "merged", "browsers", "put_out", "quiet", "missed", "sweat", "sweats", "runs", "credit", "credits", "coming", "passing", "closing", "done", "payments", "leaving", "leaving_hands", "going", "went", "counts", "usual", "likes", "like_names",
               "buy_min", "buy_max", "match", "tops", "pay_to_see", "see", "seen", "pictures", "unpictured", "waitlist",
-              "ofc", "ofc_point", "ofc_jokers", "ofc_next", "ofc_last", "ofc_past", "ofc_full", "fantasy", "beside_net", "openface", "openface_game", "only")
+              "ofc", "ofc_point", "ofc_jokers", "ofc_next", "ofc_last", "ofc_past", "ofc_full", "fantasy", "red_black", "red_black_amount", "colours", "beside_net", "openface", "openface_game", "only")
 
     def dump(self) -> tuple[dict, dict | None]:
         self._tidy_pictures()
@@ -4061,7 +4077,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
                  "merged": [], "browsers": {}, "put_out": {}, "quiet": [], "missed": {}, "sweat": True, "sweats": {}, "runs": {}, "credit": 0, "coming": {}, "passing": None, "closing": None, "done": None, "payments": [], "leaving": {}, "leaving_hands": {}, "going": {}, "went": {}, "own_names": {}, "build": "host", "counts": t.counts, "usual": t.usual, "likes": t.likes, "like_names": t.like_names, "buy_min": 0, "buy_max": 0, "match": True, "tops": {},
                  "pay_to_see": False, "see": None, "seen": dict(NOTHING_SEEN), "pictures": {}, "unpictured": [], "waitlist": [], "kicked": [],  # the host of a table from before turns pay to see on
                  "ofc": "off", "ofc_point": 0, "ofc_jokers": False, "ofc_next": None, "ofc_last": None, "ofc_past": [], "ofc_full": False, "fantasy": {},
-                 "beside_net": {}, "openface": state.get("flips", True), "openface_game": None, "only": None,
+                 "red_black": False, "red_black_amount": 0, "colours": {}, "beside_net": {}, "openface": state.get("flips", True), "openface_game": None, "only": None,
                  # Until Dec 28 2026 every limit was one that the host had agreed to.
                  "credits": {p["id"]: p["limit"] for p in state["people"] if p.get("limit")}, **state}
         for key in ("auctions", "sohe5", "dice", "own", "named_since"):  # the longest list last

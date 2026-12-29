@@ -823,7 +823,7 @@ async function checkSeals(s) {
 // ---------- keys ----------
 
 const KEYS = [
-  ["Your action", [["F", "Fold"], ["C", "Check or call"], ["R", "Bet or raise, rabbit hunt after a hand"], ["Y", "Call any, before your turn"], ["Shift P", "Pay the other to see a card, when two are left"], ["Shift K", "Sell a look at a card of yours"], ["Shift Y", "Pay for a card on offer"], ["1 to 5", "Bet sizes"], ["\u2190 \u2192", "Change the size"], ["Enter", "Type an exact size"], ["O", "Outs, when everybody is all in"], ["O ", "Roll for it, on the last call"], ["Z", "Peel the river. Hold it down to bend the card"], ["1 2", "Answer when the table asks"], ["Swipe", "Flick your cards up to fold"], ["Tap", "Double-tap the felt to check"], ["Tap ", "Your own card, to sell a look at it. Hold it down where a tap marks it"]]],
+  ["Your action", [["F", "Fold"], ["C", "Check or call"], ["R", "Bet or raise, rabbit hunt after a hand"], ["Y", "Call any, before your turn"], ["Shift P", "Pay the other to see a card, when two are left"], ["Shift R", "Red or black flop, then R or B"], ["Shift K", "Sell a look at a card of yours"], ["Shift Y", "Pay for a card on offer"], ["1 to 5", "Bet sizes"], ["\u2190 \u2192", "Change the size"], ["Enter", "Type an exact size"], ["O", "Outs, when everybody is all in"], ["O ", "Roll for it, on the last call"], ["Z", "Peel the river. Hold it down to bend the card"], ["1 2", "Answer when the table asks"], ["Swipe", "Flick your cards up to fold"], ["Tap", "Double-tap the felt to check"], ["Tap ", "Your own card, to sell a look at it. Hold it down where a tap marks it"]]],
   ["Table", [["P", "Players"], ["L", "Ledger"], ["T", "Chat"], ["Q", "Emotes, then a digit"], ["Shift T", "Throw something, then 1 to 8, or Enter for good luck. \u2190 \u2192 change who"], ["Shift C", "Show your cards to somebody who folded, then Enter. After a hand: to everybody, or only those picked with 1 to 7"], ["A", "Games"], ["S", "Settings"], ["E", "Table log"], ["V", "Appearance"], ["H", "Hand history"], ["I", "Copy the link"], ["W", "Rules of the games"], ["Esc", "Close"], ["?", "This list"]]],
   ["Dealer's choice", [["N", "Pick your game ahead of time"], ["1 to 5", "Pick the game, again for more cards"], ["/", "Find a game"], ["R", "A random game"], ["← →", "Number of cards"], ["B", "Bomb or no bomb"], ["D", "Two boards"], ["J K", "Be the bank: blackjack or baccarat"], ["O", "Open-face, X for jokers"], ["Enter", "Deal"]]],
   ["Open-face", [["1 2 3", "Into the front, middle or back"], ["\u2190 \u2192", "Lift the next card"], ["\u232b", "Take the last one back"], ["Enter", "Set them"]]],
@@ -833,7 +833,7 @@ const KEYS = [
   ["Host", [["Shift A", "Approve the first request"], ["Shift D", "Decline it"], ["Shift S", "Start, pause or resume"]]],
 ];
 /** Keys of what the host has switched off are not in the list. */
-const KEY_OFF = { "Shift F": () => !can("flip_start"), "Shift T": (t) => t.throws === false, "O ": (t) => t.roll === "off", Z: (t) => t.peel === "off", "Shift P": (t) => !t.pay_to_see, "Shift K": (t) => !t.pay_to_see, "Shift Y": (t) => !t.pay_to_see, "Tap ": (t) => !t.pay_to_see, "J K": (t) => !t.house, B: (t) => !t.bomb };
+const KEY_OFF = { "Shift F": () => !can("flip_start"), "Shift T": (t) => t.throws === false, "O ": (t) => t.roll === "off", Z: (t) => t.peel === "off", "Shift P": (t) => !t.pay_to_see, "Shift R": (t) => !t.red_black, "Shift K": (t) => !t.pay_to_see, "Shift Y": (t) => !t.pay_to_see, "Tap ": (t) => !t.pay_to_see, "J K": (t) => !t.house, B: (t) => !t.bomb };
 function showKeys() {
   const t = room?.state?.table;
   const d = dialog("Keys", el("div", { class: "keys" }, KEYS.filter(([name]) => name !== "Dealer's choice" || !t || dealersChoice(t)).map(([name, keys]) => [name, keys.filter(([k]) => !t || !KEY_OFF[k]?.(t))]).map(([name, keys]) => el("section", {}, el("h3", {}, name),
@@ -847,7 +847,7 @@ const press = (role) => $("notices").querySelector(`[data-role=${role}]`)?.click
 const can = (c) => room.state?.you.can.includes(c);
 const SHIFT = {
   t: () => room.throws.open?.(), c: () => { const b = document.querySelector(".pills .show:not([hidden])"); if (b) b.click(); else room.throws.offer?.(); },
-  p: () => room.table.see?.(), k: () => room.table.sell?.(), y: () => press("pay"),
+  p: () => room.table.see?.(), k: () => room.table.sell?.(), r: () => room.table.colours?.(), y: () => press("pay"),
   a: () => press("yes"), d: () => press("no"),
   o: () => can("sit_out") && run(room.send(room.state.people.find((p) => p.id === room.state.you.id)?.sitting_out ? "sit_in" : "sit_out")),
   f: () => can("flip_start") && askFlip(room.send, () => room.state, room.throws.aimed?.()),
