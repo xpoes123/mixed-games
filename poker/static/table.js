@@ -1556,8 +1556,8 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     peelIt(); const sells = !queue && selling(); if (sells && $('.sell').hidden) { sellsAt = performance.now(); live(under()); if (!quiet) { snd.turn(); buzz([12, 60, 12]); } }
     $('.sell').hidden = $('.nosell').hidden = !sells; if (sells) $('.sell span').textContent = `Show, +${fmt(S.see.amount)}`;
     seeBox.update(); sellBox.update(); seeMarks();
-    if (S.you.sell && !S.you.sell.no && faded && !queue && nothingAsked()) try { if (!localStorage.getItem('poker-sell')) { localStorage.setItem('poker-sell', 1); note('Tap a card of yours to sell a look at it', 4000); } } catch { /* then without */ }
     colourMarks();
+    if (S.you.sell && !S.you.sell.no && (faded || !turn && !markable() /* there a tap marks */) && !queue && nothingAsked()) try { if (!localStorage.getItem('poker-show')) { localStorage.setItem('poker-show', 1); note('Tap your card to show it to everybody', 4500); } } catch { /* then without */ }
     const open = !queue && answering(); $('.once').hidden = $('.twice').hidden = !open;
     if (open && asked != S.run_twice.deadline) { asked = S.run_twice.deadline; live('Run it twice?'); if (!quiet) { snd.turn(); buzz([12, 60, 12]); } }
   }
@@ -1635,11 +1635,11 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     e.stopPropagation(); seeBox.open(L[far.indexOf(Math.min(...far))].place);
   }, {capture: true});
   const toSee = () => { const [c] = backs(); if (c) seeBox.open(c.place); }; $('.tosee').onclick = toSee;
-  /* Your own card is tapped where a tap marks nothing: sell a look at it. On the table stands nothing for it. */
+  /* Your own card is tapped where a tap marks nothing: show it to the table, for money or for nothing. On the table stands nothing for it. */
   let onSale = null; // by the box, before anything is sent
   const ownCards = () => { const have = S?.you.sell && !queue ? codes(mine()?.cards || []) : []; return me()?.ce.map(e => ({e, index: have.indexOf(e.code)})).filter(c => S?.you.sell?.cards.includes(c.index)) || []; };
   const forSale = () => { const x = S?.sells?.find(x => x.person == S.you.id), i = onSale ?? x?.yours; return i == null ? null : codes(mine()?.cards || [])[i]; };
-  const sellBox = mountSell(root.parentNode, {send, now: () => S, cards: ownCards, mark: i => { onSale = i; seeMarks(); }}); bye.signal.addEventListener('abort', sellBox.off);
+  const sellBox = mountSell(root.parentNode, {send, now: () => S, cards: ownCards, mark: i => { onSale = i; seeMarks(); }, shown: () => { note('Everybody sees it now', 2200); live('Everybody sees it now'); }}); bye.signal.addEventListener('abort', sellBox.off);
   const sellCard = c => { if (S?.you.sell) sellBox.open(ownCards().find(x => x.e == c)?.index); };
   const tapped = c => offering() || markable() ? pick(c) : sellCard(c);
   /* Red or black (redblack.js): the empty board is the way in, and nothing stands there. */
@@ -1995,7 +1995,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     const own = h?.done && !invited() && !letting() && h.players.find(x => x.seat == S.you.seat && x.person == S.you.id);
     // After a fold there is little to tell and little time, so these two do not wait for it.
     const buys = !$('.buy').hidden, free = !queue || buys /* what stands beside Rebuy comes with it, or it would move under a finger */ || own && !h.wins.some(w => w.hand), hid = $('.show').hidden;
-    $('.show').hidden = !(own && free && !own.shown && !(S.shown[S.you.seat]?.length >= (S.you.bounty_card ? 1 : own.cards.length)) && own.cards.length && own.cards.every(c => 'visible' in c) && S.you.can.includes('show'));
+    $('.show').hidden = !(own && free && !own.shown && !(!S.you.bounty_card /* that is still to be shown, whatever they showed during the hand */ && S.shown[S.you.seat]?.length >= own.cards.length) && own.cards.length && own.cards.every(c => 'visible' in c) && S.you.can.includes('show'));
     if (hid && !$('.show').hidden) showsAt = performance.now(); if (!$('.show').hidden) showWords();
     $('.rabbit').hidden = !(own && free && !S.rabbit && huntable(h, full(h.game)) && S.you.can.includes('rabbit'));
     // Out of the hand, or away: one button to go, one to come back.
@@ -2100,7 +2100,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
         S = state; if (queue) return controls();
         if (state.rabbit && !was.rabbit && b?.done) { run([...hunt(), last()]); return controls(); }
         if (state.pays?.length > (was.pays?.length || 0)) { run([...side.won(was, state), ...side.pays(state.pays.slice(was.pays?.length || 0), was.pays), last()]); return controls(); }
-        for (const s in state.shown) if (+s != state.you.seat && was.shown[s]?.length != state.shown[s].length) snd.flip(pan(P[s]));
+        for (const s in state.shown) if (+s != state.you.seat && was.shown[s]?.length != state.shown[s].length) { snd.flip(pan(P[s])); const x = !b.done && state.shown[s].find(x => !was.shown[s]?.some(y => y.place == x.place)); if (x) live(`${nameOf(+s)} shows ${cardText(x.card)}`); }
         return draw();
       }
       const acts = same && b.log.length > a.log.length && b.turn - a.turn - b.log.slice(a.log.length).filter(e => e.type == 'pass').length < 3; // more than that was missed, not seen

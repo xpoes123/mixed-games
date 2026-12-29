@@ -1,6 +1,7 @@
 """Selling a look at a card, on a real server with five pages: the box, the notice to the others and who may pay, by touch on a phone and by key on a laptop, in the hand and after folding,
 taken back, two who pay at once, a second offer, and by holding a card down where a tap marks it. Every message to the others is searched for the card before it is paid for.
-  ~/code/games/games/venv/bin/python tools/check_sell.py [--port N] [--out DIR]"""
+Then showing one for nothing during the hand (free): the two presses, a double tap and a flick that must show nothing, by key, beside an open offer, after folding, and what the others see.
+  ~/code/games/games/venv/bin/python tools/check_sell.py [--only sell|free] [--port N] [--out DIR]"""
 import argparse, json, os, signal, subprocess, sys, tempfile, time, urllib.request
 from pathlib import Path
 
@@ -19,7 +20,7 @@ OVER = """()=>{const n=document.querySelector('.notice');if(!n)return['no notice
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--port", type=int, default=free_port()); ap.add_argument("--out", default=str(Path.home() / "data/mixed-games/shots/check-sell"))
-    o = ap.parse_args(); Path(o.out).mkdir(parents=True, exist_ok=True)
+    ap.add_argument("--only", choices=["sell", "free"]); o = ap.parse_args(); Path(o.out).mkdir(parents=True, exist_ok=True)
     base, bad = f"http://127.0.0.1:{o.port}", []
     def need(ok, what):
         if not ok and what not in bad: bad.append(what)
@@ -31,16 +32,17 @@ def main():
                 try: urllib.request.urlopen(base + "/"); break
                 except OSError: time.sleep(.2)
             with sync_playwright() as pw:
-                b = pw.chromium.launch()
-                try: play(b, base, o, need)
-                finally: b.close()
+                for part in [o.only] if o.only else ["sell", "free"]:
+                    b = pw.chromium.launch()
+                    try: play(b, base, o, need, part)
+                    finally: b.close()
         finally:
             server.send_signal(signal.SIGTERM); server.wait(10)
     for x in bad: print("FAIL " + x)
     print(f"{len(bad)} problems, pictures in {o.out}"); sys.exit(bool(bad))
 
 
-def play(b, base, o, need):
+def play(b, base, o, need, part):
     pages = [Page(b, base, *x) for x in SIZES]; host = pages[0]
     code = host.post("/api/tables", {"title": "Friday", "name": host.name, "stack": 1000, "pin": "135790", "stakes": STAKES, "games": ["nlhe", "drawmaha", "pass49"], "rotate_every": 1, "run_twice": "off", "act_seconds": None})["code"]
     for p in pages[1:]: p.post(f"/api/t/{code}/request", {"name": p.name, "stack": 1000})
@@ -97,6 +99,47 @@ def play(b, base, o, need):
             q.g.screenshot(path=f"{o.out}/{tag}-sold-{q.name[:5]}.png")
             need(card in q.g.evaluate("()=>[...document.querySelectorAll('#table .card.up')].map(c=>c.code)"), f"{q.name}, {tag}: the card is not on the table"); need(not q.g.locator(".notice[id^=n-sell]").count(), f"{q.name}, {tag}: the notice stays")
         return card
+
+    def free(p, i=None, tag="", stop=False):
+        """To the second question, and through it unless `stop`. i None: by key, a random one."""
+        before = json.dumps(host.s["shown"])
+        if i is None: p.g.keyboard.press("Shift+K"); p.g.wait_for_timeout(300)
+        else: press(p, i)
+        need(p.g.evaluate(IN, ".paying"), f"{p.name}, {tag}: no box, or it is cut off"); p.g.screenshot(path=f"{o.out}/{tag}-box-{p.name[:5]}.png")
+        spot = p.g.locator(".paying .free").bounding_box(); p.tap(p.g.locator(".paying .free")); under = p.g.evaluate("([x,y])=>document.elementFromPoint(x,y)?.textContent", [spot["x"] + spot["width"] / 2, spot["y"] + spot["height"] / 2]); need(under == "No", f"{p.name}, {tag}: the second press lies where the first was"); r = p.g.evaluate("()=>{document.querySelector('.paying .white').click();return document.activeElement.textContent}"); p.g.wait_for_timeout(600)
+        need(r == "No", f"{p.name}, {tag}: Enter twice would show it"); need(p.g.locator(".paying").count() == 1 and json.dumps(host.s["shown"]) == before, f"{p.name}, {tag}: the second half of a double tap shows it")
+        words = p.g.inner_text(".paying"); need("can't take it back" in words and "Show everybody" in words and p.g.evaluate(IN, ".paying"), f"{p.name}, {tag}: {words!r}, or cut off"); p.g.screenshot(path=f"{o.out}/{tag}-sure-{p.name[:5]}.png")
+        if stop: p.tap(p.g.locator(".paying .btn", has_text="No")); p.g.wait_for_timeout(200); return need(not p.g.locator(".paying").count() and json.dumps(host.s["shown"]) == before, f"{p.name}, {tag}: No does not stop it")
+        seat, was = str(p.s["you"]["seat"]), (host.s["hand"]["turn"], host.s["hand"]["to_act"], host.s["hand"]["pot"], host.s["timer"], [x["stack"] for x in host.s["people"]])
+        had = {c["card"] for c in host.s["shown"].get(seat, [])}; p.tap(p.g.locator(".paying .white")); everybody(lambda q: len(q.s["shown"].get(seat, [])) == len(had) + 1); host.g.wait_for_timeout(1300)
+        [card] = {c["card"] for c in host.s["shown"][seat]} - had; need(was == (host.s["hand"]["turn"], host.s["hand"]["to_act"], host.s["hand"]["pot"], host.s["timer"], [x["stack"] for x in host.s["people"]]), f"{tag}: the hand has changed")
+        need(card in own(p) and not p.g.locator(".paying").count(), f"{p.name}, {tag}: another card, or the box stays")
+        for q in pages:
+            q.g.screenshot(path=f"{o.out}/{tag}-shown-{q.name[:5]}.png"); need(card in q.g.evaluate("()=>[...document.querySelectorAll('#table .card.up')].map(c=>c.code)"), f"{q.name}, {tag}: the card is not on the table")
+            need(f"{p.name} shows everybody a {'random ' if i is None else ''}card" in json.dumps(q.s["log"]), f"{q.name}, {tag}: the log does not say it")
+            if q is not p: need(not any(f'"{c}"' in json.dumps([q.s["hand"], q.s["sells"], q.s["shown"]]) for c in own(p) if c != card and c not in had), f"{q.name}, {tag}: was sent another card")
+        return card
+
+    if part == "free":
+        hid, game = fresh(None); maya, leo, sam, priya, bart = pages
+        for q in pages: q.g.screenshot(path=f"{o.out}/free-hint-{q.name[:5]}.png")
+        p = next(q for q in (sam, maya) if "legal" not in q.s); free(p, 0, "free-stop", stop=True); want = free(p, 0, "free"); need(p.g.evaluate("()=>[...document.querySelectorAll('.card.mine.told')].map(c=>c.code)") == [want], "your shown card has no mark")
+        free(leo, None, "free-key")
+        # Your own offer of a random card stands when you show another.
+        sell(bart, 6, True, tag="free-beside"); press(bart, 0); need(not bart.g.locator(".paying .sum").count() and bart.g.locator(".paying .free").count() == 1, "beside an open offer: a second price, or nothing to show for free"); bart.g.keyboard.press("Escape")
+        free(bart, 1, "free-offer"); need(len(host.s["sells"]) == 1, "the offer of a random card is gone"); bart.tap(bart.g.locator(".notice .btn", has_text="Take it back")); everybody(lambda x: not x.s["sells"])
+        # A flick folds, and shows nothing. After it a tap still opens the box.
+        while (x := actor()) is not priya: move(x)
+        before = json.dumps(host.s["shown"]); x, y = priya.g.evaluate("()=>{const r=document.querySelector('.card.mine').getBoundingClientRect();return[r.x+8,r.y+10]}")
+        priya.g.mouse.move(x, y); priya.g.mouse.down(); priya.g.mouse.move(x, y - 60, steps=4); priya.g.mouse.move(x, y - 170, steps=3); priya.g.mouse.up()
+        if priya.s["legal"]["check"]: move(priya, "fold")
+        everybody(lambda q: any(s["seat"] == priya.s["you"]["seat"] and s["folded"] for s in q.s["hand"]["players"])); priya.g.wait_for_timeout(2500)
+        need(not priya.g.locator(".paying").count() and json.dumps(host.s["shown"]) == before, "the flick that folds opens the box or shows a card"); free(priya, 0, "free-folded")
+        while host.s["hand"]["hand"] == hid and not host.s["hand"]["done"]:
+            if x := actor(): move(x)
+        host.g.wait_for_timeout(1500); need(all(str(q.s["you"]["seat"]) in q.s["shown"] or next(x for x in q.s["hand"]["players"] if x["seat"] == q.s["you"]["seat"])["shown"] for q in (p, leo, bart, priya)) and not host.s["pays"], "after the hand: what was shown is gone, or paid for")
+        for q in pages: q.g.screenshot(path=f"{o.out}/free-end-{q.name[:5]}.png"); need(not q.errs, f"{q.name}: {q.errs[:2]}")
+        return
 
     # Hold'em: out of turn, a random card, and the smallest phone pays.
     hid, game = fresh(None); maya, leo, sam, priya, bart = pages

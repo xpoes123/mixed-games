@@ -466,6 +466,12 @@ class Sell(Msg):
     amount: Stack
 
 
+class ShowNow(Msg):
+    hand: Id
+    card: Annotated[int, Field(ge=0, le=6)] | None = None  # as in Sell. None: chance picks one
+    changes: Annotated[int, Field(ge=0, le=10_000)]  # `you.sell.changes` as you read it: once your cards have changed, the number may be another card, and this cannot be taken back
+
+
 class SellPay(Msg):
     hand: Id
     person: Id
@@ -673,6 +679,7 @@ COMMANDS: dict[str, tuple[str, type[Msg]]] = {
     "sell": ("member", Sell),
     "sell_off": ("member", Empty),
     "sell_pay": ("member", SellPay),
+    "show_now": ("member", ShowNow),
     "red_black": ("member", RedBlack),
     "move": ("member", Move),
     "move_answer": ("member", MoveAnswer),
@@ -1575,8 +1582,9 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         if max(m.cards) >= len(cards):
             raise Refused("invalid")
         shown = self.history[-1]["shown"]
-        if str(p.seat) not in shown:  # once for each player, or they could hold up the table
+        if p.id not in self.seen["after"]:  # once for each player, or they could hold up the table. What they showed during the hand is not it
             self._linger(now)
+            self.seen = {**self.seen, "after": [*self.seen["after"], p.id]}
         cards = [*shown.get(str(p.seat), []), *(_card(cards[i], own=False) for i in m.cards)]
         cards = {c["card"]: c for c in cards}
         shown[str(p.seat)] = [cards[c] for c in _in_order(next(s for s in own["players"] if s["seat"] == p.seat), own["game"], cards)]
@@ -1856,6 +1864,26 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         self._record(now, "see", number=self.hand_number, person=q.id, payer=p.id, amount=x["amount"], cards="one")
         self._say(now, f"{q.name} shows everybody a card for ¤ from {p.name}", x["amount"])
 
+    def _do_show_now(self, p: Person, m: ShowNow, now: float) -> None:
+        """The same for nothing, and at once. It is no sign of life like an offer, as that can give the one to act more time: nothing of the hand changes.
+        No wait between two: each card can be shown once, so there is an end to it."""
+        if not self.hand or m.hand != self.hand_id:
+            raise Refused("stale")
+        if why := self._may_sell(p):
+            raise Refused(why)
+        if m.changes != self.hand.changes(p.seat):
+            raise Refused("stale")
+        order, closed = self._places(p), self._closed(p)
+        if m.card is not None and (m.card not in order or order.index(m.card) not in closed):
+            raise Refused("illegal")
+        seat, place = str(p.seat), secrets.SystemRandom().choice(closed) if m.card is None else order.index(m.card)
+        sells = self.seen["sells"]
+        if (x := sells.get(p.id)) and (x["card"] == place or len(closed) == 1):
+            sells = _without(sells, p.id)  # nobody pays for what lies open. An offer of another card, or of a random one of the rest, stands
+        self.seen = {**self.seen, "open": {**self.seen["open"], seat: sorted([*self.seen["open"].get(seat, []), place])}, "sells": sells}
+        self._record(now, "show_now", number=self.hand_number, person=p.id, cards="one" if m.card is not None else "random")
+        self._say(now, f"{p.name} shows everybody a {'' if m.card is not None else 'random '}card")
+
     def _can_buy(self, p: Person, amount: int) -> bool:
         return (most := self._surely(p)) is None or amount <= most
 
@@ -1865,13 +1893,13 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
                 for pid, x in self._sells().items()]
 
     def _sell_view(self, me: Person) -> dict | None:
-        """May you offer one? no: not just now. at: not before that. cards: those that can still be shown."""
+        """May you offer or show one? no: not just now. at: no offer before that. cards: those that can still be shown. changes: for show_now."""
         why = self._may_sell(me)
         if why == "illegal":
             return None
         order, at = self.seen["order"].get(str(me.seat)), self.seen["sold_at"].get(me.id)
         closed = self._closed(me)
-        return {"no": why, "at": None if at is None else _ms(at + SELL_WAIT), "cards": sorted(order[k] for k in closed) if order else closed}
+        return {"no": why, "at": None if at is None else _ms(at + SELL_WAIT), "cards": sorted(order[k] for k in closed) if order else closed, "changes": self.hand.changes(me.seat)}
 
     def _see_view(self) -> dict | None:
         return self.see and {**{k: self.see[k] for k in ("by", "to", "amount", "card")}, "until": _ms(self.see["until"])}
@@ -4217,7 +4245,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
 
 
 WENT_BACK = {"discards": "discards", "folded": "folded cards", "both": "folded cards and discards"}
-NOTHING_SEEN = {"offers": 0, "turn": None, "open": {}, "due": [], "order": {}, "stamp": {}, "sells": {}, "sold": 0, "sold_at": {}}  # never changed in place
+NOTHING_SEEN = {"offers": 0, "turn": None, "open": {}, "due": [], "order": {}, "stamp": {}, "sells": {}, "sold": 0, "sold_at": {}, "after": []}  # never changed in place
 SEE_OFFERS = 2  # in one hand, of both players together
 SELL_WAIT = 20  # seconds from one offer of yours to the next
 LAST = ("back", "left_at", "free")  # of a ledger line: what its person comes back with

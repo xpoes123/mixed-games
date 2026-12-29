@@ -316,6 +316,7 @@ nav [aria-expanded=true] { color: #fff; background: var(--surface); }
 .paying .which .seg span { padding: 0 2px; font-size: 13px; white-space: nowrap; }
 .paying .sum { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
 .paying .sum input { width: 100%; font-size: 16px; }
+.paying .ask { color: #fff; white-space: normal; }
 .paying .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 /* red or black, where the flop will lie */
 .colours { outline: 0; }
