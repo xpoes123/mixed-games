@@ -502,6 +502,7 @@ function onState(state) {
   // The server runs another version than this page. Load it, but not in the middle of a hand. The seat is in the cookie.
   release ??= state.release;
   if (state.release !== release && !midway(state)) return location.reload();
+  if (state.table.only && !isOver(state)) return void location.replace(pageOf()); // the ended game was opened again
   state.sweats ??= []; // a server from before it could be done
   const up = room.state && state.you.watching && !room.state.you.watching;
   if (up && (room.leaving || room.state.you.going === "leave")) return ended({ why: "left" }); // the host: kept as somebody who watches and is not there
