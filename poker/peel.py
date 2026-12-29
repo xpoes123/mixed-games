@@ -18,9 +18,9 @@ PAUSE = 2.2  # what static/table.js waits before the last card of an all in. The
 
 @cache
 def peels(key: str) -> bool:
-    """One board of five, one river: not where the board is a square or two, where dice end the hand, or where cards are split in two hands. Nor where nobody can win it all: the most points and the fewest."""
+    """One board of five, one river: not where the board is a square or two, where dice end the hand, where cards are split in two hands, or two people hold one hand. Nor where nobody can win it all: the most points and the fewest."""
     kind = game_of(key)
-    return kind.recipe is not None and kind.recipe.board == "row" and not kind.cut and not {"most", "fewest"} <= set(kind.recipe.parts)
+    return kind.recipe is not None and kind.recipe.board == "row" and not kind.team and not kind.cut and not {"most", "fewest"} <= set(kind.recipe.parts)
 
 
 GAMES_TO_PEEL = {g for g in READY if peels(g)}  # those with a name

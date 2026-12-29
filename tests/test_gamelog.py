@@ -42,6 +42,7 @@ FIELDS = {
     "choice": {"person", "game", "bomb", "double", "by"}, "roll": {"number", "person", "call", "roll", "picked"},
     "deal": {"number", "hand", "game", "flip", "bomb", "by_dice", "double", "straddle", "button", "stakes", "players"}, "street": {"number", "name", "run"}, "runs": {"number", "count", "by"},
     "sweat": {"number", "person", "to"}, "see_ask": {"number", "person", "to", "amount", "cards"}, "see": {"number", "person", "payer", "amount", "cards"},
+    "stand_in": {"number", "person", "to"},
     "act": {"number", "seat", "person", "action", "amount", "count", "by"},
     "end": {"number", "hand", "pots", "wins", "rake", "players"}, "void": {"number", "hand"},
     "house_choice": {"person", "game", "max_bet", "sides"}, "house_deal": {"number", "hand", "game", "cap", "max_bet", "sides", "bank", "players"},

@@ -431,7 +431,7 @@ class Referee:
         for hand in [m["hand"], *m["history"]]:
             if hand:
                 assert set(hand) <= ALLOWED_KEYS["hand"] | ({"shown", "rabbit", "pays", "squid", "winner"} if hand is not m["hand"] else set())
-                assert all(set(s) - {"split", "ready", "passed", "passing"} == ALLOWED_KEYS["player"] for s in hand["players"])  # split: that they have, not how. The others: check_pass
+                assert all(set(s) - {"split", "ready", "passed", "passing"} - ({"partner", "decides"} if game_of(hand["game"]).team else set()) == ALLOWED_KEYS["player"] for s in hand["players"])  # split: that they have, not how. The others: check_pass
                 assert all(set(w) - {"run"} == ALLOWED_KEYS["win"] and ("run" in w) == ("boards" in hand and (not hand.get("double") or w["hand"] is not None)) for w in hand["wins"])
                 assert all(set(e) <= ALLOWED_KEYS["log"] or e["type"] == "die" and set(e) == {"type", "n"} or set(e) == {"type", "seat", "card"} and e["type"] == "draw_open"
                            and set(e["card"]) == ALLOWED_KEYS["card"] for e in hand.get("log", []))

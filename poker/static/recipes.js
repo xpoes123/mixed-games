@@ -22,7 +22,8 @@ export const MIX = /* data */ {
   "steps": {
     "draw": {"key": "draw", "name": "Draw"},
     "pass": {"key": "pass", "name": "Pass 3-2-1"},
-    "auction": {"key": "bid", "name": "Auction"}
+    "auction": {"key": "bid", "name": "Auction"},
+    "team": {"key": "team", "name": "Teams of two"}
   },
   "parts": {
     "omaha": {"key": "", "name": "Omaha", "half": "omaha"},
@@ -37,6 +38,7 @@ export const MIX = /* data */ {
   "most_parts": 5,
   "deck": 52,
   "seats": 6,
+  "teams": [4, 6],
   "never": [
     {"if": {"cards": ["holdem", "pineapple"], "parts": ["five", "bacc", "jack", "most", "fewest"]}, "why": "Hold'em has too few cards for more parts."},
     {"if": {"cards": ["holdem", "pineapple"], "parts": ["omaha"]}, "why": "That part needs Omaha cards."},
@@ -47,10 +49,14 @@ export const MIX = /* data */ {
     {"if": {"steps": ["draw"], "cards": ["pineapple"]}, "why": "In Pineapple you throw a card away at that point."},
     {"if": {"steps": ["pass"], "cards": ["holdem", "pineapple", "omaha4"]}, "why": "Passing three cards needs at least five."},
     {"if": {"steps": ["pass"], "cards": ["sohe4", "sohe5"]}, "why": "In SOHE your cards have been split by then."},
-    {"if": {"steps": ["draw"], "and": ["pass"]}, "why": "A draw or passing, not both: they come at the same point."}
+    {"if": {"steps": ["draw"], "and": ["pass"]}, "why": "A draw or passing, not both: they come at the same point."},
+    {"if": {"steps": ["team"], "cards": ["holdem", "pineapple", "omaha5", "omaha6", "sohe4", "sohe5"]}, "why": "A team has four cards, two each."},
+    {"if": {"steps": ["team"], "and": ["draw", "pass", "auction"]}, "why": "A team only bets."},
+    {"if": {"steps": ["team"], "board": ["two", "nine", "nines", "sixteen", "dice"]}, "why": "Teams play on one normal board."},
+    {"if": {"steps": ["team"], "parts": ["most", "fewest"]}, "why": "A team plays for one hand."}
   ],
   "named": {
-    "nlhe": "h2", "pineapple": "h3", "plo": "o4", "plo5": "o5", "plo6": "o6", "sohe": "s4",
+    "nlhe": "h2", "pineapple": "h3", "plo": "o4", "plo5": "o5", "plo6": "o6", "teamplo": "o4-team", "sohe": "s4",
     "sobacc": "s5-bacc", "sojack": "s5-jack", "sodraw": "s5-draw-five", "sodrawbacc": "s5-draw-five-bacc",
     "auction": "h2-bid", "auctionplo": "o4-bid", "auctionbacc": "o5-draw-bid-five-bacc", "crayfish": "o4-dice", "tictac": "o4-9", "tesseract": "o4-16",
     "drawmaha": "o5-draw-five", "drawmaha49": "o5-draw-most", "omahabac": "o5-bacc", "omahajack": "o5-jack",
@@ -58,7 +64,7 @@ export const MIX = /* data */ {
   },
   "names": {
     "nlhe": "No Limit Hold'em", "pineapple": "Crazy Pineapple", "plo": "Pot Limit Omaha", "plo5": "5-Card Pot Limit Omaha",
-    "plo6": "6-Card Pot Limit Omaha", "sohe": "Simultaneous Omaha Hold'em", "sobacc": "SOHE Omahabac", "sojack": "SOHE Omahajack",
+    "plo6": "6-Card Pot Limit Omaha", "teamplo": "Team Pot Limit Omaha", "sohe": "Simultaneous Omaha Hold'em", "sobacc": "SOHE Omahabac", "sojack": "SOHE Omahajack",
     "sodraw": "SOHE Drawmaha", "sodrawbacc": "SOHE Drawmabacc", "auction": "Auction Hold'em", "auctionplo": "Auction Omaha", "auctionbacc": "Auction Drawmabacc",
     "crayfish": "Crayfish", "tictac": "Tic Tac Tomaha", "tesseract": "Tic Tac Tesseract", "drawmaha": "Drawmaha",
     "drawmaha49": "Drawmaha 49", "omahabac": "Omahabac", "omahajack": "Omahajack", "drawmabacc": "Drawmabacc",
@@ -85,11 +91,14 @@ export function recipeOf(key) {
   return keyOf(r) === key && !against(r) ? r : null;
 }
 
-export const cardsOf = (r) => CARDS[r.cards].count;
+/** Two partners hold the cards of one hand between them. */
+export const isTeam = (r) => r.steps.includes("team");
+export const cardsOf = (r) => CARDS[r.cards].count / (isTeam(r) ? 2 : 1);
 /** Cards of one whole board. */
 export const boardOf = (r) => BOARDS[r.board].deals.reduce((a, b) => a + b, 0);
 /** How many players the deck is enough for, as in poker/recipes.py. `boards`: how many are dealt from the start, if it is not what the recipe says. */
 export function seats(r, boards = BOARDS[r.board].boards) {
+  if (isTeam(r)) return MIX.seats;
   const count = cardsOf(r), drawn = count - (CARDS[r.cards].cut || 0), left = MIX.deck - r.steps.includes("auction");
   const n = Math.floor((left - boards * boardOf(r)) / count);
   return r.steps.includes("draw") ? Math.min(n, Math.floor((left - boards * BOARDS[r.board].deals[0] - drawn) / count)) : n;
@@ -97,14 +106,15 @@ export function seats(r, boards = BOARDS[r.board].boards) {
 /** Can the deck run out with so many players, so that discards are shuffled back in? */
 export const mayReshuffle = (r, players, boards = BOARDS[r.board].boards) => r.steps.includes("draw") && players * (2 * cardsOf(r) - (CARDS[r.cards].cut || 0)) + boards * boardOf(r) + r.steps.includes("auction") > MIX.deck;
 /** Can it also be dealt with two boards, when somebody asks for that before the hand? */
-export const doubles = (r) => !!BOARDS[r.board].double && seats(r, 2) >= MIX.seats;
-/** Why these parts do not go together, or not with so many players, in one short sentence. Null when they do. */
-export function against(r, players = 2) {
+export const doubles = (r) => !!BOARDS[r.board].double && !isTeam(r) && seats(r, 2) >= MIX.seats;
+/** Why these parts do not go together, or not with so many players, in one short sentence. Null when they do. Without players: with any number. */
+export function against(r, players = null) {
   const has = { cards: [r.cards], board: [r.board], steps: r.steps, and: r.steps, parts: r.parts };
   const rule = MIX.never.find((x) => Object.entries(x.if).every(([k, any]) => any.some((y) => has[k].includes(y))));
   if (rule) return rule.why;
   if (r.parts.length > MIX.most_parts) return `At most ${MIX.most_parts} parts.`;
-  return players > seats(r) ? `One deck is enough for ${seats(r)} players.` : null;
+  if (isTeam(r) && players !== null && !MIX.teams.includes(players)) return "Teams of two: this needs 4 or 6 players.";
+  return (players ?? 2) > seats(r) ? `One deck is enough for ${seats(r)} players.` : null;
 }
 
 const sum = (L) => L.reduce((a, b) => a + b, 0), facts = new Map();
@@ -118,7 +128,7 @@ export function gameOf(key) {
     if (facts.size > 500) facts.clear();
     facts.set(key, r && Object.freeze({ key, recipe: r, own: !Object.hasOwn(MIX.names, key), split: r.parts.length > 1 ? r.parts.map((p) => PARTS[p].half) : null, omaha: r.parts.includes("omaha"),
       cards: cardsOf(r), cut: CARDS[r.cards].cut || 0, side: b.side || 0, full: sum(b.deals), two: b.boards === 2, double: doubles(r), dice: b.dice || 0,
-      draw: has("draw"), pass: has("pass"), auction: has("auction"), discard: r.cards === "pineapple" }));
+      draw: has("draw"), pass: has("pass"), auction: has("auction"), team: has("team"), discard: r.cards === "pineapple" }));
   }
   return facts.get(key);
 }
