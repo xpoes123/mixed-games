@@ -45,8 +45,9 @@ def play(b, base, o, need):
     code = host.post("/api/tables", {"title": "Friday", "name": host.name, "stack": 1000, "pin": "135790", "stakes": STAKES, "games": ["nlhe", "drawmaha", "pass49"], "rotate_every": 1, "run_twice": "off", "act_seconds": None})["code"]
     for p in pages[1:]: p.post(f"/api/t/{code}/request", {"name": p.name, "stack": 1000})
     host.g.goto(f"{base}/t/{code}"); wait([host], lambda p: len(p.s["requests"]) == len(pages) - 1)
-    send = lambda p, **m: p.g.evaluate("""async([code,m])=>new Promise((ok,no)=>{const w=new WebSocket(location.origin.replace('http','ws')+'/api/t/'+code+'/ws');w.onmessage=e=>{const d=JSON.parse(e.data);
-      if(d.type=='state'&&!w.sent){w.sent=1;w.send(JSON.stringify({id:1,key:crypto.randomUUID(),...m}))}else if(d.re==1){w.close();ok(d.error||'ok')}}})""", [code, m])
+    # One socket for all commands of a page: the server refuses somebody who connects all the time.
+    send = lambda p, **m: p.g.evaluate("""async([code,m])=>{const w=window.said??=new WebSocket(location.origin.replace('http','ws')+'/api/t/'+code+'/ws');if(w.readyState==0)await new Promise((ok,no)=>{w.onopen=ok;w.onerror=()=>no(new Error('no socket'))});
+      const id=window.saidLast=(window.saidLast||0)+1;return new Promise(ok=>{const on=e=>{const d=JSON.parse(e.data);if(d.re==id){w.removeEventListener('message',on);ok(d.error||'ok')}};w.addEventListener('message',on);w.send(JSON.stringify({id,key:crypto.randomUUID(),...m}))})}""", [code, m])
     for r in host.s["requests"]: send(host, type="approve", request=r["id"])
     for p in pages[1:]: p.g.goto(f"{base}/t/{code}")
     everybody = lambda ok: wait(pages, ok)
@@ -87,7 +88,7 @@ def play(b, base, o, need):
         for q in pages:
             q.g.screenshot(path=f"{o.out}/{tag}-notice-{q.name[:5]}.png")
             need(q.g.evaluate(IN, ".notice"), f"{q.name}, {tag}: the notice or its words are cut off"); need(not (L := q.g.evaluate(OVER)), f"{q.name}, {tag}: the notice lies on {sorted(set(L))}")
-            words = q.g.inner_text(".notice"); need(("Take it back" in words) if q is p else (f"Pay {price}" in words and "for all to see" in words), f"{q.name}, {tag}: {words!r}")
+            words = q.g.inner_text(".notice"); need(("Take it back" in words) if q is p else (f"Pay {price}" in words and "All see" in words), f"{q.name}, {tag}: {words!r}")
             if q is not p: need(not any(f'"{c}"' in json.dumps([q.s["hand"], q.s["sells"], q.s["shown"]]) for c in cards), f"{q.name}, {tag}: was sent a card before anybody paid")
     def bought(p, tag):
         seat = str(p.s["you"]["seat"]); everybody(lambda q: q.s["shown"].get(seat) and not q.s["sells"]); host.g.wait_for_timeout(1300)

@@ -720,7 +720,7 @@ function noticesFor(s) {
   for (const x of s.sells || []) {
     const id = `sell${x.person}${x.n}`, { name = "" } = s.people.find((p) => p.id === x.person) || {}, [first] = name.split(" "), who = s.people.filter((p) => p.name.split(" ")[0] === first).length > 1 ? name : first; // three short lines on a phone, and the button has the price
     if (x.person === s.you.id) add(id, `You offer ${x.card === null ? "a random" : "this"} card for ${num(x.amount)}.`, ["Take it back", go("sell_off", {})]);
-    else add(id, `${x.card === null ? "A random" : "A chosen"} card of ${who}, for all to see.`, x.pay && [`Pay ${num(x.amount)}`, (e) => run(send("sell_pay", { hand: s.hand.hand, person: x.person, n: x.n }), e.currentTarget), "white", "pay"]);
+    else add(id, `All see a ${x.card === null ? "random" : "chosen"} card of ${who}.`, x.pay && [`Pay ${num(x.amount)}`, (e) => run(send("sell_pay", { hand: s.hand.hand, person: x.person, n: x.n }), e.currentTarget), "white", "pay"]);
   }
 
   const mine = (s.rebuys || []).find((r) => r.person === s.you.id);
