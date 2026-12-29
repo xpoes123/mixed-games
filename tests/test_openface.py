@@ -81,6 +81,7 @@ def rig(t, points):
 
 def play_but_last(t, now=NOW):
     if m_of(t)["next"]:
+        m_of(t)["fantasy"].clear()  # there all 13 cards are set in one step, which can be the last one
         now = m_of(t)["next"]
         t.tick(now)
     while sum(len(r) for b in m_of(t)["deal"]["ofc"]["boards"] for r in b[1]["rows"]) + 2 < 13 * len(m_of(t)["people"]):

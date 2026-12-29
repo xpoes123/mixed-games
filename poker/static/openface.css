@@ -24,4 +24,4 @@
 #openface .door { grid-row: 3; }
 #openface .door p { margin: 0; }
 #openface .door .who { display: grid; gap: 4px; }
-#openface .who .check { align-items: center; }
+#openface .who input { margin: 0; }
