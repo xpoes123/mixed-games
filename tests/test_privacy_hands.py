@@ -18,7 +18,7 @@ CARD = re.compile(r"(?:[2-9TJQKA][cdhs]|X[12])")  # X1 and X2: the jokers of ope
 HEX32, HEX64 = re.compile(r"[0-9a-f]{32}"), re.compile(r"[0-9a-f]{64}")
 ALLOWED_KEYS = {
     "state": {"boot", "release", "updating", "last_round", "done", "payments", "news", "turn_id", "flip", "flip_next", "flip_by", "rabbit", "run_twice", "choosing", "rebuy_wait", "bid", "ledger", "rebuys", "bankrolls", "sweats", "type", "version", "now", "table", "you", "people", "watchers", "hand", "legal", "timer", "shown", "next_hand_at", "chat", "pays", "round", "squid", "winner", "sides", "streak", "house", "house_past",
-              "history", "log", "peel", "requests", "pin_locked", "merged", "phones", "credits", "sides_said", "comes_back", "next_settings", "passing", "menu", "docket", "likes", "see", "waitlist", "full", "ofc", "ofc_past", "fantasyland", "openface"},
+              "history", "log", "peel", "requests", "pin_locked", "merged", "phones", "credits", "sides_said", "comes_back", "next_settings", "passing", "menu", "docket", "likes", "see", "waitlist", "full", "ofc", "ofc_past", "fantasyland", "openface", "craps"},
     "hand": {"hand", "game", "name", "button", "turn", "to_act", "done", "street", "pot", "pots", "board", "boards", "players", "wins",
              "seals", "log", "kind", "roll", "bomb", "double", "rake", "each", "bounty_card", "auction", "dice", "by_dice", "places"},
     "by_dice": {"kind", "seals", "thrown"}, "by_die": {"seat", "n", "i", "salt"},
@@ -47,6 +47,8 @@ ALLOWED_KEYS = {
     "face_own": {"open", "match", "turn", "asks", "sent", "wait", "left", "usual", "worst"}, "face_ask": {"ask", "by", "to", "yes", "point", "stop", "jokers", "match", "until"},
     "pay": {"kind", "seat", "person", "name", "each", "missing", "left", "moves"},
     "line": {"person", "name", "bought_in", "stack", "net", "left"},
+    "craps": {"game", "bank", "bank_name", "max_bet", "fund", "put", "point", "roll", "shooter", "from", "deadline", "closing", "last", "over", "people"},
+    "craps_person": {"person", "name", "pass", "odds", "place"}, "craps_last": {"roll", "dice", "was", "point", "out", "shooter", "bank", "back", "people"},
     "bankroll": {"person", "name", "limit", "at"},
     "rebuy": {"person", "name", "amount", "at", "approved", "limit", "match", "outside"},
 }
@@ -524,6 +526,10 @@ class Referee:
             assert all(set(x) - {"mine"} == ALLOWED_KEYS["line"] for x in m["ledger"])  # nothing of a bankroll, not even what came from one
             assert not any("yours" in (m[k] or {}) for k in ("flip", "run_twice", "choosing")) and not (m["house"] or {}).get("most") and not (m["house"] or {}).get("legal")
             assert not any("visible" in c for h in [m["hand"], *m["history"]] if h for p in h["players"] for c in p["cards"])
+        assert set(m["you"].get("craps") or {}) <= {"left", "most", "offer"}
+        if c := m["craps"]:
+            assert set(c) == ALLOWED_KEYS["craps"] and all(set(x) == ALLOWED_KEYS["craps_person"] for x in c["people"]) and set(c["last"] or ALLOWED_KEYS["craps_last"]) == ALLOWED_KEYS["craps_last"] and set(c["over"] or {"why", "net", "back"}) == {"why", "net", "back"}
+            assert not c["last"] or c["last"]["roll"] == c["roll"] - 1
         for hand in [m["hand"], *m["history"]]:
             if hand:
                 assert set(hand) <= ALLOWED_KEYS["hand"] | ({"shown", "rabbit", "pays", "squid", "winner"} if hand is not m["hand"] else set())

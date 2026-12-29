@@ -1,4 +1,5 @@
 // Which screen to show, the socket, the top bar, the notices above the table, and the shell's keys.
+import { crapsNews } from "./crapsdoor.js";
 import { connect, createTable, practice, post, status } from "./net.js";
 import { mountChoose } from "./choose.js";
 import { tellStars } from "./likes.js";
@@ -556,6 +557,8 @@ function tellRest() {
   const s = room.sync.told(), behind = room.sync.behind();
   if (s !== room.told || behind !== room.behind) {
     if (s !== room.told) try { room.panel.update(s); } catch (e) { broke("panel", e); }
+    const craps = crapsNews(room.told, s);
+    if (craps) toast(craps);
     if (s !== room.told) { const here = room; lastRound(code, room.told, s, room.table.note || (() => {}), () => { if (room !== here) return; room.panel.open("ledger"); if (!document.querySelector("dialog[open]")) room.panel.settle(); }); }
     room.told = s;
     room.behind = behind;

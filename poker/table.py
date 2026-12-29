@@ -17,6 +17,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationErr
 
 from poker.beside import BesideTable
 from poker.buying import BuyTable
+from poker.craps import CrapsBet, CrapsClose, CrapsOpen, CrapsRoll, CrapsTable
 from poker.done import AFTER, WATCH_AFTER, DoneTable, Finish
 from poker.payments import Paid, PaymentsTable, Unpaid
 from poker.evening import EveningTable, LastRound, Leaving
@@ -239,6 +240,7 @@ class NewTable(Msg):
     flips: bool = True  # may there be flips. Off: nobody can start or propose one
     openface: bool = True  # may players challenge each other to open-face beside the game, see openface.py
     only: FaceTerms | None = None  # a table without a poker game: nothing but such a match, with these terms
+    craps: bool = True  # may a player open a craps table beside the game, see craps.py
     throws: bool = True
     sweat: bool = True
     pay_to_see: bool = True
@@ -589,6 +591,7 @@ class Settings(Msg):
     watch: bool | None = None
     flips: bool | None = None
     openface: bool | None = None
+    craps: bool | None = None
     squids: Squids | None = None
     side_cap: Annotated[Any, Field(exclude=True)] = None  # from older pages, see NewTable
     rake: Rake | None = None
@@ -625,6 +628,10 @@ COMMANDS: dict[str, tuple[str, type[Msg]]] = {
     "openface_cancel": ("member", FaceCancel),
     "openface_set": ("member", FaceSet),
     "openface_leave": ("member", FaceLeave),
+    "craps_open": ("member", CrapsOpen),
+    "craps_bet": ("member", CrapsBet),
+    "craps_roll": ("member", CrapsRoll),
+    "craps_close": ("member", CrapsClose),
     "straddle": ("member", Straddle),
     "like": ("member", Like),
     "flip_join": ("member", FlipJoin),
@@ -796,6 +803,7 @@ class Clock:
     broke: float = 10  # the next hand waits this long for somebody who just lost everything to ask for chips
     chips: float = 15  # and this long for the answer, once they asked
     bets: float = 20  # to bet against a bank
+    craps: float = 25  # to throw the dice, for who has them
     bid: float = 15  # auction: for everybody to bid, from when the cards lie open
     take: float = 5  # to pick a card
     told: float = 1.5  # more for the first pick, while everybody reads the bids
@@ -809,10 +817,10 @@ class Clock:
     alone: float = 60  # after this long without the person, no more hands are dealt at a practice table
 
 
-class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTable, DoneTable, PaymentsTable, PeelTable, WaitTable, BesideTable, FaceTable):
+class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTable, DoneTable, PaymentsTable, PeelTable, WaitTable, BesideTable, FaceTable, CrapsTable):
     no, MOST = Refused, MAX_CHIPS
 
-    BESIDE = ("openface",)  # games beside this one, see beside.py
+    BESIDE = ("openface", "craps")  # games beside this one, see beside.py
 
     def __init__(self, clock: Clock):
         self._evening()
@@ -825,6 +833,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         self._waiting()
         self._besides()
         self._openfacing()
+        self._crapsing()
         self.clock = clock
         self.people: dict[str, Person] = {}
         self.gone: list[dict] = []  # ledger lines of people who left, oldest first
@@ -983,7 +992,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         t.run_twice, t.roll, t.peel, t.choice, t.bomb, t.bomb_dice, t.double, t.straddle = m.run_twice, m.roll, m.peel, m.choice, m.bomb, m.bomb_dice, m.double, m.straddle
         t.draw, t.even, t.own_names, t.build = m.draw, m.even, _named(m.names, m.games), m.build
         t.house, t.house_wait, t.side_bets, t.side, t.side_amount, t.squids, t.watch_on = m.house, m.house_wait, m.side_bets, m.side, m.side_amount, m.squids, m.watch
-        t.flips, t.openface, t.throws, t.sweat, t.pay_to_see = m.flips, m.openface, m.throws, m.sweat, m.pay_to_see
+        t.flips, t.openface, t.craps, t.throws, t.sweat, t.pay_to_see = m.flips, m.openface, m.craps, m.throws, m.sweat, m.pay_to_see
         t.buy_min, t.buy_max, t.match = m.buy_min, m.buy_max, m.match
         t.rake, t.rake_cap = m.rake, m.rake_cap
         t.ofc, t.ofc_point, t.ofc_jokers = m.ofc, m.ofc_point, m.ofc_jokers
@@ -3388,7 +3397,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         return {"title": self.title, "stakes": self.stakes, "games": self.games, "names": self.own_names, "rotate_every": self.rotate_every,
                 "run_twice": self.run_twice, "roll": self.roll, "peel": self.peel, "choice": self.choice, "draw": self.draw, "even": self.even,
                 "act_seconds": self.act_seconds, "pick_seconds": self.pick_seconds, "bank_seconds": self.bank_seconds, "bank_hands": self.bank_hands, "bomb": self.bomb, "bomb_dice": self.bomb_dice, "double": self.double, "straddle": self.straddle,
-                "house": self.house, "house_wait": self.house_wait, "side_bets": self.side_bets, "bounty_card": self.bounty_card, "hot_streak": self.hot_streak, "side": self.side, "side_amount": self.side_amount, "squids": self.squids, "rake": self.rake, "rake_cap": self.rake_cap, "throws": self.throws, "sweat": self.sweat, "pay_to_see": self.pay_to_see, "watch": self.watch_on, "credit": self.credit, "build": self.build, "flips": self.flips, "openface": self.openface, "buy_min": self.buy_min, "buy_max": self.buy_max, "match": self.match,
+                "house": self.house, "house_wait": self.house_wait, "side_bets": self.side_bets, "bounty_card": self.bounty_card, "hot_streak": self.hot_streak, "side": self.side, "side_amount": self.side_amount, "squids": self.squids, "rake": self.rake, "rake_cap": self.rake_cap, "throws": self.throws, "sweat": self.sweat, "pay_to_see": self.pay_to_see, "watch": self.watch_on, "credit": self.credit, "build": self.build, "flips": self.flips, "openface": self.openface, "craps": self.craps, "buy_min": self.buy_min, "buy_max": self.buy_max, "match": self.match,
                 "ofc": self.ofc, "ofc_point": self.ofc_point, "ofc_jokers": self.ofc_jokers}
 
     def _say_rake(self, now: float) -> None:
@@ -3423,7 +3432,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
             self.hands_in_game, self.chooser = 0, None  # drawn anew
         had, played_for, raked = self.games, self._played_for(), (self.rake, self.rake and self.rake_cap)
         for key in ("title", "stakes", "games", "rotate_every", "run_twice", "roll", "peel", "choice", "draw", "even", "act_seconds", "pick_seconds", "bank_seconds", "bank_hands", "bomb", "bomb_dice", "double", "straddle",
-                    "house", "house_wait", "side_bets", "bounty_card", "hot_streak", "side", "side_amount", "squids", "rake", "rake_cap", "throws", "sweat", "pay_to_see", "credit", "build", "flips", "openface", "buy_min", "buy_max", "match", "ofc", "ofc_point", "ofc_jokers"):
+                    "house", "house_wait", "side_bets", "bounty_card", "hot_streak", "side", "side_amount", "squids", "rake", "rake_cap", "throws", "sweat", "pay_to_see", "credit", "build", "flips", "openface", "craps", "buy_min", "buy_max", "match", "ofc", "ofc_point", "ofc_jokers"):
             if key in new:
                 setattr(self, key, new[key])
         self.own_names = _named({**self.own_names, **new.get("names", {})}, self.games)
@@ -3438,6 +3447,8 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
                 self._watching_off(now)
         if not self.hot_streak:
             self.streak = None
+        if not self.craps:
+            self._craps_end(now, "off")
         if not self.flips and self.flip:
             self._flip_off(now)
         if self.round and self._played_for() != played_for:  # never for something else than it began with
@@ -3653,7 +3664,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
                 # Random games: what was drawn with `game`. None while that is still to come.
                 "drawn": {"bomb": self.bombing, "double": self.doubling} if self.choice == RANDOM and not self._draw_due() else None,
                 "act_seconds": self.act_seconds, "pick_seconds": self.pick_seconds, "bank_seconds": self.bank_seconds, "bank_hands": self.bank_hands, "bomb": self.bomb, "bomb_dice": self.bomb_dice, "double": self.double, "straddle": self.straddle,
-                "throws": self.throws, "sweat": self.sweat, "pay_to_see": self.pay_to_see, "watch": self.watch_on, "credit": self.credit, "build": self.build, "flips": self.flips, "openface": self.openface, "buy_min": self.buy_min, "buy_max": self.buy_max, "match": self.match,
+                "throws": self.throws, "sweat": self.sweat, "pay_to_see": self.pay_to_see, "watch": self.watch_on, "credit": self.credit, "build": self.build, "flips": self.flips, "openface": self.openface, "craps": self.craps_on, "buy_min": self.buy_min, "buy_max": self.buy_max, "match": self.match,
                 "ofc": self.ofc, "ofc_point": self._ofc_worth(), "ofc_jokers": self.ofc_jokers,
                 "house": self.house, "house_wait": self.house_wait, "side_bets": self.side_bets, "bounty_card": self.bounty_card, "hot_streak": self.hot_streak, "side": self.side, "side_amount": self.side_amount, "squids": self.squids, "rake": self.rake, "rake_cap": self.rake_cap, "game": self.games[self.game_index],
                 # With dealer's choice nobody knows what comes next, or when.
@@ -3681,6 +3692,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
             "ofc_past": self.ofc_past,
             "fantasyland": [{"person": pid, "cards": n} for pid, n in self.fantasy.items()],
             "openface": self._openface_view(None),
+            "craps": self._craps_view(),
             # While the hand runs: what was shown for money, by name and place. The number of a card would tell whether it was dealt or drawn.
             "shown": last["shown"] if last else {seat: self._seen_names(seat, self.hand) for seat in self.seen["open"]},
             "see": self._see_view(),
@@ -3750,6 +3762,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
                 "put_out": self.put_out.get(me.id),  # by whom
                 "held": self._held(me),  # bound in games beside this one, see beside.py
                 "openface": self._openface_own(me, now),
+                "craps": self._craps_own(me),
                 "sides": self._my_sides(me),
                 "move_request": next(
                     ({"request": r["id"], "until": _ms(r["ask_until"])} for r in self.requests.values()
@@ -3914,7 +3927,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
               "bounty_card", "hot_streak", "named", "streak", "side", "side_amount", "squids", "said", "on", "rake", "rake_cap", "raked", "round", "aside", "side_in", "raises", "throws", "flips", "flip_hands",
               "house", "house_wait", "hosted", "side_bets", "house_next", "house_last", "house_past", "merged", "browsers", "put_out", "quiet", "missed", "sweat", "sweats", "runs", "credit", "credits", "coming", "passing", "closing", "done", "payments", "leaving", "leaving_hands", "going", "went", "counts", "usual", "likes", "like_names",
               "buy_min", "buy_max", "match", "tops", "pay_to_see", "see", "seen", "pictures", "unpictured", "waitlist",
-              "ofc", "ofc_point", "ofc_jokers", "ofc_next", "ofc_last", "ofc_past", "ofc_full", "fantasy", "beside_net", "openface", "openface_game", "only")
+              "ofc", "ofc_point", "ofc_jokers", "ofc_next", "ofc_last", "ofc_past", "ofc_full", "fantasy", "beside_net", "openface", "openface_game", "craps", "craps_game", "only")
 
     def dump(self) -> tuple[dict, dict | None]:
         self._tidy_pictures()
@@ -3972,7 +3985,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
                  "merged": [], "browsers": {}, "put_out": {}, "quiet": [], "missed": {}, "sweat": True, "sweats": {}, "runs": {}, "credit": 0, "coming": {}, "passing": None, "closing": None, "done": None, "payments": [], "leaving": {}, "leaving_hands": {}, "going": {}, "went": {}, "own_names": {}, "build": "host", "counts": t.counts, "usual": t.usual, "likes": t.likes, "like_names": t.like_names, "buy_min": 0, "buy_max": 0, "match": True, "tops": {},
                  "pay_to_see": False, "see": None, "seen": dict(NOTHING_SEEN), "pictures": {}, "unpictured": [], "waitlist": [], "kicked": [],  # the host of a table from before turns pay to see on
                  "ofc": "off", "ofc_point": 0, "ofc_jokers": False, "ofc_next": None, "ofc_last": None, "ofc_past": [], "ofc_full": False, "fantasy": {},
-                 "beside_net": {}, "openface": state.get("flips", True), "openface_game": None, "only": None,
+                 "beside_net": {}, "openface": state.get("flips", True), "openface_game": None, "craps": state.get("house", False), "craps_game": None, "only": None,
                  # Until Dec 28 2026 every limit was one that the host had agreed to.
                  "credits": {p["id"]: p["limit"] for p in state["people"] if p.get("limit")}, **state}
         for key in ("auctions", "sohe5", "dice", "own", "named_since"):  # the longest list last

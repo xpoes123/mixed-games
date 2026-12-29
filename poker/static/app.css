@@ -51,6 +51,8 @@ kbd { font: 600 11px/1 var(--font); opacity: .6; margin-left: 7px; }
 #ask-more .field { margin: 4px 0 14px; }
 .trio { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; }
 
+a.set { color: inherit; text-decoration: none; }
+
 /* fields */
 input:not([type=checkbox], [type=radio], [type=range]), select, textarea { width: 100%; min-width: 0; height: 44px; border: 0; border-radius: 8px; padding: 0 12px;
   background: #000; color: #fff; font: 600 16px var(--font); box-shadow: inset 0 0 0 1px #4a4e57; }

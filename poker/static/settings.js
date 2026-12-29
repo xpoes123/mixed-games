@@ -233,7 +233,7 @@ export function settingsView(send, now, go, keysOpen) {
     return { ...f, key, on, label };
   };
   const switches = {
-    double: flip("double", "Double board"), house: flip("house", "Blackjack and baccarat"), openface: flip("openface", "Challenges to open-face beside the game"), side_bets: flip("side_bets", "The bank may allow side bets"), twice: flip("run_twice", "Run it twice", "ask", "off"), straddle: flip("straddle", "Straddles"),
+    double: flip("double", "Double board"), house: flip("house", "Blackjack and baccarat"), openface: flip("openface", "Challenges to open-face beside the game"), craps: flip("craps", "Craps beside the game"), side_bets: flip("side_bets", "The bank may allow side bets"), twice: flip("run_twice", "Run it twice", "ask", "off"), straddle: flip("straddle", "Straddles"),
     roll: flip("roll", "Roll for the last call", "ask", "off"), throws: flip("throws", "Emotes, pictures, throwing things"), sweat: flip("sweat", "Show cards to who has folded"), see: flip("pay_to_see", "Pay to see cards"), jokers: flip("ofc_jokers", "Two jokers in open-face"),
     watch: flip("watch", "Let people watch", true, false, () => now().watchers.length > 0 && ask({ title: "Send away who is watching?", ok: "Send away", danger: true,
       body: `${now().watchers.map((w) => w.name).join(", ")} would have to go.`, onOk: async () => { await send("settings", { watch: false }); said(); } })),
@@ -261,7 +261,7 @@ export function settingsView(send, now, go, keysOpen) {
   const deal = el("h3", {}, "The deal"), bankHead = el("h3", {}, "The bank"), chipsHead = el("h3", {}, "Buy-in and chips"), hostLines = el("div", {}, controls, lines = el("div", {}, kinds.node, block(line.games, line.blinds, line.extras), el("details", { class: "advanced" }, el("summary", {}, "Advanced"),
     chipsHead, block(line.buyin, line.credit, line.rake),
     deal, block(modes[2], line.who, line.bomb, modes[0], switches.double, switches.straddle),
-    bankHead, block(switches.house, modes[3], switches.side_bets),
+    bankHead, block(switches.house, modes[3], switches.side_bets, switches.craps),
     el("h3", {}, "Open-face"), block(modes[4], line.ofc, switches.jokers, switches.openface),
     el("h3", {}, "All in and showdown"), block(switches.twice, modes[1], switches.roll, switches.sweat, switches.see),
     el("h3", {}, "Table and people"), block(line.name, line.time, lock, switches.watch, switches.throws))));

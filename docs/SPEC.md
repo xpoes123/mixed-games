@@ -154,6 +154,8 @@ A street on which you only pick from your own cards adds a key, only then: `"pic
 32. The usage log (below) holds names from a fixed list and numbers cut down to fixed steps, and has no place for anything else: no card, no word on a hand, name, chat, typed text, amount, table code, link, cookie or id of a person or
     table. The server checks it, whatever a page sends. What two answers to one question are is not told apart (fold or raise is `act`), and what is in no log by rules 26 and 29 is not in this one. Nothing of it is ever sent to any page: no answer, no
     other time, and no route reads it. Who switches it off sends nothing. Tests: `tests/test_uxlog.py`.
+33. Craps. The dice of a roll do not exist before it: they are drawn from the system's randomness in the step that settles the bets, and stored and sent only with the result. What a bank or a bet may be goes by the sum the bank put up, which everybody sees; how far somebody's own limit goes is only in `you.craps` of that person, and no refusal reaches anybody else.
+    That somebody opened with a low max bet, or bets little, says no more than it does at blackjack. Tests: `tests/test_craps.py`, the referee in `tests/test_privacy_hands.py`.
 
 ## Shuffle and seals
 - Shuffle with `secrets.SystemRandom`. Never `random`, never a stored or time seed.
@@ -531,6 +533,21 @@ who is not a member.
 - The host has lists above the switches: a whole night's games with one press, ready ones, what more than one person starred, and up to ten of their own, kept in their browser. A list changes the games and nothing else; Undo brings back what was on.
 - The list of whole games by the number of parts of the pot is in Games, on the page for a new table and under the rules.
 - "Games" shows everybody what is on tonight and how often it was played. What is off is behind one line at the end for players; the host has the switches there and sees what is liked.
+
+### Craps beside the game
+Crapless craps on a page of its own, for the people at the table. The host may switch it off (on in Home game and Everything, off in Simple). At the table it is one line under Games and one notice when somebody opens it: nothing asks anybody to play. `poker/craps.py`, `poker/static/craps.js`; what any game beside the table needs is in `poker/beside.py` and `poker/static/beside.js`.
+- Any player opens it as the bank and says the max bet. On the come-out 7 wins the pass line, every other number becomes the point, 2, 3, 11 and 12 too. There is no don't pass and no other bet.
+- It pays what casinos pay, and the rules on the page say what each bet costs on average: pass line 1 to 1 (5.38 %); numbers 2 and 12 11 to 2 (7.14 %), 3 and 11 11 to 4 (6.25 %), 4 and 10 9 to 5 (6.67 %), 5 and 9 7 to 5 (4.00 %), 6 and 8 7 to 6 (1.52 %).
+  Odds behind the line, up to 3 times it, at what they are worth: 6, 3 and 2 to 1, 3 to 2, 6 to 5. A win is rounded down to a whole chip (or hundredth), the rest stays with the bank.
+- Numbers count on every roll, the come-out too. A won line bet comes back with its win, a number stays up. The line can be bet only on the come-out and not taken back once there is a point; odds and numbers any time.
+- **Money** comes from the bankroll, never from a stack. A result changes `bought_in`, on the same ledger line, which also says how much of it is craps. What lies in bets is held: it counts as brought in for the player's own limit and the credit line, so it cannot also be a rebuy, and a rebuy that waits cannot also be bet.
+- **The bank** puts up 50 times the max bet, held in the same way, and can lose no more. A bet is taken only if that covers the worst next roll and after it all line bets. When it runs low the numbers go back to their owners. With less than one max bet and nothing open the table closes.
+- **The dice** go round to the left among those with a bet, on after a seven-out. Who has them has 25 seconds, then they roll by themselves and the next one has them; 8 seconds if nobody is there. Without bets nothing runs. After a roll there are 3 seconds to see it, 7 if several play.
+- Who loses the connection keeps all bets. Who leaves, is removed or gets up to watch: a line bet with a point plays on, on their line in the ledger; the rest goes back.
+- The bank can stop after the next seven-out or at once. It also ends when the bank leaves, the host switches it off, the game is over or the table closes. Whenever it ends, every open bet goes back whole.
+- A restart keeps every bet, the point and the dice, with a little more time to roll. A version of the server from before gives open bets back, and what was won and lost stays.
+- A fault in here closes the craps table and gives the bets back. It never touches a poker hand.
+- Tests: `tests/test_craps.py`, the page: `tools/check_craps.py`.
 
 ## Practice
 One person against three bots, to try the table. Everything works as at a real table, and the bots run inside the server.

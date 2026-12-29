@@ -5,6 +5,7 @@ import random
 import pytest
 
 from poker import bots, openface
+from poker.craps import FUND
 from poker.ofc import Deal, compare, royalty, score
 from poker.openface import AGAIN, ANSWER, EACH, WORST, floor
 from poker.table import MAX_CHIPS, Clock, NewTable, SeatRequest, Table, digest, parse
@@ -429,7 +430,7 @@ def test_a_table_with_nothing_but_a_match():
     v = view(t, person(t, 1))
     assert v["table"]["only"] == v["you"]["openface"]["usual"] == {**TERMS, "jokers": True} and [p["stack"] for p in v["people"]] == [0, 0, 0] and all(x["bought_in"] == 0 for x in v["ledger"])
     assert t.status_for(None, NOW)["only"] == t.only
-    for kind in ("start", "rebuy", "settings", "flip_start"):
+    for kind in ("start", "rebuy", "settings", "flip_start", "craps_open"):
         assert kind not in view(t)["you"]["can"] and code(t.command, t.host, {"type": kind}, NOW) == "forbidden"
     match(t, 0, (1, 2), jokers=True)
     rig(t, (150, -100, -50))
@@ -452,3 +453,18 @@ def test_it_survives_a_restart_and_becomes_an_ordinary_table_for_an_older_versio
     assert u.only == t.only and m_of(u)["next"]
     old = reload(t, forget=("openface", "openface_game", "beside_net", "only"))
     assert old.only is None and sorted(x["net"] for x in old._ledger()) == [-50, 50]
+
+
+def test_a_match_and_a_craps_table_do_not_use_the_same_chips_twice():
+    t = make(2, stacks=[1000] * 2)
+    p = person(t, 0)
+    p.limit = 1600
+    match(t)
+    held = t._held(p)
+    left = 600 - held
+    assert 0 < left and t._purse(p) == left and view(t, p)["you"]["craps"]["offer"]["most"] == left // FUND
+    assert code(send, t, p, "craps_open", max_bet=left // FUND + 1) == "own_limit"
+    send(t, p, "craps_open", max_bet=1)
+    assert t._held(p) == held + FUND and set(t._besides_open()) == {"openface", "craps"}
+    send(t, p, "craps_close", game=t.craps_game["id"], at_once=True)
+    assert t._held(p) == held and t._besides_open() == ["openface"], "one ends, the other goes on"
