@@ -1,5 +1,5 @@
 [
-{"why": "other version", "file": "nlhe-side-pot", "edits": [["set", ["v"], 99]], "error": "hand: only versions 1 to 24 can be read", "at": null},
+{"why": "other version", "file": "nlhe-side-pot", "edits": [["set", ["v"], 99]], "error": "hand: only versions 1 to 25 can be read", "at": null},
 {"why": "cents before version 8", "file": "nlhe-side-pot", "edits": [["set", ["cents"], true]], "error": "hand: unknown field", "at": null},
 {"why": "a straddle before version 9", "file": "nlhe-straddle", "edits": [["set", ["v"], 8]], "error": "unknown type", "at": 3},
 {"why": "a straddle of another size", "file": "nlhe-straddle", "edits": [["set", ["actions", 2, "amount"], 30]], "error": "a straddle is twice the big blind, 20", "at": 3},

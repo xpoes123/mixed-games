@@ -1,10 +1,10 @@
-// The JSON hand format, versions 1 to 24: docs/HANDS.md. Same checks and same messages as poker/handfile.py.
+// The JSON hand format, versions 1 to 25: docs/HANDS.md. Same checks and same messages as poker/handfile.py.
 // Imported text is untrusted: everything returned is rebuilt field by field, and unknown fields are refused.
 import { byNumber, byStack, rakeShares } from "./ending.js";
 import { MIX, recipeOf, rulesOf, seatsOver, titleOf } from "./recipes.js";
 
-export const VERSION = 1; // what is written, unless the hand needs a newer word. 2: a board run twice. 3: draws in turn, open cards, HANDS_3. 4: bomb pots. 5: three parts. 6: HANDS_6. 7: discard. 8: cents. 9: straddles. 10: split. 11: two boards all along. 12: HANDS_12. 13: HANDS_13. 14: HANDS_14. 15: not used any more. 16: pass. 17: rake. 18: an auction. 19: a die. 20: HANDS_20, four parts. 21: HANDS_21. 23: dice bombs
-const VERSIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24];
+export const VERSION = 1; // what is written, unless the hand needs a newer word. 2: a board run twice. 3: draws in turn, open cards, HANDS_3. 4: bomb pots. 5: three parts. 6: HANDS_6. 7: discard. 8: cents. 9: straddles. 10: split. 11: two boards all along. 12: HANDS_12. 13: HANDS_13. 14: HANDS_14. 15: not used any more. 16: pass. 17: rake. 18: an auction. 19: a die. 20: HANDS_20, four parts. 21: HANDS_21. 23: dice bombs. 24: places. 25: teams
+const VERSIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25];
 export const LIMITS = { bytes: 8388608, hands: 2000, actions: 500, seats: 10, chips: 1000000000000, name: 40 };
 
 const NUMBERS = ["pay", "cards", "both"]; // what the dice of a dice bomb say
@@ -141,7 +141,7 @@ export const inPlay = (board, dice = []) => board.filter((_, i) => !dice.include
 const flipStreets = (g) => g.streets.filter((s) => !s.draw || s.draw === "die").map((s) => (s.deal && g.streets.some((x) => x.draw === "discard") ? { ...s, deal: s.deal.slice(1) } : s));
 
 function readGame(o, v) {
-  fields(o, "game", ["key", "name", "limit", "cap", "forced", "hands", "opens", "streets"], [...(v > 10 ? ["boards"] : []), ...(v > 17 ? ["lots"] : [])]);
+  fields(o, "game", ["key", "name", "limit", "cap", "forced", "hands", "opens", "streets"], [...(v > 10 ? ["boards"] : []), ...(v > 17 ? ["lots"] : []), ...(v > 24 ? ["team"] : [])]);
   if (v < 20 && typeof o.key === "string" && SEVEN.includes(o.key.split("_")[0])) fail("game: SOHE had other rules with seven cards before version 20, and hands of those are not read any more");
   const g = {
     key: v > 21 ? matches(o.key, "game.key", /^[a-z0-9_-]{1,52}$/, "must be 1 to 52 of a-z, 0-9, _ and -") : matches(o.key, "game.key", /^[a-z0-9_]{1,20}$/, "must be 1 to 20 of a-z, 0-9 and _"),
@@ -174,6 +174,10 @@ function readGame(o, v) {
   if (Object.hasOwn(o, "boards")) {
     g.boards = int(o.boards, "game.boards", 2, 2);
     if (!g.streets.some((s) => s.board)) fail("game.boards: this game has no board");
+  }
+  if (Object.hasOwn(o, "team")) { // partners sit across from each other and play one hand. What one of them does, both do; only cards and wins are said for each
+    g.team = int(o.team, "game.team", 2, 2);
+    if (g.forced !== "blinds" || g.lots || g.boards || g.streets.some((s) => s.draw || s.deal.includes("u"))) fail("game.team: only for blinds, one board and cards dealt down, without draws");
   }
   if (g.cap !== null && g.limit !== "fixed") fail("game.cap: only a fixed game has a cap");
   const base = g.key.split("_")[0];
@@ -257,7 +261,7 @@ function numbered(i, run) {
 /** Shape only. Gives a clean copy with the fields in the documented order. */
 function read(o) {
   fields(o, "hand", ["v", "game", "stakes", "button", "me", "seats", "complete", "actions", "results"], ["id", "at", "bomb", "by_dice", "places", "cents"]);
-  if (!VERSIONS.includes(o.v)) fail("hand: only versions 1 to 24 can be read");
+  if (!VERSIONS.includes(o.v)) fail("hand: only versions 1 to 25 can be read");
   if (Object.hasOwn(o, "bomb") && o.v < 4 || Object.hasOwn(o, "cents") && o.v < 8 || Object.hasOwn(o, "by_dice") && o.v < 23 || Object.hasOwn(o, "places") && o.v < 24) fail("hand: unknown field");
   const h = { v: o.v };
   if (Object.hasOwn(o, "id")) h.id = matches(o.id, "id", /^[A-Za-z0-9_-]{1,40}$/, "must be 1 to 40 letters, digits, - or _");
@@ -283,6 +287,7 @@ function read(o) {
     if (!h.game.streets.some((s) => pickOf(s.draw) === "pass")) fail("places: nothing is passed in this game");
   }
   if (Object.hasOwn(o, "cents")) h.cents = bool(o.cents, "cents") || fail("cents: must be true or left out"); // only written when it is so
+  if (h.game.team && h.by_dice) fail("by_dice: not in a game for teams");
   h.button = int(o.button, "button", 0, 9);
   h.me = o.me === null ? null : int(o.me, "me", 0, 9);
   h.seats = list(o.seats, "seats", 2, LIMITS.seats).map((s, i) => {
@@ -301,6 +306,11 @@ function read(o) {
   if (seats.some((s, i) => i && s <= seats[i - 1])) fail("seats: must be in rising order, each seat once");
   if (!seats.includes(h.button)) fail("button: nobody is in that seat");
   if (h.me !== null && !seats.includes(h.me)) fail("me: nobody is in that seat");
+  if (h.game.team) {
+    if (seats.length !== 4 && seats.length !== 6) fail("seats: teams of two need 4 or 6 players");
+    const ring = ringOf(h.seats, h.button), half = ring.length / 2;
+    if (ring.some((s, i) => i < half && s.stack !== ring[i + half].stack)) fail("seats: partners must have the same stack, that of the shorter one");
+  }
   h.complete = bool(o.complete, "complete");
   h.actions = list(o.actions, "actions", 1, LIMITS.actions).map((a, i) => numbered(i, () => readAction(a, h.v)));
   h.results = list(o.results, "results", seats.length, seats.length).map((r, i) => {
@@ -315,6 +325,8 @@ function read(o) {
 // ---- chips and cards, action by action
 
 const sum = (xs) => xs.reduce((a, b) => a + b, 0);
+/** Left of the button first. Of a team one is in the first half and the other as far on in the second. */
+const ringOf = (players, button) => [...players.filter((p) => p.seat > button), ...players.filter((p) => p.seat <= button)];
 const map = (players, f) => Object.fromEntries(players.map((p) => [p.seat, f(p)]));
 
 class Table {
@@ -333,8 +345,9 @@ class Table {
     }
     this.cut = cutOf(hand.game); // then p.split: the first `cut` cards are those that were picked, the others for the other hand
     if (this.cut && hand.game.streets.every((s) => s.draw !== "split")) for (const p of this.players) p.split = true; // in a flip nobody splits: the cards come like that
-    const right = this.players.filter((p) => p.seat <= hand.button);
-    this.ring = [...this.players.filter((p) => p.seat > hand.button), ...right]; // left of the button first
+    this.ring = ringOf(this.players, hand.button);
+    this.size = hand.game.team || 1; // how many play one hand
+    this.mates = this.size > 1 && new Map(this.ring.map((p, i) => [p, this.ring[(i + this.ring.length / 2) % this.ring.length]]));
     this.street = -1;
     this.straddle = 0; // what was put in
     this.board = [];
@@ -365,13 +378,17 @@ class Table {
 
   get rules() { return this.hand.game.streets[this.street]; }
   get live() { return this.players.filter((p) => !p.folded && !p.mucked); }
+  /** Whoever does the same as this player, themselves first. */
+  team(p) { return this.mates ? [p, this.mates.get(p)] : [p]; }
+  /** How many hands are left, which in teams is half as many as players. */
+  get left() { return new Set(this.live.map((p) => Math.min(...this.team(p).map((q) => q.seat)))).size; }
   get last() { return this.street === this.hand.game.streets.length - 1; }
 
   player(seat) { return this.players.find((p) => p.seat === seat) || fail(`nobody is in seat ${seat}`); }
 
   /** The part of the biggest bet nobody matched. */
   excess() {
-    const [top, second] = [...this.players].sort((a, b) => b.put - a.put);
+    const [top, ...others] = [...this.players].sort((a, b) => b.put - a.put), second = others.find((p) => !this.team(top).includes(p));
     return top.put > second.put ? { seat: top.seat, amount: top.put - second.put } : null;
   }
 
@@ -400,7 +417,7 @@ class Table {
   price(p) {
     const { forced } = this.hand.game, { big_blind, bring_in } = this.hand.stakes;
     const floor = this.street ? 0 : forced === "blinds" ? this.straddle || big_blind : bring_in; // a short blind still costs the others a full one
-    const others = this.live.filter((q) => q !== p);
+    const others = this.live.filter((q) => !this.team(p).includes(q));
     const highest = Math.max(...this.players.map((q) => q.bet));
     const amount = Math.min(p.stack, Math.max(highest, floor) - p.bet);
     if (others.some((q) => q.stack)) return amount;
@@ -409,9 +426,11 @@ class Table {
 
   pay(p, amount, blind = true) {
     if (amount > p.stack) fail(`seat ${p.seat} has only ${p.stack}`);
-    p.stack -= amount;
-    p.put += amount;
-    if (blind) p.bet += amount;
+    for (const q of this.team(p)) {
+      q.stack -= amount;
+      q.put += amount;
+      if (blind) q.bet += amount;
+    }
   }
 
   /** `held`: it does not come from the deck, somebody has it. */
@@ -487,8 +506,8 @@ class Table {
 
   finished() {
     const { live } = this, back = this.excess();
-    if (live.length < 2) return;
-    const level = [...this.players].sort((a, b) => b.put - a.put)[back ? 1 : 0].put;
+    if (this.left < 2) return;
+    const level = [...this.players].sort((a, b) => b.put - a.put)[back ? this.size : 0].put;
     for (const p of live) if (p.stack && p.put < level) fail(`the betting is not over: seat ${p.seat} still has to act`);
   }
 
@@ -541,7 +560,7 @@ class Table {
   on_straddle(a, p) {
     const { forced, limit } = this.hand.game, big = this.hand.stakes.big_blind, [, , left] = this.ring;
     if (this.street >= 0) fail("straddle must come before the first street");
-    if (this.hand.bomb || forced !== "blinds" || limit === "fixed" || !left || this.straddle) fail("there can be no straddle here");
+    if (this.hand.bomb || forced !== "blinds" || limit === "fixed" || !left || this.straddle || this.mates) fail("there can be no straddle here");
     if (p !== left) fail(`only seat ${left.seat}, left of the big blind, can straddle`);
     if (a.amount !== 2 * big) fail(`a straddle is twice the big blind, ${2 * big}`);
     this.pay(p, a.amount);
@@ -555,7 +574,7 @@ class Table {
     if (this.pots) fail("the pot has been won");
     if (a.name !== next.name) fail(`the next street is ${next.name}`);
     if (this.street >= 0) this.settle();
-    if (this.live.length < 2) fail("only one player is left");
+    if (this.left < 2) fail("only one player is left");
     const late = !index && this.owed && this.ring.find((p) => !p.dead);
     if (late) fail(`seat ${late.seat} must put in the ante first`);
     this.street = index;
@@ -691,11 +710,11 @@ class Table {
       return;
     }
     this.dealt();
-    if (this.live.length < 2) fail("only one player is left");
+    if (this.left < 2) fail("only one player is left");
     if (!this.street && this.hand.bomb) fail("a bomb pot has no betting on the first street");
     if (!p.stack) fail(`seat ${p.seat} is all in`);
     const price = this.price(p), highest = Math.max(...this.players.map((q) => q.bet));
-    if (a.type === "fold") p.folded = true;
+    if (a.type === "fold") for (const q of this.team(p)) q.folded = true;
     else if (a.type === "check") {
       if (price) fail(`seat ${p.seat} cannot check, it is ${price} to call`);
     } else if (a.type === "call") {
@@ -748,9 +767,11 @@ class Table {
     this.finished();
     const back = this.excess() || fail("there is no uncalled bet");
     if (back.seat !== a.seat || back.amount !== a.amount) fail(`the uncalled bet is ${back.amount} from seat ${back.seat}`);
-    p.stack += a.amount;
-    p.put -= a.amount;
-    p.bet = Math.max(0, p.bet - a.amount);
+    for (const q of this.team(p)) {
+      q.stack += a.amount;
+      q.put -= a.amount;
+      q.bet = Math.max(0, q.bet - a.amount);
+    }
     this.closed = true;
   }
 
@@ -762,6 +783,7 @@ class Table {
     }
     this.face(p);
     if (a.cards.length !== p.cards.length) fail(`seat ${p.seat} must show all ${p.cards.length} cards`);
+    if (this.team(p).some((q) => q.mucked)) fail("partners show or muck together");
     this.reveal(p, a.cards);
     if (p.cards.some((c) => !c.up)) fail(`seat ${p.seat} must show all ${p.cards.length} cards`);
     p.shown = true;
@@ -769,7 +791,8 @@ class Table {
 
   on_muck(a, p) {
     this.face(p);
-    if (this.live.length < 2) fail("the last hand cannot be mucked");
+    if (this.left < 2) fail("the last hand cannot be mucked");
+    if (this.team(p).some((q) => q.shown)) fail("partners show or muck together");
     p.mucked = true;
   }
 
@@ -778,25 +801,26 @@ class Table {
     this.settle();
     if (p.folded || p.mucked) fail(`seat ${p.seat} is out of the hand`);
     if (p.shown) fail(`seat ${p.seat} has already shown`);
-    if (this.live.length < 2 && !this.showdown) fail("only one player is left, there is no showdown");
-    if (!this.last && this.live.filter((q) => q.stack).length > 1) fail("it is too early to show");
+    if (this.left < 2 && !this.showdown) fail("only one player is left, there is no showdown");
+    if (!this.last && this.live.filter((q) => q.stack).length > this.size) fail("it is too early to show");
     this.showdown = true;
   }
 
   open(rake = 0) {
     this.settle();
-    if (this.live.length > 1 || this.showdown) {
+    if (this.left > 1 || this.showdown) {
       if (!this.last || this.run === 1 && !this.both) fail("there are streets to come");
       const wait = this.live.find((q) => !q.shown);
       if (wait) fail(`seat ${wait.seat} must show or muck first`);
     }
     const pots = this.layers((q) => q.put), amounts = pots.map((pot) => pot.amount);
     if (rake * 10 > sum(amounts)) fail("the rake is over a tenth of the pot");
-    for (const [i, less] of rakeShares(amounts, rake).entries()) {
+    if (rake % this.size) fail("partners pay the same rake");
+    for (const [i, less] of rakeShares(amounts.map((x) => x / this.size), rake / this.size).entries()) { // all shares are of the chips of one partner
       const pot = pots[i];
-      pot.amount -= less;
-      const half = Math.floor(pot.amount / 2); // an odd chip goes to run 1
-      pot.runs = this.run && (this.live.length > 1 || this.showdown) ? [0, pot.amount - half, half] : [pot.amount];
+      pot.amount -= less * this.size;
+      const half = Math.floor(pot.amount / this.size / 2) * this.size; // an odd chip goes to run 1
+      pot.runs = this.run && (this.left > 1 || this.showdown) ? [0, pot.amount - half, half] : [pot.amount];
     }
     this.pots = pots;
     this.raked = rake;
@@ -960,7 +984,7 @@ export function parse(source) {
     all = [data];
     if (data !== null && typeof data === "object" && !Array.isArray(data) && Object.hasOwn(data, "hands")) {
       fields(data, "file", ["v", "hands"]);
-      if (!VERSIONS.includes(data.v)) fail("file: only versions 1 to 24 can be read");
+      if (!VERSIONS.includes(data.v)) fail("file: only versions 1 to 25 can be read");
       all = list(data.hands, "hands", 1, LIMITS.hands);
     }
   } catch (e) {
@@ -1048,14 +1072,16 @@ export function fromRecord(rec) {
   const people = [...rec.players].sort((a, b) => a.seat - b.seat);
   // In a flip the ante is all that a player has in it. Somebody with fewer chips than the others has put in less.
   const antes = new Map(rec.kind === "flip" ? (rec.log || []).filter((e) => e.type === "ante").map((e) => [e.seat, e.amount]) : []), flip = Math.max(0, ...antes.values());
+  // Of two partners the richer one plays with what the other has: the rest is not in the hand.
+  const from = (p) => p.stack_start ?? p.start, ring = ringOf(people, rec.button), beside = new Map(game.team ? ring.map((p, i) => [p.seat, from(p) - Math.min(from(p), from(ring[(i + ring.length / 2) % ring.length]))]) : []);
   const boards = rec.boards ? rec.boards.map(faces) : [faces(rec.board)];
   const hand = { v: Math.max(rec.cents ? 8 : 0, rec.log?.some((e) => e.type === "straddle") ? 9 : 0, rec.rake ? 17 : 0, game.lots ? 18 : 0, GAMES.has(rec.game) ? 0 : 22, ...game.streets.map((s) => (s.draw === "die" ? 19 : pickOf(s.draw) ? PICKS[pickOf(s.draw)][1] : 0)),
-    ...ALL.slice(1).map(([since, kinds]) => (game.hands.some((h) => kinds.includes(h)) ? since : 0)), game.boards ? 11 : 0, game.hands.length > 2 ? 5 : 0, rec.bomb ? 4 : 0, rec.by_dice ? 23 : 0, rec.places > 1 ? 24 : 0, newWords(game) ? 3 : 0, boards.length) };
+    ...ALL.slice(1).map(([since, kinds]) => (game.hands.some((h) => kinds.includes(h)) ? since : 0)), game.boards ? 11 : 0, game.hands.length > 2 ? 5 : 0, rec.bomb ? 4 : 0, rec.by_dice ? 23 : 0, rec.places > 1 ? 24 : 0, game.team ? 25 : 0, newWords(game) ? 3 : 0, boards.length) };
   if (rec.id !== undefined && rec.id !== null) hand.id = rec.id;
   if (rec.at !== undefined && rec.at !== null) hand.at = rec.at;
   Object.assign(hand, {
     game, stakes: { ...stakesFor(game, rec.stakes), ...(flip ? { ante: flip } : {}) }, ...(rec.bomb ? { bomb: rec.bomb } : {}), ...(rec.by_dice ? { by_dice: { kind: rec.by_dice.kind, numbers: people.map((p) => rec.by_dice.thrown.find((d) => d.seat === p.seat).n) } } : {}), ...(rec.places > 1 ? { places: rec.places } : {}), ...(rec.cents ? { cents: true } : {}), button: rec.button, me,
-    seats: people.map((p) => ({ seat: p.seat, name: p.name, stack: antes.get(p.seat) || (p.stack_start ?? p.start) })), complete, actions: [],
+    seats: people.map((p) => ({ seat: p.seat, name: p.name, stack: antes.get(p.seat) || from(p) - (beside.get(p.seat) || 0) })), complete, actions: [],
     results: people.map((p) => ({ seat: p.seat, stack: 0 })),
   });
   const log = rec.log || [], draws = game.streets.some((s) => s.draw === true), splits = game.streets.some((s) => s.draw === "split"), picked = (seat) => log.some((e) => isPick(e.type) && e.seat === seat);
@@ -1128,6 +1154,7 @@ export function fromRecord(rec) {
     if (e.type === "win" || e.type === "turned") continue; // the wins say more
     if (e.type === "auction" && !rec.lots) break; // seen by nobody any more: what follows cannot be told without it
     const { type, seat } = e;
+    if (type === "join" || table.mates && (["ante", "blind"].includes(type) && table.ring.indexOf(table.player(seat)) >= table.ring.length / 2 || type === "fold" && table.player(seat).folded)) continue; // the partner does the same, which a file does not say
     if (["street", "show", "muck"].includes(type) || type === "auction" && rec.bomb) back();
     if (type === "street") add({ type, name: e.name });
     else if (type === "draw") {
@@ -1165,7 +1192,7 @@ export function fromRecord(rec) {
     }
     hand.results = table.players.map((p) => ({ seat: p.seat, stack: p.stack }));
   } else {
-    hand.results = people.map((p) => ({ seat: p.seat, stack: p.end === undefined || p.end === null ? null : p.end - (flip ? (p.stack_start ?? p.start) - antes.get(p.seat) : 0) }));
+    hand.results = people.map((p) => ({ seat: p.seat, stack: p.end === undefined || p.end === null ? null : p.end - (beside.get(p.seat) || 0) - (flip ? (p.stack_start ?? p.start) - antes.get(p.seat) : 0) }));
     const known = hand.results.every((r) => r.stack !== null);
     if (known && sum(hand.results.map((r) => r.stack)) + (rec.rake || 0) !== sum(hand.seats.map((s) => s.stack))) {
       for (const r of hand.results) r.stack = null; // better unknown than wrong

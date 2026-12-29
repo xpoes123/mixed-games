@@ -156,7 +156,7 @@ export function rulesOf(r) {
     if (r.steps.includes("pass")) streets.push(quiet(PASSES[i], `pass${3 - i}`));
     streets.push({ name: STREETS[side][i], deal: "", board: n, draw: n ? false : "die", bet: i ? "big" : "small" });
   });
-  return { limit: r.limit, hands: r.parts.map((p) => hand[p]), streets, ...(r.steps.includes("auction") ? { lots: 1 } : {}), ...(boards > 1 ? { boards } : {}) };
+  return { limit: r.limit, hands: r.parts.map((p) => hand[p]), streets, ...(r.steps.includes("auction") ? { lots: 1 } : {}), ...(boards > 1 ? { boards } : {}), ...(isTeam(r) ? { team: 2 } : {}) };
 }
 /** What a recipe is called that nobody has given a name. */
 export function titleOf(r) {

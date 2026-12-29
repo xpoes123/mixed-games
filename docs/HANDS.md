@@ -1,4 +1,4 @@
-# Hand files, versions 1 to 24
+# Hand files, versions 1 to 25
 
 One JSON format for a finished hand of any of our games: written by the reviewer, read back by the reviewer, by `python -m poker.handfile`
 or by anyone else. Shape: `docs/hand.schema.json`. Code: `poker/static/handfile.js` (browser) and `poker/handfile.py` (command line, full rules).
@@ -55,6 +55,11 @@ recipes to replay it. `name`, up to 140 characters, is what the table called it,
 
 **Version 24 adds `places`**: in a game with a pass, how many places over everybody's cards go. Writers use `24` for every hand in which that is not 1. All of version 23 is in it.
 
+**Version 25 adds teams**: `game` may have `team`, always 2. Then 4 or 6 play, and partners sit across from each other: with the seats in order from the left of the button, the first plays with the one half the table further on.
+Two partners play one hand, and **what one of them does, both do**: a `blind`, `call`, `bet`, `raise`, `return` or `fold` stands in the file once, for one of them, and a reader does the same for the other. So all amounts are what EACH of the two puts in, and the pot grows by twice that.
+Deals, `show`, `muck` and `win` stand there for each of the two, with their own two cards and their own half of the chips. Partners show or muck together. Both have the same `stack` at the start, that of the shorter one: what the other has beyond it is not in the hand. A `rake` is even.
+The hand of a team is the cards of both. Which partner decides is not a rule of the file: either of them may. Writers use `25` for every such hand. All of version 24 is in it.
+
 | Field | |
 |---|---|
 | `v` | `1`, `2` if the hand was run twice, `3` for the games of version 3, `4` for a bomb pot, `5` for the games of version 5, `6` for those of version 6, `7` for those of version 7, `8` at a table with cents, `9` with a straddle, `10` for those of version 10, `11` for those of version 11, `12` for those of version 12, `13` for those of version 13, `14` for those of version 14, `15` for those of version 15, `16` for those of version 16, `17` for one with rake, `18` for one with an auction, `19` for one with dice, `20` for those of version 20, `21` for those of version 21, `22` for a game that somebody put together, `23` for a dice bomb. A hand has the highest version that any word in it needs |
@@ -83,7 +88,7 @@ Never in a file: salts, seals, deck positions, table codes, person ids. There is
 ```
 | Field | |
 |---|---|
-| `key` | `td27 lhe o8 razz stud stud8 nlhe pineapple plo plo5 plo6 sohe sobacc sojack sodraw sodrawbacc auction auctionplo auctionbacc crayfish tictac tesseract drawmaha drawmaha49 omahabac omahajack drawmabacc drawmajack tictacbacc`, or a new one. For a key we know, all rules must be exactly ours (`auctionplo` may have `lots` 3, see version 18). A hand with two boards has its own, like `plo_double` |
+| `key` | `td27 lhe o8 razz stud stud8 nlhe pineapple plo plo5 plo6 sohe sobacc sojack sodraw sodrawbacc auction auctionplo auctionbacc crayfish tictac tesseract drawmaha drawmaha49 omahabac omahajack drawmabacc drawmajack tictacbacc teamplo`, or a new one. For a key we know, all rules must be exactly ours (`auctionplo` may have `lots` 3, see version 18). A hand with two boards has its own, like `plo_double` |
 | `limit`, `cap` | `no`, `pot` or `fixed`. `cap`: bets and raises per street in a fixed game, `null` for none |
 | `forced` | `blinds` or `bring_in` (with antes) |
 | `hands` | what wins: one entry, or two for a split pot, high first; from version 5 up to three, from version 20 up to four. `high`, `omaha_high` and `omaha_low8` (exactly two hole cards), `low8`, `low_a5`, `low27`, `badugi`. Version 3: `own_high` (your own five cards), `bacc_left` and `blackjack_left` (what the three cards are worth that the Omaha hand does not use) Version 6: `line_high`: exactly two hole cards and the three of one row, column or diagonal of a square board of nine Version 12: `line_bacc` (as `bacc_left`, after the best line) Version 13: `own_points` (the sum of your own five cards) Version 21: `own_few` (the sum of your own five cards, and the fewest win) Version 14: `line4_high`: exactly two hole cards and any three neighbours of a square board of sixteen, across, down or diagonally Version 20: `omaha_rest`, `own_rest`, `bacc_rest`, `blackjack_rest` (`omaha_high`, `own_high`, `bacc_left`, `blackjack_left` with the last five of seven cards; the first two are for `holdem_two`) |

@@ -75,7 +75,12 @@ class _Seat:
             elif e["type"] == "call" and raised:
                 pushed[e["seat"]] = pushed.get(e["seat"], 0) + (.1 if early else .4)
         self.others = []
-        for p in hand["players"]:
+        if r.team:  # one hand for each other team. Of the partner nobody knows anything: their two cards are any two
+            self.team = {self.seat, me["partner"]}
+            for p in hand["players"]:
+                if not p["folded"] and p["seat"] not in self.team and p["seat"] < p["partner"]:
+                    self.others.append(odds.Other(2 * r.count, (), False, 1 + min(2.2, who.trust * sum(pushed.get(s, 0) for s in (p["seat"], p["partner"])))))
+        for p in hand["players"] if not r.team else ():
             if p["seat"] != self.seat and not p["folded"] and (p["cards"] or r.count):
                 known = [odds.card(c["card"]) for c in p["cards"] if "card" in c]
                 count = len(p["cards"]) if self.free or r.cards == "pineapple" and hand["street"] in ("turn", "river") else r.count
@@ -102,7 +107,7 @@ class _Seat:
 
     def worth(self, rng) -> tuple[float, float]:
         """(share of the pot, how often all of it), if everybody who is in stays in."""
-        options = [(self.mine, 0)]
+        options = [(self.mine, 2 * self.r.team)]
         if self.draws:  # it will draw, or not
             game = odds.showdown(self.r)
             hand = self.mine if self.split else game.split(self.mine)
@@ -225,12 +230,16 @@ def decide(state: dict, rng: random.Random, who: Character | None = None) -> dic
         seen = max(0, 1 + (seen * n - 1) * min(1.25 if early else 1.75, 1 + .25 * (parts - 1))) / n
     known = .3 * (s.r.parts == ("holdem",))  # Hold'em alone: everybody has seen it on television, and knows that there are hands to throw away
     even = seen * n  # 1: as good as the others
-    me, call, pot = s.me, min(legal["call"] or 0, s.me["stack"]), max(1, hand["pot"])
+    me, call, pot = s.me, min(legal["call"] or 0, s.me["stack"]), max(1, hand["pot"] // (1 + s.r.team))  # in a team all chips here are those of one partner
+    if s.r.team:
+        me = me | {"stack": min(p["stack"] for p in hand["players"] if p["seat"] in s.team)}
+        call = min(call, me["stack"])
     log = hand["log"]
     bets = [i for i, e in enumerate(log) if e["type"] == "street"]
     here = log[bets[-1]:]
     raises = sum(e["type"] in BETS for e in here)
-    last = {e["seat"] for e in here if e["type"] in ("check", "call", *BETS)} >= {p["seat"] for p in hand["players"] if not p["folded"] and not p["all_in"]} - {s.seat}
+    acted = {e["seat"] for e in here if e["type"] in ("check", "call", *BETS)} | {s.seat}
+    last = all(p["folded"] or p["all_in"] or p["seat"] in acted or p.get("partner") in acted for p in hand["players"])
     river = len(s.boards[0]) == sum(s.r.deals) and not s.dice
 
     if raise_ := legal["raise"]:

@@ -290,7 +290,7 @@ def compare(r: Recipe, options, boards, others, rng, out=(), dice=0, gone=(), sp
     now = [game.board(b, out) for b in boards]
     whole = now if not missing and not dice else None
     start, passed = not now[0].keys, "pass" in r.steps
-    n = n or tries(game, len(others), len(boards), r.count, len(options), work)
+    n = n or tries(game, len(others), len(boards), r.count * (1 + r.team), len(options), work)  # a team plays the cards of two
     total, all_of_it = [0.0] * len(options), [0] * len(options)
     if not split:
         options = [(game.split(kept), k) for kept, k in options]
