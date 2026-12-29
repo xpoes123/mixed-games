@@ -78,7 +78,7 @@ hold_tables() {
 		now=$(health $PORT | field sockets || echo 0)
 		# PAUSED=1: whoever hosts has paused the game, and everybody loads the page again afterwards
 		((now == 0)) || [[ -n ${PAUSED:-} && $(health $PORT | field hands) == 0 ]] ||
-			{ say "$now people are connected, and the running version cannot pause between hands"; return 1; }
+			{ say "$now people are connected, and the running version cannot pause between hands"; return 2; }
 		install -m 600 -o poker -g poker /dev/null "$HOLD" # the new version finds it when it starts
 		return 0
 	fi
@@ -192,9 +192,11 @@ say "trial passed"
 if systemctl is-active -q poker; then
 	trap 'release_tables; say "FAILED before the switch. Nothing that runs was changed"' EXIT
 	for try in $(seq "$TRIES"); do
-		if hold_tables; then break; fi
+		code=0
+		hold_tables || code=$?
+		((code)) || break
 		release_tables
-		((try < TRIES)) || die "play goes on with the old version. Try again later"
+		((code == 1 && try < TRIES)) || die "play goes on with the old version. Try again later"
 		say "play goes on. Next try in 90 seconds"
 		sleep 90
 	done

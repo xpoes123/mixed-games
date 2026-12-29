@@ -23,7 +23,11 @@ To repeat a failure: the line `to repeat: POKER_SEED=...` in its output. The see
 ## GitHub Actions
 `.github/workflows/tests.yml` runs the same tests in parts on GitHub's machines, only when somebody starts it. It has no secrets, may only read the code, and its actions are pinned to a commit.
 
-**Should the server trust a result from there? No, not as the only proof.** The server runs what the tag points at, with everybody's cards in its memory. Whoever can make a green result could then put any code there:
-somebody with the GitHub account, or one of the actions, or a package that is loaded during the run. Today that needs the machine that makes the releases as well as the push.
-What is safe: use it as an early look at a commit, and let the release be made at home as before. If it is ever to count for a release, then with all of these: the tag is still made and signed at home,
-deploy.sh checks that signature against a key that lies on the server, and home asks GitHub for the result of exactly that commit from exactly that workflow file.
+**Could a release trust a result from there?** Not switched on. The answer in three parts:
+- What the server runs is what a tag points at, and a tag is not signed: whoever can push to the repository can already make one that `deploy.sh` accepts. A person still has to start the deploy. Actions does not change that, as long as
+  its jobs may only read. So never give a job the right to write, a secret or a way to the server, and never let a workflow make the tag.
+- What a bad action or package in the run could do is say "green" when it is not. That gives an untested release, not foreign code. It is a smaller risk than it sounds, but it is one, so the privacy tests, the browser steps and the
+  restarts should always run at home too.
+- If it is to count: home asks for the result of exactly that commit from exactly that workflow file on `main`, runs its own part, and only then makes the tag, which says where each part ran.
+
+Better in any case: sign the tags at home, and let `deploy.sh` check the signature against a key that lies on the server. Then a stolen GitHub login alone puts nothing there.
