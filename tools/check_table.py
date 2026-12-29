@@ -2125,6 +2125,8 @@ def teams(args):
             me = state["you"]["seat"]; need(len({lines.get(str((a - me) % 6)) for a, b in pairs} - {None}) == n // 2 and all(lines.get(str((a - me) % 6)) == lines.get(str((b - me) % 6)) for a, b in pairs), f"{k}: the lines of the teams are {lines}")
             if not state["hand"]["done"] and (mate := next(x for x in state["hand"]["players"] if x["seat"] == next(y for y in state["hand"]["players"] if y["seat"] == me)["partner"])) and not mate["folded"] and state["hand"]["to_act"] is not None:
                 tag = text(f'.seat[data-slot="{(mate["seat"] - me) % 6}"] .tag'); need(tag == (("Partner decides" if ev("!!document.querySelector('.ptable.large')") else "Decides") if mate["decides"] else "Partner"), f"{k}: your partner has the tag {tag!r}")
+                for x in state["hand"]["players"]:  # in every other pair the one who decides on this street has the mark
+                    if x["seat"] not in (me, mate["seat"]) and not x["folded"]: tag = text(f'.seat[data-slot="{(x["seat"] - me) % 6}"] .tag'); need(tag == "Decides" * x["decides"], f"{k}: seat {x['seat']} has the tag {tag!r}, decides: {x['decides']}")
                 need(ev("document.querySelector('.bar').classList.contains('before')") == (not mate["decides"] and state["hand"]["to_act"] != me), f"{k}: buttons to choose early while the partner decides, or none")
                 need(not any("card" in c for c in mate["cards"]) and ev(f"document.querySelectorAll('.card.up').length") == 2 + len(state["hand"]["board"]), f"{k}: too many open cards")
         def fresh(version, **k):
