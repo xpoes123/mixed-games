@@ -72,7 +72,7 @@ def walk(p, size, d):
         need("wants their seat back" in new.inner_text("#say-text"), "the waiting page does not say what was asked"); mine = new.inner_text("#s-say")
         notice(host, "Leo wants their seat back"); snap(host, "host-is-asked"); notice(host, "Leo wants their seat back", "Give it back"); snap(host, "host-is-sure"); press(host, "Give the seat")
         notice(leo, "Is this you on a new device?"); snap(leo, "old-device-is-asked"); notice(leo, "Is this you", "No, stop it"); notice(host, "said it is not them"); need(new.inner_text("#s-say") == mine, "the new device is told that the old one said no")
-        notice(host, "said it is not them", "Decline"); says(new, "Not this time"); snap(new, "said-no"); need(new.locator("#say-do .btn").first.is_disabled(), "asking again is not counted down")
+        notice(host, "said it is not them", "Decline"); says(new, "The host said no"); snap(new, "said-no"); need(new.locator("#say-do .btn").first.is_disabled(), "asking again is not counted down")
         other = person(); other.goto(url); press(other, "I already have a seat"); other.fill("#pin [name=name]", "Leo"); leo.close(); host.wait_for_timeout(6500); press(other, "Get my seat back"); says(other, "Asking Maya")
         other.reload(); says(other, "Asking Maya"); need("wants their seat back" in other.inner_text("#say-text"), "after a reload the page forgot what was asked")
         notice(host, "Leo wants their seat back", "Give it back"); press(host, "Give the seat"); seated(other); leo = other
