@@ -58,7 +58,7 @@ class Suite:
     def run(self, name: str, command: list, nice: bool = True, **env) -> int:
         """Its output goes on as it comes."""
         start = time.monotonic()
-        code = subprocess.run(["nice", *command] if nice else command, cwd=ROOT, env={**os.environ, **env}).returncode
+        code = subprocess.run(["nice", "-n", "10", *command] if nice else command, cwd=ROOT, env={**os.environ, **env}).returncode
         self.took[name] = round(time.monotonic() - start)
         say(f"{name}: {'ok' if not code else f'exit code {code}'} after {self.took[name]} s")
         return code

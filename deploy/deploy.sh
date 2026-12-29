@@ -20,7 +20,8 @@ TRY_PORT=7801
 ORIGIN=https://poker.djiang.xyz
 KEEP=4
 HOLD=$DATA/hold
-WAIT=${WAIT:-120} # seconds a running hand may take before the update gives up
+WAIT=${WAIT:-200} # seconds a running hand may take. Less than HOLD_SECONDS in poker/server.py: after that the tables go on by themselves
+TRIES=${TRIES:-3} # so many times, with a minute and a half of play in between, before the update gives up
 UNITS="poker.service poker-backup.service poker-backup.timer"
 
 say() { echo "$(date +%H:%M:%S) $*"; }
@@ -190,10 +191,13 @@ say "trial passed"
 # --- switch ---
 if systemctl is-active -q poker; then
 	trap 'release_tables; say "FAILED before the switch. Nothing that runs was changed"' EXIT
-	if ! hold_tables; then
+	for try in $(seq "$TRIES"); do
+		if hold_tables; then break; fi
 		release_tables
-		die "play goes on with the old version. Try again later"
-	fi
+		((try < TRIES)) || die "play goes on with the old version. Try again later"
+		say "play goes on. Next try in 90 seconds"
+		sleep 90
+	done
 	BACKUP=$(backup deploy) # nobody plays now, so going back to this loses nothing
 fi
 paused=$SECONDS

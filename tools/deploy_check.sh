@@ -93,7 +93,7 @@ fails $deploy release-2; playing; ok "a version that cannot pause between hands 
 end_table; for _ in $(seq 20); do [[ $(get sockets) == 0 ]] && break; sleep .5; done
 $deploy release-2 | tail -3 | sed 's/^/       /'; [[ $(get held) == 0 ]]; ok "but it is once they are gone"
 table
-WAIT=0 fails $deploy release-6; playing; [[ $(get held) == 0 && $(readlink /opt/mixed-games/current) == *release-2 ]]; ok "a hand that takes too long: nothing changes"
+WAIT=0 TRIES=1 fails $deploy release-6; playing; [[ $(get held) == 0 && $(readlink /opt/mixed-games/current) == *release-2 ]]; ok "a hand that takes too long: nothing changes"
 $deploy release-6 | sed 's/^/       /'; playing; [[ $(get voided) == 0 && $(get held) == 0 ]]; ok "an update while people play"
 $deploy back | tail -2 | sed 's/^/       /'; playing
 boot=$(get boot); fails $deploy release-3; [[ $(get boot) == "$boot" ]]; ok "does not start: the running one was not touched"
