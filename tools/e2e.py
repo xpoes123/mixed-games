@@ -825,7 +825,7 @@ def project_python() -> str:
     sys.exit("No .venv with the server's packages. See CLAUDE.md.")
 
 
-async def run_step(browser, base: str, name: str, serial: int) -> bool:
+async def run_step(browser, base: str, name: str, serial: int, report: str | None = None) -> bool:
     w, start, note = World(browser, base, name, serial), time.monotonic(), ""
     try:
         note = await asyncio.wait_for(STEPS[name](w), 160 if name.startswith("split") else 110)
@@ -846,6 +846,9 @@ async def run_step(browser, base: str, name: str, serial: int) -> bool:
     print(f"{'FAIL' if failed else 'ok  '} {name:7} {time.monotonic() - start:5.1f} s  {note} [{states} states, {secrets} private cards]", flush=True)
     for f in failed:
         print(f"       {f}", flush=True)
+    if report:
+        with open(report, "a") as out:
+            out.write(json.dumps({"step": name, "seconds": round(time.monotonic() - start, 1), "why": failed}) + "\n")
     return not failed
 
 
@@ -869,7 +872,7 @@ async def main(a) -> int:
 
                     async def step(i: int, name: str) -> bool:  # all at once is too much for a busy machine
                         async with room:
-                            return await run_step(browser, base, name, i)
+                            return await run_step(browser, base, name, i, a.report)
                     # the long ones first, so nobody waits for them at the end
                     good = await asyncio.gather(*(step(steps.index(s), s) for s in sorted(steps, key=lambda s: not s.startswith(long))))
                 finally:
@@ -881,6 +884,9 @@ async def main(a) -> int:
             server.wait(10)
         if log := Path(folder, "log").read_text():
             print("FAIL server log is not empty:\n" + clean(log)[-1500:])
+            if a.report:
+                with open(a.report, "a") as out:
+                    out.write(json.dumps({"step": "server log", "seconds": 0, "why": ["the server's log is not empty"]}) + "\n")
             good.append(False)
     print(f"{sum(good)} of {len(good)} steps passed" + ("" if all(good) else f". Screenshots: {SHOTS}"))
     return not all(good)
@@ -891,6 +897,7 @@ if __name__ == "__main__":
     p.add_argument("steps", nargs="*", help="which of: " + " ".join(STEPS) + ". split: all of split0, split1, ...")
     p.add_argument("--port", type=int, default=free_port())
     p.add_argument("--rooms", type=int, default=4, help="how many steps at the same time")
+    p.add_argument("--report", help="a file that gets a line for each step, for tools/suite.py")
     p.add_argument("--headed", action="store_true")
     p.add_argument("--keep", action="store_true")
     args = p.parse_args()
