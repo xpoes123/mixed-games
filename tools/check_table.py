@@ -563,7 +563,7 @@ def runs(a):
             for k, run in [(k, n) for n in (1, 2) for k in parts if not alone(game, k)] + [(k, 0) for k in parts if alone(game, k)]:
                 q = {}; [q.__setitem__(w["seat"], q.get(w["seat"], 0) + w["amount"]) for w in wins if w["half"] == k and run in (0, w.get("run"))]
                 head = titled(game, k) + {0: "", 1: ", first", 2: ", second"}[run] + ": "; said = [t for t in heard if t.startswith((head, head[:-2] + " "))]
-                need(len(said) == 1 and ("all bust" in said[0] if not q else f"{sum(q.values()):,}" in said[0] if len(q) == 1 else True), f"{head}{said}, the server says {q}")
+                need(len(said) == 1 and (said[0].endswith(("all bust", "nobody has one")) if not q else f"{sum(q.values()):,}" in said[0] if len(q) == 1 else True), f"{head}{said}, the server says {q}")
             need(any(re.match(r"\w.* (wins?|scoops?)( [\d½¼¾]+ of \d)?: [\d,.]+$", t) for t in heard), f"no last line: {heard[-2:]}")
             g.screenshot(path=f"{out}/{name}-{game}-second.png"); g.wait_for_timeout(1500)
         match(s.view(), "paid"); need("EV" not in "".join(ev(percent)), "an EV is left on a plate")
@@ -894,7 +894,7 @@ def split(a):
                         if t.startswith(pre[k]) and len(heard) and heard[-1] == t:
                             bad.extend(f"told {k}: {x}" for x in ev(MEASURE, s.view()) if "pot" in x.split() and "board" in x and f"told {k}: {x}" not in bad); g.screenshot(path=f"{out}/{name}-{game}-said-{k}.png")
                 w = s.view()["hand"]["wins"]
-                ok = all(any(t.startswith((pre[k], pre[k][:-2] + " ")) and (f"{q[0]['amount']:,}" in t if len(q) == 1 else "all bust" in t if not q else True) for t in heard) for k in parts for q in [[x for x in w if x["half"] == k]])
+                ok = all(any(t.startswith((pre[k], pre[k][:-2] + " ")) and (f"{q[0]['amount']:,}" in t if len(q) == 1 else t.endswith(("all bust", "nobody has one")) if not q else True) for t in heard) for k in parts for q in [[x for x in w if x["half"] == k]])
                 if not ok: bad.append(f"the result says {heard}, the server {[(x['half'], x['amount'], x['hand']) for x in w]}")
                 found = ev(SAME, s.view()); bad.extend(f"moving: {x}" for x in found)
             s.next()
@@ -2166,7 +2166,7 @@ def teams(args):
         while s.t.hand and not s.t.hand.done and s.t.hand.waiting != "runs" and s.t.hand.to_act is not None:
             before, k = s.view(), s.t.hand.legal(); s.act(k["raise"]["kind"], amount=k["raise"]["max"]) if k["raise"] else s.passive()
         after = s.view(); p.still(before); ev("()=>{window.__ev=[];setInterval(()=>{const L=[...document.querySelectorAll('.seat[data-team]')].map(e=>[e.dataset.team,e.querySelector('.st').textContent]).filter(x=>x[1].startsWith('EV'));L.length&&__ev.push(L)},100)}")
-        p.push(); g.wait_for_function("()=>__ev.length>3", timeout=9000); g.screenshot(path=f"{out}/{name}-teams{n}{'-cents' if cents else ''}-allin.png"); g.wait_for_timeout(16000)
+        p.push(); g.wait_for_function("()=>__ev.length>3", timeout=9000); g.screenshot(path=f"{out}/{name}-teams{n}{'-cents' if cents else ''}-allin.png"); need(not text('.seat[data-slot="3"] .tag'), "all in: your partner still has a tag"); g.wait_for_timeout(16000)
         got = ev("__ev"); need(bool(got), "no EV for an all in"); need(all(len({v for t2, v in L if t2 == t}) == 1 for L in got[2:-2] for t, _ in L), "partners have different EV"); look("allin-end", s.view())
         bad |= {"page error: " + e for e in p.errs}
         p.b.close()
