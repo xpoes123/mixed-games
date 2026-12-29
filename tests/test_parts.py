@@ -9,7 +9,7 @@ import pytest
 from poker import recipes
 
 STATIC = Path(__file__).parent.parent / "poker/static"
-WORDS = {"omaha": "Omaha", "holdem": "Hold'em", "five": "Draw", "bacc": "Bacc", "jack": "Jack", "most": "Most points", "fewest": "Fewest points"}
+WORDS = {"omaha": "Omaha", "holdem": "Hold'em", "five": "Draw hand", "bacc": "Bacc", "jack": "Jack", "most": "Most points", "fewest": "Fewest points"}
 
 
 def said(asked):
@@ -28,9 +28,12 @@ def test_every_game_says_all_its_parts():
             assert len(r.parts) == 1 and r.board == "row" and not r.steps and r.cards != "pineapple", key
             continue
         pot, acts, text, _ = p
-        assert pot == ["Own five" if x == "five" and "draw" not in r.steps else WORDS[x] for x in r.parts], key
-        assert ("Draw" in pot + acts) == ("draw" in r.steps), key
-        assert ("Pass 3-2-1 cards" in acts, "Auction" in acts, "Dice" in acts, "Two boards" in acts) == ("pass" in r.steps, "auction" in r.steps, r.board == "dice", r.board in ("two", "nines")), key
+        n = len(r.parts) if r.board in ("two", "nines") and {"five", "most", "fewest"} & {*r.parts} else 0  # two boards, and a part that needs none: paid once, the others once on each board
+        share = lambda x: f" 1/{n}" if n and x in ("five", "most", "fewest") else ""
+        assert pot == [("Own five" if x == "five" and "draw" not in r.steps else "Draw" if x == "five" and n else WORDS[x]) + share(x) for x in r.parts], key
+        assert not n or acts[0].endswith(f" 1/{2 * n} a board"), key
+        assert (any(x.startswith("Draw") for x in pot) or "One draw" in acts) == ("draw" in r.steps), key
+        assert ("Pass 3-2-1 cards" in acts, "Auction" in acts, "Dice" in acts, any(x == "Two boards" or "a board" in x for x in acts)) == ("pass" in r.steps, "auction" in r.steps, r.board == "dice", r.board in ("two", "nines")), key
         assert all(x in text for x in pot + acts), key
 
 
@@ -40,4 +43,6 @@ def test_the_words():
     tictac, plain, both, bacc, nothing = said([["tictac", two], ["nlhe", {}], ["nlhe", two], ["tictacbacc", two], ["no-such-game", {}]])
     assert tictac[:3] == [["Omaha"], ["Two boards"], "The pot goes to Omaha only. Two boards"] and "Omaha only" in tictac[3]
     assert plain is None and nothing is None and both[2] == "The pot goes to Hold'em only. Two boards"
-    assert bacc[:3] == [["Omaha", "Draw", "Bacc"], ["Two boards"], "The pot goes to Omaha, Draw, Bacc. Two boards"] and "only" not in bacc[3]
+    assert bacc[:2] == [["Omaha", "Draw 1/3", "Bacc"], ["Others each 1/6 a board"]] and "only" not in bacc[3]
+    pass49, one = said([["pass49", two], ["tictacbacc", {}]])
+    assert pass49[0][1:] == ["Most points 1/3", "Fewest points 1/3"] and pass49[1][0] == "Omaha 1/6 a board" and one[:2] == [["Omaha", "Draw hand", "Bacc"], []]
