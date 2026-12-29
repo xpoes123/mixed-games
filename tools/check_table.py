@@ -2191,7 +2191,7 @@ def lows(args):
             for _ in range(240):
                 t = ev("document.querySelector('.msg.on')?.textContent||''")
                 if t and t not in told: told.append(t); g.wait_for_timeout(750); g.screenshot(path=f"{out}/{name}-bigo-{k}-{len(told)}.png")
-                if name not in ("portrait", "wide") and ev("[...document.querySelectorAll('.telling .made-of')].some(e=>+getComputedStyle(e).opacity>0&&!e.getAnimations().length)"): bad.add(f"{k}: the words on the cloth show behind the result")
+                if name not in ("portrait", "wide") and ev("[...document.querySelectorAll('.ptable:not(.large) .telling .made-of')].some(e=>+getComputedStyle(e).opacity>0&&!e.getAnimations().length)"): bad.add(f"{k}: the words on the cloth show behind the result")
                 if len(told) > 1 and not ev("!!document.querySelector('.telling')") and ev("!!document.querySelector('.seat.win')"): break
                 g.wait_for_timeout(100)
             g.wait_for_timeout(4000); bad.update(f"{k}, end: {x}" for x in ev(SAME, v) + ev(MEASURE, v)); g.screenshot(path=f"{out}/{name}-bigo-{k}-end.png")

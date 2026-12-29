@@ -1026,7 +1026,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
       ...steps(h, log, true), readCall];
   }
   function reveal(p, L) {
-    if (p.peek) { unpeek(p); drew(p); } fit(p, L);
+    if (p.peek) { unpeek(p); drew(p); } fit(p, L); if (G(H.game).team) p.tag.textContent = ''; // the open cards lie on it
     p.ce.forEach((c, i) => {
       if (!L[i]) return;
       face(c, L[i]); const at = spot(p, i, L.length, true);
@@ -1412,7 +1412,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
       const hp = S.hand && S.hand.players.some(x => x.seat == p.seat && x.person == who.id), playing = hp && !S.hand.done || inRound(S, who.id);
       const showing = S.hand?.done && S.hand.players.some(x => x.seat == p.seat && x.person == who.id && !x.folded) || S.house?.players.some(x => x.person == who.id && x.hands.length); // their cards are there
       p.tag.classList.toggle('late', !who.connected); // someone just let in needs a moment to connect
-      const at = playing && S.hand?.players.find(x => x.seat == p.seat), ally = at && !at.folded && at.partner === S.you.seat && !at.cards?.some(c => c.card) /* open cards lie on it */; // whom you play with, and if this street is theirs
+      const at = playing && S.hand?.players.find(x => x.seat == p.seat), ally = at && !at.folded && at.partner === S.you.seat; // whom you play with, and if this street is theirs
       const pair = S.hand && hp && mateOf(S.hand, p.seat); pair == null || pair === false ? delete p.el.dataset.team : p.el.dataset.team = [...new Set(S.hand.players.map(x => Math.min(x.seat, x.partner)))].sort((a, b) => a - b).indexOf(Math.min(p.seat, pair));
       p.tag.textContent = showing ? '' : who.left ? 'Left' : !who.stack && !playing ? 'No chips' : who.sitting_out && !who.away && !playing ? 'Sitting out' : who.away && (p.i || !playing) || !who.connected && p.i ? 'Away' : S.hand && !S.hand.done && !hp ? 'Next hand' : S.sides?.wait.includes(who.id) ? 'Is asked' : sees(who.id) || (ally ? at.decides ? g.big ? 'Partner decides' : 'Decides' : 'Partner' : '') || p.i && goes(who, serverNow()) || landed(S, who.id);
     }
