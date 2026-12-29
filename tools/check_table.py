@@ -595,7 +595,7 @@ def cut_off(g, picture):
     """How many open board cards have ink in the strip along their top edge. From a picture: Chrome's own measures were right when it drew the numbers too large, and a second picture was right too."""
     at = g.evaluate("[...document.querySelectorAll('.stage>.card.up:not(.mine,.out)')].map(e=>{const r=e.getBoundingClientRect();return[r.x+r.width*.12,r.y+r.height*.02,r.width*.5,r.height*.04]})")
     return g.evaluate("""async([src,L])=>{const i=await createImageBitmap(new Blob([Uint8Array.from(atob(src),x=>x.charCodeAt(0))])),k=i.width/innerWidth,c=document.createElement('canvas');c.width=i.width;c.height=i.height;const x=c.getContext('2d');x.drawImage(i,0,0);
-      return L.filter(([a,b,w,h])=>{const d=x.getImageData(Math.ceil(a*k),Math.ceil(b*k),Math.floor(w*k),Math.max(1,Math.floor(h*k))).data;let n=0;for(let j=0;j<d.length;j+=4)n+=Math.abs(d[j]-d[0])+Math.abs(d[j+1]-d[1])+Math.abs(d[j+2]-d[2])>150;return n>2}).length}""", [base64.b64encode(Path(picture).read_bytes()).decode(), at])
+      return L.filter(([a,b,w,h])=>{const d=x.getImageData(Math.ceil(a*k),Math.ceil(b*k),Math.floor(w*k),Math.max(1,Math.floor(h*k))).data;let n=0;for(let j=0;j<d.length;j+=4){const o=j-j%(4*Math.floor(w*k));n+=Math.abs(d[j]-d[o])+Math.abs(d[j+1]-d[o+1])+Math.abs(d[j+2]-d[o+2])>150}/* against the start of its own row: the gold edge of a lit card is no ink */;return n>2}).length}""", [base64.b64encode(Path(picture).read_bytes()).decode(), at])
 
 
 def boards(a):
@@ -1132,7 +1132,7 @@ def shares(a):
         p = Browser(pw, name); g, ev = p.g, p.g.evaluate
         flip = what == "flip"; s = p.sim = Sim(3, game, stacks=[2000] * 3 if flip else [60] * 3 if what == "preflop" else [120] * 3)
         if flip:
-            s.t.command(s.ids[0], {"type": "flip_start", "amount": 500}, s.now)
+            s.t.command(s.ids[0], {"type": "flip_start", "amount": 500, "game": game}, s.now)
             while s.t.hand: s.act("fold") if not s.t.hand.legal()["check"] else s.passive()
             s.t.tick(s.now)
             while not s.t.flip: s.now = s.t.next_event(s.now); s.t.tick(s.now)
