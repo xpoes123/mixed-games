@@ -91,7 +91,7 @@ export function mountThrows(root, table, { send, busy, react, flip, allIn = () =
     const me = of(state.you.id), they = of(p.id);
     return !!me && !me.folded && !me.shown && !!they?.folded && !state.sweats.some((x) => x.from === state.you.id && x.to === p.id);
   }
-  const others = () => state ? state.people.filter((p) => !p.left && p.id !== state.you.id && (throwing() || showable(p) || flippable(p) || lucky(p))).sort((a, b) => (a.seat - state.you.seat + 6) % 6 - (b.seat - state.you.seat + 6) % 6) : [];
+  const others = () => state && !state.ofc /* there the plates are away */ ? state.people.filter((p) => !p.left && p.id !== state.you.id && (throwing() || showable(p) || flippable(p) || lucky(p))).sort((a, b) => (a.seat - state.you.seat + 6) % 6 - (b.seat - state.you.seat + 6) % 6) : [];
 
   /* ---------- a seat to tap, and the choice ---------- */
   const still = (e) => e.preventDefault(); // no focus: the keys stay with the table
@@ -228,7 +228,7 @@ export function mountThrows(root, table, { send, busy, react, flip, allIn = () =
   return {
     show,
     update(next) {
-      const turn = !!(next.legal || next.house?.legal) && next.turn_id !== state?.turn_id || wantsBet(next) && !(state && wantsBet(state));
+      const turn = !!(next.legal || next.house?.legal || next.ofc?.mine?.now) && next.turn_id !== state?.turn_id || wantsBet(next) && !(state && wantsBet(state));
       state = next;
       if (live()) low(true);
       if (turn) open(null); // your turn: the whole table is needed

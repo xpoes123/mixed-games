@@ -40,7 +40,7 @@ export function askAdd(send, now) {
   };
   input.oninput = tell;
   tell();
-  const line = [limits(s.table) && `${limits(s.table)} here.`, s.hand && !s.hand.done || s.house ? "They come with the next hand." : ""].filter(Boolean).join(" ");
+  const line = [limits(s.table) && `${limits(s.table)} here.`, s.hand && !s.hand.done || s.house || s.ofc ? "They come with the next hand." : ""].filter(Boolean).join(" ");
   const d = ask({
     title: "Add chips", ok: "Add", body: line, fields: [el("div", { class: "block quicks" }, quick), input, about, left !== null && el("p", { class: "note" }, `Your own limit leaves ${num(left)}.`)].filter(Boolean),
     onOk: async () => {

@@ -19,6 +19,7 @@ import { row as lineRow, settingsView } from "./settings.js";
 import { isEmote } from "./talk.js";
 import { makePicker } from "./emotes.js";
 import { hide, isHidden } from "./hide.js";
+import { showDeal } from "./ofc.js";
 import { askPicture, pic, picOf, setPic } from "./picture.js";
 
 export { num };
@@ -27,7 +28,7 @@ export const GAMES = { nlhe: "No Limit Hold'em", pineapple: "Crazy Pineapple", p
   sobacc: "SOHE Omahabac", sojack: "SOHE Omahajack", sodraw: "SOHE Drawmaha", sodrawbacc: "SOHE Drawmabacc", tictac: "Tic Tac Tomaha", tesseract: "Tic Tac Tesseract", auction: "Auction Hold'em", auctionplo: "Auction Omaha", auctionbacc: "Auction Drawmabacc", crayfish: "Crayfish",
   drawmaha: "Drawmaha", drawmaha49: "Drawmaha 49", omahabac: "Omahabac", omahajack: "Omahajack", drawmabacc: "Drawmabacc", drawmajack: "Drawmajack", tictacbacc: "Tic Tac Drawmabacc", pass49: "Omaha 49 Pass", teamplo: "Team Pot Limit Omaha", bigo: "Big O", irish: "Irish" };
 const NOT_YET = []; // games the table cannot play yet
-const SHORT = { nlhe: "Hold'em", pineapple: "Crazy Pineapple", plo: "PLO", plo5: "PLO5", plo6: "PLO6", sohe: "SOHE", tictac: "Tic Tac", tesseract: "Tesseract", auction: "Auction", auctionplo: "Auction PLO", auctionbacc: "Auction Bacc", tictacbacc: "Tic Tac Bacc", pass49: "Pass 49", teamplo: "Team PLO", bigo: "Big O", irish: "Irish", blackjack: "Blackjack", baccarat: "Baccarat", random: "Random" };
+const SHORT = { nlhe: "Hold'em", pineapple: "Crazy Pineapple", plo: "PLO", plo5: "PLO5", plo6: "PLO6", sohe: "SOHE", tictac: "Tic Tac", tesseract: "Tesseract", auction: "Auction", auctionplo: "Auction PLO", auctionbacc: "Auction Bacc", tictacbacc: "Tic Tac Bacc", pass49: "Pass 49", teamplo: "Team PLO", bigo: "Big O", irish: "Irish", blackjack: "Blackjack", baccarat: "Baccarat", ofc: "Open-face", random: "Random" };
 export const RANDOM = "random"; // in place of a game: drawn just before the deal
 export const twice = (id) => !!gameOf(id)?.double; // can be dealt with two boards when somebody asks for it: recipes.js
 const listed = (L) => L.join(" or ");
@@ -61,7 +62,7 @@ export const WHY = {
   flip_open: "A flip is already on.", flip_too_big: "A flip needs 2 connected players with chips, and one with that many.", no_flip: "The flip is already over.",
   flip_short: "You have no chips for a flip.", flip_wait: "After a flip, or one that came to nothing, the table first plays an orbit. The host can start one any time.", flip_nobody: "They have no chips now, or are not connected.",
   below_bought_in: "You have already bought in more than that.", own_limit: "That would take you past your own limit. You can change it under your name in the ledger.",
-  limit_in_play: "Your bet or the bank counts on more than that. Lower it when that is over.", side_stale: "The host has changed the side game. Look again.",
+  limit_in_play: "What you are playing for counts on more than that. Lower it when that is over.", side_stale: "The host has changed the side game. Look again.",
   comes_back: "They come back with what they left with. Let them buy in new first.",
   rebuy_waits: "You have asked for chips that would go past that. Take that back first.", no_request: "That request is gone.", no_person: "They are no longer at the table.",
   no_line: "That line cannot be changed right now. If their hand is still running, wait for its end.",
@@ -237,7 +238,7 @@ const mayApprove = (s) => !!s.flip_by?.vote && !s.flip_by.ok && s.you.can.includ
 
 /** Whose whole stack a flip can be for, you first. Who is all in may still win: it is what they have after the hand that counts. */
 export function flipStacks(s) {
-  const playing = midway(s) ? (s.hand || s.house).players.filter((p) => !p.folded).map((p) => p.person) : [];
+  const playing = midway(s) ? (s.hand || s.house || s.ofc).players.filter((p) => !p.folded).map((p) => p.person) : [];
   return s.people.filter((p) => p.connected && !p.left && (p.stack > 0 || playing.includes(p.id))).sort((a, b) => (a.seat - (myself(s)?.seat ?? 0) + 6) % 6 - (b.seat - (myself(s)?.seat ?? 0) + 6) % 6);
 }
 
@@ -368,7 +369,7 @@ export const free = (s) => Math.max(0, Math.min(s.you.credit ? s.you.credit - bo
 
 /** Has just lost everything while the next hand waits, while the game for it is chosen, or when too few are left to deal one. */
 export const justBroke = (s) => s.you.can.includes("rebuy") && !!(s.rebuy_wait?.people.includes(s.you.id)
-  || (s.choosing || !s.next_hand_at) && !midway(s) && !myself(s)?.stack && !s.you.sitting_out && (s.hand || s.house)?.players.some((p) => p.person === s.you.id));
+  || (s.choosing || !s.next_hand_at) && !midway(s) && !myself(s)?.stack && !s.you.sitting_out && (s.hand || s.house || s.ofc)?.players.some((p) => p.person === s.you.id));
 /** Then the choice is in the row of buttons below the table (table.js), and no notice says it too (app.js). Not once they have asked, or have nothing left to buy. */
 export const rebuyBelow = (s) => justBroke(s) && !(s.rebuys || []).some((r) => r.person === s.you.id) && leftToBuy(s) !== 0;
 
@@ -418,7 +419,7 @@ export function askPick(send, now) {
     row.replaceChildren(choice("Ask me", !pick, null), ...(t.games.length > 1 ? [choice("Random", pick?.game === RANDOM, { game: RANDOM }, "Any of these games, drawn just before the deal")] : []));
     list.draw({ games: t.games, on: mix ? keyOf(mix) : soon ? put.game : pick?.game, two: !mix && !!(soon ? put : pick)?.double, build, players: ready(now()), option: t.double, twice: t.run_twice !== "off" });
     list.told.hidden = !pick && !mix && !soon;
-    what.replaceChildren(...(mix ? [el("p", { class: "why" }, `${blocked(mix, here())}. ${pick ? `Your next game is still ${shortName(pick.game, pick.double)}.` : "You are asked when you get the button."}`)] : pick?.bomb && t.bomb_dice !== "off" ? [el("p", {}, bombSays(t, pick.bomb))] : pick || soon ? [] : [el("p", {}, `You are asked when you get the button.${t.house ? " Then you can also be the bank for blackjack or baccarat." : ""}`)]));
+    what.replaceChildren(...(mix ? [el("p", { class: "why" }, `${blocked(mix, here())}. ${pick ? `Your next game is still ${shortName(pick.game, pick.double)}.` : "You are asked when you get the button."}`)] : pick?.bomb && t.bomb_dice !== "off" ? [el("p", {}, bombSays(t, pick.bomb))] : pick || soon ? [] : [el("p", {}, `You are asked when you get the button.${t.house ? ` Then you can also be the bank for blackjack or baccarat${t.ofc === "on" ? ", or pick open-face" : ""}.` : t.ofc === "on" ? " Then you can also pick open-face." : ""}`)]));
     const boards = t.double && pick && (pick.game === RANDOM || !list.making);
     extra.hidden = !t.bomb && !boards;
     extra.replaceChildren(...(t.bomb ? [Object.assign(choice(bombName(pick?.bomb, Math.max(1, Math.round(t.bomb * t.stakes.big_blind))), !!pick?.bomb, { bomb: nextBomb(t, pick?.bomb) }, bombSays(t, pick?.bomb)), { disabled: !pick })] : []),
@@ -436,7 +437,7 @@ export function askPick(send, now) {
   addEventListener("stars", draw);
   d.addEventListener("close", () => { removeEventListener("stars", draw); if (soon) set(put)(); });
 }
-export const canPick = (s) => dealersChoice(s.table) && s.you.can.includes("pick_game") && !s.choosing?.yours && (s.table.games.length > 1 || mayBuild(s) || s.table.bomb > 0 || s.table.double && s.table.games.some(twice));
+export const canPick = (s) => !(s.table.ofc === "only" && s.ofc) && dealersChoice(s.table) && s.you.can.includes("pick_game") && !s.choosing?.yours && (s.table.games.length > 1 || mayBuild(s) || s.table.bomb > 0 || s.table.double && s.table.games.some(twice));
 
 /** The side games one is in with a seat: a line each, with what it costs. */
 export const sideRows = (list, c) => el("div", { class: "sidelines" }, list.map((x) => sideLine(x, c)).map((x) => el("details", {}, el("summary", {}, el("span", {}, x.name), el("span", { class: "num" }, x.cost)), el("p", {}, x.words))));
@@ -492,13 +493,13 @@ export function askLeave(send, state) {
   }
   if (state.table.practice) return leavePractice(send); // nothing to lose there
   const me = myself(state), kept = state.watchers.some((w) => w.id === state.table.host && w.connected), alone = !kept && state.people.filter((p) => !p.left).length < 2; // while the host watches the table stays
-  const live = dealtIn(state), hand = state.hand ? "hand" : "round";
+  const live = dealtIn(state), hand = state.hand || state.ofc ? "hand" : "round";
   const place = state.round?.people.find((x) => x.person === me.id), aside = place?.aside;
   // Before a win the whole cost of the round is paid: see _leave_round in poker/table.py.
   const owed = place && !place.won && !live ? Math.max(0, (state.round.need || 0) - aside) : 0, debt = Math.max(0, owed - me.stack), game = state.round?.kind === "stand" ? "stand-up" : "squid";
   const d = ask({
     title: "Leave the table?", ok: live ? `Leave after this ${hand}` : "Leave", danger: true, fields: [!alone && laterRow(send, state, Date.now() + skew, () => d.close()), canWatch(state) && button("Leave the seat and watch", async (e) => { if (await run(send("watch", { after: live }), e.currentTarget)) d.close(); }, "btn wide"),
-      live && button(state.hand ? "Leave now and fold" : "Leave now", async (e) => { if (await run(quit(), e.currentTarget)) d.close(); }, "link")].filter(Boolean),
+      live && button(state.hand ? "Leave now and fold" : state.ofc ? "Leave now, your cards are set for you" : "Leave now", async (e) => { if (await run(quit(), e.currentTarget)) d.close(); }, "link")].filter(Boolean),
     body: alone ? "You are the last one here, so the table closes for good."
       : live ? `You finish this ${hand}, then your seat opens up. The ledger keeps your result, and if you come back you come back with your chips. ${hosts ? STILL(state) : ""}`.trim()
       : `${aside + owed ? `${num(aside + owed)} for the ${game} round goes to the others${debt ? `, ${num(debt)} of it from your bankroll` : ""}. ` : ""}You leave with ${num(me.stack - owed + debt)} chips and your seat opens up. The ledger keeps your result${me.stack > owed ? ", and if you come back you come back with these chips" : ""}.${hosts ? ` ${STILL(state)}` : ""}`,
@@ -667,7 +668,7 @@ export function mountPanel(root, { send, code, keys }) {
       games: wishes > seenWishes,
       players: (state.requests || []).length > 0, ledger: openRebuys(state).length + openBankrolls(state).length > 0 };
     for (const [id] of TABS) tabs[id].lastChild.hidden = !dot[id];
-    back.hidden = !state.legal && !state.choosing?.yours && !state.house?.legal && !wantsBet(state);
+    back.hidden = !state.legal && !state.choosing?.yours && !state.house?.legal && !state.ofc?.mine?.now && !wantsBet(state);
     if (!shut) views[tab].update(state, seals);
   }
   const unread = () => state ? state.chat.filter((c) => c.at > (seenChat ?? 0) && c.person !== state.you.id && !isEmote(c.text)).length : 0;
@@ -940,7 +941,7 @@ export const copyLink = (code) => copy(`${location.origin}/t/${code}`, "Link cop
 // ---------- ledger ----------
 
 function ledgerView(send, now, log) {
-  let lines = null;
+  let lines = null, dealt = null;
   const debt = (x) => (x.bankroll ? ` (${num(x.bankroll)} from the bankroll)` : "");
   const asks = el("div", { class: "rows" }), tops = el("div", { class: "rows" }), body = el("tbody"), none = el("p", { class: "note" }, "No ledger yet."), onTable = el("small", { class: "ontable" }), sums = [el("td"), el("td"), el("td")];
   const table = el("table", {}, el("thead", {}, el("tr", {}, ["Name", "Bought in", "Now", "Net"].map((h) => el("th", { scope: "col" }, h)))), body,
@@ -949,7 +950,8 @@ function ledgerView(send, now, log) {
   const share = button("Copy", () => copy(ledgerText(now()), "Ledger copied."));
   const even = button("Settle up", () => showSettle(now()), "btn wide");
   const rounds = el("div"), past = el("section", { class: "rounds" }, el("h3", {}, "Rounds with a bank"), rounds);
-  const node = el("div", {}, asks, tops, table, none, el("div", { class: "pair" }, share, rebuy), even, past,
+  const deals = el("div"), faces = el("section", { class: "rounds" }, el("h3", {}, "Open-face hands"), deals);
+  const node = el("div", {}, asks, tops, table, none, el("div", { class: "pair" }, share, rebuy), even, past, faces,
     el("p", { class: "note" }, "Play chips. Net is chips now minus chips bought. The numbers move when a hand ends."), lineRow("Table log", log).node);
   // Under your own line, and only you see it: the most you will bring in all, and what you need not ask for.
   const mineRow = () => {
@@ -979,6 +981,9 @@ function ledgerView(send, now, log) {
   return {
     node,
     update(s) {
+      faces.hidden = !s.ofc_past?.length;
+      if (s.ofc_past !== dealt) deals.replaceChildren(...[...dealt = s.ofc_past || []].reverse().map((r) => el("button", { type: "button", onclick: () => showDeal(r, s.you.id) }, el("b", {}, `${clock(r.at)}, point ${num(r.point)}`),
+        el("span", {}, r.players.map((p) => `${p.name}\u00a0${signed(p.result.net) || "0"}${debt(p.result)}`).join(", ")))));
       keyed(asks, s.rebuys || [], (r) => r.person, () => rebuyRow(send, now));
       keyed(tops, s.bankrolls || [], (r) => r.person, () => bankrollRow(send, now));
       const has = Array.isArray(s.ledger);
@@ -1146,7 +1151,7 @@ export function gamesForm(prefix, big, every) {
   const form = {
     node: el("div", { class: "games" },
       el("fieldset", {}, legend, picks, more.map((m) => m.row), reused,
-        button("Rules", () => showRules({ games: boxes.map(([id]) => id), banks: ["blackjack", "baccarat"], bomb: true, straddle: true, table: { all: true } }), "link")),
+        button("Rules", () => showRules({ games: boxes.map(([id]) => id), banks: ["blackjack", "baccarat", "ofc"], bomb: true, straddle: true, table: { all: true } }), "link")),
       el("fieldset", {}, el("legend", {}, "Next game"), el("div", { class: "seg how" }, hows.map((r, i) => chip(r, HOW[i][1]))), turnsRow, drawField, evenField, note), bombField, doubleField, houseField),
     ready: 0, // how many would be dealt in now, from there too
     get games() { return boxes.filter(([, box]) => box.checked).map(([id]) => id); },

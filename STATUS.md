@@ -6,6 +6,7 @@
 - Big O (same branch): five cards, high and eight-or-better low, off in the default list. `low` is a new part for mixes too.
 - Irish (same branch): four cards, two go after the flop, then Hold'em. Pot limit, off in the default list.
 - Side games start when everybody who plays has said yes to what they cost, and nothing is set aside any more; squid has a number of squids for the round. Debts from them and from the bank come from the bankroll once the chips are gone (docs/SPEC.md, Side games). Blackjack has a Book button.
+- Branch `ofc`: open-face Chinese (Pineapple) for two or three, with progressive Fantasyland and jokers as a switch (docs/OFC.md). Up to date with main; ships after the next update.
 - Play with bots from the start page: one person, three bots, nothing kept.
 - Updates: `tools/release.sh` on main, push main and the tag, `deploy/deploy.sh` on the server (deploy/README.md). On a game night: deploy/GAMENIGHT.md.
 - `design/feel.html` is the prototype. New ideas may start there, but nobody plays on it.

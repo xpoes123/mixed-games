@@ -35,7 +35,7 @@ def test_the_button_chooses_before_every_hand():
         p = chooser(t)
         for q in t.people.values():
             v = view(t, q, now)
-            assert v["choosing"] == {"seat": p.seat, "deadline": v["choosing"]["deadline"], "games": GAMES, "bomb": None, "double": False, "house": None, "yours": q is p}
+            assert v["choosing"] == {"seat": p.seat, "deadline": v["choosing"]["deadline"], "games": GAMES, "bomb": None, "double": False, "house": None, "ofc": None, "yours": q is p}
             assert v["next_hand_at"] is None and v["table"]["next_game"] is None and v["table"]["hands_left"] is None
         choose(t, game, now)
         assert t.log[-1]["text"] == f"{p.name} chose {mod.name_of(game)}"

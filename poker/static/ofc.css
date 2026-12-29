@@ -1,0 +1,114 @@
+/* Open-face Chinese: static/ofc.js, which works out the sizes. --ow, --sw, --tw: a card of yours, of the others, and to be set. */
+.ptable.open3 > :not(.ofc, .pills, .choose, .live, dialog) { visibility: hidden; }
+.ptable.open3 .stage * { visibility: hidden !important; }
+.ptable.open3 :is(.ofc, .pills) { zoom: calc(var(--grow, 1) / var(--zoom, 1)); } /* small screens shrink the table, but not this */
+.ptable .ofc { position: absolute; inset: 0; z-index: 30; display: flex; flex-direction: column; justify-content: space-between; padding: 0 6px; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+.ptable .ofc.wide3 { flex-direction: row; justify-content: center; align-items: center; gap: 12px; }
+.ptable .ofc.wide3.big3 { gap: 30px; }
+.ofc .up3 { color: #fff; font-weight: 750; }
+.ofc .down3 { color: #ff8d92; font-weight: 700; }
+
+/* one player */
+.board3 { --w: var(--sw); display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; min-width: 0; }
+.mine3 { --w: var(--ow); }
+.others3 { display: flex; justify-content: space-between; gap: 10px; }
+.one3 .others3 { justify-content: center; }
+.wide3 .others3 { flex-direction: column; justify-content: center; gap: 8px; }
+.board3 header { position: relative; display: flex; align-items: center; gap: 5px; height: 20px; font-size: 13px; line-height: 16px; white-space: nowrap; }
+.board3 header b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
+.board3 header > span { color: #ffffffb0; font-weight: 600; }
+.board3 header em { font-style: normal; font-size: 12px; font-weight: 650; color: #ffffffc8; overflow: hidden; text-overflow: ellipsis; }
+.board3 header em.down3 { color: #ff8d92; }
+.board3 header small { margin-left: auto; font-size: 12px; color: #fff; font-weight: 700; }
+.board3 header i { flex: none; width: 15px; height: 15px; border-radius: 50%; background: #e9ebee; color: #0d0e10; font: 750 10px/16px var(--font); text-align: center; }
+.board3 header u { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: #ffffff2e; text-decoration: none; }
+.board3 header u s { position: absolute; inset: 0; background: #fff; transform-origin: 0 50%; }
+.board3 header u.bank s { background: #f5c542; }
+.board3 .more { display: flex; margin-left: auto; }
+.board3 small + .more:empty { display: none; }
+.big3 .row3 > p i { font-size: 14px; }
+.big3 .board3 header { height: 28px; font-size: 16px; line-height: 20px; }
+.big3 .board3 header :is(em, small) { font-size: 14px; }
+.big3 .board3 header i { width: 19px; height: 19px; font-size: 12px; line-height: 20px; }
+.rows3 { position: relative; display: grid; gap: var(--gap); padding: 3px; margin: 0 -3px; border-radius: 8px; background: var(--felt); }
+.row3 { position: relative; display: grid; grid-template-columns: repeat(5, var(--w)) minmax(0, 1fr); gap: var(--gap); border-radius: 5px; }
+.board3 .row3 { width: calc(5 * (var(--w) + var(--gap)) + var(--gut)); }
+.mine3 .row3 { width: calc(5 * (var(--w) + var(--gap)) + var(--lab)); }
+.slot3 { position: relative; width: var(--w); height: calc(var(--w) * 1.15); border-radius: calc(var(--w) * .085); box-shadow: inset 0 0 0 1px #ffffff2b; }
+:is(.mine3, .hand3) .slot3 { height: calc(var(--w) * 1.4); }
+.row3 > p { grid-column: 6; align-self: center; min-width: 0; margin: 0; display: grid; justify-items: start; font-size: 13px; line-height: 15px; font-weight: 600; }
+.row3 > p b { font-size: 13px; line-height: 16px; }
+.row3 > p b:not(.up3, .down3) { color: #ffffffa0; }
+.row3 > p small { font-size: 12px; color: #ffffffb8; line-height: 14px; }
+.row3 > p i { font-style: normal; font-size: 12px; color: #ffffff80; }
+.mine3 .row3 > p { padding-left: 4px; }
+.mine3 .row3 > p b { font-size: 18px; line-height: 21px; }
+.big3 .row3 > p { font-size: 16px; line-height: 19px; }
+.big3 .row3 > p :is(b, small) { font-size: 15px; line-height: 18px; }
+.big3 .mine3 .row3 > p b { font-size: 24px; line-height: 28px; }
+.row3.aim { box-shadow: 0 0 0 2px #fff; }
+.row3.lit { box-shadow: 0 0 0 2px #f5c542; }
+.fouled .card .f::after { opacity: .5; }
+.veil { position: absolute; inset: 0; display: grid; place-content: center; padding: 0 12px; border-radius: 8px; background: var(--felt); font-size: 13px; line-height: 17px; font-weight: 600; text-align: center; color: #ffffffd0; }
+.ptable .ofc .card { --w: inherit; position: absolute; inset: 0; margin: 0; z-index: auto; transition: none; }
+.ofc .card.move { cursor: grab; }
+.ofc .card.picked { translate: 0 -5px; z-index: 3; }
+.ofc .card.picked .f { box-shadow: 0 0 0 3px #f5c542, 0 4px 10px #0008; }
+.ofc .card.held { z-index: 50; cursor: grabbing; }
+.ofc .row3 .card.move:not(.picked) .f { box-shadow: 0 0 0 2px #ffffffd0; }
+.ofc .card.new .f { box-shadow: 0 0 0 2px #f5c542; }
+.ofc .card[data-stands]:not([data-stands=""])::after { content: attr(data-stands); position: absolute; left: 0; right: 0; bottom: 0; text-align: center; font: 700 calc(var(--w) * .34)/1.2 var(--font); color: #0d0e10; background: #fff; border-radius: 0 0 calc(var(--w) * .085) calc(var(--w) * .085); }
+
+/* your cards to set, what it came to, and the button */
+.tray3 { --w: var(--tw); display: grid; gap: 4px; padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
+.wide3 .tray3 { width: var(--tray); flex: none; }
+.say3 { margin: 0; min-height: 18px; font-size: 13px; line-height: 18px; font-weight: 600; text-align: center; color: #ffffffd8; }
+.say3.bad { color: #ff8d92; }
+.wide3 .say3 { min-height: 32px; line-height: 16px; display: grid; align-content: center; }
+.big3 .say3 { font-size: 16px; line-height: 20px; min-height: 40px; }
+.hand3 { display: grid; grid-template-columns: repeat(var(--cols), var(--w)); justify-content: center; align-content: center; gap: 4px; min-height: var(--trayh); }
+.hand3 .slot3 { box-shadow: inset 0 0 0 1px #ffffff1c; }
+.hand3 .gone .card .f::after { opacity: .5; }
+.hand3.was { --w: calc(var(--tw) * .62); }
+.sums3 { min-height: var(--trayh); display: grid; align-content: center; }
+.sums3 table { width: 100%; max-width: 460px; margin: 0 auto; border-collapse: collapse; font-size: 14px; line-height: 19px; }
+.sums3 :is(th, td) { padding: 0 2px; text-align: right; font-weight: 600; }
+.sums3 th { color: #ffffffb0; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 84px; }
+.sums3 th:first-child { text-align: left; }
+.sums3 td + td:last-child { font-size: 16px; }
+.wide3 .sums3 td + td:last-child { font-size: inherit; }
+.wide3 .sums3 tr:last-child td { font-size: 16px; }
+.big3 .sums3 table { font-size: 17px; line-height: 28px; } .big3 .sums3 th { font-size: 14px; }
+.acts3 { display: flex; justify-content: center; gap: 8px; height: 50px; }
+.acts3 .set3 { flex: 1; max-width: 420px; min-width: 0; height: 50px; font-size: 17px; }
+.acts3 .set3:disabled { background: var(--surface-2); color: var(--muted); opacity: 1; }
+.acts3 .set3.bad:not(:disabled) { background: var(--accent); color: var(--on-accent); }
+.acts3 .suits3 { height: 50px; padding: 0 12px; font-size: 14px; }
+.big3 .acts3 { height: 52px; } .big3 .acts3 .btn { height: 52px; }
+.out3 { display: flex; align-items: center; gap: 5px; height: 22px; padding: 0; font-size: 12px; font-weight: 600; color: #ffffffa8; position: relative; }
+.out3::before { content: ""; position: absolute; inset: -10px -4px -4px -14px; }
+.out3 i { color: inherit !important; width: 12px !important; height: 12px !important; border: 1.5px solid currentColor; border-radius: 3px !important; background: none !important; }
+.out3[aria-pressed=true] { color: #fff; }
+.out3[aria-pressed=true] i { background: #fff !important; box-shadow: inset 0 0 0 2px var(--room); }
+.big3 .out3 { font-size: 14px; }
+.chip3 { position: absolute; left: 0; top: 0; z-index: 60; pointer-events: none; }
+.ptable.open3 .pills { left: var(--pillx); right: auto; width: var(--pillw); bottom: calc(6px + env(safe-area-inset-bottom)); }
+.ptable.open3 .pills button { height: 48px; font-size: 15px; white-space: normal; line-height: 1.15; }
+.ptable.open3.large .pills { bottom: 8px; }
+@media (max-height: 480px) and (orientation: landscape) { .ptable.open3 .pills button { padding: 0 4px; font-size: 13px; letter-spacing: -.01em; } .ptable.open3 .pills kbd { display: none; } } /* three of them in a narrow place */
+
+/* A notice has no free place on these rows, so here it stands above them. */
+#room.open3.open3.open3 #notices { grid-area: 2 / 1; height: auto; align-self: auto; margin: 0; }
+#room.open3 #notices:not(:empty) { padding-bottom: 6px; }
+#room.open3.open3.open3 .notice { width: auto; margin: 0; padding: 0 6px; flex-direction: row; background: none; box-shadow: none; }
+#room.open3.open3.open3 .notice.first { font-size: 13px; line-height: 16px; } #room.open3 .notice.first p { width: 100%; }
+#room.open3 .notice::after { content: none; }
+
+
+/* a hand from before, in a dialog */
+.dealbox .ptable { display: block; height: auto; }
+.dealbox .ofc { position: static; display: flex; flex-flow: row wrap; justify-content: center; gap: 14px; padding: 4px 0; --sw: 34px; --gap: 3px; --gut: 30px; }
+.dealbox .say3 { margin: 10px 0; }
+.rounds button { display: block; width: 100%; padding: 10px 0; border-top: 1px solid #ffffff14; font-size: 14px; line-height: 1.4; text-align: left; }
+.rounds button :is(b, span) { display: block; }
+.rounds button span { color: var(--muted); }

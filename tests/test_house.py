@@ -707,7 +707,7 @@ def test_bombs_and_two_boards_for_the_whole_round_end_with_a_bank():
     while not t.choosing:
         now += 1
         due(t, now)
-    assert view(t, t.people[t.choosing["person"]], now)["choosing"].keys() == {"seat", "deadline", "games", "bomb", "double", "house", "yours"}
+    assert view(t, t.people[t.choosing["person"]], now)["choosing"].keys() == {"seat", "deadline", "games", "bomb", "double", "house", "ofc", "yours"}
     open_bank(t, max_bet=40, now=now)
     due(t, max(now, t.next_at or 0))
     assert t.round_now and not t.bombing and not t.doubling

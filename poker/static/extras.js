@@ -19,6 +19,7 @@ export function extras(t, n = 6) {
     t.bomb && t.bomb_dice !== "off" && t.choice !== "off" && !(t.choice === "random" && t.draw === "game") && { key: "bomb_dice", name: "Dice bombs", price: "", says: DICE[t.bomb_dice] },
     t.double && t.choice !== "random" && { key: "double", name: "Double board", price: "", says: `${dealer(t) ? "The button may ask for it. " : ""}Half the pot on each board.` },
     t.house && dealer(t) && { key: "house", name: "Blackjack and baccarat", price: "", says: "The button may be the bank. Nobody has to play." },
+    (t.ofc === "only" || t.ofc === "on" && dealer(t)) && { key: "ofc", name: "Open-face Chinese", price: `${num(t.ofc_point || Math.max(1, Math.floor(t.stakes.big_blind / 2)))} a point`, says: `${t.ofc === "only" ? "Every hand, with 2 or 3 players." : "The button may pick it, with 2 or 3 players."}${t.ofc_jokers ? " With two jokers." : ""}` },
     t.straddle && { key: "straddle", name: "Straddles", price: `${num(t.stakes.big_blind * 2)}`, says: "Only if you like: twice the big blind left of it, and you act last before the flop." },
     t.flips && { key: "flips", name: "Flips", price: "", says: "Everybody who is in puts in the same, and the cards decide. Nobody has to." },
   ].filter(Boolean);
@@ -28,7 +29,7 @@ export const short = (list) => list.slice(0, 2).map((x, i) => (i ? x.name.replac
 /** The line under the name of the game: only what costs chips outside the pot, so most tables have none. `on`: the side games that are played, as state.sides says. The others still wait for a yes. */
 export const paidLine = (t, on) => short(extras(t).filter((x) => x.paid && !(x.game && on && !on.includes(x.game))));
 
-const NAMES = { side: { squid: "squid", stand: "stand-up" }, bounty_card: "bounty card", hot_streak: "hot streak", rake: "rake", bomb: "bomb pots", bomb_dice: "dice bombs", double: "double board", house: "blackjack and baccarat", straddle: "straddles", flips: "flips" };
+const NAMES = { side: { squid: "squid", stand: "stand-up" }, bounty_card: "bounty card", hot_streak: "hot streak", rake: "rake", bomb: "bomb pots", bomb_dice: "dice bombs", double: "double board", house: "blackjack and baccarat", ofc: "open-face", straddle: "straddles", flips: "flips" };
 /** What the host changed, in a sentence, or nothing. `news` as the server sends it, `t` the table. */
 export function newsWords(news, t) {
   const { was, will } = news, now = { ...t, ...will }, on = [], off = [];
@@ -41,6 +42,7 @@ export function newsWords(news, t) {
   }
   for (const k of ["bounty_card", "hot_streak", "double", "house", "straddle", "flips", "bomb"]) if (k in will) add(NAMES[k], cost(k), was[k], will[k]);
   if ("bomb_dice" in will && now.bomb) add(NAMES.bomb_dice, "", was.bomb_dice !== "off", will.bomb_dice !== "off");
+  if ("ofc" in will) add(NAMES.ofc, now.ofc === "only" ? "every hand" : "", was.ofc !== "off", will.ofc !== "off");
   if ("rake" in will || "rake_cap" in will && now.rake) add("rake", cost("rake"), "rake" in was ? was.rake : now.rake, now.rake);
   const blinds = "stakes" in will && `${num(now.stakes.small_blind)}/${num(now.stakes.big_blind)}`, count = on.length + off.length + !!blinds;
   if (!count) return "";

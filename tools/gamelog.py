@@ -147,6 +147,17 @@ def replay(events):
                       and (bank or p["end"] >= p["start"] - p["staked"]), f"seat {p['seat']} does not add up")
                 people[p["person"]]["stack"] = p["end"]
             hand = None
+        elif kind == "ofc_deal":  # open-face: nothing is on the table until it is over
+            hand = []
+            check(all(people[p["person"]]["stack"] == p["stack"] for p in e["players"]), "dealt in with other chips than they had")
+        elif kind == "ofc_end":
+            ps = e["players"]
+            check(sum(p["points"] for p in ps) == 0 and sum(p["start"] for p in ps) == sum(p["end"] for p in ps), "chips appeared or vanished")
+            for p in ps:
+                won, due = p["end"] - p["start"], p["points"] * e["point"]
+                check(people[p["person"]]["stack"] == p["start"] and p["end"] >= 0 and (won == due + p["missing"] if due < 0 else 0 <= won <= due), f"seat {p['seat']} does not add up")
+                people[p["person"]]["stack"] = p["end"]
+            hand = None
         elif kind == "restored":
             check(raked == e.get("raked", raked), "another rake than before the restart")
             raked = e.get("raked", 0)  # an older version knows of none and has lost count

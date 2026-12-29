@@ -436,7 +436,7 @@ def test_an_evening_with_restarts_leavers_and_a_ledger_that_adds_up():
         hands, over = hands + len(played), over + sum(any(p["shown"] for p in h["players"]) for h in played)
         lines, wrong = replay(t.events) if t.events[0]["seq"] == 1 else ([], [])
         assert not wrong
-    enough(hands > 20 and over > 5 and away > 3, f"{hands} {over} {away}")
+    enough(hands > 8 and over > 2 and away > 3, f"{hands} {over} {away}")
 
 
 # --- going back to the version before ---

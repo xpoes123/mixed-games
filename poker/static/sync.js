@@ -61,7 +61,8 @@ const news = (h) => (h?.done || h?.phase === "done" ? `${h.hand} done` : h?.roll
 const last = (a) => a[a.length - 1];
 /** Did something happen at the table between these two that is played out, not just drawn? */
 const moved = (a, b) => a.hand?.hand !== b.hand?.hand || !!b.hand && (a.hand.log.length !== b.hand.log.length || a.hand.done !== b.hand.done)
-  || a.house?.hand !== b.house?.hand || a.house?.turn !== b.house?.turn || a.house?.phase !== b.house?.phase;
+  || a.house?.hand !== b.house?.hand || a.house?.turn !== b.house?.turn || a.house?.phase !== b.house?.phase
+  || a.ofc?.hand !== b.ofc?.hand || a.ofc?.turn !== b.ofc?.turn;
 
 /**
  * A state for everything beside the table while the table still tells how `hand` ended: as if its last bet had just been made,
@@ -84,13 +85,13 @@ export function untold(state, before, hand) {
     history: state.history.filter((h) => was(before.history, "hand", h.hand)) };
 }
 
-/** The same for the end of a round with a bank: stacks, ledger and lines from before it. */
+/** The same for the end of a round with a bank or a hand of open-face: stacks, ledger and lines from before it. */
 function untoldRound(state, before, round) {
   const was = (list, id) => (before[list] || []).find((x) => (x.id ?? x.person) === id), back = (x) => ({ stack: x.stack, ...("net" in x && { bought_in: x.bought_in, net: x.net, side: x.side }) });
   const dealt = (id) => round.players.some((p) => p.person === id);
   return { ...state, choosing: null, next_hand_at: null, rebuy_wait: null,
     table: { ...state.table, status: state.table.status === "waiting" ? before.table.status : state.table.status },
-    house: { ...round, phase: "play", won: null },
+    ...(round.game === "ofc" ? { ofc: { ...round, phase: "play" }, ofc_past: before.ofc_past, fantasyland: before.fantasyland } : { house: { ...round, phase: "play", won: null } }),
     people: state.people.map((p) => { const old = dealt(p.id) && was("people", p.id); return old ? { ...p, ...back(old), sitting_out: p.stack ? p.sitting_out : old.sitting_out } : p; }),
     ledger: state.ledger?.map((r) => { const old = dealt(r.person) && was("ledger", r.person); return old ? { ...r, ...back(old) } : r; }),
     rebuys: (state.rebuys || []).filter((r) => r.person === state.you.id || was("rebuys", r.person)),
@@ -186,7 +187,7 @@ export function makeSync({ send, hidden = () => document.hidden, local = () => p
     table: null,
     /** Every new state, in order. */
     state(state) {
-      const before = truth, hand = state.hand || state.house;
+      const before = truth, hand = state.hand || state.house || state.ofc;
       take(state);
       if (ending) { // the end came while the roll was told
         if (hand?.hand === ending.hand.hand && news(hand) !== news(ending.hand)) Object.assign(ending, { hand, at: local(), of: null });

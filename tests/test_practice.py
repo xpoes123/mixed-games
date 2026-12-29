@@ -155,8 +155,10 @@ def test_a_slow_first_connection_loses_nothing(tmp_path):
 def test_other_cards_change_nothing():
     """The second half: the same seat with other cards in every place it cannot see thinks, and takes time, exactly the same."""
     assert {n.name for x in ast.walk(ast.parse(Path(bots.__file__).read_text())) if isinstance(x, ast.Import) for n in x.names} \
-        | {x.module for x in ast.walk(ast.parse(Path(bots.__file__).read_text())) if isinstance(x, ast.ImportFrom)} == {"random", "dataclasses", "itertools", "math", "poker", "poker.games", "poker.recipes", "poker.sidebets"}  # none of these has a hand or a table in it
+        | {x.module for x in ast.walk(ast.parse(Path(bots.__file__).read_text())) if isinstance(x, ast.ImportFrom)} == {"random", "dataclasses", "itertools", "math", "poker", "poker.games", "poker.ofcplay", "poker.recipes", "poker.sidebets"}  # none of these has a hand or a table in it
     assert "from poker import odds\n" in Path(bots.__file__).read_text() and not re.search(r"import .*(engine|table|store|server|secrets)|from poker\.(engine|table|store|server)", Path(bots.odds.__file__).read_text())
+    from poker import ofcplay
+    assert not {"Deal", "OfcTable", "Table", "Hand", "new_deck"} & set(vars(ofcplay))  # it takes the rules from poker/ofc.py, and no more
     checked = 0
     for seed in range(60):
         rng = random.Random(seed)
