@@ -31,7 +31,7 @@ def _half(rake):
 
 
 class TeamHand:
-    flip = by_dice = None
+    flip = by_dice = auction = None
     double = straddle = last_call = passes = False
     places = 1
     numbers = dice = ()

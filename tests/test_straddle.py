@@ -8,7 +8,7 @@ import pytest
 
 from poker import handfile as hf
 from poker.engine import Hand
-from poker.games import READY, Stakes, can_straddle
+from poker.games import SINGLES, Stakes, can_straddle
 from poker.table import Clock, Table
 from test_bomb import step
 from test_engine import check_down, play, rig
@@ -107,7 +107,7 @@ def test_the_file_of_it():
 
 
 @pytest.mark.filterwarnings("ignore::UserWarning")
-@pytest.mark.parametrize("game", READY)
+@pytest.mark.parametrize("game", SINGLES)
 def test_random_hands_of_every_game_with_one(game):
     """The chips add up, and both writers give the file the highest version that a word in it needs."""
     records, want = [], []

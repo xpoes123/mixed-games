@@ -4145,7 +4145,7 @@ def _show_time(h: dict, told: int, pays: list[dict] = ()) -> float:
             time += .45  # so do these
         elif kind == "turned":  # everybody was all in with their bids
             time += .6
-        elif kind in ("call", "bet", "raise") and any(p["seat"] == e["seat"] and p["stack"] == won.get(p["seat"], 0) for p in h["players"]):
+        elif kind in ("call", "bet", "raise") and any(e["seat"] in (p["seat"], p.get("partner")) and p["stack"] == won.get(p["seat"], 0) for p in h["players"]):
             time += .9  # all in
     if h.get("double") and game.recipe.side:
         time += .2  # two squares: more cards to set out and to light

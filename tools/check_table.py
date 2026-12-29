@@ -231,8 +231,8 @@ SAME = r"""S=>{const E=[],root=document.querySelector('#table'),q=s=>[...root.qu
   const code=e=>(e.querySelector('.r')??e.querySelector('.f text')).textContent.replace('10','T')+(e.querySelector('.f').style.color.match(/--(.)/)||[])[1],lost=new Set([...(h?.dice?.thrown||[]),...(h?.done&&S.rabbit?.dice||[])].map(d=>d.n-1)),up=q('.card.up').map(code).sort(),want=[...[...(h?.boards?[...h.boards[0],...h.boards[1].filter(c=>!h.boards[0].some(d=>d.card==c.card))]:h?.board||[]),...(h?.done&&S.rabbit?.cards||[])].filter((c,i,L)=>!lost.has(L.length>5?i%5:i)),...(h?.players||[]).flatMap(p=>h.done&&p.seat!=S.you.seat/* you still see all of yours */&&S.shown[p.seat]||S.sweats?.find(x=>x.cards&&x.from==p.person)?.cards||(live&&S.shown[p.seat]&&p.cards.some(c=>c.down)?S.shown[p.seat]:p.cards))].filter(c=>c.card);
   ok('cards face up',up,want.map(c=>c.card).sort());ok('cards that are out',q('.card.out:not(.up)').length,lost.has(5)?lost.size*(h.boards?2:1)-(h.boards?2:1):lost.size*(h?.boards?2:1));ok('cards face down',q('.card:not(.up,.out)').length,(h?.players||[]).reduce((n,p)=>n+(S.sweats?.some(x=>x.cards&&x.from==p.person)?0:h.done&&S.shown[p.seat]?0:p.cards.filter(c=>c.down).length&&p.cards.length-(live&&S.shown[p.seat]?.length||p.cards.filter(c=>!c.down).length)),0));
   ok('bets',q('.chips:not(.ghost) .amt').map(e=>e.textContent).sort(),live?h.players.filter(p=>p.bet).map(p=>fmt(p.bet)).sort():[]);
-  const G={nlhe:"Hold'em",pineapple:'Crazy Pineapple',plo:'PLO',plo5:'PLO5',plo6:'PLO6',sohe:'SOHE',sobacc:'SOHE Omahabac',sojack:'SOHE Omahajack',sodraw:'SOHE Drawmaha',sodrawbacc:'SOHE Drawmabacc',auctionplo:'Auction PLO',auctionbacc:'Auction Bacc',tictac:'Tic Tac',tesseract:'Tesseract',tictacbacc:'Tic Tac Bacc',drawmaha49:'Drawmaha 49',pass49:'Pass 49'},id=(h||S.table).game;{const n=q('.mark.made-of:not([hidden])').length;if(n>1)E.push('what the pot is split into stands there twice')}q('.mark:not([hidden],.made-of)').forEach(e=>ok('name on the felt',e.textContent.replace('\u00a0',' '),(h?.by_dice&&h.by_dice.kind!='pay'?'Dice bomb':S.table.names[id]||G[id]||id[0].toUpperCase()+id.slice(1))+((h?h.double:S.table.double)&&!/-(2x|9x2)/.test(id)?' ×2':'')));
-  if(S.legal)ok('call button',root.querySelector('.a.call span').textContent.replace(/^(Call|All in) /,''),S.legal.call?fmt(S.legal.call):'Check');return E}"""
+  const G={nlhe:"Hold'em",pineapple:'Crazy Pineapple',plo:'PLO',plo5:'PLO5',plo6:'PLO6',sohe:'SOHE',sobacc:'SOHE Omahabac',sojack:'SOHE Omahajack',sodraw:'SOHE Drawmaha',sodrawbacc:'SOHE Drawmabacc',auctionplo:'Auction PLO',auctionbacc:'Auction Bacc',tictac:'Tic Tac',tesseract:'Tesseract',tictacbacc:'Tic Tac Bacc',drawmaha49:'Drawmaha 49',pass49:'Pass 49',teamplo:'Team PLO'},id=(h||S.table).game;{const n=q('.mark.made-of:not([hidden])').length;if(n>1)E.push('what the pot is split into stands there twice')}q('.mark:not([hidden],.made-of)').forEach(e=>ok('name on the felt',e.textContent.replace('\u00a0',' '),(h?.by_dice&&h.by_dice.kind!='pay'?'Dice bomb':S.table.names[id]||G[id]||id[0].toUpperCase()+id.slice(1))+((h?h.double:S.table.double)&&!/-(2x|9x2)/.test(id)?' ×2':'')));
+  if(S.legal)ok('call button',root.querySelector('.a.call span').textContent.replace(/^(Call|All in) /,'').replace('\u00a0',' '),S.legal.call?fmt(S.legal.call)+(h.players.some(p=>'partner' in p)?' each':''):'Check');return E}"""
 
 MEASURE = r"""S=>{const root=document.querySelector('#table'),q=(s,e=root)=>[...e.querySelectorAll(s)],Z=+getComputedStyle(document.documentElement).getPropertyValue('--zoom')||1,R=e=>e.getBoundingClientRect(),B=[];
   const seen=e=>e&&e.getClientRects().length&&getComputedStyle(e).visibility=='visible',push=(n,o,r)=>r.width&&B.push({n,o,x:r.left,y:r.top,X:r.right,Y:r.bottom}),text=(n,o,e)=>{if(!seen(e)||!e.textContent)return;const d=document.createRange();d.selectNodeContents(e);push(n,o,d.getBoundingClientRect())};
@@ -2097,6 +2097,70 @@ def sees(args):
     return f"{name} {game} sees", sorted(bad)
 
 
+def teams(args):
+    """Team PLO: who plays with whom, whose street it is, what a bet costs each, and an end in which two win together. With nothing of a partner's cards before that."""
+    name, out, n, cents = args
+    bad = set()
+    with sync_playwright() as pw:
+        p = Browser(pw, name); g, ev = p.g, p.g.evaluate
+        need = lambda ok, why: ok or bad.add(why)
+        text = lambda q: ev("q=>document.querySelector(q)?.textContent||''", q)
+        big = 1235 if cents else 20
+        def look(k, state, mark=True):
+            g.screenshot(path=f"{out}/{name}-teams{n}{'-cents' if cents else ''}-{k}.png"); bad.update(f"{k}: {x}" for x in ev(MEASURE, state) + ev(SAME, state))
+            pairs = {frozenset((x["seat"], x["partner"])) for x in state["hand"]["players"]}
+            lines = ev("()=>Object.fromEntries([...document.querySelectorAll('.seat[data-team]')].map(e=>[e.dataset.slot,e.dataset.team]))")
+            me = state["you"]["seat"]; need(len({lines.get(str((a - me) % 6)) for a, b in pairs} - {None}) == n // 2 and all(lines.get(str((a - me) % 6)) == lines.get(str((b - me) % 6)) for a, b in pairs), f"{k}: the lines of the teams are {lines}")
+            if not state["hand"]["done"] and (mate := next(x for x in state["hand"]["players"] if x["seat"] == next(y for y in state["hand"]["players"] if y["seat"] == me)["partner"])) and not mate["folded"] and state["hand"]["to_act"] is not None:
+                tag = text(f'.seat[data-slot="{(mate["seat"] - me) % 6}"] .tag'); need(tag == (("Partner decides" if p.w >= 900 else "Decides") if mate["decides"] else "Partner"), f"{k}: your partner has the tag {tag!r}")
+                need(ev("document.querySelector('.bar').classList.contains('before')") == (not mate["decides"] and state["hand"]["to_act"] != me), f"{k}: buttons to choose early while the partner decides, or none")
+                need(not any("card" in c for c in mate["cards"]) and ev(f"document.querySelectorAll('.card.up').length") == 2 + len(state["hand"]["board"]), f"{k}: too many open cards")
+        def fresh(version, **k):
+            p.sim = s = Sim(6, game="teamplo", stacks=[123456 if cents else 2000] * 6, blinds=(600, big) if cents else (10, 20), cents=cents, **k); s.version = version
+            if n == 4:
+                for i in (2, 5): s.t.command(s.ids[i], {"type": "sit_out"}, s.now)
+                while s.t.hand: s.passive()
+                s.next()
+            return s
+        me = lambda s: s.t.people[s.ids[0]].seat
+        # Every street, for somebody who decides on the first and for somebody who decides on the second.
+        for first in (True, False):
+            s = fresh(1000 * (1 + first))
+            for _ in range(8):
+                if next(x for x in s.t.hand.view(None)["players"] if x["seat"] == me(s))["decides"] == first: break
+                while s.t.hand: s.passive()
+                s.next()
+            seen = set()
+            while s.t.hand and not s.t.hand.done:
+                state = s.view(); h = state["hand"]; key = h["street"], h["to_act"] == me(s), next(x for x in h["players"] if x["seat"] == me(s))["decides"]
+                if key not in seen:
+                    seen.add(key); p.still(state); g.wait_for_timeout(200); look(f"{'first' if first else 'second'}-{h['street']}{'-turn' if key[1] else ''}", state)
+                    if key[1] and h["street"] in ("preflop", "flop"):
+                        call = s.t.hand.legal()["call"]; need((text(".a.call span").replace("\u00a0", " ").endswith(" each")) == bool(call), "the call does not say each: " + text(".a.call span"))
+                        if p.w < 900: g.click(".a.raise"); g.wait_for_timeout(120)
+                        top = s.t.hand.legal()["raise"]["max"]; g.click(".p:last-child"); g.wait_for_timeout(80); look(f"sizing-{h['street']}", state) if first else None
+                        need(text(".a.raise span").replace("\u00a0", " ").endswith(" each"), "the raise does not say each: " + text(".a.raise span"))
+                        g.click(".a.raise"); g.wait_for_timeout(1500); need(p.sent[-1].get("amount") == top, f"Pot sends {p.sent[-1]}, not {top}"); look(f"raised-{h['street']}{'' if first else '-2'}", s.view()); continue
+                k = s.t.hand.legal()
+                s.act(k["raise"]["kind"], amount=k["raise"]["min"]) if h["street"] in ("turn",) and k["raise"] and not any(x["bet"] for x in h["players"]) else s.passive()
+            state = s.view(); p.push(); g.wait_for_timeout(9000); look("showdown" if first else "end", s.view()); need(" and " in text(".msg"), "the end does not name both: " + text(".msg"))
+        # Everybody else folds.
+        s = fresh(5000)
+        while s.t.hand:
+            before, ours = s.view(), {me(s), s.t.hand.partner(me(s))}; s.act("fold") if s.t.hand.legal()["fold"] and s.t.hand.to_act not in ours else s.passive()
+        p.still(before); p.push(); g.wait_for_timeout(2500); look("folded", s.view())
+        # All in: the hands of two open together, and the EV of both is the same.
+        s = fresh(7000)
+        while s.t.hand and not s.t.hand.done and s.t.hand.waiting != "runs" and s.t.hand.to_act is not None:
+            before, k = s.view(), s.t.hand.legal(); s.act(k["raise"]["kind"], amount=k["raise"]["max"]) if k["raise"] else s.passive()
+        after = s.view(); p.still(before); ev("()=>{window.__ev=[];setInterval(()=>{const L=[...document.querySelectorAll('.seat[data-team]')].map(e=>[e.dataset.team,e.querySelector('.st').textContent]).filter(x=>x[1].startsWith('EV'));L.length&&__ev.push(L)},100)}")
+        p.push(); g.wait_for_timeout(3200); g.screenshot(path=f"{out}/{name}-teams{n}{'-cents' if cents else ''}-allin.png"); g.wait_for_timeout(16000)
+        got = ev("__ev"); need(bool(got), "no EV for an all in"); need(all(len({v for t2, v in L if t2 == t}) == 1 for L in got[2:-2] for t, _ in L), "partners have different EV"); look("allin-end", s.view())
+        bad |= {"page error: " + e for e in p.errs}
+        p.b.close()
+    return f"{name} teams of {n}{' cents' if cents else ''}", sorted(bad)
+
+
 def showing(args):
     """The one who shows: the button on a folded seat, the question behind it, and that no slip and no double tap gets through."""
     name, out = args
@@ -2196,6 +2260,7 @@ if __name__ == "__main__":
     jobs = [j for j in jobs if o.only != "throws"] + [(throws, (n, o.out)) for n in ("tiny", "iphone", "phone-app", "phone-sideways", "tablet", "laptop")] * (o.only in (None, "throws"))
     jobs = [j for j in jobs if o.only != "ends"] + [(ends, (n, o.out, w)) for n in ("small-phone", "iphone", "laptop", "tablet", "phone-sideways") for w in ("nlhe", "plo6", "tictac", "tesseract", "auction", "auctionplo", "crayfish", *PARTS, Two("plo"), Two("crayfish"), Two("sohe"), Two("drawmaha49"), Two("pass49"), Two("tictac"), Two("tictacbacc"))] * (o.only in (None, "ends"))
     jobs = [j for j in jobs if o.only != "passes"] + [(passes, (n, o.out, "pass49")) for n in ("iphone", "phone-app", "laptop", *MORE)] * (o.only in (None, "passes"))
+    jobs = [j for j in jobs if o.only != "teams"] + [(teams, (z, o.out, n, c)) for z in ("low-phone", "iphone", "sideways", "portrait", "wide") for n, c in ((6, False), (4, False), (6, True))] * (o.only in (None, "teams"))
     jobs = [j for j in jobs if o.only != "sees"] + [(sees, (n, o.out, w)) for n in ("low-phone", "iphone", "sideways", "portrait", "wide") for w in ("nlhe", "plo6", "sohe")] * (o.only in (None, "sees"))
     jobs = [j for j in jobs if o.only != "dice"] + [(dice, (n, o.out, w)) for n in ("low-phone", "iphone", "sideways", "portrait", "wide") for w in ("crayfish", Two("crayfish"))] * (o.only in (None, "dice"))
     if o.own: jobs = [(f, (n, o.out, g)) for g in (*OWN, "plo", "sodrawbacc", "tictacbacc") for f, sizes in ((ends, ("low-phone", "iphone", "sideways", "portrait", "wide")), (live, ("low-phone", "wide"))) for n in sizes if not o.only or f.__name__ == o.only]

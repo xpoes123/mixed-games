@@ -6,7 +6,7 @@
 // hand: the cards you hold in the end.  steps: the hand from left to right, see STEPS: `one` is what you get before an auction.  board: row, sq3 or sq4.  parts: what the pot is split for, see PARTS.
 // act: what happens to your cards, see ACT.  goal: the number you aim for.  hollow: so many of the last cards play another part.  split: the cards before the gap are another hand.  lot: picked in an auction.
 // ex: {you, board (a square in reading order), out: a card that was thrown away, use: for each part [your cards, cards of the board, what they make]}
-import { MIX, mayReshuffle, recipeOf } from "./recipes.js";
+import { MIX, cardsOf as handSize, mayReshuffle, recipeOf } from "./recipes.js";
 
 export const TYPES = [["one", "One winner"], ["two", "Halves"], ["three", "Thirds and more"], ["stud", "Stud"], ["draw", "Draw"], ["bank", "Bank"]];
 /** Where a game stands when one is picked: always in this order, whatever is on or played most, so that a finger finds it again. With a full list each kind fills whole rows of four. */
@@ -43,6 +43,7 @@ const WORDS = {
   plo: { kin: "Four cards. You must use two of them, and three from the board.", ex: { you: "As Js 7d 4h", board: BOARD, use: [FLUSH] } },
   plo5: { kin: "Five cards. You must use two of them, and three from the board.", ex: { you: FIVE, board: BOARD, use: [FLUSH] } },
   plo6: { kin: "Six cards. You must use two of them, and three from the board.", ex: { you: `${FIVE} Qh`, board: BOARD, use: [FLUSH] } },
+  teamplo: { kin: "You and the player across are a team. Two cards each make one Omaha hand.", ex: { you: "As 7d", mate: "Js 4h", board: BOARD, use: [FLUSH] } },
   auction: { kin: "Hold'em, but you get one card and bid for the pick of the others.", ex: { you: "As Js", board: BOARD, use: [FLUSH] } },
   auctionplo: { kin: "Omaha, but you get three cards and bid for the pick of the fourth.", ex: { you: "As Js 7d 4h", board: BOARD, use: [FLUSH] } },
   auctionbacc: { kin: "Drawmabacc, but you get four cards and bid for the pick of the fifth.", ex: { you: FIVE, board: BOARD, use: [FLUSH, PAIR, EIGHT] } },
@@ -69,7 +70,7 @@ const STREETS = { 3: ["corners", "edges", "centre"], 4: ["corners4", "sides4", "
 export function factsOf(r) {
   const c = MIX.cards[r.cards], b = MIX.board[r.board], step = (x) => r.steps.includes(x), part = (x) => r.parts.includes(x), deals = b.dice ? ["all", "die1", "die2"] : STREETS[b.side] || ["flop", "turn", "river"];
   const kind = { holdem: b.side ? "twoline" : c.cut ? "two" : "holdem", most: "points", fewest: "low", omaha: { 3: "line", 4: "line4" }[b.side] || { sohe4: "four", sohe5: "omaha5" }[r.cards] || "omaha" };
-  return { hand: c.count, split: c.cut, hollow: part("bacc") || part("jack") ? 3 : undefined, lot: step("auction") ? 1 : undefined, act: step("draw") ? "draw" : step("pass") ? "pass" : b.dice ? "die" : r.cards === "pineapple" ? "away" : undefined,
+  return { hand: handSize(r), split: c.cut, hollow: part("bacc") || part("jack") ? 3 : undefined, lot: step("auction") ? 1 : undefined, act: step("draw") ? "draw" : step("pass") ? "pass" : b.dice ? "die" : r.cards === "pineapple" ? "away" : undefined,
     goal: part("bacc") ? 9 : part("jack") ? 21 : part("most") ? 49 : undefined, board: b.side ? `sq${b.side}` : "row", parts: r.parts.map((p) => kind[p] || p),
     steps: [...(step("auction") ? ["one", "bid", "pick"] : ["cards"]), c.cut && "split", ...deals.flatMap((x, i) => [i === 1 && r.cards === "pineapple" && "away", i === 1 && step("draw") && "draw", step("pass") && `pass${3 - i}`, x])].filter(Boolean).join(" ") };
 }

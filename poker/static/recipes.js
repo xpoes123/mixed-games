@@ -93,7 +93,7 @@ export function recipeOf(key) {
 
 /** Two partners hold the cards of one hand between them. */
 export const isTeam = (r) => r.steps.includes("team");
-export const cardsOf = (r) => CARDS[r.cards].count / (isTeam(r) ? 2 : 1);
+export const cardsOf = (r) => Math.floor(CARDS[r.cards].count / (isTeam(r) ? 2 : 1));
 /** Cards of one whole board. */
 export const boardOf = (r) => BOARDS[r.board].deals.reduce((a, b) => a + b, 0);
 /** How many players the deck is enough for, as in poker/recipes.py. `boards`: how many are dealt from the start, if it is not what the recipe says. */

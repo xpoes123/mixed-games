@@ -5,7 +5,7 @@ import shutil
 
 import pytest
 
-from poker.games import DOUBLE, ONCE, READY  # ONCE: those on the square, which have no second board either
+from poker.games import DOUBLE, ONCE, READY, SINGLES  # ONCE: those on the square, which have no second board either
 from conftest import enough
 from test_review import STATIC, node
 from test_table import NOW, all_pass, host, make, move
@@ -47,7 +47,7 @@ def played(game, seed, twice, double=False):
     return t.history[-1], {p.seat: p.stack - had[p.seat] for p in t.people.values()}
 
 
-@pytest.mark.parametrize("game", READY)
+@pytest.mark.parametrize("game", SINGLES)
 def test_won_and_lost_is_what_the_stacks_say(game):
     hands = [played(game, seed, twice) for seed in range(12) for twice in ({False} | ({True} if game not in ONCE else set()))]
     got = node(f"""import {{ nets }} from "{STATIC}/ending.js"; import {{ readFileSync }} from "node:fs";

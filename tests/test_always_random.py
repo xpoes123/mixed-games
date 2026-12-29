@@ -8,7 +8,7 @@ import pytest
 
 from poker import games as games_mod
 from poker import table as mod
-from poker.games import DOUBLE, GAMES, RANDOM, READY, name_of
+from poker.games import DOUBLE, GAMES, RANDOM, READY, SINGLES, name_of
 from poker.table import DRAW, Table
 from test_choice import chooser, table
 from test_flip_roll import due, flip, reload, send, view
@@ -100,7 +100,7 @@ def test_the_draw_is_even_and_never_the_same_twice(seeded):
     menu = [entry(g) for g in seen]
     assert seen[-20:] == draws(t)[-20:] and all(a != b for a, b in zip(menu, menu[1:]))
     count = Counter(menu)
-    each = 1500 / len({entry(g) for g in READY})
+    each = 1500 / len({entry(g) for g in SINGLES})
     assert len(count) == 16 and all(abs(n - each) < 5 * each ** .5 for n in count.values())
     size = Counter(g for g in seen if entry(g) == "plo")
     assert len(size) == 3 and all(abs(n - count["plo"] / 3) < 5 * (count["plo"] / 3) ** .5 for n in size.values())
@@ -274,7 +274,7 @@ def test_full_random(seeded, monkeypatch):
     seen = dealt(t, 1500)
     can = [d for g, _, d in seen if g in DOUBLE]
     assert abs(sum(b for _, b, _ in seen) - 300) < 5 * 240 ** .5 and abs(sum(can) - len(can) / 4) < 5 * (len(can) * 3 / 16) ** .5
-    assert not any(d for g, _, d in seen if g not in DOUBLE) and len({g for g, _, _ in seen}) == len(READY)
+    assert not any(d for g, _, d in seen if g not in DOUBLE) and len({g for g, _, _ in seen}) == len(SINGLES)  # three players: no teams
     assert any(b and d for _, b, d in seen)
     check_fields(t.events)
 
@@ -290,7 +290,7 @@ def test_only_bombs(draw):
     host(t, "start")
     seen = dealt(t, 200)  # the few games without two boards have to come up
     assert all(b and d == (draw == "double_bombs") for _, b, d in seen)
-    assert (set(READY) - {g for g, _, _ in seen} >= set(READY) - DOUBLE) == (draw == "double_bombs")
+    assert (set(SINGLES) - {g for g, _, _ in seen} >= set(SINGLES) - DOUBLE) == (draw == "double_bombs")
 
 
 def test_everybody_sees_what_was_drawn_before_the_cards():

@@ -8,7 +8,7 @@ import pytest
 from poker import bots
 from poker import handfile as hf
 from poker.engine import CARDS, Hand
-from poker.games import READY, Stakes
+from poker.games import SINGLES, Stakes
 from conftest import enough
 from test_flip_games import SCHEMA
 from test_flip_roll import due, reload, send, view
@@ -53,7 +53,7 @@ def told(t):
 
 # --- the engine: who has less is in for all they have ---
 
-@pytest.mark.parametrize("game", READY)
+@pytest.mark.parametrize("game", SINGLES)
 def test_side_pots_in_every_game(game):
     for seed in range(40):
         rng = random.Random(f"{game}{seed}")
@@ -85,7 +85,7 @@ def test_side_pots_in_every_game(game):
 @needs_node
 def test_the_browser_writes_the_same_file_of_it():
     for game in JS_GAMES:
-        if game not in READY:
+        if game not in SINGLES:
             continue
         start = {0: 60, 2: 400, 5: 25}
         hand = throw(Hand.new("f", game, list(start.items()), 2, Stakes(), flip=60))
@@ -388,7 +388,7 @@ def test_the_only_one_there_can_still_say_yes():
 def test_whole_evenings_of_them(seed):
     """Every game, flips for stacks at any time, people going away and coming back, restarts. The chips always add up."""
     rng = random.Random(seed)
-    t, now, flips = make(rng.randint(3, 6), games=rng.sample(READY, 3), rotate_every=2), NOW, 0
+    t, now, flips = make(rng.randint(3, 6), games=rng.sample(SINGLES, 3), rotate_every=2), NOW, 0
     host(t, "start")
     for n in range(2000):
         if n > 260 and flips:

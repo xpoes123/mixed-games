@@ -30,7 +30,7 @@ def test_every_game_has_rules():
             continue
         assert ("DRAW" in text or "FIVE" in text) == (len(GAMES[game]["hands"]) > 1 and cards == 5 and game != "pass49")  # both say five cards
         word = {2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven"}[cards]
-        assert "DRAW" in text or "FIVE" in text or word in text.split(".")[0]
+        assert "DRAW" in text or "FIVE" in text or word in (text if game_of(game).team else text.split(".")[0])
         assert ("POT" in source.split(f"  {game}: ")[1].split("],\n")[0]) == (GAMES[game]["limit"] == "pot")
 
 

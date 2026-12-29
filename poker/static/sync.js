@@ -45,10 +45,15 @@ export function guess(state, { action, amount }) {
   else if (["bet", "raise", "complete"].includes(action)) { entry.amount = amount; add = amount - me.bet; }
   else if (action !== "fold" && action !== "check") return null;
   const mine = { ...me, bet: me.bet + add, stack: me.stack - add, all_in: me.all_in || (add > 0 && add === me.stack), folded: action === "fold" };
+  // Teams: the partner does the same, with as many chips.
+  const ally = h.players.find((p) => p.seat === me.partner), short = Math.min(me.stack, ally?.stack ?? me.stack), own = [me, ally].filter(Boolean);
+  if (ally) mine.all_in = me.all_in || (add > 0 && add === short);
+  const theirs = ally && { ...ally, bet: ally.bet + add, stack: ally.stack - add, all_in: mine.all_in, folded: mine.folded };
+  const more = !ally || action === "check" ? [] : [action === "fold" ? { ...entry, seat: ally.seat } : { type: "join", seat: ally.seat, amount: add }];
   const { legal, ...rest } = state;
   return { ...rest, guess: true, turn_id: null, timer: null,
-    people: state.people.map((p) => (p.id === state.you.id ? { ...p, stack: mine.stack } : p)),
-    hand: { ...h, turn: h.turn + 1, to_act: null, pot: h.pot + add, players: h.players.map((p) => (p === me ? mine : p)), log: [...h.log, entry] } };
+    people: state.people.map((p) => (p.id === state.you.id ? { ...p, stack: mine.stack } : ally && p.id === ally.person ? { ...p, stack: theirs.stack } : p)),
+    hand: { ...h, turn: h.turn + 1, to_act: null, pot: h.pot + own.length * add, players: h.players.map((p) => (p === me ? mine : p === ally ? theirs : p)), log: [...h.log, entry, ...more] } };
 }
 
 /** What the table has to tell first: the end of a hand, or a roll that lets it go on. */

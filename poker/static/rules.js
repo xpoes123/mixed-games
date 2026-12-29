@@ -39,6 +39,10 @@ const RULES = {
   plo: ["You get four cards.", HOLDEM, TWO, POT],
   plo5: ["Omaha with five cards.", HOLDEM, TWO, POT],
   plo6: ["Omaha with six cards.", HOLDEM, TWO, POT],
+  teamplo: ["The player across from you is your partner, so four or six have to play.", "You get two cards each. Together they are your team's Omaha hand: exactly two of the four and three from the board.", "You do not see your partner's cards before the showdown.",
+    "One of you decides for both before the flop and on the turn, the other on the flop and on the river.", "Both put in the same: a bet of 20 is 20 from each of you. A fold folds both.", "A team can bet twice what its shorter partner has. The rest of the other's chips is not in the hand.",
+    "Each of you gets half of what the team wins. No chip is ever left over between partners.", "The two of a team both post the blind. The team of the button acts last after the flop.", "If the one who decides leaves or runs out of time, the partner decides for the rest of the hand.",
+    HOLDEM, POT, "No straddle, second board or flip, and side games wait for the next game."],
   sohe: ["You get six cards. Bet.", "After the first bet you split your cards: two for Hold'em, four for Omaha.", "Everybody does that at the same time.", STREETS,
     "Half the pot goes to the best Hold'em hand: the best five of your two cards and the board.", "The other half goes to the best Omaha hand: exactly two of your four cards and three from the board.", POT],
   tictac: ["You get four cards. The board is a square of nine.", "Bet, the four corners, bet, the four edges, bet, the centre, bet.",
@@ -82,7 +86,7 @@ export function told(game) {
     ...(draws ? [REUSE("4 players or more")] : []), POT];
 }
 /** The one or two lines that make a game different from what somebody knows, for the first time they are dealt it. Hold'em needs none. Short ones: on a small phone they stand beside a seat. */
-const FIRST = { auction: [2, 3], auctionplo: [2, 3], auctionbacc: [2, 3], crayfish: [2, 4], pineapple: [2, 5], plo: [2, 3], plo5: [2, 3], plo6: [2, 3], sohe: [1], sobacc: [2, 3], sojack: [2, 3], sodraw: [2, 3], sodrawbacc: [2, 3], tictac: [2, 3], tesseract: [2, 3], drawmaha: [5, 7], drawmaha49: [5, 7], pass49: [1, 6], omahabac: [2, 4], omahajack: [2, 4], drawmabacc: [5, 8], drawmajack: [5, 8], tictacbacc: [5, 8] };
+const FIRST = { teamplo: [0, 3], auction: [2, 3], auctionplo: [2, 3], auctionbacc: [2, 3], crayfish: [2, 4], pineapple: [2, 5], plo: [2, 3], plo5: [2, 3], plo6: [2, 3], sohe: [1], sobacc: [2, 3], sojack: [2, 3], sodraw: [2, 3], sodrawbacc: [2, 3], tictac: [2, 3], tesseract: [2, 3], drawmaha: [5, 7], drawmaha49: [5, 7], pass49: [1, 6], omahabac: [2, 4], omahajack: [2, 4], drawmabacc: [5, 8], drawmajack: [5, 8], tictacbacc: [5, 8] };
 /** The same in a round with a bank: what surprises people. */
 const SHORT = "Who loses more than their chips pays the rest from the bankroll.";
 const BANK_FIRST = { blackjack: ["Blackjack pays 3 to 2. The bank stands on every 17.", SHORT], baccarat: ["A tie at 0, 1 or 2 wins for Player. Any other tie gives bets on Player and Banker back.", SHORT] };
@@ -157,7 +161,7 @@ function shown(id) {
   const steps = g.steps.split(" ").map((s) => { const bet = STEPS[s][1]; return el("span", { class: bet ? "bet" : "" }, pic(stepPic(s, id)), stepName(s, id)); });
   return [el("div", { class: "steps" }, steps), el("p", { class: "legend" }, el("i"), "Then a round of betting"),
     ranOut(id),
-    el("h3", {}, "If these were the cards"), el("div", { class: "ex" }, el("div", {}, hand, "You"), el("div", {}, minis(board, g.board), "Board")),
+    el("h3", {}, "If these were the cards"), el("div", { class: "ex" }, el("div", {}, hand, "You"), g.ex.mate ? el("div", {}, minis(g.ex.mate), "Partner") : "", el("div", {}, minis(board, g.board), "Board")),
     ...use.map(([own, common, made], k) => el("div", { class: "part" }, el("p", {}, el("b", {}, n > 1 && el("i", {}, `1/${n}`), partName(id, k)), el("span", {}, made)), el("small", {}, PART[g.parts[k]][1]),
       el("div", { class: "use" }, minis(own), common && "+", common && minis(common))))];
 }

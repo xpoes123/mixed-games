@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from pokerkit import Card, StandardHighHand
 
-from poker.games import GAMES, READY, SPLITS, game as game_of
+from poker.games import GAMES, READY, SINGLES, SPLITS, game as game_of
 from poker.hands import FOUR, hand_type
 from poker.house import GAMES as HOUSE_GAMES
 from test_table import NOW, all_pass, host, make, move, through
@@ -94,7 +94,7 @@ def test_the_example_is_right(menu, game):
         assert label not in ("One pair", "Three of a kind") or says.endswith(WORDS[many[0]])
 
 
-@pytest.mark.parametrize("game", READY)
+@pytest.mark.parametrize("game", SINGLES)
 @pytest.mark.parametrize("n", [2, 3, 4, 5, 6])
 def test_it_says_when_discards_come_back(menu, game, n):
     """Everybody stays in and draws five: the engine shuffles discards back in exactly when the menu says that it can."""

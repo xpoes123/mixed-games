@@ -8,7 +8,7 @@ import pytest
 from poker import handfile as hf
 from poker import table as mod
 from poker.engine import CARDS, Hand
-from poker.games import READY, Stakes
+from poker.games import SINGLES, Stakes
 from conftest import enough
 from test_bomb import settle
 from test_choice import choose
@@ -21,7 +21,7 @@ from test_table import NOW, code, fewer_seats, fold_out, host, make, person
 SCHEMA = json.loads((hf.Path(__file__).parent.parent / "docs/hand.schema.json").read_text())
 
 
-@pytest.mark.parametrize("game", READY)
+@pytest.mark.parametrize("game", SINGLES)
 def test_every_game_pays_right(game):
     halves = Counter()
     for seed in range(150):

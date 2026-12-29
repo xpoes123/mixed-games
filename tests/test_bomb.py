@@ -8,7 +8,7 @@ import pytest
 from poker import handfile as hf
 from poker import table as mod
 from poker.engine import CARDS, Hand
-from poker.games import AUCTIONS, DICE, READY, Stakes
+from poker.games import AUCTIONS, DICE, SINGLES, Stakes
 from conftest import enough
 from test_choice import choose
 from test_engine import OFF, choose_cards, drawable
@@ -53,7 +53,7 @@ def step(hand, rng, fold=.2, push=1):
         hand.act(seat, action, amount)
 
 
-@pytest.mark.parametrize("game", [g for g in READY if g not in AUCTIONS])  # with bids in the pot: tests/test_auction.py
+@pytest.mark.parametrize("game", [g for g in SINGLES if g not in AUCTIONS])  # with bids in the pot: tests/test_auction.py
 def test_random_bomb_pots(game):
     tally, to_js = Counter(), []
     for seed in range(300 if game == "crayfish" else 120):

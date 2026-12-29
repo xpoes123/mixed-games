@@ -5,7 +5,7 @@ import pytest
 
 from conftest import sow
 from poker import table as mod
-from poker.games import GAMES, ONCE, READY
+from poker.games import GAMES, ONCE, SINGLES
 from poker.hands import OwnHighHand, PointsHand, hand_type
 from test_choice import choose
 from test_flip_roll import due, facing_a_bet, flip, offer, reload, send, view
@@ -50,7 +50,7 @@ def wait(t, now):
     return round(t.own_until - now, 6)
 
 
-@pytest.mark.parametrize("game", READY)
+@pytest.mark.parametrize("game", SINGLES)
 def test_the_quick_ones_stay_quick(game):
     assert 2.9 < wait(*play(game, fold=True)) < 3.1  # nobody wanted it
     t, now = play(game)
@@ -60,7 +60,7 @@ def test_the_quick_ones_stay_quick(game):
         assert 9 <= wait(t, now) < 12 + 2 * max(0, parts(game) - 3)  # two or three parts are told one after the other. SOHE Drawmabacc has a fourth
 
 
-@pytest.mark.parametrize("game", READY)
+@pytest.mark.parametrize("game", SINGLES)
 def test_what_has_more_to_show_gets_more(game):
     waits = [wait(*play(game, s)) for s in ("preflop", "edges" if game.startswith("tictac") else "sides" if game == "tesseract" else "turn")]
     assert 6 < waits[1] and waits[0] < (22 if game == "tesseract" else 20)  # sixteen board cards take their time
@@ -76,7 +76,7 @@ def test_what_has_more_to_show_gets_more(game):
 
 def test_nothing_hidden_counts():
     """The wait is worked out from the public view alone, which anybody at the table can do too."""
-    for game in READY:
+    for game in SINGLES:
         for seed in range(6):
             random.seed(seed)
             t, now = play(game, random.choice([None, "preflop", "flop"]))
