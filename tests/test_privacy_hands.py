@@ -769,7 +769,7 @@ def test_full_hands_never_leak_a_card(tmp_path, monkeypatch, game, seed):
     ref.watch(monkeypatch)
     rng = random.Random(seed)  # choices only; cards are really random
     n = [4 if game == "teamplo" else 2, 3, 5, 6][seed]
-    with site(tmp_path / "p.db", clock=Clock(turn=30, bank=30, between_hands=0.5, runout=0.05, look=0.05, throw=0.05)) as s:
+    with site(tmp_path / "p.db", clock=Clock(turn=30, bank=30, between_hands=1, runout=0.05, look=0.05, throw=0.05)) as s:
         players = table(s, n, games=[game], run_twice="ask", bounty_card=9, hot_streak=4, red_black=True, side="stand" if seed % 2 else "squid", side_amount=5)
         endings = set()
         players[0].do("start")

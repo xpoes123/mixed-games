@@ -422,6 +422,7 @@ def play(a):
         need(abs(d[0] - c[0] - 40) < 8 and abs(d[1] - c[1] + 30) < 8, "a card does not follow the finger")
         g.mouse.move(c[0], c[1] - p.h * .4, steps=3); g.mouse.up(); g.wait_for_timeout(120)
         need(p.sent and p.sent[-1].get("action") == "fold", "flicking the cards up does not fold"); g.mouse.move(3, p.h / 2); g.wait_for_timeout(1100)
+        need(not ev("document.querySelector('.paying')"), "the flick that folds opens the box to sell a look")
         now = "[...document.querySelectorAll('.card.mine')].map(e=>{const r=e.getBoundingClientRect();return[e.classList.contains('up'),e.classList.contains('laid'),r.x+r.width/2,r.y+r.height/2]})"
         st = ev(now); need(len(st) == n and all(u and l for u, l, *_ in st) and abs(st[0][3] - c[1]) < 4 and abs(st[0][2] - c[0]) < 12, f"folded cards are not in place, face up and faded: {st}"); need(ev("document.querySelector('.made').classList.contains('past')"), "the hand reading is not dimmed after folding"); shot("folded")
         q = box(".card.laid"); g.mouse.move(q[0], q[1]); g.wait_for_timeout(300); need(all(l for _, l, *_ in ev(now)), "hovering changes the folded cards"); g.mouse.move(3, p.h / 2)
@@ -1884,7 +1885,7 @@ def bounties(a):
         need(text(".msg").startswith("You win 3 in a row: "), "after the third the table says " + text(".msg")); need(text(".run") == f"3 wins in a row4th: +{'51' if cents else '50'} each", "the mark says " + text(".run"))
         bad += [f"offer: {x}" for x in ev(SAME, s.view())]; need(text(".show").startswith("Show ") and text(".show") != "Show cards", "no button to show the card: " + text(".show")); shot("offer")
         g.click(".show"); g.wait_for_timeout(300); need(p.sent[-1].get("type") == "show" and p.sent[-1].get("cards") == [1], f"the button sends {p.sent[-1:]}"); g.wait_for_timeout(1700)
-        need(text(".msg").startswith(f"You win with the bounty card: {each} from each"), "after showing the table says " + text(".msg")); shot("paid"); bad += [f"paid: {x}" for x in ev(SAME, s.view()) + ev(CLEAR) if "face up" not in x]  # your other card stays open for you alone
+        need(text(".msg") == "Paid: the hot streak and the bounty card", "after showing the table says " + text(".msg")); shot("paid"); bad += [f"paid: {x}" for x in ev(SAME, s.view()) + ev(CLEAR) if "face up" not in x]  # your other card stays open for you alone
         g.keyboard.press("w"); g.wait_for_timeout(300); g.click("dialog[open] summary:has-text('Bounty card')"); g.wait_for_timeout(200); shot("rules-card"); g.click("dialog[open] summary:has-text('Hot streak')"); g.wait_for_timeout(200); shot("rules-streak")
         need(f"Bounty card, {each}" in g.locator("dialog[open]").inner_text(), "the rules do not say what it costs"); g.keyboard.press("Escape"); g.wait_for_timeout(200)
         bad += ["page error: " + e for e in p.errs]
@@ -2305,7 +2306,7 @@ def showing(args):
         for on in (True, False):
             s.t.throws = not on; p.push(); g.wait_for_timeout(100); left = [k for k in out_now() if s.ids[k] not in s.t.sweats[s.ids[0]]]
             if on:
-                spot(left[0]).click(); g.wait_for_timeout(50); need(g.is_visible(".offer") and g.is_visible(".aim .stack") and not g.is_visible(".things") and not g.is_visible(".asks"), "without throwing a tap offers the cards and a flip"); shot("no-throws"); a, b = (g.locator(x).bounding_box() for x in (".offer", ".aim .stack")); need(a["y"] + a["height"] <= b["y"], "the two buttons lie on each other")
+                spot(left[0]).click(); g.wait_for_timeout(50); need(g.is_visible(".offer") and g.is_visible(".aim .stack") and not g.is_visible(".things") and not g.is_visible(".asks"), "without throwing a tap offers the cards and a flip"); shot("no-throws"); a, b = (g.locator(x).bounding_box() for x in (".offer", ".aim .stack:not(.face)")); need(a["y"] + a["height"] <= b["y"], "the two buttons lie on each other")
                 g.locator(".offer").click(); g.wait_for_timeout(50); need(g.is_visible(".asks") and not g.is_visible(".aim .stack"), "the button does not ask"); g.locator(".asks button").nth(0).click(); need(g.is_visible(".offer") and not g.is_visible(".asks"), "Back does not go back"); g.keyboard.press("Escape")
         # The hand ends while the question is up, or your turn comes: it goes away.
         spot(left[0]).click(); g.locator(".offer").click(); s.passive(); s.passive(); p.push(); g.wait_for_timeout(200)

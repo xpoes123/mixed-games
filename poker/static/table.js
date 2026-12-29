@@ -1914,10 +1914,11 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   /* your cards are physical: drag them any time, flick them up to fold */
   function grab(p) {
     p.ce.forEach(el => {
-      if (el.grab) return; el.grab = true; el.addEventListener('click', () => { if (faded && p.ce.includes(el)) tapped(el); }); // folded cards are not to be dragged, but still to be shown
+      if (el.grab) return; el.grab = true; let live = false; el.addEventListener('click', () => { if (faded && !live && p.ce.includes(el)) tapped(el); }); // folded cards are not to be dragged, but still to be shown
       let held = null, hist = [];
       const off = () => p.ce != held.els || faded; // the cards have changed since
       el.addEventListener('pointerdown', e => {
+        live = !faded; // the flick that folds them ends in a click too, which is no tap on a folded card
         if (!p.ce.includes(el) || faded) return; el.setPointerCapture(e.pointerId);
         const at = p.ce.map(c => { const m = new DOMMatrix(getComputedStyle(c).transform); return [m.e, m.f]; });
         held = {t: e.timeStamp, x: e.clientX, y: e.clientY, at, els: p.ce}; hist = [[e.timeStamp, e.clientX, e.clientY]]; p.ce.forEach((c, i) => { const s = spotOf(p, i); c.held = true; put(c, ...at[i], s[2], s[3] * 1.04); });

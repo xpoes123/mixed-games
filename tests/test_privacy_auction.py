@@ -298,6 +298,10 @@ def test_over_real_sockets(tmp_path, monkeypatch):
                 stranger.http("GET", f"/api/t/{players[0].code}")
             for r in st["rebuys"]:  # else nobody is dealt in once one of them has all the chips
                 players[0].send("rebuy_answer", person=r["person"], ok=True)
+            if st["hand"] and st["hand"]["done"] and sum(p["stack"] > 0 for p in st["people"]) < 2:  # and nobody has to ask
+                for q in st["people"]:
+                    if not q["stack"]:
+                        players[0].send("set_stack", person=q["id"], stack=1000)
             for p in players:
                 if question := bots.asked(p.state):
                     reply = bots.reply(p.state, rng)
