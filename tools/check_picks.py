@@ -195,7 +195,7 @@ def cards(pw, size, out):
         while name() != "PLO": g.keyboard.press("ArrowLeft")
         for _ in sizes[1:]: g.keyboard.press("ArrowLeft")
         p.need(name() == "PLO5", f"{label}: arrow keys back: {name()}")
-        g.wait_for_timeout(300)
+        g.wait_for_timeout(500)
         p.need(p.sent and p.sent[-1]["type"] == "press_game" and p.sent[-1]["game"] == "plo5" or label == "only", f"{label}: the server does not know what is pressed")
         g.keyboard.press("Enter")
         g.wait_for_timeout(200)

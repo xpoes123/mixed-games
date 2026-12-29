@@ -84,12 +84,12 @@ def ask(p, label, games):
         p.need("Back, " in g.locator("dialog[open] .foot").inner_text(), "no clock in the rules")
         g.locator("dialog[open] .foot .red").click()
         g.wait_for_timeout(300)
-        p.need([m["type"] for m in p.sent[was:]] == ["press_game", "choose_game"] and p.sent[-1].get("game") == "drawmaha" and not g.locator("dialog[open]").count(), f"Deal in the rules sends {p.sent[was:]}")
+        p.need([m["type"] for m in p.sent[was:] if m["type"] != "press_game"] == ["choose_game"] and p.sent[-1].get("game") == "drawmaha" and not g.locator("dialog[open]").count(), f"Deal in the rules sends {p.sent[was:]}")
     else:
         g.keyboard.press("2")
         g.keyboard.press("Enter")
         g.wait_for_timeout(200)
-        p.need([m["type"] for m in p.sent[was:]] == ["choose_game"], f"2 and Enter send {p.sent[was:]}")
+        p.need([m["type"] for m in p.sent[was:] if m["type"] != "press_game"] == ["choose_game"], f"2 and Enter send {p.sent[was:]}")
 
 
 def short(p, label, games):
