@@ -97,7 +97,7 @@ const FIRST = { auction: [2, 3], auctionplo: [2, 3], auctionbacc: [2, 3], crayfi
 const SHORT = "Who loses more than their chips pays the rest from the bankroll.";
 const BANK_FIRST = { blackjack: ["Blackjack pays 3 to 2. The bank stands on every 17.", SHORT], baccarat: ["Banker wins pay 95 for 100. A tie gives your bet back.", SHORT] };
 export function firstLines(game) {
-  if (game === "ofc") return ["Tap a card, then a row. Back must beat middle, and middle must beat front, or your hand is fouled."];
+  if (game === "ofc") return null; // ofc.js says it below the cards
   if (BANK_FIRST[game]) return BANK_FIRST[game];
   const own = !FACTS[game] && recipeOf(game);
   return own ? [sentenceOf(own).split(". ")[0].replace(/\.?$/, "."), potOf(own)] : FIRST[game]?.map((i) => told(game)[i]);

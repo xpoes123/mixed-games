@@ -78,7 +78,7 @@ def test_what_the_table_calls_itself_is_nobody_elses_style():
     """`hush` was a quiet table and, in another file, a small button: during a roll the table was 40 pixels wide."""
     static = Path(__file__).parent.parent / "poker/static"
     js = "\n".join(p.read_text() for p in static.glob("*.js"))
-    own = set(re.findall(r"\b(?:root|stage)\.classList\.\w+\(['\"]([\w-]+)['\"]", js)) - {"ptable"}
+    own = set(re.findall(r"\b(?:root|stage)\.classList\.\w+\(['\"]([\w-]+)['\"]", js)) - {"ptable", "beside"}  # beside: the root of another page, beside.js, where there is no table
     assert {"hush", "over", "square"} <= own
     for sheet in static.glob("*.css"):
         text = re.sub(r"/\*.*?\*/", "", sheet.read_text(), flags=re.S)

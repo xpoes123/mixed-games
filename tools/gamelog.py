@@ -36,11 +36,27 @@ def replay(events):
     people, gone, wrong, hand, last = {}, [], [], None, 0
     raked = 0
     side = {}  # person -> how much of what they brought paid for side games and the bank
+    beside = {}  # game -> person -> what it has done to their line
     aside = {}  # person -> chips set aside for a side game. Not in their stack; a line in `gone` has them in it
 
     def check(ok, what):
         if not ok:
             wrong.append(f"event {e['seq']}: {what}")
+
+    def line_of(who):
+        return people.get(who) or next(g for g in gone if g["person"] == who)
+
+    def pay(game, players):
+        check(sum(x["net"] for x in players) == 0, f"chips appeared or vanished in {game}")
+        nets = beside.setdefault(game, {})
+        for x in players:
+            line_of(x["person"])["bought_in"] -= x["net"]
+            nets[x["person"]] = nets.get(x["person"], 0) + x["net"]
+
+    def follow(old, new):
+        for nets in beside.values():
+            if old in nets:
+                nets[new] = nets.get(new, 0) + nets.pop(old)
 
     def total():
         return sum(p["stack"] + aside.get(x, 0) - p["bought_in"] for x, p in people.items()) + sum(g["stack"] - g["bought_in"] for g in gone)
@@ -60,6 +76,7 @@ def replay(events):
                 aside[e["person"]] = aside.pop(e["resumes"])
             if e["resumes"] in side:
                 side[e["person"]] = side.pop(e["resumes"])
+            follow(e["resumes"], e["person"])
             people[e["person"]] = {**{k: e[k] for k in ("person", "name", "seat", "stack", "bought_in")}, "left": False}
             check(total() == before, "a line was lost or counted twice when somebody came back")
         elif kind == "chips":
@@ -82,6 +99,7 @@ def replay(events):
                 aside[e["into"]] = aside.get(e["into"], 0) + kept
             if e["person"] in side:
                 side[e["into"]] = side.get(e["into"], 0) + side.pop(e["person"])
+            follow(e["person"], e["into"])
             if e["into"] in people:  # what they left with comes off what they brought back
                 people[e["into"]]["bought_in"] += line["bought_in"] - line["stack"] + kept
             else:
@@ -93,7 +111,12 @@ def replay(events):
             into.update(bought_in=e["into_bought_in"], stack=e["into_stack"])
             if e.get("side"):
                 side[e["person"]], side[e["into"]] = e["side"], side.get(e["into"], 0) - e["side"]
+            for x, n in e.get("beside", {}).items():
+                beside[x][e["person"]], beside[x][e["into"]] = n, beside[x].get(e["into"], 0) - n
             gone.append({k: e[k] for k in ("person", "name", "stack", "bought_in")})
+        elif kind == "openface_end":  # a hand of a match beside the game. What it cost is paid in full
+            check(all(x["net"] == x["points"] * e["point"] for x in e["players"]), "points of an open-face match were not paid as they should be")
+            pay("openface", e["players"])
         elif kind == "deal":
             hand = []
             check(all(people[p["person"]]["stack"] == p["stack"] for p in e["players"]), "dealt in with other chips than they had")
@@ -189,7 +212,7 @@ def replay(events):
     for p in people.values():
         p["stack"] += aside.get(p["person"], 0)
     return [{"person": p["person"], "name": p["name"], "bought_in": p["bought_in"], "stack": p["stack"],
-             "net": p["stack"] - p["bought_in"], "left": p["left"], **({"side": n} if (n := min(side.get(p["person"], 0), p["bought_in"])) > 0 else {})} for p in lines] + ([{"person": "rake", "name": "Rake", "bought_in": 0, "stack": raked, "net": raked, "left": True}] if raked else []), wrong
+             "net": p["stack"] - p["bought_in"], "left": p["left"], **({"side": n} if (n := min(side.get(p["person"], 0), p["bought_in"])) > 0 else {}), **({"beside": n} if (n := {x: nets[p["person"]] for x, nets in beside.items() if nets.get(p["person"])}) else {})} for p in lines] + ([{"person": "rake", "name": "Rake", "bought_in": 0, "stack": raked, "net": raked, "left": True}] if raked else []), wrong
 
 
 def amount(n, cents, plus=False):

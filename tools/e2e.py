@@ -75,9 +75,11 @@ class Leaks:
         out, away = [], {}  # away: salt -> who threw it away in open-face, which nobody else may ever learn
         for _, m in self.messages:
             away.update({c["salt"]: m["you"]["id"] for c in ((m.get("ofc") or {}).get("mine") or {}).get("dead", []) if "salt" in c})
+            for x in (m.get("openface") or {"matches": []})["matches"]:
+                away.update({c["salt"]: m["you"]["id"] for c in ((x["hand"] or {}).get("mine") or {}).get("dead", []) if "salt" in c})
         for who, m in self.messages:
             me, public, seen = m["you"]["id"], set(), []
-            for o in (m.get("ofc"), *m.get("ofc_past", [])):  # the rows lie open, and your own cards are yours
+            for o in (m.get("ofc"), *m.get("ofc_past", []), *(x["hand"] for x in (m.get("openface") or {"matches": []})["matches"])):  # the rows lie open, and your own cards are yours
                 for x in (*(o["players"] if o else ()), (o or {}).get("mine") or {}):
                     self._walk(x, own := [])
                     public |= set(own)
@@ -189,7 +191,7 @@ class Player:
             got = await r.json()
             if r.url.endswith("/api/presets"): got = {}  # the same for everybody, says nothing of a table
             if "/move" in r.url: got.pop("prefs", None)  # their own settings, to who has the link
-            extra = set(got) - {"status", "title", "host", "watch", "code", "error", "back", "seat", "sides"} | set(got.get("back") or {}) - {"stack", "cents"}
+            extra = set(got) - {"status", "title", "host", "watch", "code", "error", "back", "seat", "sides", "only", "done"} | set(got.get("back") or {}) - {"stack", "cents"}
             if got.get("status") == "declined":  # why, and for how long: only to who was declined or removed
                 extra = extra - {"refused"} | set(got.get("refused") or {}) - {"why", "left"}
         except Exception:
@@ -852,8 +854,8 @@ async def openface(w: World) -> str:
         for row, name in enumerate(("front", "middle", "back")):
             for k in want[name]:
                 there = await p.page.locator(".hand3 .card").evaluate_all("L => L.map(e => e.code)")
-                await p.page.locator(".hand3 .card").nth(there.index(mine["cards"][k]["card"])).click()
-                await p.page.locator(f".mine3 [data-row='{row}']").click(position={"x": 8, "y": 8})
+                await p.page.locator(".hand3 .card").nth(there.index(mine["cards"][k]["card"])).click(position={"x": 10, "y": 18})
+                await p.page.locator(f".mine3 [data-row='{row}'] .slot3:not(:has(.card))").first.click()
                 await asyncio.sleep(.25)
         await p.page.locator(".set3").click()
         await p.until("the cards to count", lambda s: not ((s["ofc"] or {}).get("mine") or {}).get("now") or s["ofc"]["mine"]["round"] != mine["round"], 5)
@@ -867,7 +869,7 @@ async def openface(w: World) -> str:
     for p in people:
         mine = next(x for x in over["players"] if x["person"] == p.state["you"]["id"])
         if mine["result"]["bankroll"]:
-            await expect(p.page.locator(".ofc .say3")).to_contain_text("from your bankroll", timeout=10_000)
+            await expect(p.page.locator(".ofc .sums3")).to_contain_text("from your bankroll", timeout=10_000)
         if not mine["stack"]:  # also who lost exactly what they had
             below, notice = p.page.locator(".pills .buy"), p.page.locator(".notice").filter(has_text="You are out of chips.")
             await expect(below.or_(notice).first).to_be_visible(timeout=10_000)

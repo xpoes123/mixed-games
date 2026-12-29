@@ -35,7 +35,7 @@ class DoneTable:
     def _do_finish(self, p, m: Finish, now: float) -> None:
         if m.on == bool(self.done):
             return
-        if m.on and (self.practice or self.status == "waiting"):
+        if m.on and (self.practice or self.status == "waiting" and not self.only):
             raise self.no("invalid")
         was, self.done = self.over, {"at": now, "over": False, "next": None} if m.on else None
         self._record(now, "finish", on=m.on, by=p.id)
@@ -46,13 +46,14 @@ class DoneTable:
         if self.over:
             return
         self.next_at, self.choosing, self.drawing = None, None, False
-        if self.own_until is not None and now < self.own_until:
+        if self.own_until is not None and now < self.own_until or self._face_finishes(now):
             return
         if self.flip:
             self.flip = None
             self._record(now, "flip_off", by=None)
         if self.round:
             self._end_round(now)
+        self._each("end", now, "done")
         for q in self.people.values():
             q.rebuy = None
         self.raises, self.requests, self.waitlist, self.leaving, self.leaving_hands, self.closing, self.streak = {}, {}, [], {}, {}, None, None
@@ -84,7 +85,7 @@ class DoneTable:
         from poker.table import NewTable, parse
         host = self.people.get(self.host) or self.watchers[self.host]
         t = type(self).create(parse(NewTable, {"title": self.title, "name": host.name, "stack": self.starting_stack, "pin": "000000", "stakes": self.stakes,
-                                               "games": self.games, "names": self.own_names, "cents": self.cents}), host.pin, token, self.clock, now)
+                                               "games": self.games, "names": self.own_names, "cents": self.cents, "only": self.only}), host.pin, token, self.clock, now)
         t.new_settings = self._settings()
         t._apply_settings(now)
         t.people[t.host].bank, t.liked = t.bank_seconds, self.liked
