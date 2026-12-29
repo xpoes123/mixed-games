@@ -36,6 +36,22 @@ export function best(c, d, h, s, n) {
   return kind(2, hi, lo, TOP[all ^ 1 << hi ^ 1 << lo] << 8);
 }
 
+/** The same for any number of cards. With more than seven a flush and four of a kind can both be there. */
+export function bestAny(c, d, h, s) {
+  const all = c | d | h | s, suits = [c, d, h, s].filter((x) => POP[x] > 4), run = Math.max(0, ...suits.map((x) => STRAIGHT[x]));
+  if (run) return kind(8, run);
+  const four = c & d & h & s, three = (c & d | h & s) & (c & h | d & s) | c & d & (h | s) | h & s & (c | d), two = c & d | c & h | c & s | d & h | d & s | h & s;
+  if (four) { const t = TOP[four]; return kind(7, t, TOP[all ^ 1 << t]); }
+  const t = TOP[three], more = three && two ^ 1 << t;
+  if (more) return kind(6, t, TOP[more]);
+  if (suits.length) return kind(5) | Math.max(...suits.map((x) => TOP5[x]));
+  if (STRAIGHT[all]) return kind(4, STRAIGHT[all]);
+  if (three) return kind(3, t) | TOP5[all ^ 1 << t] >> 12 << 8;
+  const hi = TOP[two], rest = two ^ 1 << hi;
+  if (two && rest) return kind(2, hi, TOP[rest], TOP[all ^ 1 << hi ^ 1 << TOP[rest]] << 8);
+  return two ? kind(1, hi) | TOP5[all ^ 1 << hi] >> 8 << 4 : TOP5[all];
+}
+
 const id = (card) => RANKS.indexOf(card[0]) * 4 + SUITS.indexOf(card[1]);
 export function masks(cards) {
   const m = [0, 0, 0, 0];
@@ -71,8 +87,9 @@ export function words(v) {
     `${lead(a)} high flush`, `${cap(many(a))} full of ${many(b)}`, `Four ${many(a)}`, a === 12 ? "Royal flush" : `${lead(a)} high straight flush`][v >> 20];
 }
 
-/** What a hand is called, on any street. `lines`: the board is a square, and these are its lines. */
-export function strength(hole, board, lines) {
+/** What a hand is called, on any street. `lines`: the board is a square, and these are its lines. `any`: cards by number, the best five of all. */
+export function strength(hole, board, lines, any = false) {
+  if (any && board.length) return words(bestAny(...masks([...hole, ...board])));
   if (lines && board.length) { const v = lineValue(hole, board, lines); return v < 0 ? "No line yet" : words(v); }
   if (board.length >= 3 && hole.length === 3) return words(Math.max(...hole.map((c) => value([...hole.filter((x) => x !== c), ...board])))); // Crazy Pineapple, before one goes
   if (board.length >= 3) return words(hole.length > 2 ? omahaValue(hole, board) : value([...hole, ...board]));
@@ -88,23 +105,24 @@ const bacc = (ranks) => ranks.reduce((sum, r) => sum + (r < 8 ? r + 2 : r === 12
 const points = (ranks) => ranks.reduce((sum, r) => sum + (r < 9 ? r + 2 : r === 12 ? 1 : 0), 0);
 export const worth = {
   bacc_left: bacc,
-  line_bacc: bacc,
   own_points: points,
   blackjack_left(ranks) { // -1 is bust
     const sum = ranks.reduce((n, r) => n + (r === 12 ? 1 : Math.min(10, r + 2)), 0), total = ranks.includes(12) && sum < 12 ? sum + 10 : sum;
     return total > 21 ? -1 : total;
   },
 };
-/** The second half of a split pot game (poker/hands.py): your own five, the first two cards with the board, or what the best Omaha hand leaves over. If several pairs make that hand, the best rest. */
+/** The other parts of a split pot (poker/hands.py), by the name of the hand type in a file: your own cards without the board, the first two with it, or what the best Omaha hand leaves over. If several pairs
+ *  make that hand, the best rest. */
 export function sideHand(type, hole, board) {
-  if (type === "own_high") return words(value(hole));
-  if (type === "own_points" || type === "own_few") { const n = points(hole.map((c) => RANKS.indexOf(c[0]))); return `${n} point${n === 1 ? "" : "s"}`; }
-  if (type === "holdem_two") return strength(hole.slice(0, 2), board);
-  if (type.endsWith("_rest")) return sideHand({ own_rest: "own_high", bacc_rest: "bacc_left", blackjack_rest: "blackjack_left" }[type], hole.slice(-5), board);
+  const lines = type.includes("line4") ? LINES4 : type.includes("line") ? LINES : null;
+  if (type.startsWith("holdem_two")) return strength(hole.slice(0, 2), board, lines);
+  if (type.endsWith("_rest")) hole = hole.slice(2);
+  if (type.startsWith("own_") && !/points|few/.test(type)) return words(value(hole));
+  if (/points|few/.test(type)) { const n = points(hole.map((c) => RANKS.indexOf(c[0]))); return `${n} point${n === 1 ? "" : "s"}`; }
   if (board.length < 3) return "";
   let top = -1, rest = -1;
   for (let a = 0; a < hole.length; a++) for (let b = a + 1; b < hole.length; b++) {
-    const v = (type === "line_bacc" ? lineValue : omahaValue)([hole[a], hole[b]], board), left = worth[type](hole.filter((_, i) => i !== a && i !== b).map((c) => RANKS.indexOf(c[0])));
+    const two = [hole[a], hole[b]], v = lines ? lineValue(two, board, lines) : omahaValue(two, board), left = worth[type.includes("bacc") ? "bacc_left" : "blackjack_left"](hole.filter((_, i) => i !== a && i !== b).map((c) => RANKS.indexOf(c[0])));
     if (v > top) [top, rest] = [v, left]; else if (v === top) rest = Math.max(rest, left);
   }
   if (top < 0) return ""; // no line yet
@@ -115,14 +133,15 @@ export function sideHand(type, hole, board) {
 export function* equity(hands, board) {
   const held = hands.map(masks), start = masks(board), used = new Set([...hands.flat(), ...board].map(id));
   const deck = [...Array(52).keys()].filter((c) => !used.has(c)), n = held.length;
+  const rate = hands.every((x) => x.length === 2) ? (c, d, h, s) => best(c, d, h, s, 7) : bestAny;
   let total = 0, wins = 0, ties = 0, share = 0;
   const bit = deck.map((c) => 1 << (c >> 2)), suit = deck.map((c) => c & 3);
   const count = (c, d, h, s) => {
-    const m = held[0], mine = best(c | m[0], d | m[1], h | m[2], s | m[3], 7);
+    const m = held[0], mine = rate(c | m[0], d | m[1], h | m[2], s | m[3]);
     let same = 1;
     total++;
     for (let i = 1; i < n; i++) {
-      const o = held[i], v = best(c | o[0], d | o[1], h | o[2], s | o[3], 7);
+      const o = held[i], v = rate(c | o[0], d | o[1], h | o[2], s | o[3]);
       if (v > mine) return;
       if (v === mine) same++;
     }

@@ -4,6 +4,7 @@
 // The same choice, on the seat of somebody who has folded, is where you show them your cards (sweat, docs/API.md): a button of its own above
 // the things, well apart from them, and then a question. What was shown cannot be taken back.
 import { cfg, onLook } from "./looks.js";
+import { cools, left } from "./cool.js";
 import { el, flipStacks, run } from "./panel.js";
 import { midway, wantsBet } from "./house.js";
 
@@ -101,13 +102,14 @@ export function mountThrows(root, table, { send, busy, react, flip }) {
     return b;
   });
   const title = el("b"), pick = Object.keys(NAMES).map((item, i) => {
-    const b = el("button", { type: "button", "aria-label": NAMES[item], title: NAMES[item], onmousedown: still, onclick: () => { const person = aim; open(null); run(send("throw", { person, item }), null, null, { slow_down: "Wait a few seconds before the next one.", illegal: "Throwing is off at this table." }); } }, el("kbd", {}, String(i + 1)));
+    const b = el("button", { type: "button", "aria-label": NAMES[item], title: NAMES[item], onmousedown: still, onclick: () => { if (left("throw")) return; const person = aim; open(null); run(send("throw", { person, item }).catch((e) => { if (e.message !== "slow_down") throw e; }), null, null, { illegal: "Throwing is off at this table." }); } }, el("kbd", {}, String(i + 1)));
     b.insertAdjacentHTML("afterbegin", draw(item));
     return b;
   });
   const btn = (cls, onclick, ...kids) => el("button", { type: "button", class: cls, onmousedown: still, onclick }, ...kids);
   const showTo = el("span"), offer = btn("offer", () => question(true), showTo, el("kbd", {}, "\u21e7C"));
   const at = el("p", {}, "Throw at ", title), things = el("div", { class: "things" }, pick);
+  cools("throw", things);
   const asked = el("b"), yes = btn("btn white", () => reveal(), "Show cards", el("kbd", {}, "\u21b5")), ask = el("div", { class: "asks" }, el("p", {}, asked, el("small", {}, "Only they see them, until this hand is over. You can't take it back.")), el("div", {}, btn("btn", () => question(false), "Back"), yes));
   const stack = el("button", { type: "button", class: "stack", onmousedown: still, onclick: () => { const id = aim; open(null); flip(id); } }, "Flip for this stack", el("kbd", {}, "\u21e7F"));
   const box = el("section", { class: "aim", hidden: true }, el("div", {}, offer, at, things, ask, stack));

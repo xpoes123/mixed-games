@@ -1,6 +1,7 @@
 """What is new, on the real page at five sizes: the list while the table waits, the line at a pause of a running game, that one's turn comes first,
 that it is told once, and the way back to it in Settings.
   ~/code/games/games/venv/bin/python tools/check_news.py [--only size] [--out DIR]   Pictures in ~/data/mixed-games/shots/news"""
+import re
 import argparse
 import sys
 from pathlib import Path
@@ -18,6 +19,9 @@ for(const e of document.querySelectorAll('.seat:not(.empty) .plate,.card,.bar bu
 if(e.checkVisibility({opacityProperty:true})&&b.width&&a.left<b.right-1&&b.left<a.right-1&&a.top<b.bottom-1&&b.top<a.bottom-1)out.push('the line lies on '+e.className+' '+e.textContent.slice(0,12))}}return out}"""
 
 
+LAST = re.findall(r'id: "([^"]+)"', (Path(__file__).resolve().parent.parent / "poker/static/news.js").read_text())[1]
+
+
 def check(pw, size):
     bad = []
     p = Browser(pw, size, mobile=int(size.split("x")[0]) < 900)
@@ -32,9 +36,9 @@ def check(pw, size):
         g.wait_for_timeout(450)
         g.screenshot(path=OUT / f"{size}-{name}.png")
 
-    def fresh(who=0, waiting=False, **sim):
+    def fresh(who=0, waiting=False, seen="", **sim):
         """The page as it comes for the first time, at another table. Seat `who` looks at it."""
-        g.evaluate("localStorage.setItem('poker.news','')")
+        if seen is not None: g.evaluate("x=>localStorage.setItem('poker.news',x)", seen)
         now = p.sim.now + 60 if p.sim else 1_000_000.0
         p.sim, old = None, p.ws  # or the page is sent the table before when it connects again
         g.reload()
@@ -54,7 +58,7 @@ def check(pw, size):
 
     try:
         for who, name in ((1, "player"), (0, "host")):
-            fresh(who, waiting=True)
+            fresh(who, waiting=True, seen=LAST if name == "host" else "")  # the host has seen what was told by the update before
             need(news.count() == 1, f"{name}: the list does not come while the table waits")
             g.wait_for_timeout(400)  # it comes up from below
             need(not (x := g.evaluate(INSIDE)), f"{name}: {x}")
@@ -69,14 +73,20 @@ def check(pw, size):
                 need(news.get_by_role("button", name="Ask for it in the chat: Hot streak").is_disabled() and "Asked" in news.inner_text(), "Ask can be pressed again")
                 need(p.sim.t.chat[-1]["text"] == "Can we play with hot streaks?", "Ask says nothing in the chat")
                 news.get_by_role("button", name="Crayfish").click()
-                need("die" in g.locator("dialog:has(> .rules)").inner_text(), "the name does not open the rules")
+                need("dice" in (x := g.locator("dialog:has(> .rules)").inner_text().lower()), f"the name does not open the rules: {x[:200]!r}")
                 g.keyboard.press("Escape")
             news.get_by_role("button", name="Got it").click()
             p.push()
             g.wait_for_timeout(600)
             need(news.count() == 0 and line.count() == 0, f"{name}: told again")
-            g.locator("#nav-settings").click()
-            g.locator("#panel").get_by_role("button", name="What's new").click()
+            if name == "host":
+                need(g.evaluate("localStorage.getItem('poker.news')") > LAST, "it does not remember this one")
+                fresh(who, waiting=True, seen=None)  # comes again another day
+                need(news.count() == 0 and line.count() == 0, "a browser that has seen it is told again")
+            g.locator("#nav-settings:visible, #nav-table:visible").first.click()
+            if g.locator("#tab-settings").is_visible(): g.locator("#tab-settings").click()
+            if name == "host": g.locator("#panel .sections").get_by_role("tab", name="You").click()
+            g.locator("#panel").get_by_role("button", name=re.compile("What.s new")).click()
             need(news.count() == 1, "not in Settings")
             g.keyboard.press("Escape")
             g.wait_for_timeout(300)  # the page notes a little later that it was seen
@@ -88,7 +98,7 @@ def check(pw, size):
         need(line.count() == 1 and news.count() == 0, f"no line at the pause: {line.count()} {news.count()} {p.sim.view()['table']['status']} {g.locator('#notices').inner_html()[:200]}")
         if line.count(): need(not (x := g.evaluate(OVER)), str(x))
         shot("line")
-        line.get_by_role("button", name="What's new").click()
+        line.get_by_role("button", name=re.compile("What.s new")).click()
         need(news.count() == 1, "the line does not open the list")
         for _ in range(40):  # until it is my turn
             if p.sim.t.hand and p.sim.t.hand.to_act is not None and p.sim.view()["legal"]: break

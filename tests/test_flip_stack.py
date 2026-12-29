@@ -341,20 +341,6 @@ def test_with_cents_the_lines_carry_the_amount():
     assert t.log[-1] == {**t.log[-1], "text": "The flip for P1's stack is for \u00a4 each", "amounts": [1250]} and "amounts" not in t.log[-2]
 
 
-def test_chips_set_aside_for_a_side_game_are_not_in_it():
-    t = make(4, side="stand", side_amount=50)
-    host(t, "start")
-    ask(t, 0, 1)
-    fold_out(t)
-    aside = dict(t.aside)  # whoever won the hand has theirs back
-    assert aside and view(t)["flip"]["amount"] == person(t, 1).stack < 1000
-    for i in range(4):
-        say(t, i)
-    due(t, t.own_until)
-    assert t.history[-1]["kind"] == "flip" and t.aside == aside
-    balanced(t)
-
-
 def test_an_older_server_can_read_it():
     """After a roll back it is a flip for the amount of when it was started."""
     t = make(3)

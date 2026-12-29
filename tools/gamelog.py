@@ -35,6 +35,7 @@ def replay(events):
     """(ledger lines as in state.ledger, problems found), from the events alone."""
     people, gone, wrong, hand, last = {}, [], [], None, 0
     raked = 0
+    side = {}  # person -> how much of what they brought paid for side games and the bank
     aside = {}  # person -> chips set aside for a side game. Not in their stack; a line in `gone` has them in it
 
     def check(ok, what):
@@ -57,12 +58,16 @@ def replay(events):
             gone = [g for g in gone if g["person"] != e["resumes"]]
             if e["resumes"] in aside:
                 aside[e["person"]] = aside.pop(e["resumes"])
+            if e["resumes"] in side:
+                side[e["person"]] = side.pop(e["resumes"])
             people[e["person"]] = {**{k: e[k] for k in ("person", "name", "seat", "stack", "bought_in")}, "left": False}
             check(total() == before, "a line was lost or counted twice when somebody came back")
         elif kind == "chips":
             p = people[e["person"]]
             check(p["stack"] + e["change"] == e["stack"] and p["bought_in"] + e["change"] == e["bought_in"], "chips do not add up")
             p.update(stack=e["stack"], bought_in=e["bought_in"])
+            if e["why"] == "side":
+                side[e["person"]] = side.get(e["person"], 0) + e["change"]
         elif kind in ("leave", "kick"):
             people[e["person"]]["left"] = True
         elif kind == "out":
@@ -75,6 +80,8 @@ def replay(events):
             kept = aside.pop(e["person"], 0)
             if kept:
                 aside[e["into"]] = aside.get(e["into"], 0) + kept
+            if e["person"] in side:
+                side[e["into"]] = side.get(e["into"], 0) + side.pop(e["person"])
             if e["into"] in people:  # what they left with comes off what they brought back
                 people[e["into"]]["bought_in"] += line["bought_in"] - line["stack"] + kept
             else:
@@ -84,6 +91,8 @@ def replay(events):
             check(into["stack"] - into["bought_in"] == e["into_stack"] - e["into_bought_in"] + e["stack"] - e["bought_in"], "taking two lines apart changed their result")
             check(e["into"] not in people or into["stack"] == e["into_stack"], "taking two lines apart moved chips at the table")
             into.update(bought_in=e["into_bought_in"], stack=e["into_stack"])
+            if e.get("side"):
+                side[e["person"]], side[e["into"]] = e["side"], side.get(e["into"], 0) - e["side"]
             gone.append({k: e[k] for k in ("person", "name", "stack", "bought_in")})
         elif kind == "deal":
             hand = []
@@ -93,10 +102,15 @@ def replay(events):
         elif kind == "act" and hand is not None:
             hand.append({"type": e["action"], "seat": e["seat"], "amount": e["amount"]})
         elif kind == "round":
-            for x in e["people"] if e.get("aside") else []:
-                people[x]["stack"] -= e["aside"]
-                aside[x] = e["aside"]
+            each = {x["person"]: x["amount"] for x in e["each"]} if "each" in e else dict.fromkeys(e["people"], e["aside"]) if e.get("aside") else {}
+            for x, n in each.items():
+                people[x]["stack"] -= n
+                aside[x] = n
                 check(people[x]["stack"] >= 0, "more was set aside than there was")
+        elif kind == "aside_more":  # they left, with less set aside than the round can cost
+            people[e["person"]]["stack"] -= e["amount"]
+            aside[e["person"]] = aside.get(e["person"], 0) + e["amount"]
+            check(people[e["person"]]["stack"] >= 0, "more was set aside than there was")
         elif kind == "aside_back":
             for x in e["back"]:
                 check(aside.pop(x["person"], 0) == x["amount"], "other chips came back than were set aside")
@@ -120,7 +134,7 @@ def replay(events):
             cap = e["cap"]
         elif kind == "house_act" and hand is not None:
             if e["action"] in ("bet", "skip"):
-                hand[e["seat"]] = e["amount"]
+                hand[e["seat"]] = e["amount"] + sum((e.get("sides") or {}).values())
             else:
                 hand[e["seat"]] = hand.get(e["seat"], 0) + (e["amount"] or 0)
         elif kind == "house_end":
@@ -129,7 +143,7 @@ def replay(events):
             check(sum(p["start"] for p in ps) == sum(p["end"] for p in ps), "chips appeared or vanished")
             for p in ps:
                 bank = p["person"] == e["bank"]
-                check(people[p["person"]]["stack"] == p["start"] and p["end"] >= 0 and (hand is None or not bank or p["start"] - p["end"] <= cap)
+                check(people[p["person"]]["stack"] == p["start"] and p["end"] >= 0 and (hand is None or not bank or cap is None or p["start"] - p["end"] <= cap)
                       and (bank or p["end"] >= p["start"] - p["staked"]), f"seat {p['seat']} does not add up")
                 people[p["person"]]["stack"] = p["end"]
             hand = None
@@ -164,7 +178,7 @@ def replay(events):
     for p in people.values():
         p["stack"] += aside.get(p["person"], 0)
     return [{"person": p["person"], "name": p["name"], "bought_in": p["bought_in"], "stack": p["stack"],
-             "net": p["stack"] - p["bought_in"], "left": p["left"]} for p in lines] + ([{"person": "rake", "name": "Rake", "bought_in": 0, "stack": raked, "net": raked, "left": True}] if raked else []), wrong
+             "net": p["stack"] - p["bought_in"], "left": p["left"], **({"side": n} if (n := min(side.get(p["person"], 0), p["bought_in"])) > 0 else {})} for p in lines] + ([{"person": "rake", "name": "Rake", "bought_in": 0, "stack": raked, "net": raked, "left": True}] if raked else []), wrong
 
 
 def amount(n, cents, plus=False):
@@ -197,7 +211,7 @@ def main():
     if a.ledger:
         print(f"{'name':20} {'bought in':>12} {'stack':>12} {'net':>12}")
         for x in lines:
-            print(f"{x['name']:20} {amount(x['bought_in'], cents):>12} {amount(x['stack'], cents):>12} {amount(x['net'], cents, True):>12}{'  left' if x['left'] else ''}")
+            print(f"{x['name']:20} {amount(x['bought_in'], cents):>12} {amount(x['stack'], cents):>12} {amount(x['net'], cents, True):>12}{'  left' if x['left'] else ''}{'  ' + amount(x['side'], cents) + ' of it side payments' if x.get('side') else ''}")
     else:
         if cents:
             print("Amounts are in hundredths: 1250 is 12.50.")

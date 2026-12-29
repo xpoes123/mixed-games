@@ -1,37 +1,40 @@
-// What people say, at their seats: a line of chat for a few seconds, one emoji large for two. And the small bar to say something without the panel.
+// What people say, at their seats: a line of chat for a few seconds, one emoji large for two. And the small bar for emotes (emotes.js) or a line, without the panel.
 // It lies over the sender's own plate, and grows downwards only where the felt is empty. It reads the table's places and changes nothing there.
 import { cfg, onLook } from "./looks.js";
-import { button, el, run } from "./panel.js";
+import { makePicker } from "./emotes.js";
+import { button, el, icon, run } from "./panel.js";
+import { pic, setPic } from "./picture.js";
 
-export const EMOTES = [["👍", "Nice"], ["👏", "Well played"], ["😂", "Laughing"], ["😮", "Wow"], ["😭", "Crying"], ["🔥", "On fire"], ["🤡", "Clown"], ["🐟", "Fish"]];
 const ONE = /^(?:\p{RI}\p{RI}|\p{Extended_Pictographic}(?:\uFE0F|\p{EMod}|\u200D\p{Extended_Pictographic})*)$/u;
 export const isEmote = (words) => ONE.test(words);
 const OLD = 6000; // older than this when it arrives (a reload, a lost connection): the chat has it
 // Everything on the table that must stay readable.
 const TAKEN = ".stage>.at:not(.seat,.msg,.chips,.off), .msg.on>span, .chips>*, .seat:not(.empty)>*:not(.ring), .bar, .pills, .choose, .made";
 
-/** table: the element the table is in. now(): the server's time. chat(): opens the whole chat. read(): what was said has been seen. */
-export function mountTalk(root, table, { send, now, chat, read }) {
+/** table: the element the table is in. now(): the server's time. chat(): opens the whole chat. read(): what was said has been seen. picture(): asks for your own picture. */
+export function mountTalk(root, table, { send, now, chat, read, picture }) {
   const said = new Map(); // person -> {node, plate, till}
   let state = null, seen = null, timer = 0;
 
-  /* ---------- the bar: eight emojis, one line to write, and the way to the whole chat ---------- */
+  /* ---------- the bar: the emotes, one line to write, and the way to the whole chat ---------- */
   const input = el("input", { type: "text", maxlength: 200, autocomplete: "off", "aria-label": "Message", placeholder: "Message", enterkeyhint: "send" });
   const lines = el("div", { class: "last" });
   const say = async (words, from) => { if (await run(send("chat", { text: words }), from)) { input.value = ""; open(false); } };
-  const faces = EMOTES.map(([e, name], i) => el("button", { type: "button", "aria-label": name, title: name, onclick: (ev) => say(e, ev.currentTarget) }, e, el("kbd", {}, String(i + 1))));
+  const moods = makePicker(send, () => open(false));
   const go = el("button", { class: "btn white" }, "Send");
-  const bar = el("section", { class: "talkbar", "aria-label": "Chat and emotes", hidden: true }, el("div", { class: "faces" }, faces), lines,
-    el("form", { onsubmit: (e) => { e.preventDefault(); const words = input.value.trim(); if (words && !go.disabled) say(words, go); } }, input, go, button("All", () => { open(false); chat(); })));
+  const mine = pic(null), face = el("button", { type: "button", class: "mypic", "aria-label": "Your picture", title: "Your picture", onclick: () => { open(false); picture(); } }, mine, icon("person"));
+  const bar = el("section", { class: "talkbar", "aria-label": "Chat and emotes", hidden: true }, moods.node, lines,
+    el("form", { onsubmit: (e) => { e.preventDefault(); const words = input.value.trim(); if (words && !go.disabled) say(words, go); } }, face, input, go, button("All", () => { open(false); chat(); })));
   const layer = el("div", { class: "talk", "aria-live": "polite" });
   root.append(layer, bar);
   const away = (e) => { if (!bar.hidden && !bar.contains(e.target) && !e.target.closest?.("#nav-chat")) open(false); };
   addEventListener("pointerdown", away, true);
   function open(on = bar.hidden) {
     bar.hidden = !on;
-    if (on) recent();
+    if (on) { moods.show(state); self(); recent(); }
     else if (bar.contains(document.activeElement)) document.activeElement.blur();
   }
+  function self() { face.hidden = !state.table.throws || !!state.you.watching; setPic(mine, state.people.find((p) => p.id === state.you.id)?.picture); }
   function recent() {
     lines.replaceChildren(...state.chat.slice(-2).map((c) => el("p", {}, el("b", {}, c.watching ? `${c.name} (watching)` : c.name), ` ${c.text}`)));
     read();
@@ -84,14 +87,13 @@ export function mountTalk(root, table, { send, now, chat, read }) {
       state = next;
       seen = Math.max(from, next.chat.at(-1)?.at || 0);
       if (cfg.talk) for (const c of next.chat) if (c.at > from && c.at > now() - OLD) show(c);
-      if (!bar.hidden) recent();
+      if (!bar.hidden) { moods.show(next); self(); recent(); }
     },
     /** True when the key belonged to the bar. */
     key(e) {
       if (bar.hidden) return false;
       if (e.key === "Escape") open(false);
-      else if (faces[e.key - 1]) faces[e.key - 1].click();
-      else return false;
+      else return moods.key(e.key);
       return true;
     },
     destroy() { clearInterval(timer); quiet(); removeEventListener("pointerdown", away, true); layer.remove(); bar.remove(); },

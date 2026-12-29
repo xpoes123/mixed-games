@@ -1,6 +1,7 @@
 // Hand history: records hands from the states this browser gets, replays them, and counts your numbers.
 // Hands are kept in this browser only. Nothing here talks to the server.
-import { FIVES, countOf, paid, partsWon } from "./ending.js";
+import { byDice, countOf, paid, partsWon } from "./ending.js";
+import { gameOf as factsOf } from "./recipes.js";
 import { GAMES, LIMITS, anonymize, cutOf, fromRecord, halves, inPlay, outline, parse, steps, stringify } from "./handfile.js";
 import { num, payLine, signed } from "./money.js";
 import { KIND, ORDER, YOURS, count, measure, none, order, players, potSteps, press, pressSize, test, would } from "./review-filters.js";
@@ -16,7 +17,7 @@ const PAGE = 25; // rows of the list built at a time
 
 /** Stacks before the hand, worked out from any one state of it: the log always goes back to the first blind. */
 function starts(hand) {
-  const put = paid(hand.log), bets = paid(hand.log, false), won = {};
+  const put = paid(hand.log), bets = paid(hand.log, false, !byDice(hand)), won = {};
   const [top] = hand.players.map((p) => p.seat).sort((x, y) => (bets[y] || 0) - (bets[x] || 0));
   put[top] = (put[top] || 0) - (sum(Object.values(put)) - hand.pot); // the part nobody matched is back as soon as the betting is over
   for (const w of hand.wins) won[w.seat] = (won[w.seat] || 0) + w.amount;
@@ -24,20 +25,20 @@ function starts(hand) {
 }
 
 const names = (cards) => cards.map((c) => c.card || "??");
-const hasDraw = (game) => Boolean(GAMES.get(game)?.streets.some((s) => s.draw && s.draw !== "die"));
+const hasDraw = (game) => { const g = factsOf(game); return Boolean(g && (g.draw || g.pass || g.discard || g.cut)); }; // or anything else that changes your cards or their order
 const known = (cards) => cards.filter((c) => c !== "??").length;
 
 /** Until Dec 28 2026 three of the games of SOHE with seven cards split them in another way, and a hand from then has no `v`. */
-const older = (rec) => rec.game in FIVES && !rec.v;
+const SEVEN = ["sobacc", "sojack", "sodraw", "sodrawbacc"], older = (rec) => SEVEN.includes(rec.game) && !rec.v;
 const ownKey = (game) => game.key.replace(/(_flip|_double)+$/, "");
 /** One hand as it stands in one state. Hands from `state.history` have no log, so they give the result only. */
 export function capture(hand, state, shown = {}, rabbit = null, pays = [], squid = null) {
-  const rules = GAMES.get(hand.game), me = hand.players.find((p) => p.person === state.you.id);
+  const rules = GAMES.get(hand.game), facts = factsOf(hand.game), me = hand.players.find((p) => p.person === state.you.id);
   const log = hand.log || [], start = log.length ? starts(hand) : {}, stakes = { ...state.table.stakes };
   let vague = false;
   // What others picked in an auction is not kept while the hand goes on: nobody shall look it up here once it is turned over.
   const secret = Boolean(hand.auction) && !hand.done, lots = !secret && hand.auction?.lots;
-  if (hand.done && hand.kind !== "flip" && !hand.bomb && log.length && rules?.forced === "blinds" && rules.limit !== "fixed") {
+  if (hand.done && hand.kind !== "flip" && !hand.bomb && log.length && facts) {
     // New stakes apply the moment a hand ends, so read this hand's own from its blinds. One that put its player all in may be short.
     const [small, big] = log.filter((e) => e.type === "blind").sort((a, b) => (hand.players.length === 2 ? (b.seat === hand.button) - (a.seat === hand.button) : 0));
     const full = (e) => start[e.seat] > e.amount;
@@ -47,13 +48,13 @@ export function capture(hand, state, shown = {}, rabbit = null, pays = [], squid
     } else vague = !full(small) || small.amount !== stakes.small_blind;
   }
   // In a game with draws your cards change. Kept by how often you have drawn, for the server tells nobody what was thrown away.
-  const held = [], full = sum((rules?.streets || []).map((s) => s.deal.length));
+  const held = [], full = facts?.cards || sum((rules?.streets || []).map((s) => s.deal.length));
   // Only from your own view: what everybody gets of a shown hand is sorted.
   // A card offered face up is not theirs before they take it.
   const offered = log.findLast((e) => (e.type === "draw_open" || e.type === "draw_keep") && e.seat === me?.seat)?.type === "draw_open";
   if (log.length && me && !offered && hasDraw(hand.game) && me.cards.every((c) => "visible" in c) && me.cards.length === full && known(names(me.cards)) === full) held[log.filter((e) => e.type === "draw" && e.seat === me.seat).length] = names(me.cards);
   return {
-    id: hand.hand, at: state.now, game: hand.game, ...(hand.game in FIVES ? { v: 2 } : {}), ...(hand.kind ? { kind: hand.kind } : {}), ...(hand.bomb ? { bomb: hand.bomb } : {}), ...(hand.double ? { double: true } : {}), ...(hand.rake ? { rake: hand.rake } : {}), ...(state.table.cents ? { cents: true } : {}), held: Array.from(held, (x) => x || null), button: hand.button, stakes, sure: !hand.done, vague,
+    id: hand.hand, at: state.now, game: hand.game, ...(SEVEN.includes(hand.game) ? { v: 2 } : {}), ...(facts?.own ? { name: hand.name.replace(/, double board$/, "") } : {}), ...(hand.kind ? { kind: hand.kind } : {}), ...(hand.bomb ? { bomb: hand.bomb } : {}), ...(hand.by_dice ? { by_dice: { kind: hand.by_dice.kind, thrown: hand.by_dice.thrown.map(({ seat, n }) => ({ seat, n })) } } : {}), ...(hand.double ? { double: true } : {}), ...(hand.rake ? { rake: hand.rake } : {}), ...(state.table.cents ? { cents: true } : {}), held: Array.from(held, (x) => x || null), button: hand.button, stakes, sure: !hand.done, vague,
     me: me?.seat ?? null, ...(me?.passed ? { passed: me.passed.map((x) => ({ ...x })) } : {}), // only the server's word to you: what you passed and got
     players: hand.players.map((p) => ({
       seat: p.seat, name: p.name, start: start[p.seat] ?? null, end: hand.done ? p.stack : null,
@@ -97,7 +98,7 @@ export function compile(rec) {
   const mine = seatOf(rec.players, rec.me), held = [...(rec.held || [])];
   if (held[0] && rec.log.some((e) => e.type === "split" && e.seat === rec.me)) {
     // Seen before the split they lie as they were dealt. What was picked is first from then on and never changes.
-    const picked = mine.cards.slice(0, cutOf(GAMES.get(rec.game)));
+    const picked = mine.cards.slice(0, factsOf(rec.game)?.cut || 0);
     if (picked.every((c) => held[0].includes(c))) held[0] = [...picked, ...held[0].filter((c) => !picked.includes(c))];
   }
   const less = { ...rec, complete: false }, bare = { ...less, log: [] };
@@ -128,10 +129,10 @@ export function facts(hand, rec, brief = false) {
       bb: stakes.big_blind || stakes.small_bet || 1 };
   };
   if (!hand) {
-    const mine = seatOf(rec.players, me), f = about(rec.wins, rec.stakes, rec.rake), game = GAMES.get(rec.game);
+    const mine = seatOf(rec.players, me), f = about(rec.wins, rec.stakes, rec.rake), game = factsOf(rec.game);
     const played = Boolean(mine) && !mine.folded && (f.won > 0 || rec.board.length > 0), flip = rec.kind === "flip";
     return { ...f, game: rec.game, put: played, allIn: false, bomb: Boolean(rec.bomb), double: Boolean(rec.double), twice: Boolean(rec.boards && !rec.double), flip,
-      playing: rec.players.filter((p) => p.seat !== me && !p.folded).map((p) => p.name), parts: game && !older(rec) && halves(game) || null, pots: null, players: rec.players, cards: mine?.cards || [], board: rec.board, boards: rec.boards || null, dice: rec.dice || [], net: null, folded: Boolean(mine?.folded), foldedOn: null,
+      playing: rec.players.filter((p) => p.seat !== me && !p.folded).map((p) => p.name), parts: game && !older(rec) && (game.split || ["high"]) || null, pots: null, players: rec.players, cards: mine?.cards || [], board: rec.board, boards: rec.boards || null, dice: rec.dice || [], net: null, folded: Boolean(mine?.folded), foldedOn: null,
       atShowdown: Boolean(mine) && f.showdown && !mine.folded, complete: false, done: rec.done, void: Boolean(rec.void),
       played, against: [] };
   }
@@ -158,17 +159,17 @@ export function facts(hand, rec, brief = false) {
 /** all: facts of the hands of one table, oldest first. Shares are counted on hands seen from start to end. */
 export function stats(all) {
   const mine = all.filter((f) => f.me !== null && !f.void), whole = mine.filter((f) => f.complete), flops = whole.filter((f) => f.sawFlop);
-  const downs = flops.filter((f) => f.atShowdown), line = [0], count = (list, key) => [list.filter((f) => f[key]).length, list.length];
+  const downs = flops.filter((f) => f.atShowdown), line = [0], often = (list, key) => [list.filter((f) => f[key]).length, list.length];
   for (const f of mine) if (f.net !== null) line.push(line.at(-1) + f.net);
   return { hands: mine.length, partial: mine.length - whole.length, noNet: mine.filter((f) => f.net === null).length,
-    vpip: count(whole.filter((f) => !f.quiet), "vpip"), pfr: count(whole.filter((f) => !f.quiet), "pfr"), showdown: count(flops, "atShowdown"), won: count(downs, "won"),
+    vpip: often(whole.filter((f) => !f.quiet), "vpip"), pfr: often(whole.filter((f) => !f.quiet), "pfr"), showdown: often(flops, "atShowdown"), won: often(downs, "won"),
     biggest: Math.max(0, ...mine.map((f) => f.won)), net: line.at(-1), line, cents: mine.some((f) => f.cents) }; // one table, so all of them or none
 }
 
 /** What a call costs and can win at a step where someone has to act. Chips of others beyond your stack are not yours to win. */
 export function odds(s) {
   if (!s.to_call) return null;
-  const bid = (seat) => s.bids?.[seat] || 0; // everybody plays for all of the bids
+  const bid = (seat) => (s.bids?.[seat] || 0) + (s.dead?.[seat] || 0); // everybody plays for all of the bids, and of what the dice said
   const mine = s.put[s.to_act] - bid(s.to_act) + s.to_call, win = sum(Object.entries(s.put).map(([seat, n]) => (Number(seat) === s.to_act ? n : Math.min(n - bid(seat), mine) + bid(seat))));
   return { call: s.to_call, win, need: s.to_call / (win + s.to_call) };
 }
@@ -185,7 +186,7 @@ const percent = (x) => (x > 0 && x < .01 ? "under 1%" : x < 1 && x > .99 ? "over
 
 const SQUARE = [0, 4, 1, 5, 8, 6, 2, 7, 3]; // Tic Tac Tomaha: which card, in dealing order, lies in each place, row by row
 const SQUARE4 = FOUR.map((_, i) => FOUR.findIndex(([x, y]) => y * 4 + x === i)); // Tic Tac Tesseract
-const isWide = (game) => game.hands[0] === "line4_high", isSquare = (game) => game.hands[0] === "line_high" || isWide(game);
+const isWide = (game) => game.hands[0].startsWith("line4"), isSquare = (game) => game.hands[0].startsWith("line");
 const HALF = { high: "high", low: "low", omaha: "Omaha", draw: "draw", bacc: "baccarat", blackjack: "blackjack", holdem: "Hold'em", points: "points", few: "low" };
 const PART = { high: " for high", low: " for low", omaha: " in Omaha", draw: " in the draw", bacc: " in baccarat", blackjack: " in blackjack", holdem: " in Hold'em", points: "", few: " for low" };
 /** What a pot was won with. Baccarat and blackjack hands are numbers. */
@@ -234,7 +235,7 @@ function sentence(s, hand, who, open = true) {
     case "draw": return a.cards.length ? say("draw", "draws", ` ${a.cards.length}${a.open ? ", face up" : ""}`) : say("stand pat", "stands pat");
     case "discard": return say("throw", "throws", a.cards[0] === "??" ? " a card away" : ` the ${a.cards[0]} away`);
     case "split": {
-      return a.cards[0] === "??" ? say("split", "splits", ` for Hold'em and ${GAMES.get(FIVES[ownKey(hand.game)])?.name || "Omaha"}`) : say("keep", "keeps", ` ${a.cards.join(" ")} for Hold'em`);
+      return a.cards[0] === "??" ? say("split", "splits", ` for Hold'em and Omaha`) : say("keep", "keeps", ` ${a.cards.join(" ")} for Hold'em`);
     }
     case "pass": { // to the next one still in. `open`: with the cards, if they are known
       const { seats } = hand, at = seats.findIndex((p) => p.seat === s.seat), to = who([...seats.slice(at + 1), ...seats.slice(0, at)].find((p) => !s.folded.includes(p.seat)).seat);
@@ -279,7 +280,7 @@ function gather(wins, hand) {
   return out;
 }
 
-const titleOf = ({ game, stakes, bomb, cents = false }) => `${game.name} ${stakes.big_blind ? `${num(stakes.small_blind, cents)}/${num(stakes.big_blind, cents)}` : num(stakes.small_bet, cents)}${bomb ? `, bomb pot ${num(bomb, cents)}` : ""}`;
+const titleOf = ({ game, stakes, bomb, by_dice, cents = false }) => `${game.name} ${stakes.big_blind ? `${num(stakes.small_blind, cents)}/${num(stakes.big_blind, cents)}` : num(stakes.small_bet, cents)}${by_dice ? `, dice bomb${by_dice.kind === "cards" ? ` ${num(bomb, cents)}` : ""}` : bomb ? `, bomb pot ${num(bomb, cents)}` : ""}`;
 
 /** Plain text for a chat. The only cards in it are the exporter's own, shown cards and the board. */
 export function asText(hand) {
@@ -335,7 +336,7 @@ export function stops(states) {
     if (type === "deal" && act === null && (next === "deal" || !drawing)) continue;
     if (type === "bid" && next === "bid") continue; // all bids at once
     if (type === "street") drawing = false;
-    if (type === "pass" && next === "pass") continue; // the cards move together
+    if (["pass", "discard", "split"].includes(type) && next === type) continue; // everybody at the same time
     if (["draw", "draw_keep"].includes(type)) {
       drawing = true;
       if (next === "deal") continue; // told together with the new cards
@@ -964,7 +965,7 @@ export function mountReview(root, { code, art: drawings, unit = () => "chips", e
       for (const p of f.players) if (p.seat !== f.me && known(p.cards)) line(p.name, cardRow(p.cards));
       for (const L of cameRow(v)) line("Would have come", L);
       line("Result", result(f, v.own));
-      for (const p of v.pays) line("Side game", payText(p, v));
+      for (const p of v.pays) line(p.kind === "see" ? "Cards shown" : "Side game", payText(p, v));
       if (f.wins.some((w) => w.half || w.run)) for (const w of f.wins) line(seatOf(f.players, w.seat).name,
         [num(w.amount, f.cents), w.half && (w.half === "points" && f.parts.includes("few") ? "High" : cap(HALF[w.half] || w.half)), w.hand, w.run && (w.run > 1 ? "second board" : "first board")].filter(Boolean).join(", "));
       if (f.wins.length) line("Pot", num(f.pot, f.cents));
@@ -1021,9 +1022,9 @@ export function mountReview(root, { code, art: drawings, unit = () => "chips", e
     if (s.type === "board") text = `${cap(s.street)} dealt${hand.actions[i].run ? `, ${RUN[hand.actions[i].run]} board` : ""}`;
     if (s.type === "gap") text = `The betting after this was not seen. ${result(f, own)}`;
     parts.caption.textContent = text;
-    const next = hand.actions[i + 1]?.type, choice = { draw: "to draw", draw_keep: "to keep the open card or refuse it", discard: "to throw a card away", split: "to split the cards" }[next];
+    const next = hand.actions[i + 1]?.type, choice = { draw: "to draw", draw_keep: "to keep the open card or refuse it" }[next];
     const o = odds(s), actor = s.to_act === null ? null : who(s.to_act);
-    parts.price.textContent = s.to_act === null ? "" : next === "pass" ? "Everybody chooses at the same time" : choice ? `${actor === null ? "Your turn" : `${actor} is`} ${choice}` : actor === null
+    parts.price.textContent = s.to_act === null ? "" : ["pass", "discard", "split"].includes(next) ? "Everybody chooses at the same time" : choice ? `${actor === null ? "Your turn" : `${actor} is`} ${choice}` : actor === null
       ? o ? `${num(o.call, f.cents)} to call, to win ${num(o.win, f.cents)}. A call breaks even if you win ${percent(o.need)} of the time.` : "Your turn, nothing to call."
       : `${actor} to act${o ? `, ${num(o.call, f.cents)} to call` : ""}`;
     parts.count.textContent = `${n + 1} of ${seen.length}`;
@@ -1069,9 +1070,9 @@ export function mountReview(root, { code, art: drawings, unit = () => "chips", e
   function drawReview() {
     const { hand, own, id } = view, { f } = parts, { hands, streets } = hand.game, [first, ...rest] = hands;
     parts.review.hidden = parts.note.hidden = true;
-    if (!["high", "omaha_high", "line_high", "line4_high", "omaha_four", "omaha_rest"].includes(first) || !streets.some((x) => x.board) || !f.cards.length || known(f.cards) < f.cards.length) return;
+    if (!/^(high|omaha_(high|four|rest)|line4?_(high|rest))$/.test(first) || !streets.some((x) => x.board) || !f.cards.length || known(f.cards) < f.cards.length) return;
     if (f.folded && f.foldedOn === null) return; // folded while nobody was watching: which street is not known
-    const label = { own_high: "Five cards", bacc_left: "Baccarat", line_bacc: "Baccarat", blackjack_left: "Blackjack", holdem_two: "Hold'em", own_points: "Points", bacc_rest: "Baccarat", blackjack_rest: "Blackjack", own_rest: "Five cards" }, sides = rest.filter((x) => label[x]), gap = f.states.at(-1).type === "gap";
+    const parted = halves(hand.game), both = parted.includes("points") && parted.includes("few"), LABEL = { draw: "Five cards", bacc: "Baccarat", blackjack: "Blackjack", holdem: "Hold'em", points: "Points", few: "Low points" }, label = Object.fromEntries(rest.map((x, i) => [x, LABEL[parted[i + 1]]])), sides = rest.filter((x, i) => label[x] && !(both && parted[i + 1] === "few")), gap = f.states.at(-1).type === "gap";
     const cut = cutOf(hand.game), versus = first === "high" && !rest.length && f.against.length > 0, end = f.states.at(-1), rows = [];
     // What you held on each street: in a game with a draw that is not the hand you ended with.
     for (const [run, board] of (f.boards || [f.board]).entries()) {
@@ -1089,7 +1090,7 @@ export function mountReview(root, { code, art: drawings, unit = () => "chips", e
     const got = chances.get(id) || [];
     parts.review.classList.toggle("parts", sides.length > 0);
     parts.review.replaceChildren(el("thead", "", null, head), el("tbody", "", null, ...rows.map((x, i) => {
-      const cells = [el("th", "", x.run > 1 ? `${x.name} 2` : x.name), el("td", "", strength(x.split ? x.cards.slice(cut) : x.cards, x.board, isWide(hand.game) ? LINES4 : isSquare(hand.game) && LINES))];
+      const cells = [el("th", "", x.run > 1 ? `${x.name} 2` : x.name), el("td", "", strength(x.split ? x.cards.slice(cut) : x.cards, x.board, isWide(hand.game) ? LINES4 : isSquare(hand.game) && LINES, Boolean(hand.by_dice) && hand.by_dice.kind !== "pay"))];
       for (const side of sides) cells.push(el("td", "", cut && !x.split ? "" : sideHand(side, x.cards, x.board).replace(/ points?$/, ""))); // the column says points
       if (versus) cells.push(el("td", "rv-chance", got[i] ? percent(got[i].share) : "..."));
       const tr = el("tr", "", null, ...cells);

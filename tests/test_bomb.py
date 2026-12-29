@@ -18,7 +18,7 @@ from test_handfile import JS, fits, needs_node, node, record
 from test_ledger import balanced
 from test_run_twice import high, layers, share
 from test_split_games import APART, DRAWS, GAMES as SPLIT, live_boards, settle as settle_split
-from test_table import NOW, code, fold_out, host, make, move, person
+from test_table import NOW, code, fewer_seats, fold_out, host, make, move, person
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
 SCHEMA = json.loads((hf.Path(__file__).parent.parent / "docs/hand.schema.json").read_text())
@@ -68,7 +68,7 @@ def test_random_bomb_pots(game):
         assert log[:len(ring) + 1] == [{"type": "ante", "seat": s, "amount": min(bomb, start[s])} for s in ring] + [{"type": "street", "name": "preflop"}]
         assert log[len(ring) + 1]["type"] == ("street" if game in (*DRAWS, "pineapple", *APART, "pass49") or len(behind) > 1 else "show"), "no betting before the flop"
         if game in APART:  # the first thing anybody decides
-            assert hand.view(None)["street"] == "split" and hand.to_act == ring[0]
+            assert hand.view(None)["street"] == "split" and hand.to_act is None and hand.to_pass == ring
         elif game == "pass49":
             assert hand.view(None)["street"] == "first pass" and hand.to_act is None and sorted(hand.to_pass) == sorted(seats)
         elif len(behind) > 1:
@@ -217,7 +217,7 @@ def test_refused_when_off_and_who_is_asked():
 
 def test_games_without_enough_cards_are_not_offered(monkeypatch):
     t = table(4, games=["nlhe", "plo", "plo6"])
-    monkeypatch.setitem(mod.GAME_SEATS, "plo6", 3)
+    fewer_seats(monkeypatch, plo6=3)
     host(t, "start")
     assert view(t)["choosing"]["games"] == ["nlhe", "plo"] and code(bomb, t, "plo6") == "illegal"
     send(t, person(t, 2), "sit_out")
@@ -328,7 +328,7 @@ def test_the_first_decision_gets_time_to_see_the_hand_begin():
         send(t, t.people[t.choosing["person"]], "choose_game", now, game="nlhe", bomb=bomb)
         due(t, now)
         assert t.deadline == pytest.approx(now + t.act_seconds + (t.clock.bomb + t.clock.call if bomb else 0))  # a bomb after a hand without one is said large too
-        assert (bots.delay(view(t, t._actor(), now), random.Random(1)) >= 3) == bomb
+        assert (min(bots.delay(view(t, t._actor(), now), random.Random(n)) for n in range(40)) >= 3) == bomb
         move(t, "fold", now)
         assert t.deadline == pytest.approx(now + t.act_seconds)
         fold_out(t, now)

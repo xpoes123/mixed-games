@@ -9,6 +9,7 @@ const HOLD = "poker.played"; // in this browser: the games somebody was dealt he
 const handsOf = (s) => `${s.last_round.hands} more ${s.last_round.hands > 1 ? "hands" : "hand"}`;
 /** Beside the name of the game while the last round runs. Nothing else has to say it again. */
 export const lastWords = (s) => {
+  if (s.done) return "Last hand";
   const r = s.last_round;
   return !r || r.over && !midway(s) ? "" : r.hands ? handsOf(s) : "Last hand"; // over, and the page still shows its last hand
 };
@@ -20,7 +21,7 @@ export function lastRound(code, was, s, note, settle) {
   if (was?.last_round && !was.last_round.over && !r && s.table.status === "playing") note("No last round,\nthe game goes on", 3000);
   if (!r?.over || midway(s) || s.you.watching || recall(code).settled === r.at) return;
   keep(code, { settled: r.at }); // once in each browser, also for a phone that was away just then
-  settle();
+  if (was) setTimeout(settle, 2000); else settle(); // first the last pot is seen where it went
 }
 
 const minutes = (at, now) => Math.max(0, Math.ceil((at - now) / 60_000));

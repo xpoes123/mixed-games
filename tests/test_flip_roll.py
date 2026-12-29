@@ -7,6 +7,7 @@ from collections import Counter
 
 import pytest
 
+from conftest import sow
 from poker import handfile
 from poker import table as mod
 from poker.engine import Hand
@@ -199,9 +200,10 @@ def test_flip_chips_files_and_storage(seed):
 
 # --- the roll ---
 
-def facing_a_bet(t, bet=100):
+def facing_a_bet(t, bet=100, begun=False):
     """On the river, everyone but the last has bet or called."""
-    host(t, "start")
+    if not begun:
+        host(t, "start")
     while t.hand.street is None or t.hand.view(None)["street"] not in ("river", "centre", "middle"):
         move(t, "check" if t.hand.legal()["check"] else "call")
     move(t, "bet", amount=bet)
@@ -254,9 +256,53 @@ def test_every_roll_plays_what_it_says(monkeypatch):
         check_fields(t.events)
 
 
-def test_the_roll_is_fair_and_from_secrets():
-    n = Counter(mod.secrets.randbelow(100) + 1 for _ in range(20000))
-    assert set(n) == set(range(1, 101))
+def test_the_roll_is_fair_and_the_chance_is_what_it_says(monkeypatch):
+    """Through the table, with a random source that is the same in every run: it stands in for secrets, so what is checked is what the table makes of it."""
+    sow(monkeypatch, 1)
+    start = facing_a_bet(make(2))
+    state, draws, source = json.dumps(start.dump()), [], mod.secrets.randbelow
+    monkeypatch.setattr(mod.secrets, "randbelow", lambda n: draws.append((n, source(n))) or draws[-1][1])
+
+    def roll(call):
+        t = Table.load(*json.loads(state), start.clock, NOW)
+        offer(t, call)
+        return t.history[-1]["roll"]
+    count = Counter()
+    for i in range(3000):
+        r = roll(5 + i % 91)
+        count[r["roll"]] += 1
+        assert r["picked"] == ("call" if r["roll"] <= r["call"] else "fold")
+    assert [n for n, _ in draws] == [100] * 3000, "one number out of a hundred for each roll, and from secrets"
+    assert set(count) == set(range(1, 101)) and sum((n - 30) ** 2 / 30 for n in count.values()) < 149  # chi squared, 99 degrees: a fair one is above it once in a thousand
+    # Whatever the chance: with each of the hundred numbers once, exactly so many of them call, and they are the low ones.
+    for call in (5, 6, 33, 50, 94, 95):
+        number = iter(range(100))
+        monkeypatch.setattr(mod.secrets, "randbelow", lambda n: next(number))
+        got = [roll(call) for _ in range(100)]
+        assert [r["roll"] for r in got] == list(range(1, 101)) and [r["picked"] for r in got] == ["call"] * call + ["fold"] * (100 - call)
+
+
+def test_the_number_is_drawn_only_once_the_chance_is_settled(monkeypatch):
+    """The host's setting is everybody's consent, so what is left to settle is the chance, by the player whose decision it is. Nothing is drawn before, nor for an offer that is refused."""
+    t, off, drawn = make(3), facing_a_bet(make(3, roll="off")), []
+
+    def draw(n):
+        drawn.append((t.rolled, t.hand.done, bool(t.hand.opened)))
+        return 40
+    host(t, "start")
+    monkeypatch.setattr(mod.secrets, "randbelow", draw)
+    facing_a_bet(t, begun=True)
+    p, other = t._actor(), next(q for q in t.people.values() if q is not t._actor())
+    for q in t.people.values():
+        assert "roll" not in view(t, q)["hand"]
+    t.tick(NOW + 1)
+    refused = [code(offer, t, 40, p=other), code(offer, t, 40, turn_id="x"), *(code(offer, t, bad) for bad in (4, 96, None, 40.5)), code(send, t, p, "roll_offer", turn_id=t.turn_id)]
+    refused.append(code(offer, off, 40))
+    assert refused == ["not_your_turn", "stale", *["invalid"] * 5, "illegal"] and not drawn
+    turn = t.turn_id
+    offer(t, 41)
+    assert drawn == [(None, False, False)] and view(t)["hand"]["roll"] == {"seat": p.seat, "call": 41, "roll": 41, "picked": "call"}
+    assert code(offer, t, 95, p=p, turn_id=turn) == "stale" and len(drawn) == 1, "a better chance after the number is known"
 
 
 def test_hands_open_only_by_a_roll_and_never_a_folded_one(monkeypatch):
@@ -368,7 +414,7 @@ def test_the_next_deal_waits_for_the_show():
     t = facing_a_bet(make(3))
     offer(t)
     at = t.next_at
-    assert at == t.own_until and NOW + 20 < at < NOW + 22
+    assert at == t.own_until and NOW + 17 < at < NOW + 19
     due(t, at - .1)
     assert not t.hand
     due(t, at)

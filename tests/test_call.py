@@ -29,15 +29,11 @@ def test_only_a_change_gives_the_first_decision_more_time():
 
 @pytest.mark.skipif(not shutil.which("node"), reason="needs node")
 def test_the_words():
-    read = lambda f: re.sub(r"^import.*$", "", (STATIC / f).read_text(), flags=re.M).replace("export ", "")
-    table = (STATIC / "table.js").read_text()
-    consts = "\n".join(re.search(rf"^{start}.*?;$", table, re.M | re.S).group() for start in ("const OMAHA", "const APART"))
-    facts = re.search(r"^const factsOf.*?\}\);$", table, re.M | re.S).group()
-    run = f"""import {{ FIVES, SPLIT }} from {json.dumps((STATIC / 'ending.js').as_uri())};\nconst gameName = (g) => g;
-      const firstLines = (() => {{ {read('rules.js')}\nreturn firstLines; }})();\n{read('call.js')}
-      const factsOf = (() => {{ {consts}
-      const FIVE = ['draw', 'points', 'few'], squared = (g) => g === 'tesseract' ? 4 : /^tictac/.test(g) ? 3 : 0;\n{facts}
-      return factsOf; }})();
+    facts = re.search(r"^const factsOf.*?\}; \};$", (STATIC / "table.js").read_text(), re.M | re.S).group()
+    run = f"""const any = new Proxy(function () {{}}, {{ get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : any), set: () => true, apply: () => any, construct: () => any }}); // what these files load wants a page: one that does nothing
+      for (const k of ['document', 'window', 'addEventListener', 'matchMedia', 'localStorage', 'CSS']) Object.defineProperty(globalThis, k, {{ value: any }});
+      const {{ wordsOf }} = await import({json.dumps((STATIC / 'call.js').as_uri())}), {{ gameOf: G }} = await import({json.dumps((STATIC / 'recipes.js').as_uri())}), squared = (g) => G(g).side;
+      {facts}
       const N2 = {{nlhe: 2, pineapple: 3, plo: 4, plo5: 5, tictac: 4, tesseract: 4, sobacc: 7, sojack: 7, sodraw: 7, sodrawbacc: 7}};
       const is = (game, more = {{}}) => ({{game, double: false, bomb: false, ...more, facts: factsOf({{game, players: [{{cards: Array(N2[game] || 5)}}]}})}});
       const say = (a, b, line, known) => {{ const w = wordsOf(a && is(...a), is(...b), line, 'Maya', known); return w && [w.over, w.extra, w.about]; }};

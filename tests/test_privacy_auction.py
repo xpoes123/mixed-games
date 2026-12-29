@@ -211,7 +211,7 @@ def test_over_real_sockets(tmp_path, monkeypatch):
     """A watcher, a stranger and somebody who keeps losing the connection. Every frame past the referee."""
     ref, rng = Referee(), random.Random(3)
     ref.watch(monkeypatch)
-    with site(tmp_path / "p.db", clock=Clock(turn=30, between_hands=.4, runout=.05, look=.4, told=.1)) as s:
+    with site(tmp_path / "p.db", clock=Clock(turn=30, between_hands=.4, runout=.05, look=.4, told=.1, see=.3, saw=.3)) as s:
         players = table(s, 4, games=["auction", "auctionplo"], rotate_every=1)
         stranger = Player(s, "Zed")
         watcher = Player(s, "Wim")

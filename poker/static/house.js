@@ -7,6 +7,10 @@ import { snd } from "./sound.js";
 // Seconds before what follows. show_time in poker/house.py adds up the same ones, so change both.
 const PACE = { deal: .11, dealt: .6, hole: .7, draw: .7, side: .5, sides: .4, third: 1.1, result: 1 };
 const SPOTS = { player: ["Player", "1 to 1", "P"], banker: ["Banker", "1 to 1", "B"], tie: ["Tie", "9 to 1", "T"] };
+/** Side bets, poker/sidebets.py: the name, what it pays, and what it wins with in words. */
+const EXTRAS = { pairs: ["Perfect Pairs", "12 or 24 to 1"], three: ["21+3", "9, 10, 14 or 19 to 1"], player_pair: ["Player pair", "16 to 1"], banker_pair: ["Banker pair", "16 to 1"] };
+const MADE = { pair: "Pair", twin: "Perfect pair", flush: "Flush", straight: "Straight", trips: "Three of a kind", straight_flush: "Straight flush" };
+const aside = (p) => p.side.reduce((n, x) => n + x.amount, 0);
 const LOW_TIE = 2; // up to here a tie wins for the player's side
 /** Is a hand being played, or a round with a bank? Are you in it? Does it wait for your bet, or your bid in an auction? For everything beside the table. */
 export const midway = (s) => (s.hand ? !s.hand.done : !!s.house && s.house.phase !== "done");
@@ -24,6 +28,7 @@ const points = (codes) => codes.reduce((n, c) => n + (c[0] === "A" ? 1 : "TJQK".
 export function mountRound(k) {
   let h = null, S = null, key = "", told = true, news = false, queue = [], timer = 0, rush = false; // told: its end is on the table
   let open = false, asked = "", since = 0, sent = "", changing = false, bet = 0, ticker = 0;
+  let decided = false, extra = {}, more = false, line = 0; // are the cards out that decide the side bets? Yours, by their ids, and whether you are at them
   const cards = new Map(), tags = new Map(), bets = new Map(); // by the card's place in the deck ("hole": the bank's second), by hand, by seat
   const cap = el("div", { class: "cap at" });
   k.stage.append(cap);
@@ -65,7 +70,7 @@ export function mountRound(k) {
     const g = k.geo(), i = k.P[seat].i, [x, y] = g.seats[i], d = Math.sign(g.cx - x), top = Math.abs(x - g.cx) < 20;
     if (i % 6 === 0) return [g.bets[i][0], g.bets[i][1] - (i && g.big ? 24 : 0)];
     if (!g.big) return top ? [x - 17, y + 34] : [x + d * 52, y];
-    if (py(y, g)) { const p = h.players.find((q) => q.seat === seat), two = p?.hands.length > 1, n = Math.max(2, p?.hands[0]?.cards.length || 0); return [x + (d || 1) * ((two ? 79 : Math.min(79, 23 + 12.7 * (n - 1))) + 22), y + 68]; }
+    if (py(y, g)) { const p = h.players.find((q) => q.seat === seat), two = p?.hands.length > 1, n = Math.max(2, p?.hands[0]?.cards.length || 0); return [x + (d || 1) * (h.sides ? 26 : (two ? 79 : Math.min(79, 23 + 12.7 * (n - 1))) + 22), y + 68]; }
     return [x + (d || 1) * 92, y];
   }
   const py = (y, g) => y < g.h * .4;
@@ -123,14 +128,36 @@ export function mountRound(k) {
       const at = betAt(p.seat);
       if (still || !c.at || Math.hypot(c.at[0] - at[0], c.at[1] - at[1]) > .5) still ? k.put(c, ...at) : k.mv(c, ...at, { ms: 300 });
       const on = c.querySelector(".on") || c.appendChild(el("small", { class: "on" }));
-      on.textContent = h.sides ? spotName(p.spot) : "";
+      const spot = h.sides ? [spotName(p.spot)] : [], rest = extras(p); // in baccarat there is room for one line once the cards are out, and what you won is said in the middle
+      on.replaceChildren(...(!decided || !h.sides ? [...spot, ...rest] : p === mine() || !rest.length ? spot : rest).map((words) => el("span", { class: /\+/.test(words) && decided ? "won" : "" }, words)));
     }
+  }
+  /** By the bet: what lies at the side, and once it is decided what it has won. Your own is said in whole words too: decide. */
+  function extras(p) {
+    if (!p.side.length) return [];
+    if (!decided) return [`+${k.fmt(aside(p))} side`];
+    const won = p.side.filter((x) => x.net > 0);
+    return won.length ? [`${won.length > 1 ? "Side" : h.sides || won[0].bet === "pairs" ? "Pair" : MADE[won[0].made]} +${k.fmt(won.reduce((n, x) => n + x.net, 0))}`] : [];
+  }
+  /** The cards that decide the side bets are out. */
+  function decide() {
+    if (decided) return;
+    decided = true;
+    chips(rush);
+    const won = (mine()?.side || []).filter((x) => x.net > 0), name = (x) => MADE[x.made];
+    if (!won.length || rush) return;
+    const words = won.length > 1 ? `Both side bets win: +${k.fmt(won.reduce((n, x) => n + x.net, 0))}` : `${name(won[0])}, pays ${won[0].net / won[0].amount} to 1: +${k.fmt(won[0].net)}`;
+    k.root.classList.add("sidewon"); // on one line: house.css
+    clearTimeout(line);
+    line = setTimeout(() => k.root.classList.remove("sidewon"), 2600);
+    k.note(words, 2600);
+    k.live(words);
   }
   /** Who is the bank and the max bet, in the middle until its cards lie there. Then its name, where no cards of the top seat are: its plate says it too. */
   function caption() {
     const g = k.geo(), betting = h.phase === "bets";
     cap.classList.toggle("bets", betting);
-    cap.hidden = !betting && (!!h.sides || g.big && k.root.classList.contains("topped") || h.phase === "done" && S.table.status !== "playing");
+    cap.hidden = !betting && (!!h.sides || g.big && k.root.classList.contains("topped") || h.phase === "done" && (S.table.status !== "playing" || !S.next_hand_at && !S.choosing)); // the table says there what it waits for
     cap.replaceChildren(el("b", {}, h.bank === S.you.seat ? "You are the bank" : `${nameOf(h.bank)} is the bank`), !betting ? "" : el("span", {}, h.max_bet ? `Max bet ${k.fmt(h.max_bet)}` : `Pays up to ${k.fmt(h.cap)}`)); // no max bet: a round from before there was one
     k.put(cap, g.cx, betting ? g.board : g.pot);
   }
@@ -170,14 +197,14 @@ export function mountRound(k) {
       const [a, b] = ["player", "banker"].map((id) => all.find((x) => x.id === id));
       if (a && first) {
         for (const i of [0, 1]) for (const x of [a, b]) Q.push([() => { deal(x, ...x.cards[i]); }, PACE.side]);
-        Q.push(wait(PACE.sides));
+        Q.push([decide, PACE.sides]);
         for (const x of [a, b]) if (x.cards[2]) Q.push([() => { deal(x, ...x.cards[2]); }, PACE.third]);
       }
     } else if (bank) {
       const fresh = rest.flatMap((x) => x.cards.filter(([c]) => !cards.has(c)).map(([c, card]) => [x, c, card]));
       if (first) {
         for (const i of [0, 1]) { for (const x of rest) if (x.cards[i]) Q.push([() => deal(x, ...x.cards[i]), PACE.deal]); Q.push([() => deal(bank, bank.cards[i][0], i ? {} : bank.cards[0][1], !i), PACE.deal]); }
-        Q.push(wait(PACE.dealt));
+        Q.push(wait(PACE.dealt), [decide]);
         for (const x of rest) for (const [c, card] of x.cards.slice(2)) Q.push([() => deal(x, c, card), .2]); // the page came in the middle of the round
       } else for (const [x, c, card] of fresh) Q.push([() => deal(x, c, card), .2]);
       if (fresh.length && !first) Q.push(wait(.25));
@@ -194,6 +221,7 @@ export function mountRound(k) {
     if (told) return;
     const g = k.geo(), at = (seat) => g.seats[k.P[seat].i];
     if (!rush) for (const p of h.players) {
+      if (p.bankroll) k.slide(k.mkChips(p.bankroll, ...k.outside(k.P[p.seat])), ...at(p.seat), 560);
       if (p.seat === h.bank || !p.bet) continue;
       const c = bets.get(p.seat);
       bets.delete(p.seat);
@@ -212,7 +240,7 @@ export function mountRound(k) {
     if (h.phase !== "done") return "";
     const me = mine(), bank = h.players.find((p) => p.seat === h.bank), won = h.won && (h.won === "tie" ? low() ? `Tie at ${low()[0]}, so player wins too. ` : "Tie. " : `${spotName(h.won)} wins. `) || "";
     if (h.players.every((p) => !p.bet)) return "Nobody bet";
-    if (me && me !== bank && me.bet) return won + (me.net > 0 ? `You win ${k.fmt(me.net)}` : me.net < 0 ? `You lose ${k.fmt(-me.net)}` : "Your bet comes back");
+    if (me && me !== bank && me.bet) return won + (me.side.some((x) => x.net > 0) ? `${me.net > 0 ? `You win ${k.fmt(me.net)}` : me.net < 0 ? `You lose ${k.fmt(-me.net)}` : "You are even"} with the side bets` : me.net > 0 ? `You win ${k.fmt(me.net)}` : me.net < 0 ? `You lose ${k.fmt(-me.net)}` : "Your bet comes back");
     return `${won}${me === bank ? "You" : "The bank"} ${bank.net > 0 ? `win${me === bank ? "" : "s"} ${k.fmt(bank.net)}` : bank.net < 0 ? `lose${me === bank ? "" : "s"} ${k.fmt(-bank.net)}` : `break${me === bank ? "" : "s"} even`}`;
   }
 
@@ -223,35 +251,60 @@ export function mountRound(k) {
   const said = el("b"), sizes = el("div", { role: "group", "aria-label": "How much" }), spots = el("div", { role: "group", "aria-label": "Bet" });
   const own = el("input", { type: "text", autocomplete: "off", maxlength: 10, "aria-label": "Another amount", placeholder: "Other" });
   const change = button("Change", () => { changing = true; ask(); }), done = el("p", {}, said, change);
-  form.append(done, sizes, spots);
+  // Side bets: a small button beside your plate, and in place of the rows for the bet one row for each of them.
+  const rows = el("div", { class: "extra", role: "group", "aria-label": "Side bets", hidden: true }), door = el("button", { type: "button", class: "sidedoor", onclick: () => { more = !more; fill(); } });
+  form.append(done, sizes, spots, rows, door);
+  const total = () => Object.values(extra).reduce((n, x) => n + x, 0);
+  const sideSizes = () => { const m = h.side_max; return [...new Set([Math.floor(m / 5), Math.floor(m / 2), m])].filter(Boolean); };
+  function side(id, n) { if (extra[id] === n) delete extra[id]; else extra[id] = n; fill(); }
+  function fillSide(rebuild) {
+    door.hidden = !h.side_max || !done.hidden;
+    if (door.hidden) more = false;
+    rows.hidden = !more;
+    form.classList.toggle("more", more);
+    if (more) sizes.hidden = spots.hidden = true;
+    if (!rebuild) return;
+    door.replaceChildren(more ? "Done" : total() ? `Side bets ${num(total())}` : "Side bets", el("kbd", {}, "S"));
+    door.setAttribute("aria-expanded", String(more));
+    const list = more ? sideSizes() : [];
+    rows.replaceChildren(...(more ? Object.keys(EXTRAS).filter((id) => /_pair$/.test(id) === !!h.sides) : []).map((id, r) => el("div", { role: "group", "aria-label": EXTRAS[id][0] }, el("p", {}, el("b", {}, EXTRAS[id][0]), el("small", {}, EXTRAS[id][1])),
+      ...list.map((n, i) => el("button", { type: "button", "aria-pressed": String(extra[id] === n), onclick: () => side(id, n) }, num(n), el("kbd", {}, String(r * list.length + i + 1)))))));
+  }
   const big = () => S.table.stakes.big_blind;
   const even = (n) => (h.sides ? n : n - n % 2); // half of a blackjack bet must be payable
   const top = () => Math.max(...Object.values(h.most)); // the most on any spot
   const quick = () => { const m = top(), list = (k.geo().big ? [1, 2, 5, 10] : [1, 2, 5]).map((n) => even(n * big())).filter((n) => n < m); return [...list, m].filter(Boolean); };
   own.oninput = () => { const n = amount(own.value); bet = n > 0 ? even(n) : 0; fill(false); };
   function set(n) { bet = Math.min(top(), Math.max(even(big()) || 2, even(n))); own.value = ""; fill(); }
+  /** How much of `n` more chips on the table would come from your bankroll. */
+  const beyond = (n, out = 0) => (h.own === null || h.own === undefined ? 0 : Math.min(n, Math.max(0, out + n - h.own)));
+  const blue = (words) => { const e = el("i", { class: "bk" }, words); e.style.setProperty("--n", words.length); return e; }; // --n: how small it must be to fit
   /** One row for how much, one to place it. In baccarat what you press is what you bet on. */
   function fill(rebuild = true) {
     const m = top(), me = mine(), list = quick(), out = !!me.said && !changing;
     done.hidden = !out;
     sizes.hidden = spots.hidden = out;
-    said.textContent = me.bet ? `Your bet: ${num(me.bet)}${h.sides ? ` on ${spotName(me.spot).toLowerCase()}` : ""}` : "No bet this time";
+    const debts = beyond(me.bet + aside(me));
+    said.replaceChildren(me.bet ? `Your bet: ${num(me.bet)}${h.sides ? ` on ${spotName(me.spot).toLowerCase()}` : ""}` : "No bet this time", me.side.length ? `, ${num(aside(me))} at the side` : "", debts ? " " : "", debts ? blue(`${num(debts)} from your bankroll`) : "");
+    fillSide(rebuild);
     if (out) return;
     if (rebuild) {
       sizes.replaceChildren(...list.map((n, i) => el("button", { type: "button", "aria-pressed": String(n === bet), onclick: () => set(n) }, n === m ? `Max ${num(n)}` : num(n), el("kbd", {}, String(i + 1)))), own);
       own.inputMode = keys();
     } else for (const b of sizes.querySelectorAll("button")) b.setAttribute("aria-pressed", "false");
-    const b = (label, small, key, n, spot) => el("button", { type: "button", class: `a ${n === 0 ? "no" : spot || "hand"}`, disabled: n !== 0 && !(bet > 0 && bet <= h.most[spot || "hand"]), onclick: () => place(n, spot) }, el("span", {}, label), small && el("small", {}, small), el("kbd", {}, key));
-    const bets = m && bet <= m ? `Bet ${num(bet)}` : m === h.max_bet ? `Max bet ${num(m)}` : h.max_bet ? `You have ${num(me.stack + me.bet)}` : `The most is ${num(m)}`;
-    spots.replaceChildren(b("No bet", "", "N", 0), ...(h.sides ? Object.entries(SPOTS).map(([id, [name, pays, key]]) => b(name, bet > h.most[id] ? `max ${num(h.most[id])}` : pays, key, null, id)) : [b(bets, "", "\u21b5", null)]));
+    const b = (label, small, key, n, spot) => el("button", { type: "button", class: `a ${n === 0 ? "no" : spot || "hand"}`, disabled: n !== 0 && !good(spot), onclick: () => place(n, spot) }, el("span", {}, label), small && el("small", {}, small), el("kbd", {}, key));
+    const bets = m && bet <= m ? `Bet ${num(bet)}` : m === h.max_bet ? `Max bet ${num(m)}` : h.own != null ? `Your limit allows ${num(m)}` : h.max_bet ? `You have ${num(me.stack + me.bet)}` : `The most is ${num(m)}`, debt = bet > 0 && bet <= m && beyond(bet + total()), over = bet > 0 && bet <= m && !good("player") && `max ${num(h.funds)} in all`; // over: only the side bets are too much
+    spots.replaceChildren(b("No bet", "", "N", 0), ...(h.sides ? Object.entries(SPOTS).map(([id, [name, pays, key]]) => b(name, over || (bet > h.most[id] ? `max ${num(h.most[id])}` : debt ? blue(`${num(debt)} bankroll`) : pays), key, null, id)) : [b(bets, over || (debt ? blue(`${num(debt)} from your bankroll`) : total() && bet <= m ? `and ${num(total())} at the side` : ""), "\u21b5", null)]));
   }
+  /** Can what is chosen be bet, with the side bets? */
+  const good = (spot) => bet > 0 && bet <= (h.most[spot || "hand"] ?? top()) && !(h.funds != null && total() && bet + total() > h.funds);
   /** n: 0 for no bet, else what is chosen. */
   async function place(n, spot) {
-    if (form.hidden || !done.hidden || performance.now() - since < EARLY || n !== 0 && !(bet > 0 && bet <= h.most[spot || "hand"])) return;
-    const reply = await run(k.send("house_bet", { hand: h.hand, amount: n ?? bet, ...(spot && { spot }) }), null, "", { no_room: "The bank cannot pay that any more. Pick a smaller bet.", stale: "The cards are out already.", illegal: "That bet cannot be placed." });
+    if (form.hidden || !done.hidden || performance.now() - since < EARLY || n !== 0 && !good(spot)) return;
+    const reply = await run(k.send("house_bet", { hand: h.hand, amount: n ?? bet, ...(spot && { spot }), ...(n !== 0 && total() && { sides: extra }) }), null, "", { no_room: "That is more than you can bet. Pick a smaller bet.", stale: "The cards are out already.", illegal: "That bet cannot be placed." });
     if (reply) { changing = false; own.value = ""; own.blur(); if (h) ask(); }
   }
-  const moves = [["stand", "Stand", "S"], ["hit", "Hit", "H"], ["double", "Double", "D"], ["split", "Split", "P"]].map(([id, name, kbd]) => {
+  const moves = [["stand", "Stand", "S"], ["hit", "Hit", "H"], ["double", "Double", "D"], ["split", "Split", "P"], ["book", "Book", "B"]].map(([id, name, kbd]) => {
     const b = el("button", { type: "button", class: `a ${id}`, onclick: () => move(id) }, el("span", {}, name), el("small"), el("kbd", {}, kbd));
     play.append(b);
     return [id, b];
@@ -259,6 +312,7 @@ export function mountRound(k) {
   function move(id) {
     const turn = S?.turn_id;
     if (play.hidden || sent === turn || performance.now() - since < EARLY || !h.legal?.[id]) return;
+    if (id === "book") id = h.legal.book; // the server says which one it is
     sent = turn;
     play.classList.add("wait");
     Promise.resolve(k.send("house_act", { turn_id: turn, action: id })).catch((e) => {
@@ -278,16 +332,19 @@ export function mountRound(k) {
     play.hidden = !act;
     play.classList.remove("wait");
     if (betting) {
-      if (asked !== h.hand) { asked = h.hand; changing = false; own.value = ""; bet = Math.min(even(bet || 2 * big()), top()); snd.turn(); k.buzz([12, 60, 12]); k.live("Place your bet"); }
+      if (asked !== h.hand) { asked = h.hand; changing = more = false; extra = {}; own.value = ""; bet = Math.min(even(bet || 2 * big()), top(), Math.max(even(h.own ?? Infinity), even(big()) || 2)); /* beyond your chips only when you say so */ snd.turn(); k.buzz([12, 60, 12]); k.live("Place your bet"); }
       else if (bet > top() && !own.value) bet = top();
       if (document.activeElement !== own) fill(); else fill(false);
     }
     if (act) {
       const l = h.legal;
       for (const [id, b] of moves) {
-        const cost = id === "double" || id === "split" ? l[id] : 0;
+        const does = id === "book" ? l.book : id, cost = does === "double" || does === "split" ? l[does] : 0;
         b.disabled = !l[id];
-        b.children[1].textContent = cost ? `+${k.fmt(cost)}` : l.full && (id === "double" || id === "split" && pair()) ? "Bank is short" : "";
+        if (id === "book") b.firstChild.textContent = `Book: ${does[0].toUpperCase()}${does.slice(1)}`; // always in the same place, so one can just go on pressing it
+        const more = cost && beyond(cost, me.bet + aside(me));
+        if (more) b.children[1].replaceChildren(cost > more ? `+${k.fmt(cost - more)}` : "", blue(`+${k.fmt(more)} bankroll`));
+        else b.children[1].textContent = cost ? `+${k.fmt(cost)}` : l.full && (id === "double" || id === "split" && pair()) ? "Bank is short" : "";
       }
       if (asked !== S.turn_id) { const same = asked.startsWith?.(h.hand + ":"); asked = S.turn_id; if (!same) { snd.turn(); k.buzz([12, 60, 12]); } k.live("Your turn"); }
     }
@@ -301,9 +358,11 @@ export function mountRound(k) {
     f();
     ticker = setInterval(f, 250);
   }
-  const KEYS = { n: () => place(0), enter: () => h.sides || place(null), c: () => change.click(), arrowup: () => set(bet + big()), arrowright: () => set(bet + big()), arrowdown: () => set(bet - big()), arrowleft: () => set(bet - big()) };
+  const KEYS = { n: () => place(0), enter: () => (more ? door.click() : h.sides || place(null)), c: () => change.click(), arrowup: () => set(bet + big()), arrowright: () => set(bet + big()), arrowdown: () => set(bet - big()), arrowleft: () => set(bet - big()) };
   for (const [id, [,, c]] of Object.entries(SPOTS)) KEYS[c.toLowerCase()] = () => h.sides && place(null, id);
-  for (const i of [1, 2, 3, 4, 5]) KEYS[i] = () => { const n = quick()[i - 1]; if (n) set(n); };
+  for (const i of [1, 2, 3, 4, 5]) KEYS[i] = () => { if (more) return rows.querySelectorAll("button")[i - 1]?.click(); const n = quick()[i - 1]; if (n) set(n); };
+  KEYS[6] = () => more && rows.querySelectorAll("button")[5]?.click();
+  KEYS.s = () => door.hidden || door.click();
   const MOVES = Object.fromEntries(moves.map(([id, b]) => [b.lastChild.textContent.toLowerCase(), () => move(id)]));
   /** True when the key belonged to the round. app.js asks, before its own keys: S, H and P mean something else there. */
   function onKey(e) {
@@ -324,16 +383,18 @@ export function mountRound(k) {
     queue = [];
     for (const e of [...cards.values(), ...tags.values(), ...bets.values()]) e.remove();
     cards.clear(); tags.clear(); bets.clear();
-    k.root.classList.remove("topped");
+    clearTimeout(line);
+    k.root.classList.remove("topped", "sidewon");
     h = null;
     key = "";
     told = true;
+    decided = false;
     form.hidden = play.hidden = cap.hidden = true;
   }
   clear();
   function tell(state) {
     if (told || !h || h.phase !== "done") return state;
-    const before = new Map(h.players.map((p) => [p.person, p.seat === h.bank ? p.stack - p.net - (h.max_bet ? 0 : h.cap) : p.stack - p.net - p.bet]));
+    const before = new Map(h.players.map((p) => [p.person, Math.max(0, p.stack - (p.bankroll || 0) - p.net - (p.seat !== h.bank ? p.bet + aside(p) : h.max_bet ? 0 : h.cap))]));
     return { ...state, people: state.people.map((p) => (before.has(p.id) ? { ...p, stack: before.get(p.id) } : p)) };
   }
 
@@ -347,6 +408,7 @@ export function mountRound(k) {
       S = state;
       if (!v) return state;
       h = v;
+      for (const p of v.players) p.side ||= []; // the last round of the version before has none
       key = now;
       if (news) told = still || v.phase !== "done" || v.players.every((p) => !p.bet);
       return tell(state);
@@ -374,9 +436,11 @@ export function mountRound(k) {
     question() {
       if (!h) return "";
       if (h.phase === "done") return told ? outcome() : "";
-      if (h.phase === "bets") { const n = h.players.filter((p) => p.seat !== h.bank && !p.said).length; return `Place your bets. ${secs()}${mine()?.said || h.bank === S.you.seat ? `, waiting for ${n}` : ""}`; }
+      if (h.phase === "bets") { const n = h.players.filter((p) => p.seat !== h.bank && !p.said).length; return mine()?.said || h.bank === S.you.seat ? `Waiting for ${n}. ${secs()}` : `Place your bets. ${secs()}`; }
       return timer ? "" : h.legal ? h.players.find((p) => p.seat === S.you.seat).hands.length > 1 ? `Your ${h.at ? "second" : "first"} hand` : "Your turn" : k.geo().big ? `${nameOf(h.to_act)} is playing` : "";
     },
+    /** Is the end on the table? */
+    told: () => told,
     layout() { if (h) paint(true); },
     key: onKey,
     /** Split or long hands beside the words under the bank's cards, on a phone. */

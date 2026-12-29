@@ -29,7 +29,7 @@ def allin(s, until=None):
     while s.t.hand and s.t.hand.waiting != "runs":
         before, legal = s.view(), s.t.hand.legal()
         if legal.get("draw"): s.act("draw", cards=[]); continue
-        if legal.get("pick"): s.passive(); continue
+        if s.t.passing: s.passive(); continue
         k = legal["raise"]
         s.act(k["kind"], amount=k["max"]) if k else s.passive()
     return before
@@ -52,7 +52,7 @@ def right(p, s, tab, need, when):
         got = ev("[...document.querySelectorAll('#view-players .person')].map(e=>e.querySelector('.num').textContent)")
         need(got == [f"{x['stack']:,}" for x in v["people"]], f"{when}: Players says {got}")
     if tab == "ledger":
-        got = ev("[...document.querySelectorAll('#view-ledger tbody tr')].map(e=>e.children[2].textContent)")
+        got = ev("[...document.querySelectorAll('#view-ledger tbody tr')].filter(e=>e.children.length>2).map(e=>e.children[2].textContent)")
         need(got == [f"{x['stack']:,}" for x in sorted(v["ledger"], key=lambda x: -x["net"])], f"{when}: Ledger says {got}")
 
 
@@ -102,7 +102,10 @@ def told(a):
         elif what == "frozen":
             g.wait_for_timeout(700); p.ws.close(); g.wait_for_timeout(17000)  # nothing more comes: the table finishes with what it has
         elif what == "next":
-            g.wait_for_timeout(700); cut = ev("performance.now()"); s.next(); p.push(); g.wait_for_timeout(18000)  # telling an all in takes about fifteen seconds
+            g.wait_for_timeout(700); cut = ev("performance.now()"); s.next(); p.push()
+            for _ in range(45):  # telling an all in takes about fifteen seconds, with side pots on a busy machine up to thirty
+                g.wait_for_timeout(1000); wrong = []; right(p, s, tab, lambda ok, x: ok or wrong.append(x), "")
+                if not wrong: break
         else: g.wait_for_timeout(30000 if what.startswith("roll") else 17000)
         right(p, s, tab, need, "at the end")
         if what in ("rollcall", "rollfold", "once", "twice", "parts", "fold", "next"):

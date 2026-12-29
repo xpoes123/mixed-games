@@ -11,7 +11,7 @@ from poker.games import READY
 from poker.table import COMMANDS, Clock, SeatRequest, Sweat, Table, digest, parse
 from test_flip_roll import flip
 from test_house import open_bank, table as house_table
-from test_privacy_hands import Referee, neutral, play_hand
+from test_privacy_hands import Referee, neutral, play_hand, salts_in
 from test_server_helpers import FREE, Player, act, actor, join, site, table, wait_for
 from test_table import NOW, add, code, host, make, move, person
 
@@ -150,6 +150,28 @@ def test_the_host_can_turn_it_off_and_nobody_else_starts_it():
 
 
 # --- how long ---
+
+def test_a_refusal_is_the_same_for_everybody():
+    """`stale` says that the hand is over and nothing else, whoever asks about whomever. Before that every refusal here is `illegal`, also while the board may be run twice."""
+    t, leo, (maya, sam, noor) = folded(run_twice="ask")
+    old = t.hand_id
+
+    def answers():
+        return {code(sweat, t, a, b, hand=old) for a in t.people.values() for b in t.people.values() if not (t.hand and b is leo and a is not leo)}
+    while not t.asked:
+        q = t.hand.legal()
+        if q["raise"]:
+            move(t, q["raise"]["kind"], amount=q["raise"]["max"])
+        else:
+            move(t, "call")
+        if not t.asked:
+            assert answers() == {"illegal"}
+    assert answers() == {"illegal"} and {code(sweat, t, p, leo, hand=old) for p in (maya, sam, noor)} == {"illegal"}  # their hands are open to all
+    t.command(sorted(t.asked)[0], {"type": "run_twice", "yes": False}, NOW)
+    while t.hand:
+        t.tick(t.next_at)
+    assert answers() == {"stale"}
+
 
 @pytest.mark.parametrize("end", ["everybody folds", "showdown", "cancelled"])
 def test_it_ends_with_the_hand(end):
@@ -390,6 +412,11 @@ def test_whole_hands_with_shows_in_between_never_leak(tmp_path, monkeypatch, gam
             return len({json.dumps(neutral(q.state, q.state["you"]["seat"]), sort_keys=True) for q in players}) == 1 \
                 and all(x["connected"] for q in players for x in q.state["people"])
 
+        def over(reply, hand):
+            """The one other answer: somebody has just wanted the board run once, and with that the hand was over before this page heard of it."""
+            assert reply["error"] == "stale"
+            wait_for(lambda: (now := players[0].state["hand"])["done"] or now["hand"] != hand["hand"])
+
         def show():
             """Whoever may shows somebody. Everybody else tries, and is refused."""
             hand = players[0].state["hand"]
@@ -401,7 +428,8 @@ def test_whole_hands_with_shows_in_between_never_leak(tmp_path, monkeypatch, gam
             if out and live and rng.random() < .5:
                 a, b = rng.choice(live), rng.choice(out)
                 n = len(ref.sweats[hand["hand"]])
-                assert a.send("sweat", person=b.id, hand=hand["hand"]).get("ok")
+                if not (reply := a.send("sweat", person=b.id, hand=hand["hand"])).get("ok"):
+                    return over(reply, hand)
                 wait_for(lambda: all(any((x["from"], x["to"]) == (a.id, b.id) for x in q.state["sweats"]) for q in players))
                 tally["shown"] += len(ref.sweats[hand["hand"]]) - n
                 tally["all in"] += next(x["all_in"] for x in hand["players"] if x["person"] == a.id)
@@ -414,7 +442,8 @@ def test_whole_hands_with_shows_in_between_never_leak(tmp_path, monkeypatch, gam
                     tally["reload"] += 1
             for a, b in ((x, y) for x in players for y in players):
                 if (a in out or b in live) and rng.random() < .06:
-                    assert a.send("sweat", person=b.id, hand=hand["hand"])["error"] in ("illegal", "stale")  # stale: all in, and on a slow machine the next hand is dealt by now
+                    if (reply := a.send("sweat", person=b.id, hand=hand["hand"]))["error"] != "illegal":
+                        return over(reply, hand)
                     tally["refused"] += 1
 
         def mood():
@@ -423,18 +452,17 @@ def test_whole_hands_with_shows_in_between_never_leak(tmp_path, monkeypatch, gam
             return rng.random() if rng.random() < .5 else .8
 
         def draw(p):
-            if p is None:  # everybody passes cards, and hands are shown while they choose
+            if p is None:  # everybody chooses cards, and hands are shown while they choose
                 turn = players[0].state["hand"]["turn"]
                 for q in [q for q in players if "legal" in q.state]:
                     show()
-                    assert q.send("act", hand=q.state["hand"]["hand"], turn=turn, action="pass", cards=rng.sample(range(5), q.state["legal"]["pick"]["count"])).get("ok")
+                    assert q.send("act", hand=q.state["hand"]["hand"], turn=turn, action=(pick := q.state["legal"]["pick"])["do"],
+                                  cards=rng.sample(range({"discard": 3, "split": 6}.get(pick["do"], 5)), pick["count"])).get("ok")
                 return wait_for(lambda: all(q.state["hand"]["turn"] > turn or q.state["hand"]["done"] for q in players))
             show()
             wait_for(same)
             legal, hand = p.state["legal"], p.state["hand"]
-            if pick := legal.get("pick"):
-                fields = {"action": pick["do"], "cards": rng.sample(range(3 if pick["do"] == "discard" else 6), pick["count"])}
-            elif legal["draw_keep"]:
+            if legal["draw_keep"]:
                 fields = {"action": "draw_keep", "keep": rng.random() < .5}
             else:
                 n, first = rng.randrange(6), legal["draw"].get("from", 0)
@@ -463,7 +491,7 @@ def test_whole_hands_with_shows_in_between_never_leak(tmp_path, monkeypatch, gam
                 seen += any("cards" in x for x in m["sweats"])
                 frames += 1
             else:
-                assert not [x for deck in ref.secret.values() for x in deck if x in text]
+                assert not salts_in(text, ref.salts().keys())
     assert frames > 200 and seen > 8
 
     # The referee can fail: the cards that one person was sent, put into what another one got.

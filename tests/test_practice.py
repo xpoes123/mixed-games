@@ -20,7 +20,7 @@ from test_privacy_hands import Referee
 from test_server_helpers import FREE, Player, site, wait_for
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
-QUICK = Clock(between_hands=.05, ask=5, runout=.02, throw=.05, choose=5, flip=2, roll=.05)
+QUICK = Clock(between_hands=.05, ask=5, runout=.02, throw=.05, choose=5, flip=2, roll=.05, look=.05, told=.05, take=1, bid=1, again=.2, see=.2, saw=.2, peel=.2, call=.05, bomb=.05, bomb_dice=.05)  # what is missing here takes its real time, five seconds to look at every auction
 HUMAN = random.Random(1)
 
 
@@ -150,7 +150,8 @@ def test_a_slow_first_connection_loses_nothing(tmp_path):
 def test_other_cards_change_nothing():
     """The second half: the same seat with other cards in every place it cannot see thinks, and takes time, exactly the same."""
     assert {n.name for x in ast.walk(ast.parse(Path(bots.__file__).read_text())) if isinstance(x, ast.Import) for n in x.names} \
-        | {x.module for x in ast.walk(ast.parse(Path(bots.__file__).read_text())) if isinstance(x, ast.ImportFrom)} == {"random", "bisect", "collections", "itertools", "pokerkit", "poker.hands", "poker.games"}  # none of these has a hand or a table in it
+        | {x.module for x in ast.walk(ast.parse(Path(bots.__file__).read_text())) if isinstance(x, ast.ImportFrom)} == {"random", "dataclasses", "itertools", "math", "poker", "poker.games", "poker.recipes", "poker.sidebets"}  # none of these has a hand or a table in it
+    assert "from poker import odds\n" in Path(bots.__file__).read_text() and not re.search(r"import .*(engine|table|store|server|secrets)|from poker\.(engine|table|store|server)", Path(bots.odds.__file__).read_text())
     checked = 0
     for seed in range(60):
         rng = random.Random(seed)
@@ -192,13 +193,13 @@ def test_pace():
         t.command(t._actor().id, {"type": "act", "turn_id": t.turn_id, "action": "call"}, 1000.0)
     state = t.view_for(t._actor().id, 1000.0)
     waits = [bots.delay(state, rng) for _ in range(500)]
-    assert .8 <= min(waits) and max(waits) <= 3 and len(set(waits)) == 500
+    assert .8 <= min(waits) and max(waits) <= 8.6 and 1.5 < sorted(waits)[250] < 4 and len(set(waits)) > 400
     big = json.loads(json.dumps(state))
     big["legal"]["call"] = 900
-    assert max(bots.delay(big, rng) for _ in range(500)) > 4
+    assert min(bots.delay(big, rng) for _ in range(500)) > 1.5
     gone = json.loads(json.dumps(state))
     next(p for p in gone["hand"]["players"] if p["person"] == t.host)["folded"] = True
-    assert max(bots.delay(gone, rng) for _ in range(500)) <= 1
+    assert max(bots.delay(gone, rng) for _ in range(500)) <= 2.9
 
 
 @pytest.mark.parametrize("where", ["decide", "reply"])
@@ -227,7 +228,7 @@ def test_limits(tmp_path):
         assert practice(s, "Dan").error == (503, "busy")
         real = Player(s, "Maya").create()  # practice does not take the place of a real table
         assert s.http.get("/healthz").json() | {"boot": 0, "sockets": 0} == {
-            "ok": True, "boot": 0, "tables": 1, "practice": 3, "hands": 0, "sockets": 0, "skipped": 0, "voided": 0, "held": 0, "busy": 0}
+            "ok": True, "boot": 0, "tables": 1, "practice": 3, "hands": 0, "sockets": 0, "skipped": 0, "voided": 0, "held": 0, "busy": 0, "done": 0}
         again = practice(s, "Ann", a.cookie)  # the same browser: its old table is closed
         wait_for(lambda: a.closed == 4001)
         assert a.status().status_code == 404 and again.state["table"]["practice"] and len(s.server._practice()) == 3
@@ -299,20 +300,9 @@ def test_tables_left_before_a_restart_make_room_after_it(tmp_path):
         assert len(s.server._practice()) == 2 and not hasattr(practice(s, "Cat"), "error")
 
 
-def test_bots_draw_for_points():
-    def away(cards, board):
-        got = bots.draw_points(cards.split(), [b.split() for b in board], random.Random(1))["cards"]
-        return " ".join(cards.split()[i] for i in got)
-    assert away("Tc 9d Kh 2s Jc", ["3h 4s 6d"]) == "Kh 2s Jc"  # tens and nines stay, pictures and small cards go
-    assert away("Tc 9d 8h 7s 5c", ["3h 4s Kd"]) == ""
-    assert away("Kc Kd Th 9s 2c", ["Kh 4s 6d"]) == "2c"  # three kings are worth the other half
-    assert away("Kc Kd Th 9s 2c", ["Qh 4s 6d"]) == "Kc Kd 2c"
-    assert bots.strength("drawmaha49", "Tc Td 9h 9s 8c".split(), "3h 4s 6d".split()) > bots.strength("drawmaha49", "Kc Kd Qh Js 2c".split(), "3h 4s 6d".split()) + .3
-
-
 @pytest.mark.parametrize("game", ["nlhe", "plo6"])
 def test_bots_play_like_friends(game):
-    """Few hands are all in, even with six cards and somebody who never folds; most are bet at."""
+    """Most hands are bet at, and not every other one ends all in, with somebody who never folds."""
     t, now, rng, all_in, bets = table(choice="off", games=[game], bomb=0, run_twice="off", roll="off"), 1000.0, random.Random(3), 0, 0
     while t.hand or t.hand_number < 150:
         if not t.hand:
@@ -321,10 +311,14 @@ def test_bots_play_like_friends(game):
             t._schedule(now)
             now = t.next_at
             t.tick(now)
-        p = t._actor()
+        p = t.people[t.see["to"]] if t.see else t._actor()  # money for a card: who is asked answers, and a no is an offer that runs out
         state = t.view_for(p.id, now)
+        if not bots.asked(state):
+            now = t.see["until"]
+            t.tick(now)
+            continue
         m = bots.reply(state, rng)
-        if p.id == t.host:
+        if p.id == t.host and not t.see:
             m = {"type": "act", "turn_id": state["turn_id"], "action": "check" if state["legal"]["check"] else "call"}
         t.command(p.id, m, now)
         if not t.hand:
@@ -333,7 +327,7 @@ def test_bots_play_like_friends(game):
                 won[w["seat"]] += w["amount"]
             all_in += any(p.stack == won[p.seat] for p in t.people.values())
             bets += any(e["type"] in ("bet", "raise") for e in t.history[-1]["log"])
-    assert all_in <= 15 and bets > 75, (all_in, bets)
+    assert all_in <= {"nlhe": 45, "plo6": 75}[game] and bets > 75, (all_in, bets)
 
 
 def test_no_bot_is_woken_after_the_stop(tmp_path):

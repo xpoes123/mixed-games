@@ -1,6 +1,6 @@
 """Everything on at once, on the real page: a merge can break two features only where they meet, and their own checks do not see that.
   ~/code/games/games/venv/bin/python tools/check_together.py [--out DIR] [--size NAME] [--only all flip back]
-all: rake, squid, 7-2, bounty card, hot streak and bombs: the line on the felt on arrival and after each change, menu, settings, rules, hands, ledger, settle up.
+all: rake, squid, bounty card, hot streak and bombs: the line on the felt on arrival and after each change, menu, settings, rules, hands, ledger, settle up.
 flip: a flip for a stack, with rake and everybody's "always twice".   back: coming back with chips where there is a credit line, seen by both sides.
 The hand history of such a table: tools/check_history.py --all-on. Get 0 problems, then LOOK at the pictures. A new feature that a table can have goes in ON and LINE."""
 import argparse
@@ -14,30 +14,28 @@ from check_table import MEASURE, SAME, Browser, SeatRequest, Sim, digest, parse 
 from check_auction import CHECK as LOTS  # noqa: E402  what must be true while bids and picks are open
 from playwright.sync_api import sync_playwright  # noqa: E402
 
-ON = {"rake": 5, "rake_cap": 30, "bounty": 15, "bounty_card": 25, "hot_streak": 10, "side": "squid", "side_amount": 20, "side_cap": 3, "choice": "hand", "bomb": 3, "credit": 5000, "run_twice": "ask"}
-OFF = {"rake": 0, "bounty": 0, "bounty_card": 0, "hot_streak": 0, "side": "off"}
-LINE = {"rake": ("Rake", "Rake 5%, up to 30"), "bounty": ("7-2 bounty", "7-2 bounty 15"), "bounty_card": ("Bounty card", "Bounty card 25"), "hot_streak": ("Hot streak", "Hot streak 10"), "side": ("Squid", "Squid 20, up to 3 each")}
+ON = {"rake": 5, "rake_cap": 30, "bounty_card": 25, "hot_streak": 10, "side": "squid", "side_amount": 20, "squids": 8, "choice": "hand", "bomb": 3, "credit": 5000, "run_twice": "ask"}
+OFF = {"rake": 0, "bounty_card": 0, "hot_streak": 0, "side": "off"}
+LINE = {"rake": "Rake", "bounty_card": "Bounty card", "hot_streak": "Hot streak", "side": "Squid"}
 GAMES = ["nlhe", "plo", "drawmabacc", "pass49", "auctionplo", "crayfish"]
 
 
-def line(on, narrow):
-    """What the felt says, worked out a second time."""
-    L = [LINE[k] for k in LINE if k in on]
-    if narrow and len(L) > 3: return f"{len(L) - ('rake' in on)} side games" + " and rake" * ("rake" in on)
-    if narrow and len(L) > 1: return " ".join(a for a, _ in L)
-    return ", ".join(b for _, b in L) or "No side games, no rake"
+def line(on):
+    """What stands under the name of the game, worked out a second time."""
+    L = [LINE[k] for k in ("side", "bounty_card", "hot_streak", "bounty", "rake") if k in on]
+    return ", ".join([x if not i else x[0].lower() + x[1:] for i, x in enumerate(L[:2])]) + (f" +{len(L) - 2}" if len(L) > 2 else "")
 
 
 def table(**kw):
     """Everything set by the host between two hands, then the next hand."""
     s = Sim(6, **kw)
     while s.t.hand: s.act("fold")
-    s.t.command(s.t.host, {"type": "settings", **ON, "games": GAMES}, s.now)
+    s.t.command(s.t.host, {"type": "settings", **ON, "games": GAMES}, s.now); s.all_in()
     return s
 
 
-def deal(s, game="nlhe", bomb=False):
-    for on in (False, True): s.t.command(s.t.host, {"type": "last_round", "on": on}, s.now)  # it runs all along, and starts over so that it does not end the check
+def deal(s, game="nlhe", bomb=False, last=True):
+    for on in (False, True) if last else (): s.t.command(s.t.host, {"type": "last_round", "on": on}, s.now)  # it runs all along, and starts over so that it does not end the check
     for _ in range(60):
         if s.t.hand: return
         if s.t.choosing: s.t.command(s.t.choosing["person"], {"type": "choose_game", "game": game, "bomb": bomb}, s.now)
@@ -58,7 +56,7 @@ def check(size, out, part):
         def fits(when):
             wide = ev("()=>[...document.querySelectorAll('dialog[open],#panel .view:not([hidden]),#panel td,#panel th,dialog[open] li,dialog[open] summary')].filter(e=>e.getClientRects().length&&e.scrollWidth>e.clientWidth+1).map(e=>e.textContent.slice(0,40))")
             need(not wide, f"{when}: wider than its place: {wide}")
-        host = lambda s, **m: s.t.command(s.t.host, m, s.now)
+        host = lambda s, **m: (s.t.command(s.t.host, m, s.now), m["type"] == "settings" and s.all_in())
         def shut():
             for _ in range(2): g.keyboard.press("Escape"); g.wait_for_timeout(200)
         try:
@@ -72,28 +70,28 @@ def check(size, out, part):
 
 def everything(p, g, ev, need, shot, words, settled, fits, host, shut):
     s = p.sim = table(); s.t.tick(s.now); narrow = p.w < p.h  # the upright table
-    deal(s); s.version = 100; p.still(s.view()); g.wait_for_timeout(300)
-    need(words(".msg") == line(ON, narrow), f"on arrival: {words('.msg')!r}, not {line(ON, narrow)!r}"); shot("arrival")
+    deal(s, last=False); s.version = 100; p.still(s.view()); g.wait_for_timeout(300)  # the last round takes the place of this line
+    need(line(ON) in words("#game small"), f"on arrival: {words('#game small')!r}, not {line(ON)!r}"); shot("arrival")
     # Each of them goes, and comes back: the line names what is left.
     left = dict(ON)
-    for k in list(LINE) + ["bounty", "rake", "side"]:
+    for k in list(LINE) + ["bounty_card", "rake", "side"]:
         left.pop(k) if k in left else left.update({k: ON[k]})
         while s.t.hand: s.act("fold")  # what the host changes in a hand counts from the next one, and is said there
-        host(s, type="settings", **{**OFF, **{x: left[x] for x in left if x in OFF}}); deal(s); p.push(); g.wait_for_timeout(2000)
-        want = line(left, narrow)
+        host(s, type="settings", **{**OFF, **{x: left[x] for x in left if x in OFF}}); deal(s, last=False); p.push(); g.wait_for_timeout(2000)
+        want = line(left)
         for _ in range(60):  # first it says which game was chosen
-            if words(".msg") == want: break
+            if want in words("#game small"): break
             g.wait_for_timeout(100)
-        need(words(".msg") == want, f"with {[x for x in LINE if x in left]}: {words('.msg')!r}, not {want!r}"); shot("without-" + "-".join(x for x in LINE if x not in left))
+        need(want in words("#game small"), f"with {[x for x in LINE if x in left]}: {words('#game small')!r}, not {want!r}"); shot("without-" + "-".join(x for x in LINE if x not in left))
     while s.t.hand: s.act("fold")
-    host(s, type="settings", **{k: ON[k] for k in (*OFF, "side_amount", "side_cap", "rake_cap")}); deal(s); p.still(s.view())
+    host(s, type="settings", **{k: ON[k] for k in (*OFF, "side_amount", "squids", "rake_cap")}); deal(s); p.still(s.view()); g.wait_for_timeout(300); need("more hands" in words("#game small"), "the last round is not named")
     # The rules behind the name of the game, and the host's form.
     g.locator("#game").click(); g.wait_for_timeout(400); fits("menu"); shot("menu"); shut()
     g.keyboard.press("w"); g.wait_for_timeout(400); said = words("dialog[open]")
-    for x in ("Rake, 5%, up to 30", "7-2 bounty, 15", "Bounty card, 25", "Hot streak, 10", "Squid, 20", "Bomb pot"): need(x in said, f"the rules do not name {x!r}")
+    for x in ("Rake, 5%, up to 30", "Bounty card, 25", "Hot streak, 10", "Squid, 20", "Bomb pot"): need(x in said, f"the rules do not name {x!r}")
     for x in ("Rake", "Bounty card", "Hot streak", "Squid"): g.locator("dialog[open] summary", has_text=x).click(); g.wait_for_timeout(120); fits("rules of " + x); shot("rules-" + x.replace(" ", "-").lower())
-    shut(); g.keyboard.press("s"); g.get_by_role("tab", name="Host").click(); g.wait_for_timeout(400); fits("settings"); shot("settings")
-    shown = ev("[...document.querySelectorAll('#set-host input[inputmode]')].filter(e=>e.checkVisibility()).map(e=>e.value)"); need({"15", "25", "10", "20", "30"} <= set(shown), f"the host's form shows {shown}"); shut()
+    shut(); p.setting(); g.wait_for_timeout(200); fits("settings"); shot("settings")
+    shown = ev("Object.fromEntries([...document.querySelectorAll('#set-host button.set')].filter(e=>e.checkVisibility()).map(e=>[e.querySelector('b').firstChild.textContent,e.lastChild.textContent]))"); need({"Extras": "Squid, bounty card +2", "Rake": "5%, up to 30"}.items() <= shown.items(), f"the host's lines show {shown}"); shut()
     lots = lambda when: need(not (bad := ev(LOTS)["errors"]), f"{when}: {bad}")
     # Hands played through: plain, a bomb pot, and three parts. The seats, the chips and the ledger agree at each end.
     for n, (game, bomb) in enumerate((("nlhe", False), ("nlhe", True), ("plo", True), ("drawmabacc", False), ("pass49", False), ("auctionplo", False), ("auctionplo", True), ("crayfish", False), ("crayfish", True), ("nlhe", False))):
@@ -165,7 +163,9 @@ def flip(p, g, ev, need, shot, words, settled, fits, host, shut):
 def back(p, g, ev, need, shot, words, settled, fits, host, shut):
     s = p.sim = table(stacks=[2000, 1240, 2000, 2000, 2000, 2000]); t, who = s.t, s.ids[1]; deal(s); s.version = 100
     while t.hand: s.act("fold")
-    has, name = t.people[who].stack, t.people[who].name; t.command(who, {"type": "leave"}, s.now); p.still(s.view())
+    name = t.people[who].name; t.command(who, {"type": "leave"}, s.now); p.still(s.view())
+    has = next(x["stack"] for x in t.gone if x["person"] == who) - t.aside.get(who, 0)  # their part in the squid round stays in it
+    need(has < 1240, "nothing was set aside for the squid round")
     # Their own page. It has no seat, so the answer of the server is put there.
     q = g.context.browser.new_context(viewport=g.viewport_size, device_scale_factor=1).new_page()
     # The browser's files come from the first page's routes.

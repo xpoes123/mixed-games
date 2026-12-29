@@ -11,6 +11,8 @@ const TURN = { 1: [0, 0], 2: [0, -90], 3: [-90, 0], 4: [90, 0], 5: [0, 90], 6: [
 export const left = (h, board) => (h?.dice ? board.filter((_, i) => !h.dice.out.includes(i)) : board);
 /** Are there dice that this page has not shown? `seen`: how many it has. */
 export const toThrow = (h, seen) => (h?.dice ? h.dice.seals.length - seen : 0);
+/** Is there anything left that a rabbit hunt could show? `all`: how many cards the whole board has. On Crayfish's river only dice are. */
+export const huntable = (h, all) => h.board.length < all || toThrow(h, h.dice?.thrown.length) > 0;
 
 /** Turns a card of the board face down, or back up when `n` is 0. It keeps the number of the die that did it. */
 export function setOut(c, n) {
@@ -24,13 +26,11 @@ export function setOut(c, n) {
 }
 
 export function mountDie(k) {
-  let el = null;
-  const clear = () => { el?.remove(); el = null; };
-  function roll(n) {
-    clear();
-    if (k.rushing()) return;
-    const [x, y] = k.spot(), [rx, ry] = TURN[n], from = k.geo().big ? 190 : 120;
-    el = document.createElement("div");
+  let el = null, all = [];
+  const clear = () => { el?.remove(); el = null; all.forEach((e) => e.remove()); all = []; };
+  /** A die that comes from `dx`, `dy` away and stops at x, y with n on top. */
+  function toss(x, y, n, dx, dy, hop) {
+    const [rx, ry] = TURN[n], el = document.createElement("div");
     el.className = "die at";
     el.setAttribute("aria-hidden", "true");
     el.innerHTML = `<div>${[1, 2, 3, 4, 5, 6].map(pips).join("")}</div>`;
@@ -38,14 +38,24 @@ export function mountDie(k) {
     k.put(el, x, y, 7);
     const cube = el.firstChild, end = `rotateX(${rx}deg) rotateY(${ry}deg)`;
     cube.style.transform = end;
-    if (k.calm || document.hidden) return;
-    // In from the right in two short hops, slower and slower.
-    const at = (dx, dy) => `translate(${x + dx}px,${y + dy}px)`;
-    el.animate([{ transform: `${at(from, -46)} rotate(150deg)`, opacity: 0, easing: "ease-in" }, { opacity: 1, offset: 0.08 }, { transform: `${at(from * 0.6, 0)} rotate(80deg)`, offset: 0.3, easing: "ease-out" },
-      { transform: `${at(from * 0.36, -15)} rotate(48deg)`, offset: 0.46, easing: "ease-in" }, { transform: `${at(from * 0.17, 0)} rotate(26deg)`, offset: 0.62, easing: "ease-out" }, { transform: `${at(0, 0)} rotate(7deg)` }], { duration: THROW });
+    if (k.calm || document.hidden) return el;
+    // In two short hops, slower and slower.
+    const at = (q, up) => `translate(${x + dx * q}px,${y + dy * q - up}px)`;
+    el.animate([{ transform: `${at(1, hop)} rotate(150deg)`, opacity: 0, easing: "ease-in" }, { opacity: 1, offset: 0.08 }, { transform: `${at(0.6, 0)} rotate(80deg)`, offset: 0.3, easing: "ease-out" },
+      { transform: `${at(0.36, hop / 3)} rotate(48deg)`, offset: 0.46, easing: "ease-in" }, { transform: `${at(0.17, 0)} rotate(26deg)`, offset: 0.62, easing: "ease-out" }, { transform: `${at(0, 0)} rotate(7deg)` }], { duration: THROW });
     cube.animate([{ transform: `rotateX(${rx + 540}deg) rotateY(${ry - 720}deg)` }, { transform: end }], { duration: THROW, easing: "cubic-bezier(.25,.5,.35,1)" });
+    return el;
+  }
+  function roll(n) {
+    clear();
+    if (!k.rushing()) el = toss(...k.spot(), n, k.geo().big ? 190 : 120, 0, 46);
   }
   const THROW = 850;
+  /** Dice bomb: everybody's die at once, each from the seat of its owner to the place of their bet. `L`: [[x, y], [x, y] of the seat, n]. */
+  const together = (L) => [
+    [() => { clear(); if (!k.rushing()) all = L().map(([[x, y], [sx, sy], n]) => toss(x, y, n, sx - x, sy - y, 24)); }, THROW],
+    [() => { if (!k.rushing()) snd.knock(0.5, 0.8); }, 650],
+  ];
   /** The steps of one throw. `cards()`: those it takes out, none if there is nothing to take. DIE in poker/table.py has the same time. */
   const steps = (n, cards, again) => [
     [() => roll(n), THROW],
@@ -60,5 +70,5 @@ export function mountDie(k) {
     [() => { const L = cards(); L.forEach((c) => setOut(c, n)); if (L.length && !k.rushing()) snd.flip(0.5); if (L.length) clear(); }, 350],
     [() => { clear(); k.after(); }, 200],
   ];
-  return { steps, clear };
+  return { steps, together, clear };
 }

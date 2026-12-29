@@ -8,6 +8,7 @@ from pathlib import Path
 
 import check_table
 from check_table import FLIPS, MEASURE, READY, SAME, SIZES, Browser, Sim, sync_playwright
+from poker.games import FAMILY
 
 FIVE = {"360x560": (360, 560), "390x664": (390, 664), "740x360": (740, 360), "820x1100": (820, 1100), "1366x768": (1366, 768)}
 SIZES.update(FIVE)
@@ -15,8 +16,8 @@ check_table.PHONES |= {"360x560", "390x664", "740x360"}
 LONG = ["Wilhelmina Overstreet", "Maximiliana Fairweather", "Bartholomew Longname", "Christopherson Abernathy", "Konstantin Wolfeschlegel", "Alexandrina Featherstone"]
 LONG = [n[:20].strip() for n in LONG]
 FITS = """()=>{const d=document.querySelector('dialog[open]'),r=d.getBoundingClientRect(),E=[];if(d.scrollHeight>d.clientHeight+1)E.push('scrolls by '+(d.scrollHeight-d.clientHeight));if(d.scrollWidth>d.clientWidth)E.push('too wide');
-  if(r.top<0||r.bottom>innerHeight+1)E.push('off the screen');for(const e of d.querySelectorAll('.flips span,.stacks span,.btn,.modes button,.cards button')){const b=e.getBoundingClientRect();if(b.height&&b.height<40)E.push('small: '+e.textContent)}
-  for(const e of d.querySelectorAll('.stacks small,.flips span,.modes button,.game b'))if(e.scrollWidth>e.clientWidth+1)E.push('cut: '+e.textContent);return E}"""
+  if(r.top<0||r.bottom>innerHeight+1)E.push('off the screen');for(const e of d.querySelectorAll('.flips span,.stacks span,.btn,button.tile,.mix-rows button')){const b=e.getBoundingClientRect();if(b.height&&b.height<40)E.push('small: '+e.textContent)}
+  for(const e of d.querySelectorAll('.stacks small,.flips span,.tile b,.game b'))if(e.scrollWidth>e.clientWidth+1)E.push('cut: '+e.textContent);return E}"""
 CELLS = "[...document.querySelectorAll('dialog[open] .stacks label')].map(e=>[e.querySelector('b').textContent,e.querySelector('small').textContent,e.querySelector('input').checked,e.querySelector('input').disabled])"
 
 
@@ -49,10 +50,10 @@ def check(pw, name, out, mode):
 
     # The game: what comes without a choice first, Omaha opens into its numbers of cards, and it goes back by itself.
     if many:
-        on, grid = "document.querySelector('dialog[open] .game b').textContent", "[...document.querySelectorAll('dialog[open] .modes button')].map(e=>e.textContent)"
+        on, grid = "document.querySelector('dialog[open] .game b').textContent", "[...document.querySelectorAll('dialog[open] .tile b')].map(e=>e.textContent)"
         g.keyboard.press("Shift+F"); g.wait_for_timeout(400); need(ev(on) == "Hold'em", "the game at first: " + ev(on)); g.click("dialog[open] .game"); g.wait_for_timeout(100); fits("games"); shot("g-games")
-        L = ev(grid); need(L[0] == "Hold'em" and L[-1] == "Random" and len(L) == 14 and ev("document.querySelector('dialog[open] .modes [aria-pressed=true]').textContent") == "Hold'em", f"the games: {L}")
-        g.click("dialog[open] .modes button:has-text('Omaha') >> nth=0"); g.wait_for_timeout(100); fits("cards"); shot("g-cards"); g.click("dialog[open] .modes button:has-text('SOHE')"); g.wait_for_timeout(100); fits("kinds of SOHE"); shot("g-sohe"); g.click("dialog[open] .modes button:has-text('Omaha') >> nth=0"); g.click("dialog[open] .cards button:has-text('6')"); g.wait_for_timeout(100)
+        L = ev(grid); need(L[0] == "Hold'em" and len(L) == len({FAMILY.get(x, x) for x in READY}) and ev("document.querySelector('dialog[open] .tile[aria-pressed=true]').querySelector('b').textContent") == "Hold'em", f"the games: {L}")
+        g.locator("dialog[open] .tile[data-id=plo5],dialog[open] .tile[data-id=plo6],dialog[open] .tile[data-id=plo]").first.click(); g.click("dialog[open] .game"); g.click("dialog[open] [data-t=plo6]"); g.wait_for_timeout(100); fits("cards"); shot("g-cards"); g.get_by_role("button", name="Take this game").click(); g.wait_for_timeout(100)
         need(ev(on) == "PLO6" and g.is_visible("dialog[open] .flips"), "after a number of cards: " + ev(on)); g.keyboard.press("Escape"); g.wait_for_timeout(200)
     else: g.keyboard.press("Shift+F"); g.wait_for_timeout(300); need(not ev("!!document.querySelector('dialog[open] .game')"), "a choice of one game"); g.keyboard.press("Escape"); g.wait_for_timeout(200)
 
@@ -81,7 +82,7 @@ def check(pw, name, out, mode):
     s.t.command(s.ids[0], {"type": "flip_start", "amount": 500 * k}, s.now); p.push(); g.wait_for_timeout(350); v = s.view(); plain = names_of(ev(SAME, v) + ev(MEASURE, v))
     s.t.command(s.t.host, {"type": "flip_cancel"}, s.now); s.t.flip_wait = {}; p.push(); g.wait_for_timeout(2600)
     g.keyboard.press("Shift+F"); g.wait_for_timeout(300); g.locator("dialog[open] .stacks label").nth(1).click()
-    if many: g.click("dialog[open] .game"); g.click("dialog[open] .modes button:has-text('%s')" % ("Random" if game == "random" else "Tic Tac Bacc")); g.wait_for_timeout(100); need(ev(CELLS)[1][2], "picking a game forgets the stack"); shot("g-picked")
+    if many: g.click("dialog[open] .game"); g.click("dialog[open] .games button:has-text('%s')" % ("Random" if game == "random" else "Tic Tac Bacc")); g.wait_for_timeout(100); need(ev(CELLS)[1][2], "picking a game forgets the stack"); shot("g-picked")
     g.keyboard.press("Enter"); g.wait_for_timeout(350); word = msg(); settled("who, later", plain); g.wait_for_timeout(2100)
     m = p.sent[-1] if p.sent else {}; need(m.get("type") == "flip_start" and m.get("of") == s.ids[1] and m.get("game") == game, f"sends {m}")
     called = {"tictacbacc": "Tic Tac Bacc", "random": "a random game"}.get(game, ""); f = called and called + " "; cap = lambda t: t[0].upper() + t[1:]

@@ -200,7 +200,7 @@ def test_a_hand_by_the_old_rules_is_cancelled_after_the_update():
     t = at_the_pass(3)
     state, hand = json.loads(json.dumps(t.dump()))
     assert hand["v"] == 2 and Table.load(state, hand, t.clock, NOW).hand
-    with pytest.raises(ValueError, match="rules of this game have changed"):
+    with pytest.raises(ValueError, match="older rules"):
         Table.load(state, hand | {"v": 1}, t.clock, NOW)
     server = SimpleNamespace(voided=0, config=SimpleNamespace(clock=t.clock))
     u = Server._load(server, state, hand | {"v": 1}, NOW)
@@ -503,9 +503,6 @@ def test_a_hand_that_is_shown_says_nothing_of_the_pass():
 
 def test_bots_pass_and_play_hands_to_the_end():
     rng = random.Random(5)
-    assert sorted(bots.give(["Tc", "Kd", "9h", "Qs", "Th"], 2, [[]])) == [1, 3]
-    assert sorted(bots.give(["Kc", "Kd", "2h", "3s", "9h"], 2, [["Kh", "Ks", "5d"]])) == [3, 4]
-    assert sorted(bots.give(["Kc", "Qd", "Jh", "Ts", "9h"], 2, [])) == [3, 4], "nearer to none than to the most"
     t = make(4, games=["pass49"], double=True)
     host(t, "start")
     now, passes = NOW, 0

@@ -53,13 +53,13 @@ def walk(p, size, d):
         if pin: g.locator("#ask-more summary").click(); g.fill("#ask [name=pin]", pin)
         press(g, "Ask for a seat"); says(g, "Asking Maya"); notice(host, f"{name} wants a seat", "Approve"); seated(g); return g
     def pin_dialog(g, name, **fields):
-        g.keyboard.press("Escape"); g.locator("#nav-settings").click(); g.locator("#panel").get_by_role("button", name=name, exact=True).click()
+        g.keyboard.press("Escape"); g.locator("#nav-settings:visible, #nav-table:visible").first.click(); g.locator("#tab-settings").is_visible() and g.locator("#tab-settings").click(); g.locator("#panel").get_by_role("button", name=name, exact=True).click()
         for label, value in fields.items(): g.locator("dialog[open]").get_by_label({"old": "The PIN you have now", "new": re.compile("^(New|6-digit) PIN")}[label]).fill(value)
 
     try:
         time.sleep(1.5)
         host = person(); host.goto(base + "/"); need(not host.locator("#mine").is_visible(), "a way back for somebody who never played")
-        f = host.locator("#create"); f.locator("[name=name]").fill("Maya"); f.locator("[name=title]").fill("Friday night"); f.locator("[name=pin]").fill("135790"); f.locator("button.white").click()
+        f = host.locator("#create"); f.locator("[name=name]").fill("Maya"); f.locator("[name=title]").fill("Friday night"); f.locator("[name=pin]").fill("135790"); f.get_by_text("Simple", exact=True).click(); f.locator("button.white").click()
         host.wait_for_url("**/t/*"); url = host.url; seated(host)
         g = person(); g.goto(url); says(g, "Friday night"); snap(g, "link"); press(g, "Take a seat"); snap(g, "take-a-seat"); press(g, "Back"); press(g, "Watch"); snap(g, "watch")
         g.evaluate("document.getElementById('ask-more').open=true"); need(not g.locator("#ask [name=stack]").is_visible(), "a buy-in for somebody who watches"); press(g, "Back"); says(g, "Friday night"); g.close()
@@ -97,7 +97,7 @@ def walk(p, size, d):
         d.get_by_text("You come back with 1,000, what you left with.").wait_for(); need(not d.get_by_label("Buy-in", exact=True).count(), "a buy-in for who watches and has chips"); snap(leo, "from-watching")
         press(leo, "Ask"); notice(host, "who is watching, is back with 1,000, what they left with", "Approve"); leo.locator(".seatme").wait_for(state="hidden"); seated(leo)
         # removed
-        host.keyboard.press("Escape"); host.locator("#nav-players").click(); r = host.locator("#panel .person", has_text="Leo"); r.locator("button.small").click(); r.get_by_role("button", name=re.compile("^Remove")).click(); press(host, "Remove")
+        host.keyboard.press("Escape"); host.locator("#nav-players:visible, #nav-table:visible").first.click(); r = host.locator("#panel .person", has_text="Leo"); r.locator("button.small").click(); r.get_by_role("button", name=re.compile("^Remove")).click(); press(host, "Remove")
         says(leo, "You were removed"); snap(leo, "removed"); need("Ask again in" in leo.inner_text("#say-do"), "no countdown"); leo.goto(base + "/"); leo.wait_for_timeout(500); need(not leo.locator("#mine").is_visible(), "a way back to a seat that is gone")
         leo.evaluate("localStorage.clear()"); leo.goto(url); press(leo, "Ask again"); leo.get_by_text("It is too early").wait_for(); snap(leo, "too-early")
         kept = host.evaluate("JSON.stringify(localStorage)"); need("135790" not in kept, "a PIN is kept in the browser")

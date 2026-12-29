@@ -4,6 +4,8 @@ import hmac
 import secrets
 from dataclasses import asdict, dataclass
 
+from poker.done import WATCH_AFTER
+
 MAX_WATCHERS = 10
 
 
@@ -38,7 +40,7 @@ class WatchTable:
     def watch_view(self, watcher_id: str, now: float) -> dict:
         from poker.table import WATCH_COMMANDS
         w = self.watchers[watcher_id]
-        return {**self.public_view(now), "you": {"id": w.id, "name": w.name, "watching": True, "can": list(WATCH_COMMANDS),
+        return {**self.public_view(now), "you": {"id": w.id, "name": w.name, "watching": True, "can": [kind for kind in WATCH_COMMANDS if not self.over or kind in WATCH_AFTER],
                                                  "asked": self._request_of(w.token) is not None,
                                                  "back": self._own_back(w.token)}}  # what they will sit down with, if they left with chips
 
@@ -52,6 +54,8 @@ class WatchTable:
         kind = raw.pop("type", None)
         if not isinstance(kind, str) or kind not in WATCH_COMMANDS:
             raise _no("forbidden" if isinstance(kind, str) and kind in COMMANDS else "unknown_type")
+        if self.over and kind not in WATCH_AFTER:
+            raise _no("done")
         return getattr(self, f"_watcher_{kind}")(w, parse(WATCH_COMMANDS[kind], raw), now) or {}
 
     # ---- coming
@@ -118,7 +122,7 @@ class WatchTable:
         self._ask(w.token, w.name, m.stack, m.limit, m.note, w.pin, now)
 
     def _watcher_move(self, w: Watcher, m, now: float) -> dict:
-        return self._move_link(w, now)
+        return self._move_link(w, m, now)
 
     def _watcher_leave(self, w: Watcher, m, now: float) -> None:
         self._say(now, f"{w.name} stopped watching")

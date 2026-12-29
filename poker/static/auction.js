@@ -25,7 +25,7 @@ export function mountAuction(k) {
       const cols = Math.ceil(n / rows), w = Math.min(g.big ? 78 : 54, (W - (cols - 1) * gap) / cols, (bottom - top - (rows - 1) * gap) / rows / 1.4);
       if (!best || w > best.w * 1.08) best = { rows, cols, w };
     }
-    const { rows, cols, w } = best, high = rows * w * 1.4 + (rows - 1) * gap, y = (top + bottom) / 2, half = (cols * w + (cols - 1) * gap) / 2;
+    const { rows, cols, w } = best, high = rows * w * 1.4 + (rows - 1) * gap, y = (top + (tag && high <= bottom - tag - top ? bottom - tag : bottom)) / 2, half = (cols * w + (cols - 1) * gap) / 2;
     return { w, half, top: y - high / 2, bottom: y + high / 2, at(lot) {
       const row = Math.floor(lot / cols), here = row < rows - 1 ? cols : n - cols * (rows - 1);
       return [g.cx + (lot % cols - (here - 1) / 2) * (w + gap), y - high / 2 + w * .7 + row * (w * 1.4 + gap) - (wish === lot ? 7 : 0), 0, 1];

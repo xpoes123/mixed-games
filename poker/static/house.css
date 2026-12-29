@@ -15,8 +15,10 @@
 .ptable.large .total span { font-size: 14px; line-height: 20px; padding: 0 7px; }
 .ptable .chips .on { position: absolute; left: calc(var(--half) + 6px); top: 8px; font-size: 12px; line-height: 14px; font-weight: 600; color: #ffffffd0; text-shadow: 0 1px 2px #000b; }
 .ptable .chips .on:empty { display: none; }
+.ptable .chips .on span { display: block; white-space: nowrap; }
+.ptable .chips .on .won { color: #fff; font-weight: 700; }
 .ptable.large .chips .on { top: 11px; }
-.ptable .chips.left .on { left: auto; right: calc(var(--half) + 7px); }
+.ptable .chips.left .on { left: auto; right: calc(var(--half) + 7px); text-align: right; }
 
 /* your bet: how much, then where */
 .wager { display: grid; gap: 8px; max-width: 620px; margin: 0 auto; }
@@ -28,6 +30,20 @@
 .wager .a { flex: 1 1 0; height: 50px; background: var(--accent); color: var(--on-accent); }
 .wager .a.no { background: #34383f; color: inherit; }
 .wager .a.hand { flex-grow: 2.4; }
+.bk { font-style: normal; }
+.act21 small:has(.bk) + kbd { display: none; }
+.act21 small:has(.bk) { display: grid; justify-items: center; gap: 1px; font-size: 11.5px; opacity: 1; }
+.wager small .bk { font-size: 13px; }
+:is(.wager, .act21) .a { container-type: inline-size; }
+:is(.wager, .act21) .a .bk { --fit: calc((100cqw - 12px) / var(--n) * 2.05); font-size: min(12px, var(--fit)); } /* a big amount is written smaller, never cut */
+.wager .a small:has(.bk) { opacity: 1; }
+/* what came from a bankroll, on the lower edge of that seat: over the stack, which is 0 then */
+.ptable .debt { position: absolute; bottom: -14px; left: 50%; translate: -50%; z-index: 34; font-size: 12px; line-height: 17px; box-shadow: 0 0 0 1px #ffffff40; }
+.ptable .debt:empty { display: none; }
+.ptable .seat:is([data-slot="1"], [data-slot="2"]) .debt { left: 0; translate: none; }
+.ptable .seat:is([data-slot="4"], [data-slot="5"]) .debt { left: auto; right: 0; translate: none; }
+.ptable.large .debt { font-size: 14px; line-height: 20px; padding: 0 7px; }
+@media (orientation: landscape) { .ptable.large .seat:is([data-slot="2"], [data-slot="3"], [data-slot="4"]) .debt { bottom: auto; top: -12px; } } /* their cards lie below */
 :is(.wager, .act21) .a { display: grid; place-content: center; justify-items: center; line-height: 1.1; font-size: 18px; }
 :is(.wager, .act21) .a kbd { position: absolute; right: 7px; top: 7px; margin: 0; }
 :is(.wager, .act21) .a small { font-size: 12px; font-weight: 600; color: inherit; opacity: .85; }
@@ -37,17 +53,30 @@
 :is(.question, .wager) input[type=text] { height: 44px; width: 78px; min-width: 0; padding: 0 10px; border-radius: 8px; border: 0; background: var(--surface-2); color: var(--text); font: 650 16px/1 var(--font); }
 .wager input[type=text] { flex: 1 1 60px; }
 :is(.question, .wager) input::placeholder { color: var(--muted); }
-.question .caps span { line-height: 1.15; }
-.question .banks button { position: relative; }
-.question .banks button:has(small) { padding-bottom: 13px; min-width: 104px; }
-.question .banks small { position: absolute; right: 6px; bottom: 4px; font-size: 11px; line-height: 12px; font-weight: 600; letter-spacing: 0; color: inherit; opacity: .8; }
-.question .banks button:disabled { opacity: 1; color: #82878f; }
-.question .banks button:disabled small { opacity: 1; color: #a4a9b1; }
-.question .ev { font-size: 13px; line-height: 16px; color: var(--muted); }
+.quick .tile:has(small) { min-width: 128px; }
+.quick .tile small { position: absolute; right: 6px; top: 6px; font-size: 11px; line-height: 12px; font-weight: 600; color: inherit; opacity: .8; }
+.quick .tile:disabled { color: #82878f; cursor: default; }
+.quick .tile:disabled small { opacity: 1; color: #a4a9b1; }
+.question :is(.ev, .worst) { font-size: 13px; line-height: 16px; color: var(--muted); }
 .question .deal:disabled { background: var(--surface-2); color: var(--muted); opacity: 1; }
+
+.ptable.sidewon:not(.large) .msg { width: 250px; font-size: 14px; white-space: nowrap; }
+/* side bets: a button beside your plate, where nothing else is, and their rows in place of those for the bet */
+.wager { position: relative; }
+.wager .sidedoor { position: absolute; right: 0; bottom: 100%; height: 42px; padding: 0 8px; font-size: 13px; font-weight: 600; color: #ffffffd0; text-decoration: underline; text-underline-offset: 3px; }
+
+.wager .sidedoor[aria-expanded=true] { color: #fff; font-weight: 700; }
+.wager:not(.more) div.extra { display: none; }
+.wager div.extra { display: grid; gap: 8px; }
+.wager div.extra div { display: flex; gap: 6px; align-items: center; }
+.wager .extra p { display: grid; justify-content: start; align-content: center; gap: 1px; min-height: 0; flex: 1 1 130px; text-align: left; font-size: 15px; line-height: 1.2; }
+.wager .extra small { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.wager .extra div button { flex: 0 1 68px; height: 47px; padding: 0 4px; border-radius: 8px; background: var(--surface-2); font-weight: 650; font-size: 15px; }
 
 .act21 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; max-width: 620px; margin: 0 auto; }
 .act21 .a { background: #34383f; }
+.act21 .book { grid-column: 1 / -1; grid-auto-flow: column; align-items: center; gap: 8px; height: 44px; font-size: 16px; background: none; box-shadow: inset 0 0 0 1.5px #ffffff59; }
+.act21 .book small:has(.bk) { grid-auto-flow: column; align-items: center; gap: 5px; }
 .act21 .hit { background: var(--accent); color: var(--on-accent); }
 .act21 .stand { background: #fff; color: #0d0e10; }
 
@@ -56,22 +85,11 @@
 .rounds p b, .rounds p span { display: block; }
 .rounds p span { color: var(--muted); }
 
-/* many games on a phone, see app.css: the bank has a row of its own, lying down it shares one with the bombs and Deal */
-@media (max-width: 899px) {
-  .question.many > :is(.banks, .caps) { grid-column: 1 / -1; }
-  .question.many div:is(.banks, .caps) span { display: block; width: auto; margin: 0 6px 0 2px; font-size: 14px; }
-  .question.many .caps input { flex: 1 1 60px; }
-  .question.many .ev { grid-column: 1 / -1; }
-}
-@media (min-width: 600px) and (max-width: 899px) {
-  .question.many.house { grid-template-columns: auto auto minmax(0, 1fr); }
-  .question.many.house > .banks { grid-column: auto; }
-  .question.many.house > .caps, .question.many.house:not(.bank) > .bombs[hidden] + .deal { grid-column: 2 / -1; }
-  .question.many.house > .banks button { padding-inline: 10px; }
-}
 @media (max-height: 499px) { /* a phone on its side: one row, as for poker */
   .ptable.large .wager { grid-template-columns: 1fr 1fr; max-width: none; align-items: center; }
-  .ptable.large .wager p { grid-column: 1 / -1; min-height: 44px; }
+  .ptable.large .wager > p { grid-column: 1 / -1; min-height: 44px; }
+  .ptable.large .wager div.extra { grid-column: 1 / -1; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .ptable.large .wager .extra div button { height: 44px; }
 }
 /* Cards beside the top seat, on a phone: a notice stands where your buttons go while it is not your turn, and waits when it is. */
 #room:has(.ptable.topped:not(.large)) {
@@ -82,4 +100,13 @@
   & .notice::after { top: auto; bottom: calc(100% + 3px); left: 12px; }
   &:has(.choose > :not([hidden]), .pills button:not([hidden])) #notices { display: none; }
 }
-.ptable:not(.large):has(.wager:not([hidden])) .later .mine { bottom: 5px; } /* the bets are higher than the poker buttons */
+.ptable:not(.large):has(:is(.wager, .act21):not([hidden])) .later .mine { bottom: 5px; } /* the bets are higher than the poker buttons */
+@media (max-width: 599px) { /* two rows, no higher than those of a bet */
+  .act21 { gap: 6px; }
+  .act21 .a:not(.book) { height: 52px; }
+}
+/* room for the book beside the others */
+@media (min-width: 600px) {
+  .act21 { grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.5fr); max-width: 760px; }
+  .act21 .book { grid-column: auto; grid-auto-flow: row; gap: 0; height: auto; font-size: 17px; }
+}

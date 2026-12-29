@@ -9,9 +9,10 @@ import pytest
 from poker import table as mod
 from poker.engine import CARDS
 from poker.table import Clock, SeatRequest, Table, parse
+from poker.games import GAMES
 from test_privacy_hands import neutral
 from test_sides import NOW, OTHERS, check, everybody_folds, replay, ring, stacks, stored, table
-from test_table import code, host, make, move, person
+from test_table import all_pass, code, host, make, move, person
 
 DECK = "KsKh AsAh QsQh 8h8d".split()
 
@@ -173,7 +174,7 @@ def fake(t, wins, held, seen=True, game="plo"):
 
     def view(seat):
         return {"players": [{"seat": s, "cards": [{"card": c} if seen or s == seat else {"down": True} for c in L]} for s, L in held.items()]}
-    t._side_games(SimpleNamespace(wins=[{"half": None, **w} for w in wins], game=game, view=view), NOW)
+    t._side_games(SimpleNamespace(wins=[{"half": None, **w} for w in wins], game=game, rules=GAMES[game], view=view), NOW)
     return [(p["kind"], p["seat"], p["each"]) for p in t.history[-1]["pays"]]
 
 
@@ -209,17 +210,6 @@ def test_thrown_away_is_gone(monkeypatch):
     assert not t.history[-1]["pays"] and t.owed_card is None
 
 
-def test_with_seven_deuce_one_show_pays_both(monkeypatch):
-    t = cards(monkeypatch, "2d", holes=["AsAh", "7h2d", "QsQh"], bounty=30)
-    lucky = t.people[t.dealt[ring(t)[1]]]
-    everybody_folds(t, but=lucky.seat)
-    you, due = t.view_for(lucky.id, NOW)["you"], t.next_at
-    assert (you["bounty"], you["bounty_card"]) == (30, 50)
-    t.command(lucky.id, {"type": "show", "cards": [0, 1]}, due - .1)
-    assert [p["kind"] for p in t.history[-1]["pays"]] == ["bounty", "card"] and t.next_at == pytest.approx(due - .1 + 2 * mod.PAY)
-    check(t)
-
-
 def test_not_in_a_flip(monkeypatch):
     t = table(3, bounty_card=50, hot_streak=50)
     everybody_folds(t, but=-1)
@@ -229,14 +219,16 @@ def test_not_in_a_flip(monkeypatch):
     check(t)
 
 
-def test_you_pay_what_you_have_and_not_what_is_set_aside(monkeypatch):
-    t = cards(monkeypatch, "Kh", side="squid", side_amount=100, side_cap=3, bounty_card=900)
-    assert set(t.aside.values()) == {600}
+@pytest.mark.parametrize("limit", [None, 1000, 1200])
+def test_you_pay_from_the_stack_then_the_bankroll_also_past_a_limit(monkeypatch, limit):
+    t = cards(monkeypatch, "Kh", bounty_card=1500)
     lucky = t.people[t.dealt[ring(t)[0]]]
+    for p in t.people.values():
+        p.limit = limit
     check_down(t)
     [pay] = t.history[-1]["pays"]
-    assert pay["missing"] == 2 * 900 - 2 * 390 and [t.aside[p.id] for p in t.people.values() if p is not lucky] == [600, 600]
-    assert all(p.stack == 0 for p in t.people.values() if p is not lucky)
+    assert pay["missing"] == 0 and [(x["paid"], x["amount"]) for x in pay["bankroll"]] == [(1500, 510)] * 2
+    assert sorted(p.bought_in for p in t.people.values()) == [1000, 1510, 1510] and all(p.stack == 0 for p in t.people.values() if p is not lucky)
     check(t)
 
 
@@ -342,12 +334,10 @@ def test_real_hands_add_up(seed):
         now += 1
         kinds |= {e["kind"] for e in t.events if e["event"] == "side"}
         events, t.events = [*events, *t.events], []
-        if t.hand and t._actor():
+        if t.hand and not all_pass(t, now, rng) and t._actor():
             legal = t.hand.legal()
             r = legal["raise"]
-            if pick := legal.get("pick"):
-                move(t, pick["do"], now, cards=list(range(pick["count"])))
-            elif legal["draw"]:
+            if legal["draw"]:
                 move(t, "draw", now, cards=rng.sample(range(5), rng.randint(0, 5)))
             elif r and rng.random() < .15:
                 move(t, r["kind"], now, amount=r["max"])
@@ -364,7 +354,7 @@ def test_real_hands_add_up(seed):
             t = Table.load(state, hand, t.clock, now)
         for p in list(t.people.values()):
             you = t.view_for(p.id, now)["you"]
-            if not t.hand and p.id in t.own and (you["bounty"] or you["bounty_card"]):
+            if not t.hand and p.id in t.own and you["bounty_card"]:
                 n = len(next(s for s in t.own[p.id]["players"] if s["seat"] == p.seat)["cards"])
                 t.command(p.id, {"type": "show", "cards": list(range(n))}, now)
             if not t.hand and p.token and p.stack < 200:

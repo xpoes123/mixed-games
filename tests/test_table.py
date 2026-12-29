@@ -13,9 +13,22 @@ STAKES = {"small_blind": 5, "big_blind": 10}
 NOW = 1_000_000.0
 
 
+def fewer_seats(monkeypatch, **seats):
+    """As if there were cards for so few players only."""
+    real = mod.game_of
+
+    class Game:
+        def __init__(self, key):
+            self.real, self.seats = real(key), seats.get(key) or real(key).seats
+
+        def __getattr__(self, name):
+            return getattr(self.real, name)
+    monkeypatch.setattr(mod, "game_of", Game)
+
+
 def make(n=3, clock=Clock(), **over):
     m = parse(NewTable, {"title": "T", "name": "P0", "stack": 1000, "pin": "123456", "stakes": STAKES, "games": ["nlhe"],
-                         "run_twice": "off", **over})  # tests of running it twice turn it on
+                         "run_twice": "off", "peel": "off", **over})  # tests of running it twice, or of peeling the river, turn it on
     t = Table.create(m, ["00", "x"], digest("0"), clock, NOW)
     for i in range(1, n):
         add(t, i)
@@ -25,7 +38,8 @@ def make(n=3, clock=Clock(), **over):
 
 
 def add(t, i, now=NOW, **over):
-    t.request(digest(str(i)), parse(SeatRequest, {"name": f"P{i}", "stack": 1000}), None, now)
+    """Told of the side games before, as the join page does, so they are in."""
+    t.request(digest(str(i)), parse(SeatRequest, {"name": f"P{i}", "stack": 1000, "sides": list(t._asks().values())}), None, now)
     t.command(t.host, {"type": "approve", "request": list(t.requests)[-1], **over}, now)
     return t.person(digest(str(i)))
 
@@ -35,7 +49,18 @@ def person(t, i):
 
 
 def host(t, type, now=NOW, **fields):
-    return t.command(t.host, {"type": type, **fields}, now)
+    """And with new settings everybody at once says yes to the side games."""
+    out = t.command(t.host, {"type": type, **fields}, now)
+    if type == "settings":
+        all_in(t, now)
+    return out
+
+
+def all_in(t, now=NOW):
+    for p in list(t.people.values()):
+        for x in t._my_sides(p):
+            if p.token and x["answer"] is None:
+                t.command(p.id, {"type": "side_answer", "terms": x["terms"], "ok": True}, now)
 
 
 def move(t, action, now=NOW, who=None, **fields):
@@ -44,12 +69,19 @@ def move(t, action, now=NOW, who=None, **fields):
 
 
 def all_pass(t, now=NOW, rng=random):
-    """Omaha 49 Pass: everybody who still has to passes some cards. False when nobody has to."""
+    """What everybody chooses at the same time, cards to pass, to throw away or to split: all who still have to do. False when nobody has to."""
     left = list(t.passing or {})
     for pid in left:
-        count = t.hand.legal(t.people[pid].seat)["pick"]["count"]
-        t.command(pid, {"type": "act", "hand": t.hand_id, "turn": t.hand.turn, "action": "pass", "cards": rng.sample(range(5), count)}, now)
+        seat = t.people[pid].seat
+        pick, many = t.hand.legal(seat)["pick"], next(len(p["cards"]) for p in t.hand.view(None)["players"] if p["seat"] == seat)
+        t.command(pid, {"type": "act", "hand": t.hand_id, "turn": t.hand.turn, "action": pick["do"], "cards": rng.sample(range(many), pick["count"])}, now)
     return bool(left)
+
+
+def to_the_choice(t, now=NOW):
+    """Checked and called until everybody chooses at the same time."""
+    while not t.passing:
+        move(t, "check" if t.hand.legal()["check"] else "call", now)
 
 
 def through(t, now=NOW):
@@ -92,16 +124,16 @@ def test_five_and_six_cards_at_a_full_table(game, cards):
 
 def test_no_game_the_deck_cannot_serve(monkeypatch):
     """Cannot happen with six seats. It would with more, so it is refused rather than failing in the middle of an evening."""
-    monkeypatch.setattr(mod, "SEATS", 9)
+    monkeypatch.setattr(mod, "SEATS", 12)
     t = make(7)
     host(t, "settings", games=["nlhe", "plo6"])
     assert code(add, t, 7) == "table_full"
     host(t, "settings", games=["plo5"])
-    add(t, 8)
-    assert code(add, t, 9) == "table_full" and len(t.people) == 8
+    add(t, 8), add(t, 9)
+    assert code(add, t, 10) == "table_full" and len(t.people) == 9
     assert code(host, t, "settings", games=["nlhe", "plo6"]) == "too_many_players" and t.games == ["plo5"]
     host(t, "settings", games=["plo"])
-    add(t, 10)
+    add(t, 11)
     assert code(host, t, "settings", games=["plo5"]) == "too_many_players"
     t.request(digest("x"), parse(SeatRequest, {"name": "Zed"}), None, NOW)  # may ask; there is just no seat
 
@@ -168,7 +200,7 @@ def test_ticks_are_harmless_when_nothing_is_due():
 def fold_out(t, now=NOW):
     now = through(t, now)
     while t.hand:
-        move(t, "fold", now)
+        all_pass(t, now) or move(t, "fold", now)
     return now  # bids and picks take their time
 
 
@@ -523,7 +555,7 @@ def test_every_example_in_the_api_doc_is_accepted():
     state = json.loads(re.search(r'```json\n(\{"type": "state".*?)```', doc, re.S)[1])
     t = make(3)
     host(t, "start")
-    real = {**t.view_for(t._actor().id, NOW), "requests": 0, "pin_locked": 0, "merged": 0, "credits": 0, "comes_back": 0, "version": 0, "now": 0, "boot": 0, "release": 0}
+    real = {**t.view_for(t._actor().id, NOW), "requests": 0, "pin_locked": 0, "merged": 0, "credits": 0, "comes_back": 0, "docket": 0, "version": 0, "now": 0, "boot": 0, "release": 0}
     assert set(state) == set(real)
     for key in ("table", "you", "hand", "legal", "timer"):
         assert set(state[key]) == set(real[key]), key

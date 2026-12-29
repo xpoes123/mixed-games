@@ -1,0 +1,74 @@
+"""Every module of the page is one a browser can start: two things with one name in a file, and the table never opens."""
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_every_module_parses(tmp_path):
+    bad = []
+    for f in sorted(Path("poker/static").glob("*.js")):
+        (tmp_path / "x.mjs").write_text(f.read_text())
+        r = subprocess.run(["node", "--check", tmp_path / "x.mjs"], capture_output=True, text=True)
+        if r.returncode: bad.append((f.name, r.stderr[-300:]))
+    assert not bad
+
+
+def declared(line):
+    """The names a line of `const a = ..., b = ...` or a function declares. Commas inside brackets or texts belong to what is in there."""
+    if m := re.match(r"\s*(?:export )?(?:async )?function\*? (\w+)", line):
+        return [m[1]]
+    if not (m := re.match(r"\s*(?:export )?(?:const|let|var) ", line)):
+        return []
+    line, depth, out, start = re.sub(r"'(?:\\.|[^'\\])*'|\"(?:\\.|[^\"\\])*\"|`(?:\\.|[^`\\])*`", "''", line).split("//")[0], 0, [], True
+    for i, c in enumerate(line[(at := m.end()):], at):
+        if start and (name := re.match(r"\s*(\w+)", line[i:])):
+            out.append(name[1])
+        if start and line[i:].lstrip()[:1] in ("{", "["):  # const {a, b: c} = ...
+            out += [part.split(":")[-1].split("=")[0].strip(" .") for part in re.match(r"\s*[{\[]([^}\]]*)", line[i:])[1].split(",")]
+        depth += (c in "([{") - (c in ")]}")
+        start = c == "," and not depth
+        if c == ";" and not depth or depth < 0:
+            break
+    return [x for x in out if x]
+
+
+def clashes(text):
+    """[(line, name)]: a name that means something else at the top of a module, or of a function in it, than before: an import that is hidden there, or a second function of one name.
+    A name two scopes further in may hide an import: there it is a few lines, and everybody sees it. Goes by the indentation, which is two spaces everywhere."""
+    lines, imported, bad = text.split("\n"), {}, []
+    for m in re.finditer(r"^import (?:\* as (\w+)|\{([^}]*)\})", text, re.M):
+        for x in [m[1]] if m[1] else m[2].split(","):
+            if x.strip():
+                imported[x.split(" as ")[-1].strip()] = 1
+    here = {0: set(), 2: set()}
+    for n, line in enumerate(lines, 1):
+        deep = len(line) - len(line.lstrip())
+        if deep not in here or not line.strip():
+            continue
+        if deep == 0:
+            here[2] = set()
+        for name in declared(line):
+            if name in imported or name in here[deep]:
+                bad.append((n, name))
+            here[deep].add(name)
+    return bad
+
+
+def test_no_name_means_two_things():
+    """It parses, and it runs until somebody calls the wrong one. A merge does that without a conflict: two branches, one name."""
+    assert not {f.name: bad for f in sorted(Path("poker/static").glob("*.js")) if (bad := clashes(f.read_text()))}
+
+
+@pytest.mark.parametrize("text, name", [  # both have been in table.js: every hand stood still, and a refused rebuy said nothing
+    ("import {nets, paid} from './ending.js';\nexport function mount() {\n  const shown = 1;\n  const paid = seat => S.shown[seat];\n}", "paid"),
+    ("import {askSeat, run} from './panel.js';\nexport function mount() {\n  function run(steps, k = 1) { queue = steps; }\n}", "run"),
+    ("function a() {\n  function show(x) {}\n  const y = [1, 2], z = f(1, 2);\n  function show() {}\n}", "show"),
+    ("import { left } from './die.js';\nfunction a() {\n  const x = f(1, 2), left = 3;\n}", "left"),
+    ("function a() {\n  const paid = 1;\n}\nfunction b() {\n  const paid = 2;\n}", None),
+    ("import {left} from './die.js';\nfunction a() {\n  const x = f(1, left);\n  for (;;) {\n    const left = 1;\n  }\n}", None)])
+def test_the_check_of_names_finds_them(text, name):
+    assert [x for _, x in clashes(text)] == [name] * bool(name)

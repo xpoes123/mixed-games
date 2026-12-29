@@ -46,8 +46,7 @@ def check(pw, size):
             p.sim.act("fold")
 
     def settings(tab=None):
-        g.locator("#nav-settings").click()
-        if tab: g.get_by_role("tab", name=tab).click()
+        p.setting(part=tab or "You")
 
     def shut():
         g.locator("#panel").get_by_role("button", name="Close panel").click()
@@ -102,17 +101,18 @@ def check(pw, size):
         need(first.count() == 0, "said a second time")
 
         # leaving in so many minutes: my own, and somebody else's
-        settings()
+        g.locator("#nav-table:visible, #nav-players:visible").first.click()
         g.wait_for_timeout(500)
-        box, view = g.get_by_role("button", name="Leave table").bounding_box(), g.viewport_size
-        need(box and box["y"] + box["height"] <= view["height"], "Leave table is out of sight")
-        shot("settings")
-        g.get_by_role("button", name="Leave table").click()
+        out_, view = g.locator(".quick").get_by_role("button", name="Leave"), g.viewport_size
+        box = out_.bounding_box()
+        need(box and box["y"] + box["height"] <= view["height"], "Leave is out of sight")
+        shot("players")
+        out_.click()
         shot("leave")
         g.locator("dialog[open]").get_by_role("button", name="30 min").click()
         g.wait_for_timeout(300)
         need(p.sent[-1]["type"] == "leaving" and p.sent[-1]["minutes"] == 30 and not g.locator("dialog[open]").count(), "In 30 min was not sent")
-        g.get_by_role("button", name="Leave table").click()
+        out_.click()
         need("you leave in 30 min" in g.locator("dialog[open]").inner_text(), "the dialog does not know")
         g.locator("dialog[open]").get_by_role("button", name="Take it back").click()
         g.wait_for_timeout(300)

@@ -12,3 +12,8 @@ Looked at (pictures in this folder): Bee No. 92 diamond, Bicycle Rider and other
 - Poker software: the PokerStars table shows only the top of small backs above the name plate, as here; the drawing is hardly readable there.
 
 Not seen as photos: NOC (text only: solid colour, border, thin inner line), Orbit, Mono, Theory11. The shops refused automated access (403 or 429). GGPoker and WPT Global: no picture found.
+
+## Second round, December 28
+At the table on a phone a back is 45 px wide and its lower two thirds lie under the name plate. So a drawing that lives in the middle is never seen: what counts is the border, the top corners and a pattern that goes right to them. One-way pictures (cat, wave, sun, pixel) are gone: a card turned round must look the same (`tools/check_looks.py` compares them).
+More seen: Faded Spade's cards, with one suit repeated edge to edge ([FSX](https://fadedspade.com/cards/fsx-playing-cards-modern)); that is their mark, so no spade pattern here. Not seen as pictures: Orbit, NOC, Theory11, Art of Play (the shops refuse automated access).
+In a blind comparison of ours, the ones before and photos of five real decks, the first five were Classic, Weave, Copag 1546, Argyle and Gemaco Compass.

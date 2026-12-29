@@ -20,12 +20,12 @@ export function difference(a, b) {
 
 /** The two or three pieces of the call, or null when it is the same again. was, is: {game, double, bomb, facts}. line: the last choice in the table's log. */
 export function wordsOf(was, is, line, me, known) {
-  if (was ? was.game === is.game && was.double === is.double && (!is.bomb || was.bomb) : !line) return null;
+  if (was ? was.game === is.game && was.double === is.double && (!is.bomb || was.bomb) && (!is.dice || was.dice) : !line) return null;
   const [, who, chance] = line?.match(/^(.+) chose (a random game: )?/) || [], split = is.facts.parts.length > 1;
   const over = who ? `${who === me ? "You" : who} picked${chance ? " random" : ""}` : line?.startsWith("Random game: ") ? "Random game" : "Now";
   const news = !was || was.game === is.game ? "" : difference(was.facts, is.facts), rule = known || was?.game === is.game ? "" : firstLines(is.game)?.at(split || is.facts.board ? -1 : 0) || "";
   const about = news || rule.replace(/\.$/, "");
-  return { over, extra: [is.double ? "Two boards" : was?.double && was.game === is.game && "One board", is.bomb && "bomb pot"].filter(Boolean).join(", ").replace("b", (x, at) => (at ? x : "B")), about };
+  return { over, extra: [is.double ? "Two boards" : was?.double && was.game === is.game && "One board", is.bomb && (is.dice ? "dice bomb" : "bomb pot")].filter(Boolean).join(", ").replace("b", (x, at) => (at ? x : "B")), about };
 }
 
 /** root: .ptable. live(text): for screen readers. sound(): once for each call. over(): it has been read. */

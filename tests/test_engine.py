@@ -12,6 +12,7 @@ import pytest
 from poker import engine
 from poker.engine import CARDS, Hand, IllegalAction
 from poker.games import BOARD, GAMES, ORDER, READY, SEATS, Stakes
+from poker.games import game as game_of
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
 OFF = {"fold": False, "check": False, "call": None, "raise": None, "draw": None, "draw_keep": False}
@@ -26,8 +27,8 @@ def choose_cards(hand, rng=None):
     """The step of a street on which players only pick from their own cards. True if it was one. Without `rng` the first cards go."""
     if hand.to_pass:  # any of them, in any order
         seat = rng.choice(hand.to_pass) if rng else hand.to_pass[0]
-        count = hand.legal(seat)["pick"]["count"]
-        hand.act(seat, "pass", cards=rng.sample(range(5), count) if rng else list(range(count)))
+        pick, many = hand.legal(seat)["pick"], next(len(p["cards"]) for p in hand.view(None)["players"] if p["seat"] == seat)
+        hand.act(seat, pick["do"], cards=rng.sample(range(many), pick["count"]) if rng else list(range(pick["count"])))
         return True
     if hand.waiting == "bids":  # and those of an auction. Equal bids are drawn with `rng` too, so that a seed always gives the same hand
         for seat in hand.unsaid():
@@ -41,11 +42,7 @@ def choose_cards(hand, rng=None):
     if lots := hand.legal().get("take"):
         hand.act(hand.to_act, "take", cards=[rng.choice(lots) if rng else lots[0]])
         return True
-    if not (pick := hand.legal().get("pick")):
-        return False
-    many = len(next(p for p in hand.view(None)["players"] if p["seat"] == hand.to_act)["cards"])
-    hand.act(hand.to_act, pick["do"], cards=rng.sample(range(many), pick["count"]) if rng else list(range(pick["count"])))
-    return True
+    return False
 
 
 def drawable(legal):
@@ -342,8 +339,10 @@ def test_the_deck_is_enough_for_a_full_table_and_two_boards(game, cards, most, m
     asked_late = 3 * (game == "pineapple") or 4 * (game == "pass49" and not double)  # all in or not, everybody throws one away or passes first: both boards share what lay there
     assert len(faces) - asked_late == len(set(faces)) == most * (cards - (game == "pineapple")) + 2 * BOARD[game] - asked_late and len(v["seals"]) == 1  # never a second deck
     assert sum(h.stacks().values()) == 5 * most
+    more = game_of(game).seats  # with one board, or twice from the first card on where no two are ever asked for
+    assert more >= most and more * cards + BOARD[game] <= 52 < (more + 1) * cards + BOARD[game]
     with pytest.raises(ValueError, match="bad seats"):
-        Hand.new("h", game, [(i, 5) for i in range(most + 1)], 0, Stakes())
+        Hand.new("h", game, [(i, 5) for i in range(more + 1)], 0, Stakes())
 
 
 def test_seal_format():
@@ -363,7 +362,7 @@ def test_decks_are_fresh_and_positions_random():
 
 
 def test_production_cannot_choose_a_deck():
-    assert list(inspect.signature(Hand.new).parameters) == ["hand_id", "game", "seats", "button", "stakes", "ask_runs", "flip", "bomb", "straddle", "double", "rake"]
+    assert list(inspect.signature(Hand.new).parameters) == ["hand_id", "game", "seats", "button", "stakes", "ask_runs", "flip", "bomb", "straddle", "double", "rake", "name", "hold", "by_dice"]
 
 
 @pytest.mark.parametrize("args, code", [
@@ -400,7 +399,7 @@ def test_dump_is_plain_json_and_resumes():
 @pytest.mark.parametrize("game", [g for g in ORDER if g not in ("nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "sobacc", "sojack", "sodraw", "sodrawbacc", "tictac", "tesseract", "auction", "auctionplo", "crayfish", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc", "pass49")])
 def test_untested_games_refuse_to_start(game):
     assert game not in READY and game in GAMES
-    with pytest.raises(ValueError, match="game not ready"):
+    with pytest.raises(ValueError, match="unknown game"):
         Hand.new("h", game, [(1, 100), (2, 100)], 1, Stakes())
 
 

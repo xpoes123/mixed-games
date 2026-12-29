@@ -1,6 +1,6 @@
 // What this browser remembers of the tables it was at, so that the way back is one press. For each: the link's code, the person's own name, what they
 // asked for last, and what they were told when they left. Never a PIN, and nothing about others. Who they are is in the cookie, which no script can read.
-const KEY = "poker.tables", MOST = 6;
+const KEY = "poker.tables", MOST = 12;
 
 function all() {
   try {
@@ -14,6 +14,7 @@ const save = (list) => { try { localStorage.setItem(KEY, JSON.stringify(list.sli
 export const recall = (code) => all().find((t) => t.code === code) || {};
 export const keep = (code, what) => save([{ ...recall(code), code, ...what }, ...all().filter((t) => t.code !== code)]);
 export const forget = (code) => save(all().filter((t) => t.code !== code));
-export const seatedAt = () => all().filter((t) => t.seated).map((t) => t.code);
+/** Every table it knows, the last one first. */
+export const known = () => all().map((t) => t.code);
 /** What they called themselves last, for the next table. */
 export const lastName = () => all().find((t) => t.name)?.name || "";

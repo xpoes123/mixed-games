@@ -309,7 +309,7 @@ def test_the_bankers_third_card():
 # --- at the table ---
 
 def table(n=3, **over):
-    return make(n, **{"games": GAMES, "choice": "hand", "house": True, **over})
+    return make(n, **{"games": GAMES, "choice": "hand", "house": True, "side_bets": True, **over})
 
 
 def open_bank(t, game="blackjack", max_bet=100, now=NOW, p=None):
@@ -352,12 +352,12 @@ def test_off_until_the_host_allows_it():
     p = t.people[t.choosing["person"]]
     assert view(t)["choosing"]["house"] is None and code(send, t, p, "house_open", game="blackjack", max_bet=100) == "illegal"
     host(t, "settings", house=True)
-    assert view(t)["choosing"]["house"] == {"games": ["blackjack", "baccarat"], "min": 10, "max": 332, "most": {"blackjack": 332, "baccarat": 500}, "usual": 100, "quick": [50, 100, 250], "wait": 0, "others": 2, "edge": house.EDGE}
+    assert view(t)["choosing"]["house"] == {"games": ["blackjack", "baccarat"], "min": 10, "max": house.MAX_BET, "most": {"blackjack": house.MAX_BET, "baccarat": house.MAX_BET}, "usual": 100, "quick": [50, 100, 250], "wait": 0, "others": 2, "edge": house.EDGE, "worst": {"blackjack": 8, "baccarat": 22},
+                                               "sides": {"blackjack": house.MAX_BET, "baccarat": house.MAX_BET}, "side_worst": {"blackjack": 76, "baccarat": 64}}
     assert code(send, t, person(t, 1), "house_open", game="blackjack", max_bet=100) == "forbidden"
-    for n in (8, 51, 334):
+    for n in (8, 51):
         assert code(send, t, p, "house_open", game="blackjack", max_bet=n) == "illegal"
-    assert code(send, t, p, "house_open", game="baccarat", max_bet=501) == "illegal"
-    for bad in ({"game": "nlhe", "max_bet": 100}, {"game": "blackjack"}, {"game": "blackjack", "max_bet": 0}, {"game": "blackjack", "cap": 100}):
+    for bad in ({"game": "nlhe", "max_bet": 100}, {"game": "blackjack"}, {"game": "blackjack", "max_bet": 0}, {"game": "blackjack", "max_bet": house.MAX_BET + 2}, {"game": "blackjack", "cap": 100}):
         assert code(send, t, p, "house_open", **bad) == "invalid"
     host(t, "settings", house=False)
     assert code(send, t, p, "house_open", game="blackjack", max_bet=100) == "illegal"
@@ -378,7 +378,7 @@ def test_a_round_from_start_to_end():
     assert p is person(t, 0) and t.button == 0
     v = view(t, person(t, 1))
     h = v["house"]
-    assert v["hand"] is None and h["phase"] == "bets" and (h["cap"], h["max_bet"]) == (1000, 100) and h["deadline"] == (NOW + 20) * 1000 and h["most"] == {"hand": 100}
+    assert v["hand"] is None and h["phase"] == "bets" and (h["cap"], h["room"], h["max_bet"]) == (None, None, 100) and h["deadline"] == (NOW + 20) * 1000 and h["most"] == {"hand": 100}
     assert [x["stack"] for x in v["people"]] == [1000, 1000, 1000], "the bank keeps its chips in front of it"
     assert view(t, p)["house"]["most"] is None
     assert code(bet, t, 0, 10) == "forbidden" and code(bet, t, 1, 102) == "no_room" and code(bet, t, 1, 101) == "illegal" and code(bet, t, 1, 5, spot="tie") == "illegal"
@@ -387,7 +387,7 @@ def test_a_round_from_start_to_end():
     assert [x["stack"] for x in view(t)["people"]] == [1000, 950, 1000]
     bet(t, 2, 100)
     v = view(t, person(t, 1))
-    assert v["house"]["phase"] == "play" and v["timer"]["seat"] == 1 and v["house"]["legal"] == {"hit": True, "stand": True, "double": 50, "split": None, "full": False}
+    assert v["house"]["phase"] == "play" and v["timer"]["seat"] == 1 and v["house"]["legal"] == {"hit": True, "stand": True, "double": 50, "split": None, "full": False, "book": "stand"}
     assert view(t, person(t, 2))["house"]["legal"] is None and "legal" not in v and v["timer"]["deadline"] == int((NOW + 30 + house.PAUSE) * 1000)
     assert v["house"]["cards"][1] == {"down": True}
     assert code(act, t, "stand", p=person(t, 2)) == "not_your_turn" and code(act, t, "split") == "illegal"
@@ -562,7 +562,7 @@ def test_an_update_waits_for_the_round():
 
 
 def test_side_games_and_the_rotation_do_not_see_it():
-    t = table(3, side="stand", side_amount=5, bounty=10)
+    t = table(3, side="stand", side_amount=5, bounty_card=10)
     host(t, "start")
     open_bank(t)
     assert t.round is None
@@ -606,16 +606,18 @@ def test_the_plan_is_dropped_when_the_bank_goes_before_the_deal():
 
 
 def test_the_bank_has_what_it_has_at_the_deal():
+    """With a limit of its own it opens for less when chips went since it was chosen: with a usual size, not the most it can pay."""
     t = table()
     host(t, "start")
+    person(t, 1).limit = 12_000
     open_bank(t)
     bet(t, 1, 0)
     bet(t, 2, 0)
     send(t, person(t, 1), "house_open", game="baccarat", max_bet=500)
-    host(t, "set_stack", person=person(t, 1).id, stack=40)
+    person(t, 1).limit = 1600  # 1000 and 600 more: 72 for each of two ties at 11 to 1
     due(t, NOW + 30)
-    assert t.hand.cap == 40 and t.hand.max_bet == 20 and view(t, person(t, 2))["house"]["most"] == {"player": 20, "banker": 20, "tie": 1}
-    assert any("max bet is 20 now" in x["text"] for x in t.log)
+    assert t.hand.max_bet == 50 and view(t, person(t, 2))["house"]["most"] == {"player": 50, "banker": 50, "tie": 50}
+    assert any("max bet is 50 now" in x["text"] for x in t.log)
     adds_up(t)
 
 
@@ -623,7 +625,7 @@ def test_a_bank_that_can_no_longer_pay_everybody_deals_poker():
     t = table()
     host(t, "start")
     send(t, person(t, 0), "house_open", game="blackjack", max_bet=100)
-    person(t, 0).stack = person(t, 0).bought_in = 2
+    person(t, 0).stack = person(t, 0).bought_in = person(t, 0).limit = 2
     due(t)
     assert t.hand.game == "nlhe" and t.button == 0 and not t.house_next
 
@@ -820,11 +822,16 @@ def test_a_change_to_cents_before_the_deal_takes_the_max_bet_along():
 
 @pytest.mark.parametrize("big, stack, others, usual, quick", [
     (10, 1000, 5, 50, [20, 50, 100]), (2, 200, 5, 10, [4, 10, 20]), (2, 200, 1, 50, [20, 50, 100]), (5, 500, 5, 20, [10, 20, 50]),
-    (20, 30, 5, 4, [4]), (1, 3, 1, 2, [2]), (2, 100_000, 2, 50, [20, 50, 100]),
+    (20, 30, 5, 20, [20, 40, 100]), (1, 3, 1, 2, [2, 4, 10]), (2, 100_000, 2, 50, [20, 50, 100]),
 ])
 def test_the_sizes_offered(big, stack, others, usual, quick):
     t = table()
     t.stakes["big_blind"] = big
     offer = t._max_bets(stack, others)
-    assert t._max_bets(1, 2) is None and t._max_bets(2, 2)["games"] == ["baccarat"]
+    assert t._max_bets(9, 2, 7) is None and t._max_bets(9, 2, 16)["games"] == ["blackjack"]  # 2 each, for a split with both doubled
     assert (offer["usual"], offer["quick"]) == (usual, quick) and all(n % 2 == 0 and offer["min"] <= n <= offer["max"] for n in quick)
+
+
+def test_bots_play_blackjack_by_the_book():
+    """What the Book button says, whatever the cards."""
+    assert all(bots.house_act({"house": {"legal": {"book": move}}}) == move for move in ("hit", "stand", "double", "split"))

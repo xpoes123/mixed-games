@@ -11,23 +11,26 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   touch-action:none;user-select:none;-webkit-user-select:none;overscroll-behavior:none;
   [hidden]{display:none!important}
   .stage{position:relative;min-width:0;min-height:0;overflow:visible;contain:layout}
-  .felt{position:absolute;border-radius:999px;background:url(grain.svg),radial-gradient(95% 80% at 50% 36%,var(--felt-hi),var(--felt) 70%,color-mix(in srgb,var(--felt),#000 28%));background-blend-mode:soft-light,normal;
-    box-shadow:0 0 0 2px #0009,0 0 0 15px #17181b,0 0 0 16px #35383e,inset 0 6px 26px #0009,0 34px 60px #000c}
-  .felt:before{content:"";position:absolute;inset:-15px;border-radius:inherit;pointer-events:none;background:linear-gradient(178deg,#ffffff30,#fff0 22%,#0000 75%,#ffffff12);
+  .felt{position:absolute;border-radius:999px;background:url(grain.svg),radial-gradient(95% 80% at 50% 36%,var(--felt-hi),var(--felt) 70%,color-mix(in srgb,var(--felt),#000 12%));background-blend-mode:soft-light,normal;
+    box-shadow:inset 0 4px 16px #0007,0 34px 60px #0009}
+  .rail{position:absolute;inset:-15px;border-radius:inherit;pointer-events:none}.rail svg{display:block;width:100%;height:100%}
+  .felt:after{content:"";position:absolute;inset:-15px;border-radius:inherit;pointer-events:none;background:linear-gradient(178deg,#ffffff30,#fff0 22%,#0000 75%,#ffffff12);
     -webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);padding:14px}
-  .felt:after{content:"";position:absolute;inset:7%;border-radius:inherit;border:1.5px solid #ffffff1f;pointer-events:none}
-  .cloth{position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none}.cloth svg{position:absolute;inset:0;width:100%;height:100%}
-  .cloth.own:after{content:"";position:absolute;inset:0;border-radius:inherit;background:radial-gradient(95% 80% at 50% 36%,#ffffff12,#0000 60%,#0005);box-shadow:inset 0 6px 26px #000a}
-  .cloth.calm svg{-webkit-mask:radial-gradient(closest-side,#0003 45%,#000 92%);mask:radial-gradient(closest-side,#0003 45%,#000 92%)} /* quiet where the cards lie */
-  .felt:has(.cloth.own):after{display:none}
+  .life{position:absolute;inset:0;pointer-events:none}.rest{position:absolute;inset:-15px;pointer-events:none}.rest>svg{display:block;width:100%;height:100%;overflow:visible}:is(.life,.cloth)>div{position:absolute;left:0;top:0}:is(.life,.cloth>div) svg{display:block;width:100%;height:100%}
+  .cloth{position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none}.cloth>svg{position:absolute;inset:0;width:100%;height:100%}
+  .cloth.own:after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 4px 16px #0008}
   /* one thread, the colour of the cloth but lighter. The rim in the cloth's own colour keeps a pattern off the letters */
-  .stage>.wanted.at{height:20px;margin:-10px 0 0;padding:0;translate:-50%;display:flex;align-items:center;gap:5px;z-index:4;pointer-events:auto;background:none;border:0;font:650 12px/20px var(--font);white-space:nowrap;color:color-mix(in oklab,var(--felt),#fff 75%)}.wanted.off{display:none!important}.wanted:after{content:"";position:absolute;inset:-8px -6px}
+  .stage>.wanted.at{height:20px;margin:-10px 0 0;padding:0;translate:-50%;display:flex;align-items:center;gap:5px;z-index:4;pointer-events:auto;background:none;border:0;font:650 12px/20px var(--font);white-space:nowrap;color:color-mix(in oklab,var(--felt-mid),#fff 75%)}.wanted.off{display:none!important}.wanted:after{content:"";position:absolute;inset:-8px -6px}
   .wanted b{display:flex;align-items:center;gap:1px;height:18px;padding:0 3px;border-radius:3px;background:var(--card-face);box-shadow:0 0 0 1.5px #e0a92a;font-size:14px;font-weight:700;line-height:18px}.wanted i{font-style:normal}.stage>.wanted.alone{flex-direction:column;gap:0;height:40px;margin-top:-20px}.mark.away{visibility:hidden}.wanted svg{width:11px;height:11px;fill:currentColor}
   &.large .stage>.wanted{font-size:14px;height:24px;margin-top:-12px}&.large .wanted b{height:22px;font-size:17px;line-height:22px;padding:0 4px}&.large .wanted svg{width:13px;height:13px}
+  /* a card you can pay to see lifts a little under the pointer, and the one that is meant stays up for everybody */
+  .stage>.card.askable{pointer-events:auto;cursor:pointer}.stage>.card:is(.askable,.asked){transition:opacity .25s,translate .15s}.card.asked{translate:0 -8px}.card.asked .f{box-shadow:0 0 0 2px #f5c542,0 2px 6px #0006}
+  @media(hover:hover){.card.askable:not(.asked):hover{translate:0 -4px}}
+  .card.told .f{box-shadow:0 0 0 2px #f5c542,0 2px 6px #0006} /* yours that everybody sees */
   .card.sought:after{content:"";position:absolute;left:9%;bottom:9%;width:6px;height:6px;border-radius:50%;background:#e0a92a}
   .mark{width:0;height:0;display:grid;place-content:center}
-  .mark span{font-size:17px;line-height:1;font-weight:700;letter-spacing:.09em;margin-right:-.09em;text-transform:uppercase;white-space:nowrap;color:color-mix(in oklab,var(--felt),#fff 70%);-webkit-text-stroke:5px var(--felt);paint-order:stroke fill;-webkit-text-stroke-color:color-mix(in srgb,var(--felt),#0000 25%)}
-  &.large .mark span{font-size:20px}
+  .mark span{font-size:17px;line-height:1;font-weight:700;letter-spacing:.09em;margin-right:-.09em;text-transform:uppercase;white-space:nowrap;color:color-mix(in oklab,var(--felt-mid),#fff 70%);-webkit-text-stroke:5px var(--felt-mid);paint-order:stroke fill;-webkit-text-stroke-color:color-mix(in srgb,var(--felt-mid),#0000 25%)}
+  &.large .mark span{font-size:calc(20px*var(--fit,1))}
   &.newgame .mark span{color:#fff}
   /* the rules of this game. Below cards and bets; the ring is small, the place to press is not */
   .stage>.info.at{width:44px;height:44px;margin:-22px 0 0 -22px;padding:0;display:grid;place-items:center;background:none;border:0;z-index:3;pointer-events:auto;cursor:pointer}
@@ -38,11 +41,11 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   .gamecall>*{display:block;font-style:normal;zoom:calc(1/var(--small,1))}.gamecall small{color:inherit;font-size:15px;font-weight:600;line-height:20px}.gamecall b{font-size:32px;font-weight:800;line-height:36px}.gamecall i{font-size:15px;font-weight:700;line-height:20px}.gamecall span{font-size:14px;font-weight:600;line-height:18px;margin:2px auto 0;max-width:250px}
   &.large .gamecall small{font-size:20px;line-height:26px}&.large .gamecall b{font-size:54px;line-height:58px}&.large .gamecall i{font-size:18px;line-height:24px}&.large .gamecall span{font-size:17px;line-height:22px;max-width:420px}
   &.calling :is(.pot,.msg,.wanted){visibility:hidden!important}&.calling .slot{opacity:.25}&.calling .mark{visibility:hidden!important}
-  &:not(.large) .mark.long span{font-size:15px;letter-spacing:.04em} /* SOHE Omahabac ×2, Drawmabacc ×2: clear of open fans */
+  &:not(.large) .mark.long span{font-size:calc(15px*var(--fit,1));letter-spacing:.04em} /* SOHE Omahabac ×2, Drawmabacc ×2: clear of open fans */
   .stage>.at{position:absolute;left:0;top:0;will-change:transform;pointer-events:none}
 
   .seat{width:104px;height:50px;margin:-25px 0 0 -52px;z-index:20}
-  .plate{position:absolute;inset:0;border-radius:8px;background:#141518;display:grid;place-content:center;text-align:center;
+  .plate{position:absolute;inset:0;border-radius:8px;background:var(--plate);display:grid;place-content:center;text-align:center;
     box-shadow:0 2px 8px #0006;transition:opacity .25s,background .2s}
   .plate .n{font-size:13px;font-weight:600;color:var(--muted);line-height:1.2;white-space:nowrap;max-width:96px;overflow:hidden;text-overflow:ellipsis}.plate .n.say{color:#fff;font-weight:750}
   .plate .st{font-size:17px;font-weight:700;line-height:1.2}
@@ -61,16 +64,27 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   #room:has(.notice) &:not(.large) .seat[data-slot="3"] .under{top:auto;right:auto;bottom:calc(100% - 3px);left:4px;translate:none;align-items:flex-start}#room:has(.notice) &:not(.large) .seat[data-slot="3"] .side{right:auto;left:0;top:auto;bottom:-17px} /* a notice stands beside that plate */
   /* side games: standing, or squids. In the other corner at the foot of the plate */
   .side{position:absolute;bottom:-17px;left:0;z-index:2;display:flex;align-items:center;gap:3px;padding:0 4px;height:16px;border-radius:4px;background:#0d0e10;color:#d5d8dd;box-shadow:0 0 0 1px #ffffff26;font-size:11px;font-weight:700;white-space:nowrap}
-  .side .run{position:relative;pointer-events:auto;cursor:default}.side :not(.run)+.run{border-left:1px solid #ffffff59;padding-left:4px;margin-left:1px}.side.lit .run{border-color:#17130a66}&.large .card.sought:after{width:8px;height:8px}&:not(.large) .side:has(.run) .pile2{display:none}&.large .seat[data-slot="2"] .side:has(:not(.run)+.run){left:-52px}.side .run:after{content:"";position:absolute;inset:-9px -5px}
+  &.large .card.sought:after{width:8px;height:8px}.side:has(.run) .pile2{display:none}
+  /* won in a row: a flame with the number, what the next one costs below it. No edge of its own: people took that for a turn */
+  .side:has(.run){display:grid;width:max-content;grid-template-columns:auto auto 1fr;height:auto!important;top:calc(100% + 2px);bottom:auto!important;justify-content:start;line-height:13px;padding:0 4px 1px}&:not(.large) .seat:is([data-slot="2"],[data-slot="4"]) .side:has(.run){top:calc(100% + 1px);line-height:12px;padding-bottom:0} /* the board begins right below */
+  .side:has(:not(.run)+.run){grid-template-columns:repeat(5,auto)}
+  .side .run{display:contents}.run>*{pointer-events:auto}.run b{font-weight:800;color:#fff;white-space:pre}.run small{font-size:1em;font-weight:650;grid-column:1/-1;color:#e3a893}.side.lit .run :is(b,small){color:#17130a}.run small:after{content:"";position:absolute;inset:-7px -5px}
+  .side .flame,.ash{height:14px;width:11px;fill:#ff6a3d;margin-top:-2px;transform-origin:50% 100%;overflow:visible}.flame .core{fill:#ffd9a8}.ash{position:absolute;z-index:3;margin:0;pointer-events:none}
+  .seat[data-slot="0"] .side:has(.run){display:flex;gap:4px}.seat[data-slot="3"] .side:has(.run){top:2px}#room:has(.notice) &:not(.large) .seat[data-slot="3"] .side:has(.run){top:calc(100% + 2px)}
+  &:not(.large) .seat:is([data-slot="1"],[data-slot="2"]) .side:has(.run){left:calc(-1*var(--out,0px))}&:not(.large) .seat:is([data-slot="4"],[data-slot="5"]) .side:has(.run){right:calc(-1*var(--out,0px))} /* towards the edge, as far as there is room: away from the board */
+  &.large .seat[data-slot="2"] .side:has(.run){left:auto;right:50%}&.large .seat[data-slot="4"] .side:has(.run){right:auto;left:50%} /* their bets lie below the other half */
+  .seat.hot:is([data-slot="1"],[data-slot="2"],[data-slot="4"],[data-slot="5"]) .under{top:calc(100% + 37px)!important}.seat.hot[data-slot="3"] .under{top:38px!important}
+  .run :is(i,em){font-style:normal}.slim .run :is(i,em){display:none}.seat.slim .side{gap:1px 2px;padding:0 2px 1px}.side:has(:not(.run)+.run) .run i{display:none}
+  &.large .side:has(.run){line-height:19px}&.large .side .flame,&.large .ash{height:18px;width:14px}&.large .seat.hot:is([data-slot="1"],[data-slot="2"],[data-slot="4"],[data-slot="5"]) .under{top:calc(100% + 47px)!important}
   .side:empty{display:none}.side svg{height:11px;fill:currentColor}.side .squid{height:14px}.side .pile2{height:10px;overflow:visible} /* the chips set aside */
   .seat:is([data-slot="4"],[data-slot="5"]) .side{left:auto;right:0}.seat:is([data-slot="1"],[data-slot="5"]):has(.side:not(:empty)) .under,&:not(.large) .seat:is([data-slot="2"],[data-slot="4"]):has(.side:not(:empty)) .under{top:calc(100% + 17px)}&.large .seat:is([data-slot="1"],[data-slot="5"]):has(.side:not(:empty)) .under{top:calc(100% + 22px)}
   .seat[data-slot="3"] .side{left:auto;right:calc(100% + 6px);bottom:auto;top:2px}.seat[data-slot="3"]:has(.side:not(:empty)) .under{top:20px;translate:none}&.large .seat[data-slot="3"]:has(.side:not(:empty)) .under{top:24px}
   &.siding .made{margin-top:15px}&.siding.large .made{margin-top:20px}@media (max-height:499px){&.siding.large .made{margin-top:12px}}.seat[data-slot="0"] .side{left:50%;translate:-50%} /* room for the mark under your plate */
   
   .side.last{color:#f0b23a;box-shadow:0 0 0 1.5px #f0b23a}.side.lit{background:#f5c542;color:#17130a;box-shadow:none}.squid .eyes{fill:#0d0e10}.side.lit .eyes{fill:#f5c542}
-  .stake{z-index:14;height:26px;margin-top:-13px;display:flex;align-items:center;gap:3px;font-size:15px;font-weight:700;color:#efe3d8}.stake svg{height:24px;fill:currentColor}.stake.off{visibility:hidden}&.large .stake svg{height:30px}&.large .stake{font-size:18px}
+  .stake{z-index:14;height:26px;margin-top:-13px;display:flex;align-items:center;gap:3px;font-size:15px;font-weight:700;color:#efe3d8}.stake svg{height:24px;fill:currentColor}.stake small{font-size:12px;font-weight:600;opacity:.8;white-space:nowrap}.stake.off{visibility:hidden}&.large .stake svg{height:30px}&.large .stake{font-size:18px}
   &.large .side{height:20px;bottom:-21px;font-size:14px;padding:0 5px;gap:4px}&.large .side .squid{height:17px}&.large .side .pile2{height:12px}&.large .seat[data-slot="3"] .side{bottom:auto}
-  &:not(.large):has(.later button:not(.mine,[hidden])) .seat[data-slot="0"] .drew{display:none} /* a phone has room for one: Sit out next hand. You know what you drew */
+  &:not(.large):has(.later button:not(.mine,.add,[hidden])) .seat[data-slot="0"] .drew{display:none} /* a phone has room for one: Sit out next hand. You know what you drew */
   .drew:empty{display:none}.drew.best{background:#f5c542;color:#17130a;box-shadow:none}
   /* Cards shown by the two top corners may go below their plate, so on a big screen their label is beside it, away from the dealer button. */
   &.large .seat:is([data-slot="2"],[data-slot="4"]) .under{top:50%;translate:0 -50%;left:auto;right:calc(100% + 7px);align-items:flex-end}&.large .seat[data-slot="4"] .under{right:auto;left:calc(100% + 7px);align-items:flex-start}
@@ -85,13 +99,16 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   &:not(.large) .seat.beside.far .drew.own{width:max-content;max-width:104px;white-space:normal}
   .tag{max-width:calc(100% - 6px);overflow:hidden;text-overflow:ellipsis}
   .tag:empty{display:none}.seat[data-slot="4"] .tag,.seat[data-slot="5"] .tag{left:auto;right:5px}
-  .seat.act .n{color:var(--text)}.seat.act .plate{background:#33373e}
-  .seat.out .plate{opacity:.62}
+  .seat.act .n{color:#fff}.seat.act .plate{background:color-mix(in srgb,var(--plate),#fff 29%)}
+  .seat.adds .plate{pointer-events:auto;cursor:pointer}@media(hover:hover){.seat.adds:not(.win) .plate:hover{background:#262930}}
+  .seat.out:not(.act) .plate{opacity:.62}
   .seat.empty .plate{background:#0000002e;box-shadow:inset 0 0 0 1.5px #ffffff1a}
   .seat:is(.win,.tells) .plate{background:#fff}.seat:is(.win,.tells) :is(.n,.st){color:#0d0e10}
-  /* whose turn: the plate lights up and a thin line along its foot runs out with the time */
-  .ring{position:absolute;inset:0;z-index:1;border-radius:8px;opacity:0;--t:1;--ring:#fff;background:linear-gradient(var(--ring) 0 0) 0 100%/calc(var(--t)*100%) 3px no-repeat}
-  .seat.act .ring{opacity:1}.seat.bank .ring{--ring:#f0b23a}
+  /* whose turn: the plate is clearly lighter, and a white edge inside it runs out with the time, clockwise from the top. A faint one stays, so it is seen to the last second. Not outside: marks lie right below the plate */
+  .ring{position:absolute;inset:0;z-index:1;border-radius:8px;opacity:0;--t:1;--ring:#fff;padding:2.5px;background:conic-gradient(var(--ring) calc(var(--t)*1turn),color-mix(in srgb,var(--ring) 32%,#0000) 0);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+  .seat[data-slot="0"] .ring{padding:3.5px}.seat.act .ring{transition:opacity .2s} /* only when it comes: one that goes would be full again for a moment */
+  .seat.act .ring{opacity:1}.seat.bank .ring{--ring:#f0b23a}.seat.late .ring{--ring:#ff6f7d}.seat:is(.bank,.late) .ring{background:conic-gradient(var(--ring) calc(var(--t)*1turn),color-mix(in srgb,var(--ring) 78%,#0000) 0)} /* the time bank, and the last seconds of both: the whole edge has the colour, however little is left */
+  :root[data-chips=pen] & .dealer{border-radius:46% 54% 41% 59%/57% 42% 58% 43%;background:#f6f1df;box-shadow:0 0 0 2px #141414;color:#d3303a}
   .dealer{width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;background:radial-gradient(#fff 70%,#d9dbe0);color:#111;
     display:grid;place-items:center;font-size:12px;font-weight:800;box-shadow:0 2px 0 #9b9ea6,0 4px 7px #0009;z-index:21}
 
@@ -115,10 +132,12 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   /* Also hidden for a browser that cannot hide the reverse of a turned card. It stays until a card that turns down has turned. */
   .card .f{visibility:hidden;transition:visibility 0s .2s}.card.up .f{visibility:visible;transition:none}
   .card.short,&.cut .slot{height:calc(var(--w)*1.15);margin-top:calc(var(--w)*-.575)} /* SHORT in table.js */
+  &.cut:not(.large) .mark.vast{display:none} /* the name is at the top of the page too */
   &.cut:not(.large) .mark span{writing-mode:vertical-rl;white-space:nowrap;width:auto} /* beside sixteen cards a phone has no room for a line across */
   &.duo:not(.large) .mark{display:none}&.duo:not(.large) .stage:not(.bare) .pot{width:220px;margin-left:-110px;grid-auto-flow:column;align-items:baseline}&.duo .stage:not(.bare) .pot.parts{grid-template:none}
-  &:not(.large) .mark.lines span{white-space:normal;width:min-content;text-align:center;font-size:13px;letter-spacing:.02em;line-height:1.1} /* SOHE Drawmabacc on two lines, clear of open fans of seven */
+  &:not(.large) .mark.lines span{white-space:normal;width:max-content;max-width:130px;text-wrap:balance;text-align:center;font-size:13px;letter-spacing:.02em;line-height:1.1} /* SOHE Drawmabacc, or what people call their own game, on two lines: clear of open fans of seven */
   &.large:not(.square) .mark.long span{white-space:normal;width:min-content;text-align:center;line-height:1.2} /* SOHE Drawmabacc on two lines, clear of the board */
+  &.duo.large:has(.pot.parts) .felt+.mark.vast{display:none} /* the list of the parts lies there, and the name is on the right too */
   &.duo.large .mark.long span{white-space:normal;width:6.2em;text-align:center;line-height:1.2} /* Tic Tac Bacc ×2 on two lines */
   .card.short .s1{width:44%;bottom:7%}
   .card .r{position:absolute;left:8%;top:2%;font-size:calc(var(--w)*.66);line-height:1;font-weight:700;letter-spacing:-.03em;transform-origin:0 0}.card .r.ten{transform:scaleX(.72)}
@@ -138,6 +157,7 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   .strike{z-index:9;width:0;height:0;display:none}.strike.on{display:block}.strike.over{z-index:27;mix-blend-mode:multiply}.strike i{position:absolute;left:0;top:-1.5px;height:3px;border-radius:2px;background:#f5a81c;transform-origin:0 50%}.large .strike i{top:-2px;height:4px}
   &:not(.large) .telling.doubled .pot{opacity:0} /* no room for more than the words under two boards on a phone */
   .telling.lined :is(.mark,.wanted),&.square:not(.large) .telling:not(.lined) :is(.mark,.pot,.wanted){opacity:0}
+  &.square:not(.large) .stage:not(.telling) .pot{transition:opacity .15s .22s} /* back once the words that lay there are gone */
   .stage>.card.mine{z-index:30;cursor:grab;touch-action:none;pointer-events:auto}
 
   .card.past .f:after{opacity:.45}
@@ -152,10 +172,13 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   .pot small{font-size:14px;font-weight:600;color:#ffffffb8;margin-right:6px;letter-spacing:0;line-height:inherit}
   .pot.many{font-size:18px}.pot.many small:not(:first-child){margin-left:12px}
   .pot.parts{display:flex;justify-content:center;align-items:baseline;transition:none}.pot.parts :is(small,span){transition:opacity .3s}&:not(.large) .pot.parts{display:grid;grid-template-rows:13px 18px;grid-auto-flow:column;gap:0 14px;margin-top:-20px;font-size:15px;line-height:18px}&:not(.large) .pot.parts small{font-size:11px;line-height:13px;margin:0}
+  &:not(.large,.square) .pot.parts:has(small:nth-of-type(5)){gap:0 6px;font-size:14px}&:not(.large,.square) .pot.parts:has(small:nth-of-type(5)) small{font-size:10px;letter-spacing:-.01em} /* between the two upper seats */
   &.square .stage:not(.bare) .pot{display:grid;height:0;margin-top:0;align-content:center;justify-content:center;gap:0 7px}&.square .pot small{margin:0!important}
   &.square.large .pot.many{grid-template-columns:auto auto;justify-items:start}&.square:not(.large) .pot{width:90px;margin-left:-45px;font-size:18px;line-height:21px}
-  &.square:not(.large) .pot small{line-height:16px}&.square:not(.large) .pot small:nth-of-type(2){padding-top:6px}&.square:not(.large) .mark span{font-size:14px;line-height:18px;white-space:normal;width:min-content;text-align:center;-webkit-text-stroke-width:4px}
+  &.square:not(.large) .pot small{line-height:16px}&.square:not(.large) .pot small:nth-of-type(2){padding-top:6px}&.square:not(.large) .mark span{font-size:14px;line-height:18px;white-space:normal;width:min-content;text-align:center;-webkit-text-stroke-width:4px}&.square:not(.large) .mark.word span{font-size:11px;line-height:14px}&.square:not(.large,.cut) .mark.word span{width:62px;overflow-wrap:anywhere}
   &.square:not(.large) .pot.parts{grid-template:none/auto auto;grid-auto-flow:row;align-items:baseline;gap:0 5px;font-size:14px;line-height:19px}&.square:not(.large) .pot.parts small:nth-of-type(n){padding:0;font-size:11px;line-height:19px;text-align:right}
+  &.square:not(.large,.duo) .pot.parts:has(small:nth-of-type(4)){justify-content:end;gap:0 3px;font-size:12px;line-height:15px;translate:var(--col);small{font-size:10px;line-height:15px}} /* four or five lines between the hands on the left, against the square */
+  &.duo:not(.large) .pot.parts:has(small:nth-of-type(4)){grid-template:12px 14px/none;grid-auto-flow:column;gap:0 6px;font-size:13px;line-height:14px;small{font-size:10px;line-height:12px;text-align:center}}
   .pot i{font-size:13px;font-weight:600;font-style:normal;color:#ffffff9c;letter-spacing:0}.pot span~i{margin-left:9px}&:not(.square) .pot i:only-child{position:relative;top:-6px} /* clear of a card that rises */
   .pot.off{visibility:hidden}
   .pot.beside.many{display:grid;grid-template-rows:auto auto;grid-auto-flow:column;justify-content:center;gap:0 16px;font-size:18px;line-height:22px}.pot.beside.many small{margin:0;line-height:18px}
@@ -168,15 +191,22 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   .later{position:relative;height:0;z-index:30;width:100%;max-width:760px;margin:0 auto}
   .later button{position:absolute;left:4px;bottom:0;display:flex;align-items:center;gap:6px;height:36px;padding:0 8px;font-size:13px;font-weight:600;color:#ffffffa8;white-space:nowrap}.later button[hidden]{display:none}
   .later .mine{left:auto;right:4px;flex-direction:column;align-items:flex-end;justify-content:center;gap:0;line-height:16px;font-size:12px;text-align:right}&:not(.large) .later .mine{max-width:86px;height:32px;bottom:-4px;padding:0;white-space:normal}.later .mine u{color:#fff}
+  .later .owed{height:auto;min-height:36px;max-width:calc(50% - 46px);left:0;bottom:-6px;padding:5px 8px;display:block;text-align:left;white-space:normal;font-size:12px;line-height:15px;color:#fff;background:var(--surface);border-radius:8px;box-shadow:inset 0 0 0 1.5px var(--bankroll)}.later .owed u{margin-left:5px;font-weight:700}&.large .later .owed{max-width:min(250px,50% - 76px);font-size:14px;line-height:18px}
+  .later .add{left:auto;right:4px}
   .later i{width:14px;height:14px;border:1.5px solid currentColor;border-radius:4px}.later button[aria-pressed=true]{color:#fff}.later button[aria-pressed=true] i{background:#fff;box-shadow:inset 0 0 0 2px var(--room)}
   .made{height:20px;margin-top:4px;padding:0 12px;text-align:center;font-size:14px;line-height:20px;font-weight:600;color:#ffffffd0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.made.past{opacity:.6}
-  &.split .made span{display:inline-block}&.split:not(.large) .made{height:36px;line-height:18px;white-space:normal;text-wrap:balance}&.split:not(.large) .made.dense{font-size:12px;line-height:12px} /* two or three hands to read: two lines on a phone, also while there is little to say; .dense: more than fits */
+  &.split .made span{display:inline-block}&.split:not(.large) .made{height:36px;line-height:18px;white-space:normal;text-wrap:balance} /* two or three hands to read: two lines on a phone, also while there is little to say */
+  &.lots:not(.large) .made{height:42px;font-size:12px;line-height:14px} /* four or five hands on two boards: three lines */
+  #room:has(.notice) &.lots.large .made{padding:0 290px;overflow:visible;position:relative;top:-8px;font-size:13px;line-height:16px;white-space:normal;text-wrap:balance} /* a notice stands on the left: two lines beside it */
+  &.split:not(.large) .made.dense{font-size:12px;line-height:12px} /* more than fits */
 
   .bar{position:relative;padding:8px 12px calc(12px + env(safe-area-inset-bottom));width:100%;max-width:620px;margin:0 auto;display:grid;gap:8px}
   .size,.go{display:grid;gap:8px;transition:opacity .16s}
   /* roll for it: the button above the others, then one bar cut into call and fold in their place */
   .rollit{position:absolute;right:12px;bottom:calc(100% - 4px);height:44px;padding:0 14px;border-radius:9px;background:var(--surface-2);font-size:15px;font-weight:650;white-space:nowrap;z-index:33}
   .bar:is(.mixing,.sizing) .rollit{display:none}
+  .tosee{position:absolute;left:50%;bottom:34%;translate:-50%;height:40px;padding:0 14px;border-radius:8px;background:#17181c;color:#fff;font-size:14px;font-weight:600;white-space:nowrap;z-index:41}.tosee:not(:focus-visible){width:1px;height:1px;overflow:hidden;clip-path:inset(50%)} /* for the keyboard and screen readers: everybody else taps the card */
+  .stage>.msg.see.see:not(.low){width:max-content;max-width:none!important;margin-left:0;translate:-50% 0;white-space:nowrap} /* one line: your bet lies right below */
   .mix{display:none;grid-column:1/-1;grid-row:2;grid-template-columns:auto minmax(0,1fr) auto;gap:8px}.bar.mixing .mix{display:grid}.bar.mixing .go{display:none}.bar.mixing .size{visibility:hidden}
   .mix .a{padding:0 14px;font-size:17px}.mix .back{background:#34383f}.mix .throw{background:#fff;color:#0d0e10;min-width:76px}
   .odds{position:relative;display:flex;height:60px;border-radius:9px;overflow:hidden;touch-action:none;cursor:ew-resize}
@@ -187,10 +217,11 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   .felt{transition:opacity .6s}.stage>.chips{transition:opacity .4s}.mark,.wanted,.seat.out{transition:opacity .6s}
   &.drawing :is(.mark,.wanted){opacity:0;transition:none}
   .hush .felt{opacity:.42}.stage.hush>.chips{opacity:0}.hush :is(.mark,.wanted,.seat.out){opacity:.4}.mark span{transition:-webkit-text-stroke-color .6s}.hush .mark span{-webkit-text-stroke-color:#0000} /* its outline has the colour of the bright felt */
-  .dice{z-index:27;height:24px;margin-top:-12px;display:flex;border-radius:6px;overflow:hidden;opacity:0;visibility:hidden;transition:opacity .2s,visibility .2s;box-shadow:0 2px 6px #0006}.dice.on{opacity:1;visibility:visible}
-  .dice div{flex:none;background:#4a4f58;font-size:13px;line-height:24px;font-weight:700;text-align:center;overflow:hidden;white-space:nowrap;transition:opacity .25s}.dice .lost{opacity:.2}
-  .dice[data-good=call] div:first-child,.dice[data-good=fold] div:nth-child(2){background:#1f8f4d}.dice[data-good=call] div:nth-child(2),.dice[data-good=fold] div:first-child{background:#c2242c}
-  .dice i{position:absolute;inset:0}.dice i:before{content:"";position:absolute;left:-2px;top:0;bottom:0;width:4px;background:#fff;box-shadow:0 0 0 2px #0b0c0e}
+  .dice{z-index:27;height:24px;margin-top:-12px;display:flex;clip-path:inset(-3px 0);opacity:0;visibility:hidden;transition:opacity .2s,visibility .2s}.dice.on{opacity:1;visibility:visible}
+  .dice div{--c:#4a4f58;flex:none;position:relative;font-size:13px;line-height:14px;font-weight:700;text-align:center;white-space:nowrap;text-shadow:0 1px 2px #000c;transition:opacity .25s}.dice .lost{opacity:.2} /* the words stand on the bar, so that the marker never lies on them */
+  .dice div:after{content:"";position:absolute;inset:auto 0 0;height:9px;background:var(--c)}.dice div:first-child:after{border-radius:4px 0 0 4px}.dice div:nth-child(2):after{border-radius:0 4px 4px 0}
+  .dice[data-good=call] div:first-child,.dice[data-good=fold] div:nth-child(2){--c:#1f8f4d}.dice[data-good=call] div:nth-child(2),.dice[data-good=fold] div:first-child{--c:#c2242c}
+  .dice i{position:absolute;inset:0}.dice i:before{content:"";position:absolute;left:-2px;top:14px;bottom:-1px;width:4px;background:#fff;box-shadow:0 0 0 2px #0b0c0e}
   .bar.wait .size{opacity:0;pointer-events:none}
   .none{visibility:hidden}
   .pre{min-height:44px;display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
@@ -219,15 +250,17 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   .a.fold{background:#34383f}.a.call{background:#fff;color:#0d0e10}.a.raise{background:var(--accent);color:var(--on-accent)}
   .bar.wait .a{opacity:.32;pointer-events:none}
   &:not(.large){.a.long{font-size:16px}.a.longer{font-size:14px}}
+  &.lefty :is(.go,.adv,.mix){direction:rtl}&.lefty :is(.go,.adv,.mix)>*{direction:ltr}
+  &.lefty{.rollit{right:auto;left:12px}.later button{left:auto;right:4px}.later :is(.mine,.add){right:auto;left:4px}.later .mine{align-items:flex-start;text-align:left}}
   .a.shut{display:none;background:#34383f}
   @media (hover:hover){.a:hover{filter:brightness(1.07)}.p:hover{color:var(--text)}}
   .shake{animation:table-shake .3s}
   /* after the hand these take the place of the action buttons */
   .pills{position:absolute;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:40;display:flex;justify-content:center;gap:8px;pointer-events:none}&.large .pills{bottom:18px}
   .pills button{height:60px;flex:0 1 170px;min-width:0;padding:0 6px;border-radius:9px;background:var(--surface-2);font-size:17px;font-weight:650;white-space:nowrap;pointer-events:auto}
-  .pills :is(.yes,.join,.dr,.keep,.buy){background:#fff;color:#0d0e10}.pills :is(.buy,.much,.join,.again){white-space:normal;line-height:1.2;text-wrap:balance}.pills .dr:disabled{opacity:.4;cursor:default}
+  .pills :is(.yes,.join,.dr,.keep,.buy,.sell){background:#fff;color:#0d0e10}.pills :is(.buy,.much,.join,.again,.show){white-space:normal;line-height:1.2;text-wrap:balance}.pills .dr:disabled{opacity:.4;cursor:default}
   .pills :is(.only,.seatme,.unwatch){height:48px;font-size:15px;align-self:center}.pills .only{flex-basis:230px}.pills .seatme:disabled{color:var(--muted);cursor:default}
-  &:has(.pills button:not([hidden]),.choose>:not([hidden])) .bar{visibility:hidden}
+  &:has(.pills :is(button,.bends):not([hidden]),.choose>:not([hidden])) .bar{visibility:hidden}
   .choose{position:absolute;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:41}&.large .choose{bottom:18px}&:has(.choose>:not([hidden])) .pills{display:none}
 
   dialog{zoom:calc(var(--grow,1)/var(--zoom,1))} /* the table shrinks on small screens, its dialogs and buttons do not */
@@ -266,12 +299,13 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
     .seat{width:132px;height:58px;margin:-29px 0 0 -66px}.plate .n{font-size:14px;max-width:122px}.plate .st{font-size:20px}
     .pot{font-size:28px}.pot.many{font-size:22px}.pot i{font-size:15px}.msg{font-size:18px;width:480px;margin-left:-240px}.msg.wide{width:640px;margin-left:-320px}.made{font-size:15px}
     .bar{max-width:760px;padding-bottom:18px}
-    .size{grid-template-columns:1.1fr 1fr;align-items:center}.dice{height:28px;margin-top:-14px}.dice div{font-size:15px;line-height:28px}
+    .size{grid-template-columns:1.1fr 1fr;align-items:center}.dice{height:28px;margin-top:-14px}.dice div{font-size:15px;line-height:17px}.dice i:before{top:18px}
     dialog.type{margin:auto}
     @media (max-height:499px){ /* a phone on its side: sizes and buttons share one row */
       .later .mine{height:40px;font-size:16px;line-height:19px}
       .bar{grid-template-columns:1fr 1fr;max-width:none;padding:4px 12px calc(6px + env(safe-area-inset-bottom));align-items:center}
       .size{grid-area:1/1;grid-template-columns:1fr;gap:0}.pre{min-height:0}.go{grid-area:1/2}.adv{grid-row:1}.mix{grid-area:1/2}.made{margin-top:0}.pills{bottom:14px}
+      &.lefty{.size{grid-area:1/2}.go,.adv,.mix{grid-area:1/1}}
     }
   }
   @media (prefers-reduced-motion:reduce){.card .in,.a{transition-duration:.01s}.shake{animation:none}}

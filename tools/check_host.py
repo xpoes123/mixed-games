@@ -34,8 +34,8 @@ def one(job):
             while time.time() < end and (len(seen) < HANDS or mine < 1 or any(x.startswith('drawma') for x in GAMES) and not draws):
                 host()
                 if q.count():
-                    want = GAMES[mine % len(GAMES)]; g.wait_for_timeout(250); names = q.locator("[aria-label=Mode] button").count(); assert names == len(GAMES), names
-                    q.locator("[aria-label=Mode] button").nth(mine % len(GAMES)).click(); mine == 0 and snap("question"); q.get_by_role("button", name=re.compile("^Deal")).click(); mine += 1; q.wait_for(state="hidden")
+                    want = GAMES[mine % len(GAMES)]; g.wait_for_timeout(250); names = q.locator(".tile:not([data-id=blackjack]):not([data-id=baccarat])").count(); assert names == len(GAMES), names
+                    q.locator(f".tile[data-id={want}]").click(); mine == 0 and snap("question"); q.get_by_role("button", name=re.compile("^Deal")).click(); mine += 1; q.wait_for(state="hidden")
                 t = g.locator("header, .top").first.inner_text().split("\n")[0]
                 for m in g.locator(".msg:visible").all_inner_texts():
                     if m and m not in said:

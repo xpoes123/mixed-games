@@ -29,12 +29,16 @@ from pathlib import Path
 from typing import get_args
 
 from fastapi import FastAPI, Request, WebSocket
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
 
 from poker import bots
+from poker.done import KEPT, next_code
 from poker.games import READY
+from poker.photo import MAX_PHOTO, clean
+from poker.peel import place
+from poker.presets import OFF, PRESETS
 from poker.store import GameLog, Store
 from poker.table import (Clock, MoveTakeover, NewPractice, NewTable, PinTakeover, Refused, SeatRequest, SetPin, Table, Thing, digest, hash_pin,
                          parse, same_name)
@@ -43,7 +47,7 @@ log = logging.getLogger("poker")
 STATIC = Path(__file__).parent / "static"
 MAX_BYTES = 4096  # one HTTP body or one WebSocket message
 COOKIE_AGE = 365 * 24 * 3600
-STATUS = {"invalid": 400, "origin": 403, "declined": 403, "closed": 403, "not_found": 404, "method": 405,
+STATUS = {"invalid": 400, "origin": 403, "declined": 403, "closed": 403, "forbidden": 403, "done": 403, "illegal": 403, "not_found": 404, "method": 405,
           "already_member": 409, "too_big": 413, "slow_down": 429, "server": 500, "busy": 503}
 HEADERS = {
     "Content-Security-Policy": "default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; "
@@ -56,9 +60,11 @@ HEADERS = {
     "Cross-Origin-Resource-Policy": "same-origin",
     "X-Robots-Tag": "noindex, nofollow",
 }
-# burst, then this many per second. Everything is per IP except message, chat, throw, set_pin, ping and screen, which are per person.
+# burst, then this many per second. Everything is per IP except message, chat, picture, set_pin, ping, screen and peel_at, which are per person.
 LIMITS = {"status": (60, 5), "create": (10, 1 / 360), "practice": (6, 1 / 60), "request": (10, 1 / 30), "takeover": (10, 1 / 60),
-          "connect": (30, 1), "message": (20, 5), "chat": (5, 0.5), "throw": (3, 0.25), "set_pin": (5, 1 / 30), "ping": (40, 5), "screen": (6, 0.2)}
+          "connect": (30, 1), "message": (20, 5), "chat": (5, 0.5), "picture": (5, 1 / 30), "photo": (90, 3), "set_pin": (5, 1 / 30), "ping": (40, 5), "screen": (6, 0.2), "peel_at": (6, 12)}
+# Emotes and throws, per person, each of the two counted by itself: seconds between two, and a longer pause after `many` that came `within` so many seconds.
+COOL = {"gap": 5, "many": 3, "within": 30, "pause": 20}
 KEYS, KEY_SECONDS = 64, 120  # answers remembered per person, for commands sent again
 MAX_REPLIES = 100  # waiting for one slow socket
 HOLD_SECONDS = 240  # an update that takes longer has gone wrong: the tables go on
@@ -76,6 +82,7 @@ class Config:
     port: int = 7795
     clock: Clock = Clock()
     limits: dict = field(default_factory=lambda: LIMITS)
+    cool: dict = field(default_factory=lambda: COOL)
     max_tables: int = 200
     max_practice: int = 12  # practice tables where somebody plays; as many again may wait for their person to come back
     practice_seconds: float = 1800  # then such a table is gone
@@ -84,6 +91,8 @@ class Config:
     max_sockets_ip: int = 30
     max_tabs: int = 4  # sockets per person; the oldest is dropped
     idle_seconds: float = 48 * 3600
+    done_seconds: float = KEPT
+    max_done: int = 100  # tables whose game is over. With more the oldest goes
     away_after: float = 5  # without a socket this long, others see you as gone
 
     def __post_init__(self):
@@ -112,6 +121,36 @@ class Limiter:
         if len(self.buckets) > self.size:
             self.buckets.popitem(last=False)
         return left >= 1
+
+
+class Cooldown:
+    """When a person may send the next emote or throw something again. Only in memory. The first one after a hand never waits: reacting to how it ended is what these are for."""
+
+    def __init__(self, gap: float, many: int, within: float, pause: float):
+        self.gap, self.many, self.within, self.pause = gap, many, within, pause
+        self.sent: dict[tuple[str, str], tuple[list[float], str | None]] = {}  # (kind, person) -> the last times, and the finished hand they have reacted to
+
+    def _wait(self, times: list[float]) -> float:
+        return self.pause if len(times) == self.many and times[-1] - times[0] <= self.within else self.gap
+
+    def left(self, kind: str, who: str, over: str | None = None) -> float:
+        """Seconds to wait. `over`: the hand that lies there finished, if one does."""
+        times, reacted = self.sent.get((kind, who), ([], None))
+        return max(0., times[-1] + self._wait(times) - time.monotonic()) if times and (over is None or over == reacted) else 0.
+
+    def take(self, kind: str, who: str, over: str | None = None) -> None:
+        now = time.monotonic()
+        times, reacted = self.sent.get((kind, who), ([], None))
+        if times and self._wait(times) == self.pause and now - times[-1] >= self.pause:
+            times = []  # the pause has been waited out: counted from the start again
+        self.sent[kind, who] = [*times, now][-self.many:], over or reacted
+
+    def message(self, kind: str, who: str) -> dict | None:
+        """What their page is told, so that it can show the wait. None: there is none."""
+        if not (left := self.left(kind, who)):
+            return None
+        times, reacted = self.sent[kind, who]
+        return {"type": "wait", "what": kind, "ms": int(left * 1000) + 1, "of": int(self._wait(times) * 1000), "hand": reacted}
 
 
 class Sock:
@@ -157,8 +196,8 @@ class Sock:
 
 
 class Room:
-    def __init__(self, key: str, table: Table, active: float):
-        self.key, self.table, self.active = key, table, active
+    def __init__(self, key: str, table: Table, active: float, cool: dict = COOL):
+        self.key, self.table, self.active, self.cool = key, table, active, Cooldown(**cool)
         self.lock = asyncio.Lock()
         self.socks: list[Sock] = []
         self.sent: dict[str, tuple[str, int]] = {}  # person -> the last state made for them, and its version
@@ -170,6 +209,11 @@ class Room:
         self.stored_seq = 0  # the game log may take events up to here
         self.logging = False
         self.bots: dict[str, tuple[tuple, asyncio.TimerHandle]] = {}  # bot -> what it was asked last, and when it answers
+
+    def over(self) -> str | None:
+        """The hand that lies there finished: the one public_view shows while none is played."""
+        t = self.table
+        return t.history[-1]["hand"] if not t.hand and t.history else None
 
     def small(self) -> set[str]:
         """Who plays on a phone: what counts is their newest connection."""
@@ -220,7 +264,7 @@ class Server:
         held = self._hold_ends() > now
         for key, state, hand in self.store.load():
             try:
-                room = Room(key, self._load(state, hand, now), state["active"])
+                room = Room(key, self._load(state, hand, now), state["active"], self.config.cool)
                 if room.table.closed:  # its last events did not reach the log
                     self._spawn("drop", self._drop(room))
                     continue
@@ -356,6 +400,7 @@ class Server:
         room.table.online, room.table.host_away_since = old.online, old.host_away_since
         room.table.deadline, room.table.passing = state["deadline"], state.get("passing")
         room.table.watch(now)  # who is connected is not from the store
+        room.table.pictures, room.table.photos, room.table.unpictured = old.pictures, old.photos, old.unpictured  # and the store has no photos
 
     def _log(self, room: Room) -> None:
         if room.table.events and not room.logging:
@@ -400,7 +445,10 @@ class Server:
                 version = max(version + 1, sent_at)  # rises across restarts too
                 room.sent[pid] = text, version
                 message = json.dumps({**view, "version": version, "now": sent_at, "boot": self.boot, "release": RELEASE})
+                waits = [w for kind in ("emote", "throw") if (w := room.cool.message(kind, pid))]
                 for s in socks:  # all their tabs, or an answer in one could name a version only another has seen
+                    for w in waits if s.fresh else ():
+                        s.reply(w)  # a reload does not get round it, and shows it
                     s.push(message)
         # Without a socket only the version is kept: it must go on rising for them, but their cards need not stay here.
         room.sent = {pid: last if by_person.get(pid) else ("", last[1]) for pid, last in room.sent.items()
@@ -490,11 +538,22 @@ class Server:
                 room.bots.pop(pid)  # nothing happened, so it is asked again
             self._tell(room, now)
 
-    def _throw(self, room: Room, who: str, to: str, item: str) -> None:
-        """To everybody connected now, once. No part of the state: it has no version, is not stored, and who comes later never hears of it."""
+    def _once(self, room: Room, message: dict) -> None:
+        """A throw or an emote: to everybody connected now, once. No part of the state: it has no version, is not stored, and who comes later never hears of it."""
         for s in room.socks:
             if len(s.replies) < MAX_REPLIES // 2:  # a slow connection misses it, and is not closed for it
-                s.reply({"type": "throw", "from": who, "to": to, "item": item})
+                s.reply(message)
+
+    def _throw(self, room: Room, who: str, to: str, item: str) -> None:
+        self._once(room, {"type": "throw", "from": who, "to": to, "item": item})
+
+    def _bend(self, room: Room, sock: Sock, raw: dict) -> None:
+        """How whoever peels the river holds it, to the others at this table. Four checked numbers; not stored, and who comes later gets the next one."""
+        at = place(raw["at"])
+        if at and room.key in self.rooms and room.table.may_bend(sock.person, raw["hand"]):
+            for s in room.socks:
+                if s is not sock and len(s.replies) < 4:  # a slow connection misses some
+                    s.reply({"type": "peel_at", "hand": raw["hand"], "at": at})
 
     def _throw_back(self, room: Room, bot: str, to: str) -> None:
         """A bot at a practice table answers every other time."""
@@ -504,6 +563,10 @@ class Server:
 
     def _practice(self) -> list[Room]:
         return [r for r in self.rooms.values() if r.table.practice]
+
+    def _live(self) -> int:
+        """Tables of friends where a game goes on, or may."""
+        return sum(not r.table.practice and not r.table.over for r in self.rooms.values())
 
     async def practice(self, request: Request) -> JSONResponse:
         """A table with bots for one person. The one they had before is closed."""
@@ -519,7 +582,7 @@ class Server:
             raise Refused("busy")
         code = secrets.token_urlsafe(12)
         names = self.rng.sample([n for n in bots.NAMES if not same_name(n, m.name)], 3)
-        room = Room(digest(code), Table.create(parse(NewTable, {**PRACTICE, "name": m.name}), None, token, self.config.clock, now, names), now)
+        room = Room(digest(code), Table.create(parse(NewTable, {**PRACTICE, "name": m.name}), None, token, self.config.clock, now, names), now, self.config.cool)
         self.rooms[room.key] = room  # nothing was awaited since the count, so two at once cannot both be the last one
         for old in mine + idle[:max(0, len(idle) + 1 - self.config.max_practice)]:
             async with old.turn():
@@ -560,10 +623,13 @@ class Server:
             await self.sweep()
 
     async def sweep(self) -> None:
+        done = sorted((r for r in self.rooms.values() if r.table.over), key=lambda r: r.table.done["at"])
+        many = done[:max(0, len(done) - self.config.max_done)]
         for room in list(self.rooms.values()):
             try:
                 async with room.turn() as now:
-                    if room.key in self.rooms and (room.active < now - self.config.idle_seconds
+                    if room.key in self.rooms and ((room in many or room.table.done["at"] < now - self.config.done_seconds) if room.table.over
+                                                   else room.active < now - self.config.idle_seconds
                                                    or room.table.practice and _away(room, now) > self.config.practice_seconds):
                         room.table.close(now, "idle")
                         await self._drop(room)
@@ -576,7 +642,7 @@ class Server:
         """Counts only. The answer goes through the disk's thread, so a stuck disk shows as no answer."""
         await self._on_disk(time.time)
         practice = self._practice()
-        return {"ok": self.disk_ok, "boot": self.boot, "tables": len(self.rooms) - len(practice), "practice": len(practice),
+        return {"ok": self.disk_ok, "boot": self.boot, "tables": self._live(), "practice": len(practice), "done": len(self.rooms) - len(practice) - self._live(),
                 "hands": sum(r.table.hand is not None for r in self.rooms.values() if not r.table.practice), "sockets": self.ips.total(),
                 "skipped": self.skipped, "voided": self.voided,
                 "held": sum(r.table.held for r in self.rooms.values()),
@@ -654,11 +720,11 @@ class Server:
         self.limit("create", request)
         m = parse(NewTable, await read_json(request))
         pin = await self.new_pin(m.pin)
-        if len(self.rooms) - len(self._practice()) >= self.config.max_tables:
+        if self._live() >= self.config.max_tables:
             raise Refused("busy")
         token, cookie = self.identity(request)
         code, now = secrets.token_urlsafe(12), time.time()
-        room = Room(digest(code), Table.create(m, pin, token, self.config.clock, now), now)
+        room = Room(digest(code), Table.create(m, pin, token, self.config.clock, now), now, self.config.cool)
         self.rooms[room.key] = room
         await self._save(room, now)
         self._set_timer(room)
@@ -666,7 +732,35 @@ class Server:
 
     async def status(self, request: Request, code: str) -> JSONResponse:
         self.limit("status", request)
-        return self.answer(self.room(code).table.status_for(self.token(request), time.time()))
+        table, token = self.room(code).table, self.token(request)
+        out = table.status_for(token, time.time())
+        if table.over and table.done["next"] and table._was_here(token) and digest(new := next_code(code, table.done["next"])) in self.rooms:
+            out["done"]["next"] = new
+        return self.answer(out)
+
+    async def again(self, request: Request, code: str) -> JSONResponse:
+        """The host goes on at a new table. A second press leads to the same one, as long as it is there."""
+        self.check_origin(request)
+        self.limit("create", request)
+        old, token = self.room(code), self.token(request)
+        async with old.turn() as now:
+            self._alive(old)
+            host = old.table.person(token)
+            if not host or host.id != old.table.host or not old.table.over:
+                raise Refused("forbidden")
+            if (seed := old.table.done["next"]) and digest(next_code(code, seed)) in self.rooms:
+                return self.answer({"code": next_code(code, seed)})
+            if self._live() >= self.config.max_tables:
+                raise Refused("busy")
+            seed = old.table.new_seed()
+            room = Room(digest(new := next_code(code, seed)), old.table.fresh(token, now), now)
+            self.rooms[room.key] = room
+            await self._save(room, now)
+            self._set_timer(room)
+            old.table.done = {**old.table.done, "next": seed}
+            await self._save(old, now)
+            self._tell(old, now)
+            return self.answer({"code": new})
 
     async def ask(self, request: Request, code: str) -> JSONResponse:
         self.check_origin(request)
@@ -717,13 +811,46 @@ class Server:
             if room.table.person(self.token(request)):
                 raise Refused("already_member")
             token, cookie = self.identity(request)
-            room.table.move_here(m.secret, token, now)
-            return await self._taken(room, token, cookie, now)
+            prefs = room.table.move_here(m.secret, token, now)
+            return await self._taken(room, token, cookie, now, **({"prefs": prefs} if prefs else {}))
 
-    async def _taken(self, room: Room, token: str, cookie: str | None, now: float) -> JSONResponse:
+    async def _taken(self, room: Room, token: str, cookie: str | None, now: float, **more) -> JSONResponse:
         await self._save(room, now)
         self._tell(room, now)
-        return self.answer(room.table.status_for(token, now), cookie)
+        return self.answer({**room.table.status_for(token, now), **more}, cookie)
+
+    async def picture(self, request: Request, code: str) -> JSONResponse:
+        """A photo for one's own seat: a small JPEG as the whole body."""
+        self.check_origin(request)
+        room = self.room(code)
+        p = room.table.person(self.token(request))
+        if not p:
+            raise Refused("not_found")
+        if not self.limiter.take("picture", f"{room.key}{p.id}"):
+            raise Refused("slow_down")
+        body = await read_body(request, MAX_PHOTO)
+        try:
+            photo = clean(body)
+        except ValueError:
+            raise Refused("invalid") from None
+        async with room.turn() as now:
+            self._alive(room)
+            p = room.table.person(self.token(request))
+            if not p:
+                raise Refused("not_found")
+            ref = room.table.set_photo(p.id, photo, request.query_params.get("again") == "1")
+            await self._save(room, now)
+            self._tell(room, now)
+        return JSONResponse({"picture": ref})
+
+    def photo(self, request: Request, code: str, ref: str) -> Response:
+        """Only for who sits or watches at this table. Anything else is the same 404 as a table that does not exist."""
+        self.limit("photo", request)
+        table = self.room(code).table
+        photo = table.photo(ref) if table.who(self.token(request)) else None
+        if not photo:
+            raise Refused("not_found")
+        return Response(photo, media_type="image/jpeg")
 
     def _alive(self, room: Room) -> None:
         if room.key not in self.rooms:  # closed while we waited for the lock
@@ -817,18 +944,21 @@ class Server:
             screen = type(raw) is dict and raw.keys() == {"type", "small"} and raw["type"] == "screen" and type(raw["small"]) is bool  # the same goes for this
             if screen:
                 sock.small = raw["small"]  # in any case, so that what counts is the last word. Said too often, it is told with the next state
-            if not self.limiter.take("ping" if ping else "screen" if screen else "message", f"{room.key}{sock.person}"):
+            bend = type(raw) is dict and raw.keys() == {"type", "hand", "at"} and raw["type"] == "peel_at"  # and this: many in a second, for the eyes only
+            if not self.limiter.take("ping" if ping else "screen" if screen else "peel_at" if bend else "message", f"{room.key}{sock.person}"):
                 strikes += 1
                 if strikes > 50:
                     sock.close_code = 1008
                     return
-                if not ping and not screen:
+                if not ping and not screen and not bend:
                     sock.reply({"re": _id(raw), "error": "slow_down"})
             elif ping:
                 sock.pong = json.dumps({"type": "pong", "t": raw["t"], "now": int(time.time() * 1000)})
                 sock.wake.set()
             elif screen:
                 self._spawn("screen", self._screen(room))
+            elif bend:
+                self._bend(room, sock, raw)
             else:
                 # Its own task, so that pings behind it need not wait, and it is finished even if this socket dies now.
                 # Tasks start in the order they were made, so commands keep their order.
@@ -874,7 +1004,9 @@ class Server:
                 return sock.reply({"re": re_id, "error": "invalid"})
             if known := room.remembered(sock.token, key, now):
                 return sock.reply({"re": re_id, **known})
-            if (kind := raw.get("type")) in ("chat", "throw") and not self.limiter.take(kind, f"{room.key}{sock.person}"):
+            if (kind := raw.get("type")) in ("chat", "picture") and not self.limiter.take(kind, f"{room.key}{sock.person}"):
+                return sock.reply({"re": re_id, "error": "slow_down"})
+            if (cools := kind in ("throw", "emote")) and room.cool.left(kind, p.id, room.over()):
                 return sock.reply({"re": re_id, "error": "slow_down"})
             try:
                 room.table.tick(now)  # a turn that ran out a moment ago is over, whoever gets here first
@@ -910,9 +1042,17 @@ class Server:
             if key and answer.get("error") != "server":
                 room.remember(sock.token, key, answer, now)
             sock.reply({"re": re_id, **answer})
+            if cools and "ok" in answer:
+                room.cool.take(kind, p.id, room.over())
+                if wait := room.cool.message(kind, p.id):
+                    for s in room.socks:
+                        if s.person == p.id:
+                            s.reply(wait)
             if kind == "throw" and "ok" in answer:
                 self._throw(room, p.id, raw["person"], raw["item"])
                 self._throw_back(room, raw["person"], p.id)
+            if kind == "emote" and "ok" in answer:
+                self._once(room, {"type": "emote", "from": p.id, "emote": raw["emote"]})
 
 
 # --- plumbing -------------------------------------------------------------------------------
@@ -954,14 +1094,18 @@ def refusal(e: Refused) -> JSONResponse:
     return JSONResponse({"error": e.code}, STATUS[e.code])
 
 
-async def read_json(request: Request) -> object:
+async def read_body(request: Request, most: int) -> bytes:
     body = b""
     async for chunk in request.stream():
         body += chunk
-        if len(body) > MAX_BYTES:
+        if len(body) > most:
             raise Refused("too_big")
+    return body
+
+
+async def read_json(request: Request) -> object:
     try:
-        return json.loads(body)
+        return json.loads(await read_body(request, MAX_BYTES))
     except (ValueError, RecursionError):
         raise Refused("invalid") from None
 
@@ -1046,6 +1190,10 @@ def create_app(config: Config) -> Harden:
     async def create(request: Request):
         return await app.state.server.create(request)
 
+    @app.get("/api/presets")
+    async def presets():
+        return {"presets": PRESETS, "off": OFF}
+
     @app.post("/api/practice")
     async def practice(request: Request):
         return await app.state.server.practice(request)
@@ -1053,6 +1201,10 @@ def create_app(config: Config) -> Harden:
     @app.get("/api/t/{code}")
     async def status(request: Request, code: str):
         return await app.state.server.status(request, code)
+
+    @app.post("/api/t/{code}/again")
+    async def again(request: Request, code: str):
+        return await app.state.server.again(request, code)
 
     @app.post("/api/t/{code}/request")
     async def ask(request: Request, code: str):
@@ -1065,6 +1217,14 @@ def create_app(config: Config) -> Harden:
     @app.post("/api/t/{code}/move")
     async def take_by_secret(request: Request, code: str):
         return await app.state.server.take_by_secret(request, code)
+
+    @app.post("/api/t/{code}/picture")
+    async def picture(request: Request, code: str):
+        return await app.state.server.picture(request, code)
+
+    @app.get("/api/t/{code}/picture/{ref}")
+    async def photo(request: Request, code: str, ref: str):
+        return app.state.server.photo(request, code, ref)
 
     @app.websocket("/api/t/{code}/ws")
     async def socket(ws: WebSocket, code: str):

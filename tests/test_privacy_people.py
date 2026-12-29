@@ -12,19 +12,19 @@ from poker.table import COMMANDS, Clock
 from test_server_helpers import Player, act, actor, join, site, table, wait_for
 
 # Written out on purpose: a new command must be added here, and so be given a test, before the suite passes.
-MEMBER = {"pick_game", "house_open", "house_bet", "house_act", "straddle", "runs", "act", "bid", "sit_out", "sit_in", "leave", "leaving", "watch", "show", "chat", "throw", "sweat", "move", "move_answer", "set_pin", "rebuy", "rebuy_cancel", "bankroll", "rabbit", "run_twice",
+MEMBER = {"side_answer", "paid", "pick_game", "like", "house_open", "house_bet", "house_act", "straddle", "runs", "act", "bid", "sit_out", "sit_in", "leave", "leaving", "watch", "show", "chat", "throw", "emote", "picture", "sweat", "see_ask", "see_answer", "move", "move_answer", "set_pin", "rebuy", "rebuy_cancel", "bankroll", "top_up", "rabbit", "run_twice", "peel", "peel_turn",
           "roll_offer", "roll_answer", "choose_game", "flip_join", "flip_start", "flip_cancel"}
 APPROVER = {"approve", "flip_ok", "decline", "rebuy_answer", "bankroll_answer"}
 PAUSER = {"start", "pause", "put_out", "put_in"}
-HOST = {"credit", "buy_in", "merge", "unmerge", "kick", "set_stack", "settings", "transfer", "cohost", "lock", "last_round", "unlock_pin"}
+HOST = {"side_ask", "credit", "buy_in", "merge", "unmerge", "kick", "unpicture", "set_stack", "settings", "docket", "transfer", "cohost", "lock", "last_round", "finish", "unlock_pin"}
 
 
 def host_messages(target, request="0" * 16):
     return {"approve": {"request": request}, "decline": {"request": request}, "flip_ok": {}, "start": {}, "pause": {},
             "put_out": {"person": target}, "put_in": {"person": target}, "merge": {"line": target, "into": target}, "unmerge": {"line": target},
-            "kick": {"person": target}, "set_stack": {"person": target, "stack": 5}, "settings": {"title": "Mine"},
-            "transfer": {"person": target}, "cohost": {"person": target}, "lock": {"locked": True}, "last_round": {"on": True},
-            "unlock_pin": {"person": target}, "credit": {"person": target, "limit": 5000}, "buy_in": {"line": target, "free": True}, "rebuy_answer": {"person": target, "ok": True}, "bankroll_answer": {"person": target, "ok": True, "limit": 5000}}
+            "kick": {"person": target}, "unpicture": {"person": target}, "set_stack": {"person": target, "stack": 5}, "settings": {"title": "Mine"}, "docket": {"games": ["plo"], "on": True},
+            "transfer": {"person": target}, "cohost": {"person": target}, "lock": {"locked": True}, "last_round": {"on": True}, "finish": {"on": True},
+            "unlock_pin": {"person": target}, "credit": {"person": target, "limit": 5000}, "side_ask": {"terms": "card:5:0"}, "buy_in": {"line": target, "free": True}, "rebuy_answer": {"person": target, "ok": True}, "bankroll_answer": {"person": target, "ok": True, "limit": 5000}}
 
 
 @pytest.fixture

@@ -9,12 +9,16 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from check_table import Browser, Sim, Two, sync_playwright  # noqa: E402
+from check_table import ONCE, Browser, Sim, Two, sync_playwright  # noqa: E402
 
-from poker.games import ONCE, READY  # noqa: E402
+from poker.games import READY, game as game_of  # noqa: E402
 
 BASE = {"folded", "showdown", "side pot", "twice", "bomb"}
-WANT = {g: BASE - ({"twice"} if g in ONCE else set()) | ({"kept", "refused", "stood pat"} if g.startswith("drawma") or g.startswith("sodraw") else set()) | ({"all bust"} if g.endswith("jack") else set()) for g in READY}
+
+
+def endings(key):
+    g = game_of(key)
+    return BASE - ({"twice"} if key in ONCE else set()) | ({"kept", "refused", "stood pat"} if "draw" in g.recipe.steps else set()) | ({"all bust"} if "jack" in g.recipe.parts and "omaha" in g.recipe.parts else set())
 
 
 def step(s, r, wild):
@@ -37,18 +41,18 @@ def step(s, r, wild):
     if not t.hand:
         return False
     if t.passing:
-        s.act("pass", cards=r.sample(range(5), t.hand.legal(t.hand.to_pass[0])["pick"]["count"]))
+        seat = t.people[s.who()].seat
+        pick = t.hand.legal(seat)["pick"]
+        s.act(pick["do"], cards=r.sample(range(len(t.hand.held[t.hand.seats.index(seat)])), pick["count"]))
         return True
     legal = t.hand.legal()
     if legal["draw"]:
-        cards = r.sample(range(first := legal["draw"].get("from", 0), first + 5), r.choice([0, 1, 1, 2, 5]))
+        cards = r.sample(able := range(legal["draw"].get("from", 0), len(t.hand.held[t.hand._player])), min(len(able), r.choice([0, 1, 1, 2, 5])))
         s.act("draw", cards=cards, **({"open": True} if len(cards) == 1 else {}))
     elif lots := legal.get("take"):
         s.act("take", cards=[r.choice(lots)])
     elif legal["draw_keep"]:
         s.act("draw_keep", keep=r.random() < .5)
-    elif pick := legal.get("pick"):
-        s.act(pick["do"], cards=r.sample(range(len(t.hand.held[t.hand._player])), pick["count"]))
     elif legal["raise"] and r.random() < wild:
         s.act(legal["raise"]["kind"], amount=legal["raise"]["max"])
     else:
@@ -72,7 +76,7 @@ def kinds(h):
 def one(job):
     game, size, out = job
     key = game.removesuffix("+2")
-    want = WANT[key] | ({"twice"} if key != game else set())  # two boards
+    want = endings(key) | ({"twice"} if key != game else set())  # two boards
     r, bad, seen, n = random.Random(f"{game}{size}"), [], set(), 0
     def need(ok, what): ok or bad.append(f"{what} ({n})")
     with sync_playwright() as pw:

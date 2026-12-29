@@ -14,7 +14,7 @@ from test_choice import chooser, table
 from test_flip_roll import due, flip, reload, send, view
 from test_gamelog import check_fields, replay
 from test_ledger import balanced
-from test_table import NOW, add, code, fold_out, host, person
+from test_table import NOW, add, code, fewer_seats, fold_out, host, person
 
 
 def entry(game):
@@ -186,9 +186,9 @@ def test_every_time_draws_every_time_and_never_the_same_twice():
 
 def test_only_games_the_table_allows_and_the_players_can_play(monkeypatch):
     offered = []
-    monkeypatch.setattr(mod, "draw_game", lambda games, last: offered.append(games) or draw_game(games, last))
+    monkeypatch.setattr(mod, "draw_game", lambda games, last, weights: offered.append(games) or draw_game(games, last, weights))
     t = ready(games=["nlhe", "plo5", "sohe"], house=True)
-    monkeypatch.setitem(mod.GAME_SEATS, "sohe", 2)
+    fewer_seats(monkeypatch, sohe=2)
     send(t, chooser(t), "choose_game", NOW + 7, game=RANDOM)
     due(t, NOW + 7)
     assert offered == [["nlhe", "plo5"]] and t.hand.game in offered[0]
@@ -196,7 +196,7 @@ def test_only_games_the_table_allows_and_the_players_can_play(monkeypatch):
 
 def test_bomb_and_double_board_stay_the_persons_own_choice(monkeypatch):
     for game in ("tictac", "plo6"):
-        monkeypatch.setattr(mod, "draw_game", lambda games, last: game)
+        monkeypatch.setattr(mod, "draw_game", lambda games, last, weights: game)
         t = ready(bomb=5, double=True)
         p = chooser(t)
         send(t, p, "choose_game", NOW + 7, game=RANDOM, bomb=True, double=True)

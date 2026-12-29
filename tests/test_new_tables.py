@@ -49,3 +49,10 @@ def test_told_once_and_again_if_it_failed(tmp_path):
     run(f'echo "$1: $2" >> {out}')
     run(f'echo "$1: $2" >> {out}')
     assert out.read_text() == 'New poker table: Maya opened "Friday"\n'
+
+
+def test_a_table_whose_game_is_over_already_is_not_told():
+    db = log(":memory:", (NOW - 60, "Friday", ["Maya"]))
+    for seq, on in ((3, True), (4, False), (5, True)):
+        db.execute("INSERT INTO events VALUES ('t0', ?, ?)", (seq, json.dumps({"event": "finish", "on": on, "seq": seq})))
+        assert bool(N.new_tables(db, 0, NOW)[0]) == (not on)

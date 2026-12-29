@@ -15,7 +15,7 @@ from test_flip_roll import due, flip, send, view
 from test_handfile import fits
 from test_ledger import balanced
 from test_split_games import GAMES as SPLIT, live_boards, throw
-from test_table import NOW, code, fold_out, host, make, person
+from test_table import NOW, code, fewer_seats, fold_out, host, make, person
 
 SCHEMA = json.loads((hf.Path(__file__).parent.parent / "docs/hand.schema.json").read_text())
 
@@ -101,7 +101,7 @@ def test_before_the_first_hand_and_after_a_choice():
 
 def test_no_more_people_than_the_deck_has_cards_for(monkeypatch):
     t = make(4, games=["plo6"])
-    monkeypatch.setitem(mod.GAME_SEATS, "plo6", 2)
+    fewer_seats(monkeypatch, plo6=2)
     host(t, "flip_start", amount=10)
     due(t)
     for i in (0, 1):

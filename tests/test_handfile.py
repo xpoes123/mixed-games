@@ -7,15 +7,15 @@ import re
 import shutil
 import subprocess
 import sys
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 
 import pytest
 from pokerkit import HandHistory
 
-from poker import handfile as hf
+from poker import engine, handfile as hf
 from poker.engine import CARDS, Hand
-from poker.games import FIVES, GAMES as ENGINE_GAMES, READY, Stakes
+from poker.games import READY, Stakes
 from test_engine import choose_cards, drawable
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
@@ -26,7 +26,7 @@ HANDS = int(os.environ.get("PLAYOUTS", 400))
 # Until handfile.js reads version 3 and knows the newer games, the two are compared without those. This switches itself on.
 JS = (ROOT / "poker/static/handfile.js").read_text()
 JS_READS_2, JS_READS_3 = "run_twice" in JS, "draw_keep" in JS
-JS_GAMES = [g for g in hf.GAMES if f'rules("{g}"' in JS or g in FIVES]  # those four are made from the game of the five
+JS_GAMES = list(hf.GAMES)
 JS_FILES = {name: text for name, text in FILES.items() if (JS_READS_2 or not text.startswith('{"v":2')) and (JS_READS_3 or not text.startswith('{"v":3'))
             and not any(f'"key":"{g}"' in text for g in set(hf.GAMES) - set(JS_GAMES))}
 needs_node = pytest.mark.skipif(not shutil.which("node"), reason="needs node")
@@ -125,7 +125,7 @@ def record(hand, start, me, shown=None):
     """What the browser has: the state's hand, with names and starting stacks added."""
     view = plain(hand.view(me))
     return {"id": view["hand"], "game": view["game"], "button": view["button"], "stakes": asdict(hand.stakes), "me": me,
-            "board": view["board"], **{k: view[k] for k in ("boards", "kind", "bomb", "double", "rake") if k in view}, **({"lots": view["auction"]["lots"]} if "auction" in view else {}), "log": view["log"], "wins": view["wins"], "shown": shown or {}, **({"dice": [d["n"] for d in view["dice"]["thrown"]]} if "dice" in view else {}),
+            "board": view["board"], **{k: view[k] for k in ("boards", "kind", "bomb", "by_dice", "double", "rake") if k in view}, **({"lots": view["auction"]["lots"]} if "auction" in view else {}), "log": view["log"], "wins": view["wins"], "shown": shown or {}, **({"dice": [d["n"] for d in view["dice"]["thrown"]]} if "dice" in view else {}),
             "players": [{"seat": p["seat"], "name": f"Seat {p['seat']}", "stack_start": start[p["seat"]], "end": p["stack"],
                          "cards": p["cards"], "folded": p["folded"], "shown": p["shown"]} for p in view["players"]],
             "passed": next((p["passed"] for p in view["players"] if "passed" in p), [])}
@@ -422,7 +422,8 @@ def test_records_of_hands_run_twice():
 def test_records_of_omaha_49_pass_by_its_old_rules(monkeypatch):
     """Until version 21 the pot had two parts. Such a hand in somebody's history is still told as it was, and its file can be read."""
     with monkeypatch.context() as m:
-        m.setitem(ENGINE_GAMES, "pass49", ENGINE_GAMES["pass49"] | {"hands": ["OmahaHoldemHand", "PointsHand"]})
+        now = engine.game_of("pass49")
+        m.setattr(engine, "game_of", lambda key: replace(now, rules=now.rules | {"hands": ["OmahaHoldemHand", "PointsHand"]}))
         records = []
         for seed in range(12):
             hand, rng = Hand.new("h", "pass49", [(1, 300), (2, 300), (3, 300)], 1, Stakes(), ask_runs=seed % 3 == 0, double=seed % 3 == 1, flip=100 if seed % 4 == 2 and seed % 3 != 1 else None), random.Random(seed)
@@ -662,7 +663,7 @@ def test_command(tmp_path):
 def test_phh_plays_to_the_same_stacks(played):
     """PokerKit reads our export. It gives all odd chips of a pot to one winner, so hands with odd chips may differ by those."""
     hands = [hf.dump_hand(hand, me) for hand, _, me in played[:300] if hand.game in hf.VARIANTS]
-    hands += [h for name, t in FILES.items() if "new-game" not in name and "run-twice" not in name and not name.startswith(("discard", "plo5", "plo6", "plo-double", *SPLIT_V)) for h in hf.loads(t)[0] if h["complete"]]
+    hands += [h for name, t in FILES.items() if "new-game" not in name and "run-twice" not in name and not name.startswith(("dicebomb", "discard", "plo5", "plo6", "plo-double", "own", *SPLIT_V)) for h in hf.loads(t)[0] if h["complete"]]
     for hand in hands:
         if hand == json.loads(FILES["lhe-complete-after-short-raise"]):  # PokerKit's own limit games refuse the completion
             with pytest.raises(hf.HandError):

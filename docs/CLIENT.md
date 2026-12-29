@@ -11,6 +11,7 @@ Names, titles, notes and chat are other people's text: `textContent` only.
 | `sync.js` | own actions drawn before the answer, bursts of states, the server's clock. No DOM: `node --test tests/sync.test.mjs` |
 | `panel.js` | host tools, requests, people, chat, ledger, rebuys, settings (inside the panel) |
 | `table.js`, `table.css`, `sound.js`, `clips.js`, `fonts/` | the table, action bar, pre-action buttons, hotkeys, sounds |
+| `emotes.js`, `moods.js`, `cool.js`, `moodclips.js`, `picture.js`, `hide.js`, `emotes.css` | emotes with their sounds and the wait between two (also for throws), pictures of the players, and what one hides of somebody |
 | `review.js`, `review.css` | hand history, step-by-step replay, session stats |
 | `review-filters.js` | the filters and the order of the hand history |
 | `poker/*.py`, `docs/API.md` | server |

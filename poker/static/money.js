@@ -30,24 +30,44 @@ export const line = (l) => (l.amounts || []).reduce((t, n) => t.replace("\u00a4"
 
 /** "Qs" is Q♠, as text and not as a little picture. */
 export const cardText = (code) => code.replace("T", "10").replace(/[shdc]$/, (s) => ({ s: "\u2660", h: "\u2665", d: "\u2666", c: "\u2663" })[s] + "\ufe0e");
-export const SEVEN_DEUCE = "7\u2060-\u20602"; // never broken at the end of a line
+const SEVEN_DEUCE = "7\u2060-\u20602"; // never broken at the end of a line. The 7-2 bounty is gone, but hands from before are still read
 
 /** One payment of a side game, in a line. `you`: whose words they are. */
 export function payLine(p, you, c = cents) {
-  if (p.left) return `${p.name} left without a win: ${num(p.moves.reduce((n, m) => n + m.amount, 0), c)} set aside goes to the others`;
-  const me = p.person === you, s = me ? "" : "s", who = me ? "You" : p.name;
+  if (p.left) return `${p.name} left without a win: ${num(p.moves.reduce((n, m) => n + m.amount, 0), c)} goes to the others`;
+  const me = p.person === you, sum0 = (p.bankroll || [])[0]?.amount;
+  if (p.kind === "see") return `${me ? "You pay" : `${p.name} pays`} ${p.to === you ? "you" : p.to_name} ${num(p.each, c)} for ${p.cards === "one" ? "a card" : "all cards"}${sum0 ? `, ${num(sum0, c)} from ${me ? "your" : "their"} bankroll` : ""}`;
+  const s = me ? "" : "s", who = me ? "You" : p.name, debts = p.bankroll || [], sum = debts.reduce((n, x) => n + x.amount, 0);
   return { bounty: `${who} win${s} with ${SEVEN_DEUCE}: ${num(p.each, c)} from each`,
     card: `${who} win${s} with the bounty card: ${num(p.each, c)} from each`, streak: `${who} win${s} ${p.won} in a row: ${num(p.each, c)} from each`, stand: `${who} ${me ? "are" : "is"} the last one standing: pay${s} ${num(p.each, c)} each`,
-    squid: `${who} ${me ? "have" : "has"} no squid: pay${s} ${num(p.each, c)} for each squid` }[p.kind] + (p.missing ? `, ${num(p.missing, c)} missing` : "");
+    squid: `${who} ${me ? "have" : "has"} no squid: pay${s} ${num(p.each, c)} for each squid` }[p.kind] + (sum ? `, ${num(sum, c)} from ${["stand", "squid"].includes(p.kind) ? "the bankroll" : debts.length > 1 ? "bankrolls" : debts[0].person === you ? "your bankroll" : `the bankroll of ${debts[0].name}`}` : "") + (p.missing ? `, ${num(p.missing, c)} missing` : "");
 }
+
+/** The last thing the side games of a hand paid. All who lost a round of squid pay at once, so they are one line. */
+export function payWords(pays, you, c = cents) {
+  const last = pays.at(-1), all = ["stand", "squid"].includes(last.kind) && !last.left ? pays.filter((p) => p.kind === last.kind && !p.left) : [];
+  if (all.length < 2) return payLine(last, you, c);
+  const names = all.map((p) => (p.person === you ? "You" : p.name)).sort((a, b) => (b === "You") - (a === "You")), debts = all.flatMap((p) => p.bankroll || []);
+  return `${names.length > 3 ? `${names[0]} and ${names.length - 1} others` : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`} have no squid: pay ${num(last.each, c)} for each squid`
+    + (debts.length ? `, ${num(debts.reduce((n, x) => n + x.amount, 0), c)} from ${debts.length > 1 ? "bankrolls" : debts[0].person === you ? "your bankroll" : `the bankroll of ${debts[0].name}`}` : "");
+}
+
+export const SIDE = { squid: "Squid", stand: "Stand-up", card: "Bounty card", streak: "Hot streak" };
+/** Without a number a round has so many squids more than players: AUTO_SQUIDS in poker/table.py. */
+export const AUTO = 2;
+/** What somebody says yes to, with all it can cost. x: of state.sides.asked. `players`: how many play now, where that is known. `you`: {over, limit} of state.you. */
+export function sideWords(x, { players = 0, over = 0, limit = null, c = cents } = {}) {
+  const n = (v) => num(v, c), now = x.amount * (players + (x.game === "squid" ? AUTO : -1)), most = x.squids || players < 3 || now >= x.most ? n(x.most || 0) : `${n(now)} with ${players} players and ${n(x.most)} at a full table`;
+  const what = { squid: `${x.squids || "two squids more than players"}${x.squids ? ` squid${x.squids > 1 ? "s" : ""}` : ""}, ${n(x.amount)} each`, stand: `the last one standing pays ${n(x.amount)} to each other player`,
+    card: `who wins with the card gets ${n(x.amount)} from each player`, streak: `three wins in a row get ${n(x.amount)} from each player, and every win after that ${n(x.amount)} more` }[x.game];
+  const lose = x.game === "streak" ? "There is no most you can lose. You pay" : x.game === "card" ? `A hand can cost you up to ${most},` : `You can lose up to ${most} in a round,`;
+  return `${SIDE[x.game]}: ${what}. ${lose} from your stack first, then your bankroll${over ? `. That can be ${n(over)} over your limit` : x.game === "streak" && limit ? ", also past your limit" : ""}.`;
+}
+
+/** What came from the bankroll of `person` in the hand or round that has just ended: for side games, or lost to or as a bank beyond their stack. */
+export const fromBankroll = (s, person) => (s.house ? s.house.phase === "done" ? [s.house.players.find((p) => p.person === person)?.bankroll || 0] : []
+  : s.hand?.done ? (s.pays || []).flatMap((p) => (p.bankroll || []).filter((x) => x.person === person).map((x) => x.amount)) : []).reduce((a, b) => a + b, 0);
 
 /** "5%, up to 3": what goes from each pot to nobody at the table. */
 export const rakeLine = (t) => `${t.rake}%${t.rake_cap ? `, up to ${num(t.rake_cap)}` : ""}`;
 
-/** What else is played for at a table, and the rake, in a line, or nothing. `narrow`: a phone has no room for more than one of them with its price, so only the names, below each other. */
-export const sidesLine = (t, narrow = false) => {
-  const L = [t.rake && ["Rake", rakeLine(t)], t.bounty && [`${SEVEN_DEUCE} bounty`, t.bounty], t.bounty_card && ["Bounty card", t.bounty_card], t.hot_streak && ["Hot streak", t.hot_streak],
-    t.side === "stand" && ["Stand-up", t.side_amount], t.side === "squid" && ["Squid", `${num(t.side_amount)}, up to ${t.side_cap || 3} each`]].filter(Boolean);
-  if (narrow && L.length > 1) return L.length > 3 ? `${L.length - !!t.rake} side games${t.rake ? " and rake" : ""}` : L.map(([name]) => name).join("\n");
-  return L.map(([name, n]) => `${name} ${typeof n === "number" ? num(n) : n}`).join(", ");
-};

@@ -1,20 +1,30 @@
 // Which screen to show, the socket, the top bar, the notices above the table, and the shell's keys.
 import { connect, createTable, practice, post, status } from "./net.js";
 import { mountChoose } from "./choose.js";
+import { tellStars } from "./likes.js";
 import { entries } from "./families.js";
 import { cfg } from "./looks.js";
 import { mountTalk } from "./talk.js";
 import { mountThrows } from "./throw.js";
+import { mountEmotes } from "./emotes.js";
+import * as cool from "./cool.js";
+import { isHidden } from "./hide.js";
+import { askPicture, mountPictures } from "./picture.js";
 import { dealtIn, midway, wantsBet } from "./house.js";
-import { showRules } from "./rules.js";
+import { rulesOf, showRules } from "./rules.js";
 import { lastRound, lastWords, mountFirst, timeUp } from "./evening.js";
+import { dayOf, isOver, overPage, ownNet } from "./over.js";
 import { mountNews } from "./news.js";
-import { amount, hasCents, num, setCents, signed } from "./money.js";
+import { AUTO, amount, hasCents, num, setCents, signed, SIDE, sideWords } from "./money.js";
 import { makeClock, makeSync } from "./sync.js";
 import { snd } from "./sound.js";
-import { forget, keep, lastName, recall, seatedAt } from "./mine.js";
-import { askFlip, askBankroll, askGiveSeat, askLeave, askMove, askPick, askRebuy, bankrollAsk, canPick, comesDouble, copyLink, dealersChoice, dialog, el, gameName, gamesForm, blindsRow, hush, icon, mountPanel, MOST, NAME, openBankrolls, openRebuys, run, toast, undrawn,
-  rebuyBelow, shortName, showSettle, leftToBuy, usualRebuy, usualStack, why } from "./panel.js";
+import { presetPick } from "./presets.js";
+import { forget, keep, known, lastName, recall } from "./mine.js";
+import { askAdd, boughtWords, limitsForm, mayAdd, usualRebuy } from "./buyin.js";
+import { notifyTurn, turnSeen, unpack } from "./prefs.js";
+import { newsWords, paidLine } from "./extras.js";
+import { askEnd, askFlip, askBankroll, askGiveSeat, askLeave, askMove, askPick, bankrollAsk, canPick, comesDouble, copyLink, dealersChoice, dialog, el, gameName, gamesForm, blindsRow, hush, icon, mountPanel, MOST, NAME, openBankrolls, openRebuys, run, toast, undrawn,
+  askSide, beyond, rebuyBelow, nameGames, rebuyMore, shortName, showSettle, leftToBuy, why } from "./panel.js";
 
 const $ = (id) => document.getElementById(id);
 const code = location.pathname.startsWith("/t/") ? location.pathname.slice(3) : null;
@@ -47,7 +57,7 @@ function screen(name) {
   $("room").hidden = true;
   $("gate").hidden = false;
   $("offline").hidden = true;
-  for (const id of ["create", "door", "ask", "pin", "say"]) $(`s-${id}`).hidden = id !== name;
+  for (const id of ["create", "door", "ask", "pin", "over", "say"]) $(`s-${id}`).hidden = id !== name;
   document.title = info.title || "Poker";
   $("door-title").textContent = info.title;
   $("door-host").textContent = `${info.host} is hosting.`;
@@ -95,16 +105,21 @@ function refused(title, words) {
 function waiting() {
   const { asked, name } = recall(code), { host } = info;
   const what = asked && name && { seat: `${name} wants a seat`, watch: `${name} wants to watch`, back: `${name} wants their seat back` }[asked];
-  tell(`Asking ${host}`, `${what ? `${host} sees that ${what}.` : `${host} has to let you in.`} Keep this page open, it goes on by itself.${info.back && asked !== "watch" ? ` ${comesWith()}` : ""}${asked === "back" ? " If the old device is still on, it can say no for 30 seconds. You sit down between hands." : ""}`);
+  tell(`Asking ${host}`, `${what ? `${host} sees that ${what}.` : `${host} has to let you in.`} Keep this page open, it goes on by itself.${info.back && asked !== "watch" ? ` ${comesWith()}` : ""}${asked === "back" ? " If the old device is still on, it can say no for 30 seconds. You sit down between hands." : ""}${asked === "watch" || asked === "back" ? "" : toldSides().map((x) => ` ${x}`).join("")}`);
 }
 
 const comesWith = () => { setCents(info.back.cents); return info.back.stack ? `You come back with ${num(info.back.stack)}, what you left with.` : "You come back with what you have left when the hand ends."; };
+/** The side games that somebody is in with a seat. */
+const and = (l) => (l.length > 1 ? `${l.slice(0, -1).join(", ")} and ${l.at(-1)}` : l[0] || "");
+const toldSides = () => (info.sides ? ["With a seat you are in:", ...info.sides.games.map((x) => sideWords(x, { c: info.sides.cents }))] : []);
 /** Who left with chips is not asked how many they want. */
 function sameStack() {
   const field = $("ask").elements.stack.closest(".field"), line = $("ask-back");
   field.hidden = !!info.back;
   line.hidden = !info.back;
   if (info.back) { $("ask").elements.stack.value = ""; line.textContent = comesWith(); }
+  $("ask-sides").replaceChildren(...toldSides().map((x) => el("p", {}, x)));
+  $("ask-sides").hidden = toWatch || !info.sides;
 }
 
 /** Asks the server who we are here, and shows that. `again`: they pressed "Ask again". */
@@ -121,7 +136,9 @@ async function refresh(again) {
     return;
   }
   info = s;
-  if (s.status === "member" || s.status === "watching") return enter();
+  if (s.status === "member" || s.status === "watching" && !s.done?.ledger) return enter();
+  if (s.done?.ledger) return results();
+  if (s.done) return tell("The game is over", `${s.host} ended it. The results are there for those who played.`, ...(s.done.next ? [NEXT] : []), NEW);
   const was = recall(code);
   if (s.status === "pending") {
     waiting();
@@ -134,6 +151,21 @@ async function refresh(again) {
   else if (was.left) leftPage(was);
   else screen("door");
 }
+
+/** For somebody who left before the end. */
+function results() {
+  const { done } = info;
+  setCents(done.cents);
+  screen("over");
+  $("s-over").replaceChildren(...overPage({ ...done, title: info.title, actions: [...(done.next ? [[...NEXT, "white"]] : []), NEW] }));
+}
+/** The way to the table that came after comes from the server, and only to who was here. */
+async function toNext() {
+  let next;
+  try { next = (await status(code)).done?.next; } catch (e) { return void toast(why(e)); }
+  if (next) location.href = `/t/${next}`; else toast("That table is closed.");
+}
+const NEXT = ["Go to the new table", toNext];
 
 const leftPage = ({ left, name }) => tell(name ? `Welcome back, ${name}` : "Welcome back", info.back ? `${comesWith()} ${left}` : left, ASK, ...(info.watch ? [["Watch", () => askFor(true)]] : []), NEW);
 
@@ -196,23 +228,29 @@ function submit(id, work) {
 const games = gamesForm("new-", $("create").elements.big);
 /** A point in any amount makes it a table with cents. From here on this page reads and writes all of them so. */
 function typedCents(f) {
-  const on = [f.stack, f.small, f.big, games.typed].some(hasCents);
+  const on = [f.stack, f.small, f.big, f.low, f.high, games.typed].some(hasCents);
   setCents(on);
   return on;
 }
 let ownStack = false; // the buy-in was typed. Until then it is 100 big blinds
 $("create").elements.stack.addEventListener("input", () => { ownStack = true; });
-$("create-games").replaceWith(games.node);
+const kinds = presetPick(games, () => preview());
+$("create-games").replaceWith(kinds.node);
+const limits = limitsForm(() => amount($("create").elements.big.value) || 0);
+games.node.append(el("fieldset", { class: "limits" }, el("legend", {}, "Buy-in limits"), limits.nodes));
+const typed = (f) => ({ ...f, low: limits.inputs[0].value, high: limits.inputs[1].value });
 const usual = blindsRow($("create").elements.small, $("create").elements.big);
 $("create-blinds").replaceWith(usual.node);
 submit("create", async (f) => {
-  const cents = typedCents(f), stack = amount(f.stack), small = amount(f.small), big = amount(f.big);
+  const cents = typedCents(typed(f)), stack = amount(f.stack), small = amount(f.small), big = amount(f.big);
   if (!(stack > 0 && stack <= MOST)) return `Type the buy-in, up to ${num(MOST)}.`;
   if (cents && Number.isNaN(small + big)) return "Type the blinds like 0.10 and 0.20.";
   if (big > MOST) return "That big blind is too big.";
   if (!(small > 0 && big >= small)) return "The small blind cannot be bigger than the big blind.";
   if (games.wrong) return games.wrong;
-  const made = await createTable({ title: f.title, name: f.name, stack, pin: f.pin, roll: "off", choice: games.choice, ...(games.choice === "random" && { rotate_every: 1, draw: games.draw }), bomb: games.bomb || 0, double: games.double, house: games.house, house_wait: games.wait, games: games.games,
+  if (limits.wrong) return limits.wrong;
+  if (stack < limits.value.buy_min || limits.value.buy_max && stack > limits.value.buy_max) return "The buy-in is outside the limits you set.";
+  const made = await createTable({ title: f.title, name: f.name, stack, pin: f.pin, roll: "off", ...kinds.settings, ...limits.value, ...(games.choice === "random" && { rotate_every: 1, draw: games.draw, even: games.even }),
     stakes: { small_blind: small, big_blind: big }, ...(cents && { cents }) });
   location.href = `/t/${made.code}`;
 });
@@ -237,7 +275,7 @@ submit("ask", async (f) => {
   if (f.stack && !(stack > 0 && stack <= MOST)) return "Type a number of chips, or leave it empty.";
   const limit = amount(f.limit, cents);
   if (f.limit && !(limit >= (stack || 1) && limit <= MOST)) return "Your limit counts the buy-in too, so it cannot be less than that.";
-  await post(code, "request", { name: f.name, ...(f.stack && { stack }), ...(f.limit && { limit }), ...(cents && { cents }), ...(f.note && { note: f.note }), ...(f.pin && { pin: f.pin }) });
+  await post(code, "request", { name: f.name, ...(f.stack && { stack }), ...(f.limit && { limit }), ...(cents && { cents }), ...(f.note && { note: f.note }), ...(f.pin && { pin: f.pin }), ...(info.sides && { sides: info.sides.games.map((x) => x.terms) }) });
   await asked("seat", f.name);
 });
 const asked = (what, name) => { keep(code, { asked: what, name, until: 0 }); return refresh(); };
@@ -272,12 +310,14 @@ for (const b of document.querySelectorAll("#gate .back")) b.onclick = () => scre
 
 /** Tables where this browser has a seat, or watches: one press on the start page. The server is asked, so nothing old is offered. */
 async function drawMine() {
-  const rows = await Promise.all(seatedAt().map(async (at) => {
+  const rows = await Promise.all(known().map(async (at) => {
     try { return { at, ...await status(at) }; } catch (e) { if (e.message === "not_found") forget(at); return {}; }
   }));
-  $("mine").replaceChildren(...rows.filter((t) => ["member", "watching"].includes(t.status)).map((t, i) =>
-    el("button", { type: "button", class: i ? "door" : "door white", onclick: () => { location.href = `/t/${t.at}`; } },
-      el("b", {}, `Back to ${t.title}`), el("small", {}, `${t.status === "member" ? "Your seat is kept" : "You are watching"}. ${t.host} is hosting.`))));
+  const door = (t, title, words, cls = "door") => el("button", { type: "button", class: cls, onclick: () => { location.href = `/t/${t.at}`; } }, el("b", {}, title), el("small", {}, words));
+  const own = (d) => { setCents(d.cents); const net = signed(ownNet(d)); preview(); return net; }; // the form below has its own unit
+  $("mine").replaceChildren(...rows.filter((t) => ["member", "watching"].includes(t.status) && !t.done).map((t, i) =>
+    door(t, `Back to ${t.title}`, `${t.status === "member" ? "Your seat is kept" : "You are watching"}. ${t.host} is hosting.`, i ? "door" : "door white")),
+    ...rows.filter((t) => t.done?.ledger).sort((a, b) => b.done.at - a.done.at).map((t) => door(t, t.title, `Done, ${dayOf(t.done.at)}. You: ${own(t.done)}`, "door done")));
   $("mine").hidden = !$("mine").children.length;
 }
 for (const i of document.querySelectorAll("input[name=pin]")) i.addEventListener("input", () => { i.value = i.value.replace(/\D/g, ""); });
@@ -287,7 +327,8 @@ function preview() {
   const create = !$("s-create").hidden, form = create ? $("create") : !$("s-ask").hidden ? $("ask") : null;
   const f = form ? Object.fromEntries(new FormData(form)) : {}, stack = $("create").elements.stack;
   if (create) {
-    typedCents(ownStack ? f : { ...f, stack: "" });
+    typedCents(typed(ownStack ? f : { ...f, stack: "" }));
+    limits.tidy();
     const start = num(100 * amount(f.big) || 0);
     usual.tidy();
     if (!ownStack && start !== "0") f.stack = stack.value = start;
@@ -299,6 +340,7 @@ function preview() {
   $("ask-back").hidden = watch || !info?.back;
   $("ask-go").textContent = watch ? "Ask to watch" : "Ask for a seat";
   games.tidy();
+  if (create) kinds.tidy();
   const what = dealersChoice(games) ? "Dealer's choice" : games.choice === "random" && games.games.length > 1 ? "Random games" : games.games.length === 1 ? gameName(games.games[0]) : games.games.map(shortName).join(", ");
   $("print").firstChild.textContent = create ? f.title : info.title;
   $("print").lastChild.textContent = create ? `${what} ${f.small}/${f.big}` : "";
@@ -337,18 +379,20 @@ async function enter() {
     return r.conn.send(type, fields).catch((e) => { if (e.message !== "closed") r.leaving = false; throw e; });
   };
   r.send = send;
-  r.panel = mountPanel($("panel"), { send, code });
+  r.panel = mountPanel($("panel"), { send, code, keys: showKeys });
   if (innerWidth >= 1200 && localStorage.getItem("poker.panel") === "open") r.panel.open("players");
   const clock = makeClock();
   r.clock = clock;
   r.sync = makeSync({ send });
-  r.table = r.sync.table = mount(table.mountTable, $("table"), { send: r.sync.send, now: clock.now, rules, idle: () => { r.sync.idle(); if (room === r && r.state) tellRest(); } }, "The table did not load. Reload the page.");
+  r.table = r.sync.table = mount(table.mountTable, $("table"), { send: r.sync.send, bend: (hand, at) => r.conn.tell({ type: "peel_at", hand, at }), now: clock.now, rules, idle: () => { r.sync.idle(); if (room === r && r.state) tellRest(); } }, "The table did not load. Reload the page.");
   r.choose = mountChoose(r.table, { send, now: clock.now, done: () => room === r && r.told && drawTop(r.told) });
-  r.talk = mountTalk($("room"), $("table"), { send, now: clock.now, chat: () => r.panel.open("chat"), read: () => { r.panel.read(); dot("chat", r.panel.unread()); } });
+  r.talk = mountTalk($("room"), $("table"), { send, now: clock.now, chat: () => r.panel.open("chat"), read: () => { r.panel.read(); dot("chat", r.panel.unread()); }, picture: () => askPicture(send, () => r.state) });
+  r.pictures = mount((_, args) => mountPictures($("table"), args), null, code);
   r.throws = mount((_, args) => mountThrows($("room"), $("table"), args), null, { send, busy: () => r.sync.behind(), react: () => r.talk.open(), flip: (id) => askFlip(send, () => r.state, id) });
   r.news = mountNews(send, { busy: () => document.querySelector("dialog[open]") || !$("review").hidden || innerWidth < 900 && r.panel.tab || document.activeElement?.matches("input, textarea"), redraw: () => room === r && r.told && drawNotices(r.told) });
+  r.emotes = mount((_, args) => mountEmotes($("table"), args), null, { busy: () => r.sync.behind() });
   r.review = mount(review.mountReview, $("review"), { code, art: table.art, unit: () => cfg.unit, entries, short: shortName }, "Hand history is not available yet.");
-  r.conn = connect(code, { hello: () => { r.small = small(); return [{ type: "screen", small: r.small }]; }, onState, onClosed: ended, onOnline, clock, onThrow: (m) => r.throws.show?.(m) });
+  r.conn = connect(code, { hello: () => { r.small = small(); return [{ type: "screen", small: r.small }]; }, onState, onClosed: ended, onOnline, clock, onThrow: (m) => isHidden(m.from) || r.throws.show?.(m), onBend: (m) => r.table.bent?.(m), onEmote: (m) => r.emotes.show?.(m), onWait: cool.wait });
 }
 
 /** Is this a phone, by the room there is: the short side, so that turning it changes nothing. Tablets and windows on a desktop have more. The host is told yes or no (docs/API.md). */
@@ -368,7 +412,8 @@ function closeRoom() {
   record();
   room.conn.close();
   room.sync.stop();
-  for (const part of [room.talk, room.throws, room.choose, room.table, room.review, room.panel]) try { part.destroy(); } catch (e) { broke("close", e); }
+  cool.forget();
+  for (const part of [room.talk, room.throws, room.emotes, room.pictures, room.choose, room.table, room.review, room.panel]) try { part.destroy(); } catch (e) { broke("close", e); }
   $("review").hidden = true;
   $("notices").replaceChildren();
   room = null;
@@ -382,7 +427,7 @@ function onOnline(on) {
   room.away = setTimeout(() => { $("offline").hidden = false; }, 1500); // a blip is not worth a word
 }
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) room?.sync.awake();
+  if (!document.hidden) { room?.sync.awake(); turnSeen(); }
   setTimeout(() => { if (room?.state) tellRest(); }); // after the table, which stops telling when it is hidden
 });
 addEventListener("pagehide", () => { if (room) record(); });
@@ -394,6 +439,14 @@ function hearAsks(state) {
   if (room.asks && [...asks].some((a) => !room.asks.has(a))) snd.asks();
   room.asks = asks;
 }
+// A star was pressed: the server is told, and every menu puts it first.
+addEventListener("stars", () => {
+  if (!room?.state) return;
+  tellStars(room.send, room.state);
+  room.choose.update(room.state);
+  if (room.told) room.panel.update(room.told);
+});
+
 function onState(state) {
   // The server runs another version than this page. Load it, but not in the middle of a hand. The seat is in the cookie.
   release ??= state.release;
@@ -404,30 +457,75 @@ function onState(state) {
   if (mine && !room.state) keep(code, { name: mine });
   room.state = state;
   setCents(state.table.cents);
-  for (const [name, part] of [["table", room.table], ["choose", room.choose], ["talk", room.talk], ["throw", room.throws]])
+  nameGames(state);
+  tellStars(room.send, state);
+  cool.handOver(room.state);
+  for (const [name, part] of [["table", room.table], ["choose", room.choose], ["talk", room.talk], ["throw", room.throws], ["emotes", room.emotes], ["pictures", room.pictures]])
     try { if (part === room.table) room.sync.state(state); else part.update(state); } catch (e) { broke(name, e); }
   room.kept.push(state);
   hearAsks(state);
-  if (state.you.runs === null && cfg.runs !== "ask" && !room.runs) { room.runs = true; room.send("runs", { always: cfg.runs }).catch(() => {}); } // new at this table: what was set at the last one
+  const turn = state.legal ? `${state.hand?.hand} ${state.hand?.turn}` : state.house?.legal ? `${state.house.hand} ${state.house.turn}` : wantsBet(state) ? `bet ${(state.house || state.hand)?.hand}` : state.choosing?.yours ? "game" : "";
+  if (turn !== room.turn) { room.turn = turn; turn ? notifyTurn() : turnSeen(); }
+  if (state.table.run_twice !== "off" && state.you.runs === null && cfg.runs !== "ask" && !room.runs) { room.runs = true; room.send("runs", { always: cfg.runs }).catch(() => {}); } // new at this table: what was set at the last one
   tellRest();
   checkSeals(state);
 }
 
+/** What the host changed, once for each who did not do it, a moment after the last of several presses. And what came of your own chips. Not for what was there when the page came. */
+function tellNews(s) {
+  const n = s.news?.number ?? 0, b = s.you.bought?.number ?? 0, was = room.toldChange;
+  room.toldChange = [n, b];
+  if (!was) return;
+  if (b > was[1]) { const words = boughtWords(s.you.bought); if (words) toast(words); }
+  if (n === was[0]) return;
+  clearTimeout(room.newsLater);
+  room.newsLater = setTimeout(() => {
+    const { news, table, you } = room?.state || {}, words = news && news.person !== you.id && newsWords(news, table);
+    if (words) toast(words);
+  }, 1500);
+}
 /** Everything beside the table. It says how a hand ended when the table has: until then it gets the state without the end. */
 function tellRest() {
   clearTimeout(room.later);
   const s = room.sync.told(), behind = room.sync.behind();
   if (s !== room.told || behind !== room.behind) {
     if (s !== room.told) try { room.panel.update(s); } catch (e) { broke("panel", e); }
-    if (s !== room.told) lastRound(code, room.told, s, room.table.note || (() => {}), () => { room.panel.open("ledger"); if (!document.querySelector("dialog[open]")) showSettle(s); });
+    if (s !== room.told) { const here = room; lastRound(code, room.told, s, room.table.note || (() => {}), () => { if (room !== here) return; room.panel.open("ledger"); if (!document.querySelector("dialog[open]")) showSettle(s); }); }
     room.told = s;
     room.behind = behind;
     if (s === room.state) record();
     drawTop(s);
+    drawOver(s);
     drawNotices(s);
+    tellNews(s);
   }
   room.news.update(s);
   if (behind) room.later = setTimeout(tellRest, 100);
+}
+/** In place of the table, when the last hand has been shown. */
+function drawOver(s) {
+  const box = $("over"), on = isOver(s) && !midway(s), { send } = room, host = s.table.host === s.you.id;
+  if (on && box.hidden) {
+    document.querySelectorAll("dialog[open]").forEach((d) => d.close());
+    room.panel.close();
+    box.scrollTop = 0;
+  }
+  box.hidden = !on;
+  $("table").inert = on;
+  if (!on) return void (box.shape = null);
+  if (s.you.watching && !room.asked) { // who left the seat to watch has a line in the ledger too, which only the first page knows
+    room.asked = true;
+    status(code).then((x) => { info = x; if (room) { box.shape = null; drawOver(room.told); } }).catch(() => {});
+  }
+  const mine = s.you.watching ? info.done?.ledger && info.done : { ledger: s.ledger, paid: s.done.paid, you: [s.you.id] };
+  const shape = JSON.stringify([s.table.title, s.done, mine, host]);
+  if (box.shape === shape) return;
+  box.shape = shape;
+  const again = async (e) => { const btn = e.currentTarget; btn.disabled = true; try { location.href = `/t/${(await post(code, "again", {})).code}`; } catch (x) { toast(why(x)); btn.disabled = false; } };
+  box.replaceChildren(...overPage({
+    title: s.table.title, at: s.done.at, ...mine, tick: s.you.watching ? null : (p, paid) => run(send("paid", { ...p, paid })).then(() => { box.shape = null; }),
+    actions: [s.done.next ? [...NEXT, "white"] : host && ["Play again at a new table", again, "white"], host && ["Open this game again", (e) => run(send("finish", { on: false }), e.currentTarget)]].filter(Boolean),
+  }));
 }
 /** The hand history wants every state, in order, so those with an end wait here. */
 function record() {
@@ -439,28 +537,27 @@ function record() {
 const NAV = [ // id, label, key, icon, action
   ["link", "Copy link", "I", "link", () => copyLink(code)],
   ["hands", "Hands", "H", "hands", () => toggleReview()],
-  ["ledger", "Ledger", "L", "ledger", () => room.panel.toggle("ledger")],
   ["chat", "Chat", "T", "chat", () => talk()],
-  ["players", "Players", "P", "people", () => room.panel.toggle("players")],
-  ["settings", "Settings", "S", "settings", () => room.panel.toggle("settings")],
-  ["keys", "Keys", "?", "keys", () => showKeys()],
-  ["leave", "Leave", "\u21e7X", "close", () => askLeave(room.send, room.state)],
+  ["table", "Table", "P", "menu", () => room.panel.toggle("players")], // on phones, for the four after it
+  ["players", "Players", "P", "", () => room.panel.toggle("players")],
+  ["ledger", "Ledger", "L", "", () => room.panel.toggle("ledger")],
+  ["games", "Games", "A", "", () => room.panel.toggle("games")],
+  ["settings", "Settings", "S", "", () => room.panel.toggle("settings")],
+  ["leave", "Leave", "\u21e7X", "", () => askLeave(room.send, room.state)],
 ];
-/** Phones get the small bar, so the table stays in sight. The word stands beside the button until it was used once. */
+/** Phones get the small bar, so the table stays in sight. */
 function talk() {
-  $("nav-chat").classList.remove("new");
-  try { localStorage.setItem("poker.talk", "used"); } catch { /* storage blocked: it stays */ }
   if (innerWidth < 900) room.talk.open(); else room.panel.toggle("chat");
 }
 for (const [id, label, key, pic, onclick] of NAV)
   $("top").querySelector("nav").append(el("button", { type: "button", id: `nav-${id}`, onclick, title: `${label} (${key})`, "aria-label": label },
-    icon(pic), el("span", {}, label), el("i", { class: "dot", hidden: true })));
-try { $("nav-chat").classList.toggle("new", !localStorage.getItem("poker.talk")); } catch { /* storage blocked */ }
+    pic && icon(pic), el("span", {}, label), el("i", { class: "dot", hidden: true })));
 const dot = (id, on) => { $(`nav-${id}`).lastChild.hidden = !on; };
 
-const rules = () => { const s = room?.state; if (s) showRules([...s.table.games, ...(s.table.house ? ["blackjack", "baccarat"] : [])], (s.hand || s.house || s.table).game, (s.table.choice === "random" ? s.table.draw !== "game" : s.table.bomb > 0) || s.hand?.bomb, s.table.straddle, { ...s.table, double: (s.table.choice === "random" ? ["all", "double_bombs"].includes(s.table.draw) : s.table.double) || s.hand?.double }); };
+const rules = () => { const s = room?.state; if (s) showRules({ open: (s.hand || s.house || s.table).game, ...rulesOf(s) }); };
 $("game-i").onclick = (e) => { if (e.detail) $("game-i").blur(); rules(); }; // pressed, not by a key: no frame round it afterwards
-$("game").onclick = () => { if (room?.state && canPick(room.state)) askPick(room.send, () => room.state); else rules(); };
+/** With something on besides the pots, the name of the game opens the list of it: the games, the rules and your pick are there too. */
+$("game").onclick = () => { if (room?.state && paidLine(room.state.table, room.state.sides?.on)) room.panel.open("games"); else if (room?.state && canPick(room.state)) askPick(room.send, () => room.state); else rules(); };
 
 function drawTop(s) {
   const [name, stakes, more] = $("game").children, t = s.table, drawing = room.choose.drawing(), chance = t.choice === "random" && t.games.length > 1;
@@ -469,14 +566,19 @@ function drawTop(s) {
   const flip = s.hand?.kind === "flip" && Math.max(...s.hand.log.map((e) => (e.type === "ante" ? e.amount : 0))); // who has fewer chips puts in less
   name.textContent = flip ? `Flip for ${num(flip)}` : say(id, s.hand ? s.hand.double : comesDouble(t, id));
   stakes.textContent = flip ? "" : `${num(t.stakes.small_blind)}/${num(t.stakes.big_blind)}`;
-  const soon = !s.house && !drawing && t.game !== id, next = drawing ? id !== "random" && "random" : soon ? t.game : chance ? id !== "random" && "random" : t.choice === "off" && t.games.length > 1 && t.next_game !== t.game && t.next_game;
-  more.textContent = next ? `${say(next)}${soon && t.drawn?.bomb ? ", bomb" : ""} ${!soon && t.hands_left > 1 ? `in ${t.hands_left} hands` : "next hand"}` : t.practice ? "Practice" : t.title;
+  const any = s.hand?.by_dice && s.hand.by_dice.kind !== "pay"; // a dice bomb with cards by number is hold'em, whatever was picked
+  const soon = !s.house && !drawing && t.game !== id && !(any && (!s.hand.done || t.choice === "orbit")), next = drawing ? id !== "random" && "random" : soon ? t.game : chance ? id !== "random" && "random" : t.choice === "off" && t.games.length > 1 && t.next_game !== t.game && t.next_game;
+  more.textContent = next ? `${soon && t.drawn?.bomb === "dice" && t.bomb_dice !== "pay" ? "Dice bomb" : `${say(next)}${soon && t.drawn?.bomb ? t.drawn.bomb === "dice" ? ", dice bomb" : ", bomb" : ""}`} ${!soon && t.hands_left > 1 ? `in ${t.hands_left} hands` : "next hand"}` : t.practice ? "Practice" : t.title;
+  const also = paidLine(t, s.sides?.on), hides = also && !(next && (soon || t.hands_left <= 1)); // what is played for besides goes before a game that is still some hands away
+  if (hides) more.textContent = also;
   if (lastWords(s)) more.textContent = lastWords(s);
+  if (isOver(s) && !midway(s)) [name.textContent, stakes.textContent, more.textContent] = ["Game over", "", t.title];
+  $("nav-leave").hidden = !s.you.can.includes("leave");
   $("game").classList.toggle("last", !!lastWords(s));
   const picks = canPick(s), mine = s.you.pick;
-  if (picks && !next && !lastWords(s)) more.textContent = mine ? `${mine.always ? "Always" : "Next"}: ${shortName(mine.game, mine.double)}${mine.bomb ? ", bomb" : ""}` : "Pick your game";
+  if (picks && !next && !hides && !lastWords(s)) more.textContent = mine ? `${mine.always ? "Always" : "Next"}: ${shortName(mine.game, mine.double)}${mine.bomb === "dice" ? ", dice bomb" : mine.bomb ? ", bomb" : ""}` : "Pick your game";
   $("game").disabled = false;
-  $("game").title = picks ? "Pick your game for when you get the button (N)" : "Rules (W)";
+  $("game").title = also ? "On tonight (A)" : picks ? "Pick your game for when you get the button (N)" : "Rules (W)";
   $("nav-link").hidden = !!t.practice;
   $("nav-ledger").hidden = !!s.you.watching;
   const n = s.watchers.length, words = n ? `Players, ${n} watching` : "Players";
@@ -489,6 +591,7 @@ function drawTop(s) {
   $("nav-players").setAttribute("aria-label", words);
   const wants = (s.requests || []).filter((r) => !r.replaces).length;
   const chips = openRebuys(s).length + openBankrolls(s).length;
+  dot("table", wants + chips);
   dot("players", wants);
   dot("ledger", chips);
   dot("chat", room.panel.unread());
@@ -499,7 +602,8 @@ $("panel").addEventListener("panel", () => {
   if (!room?.panel) return; // still being mounted
   const tab = room.panel.tab;
   if (innerWidth >= 1200) localStorage.setItem("poker.panel", tab ? "open" : "shut");
-  for (const id of ["ledger", "chat", "players", "settings"]) $(`nav-${id}`).setAttribute("aria-expanded", tab === id);
+  for (const id of ["chat", "players", "ledger", "games", "settings"]) $(`nav-${id}`).setAttribute("aria-expanded", tab === id || id === "ledger" && tab === "log");
+  $("nav-table").setAttribute("aria-expanded", !!tab && tab !== "chat");
   if (room.state) dot("chat", room.panel.unread());
 });
 $("shade").onclick = () => room?.panel.close();
@@ -523,11 +627,17 @@ function noticesFor(s) {
     add(`move${request}`, "Is this you on a new device? Someone is taking over your seat.",
       ["No, stop it", go("move_answer", { request, mine: false }), "red"], ["Yes, it is me", go("move_answer", { request, mine: true })]);
   }
+  if (isOver(s)) return out;
+  const playing = s.people.filter((p) => !p.left && !p.sitting_out && p.stack).length, side = (terms) => s.sides.asked.find((x) => x.terms === terms), names = (ids) => and(ids.map((id) => s.people.find((p) => p.id === id)?.name));
+  for (const { terms, ask } of s.you.sides || []) {
+    const x = side(terms), up = x.most && Math.min(x.most, x.squids || x.game === "card" ? x.most : x.amount * (Math.max(3, playing) + (x.game === "squid" ? AUTO : -1)));
+    if (ask) add(`side-${terms}`, `${SIDE[x.game]}: ${x.game === "streak" ? `${num(x.amount)} and more` : `you can lose ${num(up)}`}. Are you in?`, ["Look", () => askSide(send, () => room.state, terms), "white"]);
+  }
   if (can("approve")) for (const r of s.requests || []) {
     if (r.replaces) continue;
     const line = !s.table.credit && r.limit > r.stack ? `, and asks for a credit line of ${num(r.limit)}` : "";
     const twin = s.people.find((p) => p.id === r.same_name_as), no = ["Decline", go("decline", { request: r.id }), "", "no"];
-    const more = [r.note && `"${r.note}"`, r.back?.with ? "" : r.back ? `Was here before and left with ${num(r.back.stack)}.` : r.played_before && "Has played here before.",
+    const more = [r.outside && `That is ${beyond(r.outside, s.table)}.`, r.note && `"${r.note}"`, r.back?.with ? "" : r.back ? `Was here before and left with ${num(r.back.stack)}.` : r.played_before && "Has played here before.",
       !r.back && r.near?.length && `Is it ${s.ledger.find((x) => x.person === r.near[0])?.name}, who left?`].filter(Boolean).join(" ");
     const approve = ["Approve", go("approve", { request: r.id }), "white", "yes"], who = r.watching ? `${r.name}, who is watching,` : r.name;
     if (r.watch && !twin) add(`r${r.id}`, `${r.name} wants to watch. ${more}`, no, approve);
@@ -541,7 +651,7 @@ function noticesFor(s) {
     else add(`r${r.id}`, r.back?.with ? `${who} is back with ${r.back.waits ? "what they have left when the hand ends" : `${num(r.stack)}, what they left with`}${line}. ${more}` : `${who} wants a seat with ${num(r.stack)}${line}. ${more}`, no, approve);
   }
   for (const r of openRebuys(s))
-    add(`b${r.person}`, `${r.name} asks for ${num(r.amount)} more chips${r.limit ? `, and a credit line of ${num(r.limit)}` : ""}.`, ["Decline", go("rebuy_answer", { person: r.person, ok: false }), "", "no"],
+    add(`b${r.person}`, `${r.name} asks for ${num(r.amount)}${rebuyMore(s, r)}.`, ["Decline", go("rebuy_answer", { person: r.person, ok: false }), "", "no"],
       ["Approve", go("rebuy_answer", { person: r.person, ok: true }), "white", "yes"]);
 
   for (const r of openBankrolls(s)) {
@@ -554,7 +664,7 @@ function noticesFor(s) {
   if (me && !mine && !me.stack && !inHand && !rebuyBelow(s)) {
     const left = leftToBuy(s), amount = usualRebuy(s);
     if (left === 0) add("broke", `You are out of chips and at your own limit of ${num(s.you.limit)}.`, ["Change your limit", () => askBankroll(send, () => room.state)]);
-    else if (can("rebuy")) add("broke", "You are out of chips.", ["Other amount", () => askRebuy(send, s)], [`Rebuy ${num(amount)}`, go("rebuy", { amount }), "white"]);
+    else if (can("rebuy")) add("broke", "You are out of chips.", ["Other amount", () => askAdd(send, () => room.state)], [`Rebuy ${num(amount)}`, go("rebuy", { amount }), "white"]);
     else if (can("set_stack")) add("broke", "You are out of chips.", ["Set chips", () => room.panel.open("players"), "white"]);
     else add("broke", "You are out of chips. Ask the host for more.");
   }
@@ -573,10 +683,15 @@ function noticesFor(s) {
     if (!can("settings")) { /* the felt says who we are waiting for */ }
     else if (ready < 2) out.length || add("alone", "Send friends the link. Starting needs 2 players.", ["Copy link", () => copyLink(code), "white"]);
     else add("start", `${ready} players are ready.`, copy, ["Start", go("start"), "white"]);
-  } else if (s.last_round?.over && s.table.status === "paused") midway(s) || add("over", "The last round is over.", ["Settle up", () => showSettle(room.state)], can("start") && ["Play on", go("start")]);
+  } else if (s.last_round?.over && s.table.status === "paused") midway(s) || add("over", "The last round is over.", !can("finish") && ["Settle up", () => showSettle(room.state)], can("start") && ["Play on", go("start")], can("finish") && ["End the game", () => askEnd(send, room.state), "white"]);
   else if (s.table.status === "paused" && can("start")) add("paused", midway(s) ? "Pausing after this hand." : "The game is paused.", ["Resume", go("start"), "white"]);
   else if (s.table.status === "paused") paused();
   else if (s.table.status === "playing" && !s.table.practice && ready < 2 && !midway(s)) add("few", "Dealing needs 2 players with chips.", copy);
+  for (const { terms, no, open } of s.sides_said || []) { // for the host: why a game they turned on is not played
+    const { game } = side(terms), off = go("settings", game === "card" ? { bounty_card: 0 } : game === "streak" ? { hot_streak: 0 } : { side: "off" });
+    if (no.length) add(`said-${terms}`, `${SIDE[game]} ${s.sides.on.includes(game) ? "stops" : "does not start"}: ${names(no)} ${no.length > 1 ? "are" : "is"} not in.`, ["Turn it off", off], ["Ask again", go("side_ask", { terms }), "white"]);
+    else if (open.length && !s.sides.on.includes(game)) add(`said-${terms}`, `${SIDE[game]} starts when ${names(open)} ${open.length > 1 ? "have" : "has"} said yes.`);
+  }
   const lines = room.first.get(s);
   if (lines) out.push({ key: "first", words: lines.join(" "), lines, actions: [], tap: () => { room.first.done(); drawNotices(room.told); } });
   return out;
@@ -610,7 +725,8 @@ async function checkSeals(s) {
   if (!hand?.seals?.length || !crypto.subtle) return;
   if (hand.hand !== checkedHand) { checked.clear(); checkedHand = hand.hand; }
   const cards = [...hand.board, ...hand.players.flatMap((p) => p.cards), ...Object.values(s.shown || {}).flat(), ...(s.rabbit?.cards || []), ...s.sweats.flatMap((x) => x.cards || []),
-    ...[...(hand.dice?.thrown || []), ...(s.rabbit?.dice || [])].map((d) => ({ ...d, card: `d${d.n}`, deck: "die", seal: hand.dice.seals[d.i - 52] }))].filter((c) => c.card && c.salt); // Crayfish: sealed behind the 52 cards
+    ...[...(hand.dice?.thrown || []), ...(s.rabbit?.dice || [])].map((d) => ({ ...d, card: `d${d.n}`, deck: "die", seal: hand.dice.seals[d.i - 52] })), // Crayfish: sealed behind the 52 cards
+    ...(hand.by_dice?.thrown || []).map((d, k) => ({ ...d, card: `d${d.n}`, deck: "die", seal: hand.by_dice.seals[k] }))].filter((c) => c.card && c.salt);
   const keys = await Promise.all(cards.map(async (c) => {
     const key = `${c.deck}/${c.i}/${c.card}`;
     if (!checked.has(key)) {
@@ -624,37 +740,41 @@ async function checkSeals(s) {
   }));
   if (!room || room.state !== s) return;
   const good = keys.filter(Boolean).length;
-  room.panel.setSeals(`${good} of ${keys.length} cards${hand.dice ? " and dice" : ""} you can see match the sealed deck.`);
+  room.panel.setSeals(`${good} of ${keys.length} cards${hand.dice || hand.by_dice ? " and dice" : ""} you can see match the sealed deck.`);
   if (good < keys.length && !room.badSeal) { room.badSeal = true; drawNotices(room.told); }
 }
 
 // ---------- keys ----------
 
 const KEYS = [
-  ["Your action", [["F", "Fold"], ["C", "Check or call"], ["R", "Bet or raise, rabbit hunt after a hand"], ["Y", "Call any, before your turn"], ["1 to 5", "Bet sizes"], ["\u2190 \u2192", "Change the size"], ["Enter", "Type an exact size"], ["O", "Roll for it, on the last call"], ["1 2", "Answer when the table asks"], ["Swipe", "Flick your cards up to fold"], ["Tap", "Double-tap the felt to check"]]],
-  ["Table", [["P", "Players"], ["L", "Ledger"], ["T", "Chat"], ["Q", "Emotes, then 1 to 8"], ["Shift T", "Throw something, then 1 to 8. \u2190 \u2192 change who"], ["Shift C", "Show your cards to somebody who folded, then Enter"], ["S", "Settings"], ["E", "Log"], ["V", "Appearance"], ["H", "Hand history"], ["I", "Copy the link"], ["W", "Rules of the games"], ["Esc", "Close"], ["?", "This list"]]],
-  ["Dealer's choice", [["N", "Pick your game ahead of time"], ["1 to 9", "Pick the game"], ["R", "A random game"], ["← →", "Number of cards"], ["B", "Bomb or no bomb"], ["J K", "Be the bank: blackjack or baccarat"], ["Enter", "Deal"]]],
-  ["You", [["Shift O", "Sit out, or back in"], ["Shift B", "Rebuy"], ["Shift F", "Start or propose a flip"], ["Shift M", "Move to another device"], ["Shift X", "Leave"]]],
+  ["Your action", [["F", "Fold"], ["C", "Check or call"], ["R", "Bet or raise, rabbit hunt after a hand"], ["Y", "Call any, before your turn"], ["Shift P", "Pay the other to see a card, when two are left"], ["1 to 5", "Bet sizes"], ["\u2190 \u2192", "Change the size"], ["Enter", "Type an exact size"], ["O", "Outs, when everybody is all in"], ["O ", "Roll for it, on the last call"], ["Z", "Peel the river. Hold it down to bend the card"], ["1 2", "Answer when the table asks"], ["Swipe", "Flick your cards up to fold"], ["Tap", "Double-tap the felt to check"]]],
+  ["Table", [["P", "Players"], ["L", "Ledger"], ["T", "Chat"], ["Q", "Emotes, then a digit"], ["Shift T", "Throw something, then 1 to 8. \u2190 \u2192 change who"], ["Shift C", "Show your cards to somebody who folded, then Enter. After a hand: to everybody, or only those picked with 1 to 7"], ["A", "Games"], ["S", "Settings"], ["E", "Table log"], ["V", "Appearance"], ["H", "Hand history"], ["I", "Copy the link"], ["W", "Rules of the games"], ["Esc", "Close"], ["?", "This list"]]],
+  ["Dealer's choice", [["N", "Pick your game ahead of time"], ["1 to 5", "Pick the game, again for more cards"], ["/", "Find a game"], ["R", "A random game"], ["← →", "Number of cards"], ["B", "Bomb or no bomb"], ["D", "Two boards"], ["J K", "Be the bank: blackjack or baccarat"], ["Enter", "Deal"]]],
+  ["You", [["Shift O", "Sit out, or back in"], ["Shift B", "Add chips"], ["Shift F", "Start or propose a flip"], ["Shift M", "Move to another device"], ["Shift X", "Leave"]]],
   ["Hand history", [["\u2191 \u2193", "Hand above or below"], ["\u2190 \u2192", "Step by step"], ["F", "Filters"]]],
   ["Look and sound", [["M", "Sound on or off"], ["G B X", "Felt, card back, card style"], ["Shift G", "Felt colour"], ["D", "Two or four suit colours"], ["U", "Chips or big blinds"]]],
   ["Host", [["Shift A", "Approve the first request"], ["Shift D", "Decline it"], ["Shift S", "Start, pause or resume"]]],
 ];
+/** Keys of what the host has switched off are not in the list. */
+const KEY_OFF = { "Shift F": () => !can("flip_start"), "Shift T": (t) => t.throws === false, "O ": (t) => t.roll === "off", Z: (t) => t.peel === "off", "Shift P": (t) => !t.pay_to_see, "J K": (t) => !t.house, B: (t) => !t.bomb };
 function showKeys() {
-  const d = dialog("Keys", el("div", { class: "keys" }, KEYS.map(([name, keys]) => el("section", {}, el("h3", {}, name),
+  const t = room?.state?.table;
+  const d = dialog("Keys", el("div", { class: "keys" }, KEYS.filter(([name]) => name !== "Dealer's choice" || !t || dealersChoice(t)).map(([name, keys]) => [name, keys.filter(([k]) => !t || !KEY_OFF[k]?.(t))]).map(([name, keys]) => el("section", {}, el("h3", {}, name),
     el("dl", {}, keys.flatMap(([k, words]) => [el("dt", {}, el("kbd", {}, k)), el("dd", {}, words)]))))));
   d.classList.add("broad");
 }
 
 const PLAIN = { p: () => room.panel.toggle("players"), l: () => room.state?.you.watching || room.panel.toggle("ledger"), t: () => room.panel.open("chat"), s: () => room.panel.toggle("settings"), q: () => room.talk.open(),
-  e: () => room.panel.toggle("log"), v: () => room.panel.look(), h: () => toggleReview(), i: () => room.state?.table.practice || copyLink(code), n: () => $("game").click(), w: rules, "?": showKeys };
+  e: () => room.panel.toggle("log"), a: () => room.panel.toggle("games"), v: () => room.panel.look(), h: () => toggleReview(), i: () => room.state?.table.practice || copyLink(code), n: () => $("game").click(), w: rules, "?": showKeys };
 const press = (role) => $("notices").querySelector(`[data-role=${role}]`)?.click();
 const can = (c) => room.state?.you.can.includes(c);
 const SHIFT = {
-  t: () => room.throws.open?.(), c: () => room.throws.offer?.(),
+  t: () => room.throws.open?.(), c: () => { const b = document.querySelector(".pills .show:not([hidden])"); if (b) b.click(); else room.throws.offer?.(); },
+  p: () => room.table.see?.(),
   a: () => press("yes"), d: () => press("no"),
   o: () => can("sit_out") && run(room.send(room.state.people.find((p) => p.id === room.state.you.id)?.sitting_out ? "sit_in" : "sit_out")),
   f: () => can("flip_start") && askFlip(room.send, () => room.state, room.throws.aimed?.()),
-  b: () => can("rebuy") && askRebuy(room.send, room.state),
+  b: () => mayAdd(room.state) && askAdd(room.send, () => room.state),
   m: () => can("move") && askMove(room.send, () => room.state),
   x: () => can("leave") && askLeave(room.send, room.state),
   s: () => { const on = room.state?.table.status === "playing"; if (can("start")) run(room.send(on ? "pause" : "start")); },
@@ -668,7 +788,7 @@ addEventListener("keydown", (e) => {
     if (!e.target.closest?.("dialog")) e.stopPropagation();
     return;
   }
-  if (!e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && (e.key === "Escape" || !typing(e.target)) && (room.talk.key(e) || room.throws.key?.(e))) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+  if (!e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && (e.key === "Escape" || !typing(e.target)) && (room.talk.key(e) || room.throws.key?.(e) || e.key === "Escape" && room.table.unsee?.())) { e.preventDefault(); e.stopImmediatePropagation(); return; }
   if (e.key === "Escape" && !e.defaultPrevented) {
     if (typing(e.target) && $("panel").contains(e.target)) { e.target.blur(); return; }
     if (!$("review").hidden) { if (!room.review.back?.()) toggleReview(false); }
@@ -698,7 +818,7 @@ async function takeMove() {
   tell("Taking your seat", "One moment.");
   for (let i = 0; ; i++) {
     try {
-      await post(code, "move", { secret });
+      if (unpack((await post(code, "move", { secret })).prefs)) { location.reload(); await new Promise(() => {}); } // what is set there is read when a page starts
       return;
     } catch (e) {
       if (e.message === "offline" && i < 5) { await wait(1500); continue; }

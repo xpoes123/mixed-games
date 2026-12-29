@@ -17,7 +17,7 @@ def test_health_is_for_this_machine_and_holds_only_counts(tmp_path):
         ps[0].do("start")
         r = s.http.get("/healthz")
         assert r.status_code == 200
-        assert r.json() == {"ok": True, "boot": s.server.boot, "tables": 1, "practice": 0, "hands": 1, "sockets": 3, "skipped": 0, "voided": 0, "held": 0, "busy": 0}
+        assert r.json() == {"ok": True, "boot": s.server.boot, "tables": 1, "practice": 0, "done": 0, "hands": 1, "sockets": 3, "skipped": 0, "voided": 0, "held": 0, "busy": 0}
         outside = s.http.get("/healthz", headers={"X-Forwarded-For": "203.0.113.9"})  # what Caddy sends
         nowhere = s.http.get("/nope")
         assert (outside.status_code, outside.content) == (nowhere.status_code, nowhere.content) == (404, b'{"error":"not_found"}')
@@ -71,7 +71,7 @@ def test_backup_and_restore_in_the_middle_of_a_hand(tmp_path):
     db.write_bytes(b"ruined")
     tool.restore(db, made, 0)
     with site(db) as s:
-        assert s.http.get("/healthz").json() | {"boot": 0} == {"ok": True, "boot": 0, "tables": 1, "practice": 0, "hands": 0, "sockets": 0, "skipped": 0, "voided": 1, "held": 0, "busy": 0}
+        assert s.http.get("/healthz").json() | {"boot": 0} == {"ok": True, "boot": 0, "tables": 1, "practice": 0, "done": 0, "hands": 0, "sockets": 0, "skipped": 0, "voided": 1, "held": 0, "busy": 0}
         for p in ps:
             p.site = s
             p.open()

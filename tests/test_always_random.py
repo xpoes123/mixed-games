@@ -15,7 +15,7 @@ from test_flip_roll import due, flip, reload, send, view
 from test_gamelog import check_fields, replay
 from test_ledger import balanced
 from test_random import entry
-from test_table import NOW, code, fold_out, host, make, person
+from test_table import NOW, code, fewer_seats, fold_out, host, make, person
 
 
 def rand(n=3, **over):
@@ -94,7 +94,7 @@ def test_the_end_of_a_hand_keeps_its_time():
 
 
 def test_the_draw_is_even_and_never_the_same_twice(seeded):
-    t = rand()
+    t = rand(even=True)
     host(t, "start")
     seen, now, t = hands(t, 1500)
     menu = [entry(g) for g in seen]
@@ -108,7 +108,7 @@ def test_the_draw_is_even_and_never_the_same_twice(seeded):
 
 
 def test_the_log_replays():
-    t = rand(bounty=5)
+    t = rand(bounty_card=5)
     host(t, "start")
     seen, now, t = hands(t, 12)
     assert seen == draws(t)
@@ -221,8 +221,7 @@ def test_a_game_taken_off_the_list_after_the_draw(monkeypatch):
 
 def test_a_game_without_enough_cards_is_never_dealt(monkeypatch):
     t = rand(4, games=["nlhe", "sohe", "plo5", "tictac"])
-    monkeypatch.setitem(mod.GAME_SEATS, "sohe", 3)
-    monkeypatch.setitem(mod.GAME_SEATS, "plo5", 2)
+    fewer_seats(monkeypatch, sohe=3, plo5=2)
     host(t, "start")
     seen, now, t = hands(t, 30)
     assert set(seen) == {"nlhe", "tictac"}
@@ -230,7 +229,7 @@ def test_a_game_without_enough_cards_is_never_dealt(monkeypatch):
     # Two go: every game fits, and one of the small ones is drawn. Then somebody comes back before the deal.
     for i in (2, 3):
         send(t, person(t, i), "sit_out", now)
-    monkeypatch.setattr(mod, "draw_game", lambda games, last: "plo5" if "plo5" in games else "tictac")
+    monkeypatch.setattr(mod, "draw_game", lambda games, last, weights: "plo5" if "plo5" in games else "tictac")
     due(t, now + 6 - DRAW)
     assert draws(t)[-1] == "plo5" and not t.hand
     send(t, person(t, 2), "sit_in", now + 5)

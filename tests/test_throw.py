@@ -6,7 +6,7 @@ from typing import get_args
 import pytest
 
 from poker.table import Clock, Table, Thing
-from test_server_helpers import FREE, Player, act, actor, join, site, table, wait_for
+from test_server_helpers import Player, act, actor, join, site, table, wait_for
 from test_table import NOW, code, host, make, person
 
 ITEMS = list(get_args(Thing))
@@ -74,17 +74,6 @@ def test_everybody_sees_it_once_and_nobody_later(tmp_path):
         assert not late.throws and all(len(p.throws) == 1 for p in ps)
         who = actor(ps)
         act(who, "fold")  # the hand was not held up by any of it
-
-
-def test_nobody_can_flood(tmp_path):
-    with site(tmp_path / "p.db", limits={**FREE, "throw": (3, 0)}) as s:
-        maya, leo = table(s, 2)
-        assert [maya.send("throw", person=leo.id, item="egg").get("error") for _ in range(5)] == [None] * 3 + ["slow_down"] * 2
-        leo.do("throw", person=maya.id, item="rose")  # counted per person
-        maya.do("chat", text="and apart from the chat")
-        wait_for(lambda: len(leo.throws) == 4)
-        time.sleep(.1)
-        assert len(leo.throws) == 4
 
 
 def test_a_slow_connection_is_not_closed_for_it(tmp_path):

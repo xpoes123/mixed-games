@@ -233,8 +233,6 @@ def test_which_games_can():
     with pytest.raises(ValueError, match="bad double"):
         Hand.new("h", "plo", [(1, 100), (2, 100)], 1, Stakes(), flip=5, double=True)
     assert all(SEATS[g] >= 6 for g in DOUBLE)
-    page = (ROOT / "poker/static/panel.js").read_text()
-    assert set(json.loads(page.split("export const DOUBLE = ")[1].split(";")[0])) == DOUBLE
 
 
 # ---- at a table

@@ -1,0 +1,59 @@
+/* Emotes: the choice, in the bar and in the chat, and what pops up at a seat (emotes.js) */
+.moods { display: grid; grid-template-columns: repeat(7, 1fr); }
+.moods[hidden] { display: none; }
+.moods button { position: relative; height: 48px; padding: 0; border-radius: 8px; display: grid; place-items: center; }
+.moods svg { display: block; width: 42px; height: 44px; overflow: visible; pointer-events: none; }
+.moods kbd { position: absolute; right: 2px; bottom: 0; font-size: 10px; }
+.moods button:disabled { opacity: .5; }
+@media (hover: hover) { .moods button:hover { background: var(--surface-2); } }
+
+/* the wait until the next one (cool.js): pale, and a ring round each that fills up */
+@property --full { syntax: "<number>"; inherits: true; initial-value: 0; }
+.cooling button { cursor: default; }
+.cooling button svg { opacity: .3; }
+.cooling button::after { content: ""; position: absolute; left: 50%; top: 50%; width: 42px; height: 42px; margin: -21px; border-radius: 50%; background: conic-gradient(#fff calc(var(--full) * 360deg), #ffffff24 0); mask: radial-gradient(closest-side, #0000 calc(100% - 2.5px), #000 calc(100% - 2px)); }
+@media (hover: hover) { .cooling button:hover { background: none; } }
+
+/* over the backs of closed cards; under bets, the pot, plates and your own cards, so that nothing of those is ever covered */
+.popped { position: absolute; inset: 0; z-index: 11; pointer-events: none; }
+.mood { position: absolute; }
+.mood span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.mood div, .mood svg { display: block; width: 100%; height: 100%; overflow: visible; }
+
+/* the list of players: what one person sends, hidden for you */
+.hush { flex: none; width: 40px; height: 40px; margin: 0 -8px; display: grid; place-items: center; border-radius: 8px; color: #7d828b; }
+.hush svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.hush[aria-pressed=false] svg + svg, .hush[aria-pressed=true] svg:first-child { display: none; }
+.hush[aria-pressed=true] { color: #fff; }
+@media (hover: hover) { .hush:hover { color: #fff; } }
+
+/* pictures (picture.js): round, and at the table under everything that is played with */
+.pic { flex: none; display: block; width: 32px; height: 32px; border-radius: 50%; overflow: hidden; background: #2a2d33; }
+.pic[hidden] { display: none; }
+.pic svg, .pic canvas { display: block; width: 100%; height: 100%; }
+.pics { position: absolute; inset: 0; z-index: 8; pointer-events: none; }
+.pics .pic { position: absolute; transition: opacity .15s; }
+.pics .off { opacity: 0; }
+.talkbar form:has(.mypic:not([hidden])) { grid-template-columns: 44px minmax(0, 1fr) auto auto; }
+.mypic { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border-radius: 8px; color: var(--muted); }
+.mypic[hidden] { display: none; }
+.mypic .pic { width: 36px; height: 36px; }
+.mypic > svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.mypic .pic:not([hidden]) + svg { display: none; }
+
+.picking { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.picking[hidden] { display: none; }
+.twelve { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; justify-items: center; }
+.twelve button { padding: 2px; border-radius: 50%; }
+.twelve .pic { width: min(48px, 13vw); height: auto; aspect-ratio: 1; }
+.twelve [aria-pressed=true] { box-shadow: 0 0 0 2.5px #fff; }
+@media (hover: hover) { .twelve button:not([aria-pressed=true]):hover { box-shadow: 0 0 0 2px #ffffff59; } }
+.lastone { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.lastone[hidden] { display: none; }
+.picking > canvas { justify-self: center; width: min(264px, 100%, 46dvh); aspect-ratio: 1; border-radius: 12px; touch-action: none; cursor: grab; }
+.picking > canvas:active { cursor: grabbing; }
+@media (max-height: 430px) { /* a phone on its side */
+  .twelve { grid-template-columns: repeat(12, 1fr); gap: 0; }
+  .twelve .pic { width: 30px; height: 30px; }
+  dialog.picture { max-width: 560px; padding: 12px 20px; }
+}

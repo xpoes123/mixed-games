@@ -1,4 +1,4 @@
-"""Side games: the 7-2 bounty, stand-up and squid. Hands are made up at the table's own `_side_games` or dealt from a chosen deck."""
+"""Side games: stand-up and squid. Hands are made up at the table's own `_side_games` or dealt from a chosen deck."""
 import json
 import random
 import sys
@@ -16,7 +16,7 @@ from test_bomb import settle, step
 from test_split_games import live_boards
 from test_engine import DRY, drawable, rig
 from test_engine_playouts import paid_from_log
-from test_table import NOW, add, all_pass, code, host, make, move, person
+from test_table import NOW, add, all_in, all_pass, code, host, make, move, person
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "tools"))
 from gamelog import replay  # noqa: E402
@@ -56,27 +56,42 @@ def won(t, *pots):
         t.history = [{"pays": [], "squid": None, "shown": {}, "game": "plo", "players": []}]
     wins = [{"pot": i, "half": None, "seat": s, "amount": n} for i, seats in enumerate(pots) for s, n in (seats if isinstance(seats, dict) else dict.fromkeys(seats, 1)).items()]
     t.history[-1]["pays"], t.history[-1]["squid"] = [], None
-    t._side_games(SimpleNamespace(wins=wins, game="plo"), NOW)
+    t._side_games(SimpleNamespace(wins=wins, game="plo", rules=GAMES["plo"]), NOW)
     t._round_check(NOW)
     return t.round and {t.people[pid].seat: n for pid, n in t.round["people"].items()}
 
 
 def next_hand(t):
     if not t.hand:
+        t._sides_start(NOW)
         t._new_round(t._ready(), NOW)
-        t._begin(NOW, t._ready(), "nlhe", t.button)
+        here = t._ready()
+        t._begin(NOW, here, "nlhe", t.button if t.button in [p.seat for p in here] else here[0].seat)
 
 
 def aside(t):
     return {p.seat: t.aside[p.id] for p in t.people.values() if p.id in t.aside}
 
 
-def worth(t):
-    """What each seat has, with what is set aside."""
-    return [p.stack + t.aside.get(p.id, 0) for p in sorted(t.people.values(), key=lambda p: p.seat)]
+def older(t, cap=3):
+    """The table as the version stores it that set chips aside from everybody and had a most for one player, with a round that has just begun."""
+    t.void_hand(NOW)
+    state, hand = json.loads(json.dumps(t.dump()))
+    n, r = len(t.round["people"]) - 1, state["round"]
+    need = r["amount"] * n * (cap if r["kind"] == "squid" else 1)
+    del state["said"], state["on"], state["squids"]
+    state["side_cap"], state["aside"] = cap, dict.fromkeys(r["people"], need)
+    state["round"] = {**{k: r[k] for k in ("kind", "amount", "people", "stake")}, "cap": cap if r["kind"] == "squid" else None, "need": need}
+    events = [e for e in state["events"] if e["event"] != "round"]
+    events.append({"event": "round", "at": 0, "kind": r["kind"], "amount": r["amount"], "cap": cap, "aside": need, "people": list(r["people"]),
+                            "each": [{"person": p, "amount": need} for p in r["people"]]})
+    state["events"] = [{**e, "seq": i} for i, e in enumerate(events, 1)]
+    t = Table.load(state, hand, t.clock, NOW)
+    t.restored(NOW, 0)
+    return t
 
 
-# --- 7-2 ---
+# --- hands of a chosen deck ---
 
 def everybody_folds(t, but):
     while t.hand:
@@ -88,75 +103,24 @@ def ring(t):
     return sorted(t.dealt, key=lambda s: (s <= t.button, s))
 
 
-def test_a_shown_seven_deuce_is_paid_at_once(monkeypatch):
-    t = table(4, [DEUCE, *OTHERS], monkeypatch, board="7c 7d 2s Js 4c", bounty=50)
+def test_the_7_2_bounty_is_gone(monkeypatch):
+    """Tables that had it load and play on without it, also in the middle of a hand, an old page may still send it, and what was paid stays readable."""
+    t = table(4, [DEUCE, *OTHERS], monkeypatch, board="7c 7d 2s Js 4c", side="squid", side_amount=10)
+    state, hand = json.loads(json.dumps(t.dump()))
+    assert "bounty" not in state  # an older version then takes it as off
+    paid = {"kind": "bounty", "seat": 0, "person": t.host, "name": "P0", "each": 50, "missing": 0, "left": False, "moves": [{"from": 1, "to": 0, "amount": 50, "squids": None}]}
+    state.update(bounty=50, new_settings={"bounty": 40, "side_amount": 20})
+    t = Table.load(state, hand, t.clock, NOW)
     lucky = t.people[t.dealt[ring(t)[0]]]
     while t.hand:
         move(t, "check" if t.hand.legal()["check"] else "call", NOW)
-    assert lucky.stack == 1000 + 30 + 150 and sorted(stacks(t))[:3] == [940, 940, 940]
-    v = t.view_for(t.host, NOW)
-    assert v["pays"] == v["history"][-1]["pays"] and v["you"]["bounty"] is None and "pays" not in v["hand"]
-    [pay] = v["pays"]
-    assert (pay["kind"], pay["person"], pay["each"], pay["missing"]) == ("bounty", lucky.id, 50, 0) and len(pay["moves"]) == 3
-    assert t.log[-1]["text"] == f"{lucky.name} won with 7-2 and gets 50 from each player"
-    check(t)
-
-
-def test_after_a_fold_only_the_winner_is_told_and_may_show(monkeypatch):
-    t = table(4, [OTHERS[0], DEUCE, *OTHERS[1:]], monkeypatch, bounty=50)  # the big blind
-    lucky = t.people[t.dealt[ring(t)[1]]]
-    everybody_folds(t, but=lucky.seat)
-    assert lucky.stack == 1005 and not t.view_for(lucky.id, NOW)["pays"]
-    for p in t.people.values():
-        v = t.view_for(p.id, NOW)
-        assert v["you"].pop("bounty") == (50 if p is lucky else None) and v["you"].pop("bounty_card") is None
-        assert "bounty" not in json.dumps({k: x for k, x in v.items() if k != "table"})
-    assert "owed" not in json.dumps(t.dump())  # like the cards, never stored
-    due = t.next_at
-    t.command(lucky.id, {"type": "show", "cards": [0]}, NOW + 1)
-    assert lucky.stack == 1005
-    t.command(lucky.id, {"type": "show", "cards": [1]}, due - 1)
-    assert lucky.stack == 1155 and t.view_for(lucky.id, NOW)["you"]["bounty"] is None and t.next_at > due
-    t.command(lucky.id, {"type": "show", "cards": [0, 1]}, due - 1)
-    assert lucky.stack == 1155  # once
-    check(t)
-
-
-def test_not_shown_in_time_is_not_paid(monkeypatch):
-    t = table(3, [OTHERS[0], DEUCE, OTHERS[1]], monkeypatch, bounty=50)
-    lucky = t.people[t.dealt[ring(t)[1]]]
-    everybody_folds(t, but=lucky.seat)
-    t.tick(t.next_at)
-    assert t.hand and t.owed is None and code(t.command, lucky.id, {"type": "show", "cards": [0, 1]}, NOW) == "too_late"
-
-
-@pytest.mark.parametrize("holes, board, over", [
-    (["7h2d", "7s2c", "QsQh"], "7c 7d 2s Js 4c", {"bounty": 50}),  # shared
-    (["7h3d", "KsKh", "QsQh"], "7c 7d 3s Js 4c", {"bounty": 50}),
-    (["7h2d", "KsKh", "QsQh"], "Kc 9d 3s Js 4c", {"bounty": 50}),  # lost
-    (["7h2d", "KsKh", "QsQh"], "7c 7d 2s Js 4c", {}),  # off
-])
-def test_no_bounty(monkeypatch, holes, board, over):
-    t = table(3, holes, monkeypatch, board=board, **over)
-    while t.hand:
-        move(t, "check" if t.hand.legal()["check"] else "call", NOW)
-    assert not t.history[-1]["pays"] and t.owed is None
-
-
-def test_you_pay_what_you_have(monkeypatch):
-    t = table(3, [DEUCE, *OTHERS], monkeypatch, board="7c 7d 2s Js 4c", bounty=50)
-    seats = ring(t)
-    poor = t.people[t.dealt[seats[1]]]
-    host(t, "set_stack", person=poor.id, stack=30)
-    t.void_hand(NOW)
-    t.button = seats[1]  # the next one moves on from here
-    host(t, "start")
-    lucky = t.people[t.dealt[ring(t)[0]]]
-    while t.hand:
-        move(t, "check" if t.hand.legal()["check"] else "call", NOW)
-    [pay] = t.history[-1]["pays"]
-    if lucky is not poor:
-        assert poor.stack == 0 and pay["missing"] == 30 and t.log[-1]["text"].endswith(", 30 was missing")
+    assert not t.history[-1]["pays"] and t.side_amount == 20 and lucky.stack == 1030
+    host(t, "settings", bounty=50, hot_streak=5)
+    assert t.hot_streak == 5 and "bounty" not in t.view_for(t.host, NOW)["table"] and all("bounty" not in e for e in t.events)
+    host(t, "settings", bounty=50)
+    t.history[-1]["pays"].append(paid)
+    state, hand = json.loads(json.dumps(t.dump()))
+    assert Table.load(state, hand, t.clock, NOW).view_for(t.host, NOW)["history"][-1]["pays"] == [paid]
     check(t)
 
 
@@ -164,16 +128,14 @@ def test_you_pay_what_you_have(monkeypatch):
 
 def test_stand_up():
     t = table(4, side="stand", side_amount=20)
-    assert t.round == {"kind": "stand", "amount": 20, "cap": None, "stake": 1, "people": {person(t, i).id: 0 for i in range(4)}}
+    assert t.round == {"kind": "stand", "amount": 20, "stake": 1, "need": 60, "total": None, "remain": None, "people": {person(t, i).id: 0 for i in range(4)}}
     v = t.view_for(t.host, NOW)
-    assert v["round"]["people"] == [{"person": person(t, i).id, "won": 0, "aside": 60} for i in range(4)]
-    assert stacks(t) == [940] * 4 and [x["stack"] for x in v["ledger"]] == [1000] * 4  # still theirs
+    assert v["round"]["people"] == [{"person": person(t, i).id, "won": 0, "aside": 0} for i in range(4)]
+    assert stacks(t) == [1000] * 4  # nothing is set aside
     assert won(t, [0, 1]) == {0: 0, 1: 0, 2: 0, 3: 0}  # half is not enough
-    assert stacks(t) == [940] * 4
     won(t, [0], [3])  # the side pot does not matter
     assert won(t, [1]) == {0: 1, 1: 1, 2: 0, 3: 0}
-    assert stacks(t) == [1000, 1000, 940, 940] and aside(t) == {2: 60, 3: 60}
-    assert won(t, [0]) == {0: 2, 1: 1, 2: 0, 3: 0}
+    assert won(t, [0]) == {0: 2, 1: 1, 2: 0, 3: 0} and stacks(t) == [1000] * 4
     assert won(t, [3]) is None
     assert stacks(t) == [1020, 1020, 940, 1020] and t.log[-1]["text"] == "P2 was the last one standing and pays 20 each"
     assert not t.aside
@@ -185,7 +147,7 @@ def test_stand_up():
 def test_the_last_two_cannot_sit_down_together():
     t = table(3, side="stand", side_amount=20)
     won(t, [0])
-    assert won(t, [1, 2]) == {0: 1, 1: 0, 2: 0} and stacks(t) == [1000, 960, 960] and not t.history[-1]["pays"]
+    assert won(t, [1, 2]) == {0: 1, 1: 0, 2: 0} and stacks(t) == [1000] * 3 and not t.history[-1]["pays"]
     assert won(t, [2]) is None and stacks(t) == [1020, 960, 1020]
     check(t)
 
@@ -193,22 +155,60 @@ def test_the_last_two_cannot_sit_down_together():
 # --- squid ---
 
 def test_squid():
-    t = table(4, side="squid", side_amount=10)
-    assert stacks(t) == [910] * 4  # 10 for each of 3 squids of 3 others
+    t = table(4, side="squid", side_amount=10, squids=3)
+    assert stacks(t) == [1000] * 4 and (t.round["total"], t.round["remain"], t.round["need"]) == (3, 3, 30)
     assert won(t, [0, 1]) == {0: 0, 1: 0, 2: 0, 3: 0} and t.round["stake"] == 2  # shared: it stays in the middle
     assert t.history[-1]["squid"] == {"seat": None, "person": None, "stake": 1, "got": 0, "held": 0, "why": "tie"}
     assert t.log[-1]["text"] == "No majority, so the next hand is for 2 squids"
     assert won(t, [0, 1], [1]) == {0: 0, 1: 0, 2: 0, 3: 0} and t.round["stake"] == 3  # nor half and a side pot
+    won(t, [0, 1])
+    assert t.round["stake"] == 3  # there are no more
     t.round["stake"] = 2
-    assert won(t, {1: 5}, {1: 1}) == {0: 0, 1: 2, 2: 0, 3: 0} and t.round["stake"] == 1  # one each hand, not one each pot
+    assert won(t, {1: 5}, {1: 1}) == {0: 0, 1: 2, 2: 0, 3: 0} and (t.round["stake"], t.round["remain"]) == (1, 1)  # one each hand, not one each pot
     assert t.history[-1]["squid"] == {"seat": 1, "person": person(t, 1).id, "stake": 2, "got": 2, "held": 2, "why": None}
-    assert stacks(t) == [910, 1000, 910, 910]
-    assert won(t, [0]) == {0: 1, 1: 2, 2: 0, 3: 0}
-    assert won(t, [3]) is None
-    assert stacks(t) == [1010, 1020, 960, 1010] and t.log[-1]["text"] == "P2 has no squid and pays 10 for each squid"
-    [pay] = t.history[-1]["pays"]
-    assert [(m["to"], m["amount"], m["squids"]) for m in pay["moves"]] == [(0, 10, 1), (1, 20, 2), (3, 10, 1)] and pay["missing"] == 0
+    assert won(t, [0]) is None  # the last one is gone, and two have none
+    assert stacks(t) == [1020, 1040, 970, 970] and [x["text"] for x in t.log[-2:]] == ["P2 has no squid and pays 10 for each squid", "P3 has no squid and pays 10 for each squid"]
+    for pay in t.history[-1]["pays"]:
+        assert [(m["to"], m["amount"], m["squids"]) for m in pay["moves"]] == [(0, 10, 1), (1, 20, 2)] and pay["missing"] == 0
     check(t)
+
+
+@pytest.mark.parametrize("n", [3, 4, 6])
+def test_auto_is_two_more_than_players_when_the_round_starts(n):
+    t = table(n, side="squid", side_amount=10)
+    assert (t.round["total"], t.round["remain"], t.round["need"]) == (n + 2, n + 2, 10 * (n + 2))
+    assert t.view_for(t.host, NOW)["sides"]["asked"][0]["most"] == 80  # with every seat taken
+    won(t, [0])
+    if n < 6:
+        add(t, "Late")
+        assert won(t, [0]) and t.round["total"] == n + 2 and t.round["remain"] == n  # it keeps its number
+
+
+@pytest.mark.parametrize("total", [1, 2, 3, 6, 24])
+def test_the_total(total):
+    t = table(4, side="squid", side_amount=10, squids=total)
+    assert t.round["need"] == 10 * total
+    for i in range(total - 1):
+        assert won(t, [0])[0] == i + 1 and t.round["remain"] == total - 1 - i
+    assert won(t, [0]) is None and stacks(t) == [1000 + 30 * total] + [1000 - 10 * total] * 3  # nobody else won one: the most there is to lose
+    check(t)
+
+
+def test_it_ends_early_with_one_left_without():
+    t = table(3, side="squid", side_amount=10, squids=9)
+    for s in (0, 0, 1):
+        won(t, [s])
+    assert t.round is None and stacks(t) == [1020, 1010, 970]
+    check(t)
+
+
+def test_everybody_has_one_when_the_last_is_gone():
+    t = table(3, side="squid", side_amount=10, squids=3)
+    t.round["people"] = {pid: 1 for pid in t.round["people"]}  # one was in the middle of a leaving
+    t.round["remain"] = 1
+    assert won(t, [0]) is None and stacks(t) == [1000] * 3 and t.log[-1]["text"] == "The squid round is over, nobody pays"
+    next_hand(t)
+    assert t.round["remain"] == 3
 
 
 def played(hand, *kinds):
@@ -247,7 +247,7 @@ def test_main_pots_side_pots_and_bets_nobody_called(holes, stacks, moves, want):
 
 def pot(game, *wins, seats=(0, 1, 2)):
     """A finished hand with these wins: (part, run, seat, chips) and the pot, if it is not the main one."""
-    return SimpleNamespace(game=game, seats=list(seats), wins=[{"pot": p[0] if p else 0, "half": h, "run": r, "seat": s, "amount": n} for h, r, s, n, *p in wins])
+    return SimpleNamespace(game=game, rules=GAMES[game], seats=list(seats), wins=[{"pot": p[0] if p else 0, "half": h, "run": r, "seat": s, "amount": n} for h, r, s, n, *p in wins])
 
 
 @pytest.mark.parametrize("game, wins, want", [
@@ -297,20 +297,18 @@ def test_both_runs_count():
     assert False, seen
 
 
-def test_the_squid_waits_through_a_restart_and_for_the_cap():
-    t = table(3, side="squid", side_amount=10, side_cap=3)
+def test_the_squid_waits_through_a_restart():
+    t = table(3, side="squid", side_amount=10, squids=7)
     end_hand(t)  # everybody folds
     [first] = [t.people[pid].seat for pid, n in t.round["people"].items() if n]
     a, b = [s for s in range(3) if s != first]
-    for n in (2, 3, 4, 5):
+    for n in (2, 3, 4):
         won(t, [a, b])
         assert t.round["stake"] == n
     t = Table.load(*stored(t), t.clock, NOW)
     t.restored(NOW, 0)
-    assert t.round["stake"] == 5 and won(t, [a, b])[a] == 0 and t.round["stake"] == 6
-    assert won(t, [first])[first] == 3 and t.round["stake"] == 1  # two more, the rest is gone
-    won(t, [a, b])
-    assert won(t, [b]) is None and stacks(t)[a] == 1000 + mine(t, a) - 50
+    assert t.round["stake"] == 4 and won(t, [first])[first] == 5 and (t.round["stake"], t.round["remain"]) == (1, 2)
+    assert won(t, [b]) is None and stacks(t)[a] == 1000 + mine(t, a) - 60
     check(t)
 
 
@@ -321,89 +319,91 @@ def mine(t, seat):
 
 
 @pytest.mark.parametrize("cap", [1, 2, 3, 5])
-def test_the_cap(cap):
-    t = table(3, side="squid", side_amount=10, side_cap=cap)
-    assert stacks(t) == [1000 - 20 * cap] * 3
+def test_a_round_with_a_cap_ends_as_it_began(cap):
+    """Of the version before: everybody's most was set aside, and one player could hold so many."""
+    t = older(table(3, side="squid", side_amount=10), cap)
+    assert stacks(t) == [1000 - 20 * cap] * 3 and t.squids == 2 * cap and not t._must_say(person(t, 1))
     for _ in range(4):
         won(t, [0, 1])  # five at stake
     assert won(t, [0]) == {0: cap, 1: 0, 2: 0} and t.round["stake"] == 1  # the rest is gone
     assert won(t, [0]) == {0: cap, 1: 0, 2: 0} and t.round["stake"] == 1 and t.history[-1]["squid"]["why"] == "cap"
-    assert won(t, [1]) is None and stacks(t) == [1000 + 10 * cap, 1010, 990 - 10 * cap]
+    assert won(t, [1]) is None and stacks(t) == [1000 + 10 * cap, 1010, 990 - 10 * cap] and not t.aside
     check(t)
-
-
-# --- setting aside ---
-
-def test_who_cannot_cover_is_not_in_the_round():
-    t = make(5, Clock(between_hands=6), side="squid", side_amount=10)
-    host(t, "set_stack", person=person(t, 4).id, stack=95)
-    host(t, "start")
-    assert t.round["people"].keys() == {person(t, i).id for i in range(4)} and stacks(t) == [910] * 4 + [95]
-    assert t.view_for(t.host, NOW)["short"] == {"need": 120, "people": [person(t, 4).id]}
-    assert t.log[-1]["text"] == "P4 can't set aside 120 and is not in this round"
-    assert won(t, [4]) == {0: 0, 1: 0, 2: 0, 3: 0}  # neither pays nor collects, and wins nobody's squid
-    assert t.history[-1]["squid"]["why"] == "outside" and t.round["stake"] == 1
-    for i in range(3):
-        won(t, [i])
-    assert stacks(t) == [1010, 1010, 1010, 970, 95]
-    check(t)
-
-
-def test_a_big_blind_is_left_to_play_with():
-    t = make(3, Clock(), side="stand", side_amount=100)
-    host(t, "set_stack", person=person(t, 2).id, stack=209)
-    host(t, "start")
-    assert not t.round and stacks(t) == [1000, 1000, 209]
-    t = make(3, Clock(), side="stand", side_amount=100)
-    play = max(t.stakes["big_blind"], t.stakes["small_bet"])
-    host(t, "set_stack", person=person(t, 2).id, stack=200 + play)
-    host(t, "start")
-    assert t.round and person(t, 2).stack == play
-
-
-def test_under_three_who_can_cover_no_round_and_it_is_said_once():
-    t = make(4, Clock(between_hands=6), side="squid", side_amount=100, side_cap=5)
-    host(t, "start")
-    assert t.round is None and stacks(t) == [1000] * 4 and t.view_for(t.host, NOW)["short"] == {"need": 1500, "people": []}
-    said = "No squid round: fewer than three can set aside enough. With everybody it takes 1500"
-    assert [x["text"] for x in t.log].count(said) == 1
-    won(t, [0])
     next_hand(t)
-    assert [x["text"] for x in t.log].count(said) == 1
-    host(t, "settings", side_cap=1)
-    won(t, [0])
-    t._apply_settings(NOW)
-    next_hand(t)
-    assert t.round and stacks(t) == [700] * 4 and t.short is None
-    check(t)
+    assert t.round["total"] == 2 * cap and t.round["need"] == 20 * cap  # what one could lose before
 
 
-def test_set_aside_chips_cannot_be_bet_or_flipped(monkeypatch):
-    t = table(3, ["AsAh", "KsKh", "QsQh"], monkeypatch, side="stand", side_amount=400)
-    assert stacks(t) == [200] * 3 and all(s["stack"] + s["bet"] == 200 for s in t.view_for(t.host, NOW)["hand"]["players"])
-    while t.hand:
-        legal = t.hand.legal()
-        move(t, legal["raise"]["kind"], NOW, amount=legal["raise"]["max"]) if legal["raise"] else move(t, "call", NOW)
-    assert sorted(stacks(t)) == [0, 0, 1400]  # 600 won, 800 free again
-    assert sorted(aside(t).values()) == [800, 800] and sorted(worth(t)) == [800, 800, 1400]
-    assert code(host, t, "flip_start", amount=500) == "flip_too_big"
-    check(t)
+# --- the money ---
 
-
-def test_broke_and_a_rebuy_stay_in_the_round(monkeypatch):
-    t = table(3, ["AsAh", "KsKh", "QsQh"], monkeypatch, side="squid", side_amount=100)
+def test_all_of_the_stack_can_be_bet_and_who_is_broke_still_pays(monkeypatch):
+    t = table(3, ["AsAh", "KsKh", "QsQh"], monkeypatch, side="squid", side_amount=100, squids=4)
     while t.hand:
         legal = t.hand.legal()
         move(t, legal["raise"]["kind"], NOW, amount=legal["raise"]["max"]) if legal["raise"] else move(t, "call", NOW)
     rich, a, b = sorted(t.people.values(), key=lambda p: -p.stack)
-    assert a.stack == b.stack == 0 and t.aside == {a.id: 600, b.id: 600}
+    assert (rich.stack, a.stack, b.stack) == (3000, 0, 0) and t.round["people"] == {rich.id: 1, a.id: 0, b.id: 0}
     t.command(a.id, {"type": "rebuy", "amount": 500}, NOW)
     host(t, "rebuy_answer", person=a.id, ok=True) if a.id != t.host else None
-    assert a.stack == 500 and t.aside[a.id] == 600
-    check(t)
+    assert a.stack == 500 and a.id in t.round["people"]
+    a.limit = b.limit = 1000  # they said yes to all of it, so their own limit does not stop it
     won(t, [a.seat])
-    assert a.stack == 500 + 600 + 100 and b.stack == 600 - 200 and t.round is None  # broke, and still pays
+    assert t.round is None and (rich.stack, a.stack, b.stack, b.bought_in) == (3100, 600, 0, 1200)
+    [pay] = t.history[-1]["pays"]
+    assert pay["missing"] == 0 and pay["bankroll"] == [{"seat": b.seat, "person": b.id, "name": b.name, "paid": 200, "amount": 200}]
     check(t)
+
+
+@pytest.mark.parametrize("side", ["squid", "stand"])
+@pytest.mark.parametrize("seed", range(20))
+def test_random_rounds_add_up(side, seed):
+    """People win, lose chips, go, come back, buy, change their limit, and the server restarts. Winners are always paid in full, and nobody pays more than was said."""
+    rng = random.Random(seed)
+    n, squids = rng.randint(3, 6), rng.choice([0, 0, 2, 4, 9])
+    t = table(n, side=side, side_amount=rng.choice([7, 50, 333]), squids=squids, stack=rng.choice([20, 300, 1000]))
+    new, seen, events = n, 0, []
+    for _ in range(150):
+        for p in t.people.values():  # none of these hands is played, so nobody is broke by one
+            if not t.hand and not p.stack:
+                host(t, "set_stack", person=p.id, stack=30)
+        next_hand(t)
+        people, r = [p for p in t.people.values() if p.token], t.round
+        most, roll, p = r and r["need"], rng.random(), rng.choice(people)
+        if roll < .1 and len(people) > 3:
+            without, t.hand = r and r["people"].get(p.id) == 0, None
+            t.command(p.id, {"type": "leave"}, NOW) if p.id == t.host or roll < .06 else host(t, "kick", person=p.id)
+            assert not t.round or t.aside.get(p.id, 0) == (most if without else 0)
+        elif roll < .2 and len(people) < 6:
+            back = add(t, new, **({"line": rng.choice(t.gone)["person"]} if t.gone and rng.random() < .5 else {}))
+            assert back
+            new += 1
+        elif roll < .3:
+            t.hand = None
+            p.limit = rng.choice([None, p.bought_in, p.bought_in + 100])
+            t.command(t.host, {"type": "set_stack", "person": p.id, "stack": rng.choice([1, 40, 500])}, NOW)
+        elif roll < .35:
+            t.hand = None
+            t = Table.load(*stored(t), t.clock, NOW)
+            t.restored(NOW, 0)
+        else:
+            seats = sorted(t.dealt) or [q.seat for q in people]
+            seats = [x for x in seats if t.dealt.get(x) in t.people]
+            if not seats:
+                continue
+            won(t, rng.sample(seats, min(len(seats), rng.choice([1, 1, 1, 2]))))
+            for pay in t.history[-1]["pays"]:
+                seen += 1
+                paid = sum(m["amount"] for m in pay["moves"])
+                assert pay["missing"] == 0 and paid <= most
+                if not pay["left"]:
+                    assert all(m["amount"] == pay["each"] * (m["squids"] or 1) for m in pay["moves"])
+                else:
+                    assert paid == most  # never cheaper than losing
+        for q in t.people.values():
+            assert q.stack >= 0
+    lines, wrong = replay(t.events)
+    assert not wrong and sum(x["net"] for x in lines) == 0
+    check(t)
+    assert seen > 5
 
 
 def test_a_void_hand_changes_nothing():
@@ -411,7 +411,7 @@ def test_a_void_hand_changes_nothing():
     before = json.dumps(t.round)
     move(t, "call")
     t.void_hand(NOW)
-    assert json.dumps(t.round) == before and stacks(t) == [910] * 4 and sum(t.aside.values()) == 360
+    assert json.dumps(t.round) == before and stacks(t) == [1000] * 4
     check(t)
 
 
@@ -487,14 +487,14 @@ def go(t, i, how="leave"):
     return p
 
 
-def test_leaving_before_a_win_leaves_the_chips_until_the_end():
-    t = table(4, side="squid", side_amount=10)
+def test_leaving_before_a_win_costs_the_most_there_is_to_lose():
+    t = table(4, side="squid", side_amount=10, squids=9)
     won(t, [0])
     won(t, [0])
     gone = go(t, 3)
     v = t.view_for(t.host, NOW)
     assert v["round"]["left"] == [{"person": gone.id, "name": "P3", "aside": 90}] and v["ledger"][-1]["stack"] == 1000
-    assert len(t.round["people"]) == 3 and stacks(t) == [1000, 910, 910]
+    assert len(t.round["people"]) == 3 and stacks(t) == [1000] * 3
     check(t)
     assert won(t, [1]) is None
     # 90 from who left, two squids to one; and the usual from the one without
@@ -512,7 +512,7 @@ def test_leaving_as_one_of_the_last_two_ends_it_and_only_they_pay(how):
     won(t, [1])
     go(t, 3, how)
     assert t.round is None and stacks(t) == [1020] * 3 and not t.aside
-    assert t.log[-1]["text"] == "P3 left the stand-up round without a win: the 60 set aside go to the others"
+    assert t.log[-1]["text"] == "P3 left the stand-up round without a win: their 60 go to the others"
     check(t)
 
 
@@ -520,7 +520,7 @@ def test_leaving_after_a_win_costs_nothing():
     t = table(4, side="squid", side_amount=10)
     won(t, [3])
     go(t, 3)
-    assert len(t.round["people"]) == 3 and sum(t.aside.values()) == 270
+    assert len(t.round["people"]) == 3 and not t.aside
     won(t, [0])
     assert won(t, [1]) is None and stacks(t) == [1010, 1010, 980] and t.view_for(t.host, NOW)["ledger"][-1]["net"] == 0
     check(t)
@@ -535,16 +535,16 @@ def test_leaving_in_the_middle_of_a_hand_waits_for_its_end():
     t.command(p.id, {"type": "leave"}, NOW)
     assert t.hand and t.round  # no chips move while cards are out
     everybody_folds(t, but=0)
-    assert t.round is None and sum(worth(t)) == 3000 + 60 + sum(e["end"] - e["start"] < 0 and e["start"] - e["end"] for x in t.events if x["event"] == "end" for e in x["players"] if e["person"] == p.id)
+    assert t.round is None and sum(stacks(t)) == 3000 + 60 + sum(e["end"] - e["start"] < 0 and e["start"] - e["end"] for x in t.events if x["event"] == "end" for e in x["players"] if e["person"] == p.id)
     check(t)
 
 
 def test_nobody_left_to_play_with_gives_everything_back():
-    t = table(3, side="squid", side_amount=10)
+    t = table(3, side="squid", side_amount=10, squids=2)
     won(t, [0])
     go(t, 1)
     assert t.round is None  # one left without: who went pays, nobody else
-    assert stacks(t) == [1060, 1000]
+    assert stacks(t) == [1020, 1000]
     t = table(3, side="squid", side_amount=10)
     t.void_hand(NOW)
     go(t, 1)
@@ -599,21 +599,21 @@ def test_a_flip_does_not_count():
 def test_settings():
     t = table(3)
     p = person(t, 1).id
-    assert code(t.command, p, {"type": "settings", "bounty": 5}, NOW) == "forbidden"
+    assert code(t.command, p, {"type": "settings", "side_amount": 5}, NOW) == "forbidden"
     assert code(host, t, "settings", side="squid") == "invalid"
     assert code(host, t, "settings", side="both", side_amount=5) == "invalid"
-    assert code(host, t, "settings", bounty=-1) == "invalid"
-    host(t, "settings", side="squid", side_amount=10, bounty=5)
+    assert code(host, t, "settings", side_amount=-1) == "invalid"
+    host(t, "settings", side="squid", side_amount=10)
     assert t.side == "off"  # from the next hand
     everybody_folds(t, but=-1)
     t.tick(t.next_at)
-    assert t.round["kind"] == "squid" and {k: t.view_for(p, NOW)["table"][k] for k in ("bounty", "side", "side_amount")} == {"bounty": 5, "side": "squid", "side_amount": 10}
-    host(t, "settings", side_amount=10, side="squid", side_cap=3, bounty=6)
+    assert t.round["kind"] == "squid" and {k: t.view_for(p, NOW)["table"][k] for k in ("side", "side_amount")} == {"side": "squid", "side_amount": 10}
+    host(t, "settings", side_amount=10, side="squid", squids=0, side_cap=3)  # as an older page may still send
     everybody_folds(t, but=-1)
-    assert t.round["amount"] == 10 and t.aside  # nothing new for it
+    assert t.round["amount"] == 10  # nothing new for it
     host(t, "settings", side_amount=30)
     assert t.round is None and not t.aside and t.log[-1]["text"] == "The squid round is over, nobody pays"
-    assert code(host, t, "settings", side_cap=4) == "invalid"
+    assert code(host, t, "settings", squids=25) == code(host, t, "settings", side_amount=mod.MAX_CHIPS) == "invalid"
     host(t, "settings", side="stand")
     next_hand(t)
     assert t.round["kind"] == "stand" and t.round["amount"] == 30
@@ -621,16 +621,16 @@ def test_settings():
 
 
 def test_visitors_learn_nothing_and_old_tables_load():
-    t = table(3, side="squid", side_amount=10, bounty=5)
-    assert set(t.status_for("x", NOW)) == {"status", "title", "host", "watch"}
+    t = table(3, side="squid", side_amount=10)
+    assert set(t.status_for("x", NOW)) == {"status", "title", "host", "watch", "sides"}  # taking a seat is a yes, so they are told of it
     state, hand = json.loads(json.dumps(t.dump()))
     assert Table.load(state, hand, t.clock, NOW).round == t.round
-    for k in ("bounty", "side", "side_amount", "side_cap", "round", "aside", "short"):
+    for k in ("side", "side_amount", "squids", "said", "on", "round", "aside"):
         del state[k]
     for h in state["history"]:
         del h["pays"], h["squid"]
     old = Table.load(state, hand, t.clock, NOW)
-    assert (old.bounty, old.side, old.round) == (0, "off", None) and old.view_for(old.host, NOW)["pays"] == []
+    assert (old.side, old.round) == ("off", None) and old.view_for(old.host, NOW)["pays"] == []
 
 
 def stored(t):
@@ -638,37 +638,32 @@ def stored(t):
 
 
 def test_a_restart_in_the_middle_of_a_round():
-    t = table(4, side="squid", side_amount=10)
+    t = table(4, side="squid", side_amount=10, squids=9)
     t = Table.load(*stored(t), t.clock, NOW)  # in a hand
     t.restored(NOW, 0)
-    assert aside(t) == dict.fromkeys(range(4), 90) and stacks(t) == [910] * 4
+    assert t.on == {"side": "squid:10:9"} and stacks(t) == [1000] * 4
     won(t, [0])
     go(t, 3)
     events, t = t.events, Table.load(*stored(t), t.clock, NOW)  # and between two
     t.restored(NOW, 0)
-    assert t.events[:len(events)] == events and stacks(t) == [1000, 910, 910] and sum(t.aside.values()) == 270
+    assert t.events[:len(events)] == events and stacks(t) == [1000] * 3 and sum(t.aside.values()) == 90
     assert won(t, [1]) is None and stacks(t) == [1055, 1055, 980]
     check(t)
 
 
-def test_a_round_begun_when_a_share_was_enough_goes_on_under_the_new_rule():
-    t = table(4, side="stand", side_amount=20)
-    t.void_hand(NOW)
-    pids = [person(t, i).id for i in (0, 1)]
-    for pid in pids:  # as the version before did for a shared pot
-        t.round["people"][pid] = 1
-    t._set_free(pids, "won", NOW)
-    t = Table.load(*stored(t), t.clock, NOW)
-    t.restored(NOW, 0)
-    assert won(t, [2, 3]) == {0: 1, 1: 1, 2: 0, 3: 0}
-    assert won(t, [2]) is None and stacks(t) == [1020, 1020, 1020, 940]
+def test_leaving_an_older_round_costs_what_was_set_aside():
+    t = older(table(4, side="stand", side_amount=20))
+    won(t, [0])
+    go(t, 3)
+    assert t.aside[t.gone[-1]["person"]] == 60 and stacks(t) == [1000, 940, 940]
+    assert won(t, [1]) is None and stacks(t) == [1050, 1050, 960]
     check(t)
 
 
 def old_round(t):
     """The table as a version from before chips were set aside stores it."""
     state, hand = stored(t)
-    del state["aside"], state["side_cap"], state["short"]
+    del state["aside"], state["squids"], state["said"], state["on"]
     state["round"] = {k: state["round"][k] for k in ("kind", "amount", "people")}
     return state, hand
 
@@ -678,15 +673,15 @@ def test_a_round_of_an_older_version_ends_as_it_began():
     t.void_hand(NOW)
     t = Table.load(*old_round(t), t.clock, NOW)
     t._record(NOW, "restored", number=None)  # as that version wrote it
-    assert stacks(t) == [1000] * 4 and t.side_cap == 3
-    host(t, "settings", side="squid", side_amount=10, side_cap=3)
+    assert stacks(t) == [1000] * 4 and t.squids == 9
+    host(t, "settings", side="squid", side_amount=10)
     assert t.round
     for _ in range(4):
         won(t, [0])
     assert t.round["people"][person(t, 0).id] == 4  # without a cap, and nothing is set aside
     person(t, 3).set_chips(30)
     won(t, [1])
-    assert won(t, [2]) is None and stacks(t) == [1020, 1005, 1005, 0] and t.history[-1]["pays"][0]["missing"] == 30
+    assert won(t, [2]) is None and stacks(t) == [1040, 1010, 1010, 0] and t.history[-1]["pays"][0]["missing"] == 0 and person(t, 3).bought_in == 60
 
 
 def test_leaving_a_round_of_an_older_version_costs_nothing():
@@ -699,7 +694,7 @@ def test_leaving_a_round_of_an_older_version_costs_nothing():
 
 
 def test_going_back_a_version_gives_the_chips_back():
-    t = table(4, side="squid", side_amount=10)
+    t = table(4, side="squid", side_amount=10, squids=9)
     won(t, [0])
     go(t, 3)
     state, _ = stored(t)
@@ -716,7 +711,7 @@ def test_cents_only_come_before_a_round():
     host(t, "settings", cents=True, stakes={"small_blind": 10, "big_blind": 20})
     host(t, "settings", side_amount=25)
     host(t, "start")
-    assert t.round["amount"] == 25 and stacks(t) == [2000 - 150] * 3 and t.log[-1]["amounts"] == [150]
+    assert t.round["amount"] == 25 and t.log[-1]["amounts"] == [125]
 
 
 def test_the_end_of_a_round_gets_its_time():
@@ -735,7 +730,7 @@ def test_the_end_of_a_round_gets_its_time():
 @pytest.mark.parametrize("seed", range(6))
 def test_real_hands_add_up(seed):
     rng, now = random.Random(seed), NOW
-    t = make(5, Clock(between_hands=6), games=["nlhe", "plo", "sohe", "pineapple", "tictacbacc", "drawmaha49", "pass49"], rotate_every=2, double=seed % 3 == 1, bounty=30, run_twice="ask", side=["stand", "squid"][seed % 2], side_amount=15, side_cap=[1, 2, 3, 5][seed % 4])
+    t = make(5, Clock(between_hands=6), games=["nlhe", "plo", "sohe", "pineapple", "tictacbacc", "drawmaha49", "pass49"], rotate_every=2, double=seed % 3 == 1, bounty_card=30, run_twice="ask", side=["stand", "squid"][seed % 2], side_amount=15, squids=[0, 3, 7, 12][seed % 4])
     host(t, "start")
     events = []
     for _ in range(1500):
@@ -746,17 +741,15 @@ def test_real_hands_add_up(seed):
         elif t.hand and t._actor():
             legal = t.hand.legal()
             r = legal["raise"]
-            if pick := legal.get("pick"):
-                move(t, pick["do"], now, cards=list(range(pick["count"])))
-            elif legal["draw"]:
+            if legal["draw"]:
                 move(t, "draw", now, cards=rng.sample(drawable(legal), rng.randint(0, 5)))
             elif r and rng.random() < .15:
                 move(t, r["kind"], now, amount=r["max"])
             else:
                 move(t, "check" if legal["check"] else rng.choice(["fold", "fold", "call"]), now)
         for p in list(t.people.values()):
-            if not t.hand and t.view_for(p.id, now)["you"]["bounty"]:
-                t.command(p.id, {"type": "show", "cards": [0, 1]}, now)
+            if not t.hand and t.view_for(p.id, now)["you"]["bounty_card"]:
+                t.command(p.id, {"type": "show", "cards": list(range(len(next(s for s in t.own[p.id]["players"] if s["seat"] == p.seat)["cards"])))}, now)
             if not t.hand and not p.stack:
                 t.command(t.host, {"type": "set_stack", "person": p.id, "stack": 700}, now)
         now += 3
@@ -765,7 +758,7 @@ def test_real_hands_add_up(seed):
     events += t.events
     lines, wrong = replay(events)
     assert not wrong and lines == t.view_for(t.host, now)["ledger"]
-    assert sum(e["event"] == "side" and e["kind"] != "bounty" for e in events) >= 2
+    assert sum(e["event"] == "side" and e["kind"] != "card" for e in events) >= 2
     if t.side == "squid":  # some hands were nobody's, and the squid came to somebody later
         assert {e["why"] for e in events if e["event"] == "squid"} >= {"tie", None}
 
@@ -813,30 +806,30 @@ def test_who_leaves_in_a_round_with_a_bank_is_out_of_the_side_game_when_it_ends(
     winner = next(pid for pid, n in t.round["people"].items() if n)
     a, b = [pid for pid in t.round["people"] if pid != winner]
     r = bank_round(t, bet=20)
-    chips = worth(t)
+    chips = stacks(t)
     t.command(a, {"type": "leave"}, NOW)
     if t.hand:
-        assert t.aside[a] == 60, "no chips move while cards are out"
+        assert not t.aside, "no chips move while cards are out"
         while t.hand:
             t.command(t._actor().id, {"type": "house_act", "turn_id": t.turn_id, "action": "stand"}, NOW)
-    # one squid, and one without: the one who left pays all they had set aside, nobody else pays
+    # one squid, and one without: the one who left pays, nobody else pays
     assert t.round is None and not t.aside and t.people[b].id == b and r.done
     line = next(g for g in t.gone if g["person"] == a)
-    assert line["stack"] <= max(chips) and any(e["event"] == "side" and e["person"] == a and e["left"] for e in t.events)
+    assert line["stack"] <= max(chips) + 20 and any(e["event"] == "side" and e["person"] == a and e["left"] for e in t.events)
     check(t)
 
 
 @pytest.mark.parametrize("undo", [False, True])
 def test_the_host_joins_the_line_of_somebody_who_has_chips_set_aside(undo):
-    t = table(4, side="squid", side_amount=10)
+    t = table(4, side="squid", side_amount=10, squids=3)
     end_hand(t)
     gone = next(pid for pid, n in t.round["people"].items() if not n and pid != t.host)
     t.command(gone, {"type": "leave"}, NOW)
-    assert t.aside[gone] == 90 and gone not in t.round["people"]
+    assert t.aside[gone] == 30 and gone not in t.round["people"]
     check(t)
     new = add(t, "Back")
     host(t, "merge", line=gone, into=new.id)
-    assert t.aside[new.id] == 90 and gone not in t.aside and t.round["people"][new.id] == 0
+    assert t.aside[new.id] == 30 and gone not in t.aside and t.round["people"][new.id] == 0
     check(t)
     if undo:
         host(t, "unmerge", line=gone)
@@ -854,7 +847,7 @@ def test_the_host_joins_the_line_of_somebody_who_has_chips_set_aside(undo):
 
 
 def test_back_under_another_name_is_in_the_round_again():
-    t = table(4, side="squid", side_amount=10)
+    t = table(4, side="squid", side_amount=10, squids=3)
     end_hand(t)
     p = next(t.people[pid] for pid, n in t.round["people"].items() if not n and pid != t.host)
     token = p.token
@@ -862,5 +855,5 @@ def test_back_under_another_name_is_in_the_round_again():
     t.request(token, parse(SeatRequest, {"name": "Other", "stack": 500}), None, NOW)
     host(t, "approve", request=next(iter(t.requests)))
     new = t.person(token)
-    assert t.aside[new.id] == 90 and t.round["people"][new.id] == 0 and p.id not in t.aside
+    assert t.aside[new.id] == 30 and t.round["people"][new.id] == 0 and p.id not in t.aside
     check(t)

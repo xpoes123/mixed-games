@@ -2,7 +2,9 @@
 import copy
 import json
 import random
+import subprocess
 from itertools import product
+from pathlib import Path
 
 import pytest
 
@@ -209,16 +211,20 @@ def test_an_older_version_keeps_the_table():
 
 def test_bots_do_not_count_cards_that_are_out(monkeypatch):
     seen = []
-    monkeypatch.setattr(bots, "strength", lambda game, hole, board: seen.append(tuple(board)) or .5)
+    real = bots.odds.Board.__init__
+    def board(self, *a):
+        real(self, *a)
+        seen.append(self.cards)
+    monkeypatch.setattr(bots.odds.Board, "__init__", board)
     loaded(monkeypatch, 2, 4)
     t = make(3, games=["crayfish"])
     host(t, "start")
-    for street, count in (("flop", {4, 5}), ("turn", {3, 4}), ("river", {3})):
+    for street, count in (("flop", {3, 4, 5}), ("turn", {3, 4}), ("river", {3})):
         while t.hand.view(None)["street"] != street:
             move(t, "check" if t.hand.legal()["check"] else "call")
         seen.clear()
         bots.decide(t.view_for(t._actor().id, NOW), random.Random(1))
-        out = [c["card"] for i, c in enumerate(view(t)["hand"]["board"]) if i in view(t)["hand"]["dice"]["out"]]
+        out = [bots.odds.card(c["card"]) for i, c in enumerate(view(t)["hand"]["board"]) if i in view(t)["hand"]["dice"]["out"]]
         assert {len(b) for b in seen} == count and not any(set(out) & set(b) for b in seen)
 
 
@@ -269,3 +275,9 @@ def test_the_time_to_show_a_throw_is_counted():
 
 def test_what_the_game_is():
     assert "crayfish" in READY and DICE == {"crayfish": 2} and GAMES["crayfish"]["limit"] == GAMES["plo"]["limit"]
+
+
+def test_a_rabbit_hunt_is_offered_while_a_die_or_a_card_is_left():
+    hands = [{"board": ["2c"] * cards, "dice": dice and {"seals": ["a", "b"], "thrown": [1] * dice.count("x")}} for cards, dice in ((5, "xx"), (5, "x-"), (5, "--"), (5, None), (3, None))]
+    out = subprocess.run(["node", "--input-type=module", "-e", f"const any = new Proxy(function () {{}}, {{ get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : any), apply: () => any, construct: () => any }}); for (const k of ['document', 'window', 'addEventListener', 'matchMedia', 'localStorage']) Object.defineProperty(globalThis, k, {{ value: any }}); const {{ huntable }} = await import({json.dumps(str(Path(bots.__file__).parent / 'static/die.js'))}); console.log(JSON.stringify({json.dumps(hands)}.map((h) => huntable(h, 5))))"], capture_output=True, text=True)
+    assert json.loads(out.stdout) == [False, True, True, False, True], out.stderr[-500:]

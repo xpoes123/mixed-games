@@ -1,0 +1,23 @@
+/* Outs: a small button beside what you hold, and the list in the place of both. Never on the table. Over the buttons only while there is nothing to press. */
+.ptable{
+  .outs{position:relative;height:0;z-index:31;width:100%;max-width:620px;margin:0 auto;zoom:max(1,calc(.74/var(--zoom,1)))}&.large .outs{max-width:760px}
+  .outs>button{position:absolute;right:12px;top:2px;height:28px;padding:0 12px;border-radius:7px;background:var(--surface-2);font-size:14px;font-weight:650;white-space:nowrap}.outs>button::after{content:"";position:absolute;inset:-6px -8px}
+  .outs [hidden]{display:none}
+  &:has(.outs>button:not([hidden])) .made{padding-inline:78px}
+  /* --f, --l: letters and lines. With nothing to press the list has the room of the buttons under it, otherwise those are lower while it is open. */
+  .outs .list{--f:18px;--l:25px;position:absolute;inset:-2px 0 auto;height:96px;padding:0 44px 0 12px;display:flex;flex-direction:column;justify-content:center;gap:4px;background:var(--room);font-size:var(--f);line-height:var(--l);overflow:hidden}
+  &:has(.pills :is(button,.bends):not([hidden]),.choose>:not([hidden])) .outs .list{--f:15px;--l:20px;height:58px;gap:2px}&:has(.outs.open) .pills button{height:44px}
+  .outs [data-size=small]{font-size:calc(var(--f)*.86);line-height:calc(var(--l)*.88)}.outs [data-size=tiny]{font-size:calc(var(--f)*.76);line-height:calc(var(--l)*.8)}
+  .outs .tabs{display:flex;flex:none;justify-content:center;gap:4px}
+  .outs .tabs button{height:1lh;padding:0 .6em;border-radius:5px;font-size:.88em;line-height:inherit;font-weight:600;color:var(--muted);white-space:nowrap}.outs .tabs [aria-pressed=true]{background:var(--surface-2);color:#fff}
+  .outs .cards{flex:none;margin:0;display:flex;flex-wrap:wrap;justify-content:center;gap:2px 5px;overflow:hidden}
+  .outs .group{display:contents}.outs strong,.outs em{font-weight:650;font-style:normal;white-space:nowrap}.outs em{color:var(--muted)}
+  .outs .slip{display:inline-flex;align-items:center;gap:.22em;height:1lh;padding:0 .32em;border-radius:4px;background:#fff;font-weight:700;letter-spacing:-.02em}.outs .slip svg{width:.8em;height:.8em;fill:currentColor}.outs .slip b{font-weight:700}
+  .outs .shut{position:absolute;right:0;top:0;width:44px;height:42px;font-size:20px;color:var(--muted)}
+  @media (max-height:499px){.outs .list{--f:16px;height:80px}&:has(.pills :is(button,.bends):not([hidden]),.choose>:not([hidden])) .outs .list{right:calc(50% - 150px);left:-50px;height:62px}&:has(.outs.open) .pills{justify-content:flex-end}&:has(.outs.open) .pills button{flex-basis:120px}} /* on its side: beside the buttons */
+  &.over .bar,&:has(.outs.open) :is(.made,.bar,.later button:not(.mine)),&:has(.peel:not([hidden])) .later button:not(.mine){visibility:hidden} /* over: all in and looked at this way, nothing more to press in this hand */
+  /* the card that came was one of them */
+  .card.came::after{content:"";position:absolute;inset:-4px;border-radius:calc(var(--w)*.13);box-shadow:0 0 0 2.5px #fff;opacity:0;animation:outcame 1.8s ease-out}
+}
+@keyframes outcame{0%{opacity:0;transform:scale(1.12)}15%,70%{opacity:1;transform:none}100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){@keyframes outcame{0%,80%{opacity:1}100%{opacity:0}}}

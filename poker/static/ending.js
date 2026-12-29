@@ -1,22 +1,12 @@
 // What a hand meant for each player, from what everybody can see: chips won or lost, and how many parts of the pot. Used at the table and in the hand history.
 
-/** SOHE with seven cards: two for Hold'em, and the other five are a whole hand of this game, with its parts and its draw. As in poker/games.py. */
-export const FIVES = { sobacc: "omahabac", sojack: "omahajack", sodraw: "drawmaha", sodrawbacc: "drawmabacc" };
-
-/** The equal parts of a split pot, named as in wins[].half. */
-export const SPLIT = {
-  drawmaha: ["omaha", "draw"], drawmaha49: ["omaha", "points"], omahabac: ["omaha", "bacc"], omahajack: ["omaha", "blackjack"], drawmabacc: ["omaha", "draw", "bacc"], drawmajack: ["omaha", "draw", "blackjack"], 
-  tictacbacc: ["omaha", "draw", "bacc"], sohe: ["omaha", "holdem"], pass49: ["omaha", "points", "few"],
-};
-for (const [game, five] of Object.entries(FIVES)) SPLIT[game] = SPLIT[five].toSpliced(1, 0, "holdem");
-
-/** Chips each seat put in, uncalled chips included. `bids`: with what was paid in an auction, which nobody has to match. */
-export function paid(log, bids = true) {
+/** Chips each seat put in, uncalled chips included. `bids`: with what was paid in an auction, which nobody has to match. `antes`: with those, which nobody has to match either in a dice bomb. */
+export function paid(log, bids = true, antes = true) {
   const put = {}, bet = {};
   let streets = 0;
   for (const { type, seat, amount } of log) {
     if (type === "street" && streets++) for (const s in bet) bet[s] = 0;
-    if (!amount || type === "win" || type === "bid" && !bids) continue;
+    if (!amount || type === "win" || type === "bid" && !bids || type === "ante" && !antes) continue;
     const add = ["bet", "raise", "complete"].includes(type) ? amount - (bet[seat] || 0) : amount;
     put[seat] = (put[seat] || 0) + add;
     if (type !== "ante" && type !== "bid") bet[seat] = (bet[seat] || 0) + add;
@@ -38,15 +28,48 @@ export function rakeShares(pots, rake) {
   return out;
 }
 
+/** Do people put in chips by their dice in this hand? Then all of it lies in the main pot, however unequal. */
+export const byDice = (h) => Boolean(h.by_dice) && h.by_dice.kind !== "cards";
+
+/** Dice bomb: [[chips, seats]] with all antes in the first pot -> the same with a pot for each that somebody can win who had too few chips for their number. `dead`: {seat: ante}, `short`: those seats. `bids`: chips of an auction, also in the first.
+ *  poker/engine.py does the same. */
+export function byNumber(pots, dead, short, bids = 0) {
+  if (!pots.length || !pots[0][1].some((s) => short.includes(s))) return pots;
+  const [[total, who], ...others] = pots, antes = Object.values(dead), sum = (xs) => xs.reduce((a, b) => a + b, 0), out = [];
+  let amount = total, under = 0, more = bids;
+  for (const level of [...new Set(who.filter((s) => short.includes(s)).map((s) => dead[s]))].sort((a, b) => a - b)) {
+    const part = more + sum(antes.map((x) => Math.min(x, level) - Math.min(x, under)));
+    out.push([part, who.filter((s) => !short.includes(s) || dead[s] >= level)]);
+    amount -= part; under = level; more = 0;
+  }
+  const full = who.filter((s) => !short.includes(s));
+  if (amount && others.length && String(others[0][1]) === String(full)) others[0] = [others[0][0] + amount, full];
+  else if (amount) out.push([amount, full]);
+  return [...out, ...others];
+}
+
 /** Won minus put in, for every seat that put chips in. What nobody called was never lost. */
-export function nets({ log, wins, rake = 0 }) {
+export function nets({ log, wins, rake = 0, by_dice = null }) {
   const put = paid(log), total = (o) => Object.values(o).reduce((a, b) => a + b, 0);
-  const bets = paid(log, false), top = Object.keys(bets).reduce((a, b) => (bets[b] > bets[a] ? b : a), Object.keys(bets)[0]);
+  const bets = paid(log, false, !byDice({ by_dice })), top = Object.keys(bets).reduce((a, b) => (bets[b] > bets[a] ? b : a), Object.keys(bets)[0]);
   if (top !== undefined) put[top] -= total(put) - rake - wins.reduce((n, w) => n + w.amount, 0);
   const net = Object.fromEntries(Object.entries(put).map(([seat, n]) => [seat, -n]));
   for (const w of wins) net[w.seat] = (net[w.seat] || 0) + w.amount;
   return net;
 }
+
+/** Dice bomb: what each puts in for their number, and who (as places in the list) has too few chips for it. What only one could win comes back before it is put in. The same as paid() in poker/engine.py. */
+export function byStack(numbers, each, stacks) {
+  const put = numbers.map((n, i) => Math.min(n * each, stacks[i])), short = put.map((_, i) => i).filter((i) => stacks[i] < numbers[i] * each);
+  if (put.length - short.length < 2) {
+    const top = put.map((_, i) => i).reduce((a, b) => { const x = +!short.includes(b) - +!short.includes(a) || put[b] - put[a]; return x > 0 ? b : a; });
+    put[top] = Math.min(put[top], Math.max(...put.filter((_, i) => i !== top)));
+  }
+  return { put, short };
+}
+
+/** Who had too few chips for their number, by the antes of the log. */
+export const tooFew = (h, dead) => h.by_dice.thrown.filter((d) => dead[d.seat] < d.n * h.bomb).map((d) => d.seat);
 
 /** For each part of the pot how much of it `seat` won: 1 all, .5 half, 0 nothing. `parts`: names as in wins[].half, or 1 and 2 for two boards.
  *  Only the pots that the seat could win count, if `pots` (hand.pots) says which. `told(part, run)`: leaves out what has not been said yet. */

@@ -50,7 +50,7 @@ def evening(n, seed=1, games=("nlhe", "plo", "plo5", "drawmaha", "omahabac", "pi
                 q = t.hand.legal()
                 up = q["raise"]
                 x = r.random()
-                if q["draw"] or q["draw_keep"] or q.get("pick"):
+                if q["draw"] or q["draw_keep"]:
                     s.act("draw", cards=r.sample(range(5), r.choice([0, 1, 2, 3]))) if q["draw"] else s.act("draw_keep", keep=True) if q["draw_keep"] else s.passive()
                 elif up and x < .13:
                     s.act(up["kind"], amount=up["max"] if x < .02 else min(up["max"], max(up["min"], round(r.choice([1, 1.5, 2]) * up["min"]))))
@@ -69,7 +69,8 @@ def evening(n, seed=1, games=("nlhe", "plo", "plo5", "drawmaha", "omahabac", "pi
         if t.people[me].sitting_out != out:
             t.command(me, {"type": "sit_out" if out else "sit_in"}, s.now)
         host("settings", games=[games[played // 12 % len(games)]], double=kind == "double" and games[played // 12 % len(games)] in ("nlhe", "plo", "plo5"), run_twice="ask",
-             side="squid" if played % 60 > 40 else "off", side_amount=20, **{"bounty": 0, **(extra or {})}, stakes=dict(zip(("small_blind", "big_blind"), stakes[played * len(stakes) // (n + 1)])))
+             side="squid" if played % 60 > 40 else "off", side_amount=20, **(extra or {}), stakes=dict(zip(("small_blind", "big_blind"), stakes[played * len(stakes) // (n + 1)])))
+        s.all_in()
         if kind == "bomb":
             host("settings", choice="hand", bomb=3)
         elif t.choice != "off":
@@ -354,10 +355,10 @@ if __name__ == "__main__":
     a.add_argument("--hands", type=int, default=999, help="one more ends while the page is looked at, and the browser keeps 1,000")
     a.add_argument("--slow", type=float, default=4)
     a.add_argument("--size", default="")
-    a.add_argument("--all-on", action="store_true", help="with a rake, a 7-2 bounty, a bounty card and a hot streak in every hand")
+    a.add_argument("--all-on", action="store_true", help="with a rake, a bounty card and a hot streak in every hand")
     a = a.parse_args()
     Path(a.out).mkdir(parents=True, exist_ok=True)
-    kept, failed = saved(evening(250, extra={"rake": 5, "rake_cap": 30, "bounty": 15, "bounty_card": 25, "hot_streak": 10} if a.all_on else None), a.hands), 0
+    kept, failed = saved(evening(250, extra={"rake": 5, "rake_cap": 30, "bounty_card": 25, "hot_streak": 10} if a.all_on else None), a.hands), 0
     print(f"{len(kept)} hands, {sum(len(k) + len(v) for k, v in kept):,} characters in the browser")
     for size, unit in [(w, "chips") for w in WHERE] + [("iphone", "bb")]:
         if a.size and size != a.size:

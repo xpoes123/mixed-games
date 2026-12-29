@@ -35,8 +35,6 @@ def played(game, seed, twice, double=False):
             q = t.hand.legal()
             if q.get("take"):
                 move(t, "take", now, cards=[rnd.choice(q["take"])])
-            elif q.get("pick"):
-                move(t, q["pick"]["do"], now, cards=t.hand.usual_pick())
             elif q["draw"]:
                 move(t, "draw", now, cards=[])
             elif q["raise"] and rnd.random() < .3:

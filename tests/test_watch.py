@@ -7,7 +7,7 @@ from collections import Counter
 import pytest
 
 from poker import bots
-from poker.games import BOARD, READY
+from poker.games import BOARD, READY, game as game_of
 from poker.table import COMMANDS, HOST_AWAY, WATCH_COMMANDS, Clock, SeatRequest, Table, digest, parse
 from poker.watch import MAX_WATCHERS
 from test_privacy_hands import Referee, neutral
@@ -42,7 +42,7 @@ def public(state, seat=None):
         s.pop(key, None)
     for part in ("flip", "choosing"):
         (s[part] or {}).pop("yours", None)
-    for key in ("most", "legal"):
+    for key in ("most", "legal", "own"):
         (s["house"] or {}).pop(key, None)
     return s
 
@@ -61,10 +61,12 @@ def test_never_a_hidden_card_in_any_game_or_phase(monkeypatch, game):
     def look():
         state = json.loads(json.dumps({**t.state_for(w.id, now), **SERVER}))
         ref.check_frame(json.dumps(state), None)
-        assert not {"bounty", "bounty_card"} & set(state["you"])  # who holds it is told to the winner alone
+        assert "bounty_card" not in state["you"]  # who holds it is told to the winner alone
         mine = public(state)
         for p in t.people.values():
             theirs = json.loads(json.dumps(t.state_for(p.id, now)))
+            if (theirs["choosing"] or {}).get("yours"):
+                theirs["choosing"]["house"] = None  # told to them alone, as it depends on their limit
             if not (theirs["hand"] and theirs["hand"]["done"]):  # then their own cards still lie open to them
                 assert public(theirs, p.seat) == mine
         h, r = state["hand"], state["house"]
@@ -110,13 +112,17 @@ def test_never_a_hidden_card_in_any_game_or_phase(monkeypatch, game):
                 reply = bots.reply(v, rng)
                 offer = v["choosing"]["house"] if reply["type"] == "choose_game" else None
                 banks = [g for g in offer["games"] if g != "blackjack" or offer["usual"] % 2 == 0] if offer else []  # blackjack takes only even bets
-                if banks and rng.random() < .15:
+                if banks and rng.random() < .3:
                     reply = {"type": "house_open", "game": rng.choice(banks), "max_bet": offer["usual"]}
                 if reply["type"] == "run_twice":
                     reply["yes"] = True  # the bots say no, and one no is enough
                 if reply["type"] == "act" and len(done) % 5 == 1 and rng.random() < .5 and (v["legal"].get("raise") or v["legal"]["call"]):  # everything in, or it would never run twice
                     raise_ = v["legal"].get("raise")
                     reply = {**reply, "action": raise_["kind"], "amount": raise_["max"]} if raise_ else {k: x for k, x in reply.items() if k != "amount"} | {"action": "call"}
+                if reply["type"] == "act" and len(done) % 5 in (2, 4) and v["legal"]["fold"] and rng.random() < .9 \
+                        and ("draw" not in game_of(game).recipe.steps or any(p["drew"] for p in v["hand"]["players"] if p["person"] == pid)):  # before the draw there is nothing to hunt for
+                     # with a few parts to win somebody nearly always calls, and then there is nothing to hunt for
+                    reply = {"type": "act", "turn_id": v["turn_id"], "action": "fold"}
                 if (v.get("legal") or {}).get("roll") and rng.random() < .5:
                     reply = {"type": "roll_offer", "turn_id": v["turn_id"], "call": 50}
                 t.command(pid, reply, now)
@@ -290,7 +296,7 @@ def test_a_broke_player_watches_and_comes_back_to_the_same_line():
 
 
 def test_who_left_with_chips_to_watch_sits_down_with_those():
-    t = make(3)
+    t = make(3, run_twice="ask")
     p, chips = person(t, 1), person(t, 1).stack
     host(t, "settings", credit=5000)
     host(t, "credit", person=p.id, limit=9000)
@@ -430,7 +436,7 @@ def test_a_real_table_with_somebody_watching(tmp_path, monkeypatch, game):
     """Every byte a watcher gets over hands, a reconnect, a player who gets up in the middle, and a restart of the server."""
     ref, rng = Referee(), random.Random(1)
     ref.watch(monkeypatch)
-    clock = Clock(turn=30, bank=30, between_hands=.3, runout=.05)
+    clock = Clock(turn=30, bank=30, between_hands=.3, runout=.05, see=.3, saw=.3)
     with site(tmp_path / "p.db", clock=clock) as s:
         ps = table(s, 4, games=[game], run_twice="ask")
         w = watch(ps[0])

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from poker import evening, house
+from poker import buying, done, evening, house
 from poker import store as store_mod
 from poker import table as mod
 from poker import watch
@@ -22,30 +22,31 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "tools"))
 from gamelog import read, replay  # noqa: E402
 
 # Written out on purpose: a new field in the log must be added here, and so be looked at, before the suite passes.
-SETTINGS = {"title", "stakes", "games", "rotate_every", "run_twice", "roll", "choice", "draw", "act_seconds", "bank_seconds", "bank_hands", "bomb", "double", "straddle", "house", "house_wait", "bounty", "bounty_card", "hot_streak", "side", "side_amount", "side_cap", "rake", "rake_cap", "throws", "sweat", "watch", "credit"}
+SETTINGS = {"build", "title", "stakes", "games", "names", "rotate_every", "run_twice", "roll", "peel", "choice", "draw", "even", "act_seconds", "bank_seconds", "bank_hands", "bomb", "bomb_dice", "double", "straddle", "house", "house_wait", "side_bets", "bounty_card", "hot_streak", "side", "side_amount", "squids", "rake", "rake_cap", "throws", "sweat", "pay_to_see", "watch", "credit", "flips", "buy_min", "buy_max", "match"}
 FIELDS = {
-    "create": SETTINGS | {"starting_stack", "cents"}, "snapshot": SETTINGS | {"host", "people", "gone", "cents", "raked"}, "settings": SETTINGS | {"by"},
+    "create": SETTINGS | {"starting_stack", "cents"}, "snapshot": SETTINGS | {"host", "people", "gone", "cents", "raked"}, "settings": SETTINGS | {"names", "by"},
     "settings_now": SETTINGS, "restored": {"number", "aside", "raked"}, "close": {"why"},
     "request": {"request", "name", "stack", "limit", "watch"}, "decline": {"request", "by"},
     "join": {"person", "name", "seat", "stack", "bought_in", "limit", "by", "resumes"}, "leave": {"person"}, "kick": {"person", "by"},
     "out": {"person", "name", "stack", "bought_in"}, "sit_out": {"person"}, "sit_in": {"person"},
     "put_out": {"person", "by"}, "put_in": {"person", "by"}, "merge": {"person", "into", "by"},
-    "unmerge": {"person", "name", "bought_in", "stack", "into", "into_bought_in", "into_stack", "by"},
+    "unmerge": {"person", "name", "bought_in", "stack", "into", "into_bought_in", "into_stack", "side", "by"},
     "timeout": {"person", "connected"}, "device": {"person", "via"}, "device_approve": {"person", "by"},
-    "device_answer": {"person", "mine"}, "host": {"person", "by"}, "cohost": {"person", "by"}, "lock": {"locked", "by"}, "last_round": {"on", "by"}, "leaving": {"person", "minutes", "hands"},
+    "device_answer": {"person", "mine"}, "host": {"person", "by"}, "cohost": {"person", "by"}, "lock": {"locked", "by"}, "last_round": {"on", "by"}, "finish": {"on", "by"}, "leaving": {"person", "minutes", "hands"},
     "unlock_pin": {"person", "by"}, "set_pin": {"person"}, "start": {"by"}, "pause": {"by"},
-    "set_stack": {"person", "stack", "by"}, "rebuy": {"person", "amount", "limit"}, "rebuy_cancel": {"person"}, "bankroll": {"person", "limit", "asks"}, "credit": {"person", "limit", "by"}, "buy_in": {"person", "free", "by"}, "bankroll_answer": {"person", "ok", "limit", "by"},
+    "set_stack": {"person", "stack", "by"}, "rebuy": {"person", "amount", "limit"}, "rebuy_cancel": {"person"}, "top_up": {"person", "to", "match"}, "bankroll": {"person", "limit", "asks"}, "credit": {"person", "limit", "by"}, "buy_in": {"person", "free", "by"}, "bankroll_answer": {"person", "ok", "limit", "by"},
     "rebuy_answer": {"person", "ok", "amount", "by"}, "chips": {"person", "why", "change", "stack", "bought_in"},
     "flip": {"amount", "by", "vote", "of", "game"}, "flip_ask": {"amount", "of"}, "flip_ok": {"by"}, "flip_join": {"person", "yes"}, "flip_off": {"by"},
     "choice": {"person", "game", "bomb", "double", "by"}, "roll": {"number", "person", "call", "roll", "picked"},
-    "deal": {"number", "hand", "game", "flip", "bomb", "double", "straddle", "button", "stakes", "players"}, "street": {"number", "name", "run"}, "runs": {"number", "count", "by"},
-    "sweat": {"number", "person", "to"},
+    "deal": {"number", "hand", "game", "flip", "bomb", "by_dice", "double", "straddle", "button", "stakes", "players"}, "street": {"number", "name", "run"}, "runs": {"number", "count", "by"},
+    "sweat": {"number", "person", "to"}, "see_ask": {"number", "person", "to", "amount", "cards"}, "see": {"number", "person", "payer", "amount", "cards"},
     "act": {"number", "seat", "person", "action", "amount", "count", "by"},
     "end": {"number", "hand", "pots", "wins", "rake", "players"}, "void": {"number", "hand"},
-    "house_choice": {"person", "game", "max_bet"}, "house_deal": {"number", "hand", "game", "cap", "max_bet", "bank", "players"},
-    "house_act": {"number", "seat", "person", "action", "amount", "spot", "by"}, "house_end": {"number", "hand", "bank", "players"},
+    "house_choice": {"person", "game", "max_bet", "sides"}, "house_deal": {"number", "hand", "game", "cap", "max_bet", "sides", "bank", "players"},
+    "house_act": {"number", "seat", "person", "action", "amount", "spot", "sides", "by"}, "house_end": {"number", "hand", "bank", "players"},
     "watch": {"person", "name", "by", "was"}, "watch_end": {"person", "why", "by"},
-    "round": {"kind", "amount", "cap", "aside", "people"}, "round_off": {"kind"}, "aside_back": {"why", "back"},
+    "side_answer": {"person", "terms", "ok"}, "side_on": {"terms", "people"}, "side_off": {"terms"},
+    "round": {"kind", "amount", "total", "need", "people"}, "aside_more": {"person", "amount"}, "round_off": {"kind"}, "aside_back": {"why", "back"},
     "side": {"kind", "number", "person", "each", "missing", "aside", "left", "moves"}, "squid": {"number", "person", "stake", "got", "held", "why"},
 }
 INNER = {"players": [{"seat", "person", "name", "stack"}, {"seat", "person", "start", "paid", "won", "refund", "end"}, {"seat", "person", "start", "staked", "end"}],
@@ -58,7 +59,7 @@ def check_fields(events):
     for e in events:
         assert set(e) == FIELDS[e["event"]] | {"seq", "at", "event"}, e["event"]
         for key, shapes in INNER.items():
-            assert all(set(x) in shapes for x in e.get(key, []) if e["event"] != "round")
+            assert all(set(x) in shapes for x in e.get(key, []) if e["event"] not in ("round", "side_on"))
         assert all(set(x) == {"from", "to", "amount"} for x in e.get("moves", []))
 
 
@@ -68,7 +69,7 @@ def recorded(source):
 
 
 def test_every_kind_of_event_is_listed():
-    assert recorded(Path(mod.__file__).read_text()) | recorded(Path(house.__file__).read_text()) | recorded(Path(watch.__file__).read_text()) | recorded(Path(evening.__file__).read_text()) | {"join"} == set(FIELDS)
+    assert recorded(Path(mod.__file__).read_text()) | recorded(Path(house.__file__).read_text()) | recorded(Path(watch.__file__).read_text()) | recorded(Path(evening.__file__).read_text()) | recorded(Path(buying.__file__).read_text()) | recorded(Path(done.__file__).read_text()) | {"join"} == set(FIELDS)
 
 
 def cards_in(text: str) -> list[str]:
@@ -161,7 +162,7 @@ def test_ledger_from_the_log_alone(seed):
     rng = random.Random(seed)
     print("seed", seed)
     t, now, events, new = make(3, Clock(turn=30, bank=5, between_hands=6), games=["nlhe", "plo"], rotate_every=3, run_twice="ask",
-                             bounty=15, double=seed % 2 == 0, side=("off", "stand", "squid")[seed % 3], side_amount=(0, 40, 25)[seed % 3], side_cap=(1, 2, 3, 5)[seed % 4], rake=(0, 5, 10)[seed % 3], rake_cap=(0, 12)[seed // 3 % 2]), NOW, [], 3
+                             bounty_card=15, double=seed % 2 == 0, side=("off", "stand", "squid")[seed % 3], side_amount=(0, 40, 25)[seed % 3], squids=(0, 3, 6, 12)[seed % 4], rake=(0, 5, 10)[seed % 3], rake_cap=(0, 12)[seed // 3 % 2]), NOW, [], 3
     host(t, "start")
     for _ in range(500):
         now += 1
@@ -233,6 +234,19 @@ def test_a_table_from_before_the_log_starts_with_a_snapshot():
     old.restored(NOW, 0)
     lines, wrong = replay(old.events)
     assert not wrong and lines == old.view_for(old.host, NOW)["ledger"] and [e["event"] for e in old.events] == ["snapshot", "restored"]
+
+
+def test_the_log_says_what_the_games_somebody_made_are_called():
+    """`games` has only their keys. The names stand in every event that has the settings."""
+    key, t = "s5-9-draw-five", make(3)
+    host(t, "settings", games=["nlhe", key], names={key: "Four Corners"})
+    host(t, "start")
+    state, hand = json.loads(json.dumps(t.dump()))
+    new = Table.load(state, hand, t.clock, NOW)
+    new.restored(NOW, 0)
+    seen = [e for e in t.events + new.events if key in (e.get("games") or [])]
+    assert "settings" in {e["event"] for e in seen} and all(e["names"] == {key: "Four Corners"} for e in seen)
+    check_fields(t.events + new.events)
 
 
 def test_who_acted_for_whom():

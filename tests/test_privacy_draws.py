@@ -9,7 +9,7 @@ from websockets.exceptions import InvalidStatus
 
 from poker.games import BOARD, ONCE
 from poker.table import Clock
-from test_privacy_hands import Referee, neutral, play_hand
+from test_privacy_hands import Referee, neutral, play_hand, salts_in
 from test_server_helpers import Player, site, table, wait_for
 
 DRAWS = [("pat", 0), ("keep", 1), ("refuse", 1), ("closed", 1), ("two", 2), ("five", 5)]
@@ -19,7 +19,7 @@ PLANS = ["down", "all in", "turn", "throw", "random", "early", "all in", "turn",
 def check_rest(ref, text):
     """Answers that are not a state: no card and no salt of any hand, whoever asks."""
     assert not re.search(r'"[2-9TJQKA][cdhs]"', text)
-    assert not [salt for deck in ref.secret.values() for salt in deck if salt in text], "a salt in an answer"
+    assert not salts_in(text, ref.salts().keys()), "a salt in an answer"
 
 
 @pytest.mark.parametrize("game, seed", [("drawmaha", 0), ("drawmaha49", 5), ("drawmabacc", 1), ("drawmajack", 2), ("tictacbacc", 3), ("drawmabacc double", 4), ("sodraw", 6), ("sodrawbacc", 7), ("tictacbacc double", 0)])
@@ -45,17 +45,14 @@ def test_draws_never_leak_a_card(tmp_path, monkeypatch, game, seed):
                     p.http("GET", path)
 
         def draw(p):
+            if p is None:
+                return all_choose(players, rng, tally)
             hand, seat = p.state["hand"], p.state["you"]["seat"]
             def cards(q):
                 return [c.get("card") for x in q.state["hand"]["players"] if x["seat"] == seat for c in x["cards"]]
             def send(action, **fields):
                 assert p.send("act", hand=hand["hand"], turn=hand["turn"], action=action, **fields).get("ok")
                 wait_for(lambda: all(q.state["hand"]["turn"] > hand["turn"] for q in players))
-            if pick := p.state["legal"].get("pick"):
-                tally["split"] += 1
-                if tally["split"] % 5 == 0:
-                    back(rng.choice(players))
-                return send(pick["do"], cards=rng.sample(range(7), pick["count"]))
             if p.state["legal"]["draw_keep"]:
                 back(rng.choice(players))
                 keep = tally["keep"] <= tally["refuse"]
@@ -82,7 +79,9 @@ def test_draws_never_leak_a_card(tmp_path, monkeypatch, game, seed):
                     "turn": .9 if hand["street"] in ("preflop", "split", "flop", "corners") else .4 if facing else .1}[plan]
 
         players[0].do("start")
-        for number, plan in enumerate(PLANS):
+        for number, plan in enumerate([*PLANS, *["all in"] * 12]):  # the last ones only until a hand has been run twice
+            if number >= len(PLANS) and tally["twice"]:
+                break
             play_hand(ref, players, mood, rng, draw)
             done = players[0].state["hand"]
             tally.update({"twice": "boards" in done or game in ONCE, "folds": any(p["folded"] for p in done["players"]),
@@ -147,6 +146,28 @@ def test_draws_never_leak_a_card(tmp_path, monkeypatch, game, seed):
     assert planted > 10
 
 
+def all_choose(players, rng, tally):
+    """Everybody still in passes, throws away or splits: in any order, somebody may lose the line in the middle, and nothing but who is ready is told before the last one."""
+    turn, left = players[0].state["hand"]["turn"], [p for p in players if "legal" in p.state]
+    rng.shuffle(left)
+    for i, p in enumerate(left):
+        hand, pick = p.state["hand"], p.state["legal"]["pick"]
+        many = len(next(x for x in hand["players"] if x["seat"] == p.state["you"]["seat"])["cards"])
+        assert p.send("act", hand=hand["hand"], turn=turn, action=pick["do"], cards=rng.sample(range(many), pick["count"])).get("ok")
+        if i < len(left) - 1:
+            wait_for(lambda: all(sum(x.get("ready", False) for x in q.state["hand"]["players"]) > i for q in players))
+            assert all(q.state["hand"]["turn"] == turn for q in players)
+            if rng.random() < .2:  # back in the middle of it, with or without having chosen
+                q = rng.choice(players)
+                q.close()
+                wait_for(lambda: q.closed)
+                q.open()
+                wait_for(lambda: all(x["connected"] for y in players for x in y.state["people"]))
+                tally["reconnect"] += 1
+    wait_for(lambda: all(q.state["hand"]["turn"] > turn or q.state["hand"]["done"] for q in players))
+    tally[pick["do"]] += 1
+
+
 def test_passes_never_leak_a_card(tmp_path, monkeypatch):
     """Cards that go from hand to hand: who gives and who gets know them, for good, and nobody else, not even that a choice was made early or how."""
     ref, rng, tally = Referee(), random.Random(6), Counter()
@@ -155,29 +176,10 @@ def test_passes_never_leak_a_card(tmp_path, monkeypatch):
         players = table(s, 5, games=["pass49"], run_twice="ask")
         stranger = Player(s, "Zed")
 
-        def all_pass(_):
-            turn, left = players[0].state["hand"]["turn"], [p for p in players if "legal" in p.state]
-            rng.shuffle(left)
-            for i, p in enumerate(left):
-                hand = p.state["hand"]
-                assert p.send("act", hand=hand["hand"], turn=turn, action="pass", cards=rng.sample(range(5), p.state["legal"]["pick"]["count"])).get("ok")
-                if i < len(left) - 1:
-                    wait_for(lambda: all(sum(x.get("ready", False) for x in q.state["hand"]["players"]) > i for q in players))
-                    assert all(q.state["hand"]["turn"] == turn for q in players)
-                    if rng.random() < .2:  # back in the middle of it, with or without having chosen
-                        q = rng.choice(players)
-                        q.close()
-                        wait_for(lambda: q.closed)
-                        q.open()
-                        wait_for(lambda: all(x["connected"] for y in players for x in y.state["people"]))
-                        tally["reconnect"] += 1
-            wait_for(lambda: all(q.state["hand"]["turn"] > turn or q.state["hand"]["done"] for q in players))
-            tally["passes"] += 1
-
         players[0].do("start")
         for number in range(10):
             plan = [.9, .1, .4, .9, .5][number % 5]
-            play_hand(ref, players, lambda: plan if plan != .5 else rng.random(), rng, all_pass)
+            play_hand(ref, players, lambda: plan if plan != .5 else rng.random(), rng, lambda _: all_choose(players, rng, tally))
             done = players[0].state["hand"]
             tally.update({"twice": "boards" in done, "folds": any(p["folded"] for p in done["players"]), "showdown": any(p["shown"] for p in done["players"])})
             if len(done["board"]) < 5:
@@ -189,7 +191,7 @@ def test_passes_never_leak_a_card(tmp_path, monkeypatch):
             for p in players[0].state["people"]:
                 if p["stack"] < 400:
                     players[0].do("set_stack", person=p["id"], stack=1000)
-    assert all(tally[k] for k in ("passes", "reconnect", "folds", "showdown")), tally
+    assert all(tally[k] for k in ("pass", "reconnect", "folds", "showdown")), tally
 
     frames = planted = 0
     for p in [*players, stranger]:

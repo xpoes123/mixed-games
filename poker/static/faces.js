@@ -1,5 +1,6 @@
 // Card faces. draw("Ah", "4") returns an <svg> that fills the face of a card (5:7). All artwork here is our own.
 // Text takes the page font. Colours are fixed per deck, so redraw a card when the deck setting changes.
+import { scrawl } from './fun.js';
 const NS = 'http://www.w3.org/2000/svg';
 const COLOURS = {
   2: { s: '#0d0e10', h: '#d3141f', d: '#d3141f', c: '#0d0e10' },
@@ -61,6 +62,9 @@ solid.short = (r, s, c) => [el('rect', { x: 0, y: 0, width: 100, height: 115, fi
 const big = (r, s, c, fanned) => fanned ? corner(r, s, c) : [
   rank(r, r === '10' ? 48 : 50, 13, 98, c, { anchor: 'middle', stretch: 84 }), pip(s, 50, 112, 36, c),
 ];
+
+// as large as the card allows, for a phone at arm's length
+const large = (r, s, c, fanned) => fanned ? [rank(r, r === '10' ? 4 : 7, 9, 64, c, { weight: 750 }), pip(s, 26, 76, 36, c)] : [rank(r, r === '10' ? 5 : 8, 10, 86, c, { weight: 750, stretch: 78 }), pip(s, 66, 104, 60, c)];
 
 function jumbo(r, s, c) {
   const index = () => [rank(r, r === '10' ? 5 : 8, 9, 44, c), pip(s, 18, 53, 18, c)];
@@ -129,11 +133,18 @@ function classic(r, s, c) {
     el('rect', { x: 27, y: 14, width: 46, height: 112, rx: 2, fill: 'none', stroke: c, 'stroke-width': 1.2 })];
 }
 
+// Drawn with a felt pen by somebody who cannot draw: strings, in fun.js.
+const raw = (svg) => { const g = el('g', {}); g.innerHTML = svg; return [g]; };
+const bad = (r, s, c, fanned) => raw(scrawl(r, s, c, fanned));
+bad.short = (r, s, c) => raw(scrawl.short(r, s, c));
+
 export const FACES = [
   { id: 'modern', name: 'Modern', draw: face(modern) },
+  { id: 'large', name: 'Large', draw: face(large) },
   { id: 'jumbo', name: 'Casino', draw: face(jumbo) },
   { id: 'classic', name: 'Classic', draw: face(classic) },
   { id: 'big', name: 'Big rank', draw: face(big) },
   { id: 'solid', name: 'Solid', draw: face(solid) },
   { id: 'double', name: 'Double', draw: face(double) },
+  { id: 'scrawl', name: 'Felt pen', draw: face(bad) },
 ];

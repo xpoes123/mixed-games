@@ -1,5 +1,7 @@
 """How fair are the two games with a bank? Everything as the player's edge in percent of the first bet: minus is good for the bank.
   .venv/bin/python tools/bank_odds.py            baccarat exactly, blackjack by the best play and by 100 million rounds for each way to play
+  .venv/bin/python tools/bank_odds.py --sides    only: the side bets, exactly, and the real code against that by random rounds (--deals)
+  .venv/bin/python tools/bank_odds.py --book     writes poker/book21.txt, the best move for every hand by our rules, which the Book button plays (needs gcc)
   .venv/bin/python tools/bank_odds.py --same     only: does the second copy of the blackjack rules (bank_odds.c, needs gcc) pay what the real code pays?
 Run it after a change to the rules in poker/house.py, and correct MEASURED, EDGE in poker/house.py, docs/SPEC.md and static/rules.js. tests/test_house_odds.py fails when the rules move."""
 import argparse
@@ -9,16 +11,19 @@ import subprocess
 import sys
 import tempfile
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from itertools import combinations
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from poker.engine import IllegalAction  # noqa: E402, F401
-from poker.house import EDGE, GAMES, Round, banker_draws, points, worth  # noqa: E402, F401
+from poker import sidebets  # noqa: E402
+from poker.house import EDGE, BOOK, GAMES, Round, banker_draws, book, key, kind, points, worth  # noqa: E402, F401
 
 CARDS = [r + s for r in "A23456789TJQK" for s in "cdhs"]
 OURS = (2, 0, 1, 2, 1, 0)  # packs, bank draws on soft 17, double after a split, hands after splits, split aces play on, surrender
 MEASURED = {"player": .034, "banker": -.034, "tie": -.046, "perfect": -EDGE["blackjack"][0], "chart": -.077, "friend": -EDGE["blackjack"][1]}  # the page shows EDGE of poker/house.py
+SIDES = {"pairs": 0, "three": .009, "player_pair": 0, "banker_pair": 0}  # exact, the same for every size of bet
 
 
 def baccarat_deals(packs: int = 1):
@@ -92,6 +97,61 @@ def candidates(packs: int = 1) -> list:
     return [sides, tie]
 
 
+# ---- side bets ----
+
+def side_ways(bet: str) -> tuple[Counter, int]:
+    """What the cards that decide it make: in how many of all deals, None for a loss, and how many deals there are."""
+    game = next(g for g, bets in sidebets.BETS.items() if bet in bets)
+    out = Counter(sidebets.made(bet, list(cards)) for cards in combinations(CARDS * GAMES[game]["packs"], 3 if bet == "three" else 2))
+    return out, sum(out.values())
+
+
+def side_edges() -> dict:
+    out = {}
+    for bet in SIDES:
+        ways, n = side_ways(bet)
+        out[bet] = 100 * sum(k * sidebets.net(bet, 1, what) for what, k in ways.items()) / n
+    return out
+
+
+def side_rounds(game: str, deals: int, seed: int) -> dict:
+    """Random rounds of the real code with both side bets: bet -> (mean in percent, its standard error)."""
+    rng, packs, seen = random.Random(seed), CARDS * GAMES[game]["packs"], {bet: Counter() for bet in sidebets.BETS[game]}
+    r = Round.new("x", game, [(0, 10**7), (1, 10**7)], 0, 10**7, 100, {0: None, 1: None}, True)
+    blank, n = r.dump(), len(packs)
+    for _ in range(deals):
+        r = Round.load(blank)
+        r.sides = {"bank": [], "player": [], "banker": []}  # `blank` keeps its own
+        r.bet(1, 2, "hand" if game == "blackjack" else "player", dict.fromkeys(seen, 1))
+        r.deck = {"cards": rng.sample(packs, 6) + [""] * (n - 6), "salts": [], "order": list(range(n))}
+        r.deal_next()
+        for bet, x in r.side_nets(1).items():
+            seen[bet][x] += 1
+    out = {}
+    for bet, c in seen.items():
+        mean = sum(x * k for x, k in c.items()) / deals
+        out[bet] = 100 * mean, 100 * math.sqrt(sum(k * (x - mean) ** 2 for x, k in c.items()) / deals / deals)
+    return out
+
+
+def show_sides(deals: int, workers: int, seed: int) -> None:
+    print("SIDE BETS, exact")
+    exact = side_edges()
+    for bet, edge in exact.items():
+        ways, n = side_ways(bet)
+        print(f"  {bet:12} {edge:+.4f}   " + ", ".join(f"{what} {sidebets.PAYS[bet][what]} to 1 ({100 * ways[what] / n:.2f} %)" for what in sidebets.PAYS[bet]))
+    with ProcessPoolExecutor(workers) as ex:
+        for game in sidebets.BETS:
+            parts = list(ex.map(side_rounds, [game] * workers, [deals // workers] * workers, range(seed, seed + workers)))
+            for bet in sidebets.BETS[game]:
+                mean = sum(p[bet][0] for p in parts) / workers
+                error = math.sqrt(sum(p[bet][1] ** 2 for p in parts)) / workers
+                off = (mean - exact[bet]) / error
+                print(f"  the real code, {deals} rounds: {bet:12} {mean:+.3f} ({2 * error:.3f}), {off:+.1f} standard errors from the exact one", flush=True)
+                if abs(off) > 4:
+                    sys.exit(1)
+
+
 # ---- blackjack ----
 
 def chart(total, soft, pair, double, split, up):
@@ -131,6 +191,34 @@ def run(exe: str, *args, given: str = "") -> str:
     return subprocess.run([exe, *map(str, args)], input=given, capture_output=True, text=True, check=True).stdout
 
 
+def hands(exe: str):
+    """Every hand before 21 with the best moves first: (bank's card, split card or 0, the player's cards), moves. Cards as 1 to 10."""
+    for line in run(exe, "book", *OURS).splitlines():
+        up, split, count, moves = line.split()
+        yield (int(up), int(split), [c for c, n in enumerate(map(int, count.split(",")), 1) for _ in range(n)]), moves
+
+
+def make_book(exe: str) -> str:
+    """The text of poker/book21.txt: what most hands of a kind do, then the hands that do something else. See `book` in poker/house.py."""
+    kinds, found = {}, list(hands(exe))
+    for (up, _, cards), moves in found:
+        kinds.setdefault(kind(up, cards), Counter())[moves] += 1
+    usual = {k: c.most_common(1)[0][0] for k, c in kinds.items()}
+    odd = [f"{key(up, split, cards)} {moves}" for (up, split, cards), moves in found if moves != usual[kind(up, cards)]]
+    return "\n".join([f"{k} {m}" for k, m in usual.items()] + odd) + "\n"
+
+
+def follow_book(exe: str) -> float:
+    """The player's edge when every move is the one of the real `book`."""
+    letters = {"stand": "S", "hit": "H", "double": "D", "split": "P"}
+    lines = []
+    for (up, split, cards), _ in hands(exe):
+        two = len(cards) == 2
+        move = book(["A23456789T"[c - 1] for c in ([split] + [c for i, c in enumerate(cards) if i != cards.index(split)] if split else cards)], "A23456789T"[up - 1], two, two and not split and cards[0] == cards[1], bool(split))
+        lines.append(f"{up} {split} {','.join(str(cards.count(c)) for c in range(1, 11))} {letters[move]}")
+    return float(run(exe, "value", *OURS, given="\n".join(lines) + "\n"))
+
+
 def same(exe: str, rounds: int = 20000) -> None:
     rng = random.Random(5)
     for players, cap in ((1, 0), (5, 0), (5, 750), (5, 900)):
@@ -145,9 +233,21 @@ def same(exe: str, rounds: int = 20000) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--same", action="store_true")
+    ap.add_argument("--sides", action="store_true")
+    ap.add_argument("--deals", type=int, default=4_000_000)
+    ap.add_argument("--seed", type=int, default=0, help="of the random rounds with side bets")
+    ap.add_argument("--book", action="store_true")
     ap.add_argument("--rounds", type=int, default=100_000_000)
     ap.add_argument("--workers", type=int, default=2)
     a = ap.parse_args()
+    if a.book:
+        with tempfile.TemporaryDirectory() as folder:
+            BOOK.write_text(make_book(build(folder)))
+        return
+    if not a.same:
+        show_sides(a.deals, a.workers, a.seed)
+    if a.sides:
+        return
     if not a.same:
         print("BACCARAT, exact")
         for packs in (1, 8):

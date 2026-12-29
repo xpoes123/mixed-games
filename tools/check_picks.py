@@ -29,6 +29,7 @@ class Page(Browser):
 
     def fits(self, where, least, name):
         self.g.wait_for_timeout(350)
+        self.g.wait_for_function("[...document.querySelectorAll('dialog[open]')].every(d=>d.getAnimations().every(a=>a.playState!='running'))")  # it slides in, late on a busy machine
         self.bad += [f"{self.size} {name}: {x}" for x in self.g.evaluate(OUTSIDE, [where, least])]
         self.shot(name)
 
@@ -51,7 +52,7 @@ def bankroll(pw, size, out):
         mine = lambda: g.locator("#view-ledger tr.mine")
         p.still(s.view())
         g.keyboard.press("l")
-        p.need("You set no limit" in mine().inner_text(), "the line says " + mine().inner_text())
+        p.need("no limit" in mine().inner_text(), "the line says " + mine().inner_text())
         p.fits("#panel", 4, "ledger-none" + k)
         edit = lambda v: (mine().get_by_role("button").click(), g.fill("dialog[open] input", v), g.click("dialog[open] .btn.white"), g.wait_for_timeout(250))
         edit("999")
@@ -67,10 +68,10 @@ def bankroll(pw, size, out):
         t.command(boss, {"type": "bankroll_answer", "person": me, "ok": True, "limit": want}, s.now)
         p.push()
         g.wait_for_timeout(200)
-        p.need(mine().inner_text().startswith("Your limit 3,000" + ".50" * cents) and "without asking" in mine().inner_text(), "after the yes: " + mine().inner_text())
+        p.need(("2,000" + ".50" * cents + " left to your limit") in mine().inner_text() and "without asking" in mine().inner_text(), "after the yes: " + mine().inner_text())
         p.shot("ledger-set" + k)
         edit("2000")
-        p.need(t.people[me].limit == 2000 * unit and "2,000" in mine().inner_text(), "less does not count at once")
+        p.need(t.people[me].limit == 2000 * unit and "1,000 left to your limit" in mine().inner_text(), "less does not count at once")
         edit("9000")
         g.get_by_role("button", name="Take it back").click()
         g.wait_for_timeout(250)
@@ -97,7 +98,7 @@ def bankroll(pw, size, out):
         p.fits("#notices", 2, "host-notice" + k)
         g.keyboard.press("l")
         g.wait_for_timeout(400)
-        p.need("You set no limit" in g.locator("tr.mine").inner_text(), "the host cannot set a limit")
+        p.need("no limit" in g.locator("tr.mine").inner_text(), "the host cannot set a limit")
         p.fits("#panel", 4, "host-ledger" + k)
         g.locator("#view-ledger .card").get_by_role("button", name="Approve").click()
         g.wait_for_timeout(300)
@@ -113,8 +114,26 @@ def bankroll(pw, size, out):
     return bad
 
 
-SOHE = {"sohe": "Omaha", "sobacc": "Omahabac", "sojack": "Omahajack", "sodraw": "Drawmaha", "sodrawbacc": "Drawmabacc"}  # one entry, and then these words
-AUCTION = {"auction": "Hold'em", "auctionplo": "Omaha"}  # and here
+GROUPS = {"Cards": ["k-holdem", "holdem", "pineapple", "k-both", "sohe4", "sohe5", "k-omaha", "omaha4", "omaha6", "omaha5"], "Pot": ["five", "bacc", "jack", "most", "fewest"], "Board": ["row", "nine", "two", "sixteen", "dice", "row"], "Extra": ["pass", "auction", "draw", "no", "pass", "draw"]}
+
+
+def toggle(p, t, where=".question"):
+    """Press a toggle, on a phone in its tab."""
+    more = p.g.locator(f"{where} .told .own")
+    if more.is_visible(): more.click()
+    tab = p.g.locator(f"{where} [data-t=tab-{next(k for k, L in GROUPS.items() if t in L)}]")
+    if tab.is_visible(): tab.click()
+    p.g.click(f"{where} .mix-rows [data-t={t}]")
+
+
+def make(p, id, where=".question"):
+    """A game put together from Hold'em, press by press."""
+    r = p.g.evaluate("id=>import('/static/recipes.js').then(m=>m.recipeOf(id))", id)
+    p.g.locator(f"{where} .tile[data-id=nlhe]").click()
+    for t in [f"k-{'omaha' if r['cards'].startswith('omaha') else 'both' if r['cards'].startswith('sohe') else 'holdem'}", r["cards"], r["board"], *(x for x in r["parts"] if x not in ("omaha", "holdem")), *r["steps"]]:
+        b = p.g.locator(f"{where} .mix-rows [data-t={t}]")
+        if not b.count() or b.get_attribute("aria-pressed") != "true": toggle(p, t, where)
+        p.g.wait_for_timeout(30 if where != ".question" else 0)
 
 
 def cards(pw, size, out):
@@ -129,73 +148,61 @@ def cards(pw, size, out):
             p.still(s.view())
             g.wait_for_selector(".question:not([hidden]) .deal", timeout=15000)
             return s
-        named = lambda: g.locator(".question [aria-label=Mode] button").evaluate_all("L=>L.map(b=>b.firstChild.textContent)")
-        numbers = lambda: g.locator(".question .cards:not([hidden]) button").evaluate_all("L=>L.map(b=>b.textContent)")
-        on = lambda: g.locator(".question [aria-pressed=true]").evaluate_all("L=>L.map(b=>b.firstChild.textContent)")
-        mode = lambda title: g.locator(f".question [aria-label=Mode] button[title='{title}']")
-        deal = lambda: (g.click(".question .deal"), g.wait_for_timeout(200), p.sent[-1]["game"])[-1]
+        named = lambda: g.locator(".question .tile b").evaluate_all("L=>L.map(b=>b.textContent)")
+        name, two = lambda: g.locator(".question .told .name b").inner_text(), lambda: g.locator(".question [data-t=two], .question .bombs button:has-text('Double board')").first.get_attribute("aria-pressed") == "true"  # one of the toggles, and before they are there a button
+        deal = lambda: (g.click(".question .deal"), g.wait_for_timeout(200), p.sent[-1].get("game"))[-1]
         s = ask()
-        want = {"all": ["Hold'em", "Pineapple", "Omaha"], "few": ["Hold'em", "Omaha"], "one": ["Hold'em", "PLO6"], "only": ["Omaha"]}[label]
-        p.need(named()[:len(want)] == want and len(named()) == len({FAMILY.get(x, x) for x in games}), f"{label}: the modes are {named()}")
+        want = {"all": ["Hold'em", "Pineapple", "PLO"], "few": ["Hold'em", "PLO"], "one": ["Hold'em", "PLO6"], "only": ["PLO"]}[label]
+        p.need(named()[:len(want)] == want and len(named()) == len({FAMILY.get(x, x) for x in games}), f"{label}: the games are {named()}")
         p.fits(".choose", 3, f"cards-{label}-start")
+        if label != "only": g.locator(".question .tile", has_text=want[-1]).click()
+        p.need(name() == want[-1], f"{label}: {name()}")
         if label == "one":
-            p.need(not numbers(), "a menu with one number")
-            mode("6-Card Pot Limit Omaha").click()
-            p.need(deal() == "plo6" and not numbers(), "PLO6 alone")
+            toggle(p, "omaha4")
+            p.need(g.locator(".question .deal").is_disabled() and "Not on tonight" in g.locator(".question .deal").inner_text(), "a game that is off can be dealt")
+            p.need(g.locator(".question .told .link").inner_text() == "Put it on", "the host cannot put it on")
+            p.shot("cards-off")
+            toggle(p, "omaha6")
+            p.need(deal() == "plo6", "PLO6 alone")
             bad += p.end()
             continue
-        if label != "only": mode("Pot Limit Omaha").click()
-        p.need(numbers() == ["4", "5", "6"][:sum(x.startswith("plo") for x in games)] and on()[:2] == ["Omaha", "4"], f"{label}: numbers {numbers()}, on {on()}")
+        toggle(p, "omaha5")
         p.fits(".choose", 4, f"cards-{label}-omaha")
-        g.locator(".question .cards").get_by_role("button", name="5").click()
-        p.need(on()[:2] == ["Omaha", "5"] and deal() == "plo5", f"{label}: five cards are not five")
-        s = ask()  # the last number is remembered: one press as before there was a menu
-        if label != "only":
-            mode("Pot Limit Omaha").click()
-            p.need(on()[:2] == ["Omaha", "5"], f"{label}: the number is forgotten: {on()}")
-            s = ask()
-            key = str(want.index("Omaha") + 1)
-            g.keyboard.press(key)
-            p.need(on()[:2] == ["Omaha", "5"], f"{label}: key {key}: {on()}")
-            g.keyboard.press(key)
-            p.need(on()[1] == ("6" if label == "all" else "4"), f"{label}: key {key} again: {on()}")
-        else:
-            g.keyboard.press("ArrowRight")
+        p.need(name() == "PLO5" and deal() == "plo5", f"{label}: five cards are not five")
+        s = ask()  # the last number is remembered: its tile is that game
+        key = str(named().index("PLO5") + 1)
+        g.keyboard.press(key)
+        p.need(name() == "PLO5", f"{label}: key {key}: {name()}")
+        sizes = ["PLO", "PLO5"] + ["PLO6"] * ("plo6" in games)  # only what is on tonight
+        g.keyboard.press(key)
+        p.need(name() == sizes[2 % len(sizes)], f"{label}: key {key} again: {name()}")
         g.keyboard.press("ArrowRight")
-        now = on()[1]
-        g.keyboard.press("ArrowLeft")
-        p.need(on()[1] != now, f"{label}: arrow keys")
+        p.need(name() == sizes[3 % len(sizes)], f"{label}: arrow key: {name()}")
+        while name() != "PLO": g.keyboard.press("ArrowLeft")
+        for _ in sizes[1:]: g.keyboard.press("ArrowLeft")
+        p.need(name() == "PLO5", f"{label}: arrow keys back: {name()}")
         g.keyboard.press("Enter")
         g.wait_for_timeout(200)
-        p.need(p.sent[-1]["type"] == "choose_game" and p.sent[-1]["game"].startswith("plo"), f"{label}: Enter sends {p.sent[-1]}")
-        if label == "all":  # two boards, for every game that can and with a bomb: by tap and by key
+        p.need(p.sent[-1]["type"] == "choose_game" and p.sent[-1]["game"] == "plo5", f"{label}: Enter sends {p.sent[-1]}")
+        if label == "all":  # every game from its toggles, with two boards for those that can and with a bomb
             for id in READY:
                 ask()
-                e = next(x for x in g.locator(".question [aria-label=Mode] button").all() if x.get_attribute("title") == ("Pot Limit Omaha" if id.startswith("plo") else "Two hands at once: you split your cards" if id in SOHE else "Bid to pick your cards first" if id in AUCTION else GAMES[id]["name"]))
-                e.click()
-                if id.startswith("plo"): g.locator(".question .cards").get_by_role("button", name=id[3:] or "4").click()
-                if id in AUCTION: g.locator(".question .cards").get_by_role("button", name=AUCTION[id], exact=True).click()
-                if id in SOHE:
-                    g.locator(".question .cards").get_by_role("button", name=SOHE[id], exact=True).click()
-                    p.need(numbers() == list(SOHE.values()) and on()[:2] == ["SOHE", SOHE[id]], f"{id}: {numbers()}, on {on()}")
-                    p.need(g.locator(".question .cards [aria-pressed=true]").get_attribute("title") == GAMES[id]["name"], f"{id}: another name on the button")
-                    p.fits(".choose", 4, f"cards-with-{id}")
-                two, bomb = g.locator(".question").get_by_role("button", name="Double board"), g.locator(".question").get_by_role("button", name="Bomb 200")
-                p.need(two.is_enabled() == (id in DOUBLE), f"{id}: Double board is {'on' if two.is_enabled() else 'off'} offer")
+                make(p, id)
                 if id not in DOUBLE:
-                    p.need(float(two.evaluate("b => getComputedStyle(b).opacity")) < .6, f"{id}: Double board looks as if it could be pressed")
                     p.need(deal() == id, f"{id} sends {p.sent[-1]}")
                     continue
-                two.click()
-                bomb.click()
+                toggle(p, "two")
+                g.locator(".question").get_by_role("button", name="Bomb 200").click()
                 if id in ("plo6", "drawmaha49"): p.fits(".choose", 4, f"cards-double-{id}")
                 p.need(deal() == id and p.sent[-1].get("double") is True and p.sent[-1].get("bomb") is True, f"{id} with two boards sends {p.sent[-1]}")
                 p.need(s.t.people and p.sim.t.hand and p.sim.t.hand.double and p.sim.t.hand.game == id or p.sim.t.doubling, f"{id}: the server deals no double board")
             s = ask()
+            g.locator(".question .tile").first.click()
+            bomb = lambda: g.locator(".question").get_by_role("button", name="Bomb 200").get_attribute("aria-pressed") == "true"
             g.keyboard.press("d"); g.keyboard.press("b")
-            p.need({"Double board", "Bomb 200"} <= set(on()), f"keys D and B: {on()}")
+            p.need(two() and bomb(), "keys D and B")
             g.keyboard.press("d"); g.keyboard.press("b")
-            p.need(not {"Double board", "Bomb 200"} & set(on()), f"keys D and B again: {on()}")
+            p.need(not two() and not bomb(), "keys D and B again")
             s = p.sim
         # Ahead of time. Every press counts at once.
         while s.t.hand: s.act("fold")
@@ -206,56 +213,46 @@ def cards(pw, size, out):
         p.still({**s.view(), "choosing": None})
         g.keyboard.press("n")
         g.wait_for_selector("dialog[open] .ahead")
-        g.locator("dialog[open]").get_by_role("button", name="Omaha", exact=True).click()
+        g.locator("dialog[open] .tile", has_text="PLO").first.click()
         g.wait_for_timeout(250)
         p.fits("dialog[open]", 4, f"ahead-{label}")
-        g.locator("dialog[open] [aria-label='Number of cards']").get_by_role("button", name="4").click()
-        g.wait_for_timeout(250)
-        p.need(s.t.people[s.ids[0]].pick["game"] == "plo", f"{label}: picked ahead {s.t.people[s.ids[0]].pick}")
+        toggle(p, "omaha4", "dialog[open]")
+        g.wait_for_timeout(600)
+        picked = lambda: s.t.people[s.ids[0]].pick
+        p.need(picked()["game"] == "plo", f"{label}: picked ahead {picked()}")
         if label == "all":
-            for name, id in (("Omaha", "plo"), ("Drawmaha 49", "drawmaha49"), ("Drawmabacc", "drawmabacc")):
-                g.locator("dialog[open]").get_by_role("button", name=name, exact=True).click()
-                g.locator("dialog[open]").get_by_role("button", name="Double board").click()
-                g.wait_for_timeout(250)
-                pick = s.t.people[s.ids[0]].pick
-                p.need(pick["game"] == id and pick["double"], f"ahead {id}: {pick}")
+            for id in ("plo", "drawmaha49", "drawmabacc", "sobacc", "auctionplo", "tesseract"):
+                make(p, id, "dialog[open]")
+                if id in DOUBLE: toggle(p, "two", "dialog[open]")
+                g.wait_for_timeout(600)
+                p.need(picked()["game"] == id and picked()["double"] == (id in DOUBLE), f"ahead {id}: {picked()}")
             p.fits("dialog[open]", 4, "ahead-double")
-            g.locator("dialog[open]").get_by_role("button", name="SOHE", exact=True).click()
-            for id, word in SOHE.items():
-                g.locator("dialog[open] [aria-label=With]").get_by_role("button", name=word, exact=True).click()
-                g.wait_for_timeout(250)
-                p.need(s.t.people[s.ids[0]].pick["game"] == id, f"ahead {id}: {s.t.people[s.ids[0]].pick}")
-            p.fits("dialog[open]", 4, "ahead-with")
-            g.locator("dialog[open]").get_by_role("button", name="Tesseract", exact=True).click()
-            g.wait_for_timeout(250)
-            p.need(not s.t.people[s.ids[0]].pick["double"] and not g.locator("dialog[open]").get_by_role("button", name="Double board").is_visible(), "Tesseract with two boards")
         bad += p.end()
-    # The host's list, in the settings.
+    # The host's list: a line in the settings opens it, and every switch counts at once.
     p = Page(pw, size, out, mobile)
     g = p.g
     s = p.sim = Sim(3)
     p.still(s.view())
-    g.keyboard.press("s")
-    g.wait_for_timeout(400)
-    g.get_by_role("tab", name="Host").click()
-    box, row = g.locator("#set-host .picks").first.locator("label"), g.locator("#set-host .sizes[aria-label='Cards in Omaha']")
-    omaha = box.filter(has=g.get_by_text("Omaha", exact=True))
-    four, five, six = (row.locator("label").filter(has_text=n) for n in "456")
-    p.need(not row.is_visible(), "numbers without Omaha")
-    omaha.click()
-    p.need(row.is_visible() and [x.locator("input").is_checked() for x in (four, five, six)] == [True, False, False], "Omaha does not start with one number")
-    six.click()
+    p.setting("Games tonight")
+    g.wait_for_timeout(300)
+    row, omaha = g.locator("#view-games [aria-label='Cards in Omaha']"), g.locator("#view-games [data-k=s-plo]")
+    six, press = row.get_by_role("button", name="6"), lambda x: (x.click(), g.wait_for_timeout(250))
+    on = lambda: s.t.docket_view()
+    p.need(not row.count(), "numbers without Omaha")
+    press(omaha)
+    p.need(row.count() and on() == ["nlhe", "plo"], f"Omaha does not start with one number: {on()}")
+    press(six)
     omaha.scroll_into_view_if_needed()
     p.shot("host-games")
-    omaha.click()
-    p.need(not row.is_visible(), "Omaha off keeps the numbers")
-    omaha.click()
-    four.click()
-    g.locator("#set-host .btn.white").click()
-    g.wait_for_timeout(300)
-    p.need(p.sent[-1].get("games") == ["nlhe", "plo6"], f"saving sends {p.sent[-1].get('games')}")
-    six.click()
-    p.need(not row.is_visible() and not omaha.locator("input").is_checked(), "without a number Omaha stays on")
+    press(omaha)
+    p.need(not row.count() and on() == ["nlhe"], f"Omaha off keeps the numbers: {on()}")
+    press(omaha)
+    p.need(on() == ["nlhe", "plo", "plo6"], f"a second press brings back {on()}")
+    press(row.get_by_role("button", name="4"))
+    press(six)
+    p.need(on() == ["nlhe"] and omaha.get_attribute("aria-checked") == "false", "without a number Omaha stays on")
+    press(g.locator("#view-games [data-k=s-nlhe]"))
+    p.need("One game has to stay on." in g.locator("body").inner_text() and g.locator("#view-games [data-k=s-nlhe]").get_attribute("aria-checked") == "true", "the last game can be switched off")
     bad += p.end()
     return bad
 
@@ -279,10 +276,10 @@ def chance(pw, size, out):
             if late: s.now += 7
             p.still(s.view())
             g.wait_for_selector(".question:not([hidden]) .deal", timeout=15000)
-            button, names = g.locator(".question .random"), g.locator(".question [aria-label=Mode] button").evaluate_all("L=>L.map(b=>b.firstChild.textContent)")
+            button, names = g.locator(".question .random"), g.locator(".question .tile b").evaluate_all("L=>L.map(b=>b.textContent)")
             g.keyboard.press("r") if calm else button.click()
-            p.need(g.locator(".question [aria-pressed=true]").evaluate_all("L=>L.map(b=>b.firstChild.textContent)") == ["Random", "No bomb"], f"{label}: not only Random is on")
-            p.need(g.locator(".question").get_by_role("button", name="Double board").is_enabled() and not g.locator(".question .cards").is_visible(), f"{label}: two boards or numbers")
+            p.need(g.locator(".question [aria-pressed=true]:not(.mix-tabs *)").evaluate_all("L=>L.map(b=>b.firstChild.textContent)") == ["Random"], f"{label}: not only Random is on")
+            p.need(g.locator(".question").get_by_role("button", name="Double board").is_enabled(), f"{label}: no two boards")
             if not calm and not late:
                 p.fits(".choose", 4, "random-question")
                 height = g.evaluate("document.querySelector('.question').offsetHeight")
@@ -307,7 +304,7 @@ def chance(pw, size, out):
             g.wait_for_timeout(700)
             g.screenshot(path=f"{out}/{size}-{label}-dealt.png")
             words, game = g.evaluate("said"), t.hand.game
-            runs = [w for w in words if w[1] in names or w[1].startswith("Random game: ")]
+            runs = [w for w in words if w[1] in (*names, "Omaha") or w[1].startswith("Random game: ")]
             p.need(runs and runs[-1][1] == f"Random game: {GAMES[game]['name']}" or runs and len(GAMES[game]["name"]) > 20 and runs[-1][1].startswith("Random game: "), f"{label}: it stops at {runs[-1:]}, dealt is {game}")
             p.need(len(runs) == 1 if calm else len(runs) == 10, f"{label}: {len(runs)} names")
             if not calm: p.need(.7 < (runs[-1][0] - runs[0][0]) / 1000 < 1.4, f"{label}: it took {(runs[-1][0] - runs[0][0]) / 1000:.2f} s")
@@ -326,9 +323,9 @@ def chance(pw, size, out):
                 g.wait_for_timeout(300)
                 p.need(t.people[s.ids[0]].pick == {"game": "random", "bomb": False, "double": True, "always": True}, f"ahead: {t.people[s.ids[0]].pick}")
                 p.fits("dialog[open]", 4, "random-ahead")
-                g.locator("dialog[open] .bank").click()
+                g.locator("dialog[open]").get_by_role("button", name="Ask me").click()
                 g.wait_for_timeout(300)
-                p.need(t.people[s.ids[0]].pick is None and g.locator("dialog[open] [aria-pressed=true]:visible").all_inner_texts() == ["Ask me"], "the line about the bank games does not pick Ask me")
+                p.need(t.people[s.ids[0]].pick is None and g.locator("dialog[open] [aria-pressed=true]:not(.mix-tabs *):visible").all_inner_texts() == ["Ask me"], "Ask me does not take it back")
                 p.fits("dialog[open]", 4, "random-ahead-ask")
             bad += p.end()
     return bad

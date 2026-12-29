@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Mixed games hand file, versions 1 to 21",
+  "title": "Mixed games hand file, versions 1 to 23",
   "description": "Shape only. What the fields mean and the rules between them: docs/HANDS.md.",
   "anyOf": [{"$ref": "#/$defs/hand"}, {"$ref": "#/$defs/session"}],
   "$defs": {
@@ -8,14 +8,14 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["v", "hands"],
-      "properties": {"v": {"enum": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]}, "hands": {"type": "array", "items": {"$ref": "#/$defs/hand"}, "minItems": 1, "maxItems": 500}}
+      "properties": {"v": {"enum": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]}, "hands": {"type": "array", "items": {"$ref": "#/$defs/hand"}, "minItems": 1, "maxItems": 500}}
     },
     "hand": {
       "type": "object",
       "additionalProperties": false,
       "required": ["v", "game", "stakes", "button", "me", "seats", "complete", "actions", "results"],
       "properties": {
-        "v": {"enum": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]},
+        "v": {"enum": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]},
         "id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,40}$"},
         "at": {"type": "integer", "minimum": 0, "maximum": 8640000000000000},
         "game": {"$ref": "#/$defs/game"},
@@ -33,6 +33,11 @@
           }
         },
         "bomb": {"description": "version 4", "$ref": "#/$defs/amount"},
+        "by_dice": {
+          "description": "version 23: a bomb pot in which everybody's die says something. The numbers are in the order of seats",
+          "type": "object", "additionalProperties": false, "required": ["kind", "numbers"],
+          "properties": {"kind": {"enum": ["pay", "cards", "both"]}, "numbers": {"type": "array", "items": {"type": "integer", "minimum": 1, "maximum": 6}, "minItems": 2, "maxItems": 10}}
+        },
         "cents": {"description": "version 8: every amount is in hundredths", "const": true},
         "button": {"$ref": "#/$defs/seat"},
         "me": {"anyOf": [{"$ref": "#/$defs/seat"}, {"type": "null"}]},
@@ -72,16 +77,16 @@
       "properties": {
         "lots": {"type": "integer", "minimum": 1, "maximum": 6, "description": "version 18: so many cards of the first deal are not dealt but picked, after an auction"},
         "boards": {"const": 2, "description": "version 11: two boards from the first street with board cards on, each for half of every pot"},
-        "key": {"type": "string", "pattern": "^[a-z0-9_]{1,20}$"},
-        "name": {"type": "string", "minLength": 1, "maxLength": 48, "description": "plain text, as elsewhere. 40 before version 15"},
+        "key": {"type": "string", "pattern": "^[a-z0-9_-]{1,52}$", "description": "up to 20 and no - before version 22"},
+        "name": {"type": "string", "minLength": 1, "maxLength": 140, "description": "plain text, as elsewhere. 40 before version 15, 48 before version 22"},
         "limit": {"enum": ["no", "pot", "fixed"]},
         "cap": {"anyOf": [{"type": "integer", "minimum": 1, "maximum": 100}, {"type": "null"}]},
         "forced": {"enum": ["blinds", "bring_in"]},
         "hands": {
           "type": "array",
-          "items": {"enum": ["high", "omaha_high", "low8", "omaha_low8", "low_a5", "low27", "badugi", "own_high", "bacc_left", "blackjack_left", "line_high", "omaha_four", "holdem_two", "line_bacc", "own_points", "line4_high", "omaha_rest", "own_rest", "bacc_rest", "blackjack_rest", "own_few"]},
+          "items": {"enum": ["high", "omaha_high", "low8", "omaha_low8", "low_a5", "low27", "badugi", "own_high", "bacc_left", "blackjack_left", "line_high", "omaha_four", "holdem_two", "line_bacc", "own_points", "line4_high", "omaha_rest", "own_rest", "bacc_rest", "blackjack_rest", "own_few", "line_rest", "line4_rest", "holdem_two_line", "holdem_two_line4", "line_blackjack", "line4_bacc", "line4_blackjack", "line_bacc_rest", "line_blackjack_rest", "line4_bacc_rest", "line4_blackjack_rest", "points_rest", "few_rest"]},
           "minItems": 1,
-          "maxItems": 4
+          "maxItems": 5
         },
         "opens": {
           "type": "array",

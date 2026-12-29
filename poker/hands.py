@@ -134,12 +134,12 @@ class BlackjackHand(_LeftHand):
 
 
 class _Rest:
-    """The last five of seven cards, played as in the game they belong to. The first two are for Hold'em."""
+    """Without the first two cards, which are for Hold'em: the other four or five, played as in the game they belong to."""
 
     @classmethod
     def from_game(cls, hole_cards, board_cards=()):
         hole = Card.clean(hole_cards)
-        if len(hole) != HoldemTwoHand.cut + 5:
+        if len(hole) < HoldemTwoHand.cut + 4:
             raise ValueError("not the whole hand")
         return super().from_game(hole[HoldemTwoHand.cut:], board_cards)
 
@@ -161,7 +161,7 @@ class BlackjackRestHand(_Rest, BlackjackHand):
 
 
 class PointsHand(_LeftHand):
-    """Drawmaha 49: what your five cards add up to, whatever the board. Aces 1, pictures 0, so four tens and a nine are the most."""
+    """What your cards add up to, whatever the board. Aces 1, pictures 0, so of five cards four tens and a nine are the most."""
 
     @staticmethod
     def worth(ranks):
@@ -170,16 +170,40 @@ class PointsHand(_LeftHand):
     @classmethod
     def from_game(cls, hole_cards, board_cards=()):
         hole = Card.clean(hole_cards)
-        if len(hole) != 5:
+        if len(hole) < 4:
             raise ValueError("no hand")
         return cls(cls.worth([c.rank.value for c in hole]))
 
 
 class FewPointsHand(PointsHand):
-    """Omaha 49 Pass: the fewest points win, 0 is the best."""
+    """The fewest points win, 0 is the best."""
 
     def __lt__(self, other):
         return self.value > other.value
+
+
+# The same hands on the squares, and without the two cards for Hold'em. poker/recipes.py says which game has which, by these names: LineRestHand, Line4BaccHand, Line4BaccRestHand,
+# LineBlackjackHand, HoldemTwoLineHand, PointsRestHand and so on.
+def _more() -> dict[str, type]:
+    out, squares = {}, {"Line": LINES, "Line4": LINES4}
+    def add(name, *bases, **has):
+        if name not in globals():
+            out[name] = type(name, bases, {"__module__": __name__, **has})
+        return out.get(name) or globals()[name]
+    for line, lines in squares.items():
+        whole = globals()[f"{line}Hand"]
+        add(f"{line}RestHand", _Rest, whole)
+        add(f"HoldemTwo{line}Hand", HoldemTwoHand, whole)
+        for part, base in (("Bacc", BaccHand), ("Blackjack", BlackjackHand)):
+            left = add(f"{line}{part}Hand", base, threes=classmethod(lambda cls, board, lines=lines: _lines(board, lines)))
+            add(f"{line}{part}RestHand", _Rest, left)
+    add("PointsRestHand", _Rest, PointsHand)
+    add("FewPointsRestHand", _Rest, FewPointsHand)
+    return out
+
+
+globals().update(_more())
+_HALVES = {HoldemTwoHand: "holdem", OwnHighHand: "draw", BaccHand: "bacc", BlackjackHand: "blackjack", FewPointsHand: "few", PointsHand: "points"}  # what comes from one of these is called so too
 
 
 def usual(what: str, hole: list[str], *boards: list[str]) -> list[int]:
@@ -218,10 +242,9 @@ def hand_type(name: str):
 
 
 def halves(types) -> tuple[str, ...]:
-    """What the parts of a split pot are called, in the order of the hand types: `half` in a win, also when there are three parts."""
-    ours = {OwnHighHand: "draw", BaccHand: "bacc", LineBaccHand: "bacc", BlackjackHand: "blackjack", HoldemTwoHand: "holdem", PointsHand: "points", FewPointsHand: "few",
-            OwnRestHand: "draw", BaccRestHand: "bacc", BlackjackRestHand: "blackjack"}
-    return ("omaha", *(ours[t] for t in types[1:])) if len(types) > 1 and all(t in ours for t in types[1:]) else ("high", "low")[:len(types)]
+    """What the parts of a split pot are called, in the order of the hand types: `half` in a win, also when there are more than two."""
+    names = [next((name for t, name in _HALVES.items() if issubclass(kind, t)), None) for kind in types]
+    return ("omaha", *names[1:]) if len(types) > 1 and all(names[1:]) else ("high", "low")[:len(types)]
 
 
 def describe(hand) -> str:

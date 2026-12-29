@@ -198,7 +198,7 @@ def playout(seed):
     sizes = rng.choice([[1000], [3, 8, 14, 60], [40, 100, 101, 350], [7, 200, 1000]])
     start = {s: rng.choice(sizes) + rng.randint(0, 2) for s in seats}
     button = rng.choice(seats)
-    straddle = seed % 3 == 0 and n > 2 and start[sorted(seats, key=lambda s: (s <= button, s))[2]] > 20
+    straddle = seed // len(HOLE) % 3 == 0 and n > 2 and start[sorted(seats, key=lambda s: (s <= button, s))[2]] > 20
     hand = Hand.new("h", game, list(start.items()), button, Stakes(), straddle=straddle)
     if rng.random() < .25:  # paired-up decks so ties and odd chips are common: board makes the hand
         d = hand.dump()

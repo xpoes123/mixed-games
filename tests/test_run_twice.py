@@ -14,13 +14,12 @@ from test_engine import OFF, play, player
 from test_engine_playouts import best, check_views, choose, rank5
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
-PLAYOUTS, CHUNKS = int(os.environ.get("PLAYOUTS", 1300)), 13  # 13 shares no factor with the 7 games
-HOLE = {"nlhe": 2, "lhe": 2, "plo": 4, "o8": 4, "plo5": 5, "plo6": 6, "tictac": 4}
+PLAYOUTS, CHUNKS = int(os.environ.get("PLAYOUTS", 936)), 13  # 13 shares no factor with the 5 games
+HOLE = {"nlhe": 2, "plo": 4, "plo5": 5, "plo6": 6, "tictac": 4}
 
 
 @pytest.fixture(autouse=True)
-def every_flop_game(monkeypatch):
-    monkeypatch.setattr(engine, "READY", list(HOLE))  # limit games are not open yet, but the rules must hold there too
+def nine_seats(monkeypatch):
     monkeypatch.setattr(engine, "MAX_SEATS", 9)
 
 
@@ -64,17 +63,6 @@ def high(game, hole, board):
     return max(rank5(a + b) for a in itertools.combinations(hole, 2) for b in itertools.combinations(board, 3))
 
 
-def low(hole, board):
-    """Best eight or better low as sorted ranks, smaller is better. None: no low."""
-    lows = []
-    for a in itertools.combinations(hole, 2):
-        for b in itertools.combinations(board, 3):
-            ranks = sorted(("A2345678".find(c[0]) for c in a + b), reverse=True)
-            if len(set(ranks)) == 5 and ranks[-1] >= 0:
-                lows.append(ranks)
-    return min(lows, default=None)
-
-
 def share(amount, winners):
     return {s: amount // len(winners) + (n < amount % len(winners)) for n, s in enumerate(winners)}
 
@@ -100,31 +88,22 @@ def settle(game, ring, paid, folded, hole, two_boards):
         for run, part in ((1, (amount + 1) // 2), (2, amount // 2)):
             board = two_boards[run - 1]
             highs = {s: high(game, hole[s], board) for s in able}
-            lows = {s: low(hole[s], board) for s in able} if game == "o8" else {}
-            best_low = min((x for x in lows.values() if x), default=None)
-            up = [s for s in able if highs[s] == max(highs.values())]
-            down = [s for s in able if best_low and lows[s] == best_low]
-            if not down or up == down:
-                shares = [share(part, up)]
-            else:
-                shares = [share((part + 1) // 2, up), share(part // 2, down)]
-            for sh in shares:
-                for s, x in sh.items():
-                    if x:
-                        out[run, n, s] = out.get((run, n, s), 0) + x
+            for s, x in share(part, [s for s in able if highs[s] == max(highs.values())]).items():
+                if x:
+                    out[run, n, s] = x
     return out
 
 
 def playout(seed):
     rng = random.Random(seed)
-    game = list(HOLE)[seed % 7]
-    n = 2 + seed // 7 % (min(9, SEATS[game]) - 1)
+    game = list(HOLE)[seed % len(HOLE)]
+    n = 2 + seed // len(HOLE) % (min(9, SEATS[game]) - 1)
     seats = rng.sample(range(1, 10), n)
     sizes = rng.choice([[1000], [3, 8, 14, 60], [40, 100, 101, 350], [7, 200, 1000]])
     start = {s: rng.choice(sizes) + rng.randint(0, 2) for s in seats}
     button = rng.choice(seats)
     d = Hand.new("h", game, list(start.items()), button, Stakes(), ask_runs=True).dump()
-    pool = CARDS if rng.random() < .7 else [c for c in CARDS if c[0] != "9"]  # more lows and ties
+    pool = CARDS if rng.random() < .7 else [c for c in CARDS if c[0] != "9"]  # more ties
     first = rng.sample(pool, len(pool))
     d["decks"][0]["cards"] = first + [c for c in CARDS if c not in first]
     d["decks"][0]["order"] = list(range(52))
@@ -256,17 +235,6 @@ def test_one_hand_wins_both_runs_and_each_is_still_told():
     assert won(h) == [(1, 0, None, 1, 77, "One pair"), (2, 0, None, 1, 76, "One pair")]
     assert [e for e in h.view(None)["log"] if e["type"] == "win"][0] == {
         "type": "win", "run": 1, "pot": 0, "half": None, "seat": 1, "amount": 77}
-
-
-def test_high_low_splits_each_run():
-    # Run 1 brings a low, run 2 does not.
-    h = rig(["AcAd9s9h", "2c3dKsQh"], "4s5hTd8cJs" "JhTc7s6sJd", [20, 20], "o8")
-    while h.to_act:
-        legal = h.legal()
-        h.act(h.to_act, "raise" if legal["raise"] else "call" if legal["call"] else "check")
-    h.choose_runs(2)
-    finish(h)
-    assert [w[:5] for w in won(h)] == [(1, 0, "high", 1, 10), (1, 0, "low", 2, 10), (2, 0, "high", 1, 20)]
 
 
 def test_a_player_with_chips_left_is_part_of_it():

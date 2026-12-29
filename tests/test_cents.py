@@ -67,12 +67,12 @@ def test_the_host_can_switch_until_the_first_hand():
     t, new = make(3), {"small_blind": 10, "big_blind": 20}
     a, b, c = t.people.values()
     b.stack = b.bought_in = 50  # asked for less than usual
-    b.limit, c.limit, t.bounty = 200, t.starting_stack, 5
+    b.limit, c.limit, t.bounty_card = 200, t.starting_stack, 5
     t.request(digest("late"), SeatRequest(name="Late", stack=30, limit=90), None, NOW)
     assert code(host, t, "settings", cents=True) == "invalid" and not t.cents  # the blinds must come with it
     host(t, "settings", cents=True, stakes=new)
     v = t.view_for(t.host, NOW)
-    assert v["table"]["cents"] is True and t.stakes["big_blind"] == 20 and t.starting_stack == 2000 and t.bounty == 500
+    assert v["table"]["cents"] is True and t.stakes["big_blind"] == 20 and t.starting_stack == 2000 and t.bounty_card == 500
     assert [(p.stack, p.bought_in, p.limit) for p in (a, b, c)] == [(2000, 2000, None), (5000, 5000, 20000), (2000, 2000, 100 * 1000)]
     assert [(r["stack"], r["limit"]) for r in t.requests.values()] == [(3000, 9000)] and all(x["net"] == 0 for x in v["ledger"])
     host(t, "settings", cents=True, stakes=new)  # again: nothing is multiplied twice
@@ -181,9 +181,7 @@ def test_hands_with_cents_add_up(seed):
             t.tick(now)
         elif not all_pass(t, now, rng):
             legal, r = t.hand.legal(), t.hand.legal()["raise"]
-            if pick := legal.get("pick"):
-                move(t, pick["do"], now, cards=list(range(pick["count"])))
-            elif legal["draw"]:
+            if legal["draw"]:
                 move(t, "draw", now, cards=[])
             elif r and rng.random() < .4:
                 move(t, r["kind"], now, amount=rng.randint(r["min"], r["max"]))
@@ -193,7 +191,7 @@ def test_hands_with_cents_add_up(seed):
         assert sum(x["net"] for x in v["ledger"]) == 0
         assert not any(isinstance(x, float) for x in numbers([v["ledger"], v["people"], v["hand"], v["table"]["stakes"], v["rebuys"]]))
     lines, wrong = replay(t.events)
-    assert not wrong and [x["net"] for x in lines] == [x["net"] for x in t.view_for(t.host, now)["ledger"]] or t.hand
+    assert not wrong and lines == t.view_for(t.host, now)["ledger"]
     assert t.events[0]["cents"] is True
 
 

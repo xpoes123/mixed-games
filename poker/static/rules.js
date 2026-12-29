@@ -1,7 +1,12 @@
 // The rules of every game, in the words of the table. Each game the table can deal needs an entry: tests/test_rules.py.
 import { num, rakeLine } from "./money.js";
-import { dialog, el, gameName } from "./panel.js";
-import { FIVES, SPLIT } from "./ending.js";
+import { FACTS, PARTS as PART, STEPS, cardsOf, partName, runsShort, stepName, stepPic } from "./games.js";
+import { mountList, pic } from "./menu.js";
+import { LABEL, nameOf, potOf } from "./builder.js";
+import { factsOf, recipeOf, sentenceOf } from "./mix.js";
+import { button, dialog, el, gameName, shortName } from "./panel.js";
+import { keyOf, splitOf } from "./recipes.js";
+import { starButton } from "./likes.js";
 
 const HOLDEM = "Bet, three cards on the board, bet, a fourth, bet, a fifth, bet.";
 const POT = "The most you can bet is the size of the pot.";
@@ -26,12 +31,12 @@ const RULES = {
   crayfish: ["You get four cards.", "Bet, all five cards on the board, bet, a die, bet, a second die, bet.", "Each die takes out the board card with its number, from the left. 6: none.",
     "A card that is out lies face down. The same number again takes nothing more, so three to five cards are left.", TWO, POT, "When everybody is all in, the hands open first and then the dice are thrown."],
   nlhe: ["You get two cards.", HOLDEM, "Best five of the seven cards win.", "You can bet everything at any time."],
-  pineapple: ["You get three cards.", "Bet, three cards on the board, bet.", "After the flop bet you throw one card away, face down.", "A fourth card on the board, bet, a fifth, bet.",
+  pineapple: ["You get three cards.", "Bet, three cards on the board, bet.", "After the flop bet you throw one card away, face down.", "Everybody does that at the same time.", "A fourth card on the board, bet, a fifth, bet.",
     "Best five of your two cards and the board win.", "You can bet everything at any time."],
   plo: ["You get four cards.", HOLDEM, TWO, POT],
   plo5: ["Omaha with five cards.", HOLDEM, TWO, POT],
   plo6: ["Omaha with six cards.", HOLDEM, TWO, POT],
-  sohe: ["You get six cards. Bet.", "After the first bet you split your cards: two for Hold'em, four for Omaha.", STREETS,
+  sohe: ["You get six cards. Bet.", "After the first bet you split your cards: two for Hold'em, four for Omaha.", "Everybody does that at the same time.", STREETS,
     "Half the pot goes to the best Hold'em hand: the best five of your two cards and the board.", "The other half goes to the best Omaha hand: exactly two of your four cards and three from the board.", POT],
   tictac: ["You get four cards. The board is a square of nine.", "Bet, the four corners, bet, the four edges, bet, the centre, bet.",
     TWO, "The three are one line: a row, a column or a diagonal.", POT],
@@ -60,61 +65,145 @@ const PARTS = {
   "bacc": ["One part for baccarat, with the three of the five that your Omaha hand does not use.", ...BACC],
   "blackjack": ["One part for blackjack, with the three of the five that your Omaha hand does not use.", ...JACK],
 };
-/** What is told of a game. */
-function told(game) {
-  const five = FIVES[game];
-  if (!five) return RULES[game];
-  const parts = SPLIT[five].slice(1), draws = parts.includes("draw");
-  return ["You get seven cards. Bet.", "After the first bet you split your cards.", `Two are for Hold'em, five for ${gameName(five)}.`, `The pot is split in ${["three", "four"][parts.length - 1]} equal parts.`,
+/** What the five cards of SOHE with seven are a hand of, when that is a game with a name. */
+const fiveOf = (id) => { const r = recipeOf(id), five = r?.cards === "sohe5" && keyOf({ ...r, cards: "omaha5", parts: r.parts.filter((p) => p !== "holdem") }); return five && FACTS[five] ? five : null; };
+/** What is told of a game with a name. */
+export function told(game) {
+  if (RULES[game]) return RULES[game];
+  const five = FACTS[game] && fiveOf(game);
+  if (!five) return null;
+  const parts = splitOf(five).slice(1), draws = parts.includes("draw");
+  return ["You get seven cards. Bet.", "After the first bet everybody splits their cards at the same time.", `Two are for Hold'em, five for ${gameName(five)}.`, `The pot is split in ${["three", "four"][parts.length - 1]} equal parts.`,
     ...(draws ? ["Three cards on the board, bet.", "Then the draw, in turn from the left of the button: throw away as many of your five as you like and get new ones. The two for Hold'em stay.", DRAW[3], DRAW[4]] : [STREETS]),
     "One part for the best Hold'em hand: the best five of your two cards and the board.", "One part for the best Omaha hand: exactly two of your five cards and three from the board.", ...parts.flatMap((p) => PARTS[p]),
     ...(draws ? [REUSE("4 players or more")] : []), POT];
 }
 /** The one or two lines that make a game different from what somebody knows, for the first time they are dealt it. Hold'em needs none. Short ones: on a small phone they stand beside a seat. */
-const FIRST = { auction: [2, 3], auctionplo: [2, 3], crayfish: [2, 4], pineapple: [2, 4], plo: [2, 3], plo5: [2, 3], plo6: [2, 3], sohe: [1], ...Object.fromEntries(Object.keys(FIVES).map((game) => [game, [2, 3]])), tictac: [2, 3], tesseract: [2, 3], drawmaha: [5, 7], drawmaha49: [5, 7], pass49: [1, 6], omahabac: [2, 4], omahajack: [2, 4], drawmabacc: [5, 8], drawmajack: [5, 8], tictacbacc: [5, 8] };
-export const firstLines = (game) => FIRST[game]?.map((i) => told(game)[i]);
+const FIRST = { auction: [2, 3], auctionplo: [2, 3], crayfish: [2, 4], pineapple: [2, 5], plo: [2, 3], plo5: [2, 3], plo6: [2, 3], sohe: [1], sobacc: [2, 3], sojack: [2, 3], sodraw: [2, 3], sodrawbacc: [2, 3], tictac: [2, 3], tesseract: [2, 3], drawmaha: [5, 7], drawmaha49: [5, 7], pass49: [1, 6], omahabac: [2, 4], omahajack: [2, 4], drawmabacc: [5, 8], drawmajack: [5, 8], tictacbacc: [5, 8] };
+export function firstLines(game) {
+  const own = !FACTS[game] && recipeOf(game);
+  return own ? [sentenceOf(own).split(". ")[0].replace(/\.?$/, "."), potOf(own)] : FIRST[game]?.map((i) => told(game)[i]);
+}
 
-const ENOUGH = "Nobody can win more than the bank has in front of it.";
+const ENOUGH = "Every bet is paid in full. Who loses more than their chips, the bank or a player, pays the rest from their bankroll: it counts as bought in.";
 /** What the button may deal instead, as the bank: house.js. */
+const ASIDE = "Side bets, if the bank allows them: only with a bet, each up to a fifth of the max bet. They are paid at the end of the round, and even too.";
 const BANK = {
   "blackjack": ["The player with the button is the bank, for one round, and sets the max bet.", "Everybody else bets up to that within 20 seconds, or not. Bets are even amounts.", ENOUGH,
     "Get closer to 21 than the bank, without going over. Aces count 1 or 11, pictures 10.", "Double: twice the bet for one more card, on any first two cards.", "Split: two cards of the same worth become two hands, once. 21 after a split is no blackjack.",
     "The bank looks for a blackjack first. It stands on 17 and more, also with an ace as 11.", "Equal totals: the bet comes back. No insurance.",
-    "Pays 1 to 1, and 3 to 2 for an ace and a ten on the first two cards.", "About even: with perfect play the bank keeps 0.06 % of your bet, playing by feel about 1 %."],
+    "Pays 1 to 1, and 3 to 2 for an ace and a ten on the first two cards.", "About even: with perfect play the bank keeps 0.06 % of your bet, playing by feel about 1 %.", "Book makes the best move by these rules, from your cards and the bank's open one."],
   "baccarat": ["The player with the button is the bank, for one round, and sets the max bet.", "Bet up to that, once, on the player's hand, the banker's hand or a tie. You play no cards yourself.", ENOUGH, "Aces count 1, tens and pictures 0. Only the last digit of the total counts. 9 is the best.",
     "Both hands get two cards. With 8 or 9 on either side, that is all.", "Otherwise the player draws a third card on 0 to 5, and the banker by the usual fixed rules.",
     "On a tie, bets on player and banker come back. But a tie at 0, 1 or 2 wins for the player: this makes up for the banker drawing last.",
     "Player and banker pay 1 to 1. A tie pays 9 to 1, or 11 to 1 when both sides have three cards.", "Even: no bet gains or loses more than 0.05 % on average."],
 };
+/** And with side bets on at this table. */
+const SIDE_BETS = {
+  "blackjack": [ASIDE, "Perfect Pairs: your first two cards have the same rank. Pays 12 to 1, and 24 to 1 for the same card twice.",
+    "21+3: your first two cards and the bank's open one together. A flush pays 9 to 1, a straight 10, three of a kind 14 and a straight flush 19."],
+  "baccarat": [ASIDE, "Player pair and Banker pair: the first two cards of that side have the same rank. Pays 16 to 1. A ten and a king are no pair."],
+};
 const BOMB = ["Everybody puts in the same amount. There are no blinds.", "Nobody bets before the first board cards. Then the hand goes on as usual."];
+
+const ANY = ["It is always No Limit Hold'em, whatever game was picked. The best five of all your cards and the board count.", "Nobody bets before the flop. Then the hand goes on as usual."];
+const UNEVEN = ["Nobody has to match a bigger number. Everybody still in plays for all of it.", "With too few chips for your number you put in what you have, and win no more than that from each."];
+/** Bombs in which everybody's die says something: the setting bomb_dice. */
+const DICED = {
+  both: ["Everybody's die is thrown at once, before the deal.", "Your number is how many big blinds you put in, and how many cards you get.", ...UNEVEN, ...ANY],
+  pay: ["Everybody's die is thrown at once, before the deal.", "Your number is how many big blinds you put in.", ...UNEVEN, BOMB[1]],
+  cards: ["Everybody puts in the same amount. Then everybody's die is thrown at once.", "Your number is how many cards you get.", ...ANY],
+};
 
 const DOUBLED = ["Two boards are dealt together, street by street.", "Each part of the pot that needs the board is halved: one half for the best hand with the first board, one for the second.",
   "What needs no board, like five cards in hand, is one part as always.", "In Tic Tac Tomaha and Tic Tac Drawmabacc two squares lie side by side. A line is always in one of them.", "It is never run twice. Tic Tac Tesseract, SOHE Drawmaha and SOHE Drawmabacc have no double board."];
 const STRADDLE = ["The player left of the big blind may put in twice the big blind before the cards are dealt.", "They act last before the flop. The first raise is to at least twice the straddle.",
-  "Say so ahead: Settings, Straddle when I can.", "Not with two players, and not in a bomb pot."];
+  "Say so ahead: Settings, You, Straddle when I can.", "Not with two players, and not in a bomb pot."];
 
 const ROLL = ["On the river, if your call or fold would end the hand, you may let a number decide. Say how likely the call is and press Roll.",
   "While this is on, anybody facing that bet may open the hands of everybody still in. Nobody is asked first. Folded hands stay closed.", "First the hands open, then the number from 1 to 100 comes, for all to see."];
 
 const SIDES = {
-  "bounty": ["7-2 bounty", ["In hold'em, whoever wins a whole pot with a seven and a deuce gets this from everybody else who was dealt in.", "The two cards must be seen. If everybody folded, press Show cards before the next deal.", "Not in a flip."]],
   "bounty_card": ["Bounty card", ["One card is named before each hand. Win with it in your hand and everybody else dealt in pays you this. For half of the pot it is half, and so on.",
-    "The card must be seen: if everybody folded, press Show before the next deal. Thrown away it does not count.", "It stays in the deck, so nobody may have it. You never pay more than you have in front of you. Not in flips or rounds with a bank."]],
+    "The card must be seen: if everybody folded, press Show before the next deal. Thrown away it does not count.", "It stays in the deck, so nobody may have it. Short of chips, you pay the rest from your bankroll. Not in flips or rounds with a bank."]],
   "hot_streak": ["Hot streak", ["Win three hands in a row and everybody else dealt in pays you this. The fourth pays twice as much, the fifth three times, and so on.",
-    "Who gets more than half of the main pot wins the hand. If nobody does, your streak waits. If somebody else does, it is over.", "It is also over when you leave the table. You never pay more than you have in front of you. Flips and rounds with a bank do not count."]],
-  "stand": ["Stand-up", ["Everybody dealt in starts standing. Win more than half of the main pot to sit down.", "All parts, boards and runs count together, side pots do not. With exactly half nobody sits down.", "The last one standing pays this to each other player. Then a new round starts.", "Before a round everybody's chips for losing it are set aside. You get them back when you sit down."]],
-  "squid": ["Squid", ["Each hand has one squid. Win more than half of the main pot to get the squid.", "All parts, boards and runs count together, side pots do not. With exactly half the squid stays, and the next hand is for one more.", "The host sets how many one player can hold. After that they get no more.", "When only one player has no squid, they pay everybody this much for each squid. Then a new round starts.", "Before a round everybody's chips for losing it are set aside. You get them back with your first squid."]],
+    "Who gets more than half of the main pot wins the hand. If nobody does, your streak waits. If somebody else does, it is over.", "It is also over when you leave the table. Short of chips, you pay the rest from your bankroll. Flips and rounds with a bank do not count."]],
+  "stand": ["Stand-up", ["Everybody dealt in starts standing. Win more than half of the main pot to sit down.", "All parts, boards and runs count together, side pots do not. With exactly half nobody sits down.", "The last one standing pays this to each other player. Then a new round starts.",]],
+  "squid": ["Squid", ["Each hand has one squid. Win more than half of the main pot to get it. You can win many.", "All parts, boards and runs count together, side pots do not. With exactly half it stays, and the next hand is for one more.", "The host sets how many a round has, or it is two more than players.", "The round ends when all are gone, or when only one player has none. Everybody without one pays every other player this much for each of their squids. Then a new round starts.", "If everybody has one by then, nobody pays."]],
 };
 const RAKE = ["When a hand ends, this part of the pot goes to nobody at the table. It is taken before the pot is split, so all winners bear their share.", "The cap is for the whole hand, with all side pots, boards and runs. It is rounded down.",
   "No flop, no rake. A bet that nobody called is not counted.", "Not in a flip, and not from the side games or a round with a bank.", "The ledger has a line for it, so that all lines still add up to zero."];
-const ROUND = ["Three players or more. Who comes later waits for the next round. Sitting out, you stay in it.", "Too few chips to set aside: you sit this round out.", "If you leave before you have won, what you set aside goes to the others.", "Flips do not count."];
+const ROUND = ["Three players or more. Who comes later waits for the next round. Sitting out, you stay in it.", "You pay from your stack, and what it does not cover from your bankroll, also past your own limit.", "If you leave before you have won, it costs you the most that anybody can lose in the round.", "Flips do not count."];
 
-/** All of `games` in one list, one of them open. */
-export function showRules(games, open, bomb, straddle = false, table = {}) {
-  const item = (title, lines, on) => el("details", { name: "rules", open: on }, el("summary", {}, title), el("ul", {}, lines.map((x) => el("li", {}, x))));
-  const side = (id, n) => !!n && item(SIDES[id][0] + (n > 0 && n !== true ? `, ${num(n)}` : ""), [...SIDES[id][1], ...(id === "bounty" ? ["You never pay more than you have in front of you."] : ["stand", "squid"].includes(id) ? ROUND : [])], false);
-  const lines = (g) => told(g) || BANK[g];
-  const d = dialog("Rules", el("div", { class: "rules" }, [...games, ...(table.all ? ["blackjack", "baccarat"] : [])].filter(lines).map((g) => item(gameName(g), lines(g), g === open)), bomb && item("Bomb pot", BOMB, false), (table.double || table.all) && item("Double board", DOUBLED, false), straddle && item("Straddle", STRADDLE, false), (table.all || table.roll === "ask") && item("Roll for it", ROLL, false), (table.all || table.rake > 0) && item(`Rake${table.rake ? `, ${rakeLine(table)}` : ""}`, RAKE, false),
-    side("bounty", table.bounty), side("bounty_card", table.bounty_card || table.all), side("hot_streak", table.hot_streak || table.all), side("stand", table.side === "stand" && table.side_amount || table.all), side("squid", table.side === "squid" && table.side_amount || table.all)));
-  d.querySelector("[open]")?.scrollIntoView({ block: "nearest" });
+const suit = { s: "\u2660", h: "\u2665", d: "\u2666", c: "\u2663" };
+const mini = (c, dim) => el("b", { class: `${c[1]}${dim ? " dim" : ""}` }, c[0] === "T" ? "10" : c[0], el("i", {}, suit[c[1]]));
+const minis = (text, square = "") => el("div", { class: `mini ${square}` }, cardsOf(text).map((c) => mini(c)));
+
+const ranOut = (id) => { const p = [2, 3, 4, 5, 6].find((p) => runsShort(id, p)); return p ? el("p", { class: "legend" }, `With ${p} or more players the deck can run out in the draw. Then folded cards and earlier discards are shuffled back in.`) : ""; };
+
+/** The hand from left to right, and one example for each part of the pot. */
+function shown(id) {
+  const g = FACTS[id];
+  if (!g?.ex) return [];
+  const { you, out, board, use } = g.ex, n = g.parts.length, hand = minis(you);
+  if (out) hand.append(mini(out, true));
+  const steps = g.steps.split(" ").map((s) => { const bet = STEPS[s][1]; return el("span", { class: bet ? "bet" : "" }, pic(stepPic(s, id)), stepName(s, id)); });
+  return [el("div", { class: "steps" }, steps), el("p", { class: "legend" }, el("i"), "Then a round of betting"),
+    ranOut(id),
+    el("h3", {}, "If these were the cards"), el("div", { class: "ex" }, el("div", {}, hand, "You"), el("div", {}, minis(board, g.board), "Board")),
+    ...use.map(([own, common, made], k) => el("div", { class: "part" }, el("p", {}, el("b", {}, n > 1 && el("i", {}, `1/${n}`), partName(id, k)), el("span", {}, made)), el("small", {}, PART[g.parts[k]][1]),
+      el("div", { class: "use" }, minis(own), common && "+", common && minis(common))))];
+}
+
+/** A game that somebody put together: the same without example cards. */
+function made(r) {
+  const g = factsOf(r), n = r.parts.length;
+  return [el("p", { class: "kin" }, sentenceOf(r)), el("div", { class: "steps" }, g.steps.split(" ").map((s) => el("span", { class: STEPS[s][1] ? "bet" : "" }, pic(stepPic(s, g)), stepName(s, g)))), el("p", { class: "legend" }, el("i"), "Then a round of betting"), ranOut(keyOf(r)),
+    ...g.parts.map((k, i) => el("div", { class: "part" }, el("p", {}, el("b", {}, n > 1 && el("i", {}, `1/${n}`), LABEL[r.parts[i]])), el("small", {}, PART[k][1]))), el("p", { class: "legend" }, r.limit === "pot" ? POT : "You can bet everything at any time.")];
+}
+
+/** What showRules needs of a state: the games on the list and what else is on at this table. */
+export const rulesOf = (s) => {
+  const t = s.table, drawn = t.choice === "random";
+  return { games: t.games, banks: t.house ? Object.keys(BANK) : [], bomb: (drawn ? t.draw !== "game" : t.bomb > 0) || s.hand?.bomb, straddle: t.straddle, table: { ...t, bomb_dice: s.hand?.by_dice?.kind || t.bomb_dice, double: (drawn ? ["all", "double_bombs"].includes(t.draw) : t.double) || s.hand?.double } };
+};
+
+let shownRules = 0;
+/** The rules of one game, and from there of the others. games, banks: what can be opened from it. table: what is on at the table, `all` for a table that is still to be made.
+    left(): seconds, deal(id): from the question to the button, which goes on behind it. Without `open` it starts with the list. */
+export function showRules({ open, games, banks = [], table = {}, bomb, straddle, left, deal, can = () => false }) {
+  const one = `rules${++shownRules}`; // one open at a time, in this dialog: the last one may still be closing
+  const item = (title, lines, on) => el("details", { name: one, open: on }, el("summary", {}, title), el("ul", {}, lines.map((x) => el("li", {}, x))));
+  const side = (id, n) => !!n && item(SIDES[id][0] + (n > 0 && n !== true ? `, ${num(n)}` : ""), [...SIDES[id][1], ...(["stand", "squid"].includes(id) ? ROUND : [])], false);
+  const agree = ["Each side game starts once everybody who plays has said yes to what it costs.", "Not in any more? Say so under Settings, Yours. It then stops for everybody after the round or the hand.", "Another amount or number asks everybody again."];
+  const more = () => [bomb && item("Bomb pot", BOMB, false), bomb && (DICED[table.bomb_dice] || table.all) && item("Dice bomb", DICED[table.bomb_dice] || DICED.both, false), (table.double || table.all) && item("Double board", DOUBLED, false), straddle && item("Straddle", STRADDLE, false), (table.all || table.roll === "ask") && item("Roll for it", ROLL, false), (table.all || table.rake > 0) && item(`Rake${table.rake ? `, ${rakeLine(table)}` : ""}`, RAKE, false),
+    side("bounty_card", table.bounty_card || table.all), side("hot_streak", table.hot_streak || table.all), side("stand", table.side === "stand" && table.side_amount || table.all), side("squid", table.side === "squid" && table.side_amount || table.all), (table.all || table.side !== "off" && table.side || table.bounty_card || table.hot_streak) && item("Being in", agree, false)].filter(Boolean);
+  const box = el("div", { class: "rules" }), d = dialog("Rules", box), title = d.querySelector("h2"), head = el("div", { class: "ruled" }), lines = (id) => told(id) || BANK[id] && [...BANK[id], ...(table.side_bets || table.all ? SIDE_BETS[id] : [])];
+  d.classList.add("page");
+  title.replaceWith(head);
+  head.append(title);
+  const list = mountList({ pick: (id) => page(id) }), others = el("details", { name: one }, el("summary", {}, "Other games"), list.filter, list.node);
+  let now = null;
+  function page(id) {
+    const own = id && !lines(id) && recipeOf(id);
+    if (id && !lines(id) && !own) return page(null); // no game that can be explained here
+    now = id;
+    title.textContent = own ? nameOf(own) : id ? gameName(id) : "Rules";
+    head.replaceChildren(title, id && !BANK[id] ? starButton(id) : "");
+    list.draw({ games, banks, on: id });
+    others.open = !id || !deal && !!FACTS[id]?.ex; // two presses to any rule
+    const text = id && !own && item("All the rules", lines(id), !FACTS[id]?.ex);
+    box.replaceChildren(...(own ? made(own) : id ? [el("p", { class: "kin" }, FACTS[id].kin), ...shown(id), text] : []), ...(games.length + banks.length > 1 || !id ? [others] : []), ...more());
+    if (id && deal) go.hidden = !can(id);
+    if (id) go.textContent = `Deal ${own ? nameOf(own) : shortName(id)}`;
+    d.scrollTop = 0;
+  }
+  const go = button("", () => { d.close(); deal(now); }, "btn red");
+  if (deal) {
+    const back = button("Back", () => d.close()), tick = () => { if (!d.isConnected) return clearInterval(timer); back.textContent = `Back, ${left()} s`; }, timer = setInterval(tick, 250);
+    d.lastChild.replaceWith(el("div", { class: "foot" }, back, go));
+    tick();
+  } else d.lastChild.classList.add("foot");
+  page(open);
+  return d;
 }

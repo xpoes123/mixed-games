@@ -1,6 +1,7 @@
 /* Blackjack as poker/house.py deals it, written a second time on its own. tools/bank_odds.py compiles, runs and explains it.
    exact: the best play for every hand and bank card, by the cards that are left, without looking at other players' cards. The two hands of a split are worked out one by one,
           which leaves out only that they draw from the same deck.
+   book:  every hand somebody can have before 21, with what is best, second best and so on. value: the same count as `exact`, but by the moves read from stdin and not the best ones.
    sim:   rounds with a fixed way to play, several players and a cap.   same: plays decks given on stdin, so it can be held against the real code. */
 #include <math.h>
 #include <stdint.h>
@@ -68,6 +69,7 @@ static Memo *play(int *h, int hard, int up, int tag) {
   memo[i] = (Memo){k, e, s};
   return memo + i;
 }
+static double split_ev(int *h, int a, int up);
 static double exact(int verbose) {
   double all = 0;
   memo = malloc(SLOTS * sizeof *memo);
@@ -88,14 +90,7 @@ static double exact(int verbose) {
         double d = twice(h, hard, up); if (d > best) best = d, w = 'D';
         if (R.surrender && -.5 > best) best = -.5, w = 'R';
         if (a == b && R.hands > 1) {
-          double s = 0; h[a]--;
-          for (int c = 0; c < 10; c++) if (shoe[c]) {
-            double q = draw_p(c, up); int t = a + 1 + c + 1; shoe[c]--; left_--; h[c]++;
-            double x = !a && !R.aces ? stand(t + 10 * (t <= 11), up) : go_on(h, t, up, 1 + a);
-            if ((a || R.aces) && R.das && t + 10 * (h[0] && t <= 11) != 21) x = max2(x, twice(h, t, up));
-            s += q * x; h[c]--; shoe[c]++; left_++;
-          }
-          h[a]++; s *= 2; if (s > best) best = s, w = 'P';
+          double s = split_ev(h, a, up); if (s > best) best = s, w = 'P';
         }
         if (verbose) printf("%d %d %d %c\n", up + 1, a + 1, b + 1, w);
         e = -bj + (1 - bj) * best;
@@ -104,6 +99,87 @@ static double exact(int verbose) {
     }
   }
   free(memo);
+  return all;
+}
+
+/* ---- the book. A line is: bank card, split card or 0, how many of each card, the moves from the best to the worst: S H D P ---- */
+static uint64_t bookkey(const int *h, int up, int tag) { return handkey(h, tag) * 10 + up; }
+typedef struct { uint64_t key; char move; } Said;
+static Said *said;
+static Said *find(uint64_t k) { size_t i = (k * 0x9E3779B97F4A7C15ull) >> 44; while (said[i].key && said[i].key != k) i = (i + 1) & (SLOTS - 1); return said + i; }
+static void line(int *h, int hard, int up, int tag, int n) {
+  Memo *m = play(h, hard, up, tag);
+  double e[4] = {m->stand, m->hit, 0, 0}; char w[5] = "SHDP"; int k = 2;
+  if (n == 2) { e[k++] = twice(h, hard, up); if (!tag) for (int a = 0; a < 10; a++) if (h[a] == 2) e[k++] = split_ev(h, a, up); }
+  w[k] = 0;
+  for (int i = 1; i < k; i++) for (int j = i; j && e[j] > e[j - 1]; j--) { double x = e[j]; char y = w[j]; e[j] = e[j - 1]; w[j] = w[j - 1]; e[j - 1] = x; w[j - 1] = y; }
+  printf("%d %d ", up + 1, tag);
+  for (int i = 0; i < 10; i++) printf("%d%s", h[i], i < 9 ? "," : " ");
+  puts(w);
+}
+static void lines(int *h, int hard, int up, int tag, int n, int from) {
+  if (n >= 2 && hard + 10 * (h[0] && hard <= 11) < 21) line(h, hard, up, tag, n);
+  for (int c = from; c < 10; c++) if (shoe[c] && hard + c + 1 < 21) { shoe[c]--; left_--; h[c]++; lines(h, hard + c + 1, up, tag, n + 1, c); h[c]--; shoe[c]++; left_++; }
+}
+static void book(void) {
+  memo = malloc(SLOTS * sizeof *memo);
+  for (int up = 0; up < 10; up++) {
+    for (int i = 0; i < 10; i++) shoe[i] = R.decks * (i == 9 ? 16 : 4);
+    left_ = 52 * R.decks - 1; shoe[up]--; memset(memo, 0, SLOTS * sizeof *memo);
+    int h[10] = {0};
+    lines(h, 0, up, 0, 0, 0);
+    for (int a = 0; a < 10; a++) { shoe[a] -= 2; left_ -= 2; h[a] = 1; lines(h, a + 1, up, a + 1, 1, 0); h[a] = 0; shoe[a] += 2; left_ += 2; }
+  }
+}
+/* What a hand is worth when every move is the one that was read. */
+static double follow(int *h, int hard, int up, int tag, int n) {
+  if (hard + 10 * (h[0] && hard <= 11) == 21) return stand(21, up);
+  char w = find(bookkey(h, up, tag))->move;
+  if (w == 'S') return stand(hard + 10 * (h[0] && hard <= 11), up);
+  if (w == 'D') return twice(h, hard, up);
+  if (w == 'P') for (int a = 0; a < 10; a++) if (h[a] == 2) return split_ev(h, a, up);
+  if (w != 'H') { fprintf(stderr, "no move for a hand\n"); exit(1); }
+  double e = 0;
+  for (int c = 0; c < 10; c++) if (shoe[c]) {
+    double q = draw_p(c, up); int t = hard + c + 1;
+    if (t > 21) { e -= q; continue; }
+    shoe[c]--; left_--; h[c]++; e += q * follow(h, t, up, tag, n + 1); h[c]--; shoe[c]++; left_++;
+  }
+  return e;
+}
+static int following;
+/* Both hands of a split pair. `h` holds the pair. */
+static double split_ev(int *h, int a, int up) {
+  double s = 0; h[a]--;
+  for (int c = 0; c < 10; c++) if (shoe[c]) {
+    double q = draw_p(c, up), x; int t = a + 1 + c + 1; shoe[c]--; left_--; h[c]++;
+    if (following) x = follow(h, t, up, 1 + a, 2);
+    else {
+      x = !a && !R.aces ? stand(t + 10 * (t <= 11), up) : go_on(h, t, up, 1 + a);
+      if ((a || R.aces) && R.das && t + 10 * (h[0] && t <= 11) != 21) x = max2(x, twice(h, t, up));
+    }
+    s += q * x; h[c]--; shoe[c]++; left_++;
+  }
+  h[a]++;
+  return 2 * s;
+}
+static double value(void) {
+  said = calloc(SLOTS, sizeof *said); following = 1;
+  int up, tag, h[10]; char w[8];
+  while (scanf("%d %d %d,%d,%d,%d,%d,%d,%d,%d,%d,%d %7s", &up, &tag, h, h + 1, h + 2, h + 3, h + 4, h + 5, h + 6, h + 7, h + 8, h + 9, w) == 13) { uint64_t k = bookkey(h, up - 1, tag); Said *x = find(k); x->key = k; x->move = w[0]; }
+  double all = 0;
+  for (up = 0; up < 10; up++) {
+    for (int i = 0; i < 10; i++) shoe[i] = R.decks * (i == 9 ? 16 : 4);
+    left_ = 52 * R.decks; double pu = (double)shoe[up] / left_; shoe[up]--; left_--;
+    for (int a = 0; a < 10; a++) for (int b = a; b < 10; b++) {
+      double p = pu * shoe[a] / left_ * (shoe[b] - (a == b)) / (left_ - 1) * (a == b ? 1 : 2);
+      shoe[a]--; shoe[b]--; left_ -= 2;
+      int no = up == 0 ? 9 : up == 9 ? 0 : -1; double bj = no < 0 ? 0 : (double)shoe[no] / left_;
+      int c[10] = {0}; c[a]++; c[b]++;
+      all += p * (!a && b == 9 ? 1.5 * (1 - bj) : -bj + (1 - bj) * follow(c, a + b + 2, up, 0, 2));
+      shoe[a]++; shoe[b]++; left_ += 2;
+    }
+  }
   return all;
 }
 
@@ -205,6 +281,8 @@ int main(int argc, char **argv) {
   if (argc < 8) return 2;
   R = (Rules){atoi(argv[2]), atoi(argv[3]), atoi(argv[4]), atoi(argv[5]), atoi(argv[6]), atoi(argv[7])};
   if (!strcmp(argv[1], "exact")) { printf("%.6f\n", 100 * exact(argc > 8)); return 0; }
+  if (!strcmp(argv[1], "book")) { book(); return 0; }
+  if (!strcmp(argv[1], "value")) { printf("%.6f\n", 100 * value()); return 0; }
   Way way = argv[8][0] == 'c' ? chart : argv[8][0] == 'f' ? friend_ : like_bank;
   int np = atoi(argv[9]), bets[10]; long net[10], cap = atol(argv[10]);
   for (int i = 0; i < np; i++) bets[i] = 100;

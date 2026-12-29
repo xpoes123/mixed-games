@@ -151,12 +151,6 @@ def test_not_at_a_practice_table():
     assert view(t)["phones"] == []
 
 
-def test_the_page_names_only_real_games():
-    source = (Path(games_mod.__file__).parent / "static/panel.js").read_text()
-    named = re.findall(r'"(\w+)"', re.search(r"const CROWDED = \[(.*?)\]", source)[1])
-    assert "tictacbacc" in named and set(named) <= {*games_mod.READY, "tesseract"}
-
-
 def test_who_watches_hears_nothing_of_phones(s):
     a, b = table(s, 2)
     w = watch(a)

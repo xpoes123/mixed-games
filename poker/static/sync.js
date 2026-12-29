@@ -68,11 +68,11 @@ export function untold(state, before, hand) {
   for (const w of hand.wins) { const p = was(hand.players, "seat", w.seat); pot.set(p.person, pot.get(p.person) - w.amount); }
   // A bet nobody called is back in its stack already, which is not told either.
   if (before.hand?.hand === hand.hand) for (const p of before.people) if (pot.has(p.id)) pot.set(p.id, hand.roll ? p.stack : Math.min(p.stack, pot.get(p.id)));
-  return { ...state, choosing: null, next_hand_at: null, rebuy_wait: null, shown: {}, rabbit: null,
+  return { ...state, choosing: null, next_hand_at: null, rebuy_wait: null, shown: {}, rabbit: null, see: null,
     table: { ...state.table, status: state.table.status === "waiting" ? before.table.status : state.table.status }, // it waits because somebody is broke
     hand: { ...hand, done: false, wins: [], rake: 0, to_act: null },
     people: state.people.map((p) => (pot.has(p.id) ? { ...p, stack: pot.get(p.id), sitting_out: p.stack ? p.sitting_out : !!was(before.people, "id", p.id)?.sitting_out } : p)),
-    ledger: state.ledger?.filter((r) => r.person !== "rake" || was(before.ledger || [], "person", "rake")).map((r) => { const old = (r.person === "rake" || pot.has(r.person) || state.pays?.length) && was(before.ledger || [], "person", r.person); return old ? { ...r, bought_in: old.bought_in, stack: old.stack, net: old.net } : r; }),
+    ledger: state.ledger?.filter((r) => r.person !== "rake" || was(before.ledger || [], "person", "rake")).map((r) => { const old = (r.person === "rake" || pot.has(r.person) || state.pays?.length) && was(before.ledger || [], "person", r.person); return old ? { ...r, bought_in: old.bought_in, stack: old.stack, net: old.net, side: old.side } : r; }),
     rebuys: (state.rebuys || []).filter((r) => r.person === state.you.id || was(before.rebuys || [], "person", r.person)), // asking for chips tells who lost
     bankrolls: (state.bankrolls || []).filter((r) => r.person === state.you.id || was(before.bankrolls || [], "person", r.person)),
     log: state.log.filter((l) => l.at <= before.now),
@@ -81,7 +81,7 @@ export function untold(state, before, hand) {
 
 /** The same for the end of a round with a bank: stacks, ledger and lines from before it. */
 function untoldRound(state, before, round) {
-  const was = (list, id) => (before[list] || []).find((x) => (x.id ?? x.person) === id), back = (x) => ({ stack: x.stack, ...("net" in x && { bought_in: x.bought_in, net: x.net }) });
+  const was = (list, id) => (before[list] || []).find((x) => (x.id ?? x.person) === id), back = (x) => ({ stack: x.stack, ...("net" in x && { bought_in: x.bought_in, net: x.net, side: x.side }) });
   const dealt = (id) => round.players.some((p) => p.person === id);
   return { ...state, choosing: null, next_hand_at: null, rebuy_wait: null,
     table: { ...state.table, status: state.table.status === "waiting" ? before.table.status : state.table.status },

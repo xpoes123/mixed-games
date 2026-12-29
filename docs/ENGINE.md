@@ -3,8 +3,8 @@
 `from poker.games import GAMES, ORDER, Stakes` and `from poker.engine import Hand, IllegalAction`
 
 - `ORDER` = `["td27", "lhe", "o8", "razz", "stud", "stud8", "nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "sobacc", "sojack", "sodraw", "sodrawbacc", "auction", "auctionplo", "crayfish", "tictac", "tesseract", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc", "pass49"]`. `GAMES[key]["name"]` is the display name.
-- **Only `READY` = `["nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "sobacc", "sojack", "sodraw", "sodrawbacc", "auction", "auctionplo", "crayfish", "tictac", "tesseract", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc", "pass49"]` can be played now.** Any other key raises `ValueError("game not ready")`, so offer `READY`, not
-  `ORDER`. Everything below about limit, stud and draw games is the planned shape, coded but not tested.
+- **What can be played is every recipe whose parts go together (docs/MIX.md): the games with a name, `READY`, and those that people put together, by their key, like `s5-9-draw-five`.** `games.game(key)` has the facts of any of them (seats, two boards, the draw ...);
+  the sets `READY`, `SEATS`, `DOUBLE`, `ONCE`, `SPLITS` are the same facts for the named ones only, for tests and tools. Any other key raises `ValueError("game not ready")`. Everything below about limit, stud and draw games is the planned shape, coded but not tested.
 - `Stakes(small_bet=20, ante=4, bring_in=5, small_blind=5, big_blind=10)`. Whole chips.
   Limit games bet `small_bet` early and twice that late; their blinds are `small_bet // 2` and `small_bet`.
   Stud games use `ante` and `bring_in`. NLHE and PLO use `small_blind` and `big_blind`.
@@ -27,15 +27,15 @@
 - `rest_of_board()` gives the rest of the first board, then of the second.
 
 ## Streets on which you pick: Crazy Pineapple, Simultaneous Omaha Hold'em, with six or seven cards
-- A street whose `draw` is a word, `"discard"`, instead of true: no betting, nobody gets a card, everybody in turn acts with `cards` = the positions picked. `engine.PICKS` says how many.
-- `legal()` then has a seventh key, `"pick": {"do": "discard", "count": 1}`; everything else is off. `Hand.usual_pick()` is what to send for somebody who does not choose (`hands.usual`). SECRET.
+- A street whose `draw` is a word, `"discard"`, instead of true: no betting, nobody gets a card, everybody acts with `cards` = the positions picked, at the same time and in any order: `to_act` is None, `to_pass` has the seats still to choose,
+  `turn` and `log` stay as they are until the last one has, `players[].ready` says who has. The same as for the passes of Omaha 49 Pass (`_choosing`, `_choose`). The log then has them in the order of the seats.
+- `legal(seat)` then has a seventh key, `"pick": {"do": "discard", "count": 1}`; everything else is off. `Hand.usual_pick(seat)` is what to send for somebody who does not choose (`hands.usual`). SECRET.
 - `log`: `{"type": "discard", "seat"}`, nothing more. The card leaves `held` and is in no view, its owner's included.
 - `"split"` is the other one, with the cards for one of the two hands: in `sohe` two for Hold'em. They move to the front of `held`, and `players[].split` is true from then on. `_sorted` keeps the two parts apart, so an open hand
   shows the split; until then nobody else is told more than that it was done. The hands are `HoldemTwoHand` and `OmahaFourHand`, `half` is `"holdem"` and `"omaha"`.
 - `games.SPLITS` = `{game: the hand type of the picked cards}`; its `cut` is how many are picked, and nothing else in the engine, the bots or the table knows the number. It is two in all of them.
-- `games.FIVES` = `{game: the game of the other five}`: `sobacc` omahabac, `sojack` omahajack, `sodraw` drawmaha, `sodrawbacc` drawmabacc. Their entries in `GAMES` are made from that game: its hand types without the first
-  two cards (`hands._Rest`) with `HoldemTwoHand` in second place, and its streets after the split. The page does the same in `ending.js` (`FIVES`, `SPLIT`) and `handfile.js`. Another one is one more pair, a
-  hand type for the rest if it has a new one, and its places in `ORDER`, `READY`, `SEATS`, `DOUBLE`, `FAMILY`.
+- With seven cards the other five are a whole game: `sobacc` omahabac, `sojack` omahajack, `sodraw` drawmaha, `sodrawbacc` drawmabacc. The hand types are those without the first two cards (`hands._Rest`), with `HoldemTwoHand` in second
+  place, and the streets of that game follow the split. All of it comes from the recipe.
 - With a draw it comes after the flop's betting: `legal()["draw"]` is `{"max": 5, "open": True, "from": 2}`, and a position before `from` is `bad_cards`.
 - `dump()["v"]` is 2 for these games. Until Dec 28 2026 three of them split 3 and 4 cards, or had no Omaha part: `Hand.load` refuses such a hand, and the server cancels it and gives all bets back.
 - `games.may_reshuffle(game, players, more)` says whether the deck can run out. `static/families.js` has the same as numbers of players; a test compares them and plays every case.
@@ -176,6 +176,10 @@ Streets with a draw are left out, so in the Drawmaha games the five cards dealt 
 `Hand.new(..., bomb=50)`: everyone antes 50, or their whole stack. No blinds; the first street only deals, so the first decision is on the flop, left of the button. `stakes.big_blind`
 is still the smallest bet. `view()["bomb"]` is the amount, `null` in every other hand. Not together with `flip`, and only in games with a board: `ValueError("bad bomb")`.
 
+`Hand.new(..., bomb=10, by_dice="both")`: a dice bomb. Everybody's die is drawn with `secrets` before the deal and sealed behind the game's own dice. `"pay"`: each antes their number times `bomb`; `"cards"`: each gets as many cards as their number;
+`"both"`. The last two only in `nlhe`: `ValueError`. `view()["by_dice"]` has the kind, the seals and all dice from the start. PokerKit trims unequal antes to what others match and makes side pots of them, or with
+`ante_trimming_status=False` puts all of them into one main pot, also for somebody all in with one chip. We use the second, take the parts that only one player could win out before (`paid`), and cut the pots ourselves for those who were short (`cut_pots`).
+
 `Hand.new(..., straddle=True)`: the player left of the big blind also posts twice the big blind, logged as `straddle`, and acts last on the first street. The first raise is to twice the straddle or more; later streets
 have the usual smallest bet. With 3 players or more, more chips than the straddle, blinds and no fixed limit, no `flip` or `bomb`: else `ValueError("bad straddle")`.
 
@@ -185,7 +189,7 @@ every hand still in face up for good: `view()` gives their cards to everyone, al
 ## dump() / load(d)
 SECRET: holds every card. `{"v": 1, "id", "game", "seats": [[seat, stack]], "button", "stakes": {...},
 "ask_runs": false, "flip": null, "bomb": null, "straddle": false, "decks": [{"cards": [52], "salts": [52 hex], "order": [52 ints]}], "actions": [[seat, action, amount, cards]]}`, with the `flag` as a fifth item if there was one.
-`actions` also holds `[null, "runs", 1 or 2, null]` , `[null, "deal", null, null]` and `[null, "open", null, null]`. Dumps without `ask_runs`, `flip`, `bomb` or `straddle` load as false and null.
+A dice bomb also has `"by_dice": "both", "numbers": [{"n": 6, "salt": "…"}]`, and `_dice` behind its `game`, so that an older version refuses it. `actions` also holds `[null, "runs", 1 or 2, null]` , `[null, "deal", null, null]` and `[null, "open", null, null]`. Dumps without `ask_runs`, `flip`, `bomb` or `straddle` load as false and null.
 `load` replays the actions, so a dump must not outlive a rules change: finish live hands before deploying one.
 When `done`, store `view(None)` as history and delete the dump. `view(None)` holds no salt or card beyond what was shown.
 Engine exceptions never carry cards. `RuntimeError("engine: ...")` means a bug: reload the hand from the last stored dump.

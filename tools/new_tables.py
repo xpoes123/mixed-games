@@ -28,7 +28,8 @@ def new_tables(db: sqlite3.Connection, after: int, now: float) -> tuple[list[str
         upto = max(upto, at)
         events = [json.loads(e) for (e,) in db.execute("SELECT event FROM events WHERE tbl=? ORDER BY seq", (tbl,))]
         joins = [e for e in events if e["event"] == "join"]
-        if joins and not any(e["event"] == "close" for e in events):
+        done = next((e["on"] for e in reversed(events) if e["event"] == "finish"), False)
+        if joins and not done and not any(e["event"] == "close" for e in events):
             lines.append(f"{plain(joins[0]['name'])} opened \"{plain(made['title'])}\"" + (f", {len(joins)} at the table" if len(joins) > 1 else ""))
     return lines, upto
 

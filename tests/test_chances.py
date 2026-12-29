@@ -175,7 +175,7 @@ def test_nothing_is_open_before_the_draw(game):
         while not hand.done and hand.waiting != "runs":
             view = hand.view(None)
             if view["street"] in ("preflop", "split", "flop", "corners", "draw"):
-                assert hand.to_act is not None and any(c.get("down") for p in view["players"] for c in p["cards"])
+                assert (hand.to_act is not None or hand.to_pass) and any(c.get("down") for p in view["players"] for c in p["cards"])
                 draws += view["street"] == "draw"
             legal = hand.legal()
             if choose_cards(hand, rng):
@@ -224,6 +224,7 @@ def test_side_pots_in_chips(game, monkeypatch):
     got = node("""
 import { chances } from "%s/chances.js";
 import { readFileSync } from "node:fs";
+performance.now = () => 0; // all 561 boards, as in js(): cut short on a slow machine it is a sample, and off by some per cent
 const [parts, hands, board, pots] = JSON.parse(readFileSync(0, "utf8"));
 console.log(JSON.stringify(await chances(parts, hands, board, [], () => true, pots)));
 """ % STATIC, [parts, hands, board, pots])

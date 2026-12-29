@@ -100,6 +100,22 @@ def test_wrong_origin(s, origin):
     assert e.value.response.status_code == 403
 
 
+@pytest.mark.parametrize("origin", [None, "null", "https://evil.example"])
+def test_another_site_cannot_take_a_seat_or_open_a_practice_table(s, origin):
+    """Everything else about these is right, so only the origin stops them. The same request from our own page then works."""
+    for what in ("pin", "move", "practice"):
+        host, p = Player(s).create().open(), Player(s)
+        body = {"pin": {"name": "Maya", "pin": "135790"}, "move": {"secret": what == "move" and host.do("move")["secret"]}, "practice": {}}[what]
+        path = "/api/practice" if what == "practice" else f"/api/t/{host.code}/{what}"
+        t = s.room(host.code).table
+        wait_for(lambda: not t.events)  # written to the game log, which takes them out of the table
+        tables, before = len(s.server.rooms), json.dumps(t.dump())
+        r = p.http("POST", path, body, origin)
+        assert (r.status_code, r.json()) == (403, {"error": "origin"}) and p.cookie is None, what
+        assert len(s.server.rooms) == tables and json.dumps(t.dump()) == before and not host.closed, what
+        assert p.http("POST", path, body).status_code == 200 and p.cookie, what
+
+
 # --- limits ---
 
 @pytest.mark.parametrize("kind, method, path, body", [

@@ -12,7 +12,7 @@ from test_engine import choose_cards
 from test_privacy_hands import CARD, strings
 from test_privacy_traces import files
 from test_server_helpers import act, actor, site, table, wait_for
-from test_table import NOW, add, code, fold_out, host, make, move, person
+from test_table import NOW, add, all_pass, code, fold_out, host, make, move, person
 
 
 def ask(t, p, hand=None, now=NOW):
@@ -25,7 +25,7 @@ def view(t, p=None):
 
 def to_street(t, street):
     while t.hand.view(None)["street"] != street:
-        choose_cards(t.hand) or move(t, "check" if t.hand.legal()["check"] else "call")
+        all_pass(t) or move(t, "check" if t.hand.legal()["check"] else "call")
 
 
 def salts(x):

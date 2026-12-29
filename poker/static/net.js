@@ -1,7 +1,7 @@
 // HTTP and the table socket. Knows nothing about screens.
 const TRY = 10_000; // a reply that takes longer than this is not coming
 
-const base = (code) => `/api/t/${encodeURIComponent(code)}`;
+export const base = (code) => `/api/t/${encodeURIComponent(code)}`;
 
 async function http(path, options) {
   let r, data;
@@ -17,6 +17,8 @@ async function http(path, options) {
 
 /** {status, title, host}. Rejects with Error(code); code "offline" when nothing answered. */
 export const status = (code) => http(base(code));
+/** {presets: {id: {name, says, settings}}, off}: poker/presets.py */
+export const presets = () => http("/api/presets");
 export const createTable = (body) => http("/api/tables", { method: "POST", body: JSON.stringify(body) });
 /** what: request, pin or move */
 /** A table of your own with bots: {code}. */
@@ -31,14 +33,16 @@ const makeKey = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b)
 /**
  * onState(state): every new state, in order. onOnline(bool): the connection went or came back.
  * onClosed({why, ...status}): it will not reconnect. why is "tabs", "gone" (no such table any more) or "out" (no seat and not watching any more).
- * onThrow({from, to, item}): somebody threw something, now. Said once and never again.
+ * onThrow({from, to, item}): somebody threw something, now. Said once and never again. onBend({hand, at}): how the river is held by whoever peels it.
+ * onEmote({from, emote}): the same for an emote.
+ * onWait({what, ms, of, hand}): how long until your own next emote or throw, see cool.js.
  * hello: messages without an answer that every new connection begins with, as a function that returns them. tell(message) sends one more.
  * clock: gets the server's time from pings and states, see sync.js.
  *
  * A command without an answer is sent again after a reconnect. Its key makes the server do it only once. What belongs to a turn
  * waits for the connection as long as it is the same turn; anything else is given up after 10 seconds.
  */
-export function connect(code, { onState, onClosed, onThrow = () => {}, onOnline = () => {}, hello = () => [], clock }) {
+export function connect(code, { onState, onClosed, onThrow = () => {}, onBend = () => {}, onEmote = () => {}, onWait = () => {}, onOnline = () => {}, hello = () => [], clock }) {
   let ws = null, ready = false, opened = 0, heard = 0; // ready: this socket has given us its first state
   let version = 0, boot = null, nextId = 1, tries = 0, over = false, asking = false;
   let retry = 0, pinger = 0, checker = 0, pings = 0;
@@ -68,6 +72,9 @@ export function connect(code, { onState, onClosed, onThrow = () => {}, onOnline 
       if (m.type === "pong") clock.pong(m.t, m.now);
       else if (m.type === "state") arrived(m);
       else if (m.type === "throw") onThrow(m);
+      else if (m.type === "peel_at") onBend(m);
+      else if (m.type === "emote") onEmote(m);
+      else if (m.type === "wait") onWait(m);
       else if (m.re !== undefined) settle(m.re, m.error, m);
     };
     mine.onclose = (e) => lost(e.code);

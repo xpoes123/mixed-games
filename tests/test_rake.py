@@ -302,7 +302,7 @@ def test_bomb_pots_yes_flips_no():
 
 def test_a_bounty_and_squids_are_not_raked():
     """They go from stack to stack: what leaves the table is only what the hands say."""
-    t = table(4, rake=10, bounty=50, side="squid", side_amount=10, side_cap=1)
+    t = table(4, rake=10, bounty_card=50, side="squid", side_amount=10)
     now, seen = NOW, 0
     for _ in range(12):
         now = deal(t, rest(t, now))
@@ -364,14 +364,3 @@ def test_a_practice_table_has_none():
     m = parse(NewTable, {"title": "T", "name": "P0", "stack": 1000, "pin": "123456", "stakes": {"small_blind": 5, "big_blind": 10}, "games": ["nlhe"]})
     t = Table.create(m, None, digest("0"), Clock(), NOW, ["Bot"])
     assert code(host, t, "settings", rake=5) == "illegal" and t.rake == 0
-
-
-@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
-def test_the_words_on_the_felt_name_the_rake_beside_side_games():
-    """On arrival, wide and narrow. Rake and side games come together, so each of them must be a name and a value."""
-    rake, more = {"rake": 5, "rake_cap": 7}, {"bounty_card": 20, "hot_streak": 10, "side": "stand", "side_amount": 30}
-    got = node(f"return import({json.dumps((ROOT / 'poker/static/money.js').as_uri())}).then((m) => data.map((t) => [m.sidesLine(t), m.sidesLine(t, true)]))",
-               [rake, {**rake, "bounty_card": 20}, {**rake, **more}, more, {}])
-    assert got == [["Rake 5%, up to 7"] * 2, ["Rake 5%, up to 7, Bounty card 20", "Rake\nBounty card"],
-                   ["Rake 5%, up to 7, Bounty card 20, Hot streak 10, Stand-up 30", "3 side games and rake"],
-                   ["Bounty card 20, Hot streak 10, Stand-up 30", "Bounty card\nHot streak\nStand-up"], ["", ""]]

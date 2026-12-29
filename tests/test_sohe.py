@@ -12,10 +12,10 @@ from poker.table import Table
 from test_bomb import settle
 from test_engine import OFF, choose_cards
 from test_engine_playouts import check_hidden_cards_change_nothing, check_views, choose
-from test_pineapple import own
+from test_pineapple import Bare, own
 from test_run_twice import faces, rig
 from test_split_games import paid_from_log
-from test_table import NOW, host, make, move, person
+from test_table import NOW, host, make, move, person, to_the_choice
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
 
@@ -36,21 +36,24 @@ def test_the_streets_one_by_one():
     while not h.done:
         v = h.view(None)
         seen.append((v["street"], len(v["board"]), h.to_act, [p.get("split", False) for p in v["players"]]))
-        if v["street"] == "split":
-            assert h.legal() == OFF | {"pick": {"do": "split", "count": 2}}
-            before = own(h, h.to_act)
-            seat = h.to_act
-            h.act(seat, "split", cards=[4, 1])
-            after = own(h, seat)
-            assert set(after[:2]) == {before[4], before[1]} and set(after[2:]) == {before[i] for i in (0, 2, 3, 5)}
+        if v["street"] == "split":  # everybody at the same time, in any order
+            assert h.legal() == OFF and h.to_pass == [1, 2, 3]
+            before = {seat: own(h, seat) for seat in (1, 2, 3)}
+            for n, seat in enumerate((2, 3, 1)):
+                assert h.legal(seat) == OFF | {"pick": {"do": "split", "count": 2}} and not any(p.get("split") for p in h.view(None)["players"])
+                assert sum(p["ready"] for p in h.view(None)["players"]) == n
+                h.act(seat, "split", cards=[4, 1])
+            for seat, had in before.items():
+                after = own(h, seat)
+                assert set(after[:2]) == {had[4], had[1]} and set(after[2:]) == {had[i] for i in (0, 2, 3, 5)}
         else:
             assert "pick" not in h.legal()
             h.act(h.to_act, "check" if h.legal()["check"] else "call")
     no, yes = [False] * 3, [True] * 3
     assert seen == [("preflop", 0, 3, no), ("preflop", 0, 1, no), ("preflop", 0, 2, no),
-                    ("split", 0, 1, no), ("split", 0, 2, [True, False, False]), ("split", 0, 3, [True, True, False]),
+                    ("split", 0, None, no),
                     *((street, n, s, yes) for street, n in (("flop", 3), ("turn", 4), ("river", 5)) for s in (1, 2, 3))]
-    assert all(e == {"type": "split", "seat": e["seat"]} for e in h.log if e["type"] == "split")
+    assert [e for e in h.log if e["type"] == "split"] == [{"type": "split", "seat": seat} for seat in (1, 2, 3)]
 
 
 def test_only_the_split_counts():
@@ -76,7 +79,7 @@ def test_what_is_refused():
                               ("split", {"cards": [0]}, "bad_cards"), ("split", {"cards": [0, 1, 2]}, "bad_cards"), ("split", {"cards": [0, 0]}, "bad_cards"), ("split", {"cards": [0, 6]}, "bad_cards"),
                               ("split", {"cards": [0, 1], "flag": True}, "bad_cards"), ("split", {"cards": [0, 1], "amount": 5}, "bad_amount")):
         with pytest.raises(IllegalAction) as e:
-            h.act(h.to_act, action, **more)
+            h.act(1, action, **more)
         assert e.value.code == why and h.dump() == before
 
 
@@ -107,11 +110,15 @@ def playout(seed, tally, game="sohe"):
             hand.choose_runs(rng.choice([1, 2])) if hand.waiting == "runs" else hand.deal_next()
             continue
         assert not any(p["shown"] for p in view["players"])
-        if choose_cards(hand, rng):
-            now = own(hand, seat)
-            assert sorted(now) == sorted(hole[seat])
-            hole[seat] = now
-            did.append(seat)
+        if hand.to_pass:
+            while hand.to_pass:
+                assert all(own(hand, s) == hole[s] for s in ring)
+                check_views(Bare(hand), hand.dump(), hole, board)
+                choose_cards(hand, rng)
+            for s in [s for s in ring if s not in folded]:
+                assert sorted(own(hand, s)) == sorted(hole[s])
+                hole[s] = own(hand, s)
+                did.append(s)
         else:
             action, amount = choose(hand.legal(), rng, rng.choice([.1, .3]), rng.choice([0, 1, 3]))
             hand.act(seat, action, amount)
@@ -120,7 +127,7 @@ def playout(seed, tally, game="sohe"):
             twin = Hand.load(json.loads(json.dumps(hand.dump())))
             assert twin.dump() == hand.dump() and all(twin.view(s) == hand.view(s) for s in (None, *seats))
     view, live = hand.view(None), [s for s in ring if s not in folded]
-    assert did == [s for s in ring if s in did]
+    assert [e["seat"] for e in view["log"] if e["type"] == "split"] == did
     paid = paid_from_log(view["log"], ring)
     paid[max(paid, key=paid.get)] = sorted(paid.values())[-2]
     runs = {r: [c["card"] for c in b] for r, b in enumerate(view["boards"], 1)} if "boards" in view else {None: [c["card"] for c in view["board"]]}
@@ -149,18 +156,34 @@ def test_a_flip_needs_no_split():
 def test_the_clock_splits_and_who_left_too():
     t = make(3, games=["sohe"], act_seconds=30, bank_seconds=0)
     host(t, "start")
-    to_the_split(t.hand)
-    first, had = t._actor(), own(t.hand, t.hand.to_act)
-    t.deadline = NOW
-    now = t.next_event(NOW) + .01
+    to_the_choice(t)
+    late, gone, away = (person(t, i) for i in range(3))
+    had, now = {p.seat: own(t.hand, p.seat) for p in (late, gone, away)}, NOW + 30
+    t.command(gone.id, {"type": "leave"}, NOW + 5)
+    assert sorted(t.passing) == sorted([late.id, away.id]) and set(t.passing.values()) == {now}  # one time for all
     t.tick(now)
-    assert t._actor() is not first and set(own(t.hand, first.seat)[:2]) == {had[i] for i in usual("split", had, [])}
-    assert (t.events[-1]["action"], t.events[-1]["by"]) == ("split", "clock")
-    gone = t._actor()
-    t.command(gone.id, {"type": "leave"}, now)
-    assert t.hand.to_act != gone.seat
+    assert t.hand.view(None)["street"] == "flop" and t.passing is None and late.timed_out and away.timed_out
+    assert all(set(own(t.hand, seat)[:2]) == {cards[i] for i in usual("split", cards, [])} for seat, cards in had.items())
+    assert sorted(e["by"] for e in t.events if e["event"] == "act" and e["action"] == "split") == ["clock", "clock", "left"]
     while t.hand:
-        choose_cards(t.hand) or move(t, "check" if t.hand.legal()["check"] else "call", now)
+        move(t, "check" if t.hand.legal()["check"] else "call", now)
+
+
+@pytest.mark.parametrize("game", ["pineapple", "sohe"])
+def test_a_hand_an_older_version_stored_in_the_middle(game):
+    """There it went in turn: the first had chosen, the second was on the clock, and nothing said who is waited for."""
+    t = make(3, games=[game], act_seconds=30, bank_seconds=0)
+    host(t, "start")
+    to_the_choice(t)
+    first = min(t.passing, key=lambda pid: t.hand.seats.index(t.people[pid].seat))
+    pick = t.hand.legal(t.people[first].seat)["pick"]
+    move(t, pick["do"], NOW, t.people[first], cards=list(range(pick["count"])))
+    state, hand = json.loads(json.dumps(t.dump()))
+    t = Table.load(state | {"passing": None, "deadline": NOW + 12}, hand, t.clock, NOW + 100)
+    assert first not in t.passing and set(t.passing.values()) == {NOW + 130} and t.deadline is None
+    t.tick(t.next_event(NOW + 100))
+    assert not t.hand.to_pass and [e["by"] for e in t.events if e.get("action") == pick["do"]][-2:] == ["clock", "clock"]
+    assert [e["seat"] for e in t.hand.log if e["type"] == pick["do"]] == t.hand.seats
 
 
 @pytest.mark.parametrize("game", ["sohe", "sobacc", "sojack"])
@@ -172,7 +195,7 @@ def test_how_somebody_split_reaches_nobody(game):
         d = t.hand.dump()  # the same cards every time
         d["decks"][0] |= {"cards": CARDS, "order": list(range(52)), "salts": [f"{i:032x}" for i in range(52)]}
         t.hand = Hand.load(d | {"id": "h"})
-        to_the_split(t.hand)
+        to_the_choice(t)
         told = {i: [] for i in range(3)}
 
         def look(t):
@@ -180,7 +203,8 @@ def test_how_somebody_split_reaches_nobody(game):
                 told[i].append(t.view_for(person(t, i).id, NOW))
             told.setdefault("events", []).append(json.loads(json.dumps(t.events)))
         for n in range(3):
-            move(t, "split", cards=ways[t._actor().seat][:SPLITS[game].cut])
+            p = person(t, (n + 1) % 3)
+            move(t, "split", who=p, cards=ways[p.seat][:SPLITS[game].cut])
             look(t)
             state, hand = json.loads(json.dumps(t.dump()))
             t = Table.load(state, hand, t.clock, NOW)

@@ -95,7 +95,7 @@ def play(b, base, o, need):
             kind = kind or ("draw" if k["draw"] else "draw_keep" if k.get("draw_keep") else "check" if k["check"] else "call")
             f = f or (({"cards": [1], "open": True} if n % 8 == 5 else {"cards": [0, 1]}) if kind == "draw" else {"keep": False} if kind == "draw_keep" else {})
             send(p, type="act", turn_id=p.s["turn_id"], action=kind, **f)
-            everybody(lambda q: q.s["hand"]["hand"] != hid or q.s["hand"]["done"] or q.s["hand"]["turn"] > turn)
+            everybody(lambda q: q.s["hand"]["hand"] != hid or q.s["hand"]["done"] or q.s["hand"]["turn"] > turn or "legal" not in p.s)  # the last: others still choose, and it stays one turn
 
         leo = actor(); move(leo, "fold"); live = [p for p in pages if p is not leo]
         maya = live[n % 3]; others = [p for p in live if p is not maya]

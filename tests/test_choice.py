@@ -38,7 +38,7 @@ def test_the_button_chooses_before_every_hand():
             assert v["choosing"] == {"seat": p.seat, "deadline": v["choosing"]["deadline"], "games": GAMES, "bomb": None, "double": False, "house": None, "yours": q is p}
             assert v["next_hand_at"] is None and v["table"]["next_game"] is None and v["table"]["hands_left"] is None
         choose(t, game, now)
-        assert t.log[-1]["text"] == f"{p.name} chose {mod.GAMES[game]['name']}"
+        assert t.log[-1]["text"] == f"{p.name} chose {mod.name_of(game)}"
         assert view(t, now=now)["table"]["game"] == game and view(t, now=now)["choosing"] is None
         due(t, now)
         games.append(t.hand.game)
@@ -231,7 +231,7 @@ def test_the_choice_waits_for_a_roll_to_be_shown():
     facing_a_bet(t)
     host(t, "settings", choice="hand")
     offer(t)
-    assert t.choosing["deadline"] == round(t.own_until + 14, 6) and NOW + 34 < t.choosing["deadline"] < NOW + 36 and view(t)["table"]["choice"] == "hand"
+    assert t.choosing["deadline"] == round(t.own_until + 14, 6) and NOW + 31 < t.choosing["deadline"] < NOW + 33 and view(t)["table"]["choice"] == "hand"
 
 
 def test_settings_in_the_middle():
@@ -303,11 +303,14 @@ def test_a_game_picked_ahead_is_dealt_without_asking(always):
     due(t)
     nxt = t._next_button(t._ready())
     other = next(p for p in t.people.values() if p is not nxt)
+    before = json.dumps(view(t, other))
     send(t, nxt, "pick_game", NOW, game="nlhe")
     send(t, nxt, "pick_game", NOW, game="plo5", bomb=True, always=always)  # changed
+    assert json.dumps(view(t, other)) == before  # nobody else sees that something was picked
     assert view(t, nxt)["you"]["pick"] == {"game": "plo5", "bomb": True, "double": False, "always": always} and view(t, other)["you"]["pick"] is None
     fold_out(t)
-    assert not t.choosing and "plo5" not in str({k: v for k, v in view(t, other).items() if k != "table"})
+    seen = view(t, other)
+    assert not t.choosing and seen["docket"] == t.games and "plo5" not in str({k: v for k, v in seen.items() if k not in ("table", "docket")})  # those two have every game of the table
     due(t, t._deal_at())
     assert (t.hand.game, t.hand.bomb, t.people[t.dealt[t.button]]) == ("plo5", 50, nxt)
     assert nxt.pick == ({"game": "plo5", "bomb": True, "double": False, "always": True} if always else None) and "chose" in t.log[-1]["text"]

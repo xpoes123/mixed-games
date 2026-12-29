@@ -1,6 +1,6 @@
-// What the page shows of the side games: stand-up, squid, the 7-2 bounty, the bounty card and the hot streak. Marks at the seats, the squid beside the pot, and who pays whom.
+// What the page shows of the side games: stand-up, squid, the bounty card and the hot streak. Marks at the seats, the squid beside the pot, and who pays whom.
 // table.js mounts it once and gives it its own hands: places, chips, motion. States come in through `state()`.
-import {payLine} from './money.js';
+import {payWords} from './money.js';
 
 const PER = 500; // for everybody who is paid for squids: PAY_SQUIDS in poker/table.py
 const NEXT = 2600; // one payment after the other: PAY there
@@ -9,22 +9,27 @@ const ARMS = 'M8.200 21.500c0 3.200-.9 4.800-3.200 6M10.800 22.800c0 2.600-.3 4.
 const SQUID = `<svg class="squid" viewBox="2 0 20 30" aria-hidden="true"><path d="${FINS}" opacity=".7"/><path d="${BODY}"/><path d="${ARMS}" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round"/><g class="eyes"><circle cx="9.800" cy="19" r="1.250"/><circle cx="14.200" cy="19" r="1.250"/></g></svg>`;
 const STANDS = '<svg viewBox="0 0 10 14" aria-hidden="true"><circle cx="5" cy="2.600" r="2.100"/><path d="M2.200 6h5.600v4H6.700v4H3.300v-4H2.200z"/></svg>';
 const PILE = '<svg class="pile2" viewBox="0 0 14 12" aria-hidden="true"><rect y="8.500" width="14" height="3.200" rx="1.600" opacity=".6"/><rect x=".6" y="4.500" width="14" height="3.200" rx="1.600" opacity=".85"/><rect y=".5" width="14" height="3.200" rx="1.600"/></svg>';
-const FRONT = ['bounty', 'card', 'streak']; // paid from the stack, not from what was set aside
+const FLAME = '<svg class="flame" viewBox="0 0 16 20" aria-hidden="true"><path d="M8.600.6c.5 3.200-1.300 4.700-2.900 6.500C5.100 6.300 4.900 5.400 5 4.300 2.700 6.300 1 9.200 1 12.400 1 16.600 4.100 19.400 8 19.400s7-2.800 7-7C15 7.500 11.900 3.800 8.600.6z"/><path class="core" d="M8.300 9.300c.2 1.900-2.900 3.100-2.900 5.900 0 1.700 1.100 2.900 2.600 2.900s2.700-1.200 2.700-2.900c0-2.500-1.600-4-2.400-5.900z"/></svg>';
+const FRONT = ['bounty', 'card', 'streak', 'see']; // everybody pays one, and it ends no round. 'bounty' is the 7-2 of older versions, here and in payLine
 const NAME = {squid: 'Squid', stand: 'Stand-up'};
 const squids = n => n == 1 ? '1 squid' : n + ' squids';
 
-export function mountSides({stage, seats: P, potEl, calm, fmt, put, mv, slide, mkChips, money, at, zoom, state, hand, rushing, say, more, note}) {
+export function mountSides({stage, seats: P, potEl, calm, fmt, put, mv, slide, mkChips, money, debt, outside, at, zoom, state, hand, rushing, say, speak, more, note}) {
   const stakeEl = document.createElement('div'); stakeEl.className = 'stake at off'; stage.append(stakeEl);
   const moving = () => !calm && !document.hidden && !rushing();
   const plus = n => (n > 0 ? '+' : n < 0 ? '\u2212' : '') + fmt(Math.abs(n));
 
-  /** What the mark at a seat says. x: {kind, won, aside, owe, last, lit} */
+  /** What the mark at a seat says. x: {kind, won, aside, owe, last, lit}. A streak of two and more has its flame, the number, and what one more costs whoever looks. */
   function mark(p, x) {
-    const run = p.run > 1 ? p.run : 0, key = (run ? run + ' ' : '') + (!x ? '' : [x.kind, x.won, x.aside, x.won ? '' : fmt(x.owe || 0), !!x.last, !!x.lit].join()); p.sd.x = x; if (p.sd.key === key) return; p.sd.key = key;
+    const run = p.run > 1 ? p.run : 0, price = run ? next(p) : '', key = (run ? run + ' ' + price + ' ' : '') + (!x ? '' : [x.kind, x.won, x.aside, x.won ? '' : fmt(x.owe || 0), !!x.last, !!x.lit].join()); p.sd.x = x;
+    p.el.classList.toggle('hot', !!run); if (p.sd.key === key) return; p.sd.key = key;
     write(p, x); if (!run) return;
-    // Beside another mark there is less room for it.
-    const e = document.createElement('span'); e.className = 'run'; e.textContent = p.sd.innerHTML ? `${run} wins` : `${run} in a row`; e.onpointerenter = () => { e.title = runs(); }; e.onclick = () => note(runs(), 3600); p.sd.append(e);
+    const e = document.createElement('span'); e.className = 'run'; e.innerHTML = FLAME; const n = document.createElement('b'), t = document.createElement('small'); const w = document.createElement('i'); w.textContent = ' in a row'; n.append(run + ' wins', w); /* not beside another mark: no room */ const [cost, of] = price.split(' you '), you = document.createElement('em'); you.textContent = ' you'; t.append(cost, ...of ? [you, ' ' + of] : []); e.append(n, t);
+    e.setAttribute('role', 'img'); e.setAttribute('aria-label', runs()); e.onpointerenter = () => { e.title = runs(); }; e.onclick = () => note(runs(), 3600); p.sd.append(e);
   }
+  const nth = n => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+  /** What the next win costs you, or brings you. */
+  const next = p => { const S = state(), r = S.streak, n = fmt(r?.next || 0), me = S.people.find(x => x.id == S.you.id), one = nth(p.run + 1); return p.seat === me?.seat ? `${one}: +${n} each` : me && !S.you.sitting_out ? `${one} costs you ${n}` : `${one} costs ${n} each`; };
   function write(p, x) {
     const none = !x || x.won && x.kind == 'stand'; p.sd.classList.toggle('last', !none && !!x.last); p.sd.classList.toggle('lit', !none && !!x.lit);
     if (none) { p.sd.innerHTML = p.sd.title = ''; return; }
@@ -43,6 +48,8 @@ export function mountSides({stage, seats: P, potEl, calm, fmt, put, mv, slide, m
   const over = () => !state().round && hand()?.done && state().pays?.findLast(x => !FRONT.includes(x.kind) && !x.left);
   function seat(p, who) {
     const S = state(); p.run = who ? running(S, p) : 0; if (!who) return mark(p);
+    p.el.classList.toggle('slim', p.run > 1 && !at().big && p.i % 2 == 0 && p.i > 0 && !!hand()?.boards); // two boards reach up to there
+    if (p.run > 1) { const a = p.el.getBoundingClientRect(), room = (p.i < 3 ? a.left : document.documentElement.clientWidth - a.right) / zoom() - 5; p.el.style.setProperty('--out', Math.max(0, Math.min(p.i % 3 == 1 ? 14 : 22, room)) + 'px'); }
     if (S.round) return mark(p, read(S.round, who.id));
     const end = over(), m = end && end.kind == 'squid' && end.moves.find(m => m.to == p.seat); // until the next hand: what was paid for
     mark(p, m ? {kind: 'squid', won: m.squids, lit: true} : null);
@@ -54,12 +61,13 @@ export function mountSides({stage, seats: P, potEl, calm, fmt, put, mv, slide, m
     const S = state(), h = hand(), r = S?.round, q = h?.done && S.squid; if (still && h?.done) gone = h.hand;
     const count = !h || h.kind == 'flip' ? 0 : !h.done ? r?.kind == 'squid' && r.stake : !q ? 0 : gone != h.hand ? q.stake : ['tie', 'outside'].includes(q.why) && r ? r.stake : 0;
     stakeEl.classList.toggle('off', !count); if (!count) return;
-    const n = count > 1 ? count : ''; if (stakeEl.key !== n) { stakeEl.key = n; stakeEl.innerHTML = SQUID + n; stakeEl.title = `This hand is for ${squids(count)}`; }
+    const n = count > 1 ? count : '', left = (h?.done && !still ? stakeEl.left : r?.remain) || 0, key = n + ' ' + left; stakeEl.left = left;
+    if (stakeEl.key !== key) { stakeEl.key = key; stakeEl.innerHTML = SQUID + n + (left ? `<small>${left} left</small>` : ''); stakeEl.title = `This hand is for ${squids(count)}` + (left ? `, ${left} of ${r?.total ?? left} left in the round` : ''); }
     if (h.done && !still && stakeEl.at) return; // it waits where it lay
     const g = at(), w = stakeEl.offsetWidth; let [x, y] = potEl.at || [g.px, g.pot];
     if (!potEl.classList.contains('off') && potEl.textContent) {
       const d = document.createRange(); d.selectNodeContents(potEl); const a = d.getBoundingClientRect(), b = stage.getBoundingClientRect(), z = zoom();
-      if (g.tight) y = (a.top - b.top) / z - 15; else { x = (a.left - b.left) / z - w / 2 - 9; y = ((a.top + a.bottom) / 2 - b.top) / z; }
+      if (g.tight) y = P.some(p => p.i == 2 && p.run > 1) ? (a.bottom - b.top) / z + 16 /* a streak at that seat has the place above */ : (a.top - b.top) / z - 15; else { x = (a.left - b.left) / z - w / 2 - 9; y = ((a.top + a.bottom) / 2 - b.top) / z; }
     }
     put(stakeEl, x - w / 2, y);
   }
@@ -78,9 +86,34 @@ export function mountSides({stage, seats: P, potEl, calm, fmt, put, mv, slide, m
   }
   /** After the hand has been shown: who got the squid or sat down, and their chips back. It takes no time from an ordinary hand. */
   function won(was, now) {
-    const run = [() => { for (const p of P) { const n = running(now, p), more = n > 1 && n > p.run; p.run = n; mark(p, p.sd.x); if (more) pop(p.sd); } }];
+    const run = [() => {
+      for (const p of P) {
+        const n = running(now, p), had = p.run > 1, more = n > 1 && n > p.run; if (had && n < 2) putOut(p);
+        p.run = n; mark(p, p.sd.x); if (more) pop(p.sd);
+      }
+      const t = streakLine(was, now); if (t) { heard = {hand: now.hand?.hand, text: t}; more(t); }
+    }];
     return now.streak || was.streak ? [run, ...given(was, now)] : given(was, now);
   }
+  const nameIn = (S, id) => id == S.you.id ? 'You' : S.people.find(x => x.id == id)?.name;
+  /** Said once: that a streak has begun, or who ended one. */
+  function streakLine(was, now) {
+    const a = was.streak, b = now.streak, same = a && b && a.person == b.person, who = b && nameIn(now, b.person), me = who == 'You';
+    if (a?.won > 1 && b && !same) { const of = a.person == now.you.id ? 'your' : (nameIn(now, a.person) || nameIn(was, a.person)) + '\'s'; return `${who} end${me ? '' : 's'} ${of} streak`; }
+    return b?.won == 2 && !(same && a.won > 1) ? begun(now) : '';
+  }
+  const begun = S => { const who = nameIn(S, S.streak.person); return `${who} ${who == 'You' ? 'have' : 'has'} won 2 in a row. A third win takes ${fmt(S.streak.next)} from everybody`; };
+  let heard = null; // what was said about the streak in the hand that is still on the table
+  const spoken = () => heard && heard.hand == hand()?.hand ? heard.text
+    : hand()?.done && hand().kind != 'flip' && state().streak?.won == 2 && P[state().winner?.seat]?.run == 2 ? begun(state()) : ''; // also on a page that comes later
+  /** The flame goes out where it stood. */
+  function putOut(p) {
+    const f = p.sd.querySelector('.flame'); if (!f || !moving()) return;
+    const a = f.getBoundingClientRect(), b = p.el.getBoundingClientRect(), z = zoom(), e = f.cloneNode(true); e.classList.add('ash'); e.style.left = (a.left - b.left) / z + 'px'; e.style.top = (a.top - b.top) / z + 'px'; p.el.append(e);
+    const done = () => e.remove(); e.animate([{scale: 1, opacity: 1}, {scale: '1.3 1.5', opacity: 1, offset: .25}, {scale: '.5 .1', opacity: 0}], {duration: 500, easing: 'ease-out'}).finished.then(done, done);
+  }
+  /** It flares up once when it pays. */
+  function flare(p) { const f = p.sd.querySelector('.flame'); if (f && moving()) f.animate([{scale: 1}, {scale: '1.9 2.3', offset: .35}, {scale: 1}], {duration: 500, easing: 'ease-out'}); }
   function given(was, now) {
     const r = was.round, q = now.squid; if (!r) return [];
     const payers = new Set((now.pays || []).map(x => x.person)), left = new Map((now.round?.people || []).map(x => [x.person, x.aside]));
@@ -90,14 +123,16 @@ export function mountSides({stage, seats: P, potEl, calm, fmt, put, mv, slide, m
     return [[() => {
       gone = now.hand.hand; if (!p) return stake();
       if (moving() && !stakeEl.classList.contains('off')) {
-        const e = stakeEl.cloneNode(true); stage.append(e); put(e, ...stakeEl.at); const [x, y] = place(p);
-        mv(e, x - stakeEl.offsetWidth / 2, y, {ms: 640, s: .7}).then(() => e.remove());
+        const e = stakeEl.cloneNode(true); e.querySelector('small')?.remove(); stage.append(e); put(e, ...stakeEl.at); const [x, y] = place(p);
+        const from = [...stakeEl.at, 0, 1]; // it grows where it lay, once the chips are away, and then goes to its winner
+        mv(e, from[0], from[1] - 8, {ms: 260, s: 2}).then(() => mv(e, x - stakeEl.offsetWidth / 2, y, {ms: 620, s: .8})).then(() => e.remove());
       }
       stakeEl.classList.add('off');
-    }, p ? 440 : 0], [() => {
+    }, p ? 640 : 0], [() => {
       if (now.round) for (const o of P) { const who = now.people.find(x => x.seat == o.seat); if (o != p) mark(o, who && read(now.round, who.id)); }
-      for (const [s, n] of back) free(P[s], n);
       if (p) { mark(p, {kind: 'squid', won: q.held}); pop(p.sd); }
+    }, p && (back.length || now.pays?.length) ? 700 : 0], [() => { // what was set aside comes back on its own, or the pot looks bigger than it was
+      for (const [s, n] of back) { free(P[s], n); speak(P[s], `+${fmt(n)} back`); }
       if (!now.round) for (const x of now.pays || []) if (!x.left && !FRONT.includes(x.kind) && x.seat != null) mark(P[x.seat], {kind: x.kind, won: 0, aside: r.people.find(o => o.person == x.person)?.aside, owe: x.moves.reduce((n, m) => n + m.amount, 0), last: true});
       stake();
     }]];
@@ -111,34 +146,33 @@ export function mountSides({stage, seats: P, potEl, calm, fmt, put, mv, slide, m
   function pays(L, done = []) {
     const told = sums(done), Q = [];
     const show = s => { const p = P[s]; p.word = plus(told.get(s)); say(p); };
+    // What comes from a bankroll slides in from outside the table, and the seat says it until the next hand.
+    const owe = x => { for (const {seat, amount} of x.bankroll || []) if (seat != null) { debt(P[seat], (P[seat].debt || 0) + amount); if (moving()) slide(mkChips(amount, ...outside(P[seat])), ...at().seats[P[seat].i], 560); } };
     const pay = (x, {from, to, amount}) => {
       if (!amount) return; const g = at(), b = P[to], a = from == null ? null : P[from];
-      const start = !a ? [g.px, g.pot] : FRONT.includes(x.kind) ? g.seats[a.i] : place(a); // set aside, so it comes from there and not from the stack
-      if (moving()) slide(mkChips(amount, ...start), ...g.seats[b.i], 560);
+      if (moving()) slide(mkChips(amount, ...(a ? g.seats[a.i] : [g.px, g.pot])), ...g.seats[b.i], 560);
       b.stack += amount; money(b); told.set(to, (told.get(to) || 0) + amount); show(to);
-      if (a) { told.set(from, (told.get(from) || 0) - amount); show(from); if (FRONT.includes(x.kind)) { a.stack = Math.max(0, a.stack - amount); money(a); } }
+      if (a) { told.set(from, (told.get(from) || 0) - amount); show(from); a.stack = Math.max(0, a.stack - amount); money(a); }
     };
-    L.forEach((x, i) => {
-      const end = i < L.length - 1 ? NEXT : 600, line = () => say(null, payLine(x, state().you.id));
-      if (x.kind != 'squid' || x.left) return Q.push([() => { line(); x.moves.forEach(m => pay(x, m)); }, end]);
+    // Who lost a round pays with all others who did.
+    const ends = x => !FRONT.includes(x.kind) && !x.left, groups = L.filter((x, i) => !ends(x) || L.findIndex(ends) == i).map(x => ends(x) ? L.filter(ends) : [x]);
+    groups.forEach((all, i) => {
+      const x = all[0], end = i < groups.length - 1 ? NEXT : 600, line = () => { say(null, payWords(all, state().you.id)); all.forEach(owe); };
+      if (x.kind != 'squid' || x.left) return Q.push([() => { line(); if (x.kind == 'streak') flare(P[x.seat]); x.moves.forEach(m => pay(x, m)); }, end]);
       Q.push([line, 200]);
       x.moves.forEach((m, k) => Q.push([() => { // their squids light up and are counted, and that is what they get
         const p = P[m.to], count = n => { mark(p, {kind: 'squid', won: n, lit: true}); };
         if (moving() && m.squids > 1) for (let n = 1; n <= m.squids; n++) setTimeout(() => { if (p.sd.classList.contains('lit') || n == 1) count(n); }, (n - 1) * Math.min(90, 360 / m.squids)); else count(m.squids);
-        if (m.squids == 1) pop(p.sd); pay(x, m);
+        if (m.squids == 1) pop(p.sd); for (const y of all) pay(y, y.moves[k]);
       }, k < x.moves.length - 1 ? PER : end]));
     });
     return Q;
   }
 
-  /** Said once when a round starts, or cannot. */
+  /** Said once when a round starts. */
   function news(was, now) {
-    const r = now.round, s = now.short, name = NAME[now.table.side];
-    if (!r) return s && !s.people.length && s.need != was.short?.need ? `No ${name.toLowerCase()} round: too few can cover it` : '';
-    if (was.round || !r.people.some(x => x.aside)) return '';
-    if (s?.people.includes(now.you.id)) return `You can't cover ${fmt(s.need)}: not in this ${name.toLowerCase()} round`;
-    const out = (s?.people || []).map(id => now.people.find(x => x.id == id)?.name).filter(Boolean);
-    return `${NAME[r.kind]}: ${fmt(r.people[0].aside)} set aside each` + (out.length == 1 ? `, without ${out[0]}` : out.length ? `, without ${out.length} players` : '');
+    const r = now.round; if (!r || was.round || !r.people.some(x => x.person == now.you.id)) return '';
+    return `${NAME[r.kind]}: ${r.total ? squids(r.total) + ', at' : 'at'} most ${fmt(r.need)} to lose`;
   }
-  return {seat, stake, follow, won, pays, sum, news, undecided, destroy: () => clearTimeout(later)};
+  return {seat, stake, follow, won, pays, sum, news, undecided: () => undecided() || spoken(), destroy: () => clearTimeout(later)};
 }

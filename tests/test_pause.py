@@ -3,6 +3,7 @@ import random
 
 import pytest
 
+from conftest import sow
 from poker import table as mod
 from poker.games import GAMES, ONCE, READY
 from poker.hands import OwnHighHand, PointsHand, hand_type
@@ -28,9 +29,7 @@ def play(game, street=None, answers=None, fold=False, players=3):
             t.tick(now)
         elif not all_pass(t, now):
             legal = t.hand.legal()
-            if legal.get("pick"):
-                move(t, legal["pick"]["do"], now, cards=t.hand.usual_pick())
-            elif legal["draw"]:
+            if legal["draw"]:
                 move(t, "draw", now, cards=[])
             elif fold and legal["call"]:
                 move(t, "fold", now)
@@ -149,7 +148,7 @@ def test_with_the_bounty_on_every_fold_gives_time_to_show():
     waits = set()
     for seed in range(5):
         random.seed(seed)
-        t = make(3, games=["nlhe"], bounty=20)
+        t = make(3, games=["nlhe"], bounty_card=20)
         host(t, "start")
         while t.hand:
             move(t, "fold")
@@ -170,12 +169,14 @@ def test_a_first_pause_is_as_long_as_before():
     assert t.next_at == NOW + 66
 
 
-def test_a_restart_in_the_middle():
-    t, now = play("omahajack", "preflop")
+def test_a_restart_in_the_middle(monkeypatch):
+    for seed in range(20):  # the first deck after which two still have chips
+        sow(monkeypatch, seed)
+        t, now = play("omahajack", "preflop")
+        if t.next_at is not None:
+            break
     at = t.own_until
-    assert at > now + 6
-    if t.next_at is None:  # one player has everything
-        pytest.skip("nobody left to play")
+    assert at > now + 6 and t.next_at is not None
     t = reload(t, now + 3)
     assert t.next_at == t.own_until == at
     at = t._deal_at()  # a little later when somebody lost everything
@@ -219,4 +220,4 @@ def test_a_roll_has_its_own_time_on_top():
     t = make(3)
     facing_a_bet(t)
     offer(t)
-    assert 20 < t.own_until - NOW < 22
+    assert 17 < t.own_until - NOW < 19  # 7.6 of it for the roll

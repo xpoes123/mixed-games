@@ -1,4 +1,4 @@
-# Hand files, versions 1 to 21
+# Hand files, versions 1 to 23
 
 One JSON format for a finished hand of any of our games: written by the reviewer, read back by the reviewer, by `python -m poker.handfile`
 or by anyone else. Shape: `docs/hand.schema.json`. Code: `poker/static/handfile.js` (browser) and `poker/handfile.py` (command line, full rules).
@@ -44,13 +44,20 @@ refused, and the message says why. A game's name may have 48 characters since th
 **Version 20 adds SOHE with seven cards**: the hand types `omaha_rest`, `own_rest`, `bacc_rest` and `blackjack_rest`, which are `omaha_high`, `own_high`, `bacc_left` and `blackjack_left` with the last five cards, for the
 two for `holdem_two` come first; and a pot of four parts, so up to four `hands`. A `split` names two cards as before, and after a draw the two are still first.
 
-**Version 21 gives Omaha 49 Pass a third part**: the hand type `own_few`, the same sum as `own_points` but the fewest win, and the `half` `few`. The game `pass49` is now `omaha_high`, `own_points`, `own_few`. Writers use `21` for every hand of it, a flip too. All of version 20 is in it.
+**Version 21 gives Omaha 49 Pass a third part**: the hand type `own_few`, the same sum as `own_points` but the fewest win, and the `half` `few`. The game `pass49` is now `omaha_high`, `own_points`, `own_few`. Writers use `21` for every hand of it, a flip too. All of version 18 is in it.
 In a file of an older version `pass49` still has its first two parts only, and such a file stays readable: `tests/hands/pass49-three-passes.json`.
+
+**Version 22 adds the games that people put together** (docs/MIX.md). The `key` may be that of a recipe, like `s5-9-draw-five-bacc`: up to 52 characters, and with a `-` in it only if it is one. The rules stand in the file as for any game and must be exactly those of the recipe, so a reader needs to know no
+recipes to replay it. `name`, up to 140 characters, is what the table called it, or its parts in words. A pot of five parts, so up to five `hands`, and the hand types that were missing: `line_rest`, `line4_rest`, `holdem_two_line` and `holdem_two_line4` (exactly two of your own with a line of the square),
+`line_blackjack`, `line4_bacc`, `line4_blackjack`, the four of those that end in `_rest`, `points_rest` and `few_rest`. `_rest` is always: with the cards that were not picked in the split. In an auction with a split, a draw or passing, a picked card that was open may be any of theirs once somebody throws away or picks `??`: `tests/hands/own-five-parts.json`.
+
+**Version 23 adds dice bombs**: one field, `by_dice`, in a bomb pot in which everybody's die says how much they put in, how many cards they get, or both. Writers use `23` for every such hand. All of version 22 is in it.
 
 | Field | |
 |---|---|
-| `v` | `1`, `2` if the hand was run twice, `3` for the games of version 3, `4` for a bomb pot, `5` for the games of version 5, `6` for those of version 6, `7` for those of version 7, `8` at a table with cents, `9` with a straddle, `10` for those of version 10, `11` for those of version 11, `12` for those of version 12, `13` for those of version 13, `14` for those of version 14, `15` for those of version 15, `16` for those of version 16, `17` for one with rake, `18` for one with an auction, `19` for one with dice. A hand has the highest version that any word in it needs |
+| `v` | `1`, `2` if the hand was run twice, `3` for the games of version 3, `4` for a bomb pot, `5` for the games of version 5, `6` for those of version 6, `7` for those of version 7, `8` at a table with cents, `9` with a straddle, `10` for those of version 10, `11` for those of version 11, `12` for those of version 12, `13` for those of version 13, `14` for those of version 14, `15` for those of version 15, `16` for those of version 16, `17` for one with rake, `18` for one with an auction, `19` for one with dice, `20` for those of version 20, `21` for those of version 21, `22` for a game that somebody put together, `23` for a dice bomb. A hand has the highest version that any word in it needs |
 | `bomb` | from version 4, only in a bomb pot: the ante in chips. Written after `stakes` |
+| `by_dice` | from version 23, only with `bomb`: `{"kind": "both", "numbers": [6, 1, 3]}`, the dice in the order of `seats`. See A dice bomb. Written after `bomb` |
 | `cents` | from version 8, `true` or left out: amounts are hundredths. Written before `button` |
 | `id` | optional. Hand id, up to 40 of `A-Z a-z 0-9 _ -` |
 | `at` | optional. When it was played, epoch ms |
@@ -76,9 +83,9 @@ Never in a file: salts, seals, deck positions, table codes, person ids. There is
 | `key` | `td27 lhe o8 razz stud stud8 nlhe pineapple plo plo5 plo6 sohe sobacc sojack sodraw sodrawbacc auction auctionplo crayfish tictac tesseract drawmaha drawmaha49 omahabac omahajack drawmabacc drawmajack tictacbacc`, or a new one. For a key we know, all rules must be exactly ours (`auctionplo` may have `lots` 3, see version 18). A hand with two boards has its own, like `plo_double` |
 | `limit`, `cap` | `no`, `pot` or `fixed`. `cap`: bets and raises per street in a fixed game, `null` for none |
 | `forced` | `blinds` or `bring_in` (with antes) |
-| `hands` | what wins: one entry, or two for a split pot, high first; from version 5 up to three, from version 20 up to four. `high`, `omaha_high` and `omaha_low8` (exactly two hole cards), `low8`, `low_a5`, `low27`, `badugi`. Version 3: `own_high` (your own five cards), `bacc_left` and `blackjack_left` (what the three cards are worth that the Omaha hand does not use) Version 6: `line_high`: exactly two hole cards and the three of one row, column or diagonal of a square board of nine Version 12: `line_bacc` (as `bacc_left`, after the best line) Version 13: `own_points` (the sum of your own five cards) Version 21: `own_few` (the same, the fewest win) Version 14: `line4_high`: exactly two hole cards and any three neighbours of a square board of sixteen, across, down or diagonally Version 20: `omaha_rest`, `own_rest`, `bacc_rest`, `blackjack_rest` (`omaha_high`, `own_high`, `bacc_left`, `blackjack_left` with the last five of seven cards; the first two are for `holdem_two`) |
+| `hands` | what wins: one entry, or two for a split pot, high first; from version 5 up to three, from version 20 up to four. `high`, `omaha_high` and `omaha_low8` (exactly two hole cards), `low8`, `low_a5`, `low27`, `badugi`. Version 3: `own_high` (your own five cards), `bacc_left` and `blackjack_left` (what the three cards are worth that the Omaha hand does not use) Version 6: `line_high`: exactly two hole cards and the three of one row, column or diagonal of a square board of nine Version 12: `line_bacc` (as `bacc_left`, after the best line) Version 13: `own_points` (the sum of your own five cards) Version 21: `own_few` (the sum of your own five cards, and the fewest win) Version 14: `line4_high`: exactly two hole cards and any three neighbours of a square board of sixteen, across, down or diagonally Version 20: `omaha_rest`, `own_rest`, `bacc_rest`, `blackjack_rest` (`omaha_high`, `own_high`, `bacc_left`, `blackjack_left` with the last five of seven cards; the first two are for `holdem_two`) |
 | `opens` | who acts first on the first street, and on later ones: `position low_card high_card high_hand low_hand` |
-| `streets` | `deal`: cards to each player, `d` down then `u` up. `board`: community cards. `draw`: players may discard first; version 7: `"discard"`, on a street without betting: everybody in turn throws one card away and gets none; version 10: `"split"`, the same, but they say which two cards are for Hold'em; version 16: `"pass3"`, everybody passes three cards on; version 19: `"die"`, a die is thrown before the betting. `bet`: `small` or `big`. Version 3: `none`, on a street with only a draw: no betting, and each player is dealt the new cards before the next one draws |
+| `streets` | `deal`: cards to each player, `d` down then `u` up. `board`: community cards. `draw`: players may discard first; version 7: `"discard"`, on a street without betting: everybody throws one card away and gets none, written in the order of the seats; version 10: `"split"`, the same, but they say which two cards are for Hold'em; version 16: `"pass3"`, everybody passes three cards on; version 19: `"die"`, a die is thrown before the betting. `bet`: `small` or `big`. Version 3: `none`, on a street with only a draw: no betting, and each player is dealt the new cards before the next one draws |
 
 ## Actions
 The names and amounts are those of `hand.log` in docs/API.md. **Added** = chips moved from the stack by this action. **Street total** = the
@@ -158,14 +165,14 @@ A state is the table **after** the action. Objects are keyed by seat number:
 ```js
 {id?, at?, game: "nlhe", stakes: table.stakes, button, me: seat | null,
  players: [{seat, name, stack_start, cards, held?, end?, folded?, shown?}],
- board, boards?, kind?, bomb?, double?, log: hand.log, wins: hand.wins, rake?, shown: {seat: cards}?, complete: true}
+ board, boards?, kind?, bomb?, by_dice?, double?, log: hand.log, wins: hand.wins, rake?, shown: {seat: cards}?, complete: true}
 ```
 - Cards may be strings or the server's card objects; only `card` is read, `{"down": true}` becomes `"??"`. `stack_start` is before the blinds
   (`start` works too). `shown` is `state.shown` (`extra` works too).
 - `cards`: the most you saw of that hand, in the server's order. For stud keep the up cards of players who folded: the server stops sending them.
 - `held`: draw games only, your own cards after each number of draws: `[[before any draw], [after draw 1], ...]`, `null` for what you did not see. Gaps are filled from the entries around them where that is certain;
   otherwise your cards before the last draw stay `"??"`.
-- `boards`, `kind`, `bomb`, `double` and `rake` as in `state.hand`: a hand run twice, a flip, a bomb pot.
+- `boards`, `kind`, `bomb`, `by_dice`, `double` and `rake` as in `state.hand`: a hand run twice, a flip, a bomb pot.
 - `return` is worked out here, since the log has none. `results` too, unless `complete` is `false`.
 - `complete: false`: `log` may stop anywhere or be empty. `board`, `cards`, `wins` and each `end` then go into the `gap`. End stacks that do not add up are dropped.
 
@@ -193,6 +200,12 @@ so in a game with one it is a variant: key `drawmaha_flip`, the rules of `drawma
 **A bomb pot** has `"bomb": 50`. Then every seat posts an `ante` of that much, or its whole stack; there is no `blind`; and nobody acts on the first street, which is there
 for the `deal`s. An ante nobody could match goes back with `return` before the second street. `stakes` keeps the table's blinds, because `big_blind` is still the smallest bet, and
 its `ante` must be 0. Only in games with blinds and a board. It cannot be written as PHH.
+
+**A dice bomb** has `by_dice` too, with one number from 1 to 6 for each seat. `kind`:
+- `"pay"`: a seat's `ante` is its number times `bomb`. `"cards"`: everybody's `ante` is `bomb`, and a seat is dealt as many cards as its number. `"both"`: both.
+- Unequal antes are nobody's bet: they lie in the main pot, nobody has to match them, and everybody still in plays for all of it. Only a seat with too few chips for its number wins from each other seat at most as
+  much as it put in; the rest is a side pot. What only one player could win is not put in at all, so the `ante` of the biggest number can be less than its number says, and there is no `return` for it.
+- With `"cards"` and `"both"` the game is No Limit Hold'em, on one board or two, and the best five of all a seat's cards and the board count.
 
 **A straddle** is `{"type": "straddle", "seat": 4, "amount": 20}` after both blinds. Only the third seat from the button, only twice the big blind, with three players or more, in a game with
 blinds and no fixed limit, never in a bomb pot. The first street then opens left of the straddle, a call costs its amount, and the smallest raise adds as much again. Later streets are as ever.
@@ -335,12 +348,18 @@ At the end a third each for the best Omaha hand, the most points and the fewest.
 {"type":"win","pot":0,"half":"draw","seat":1,"amount":15,"hand":"Four of a kind"}, {"type":"win","pot":0,"half":"bacc","seat":1,"amount":15,"hand":"5"}
 ```
 
+**A dice bomb** (`dicebomb-both.json`): 6, 1 and 3 rolled at 5/10, so 60, 10 and 30 go in and six, one and three cards come out.
+```json
+"bomb":10, "by_dice":{"kind":"both","numbers":[6,1,3]}
+{"type":"ante","seat":1,"amount":60}, {"type":"ante","seat":2,"amount":10}, {"type":"ante","seat":3,"amount":30}
+```
+
 ## Adding a game or an action
 Files already saved must keep loading, unchanged, for good.
 - **A new game** that fits the words above (Big O, badugi, 2-7 single draw, no-limit stud) needs a new `key` and its rules. No new version: files carry
   their rules, so the current reader replays it at once. Add it to `GAMES` in both readers, with a fixture. Never change the rules of a key that is in use:
   a house variant is a new key (`plo5`, `lhe_cap5`).
-- **A new word** (an action, field, hand type, opening rule: a kill pot) makes a new version, as running it twice made `2`, the split pot games `3`, bomb pots `4`, three parts `5`, the square of nine cards `6`, the discard `7`, cents `8`, straddles `9`, the split `10`, two boards all along `11` and passing `16`. Old readers then refuse the file with a clear message
+- **A new word** (an action, field, hand type, opening rule: a kill pot) makes a new version, as running it twice made `2`, the split pot games `3`, bomb pots `4`, three parts `5`, the square of nine cards `6`, the discard `7`, cents `8`, straddles `9`, the split `10`, two boards all along `11`, passing `16` and dice bombs `23`. Old readers then refuse the file with a clear message
   instead of replaying it wrongly. New readers keep reading the older ones by filling in what they meant.
 - An action's meaning, above all what `amount` means, never changes. If it has to, it gets a new name.
 - Both readers, the schema, this page and one good and one broken fixture change in the same commit.

@@ -15,14 +15,15 @@ from poker.table import Clock
 ORIGIN = "https://poker.djiang.xyz"
 STAKES = {"small_bet": 20, "ante": 4, "bring_in": 5, "small_blind": 5, "big_blind": 10}
 FREE = {k: (10**6, 10**6) for k in srv.LIMITS}
-FAST = Clock(turn=30, bank=30, between_hands=0.4)
+NO_WAIT = {"gap": 0, "many": 10**6, "within": 0, "pause": 0}  # between emotes, and between throws
+FAST = Clock(turn=30, bank=30, between_hands=0.4, see=.3, saw=.3)
 
 
 class Site:
     """The app as production runs it, apart from the port and whatever config a test overrides."""
 
     def __init__(self, db, **config):
-        config = {"limits": FREE, "clock": FAST, "idle_seconds": 3600, "away_after": 0.05, **config}
+        config = {"limits": FREE, "cool": NO_WAIT, "clock": FAST, "idle_seconds": 3600, "away_after": 0.05, **config}
         self.config = srv.Config(db=str(db), **config)
         self.app = srv.create_app(self.config)
         options = {**srv.uvicorn_options(self.config), "port": 0}
@@ -76,6 +77,9 @@ class Player:
         self.states: list[dict] = []
         self.pongs: list[dict] = []
         self.throws: list[dict] = []
+        self.bends: list[dict] = []
+        self.emotes: list[dict] = []
+        self.waits: list[dict] = []
         self.closed = None
         self.next_id = 0
 
@@ -133,6 +137,12 @@ class Player:
                     self.pongs.append(m)
                 elif m.get("type") == "throw":
                     self.throws.append(m)
+                elif m.get("type") == "peel_at":
+                    self.bends.append(m)
+                elif m.get("type") == "emote":
+                    self.emotes.append(m)
+                elif m.get("type") == "wait":
+                    self.waits.append(m)
                 else:
                     self.replies[m["re"]] = m
         except ConnectionClosed:
@@ -181,7 +191,12 @@ def join(host: Player, name, **over) -> Player:
 def table(site, n=3, **over) -> list[Player]:
     """A host and n-1 approved players, all connected."""
     host = Player(site, "Maya").create(**over).open()
-    return [host, *(join(host, name) for name in ["Leo", "Priya", "Sam", "Noor", "Kim"][:n - 1])]
+    players = [host, *(join(host, name) for name in ["Leo", "Priya", "Sam", "Noor", "Kim"][:n - 1])]
+    for p in players:
+        for x in p.state["you"]["sides"]:
+            if x["ask"]:
+                p.do("side_answer", terms=x["terms"], ok=True)
+    return players
 
 
 def actor(players):

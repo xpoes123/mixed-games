@@ -17,11 +17,12 @@ def neutral(states):
     out = []
     for s in states:
         s = json.loads(json.dumps(s))
-        for k in ("version", "now", "you", "requests", "pin_locked", "merged", "credits", "comes_back", "phones"):  # the last six are for the host
+        for k in ("version", "now", "you", "requests", "pin_locked", "merged", "credits", "sides_said", "comes_back", "docket", "likes", "phones", "next_settings"):  # the last seven are for the host
             s.pop(k, None)
-        for k in ("most", "legal"):
+        for k in ("most", "legal", "own", "funds"):
             s["house"].pop(k, None)
-        (s["choosing"] or {}).pop("yours", None)
+        for k in ("yours", "house"):  # only who chooses is told how high the max bet may be
+            (s["choosing"] or {}).pop(k, None)
         out.append(s)
     return out
 
@@ -34,14 +35,14 @@ def settled(ref, ps):
 
 @pytest.mark.parametrize("game", house.GAMES)
 def test_rounds_never_leak_a_card(tmp_path, monkeypatch, game):
-    ref, rng, looked = Referee(), random.Random(4), 0
+    ref, rng, looked, sided = Referee(), random.Random(4), 0, []
     ref.watch(monkeypatch)
     with site(tmp_path / "p.db", clock=Clock(between_hands=.1, choose=30)) as s:
-        ps = table(s, 4, games=["nlhe", "plo"], choice="hand", house=True, house_wait=0)
+        ps = table(s, 4, games=["nlhe", "plo"], choice="hand", house=True, house_wait=0, side_bets=True)
         ps[0].do("start")
         for _ in range(10):
             p = wait_for(lambda: next((p for p in ps if (p.state["choosing"] or {}).get("yours")), None))
-            p.do("house_open", game=game, max_bet=p.state["choosing"]["house"]["usual"])
+            p.do("house_open", game=game, max_bet=p.state["choosing"]["house"]["usual"], sides=True)
             wait_for(lambda: all(q.state["house"] and q.state["house"]["phase"] == "bets" for q in ps))
             while True:
                 states = wait_for(lambda: settled(ref, ps))
@@ -49,6 +50,7 @@ def test_rounds_never_leak_a_card(tmp_path, monkeypatch, game):
                 assert all(v == views[0] for v in views), f"two players were told different things: {sorted(set().union(*(differing(views[0], v) for v in views)))}"
                 looked += 1
                 if states[0]["house"]["phase"] == "done":
+                    sided += states[0]["house"]["log"]
                     break
                 n = len(states[0]["house"]["log"])
                 q = next(q for q in ps if (bots.asked(q.state) or ("",))[0].startswith("house_"))
@@ -68,7 +70,7 @@ def test_rounds_never_leak_a_card(tmp_path, monkeypatch, game):
         for path in (f"/api/t/{ps[0].code}", "/healthz", f"/api/t/{ps[0].code}/house"):
             stranger.http("GET", path)
         assert not [v for v in secret if any(v in text for text in stranger.got)] and "blackjack" not in str(stranger.got)
-    assert looked >= 40
+    assert looked >= 40 and any(e.get("sides") for e in sided), "nobody made a side bet, so this shows little"
     for file in tmp_path.iterdir():
         if file.name.startswith("p.db"):
             raw = file.read_bytes().decode("latin1")

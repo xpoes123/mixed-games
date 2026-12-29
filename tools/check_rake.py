@@ -34,10 +34,10 @@ def check(name, out):
         text = lambda q: ev("q=>(document.querySelector(q)?.innerText||'').trim()", q)
         pot = lambda: ev("()=>{const e=document.querySelector('.pot');return e.classList.contains('off')?'':e.textContent}")
         # The host's form.
-        s = p.sim = Sim(); p.still(s.view()); g.keyboard.press("s"); g.get_by_role("tab", name="Host").click(); g.wait_for_timeout(450)
-        form = g.locator("#set-host form"); need(not g.get_by_label("Most for one hand").is_visible(), "a cap without a rake")
+        s = p.sim = Sim(); p.still(s.view()); p.setting("Rake")
+        form = g.locator("#set-form"); need(not g.get_by_label("Most for one hand").is_visible(), "a cap without a rake")
         form.locator("label:has-text('Rake') select").select_option(label="2.5%"); g.get_by_label("Most for one hand").fill("60"); g.get_by_label("Most for one hand").scroll_into_view_if_needed(); g.wait_for_timeout(150); shot("form")
-        form.locator(".btn.white").click(); g.wait_for_timeout(250); need({k: p.sent[-1].get(k) for k in ("rake", "rake_cap")} == {"rake": 2.5, "rake_cap": 60}, f"the form sends {p.sent[-1:]}")
+        form.locator(".btn.white").click(); g.wait_for_timeout(250); need({k: v for k, v in p.sent[-1].items() if k not in ("id", "key", "type")} == {"rake": 2.5, "rake_cap": 60}, f"the form sends {p.sent[-1:]}")
         g.keyboard.press("Escape"); g.wait_for_timeout(300)
         n = 0
         for cents in (False, True):

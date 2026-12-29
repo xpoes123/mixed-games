@@ -8,6 +8,15 @@ import { button, dialog, el, run } from "./panel.js";
 
 const HOST = "host", PLAYERS = "players";
 export const NEWS = [
+  { id: "2026-12-28b", date: "December 28", lines: [
+    "Emotes and a profile picture, both under Chat",
+    "All in? See your outs, and turn the river over yourself in big pots",
+    "Heads up, tap a card of theirs and offer chips to see it",
+  ], host: [
+    "Simple, Home game or Everything: one press in Settings, Host",
+    "Make your own game when you pick one, and dice bombs",
+    "End the game when you are done, and everybody sees who pays whom",
+  ] },
   { id: "2026-12-28", date: "December 28", short: "New games and more since last night.", parts: [
     { title: "New games", rows: [
       ["Auction Hold'em and Omaha", "bid for an open card", { rules: ["auction", "auctionplo"] }],
@@ -67,7 +76,7 @@ export function showNews(s, send) {
   const host = s.you.can.includes("settings"), t = s.table;
   const row = ([bold, rest, o = {}]) => {
     if (o.off?.(t)) return null;
-    const name = !bold ? "" : o.rules ? el("button", { type: "button", class: "link", title: "Rules", onclick: () => showRules(o.rules, o.rules[0], false) }, bold) : el("b", {}, bold);
+    const name = !bold ? "" : o.rules ? el("button", { type: "button", class: "link", title: "Rules", onclick: () => showRules({ games: o.rules, open: o.rules[0] }) }, bold) : el("b", {}, bold);
     const ask = o.ask && !s.you.watching && (o.on?.(t) || asked.has(o.ask) ? el("small", {}, asked.has(o.ask) ? "Asked" : "On") : el("button", { type: "button", class: "btn small", "aria-label": `Ask for it in the chat: ${bold}`,
       onclick: async (e) => { const b = e.currentTarget; if (await run(send("chat", { text: o.ask }), b, "Asked in the chat.")) { asked.add(o.ask); b.textContent = "Asked"; b.disabled = true; } } }, "Ask"));
     return el("li", {}, el("span", {}, name, bold && (bold.endsWith("?") ? " " : ": "), rest), ask);

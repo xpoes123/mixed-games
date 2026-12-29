@@ -58,3 +58,40 @@ def test_what_the_page_says_the_bank_gains(tmp_path):
         pytest.skip("needs gcc")
     mean, error, _ = map(float, odds.run(odds.build(str(tmp_path)), "sim", *odds.OURS, "friend", 1, 0, 4_000_000, 1).split())
     assert abs(mean + EDGE["blackjack"][1]) < 4 * error < .3
+
+
+def test_the_book_is_the_best_play(tmp_path):
+    """The table is what the tool makes now, and whoever plays only by it has the edge docs/SPEC.md gives for the best play."""
+    if not shutil.which("gcc"):
+        pytest.skip("needs gcc")
+    exe = odds.build(str(tmp_path))
+    assert odds.make_book(exe) == odds.BOOK.read_text()
+    assert abs(odds.follow_book(exe) - odds.MEASURED["perfect"]) < .0006
+
+
+def test_the_book_knows_only_what_the_player_sees_and_may_do():
+    """In thousands of real rounds it always names a move that is allowed, and the bank's closed card or the deck changes nothing."""
+    rng, moves = random.Random(4), set()
+    for _ in range(3000):
+        purse = rng.choice([None, 100, 150])
+        r = odds.Round.new("x", "blackjack", [(0, 1000), (1, 1000)], 0, 1000, 10, {0: None, 1: purse and purse // 10})
+        r.bets = {1: [10, "hand"]}
+        r.deal_next()
+        while not r.done:
+            legal = r.legal()
+            assert legal[legal["book"]]
+            other = odds.Round.load(r.dump())
+            other.deck = {**other.deck, "cards": [c if i in {*r.hands[1][0]["cards"], *r.hands[1][-1]["cards"], r.sides["bank"][0]} else "2c" for i, c in enumerate(r.deck["cards"])]}
+            assert other.legal() == legal
+            moves.add(legal["book"])
+            r.act(1, legal["book"])
+    assert moves == {"stand", "hit", "double", "split"}
+
+
+@pytest.mark.parametrize("cards, up, double, split, move", [
+    ("8s 8h", "T", True, True, "split"), ("8s 8h", "T", True, False, "hit"), ("6s 5h", "6", True, False, "double"), ("6s 5h", "6", False, False, "hit"), ("Ts Kh", "6", True, True, "stand"),
+    ("As 7h", "9", True, False, "hit"), ("9s 7h", "T", True, False, "hit"), ("5s 4h 7d", "T", False, False, "stand"),  # the 4 and the 5 that would have helped are gone
+])
+def test_some_pages_of_the_book(cards, up, double, split, move):
+    from poker.house import book
+    assert book(cards.split(), up, double, split, False) == move

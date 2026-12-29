@@ -87,7 +87,7 @@ for (const [name, run] of Object.entries(runs)) {
     const turns = f.states.filter((x) => x.to_act !== null);
     must(same(turns.map((x) => [x.to_act, x.to_call || null]), t.turns), `${at} price to call`);
     for (const x of turns) { const o = R.odds(x); if (o) must(o.need > 0 && o.need < 1 && o.win <= x.pot, `${at} odds ${JSON.stringify(o)} pot ${x.pot}`); }
-    const stop = R.stops(f.states); must(stop.at(-1) === f.states.length - 1 && turns.every((x) => stop.includes(x.n - 1) || f.states[x.n - 1].type === "pass" && f.states[x.n].type === "pass"), `${at} stops`);
+    const stop = R.stops(f.states); must(stop.at(-1) === f.states.length - 1 && turns.every((x) => stop.includes(x.n - 1) || ["pass", "discard", "split"].includes(f.states[x.n].type) && f.states[x.n].type === f.states[x.n - 1].type), `${at} stops`);
     must(f.showdown === t.showdown, `${at} showdown`);
   }
   seen.stats = R.stats(items.map((i) => R.facts(i.hand || R.compile(i.rec), i.rec)));
@@ -167,13 +167,13 @@ def play(seed, monkeypatch, hands=45, **options):
                 continue
             if t.passing:
                 for q in list(t.passing):
-                    count = t.hand.legal(t.people[q].seat)["pick"]["count"]
-                    t.command(q, {"type": "act", "hand": t.hand_id, "turn": t.hand.turn, "action": "pass", "cards": rng.sample(range(5), count)}, now)
+                    pick, many = t.hand.legal(t.people[q].seat)["pick"], len(hand.held[hand.seats.index(t.people[q].seat)])
+                    t.command(q, {"type": "act", "hand": t.hand_id, "turn": t.hand.turn, "action": pick["do"], "cards": rng.sample(range(many), pick["count"])}, now)
                     if t.hand:
                         snap()
                 log = hand.view(None)["log"]
-                last = max(i for i, e in enumerate(log) if e["type"] == "pass")
-                first = max(i for i, e in enumerate(log[:last]) if e["type"] != "pass") + 1
+                last = max(i for i, e in enumerate(log) if e["type"] == pick["do"])
+                first = max(i for i, e in enumerate(log[:last]) if e["type"] != pick["do"]) + 1
                 one["turns"] += [[e["seat"], None] for e in log[first:last + 1]]  # they stand there together, in the order of the table
                 if seat is not None:
                     one["last"] = [c["card"] for q in hand.view(seat)["players"] if q["seat"] == seat for c in q["cards"]] or one["last"]
@@ -187,11 +187,9 @@ def play(seed, monkeypatch, hands=45, **options):
                 snap()
                 continue
             one["turns"].append([p.seat, legal["call"]])
-            if legal["draw"] or legal["draw_keep"] or legal.get("pick"):
+            if legal["draw"] or legal["draw_keep"]:
                 cards = rng.sample(drawable(legal), rng.choice([0, 1, 1, 2, 5])) if legal["draw"] else []
                 what = {"action": "draw", "cards": cards, "open": len(cards) == 1 and rng.random() < .8} if legal["draw"] else {"action": "draw_keep", "keep": rng.random() < .5}
-                if pick := legal.get("pick"):
-                    what = {"action": pick["do"], "cards": rng.sample(range(len(hand.held[hand._player])), pick["count"])}
                 t.command(p.id, {"type": "act", "hand": t.hand_id, "turn": t.hand.turn, **what}, now)
                 if seat is not None:
                     one["last"] = [c["card"] for q in hand.view(seat)["players"] if q["seat"] == seat for c in q["cards"]] or one["last"]

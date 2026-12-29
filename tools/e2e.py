@@ -173,6 +173,8 @@ class Player:
             return
         try:
             got = await r.json()
+            if r.url.endswith("/api/presets"): got = {}  # the same for everybody, says nothing of a table
+            if "/move" in r.url: got.pop("prefs", None)  # their own settings, to who has the link
             extra = set(got) - {"status", "title", "host", "watch", "code", "error", "back"} | set(got.get("back") or {}) - {"stack", "cents"}
         except Exception:
             return  # the page moved on before the body was read
@@ -364,6 +366,7 @@ async def join(w: World) -> str:
     await p.locator("#create").get_by_label("Your name", exact=True).fill("Maya")
     await p.locator("#create").get_by_label("Table name").fill("Friday")
     await p.locator("#create").get_by_label("6-digit PIN").fill("135790")
+    await p.locator("#create").get_by_text("Simple", exact=True).click()
     await p.locator("#create button.white").click()
     await p.wait_for_url("**/t/*")
     w.code = p.url.rsplit("/", 1)[1]
@@ -504,7 +507,7 @@ async def rebuy(w: World) -> str:
     else:
         await w.notice(broke, "You are out of chips.", "Rebuy 1,000")
     if broke is b:
-        await w.notice(a, "Leo asks for 1,000 more chips", "Approve")
+        await w.notice(a, "Leo asks for 1,000", "Approve")
     await broke.until("the chips", lambda s: next(r for r in s["ledger"] if r["person"] == s["you"]["id"])["bought_in"] == 1300)
     for p in (a, b):
         assert sum(r["net"] for r in p.state["ledger"]) == 0, "the ledger does not add up to 0"
@@ -782,9 +785,18 @@ async def watching(w: World) -> str:
 
 
 async def open_panel(p: Player, tab: str) -> None:
-    if not await p.page.get_by_role("tab", name=tab).is_visible():
-        await p.page.get_by_role("button", name="Players").first.click()
-    await p.page.get_by_role("tab", name=tab).click()
+    word, page = p.page.locator(f"#nav-{tab.lower()}"), p.page
+    if await word.is_visible():  # a wide screen: the words at the top are the tabs
+        if await word.get_attribute("aria-expanded") != "true":
+            await word.click()
+    elif tab == "Chat":  # on a phone the button opens the small bar
+        await page.keyboard.press("t")
+    else:
+        if not await page.locator("#tab-players").is_visible():
+            await page.locator("#nav-table").click()
+        await page.locator(f"#tab-{tab.lower()}").click()
+    if tab == "Settings" and await (you := page.locator("#panel .sections").get_by_role("tab", name="You")).is_visible():
+        await you.click()
 
 
 STEPS = {f.__name__: f for f in (join, play, reload, pin, move, rebuy, leave, headsup, roll, alone, split, watching)}
