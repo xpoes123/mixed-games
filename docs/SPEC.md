@@ -28,6 +28,7 @@ One Python 3.12+ process, one uvicorn worker, FastAPI + WebSocket, SQLite, vanil
 | `poker/sidebets.py` | the side bets of those rounds: what wins, what it pays. Pure | nothing |
 | `poker/table.py` | people, join requests, seats, stacks, rotation, timers, `view_for(person)`. No I/O | engine.py |
 | `poker/evening.py` | the end of an evening, the table's side of it: the last round, and who must go when | table.py |
+| `poker/static/limits.js` | from pot limit to no limit: the first bet of more than the pot is asked about on its own button, and the call says "No limit" or "Pot limit". The line is `legal.raise.pot`, the engine's most in pot limit | table.js, recipes.js |
 | `poker/static/call.js` | another game than the hand before: who picked what, and how it differs, large before the first decision | table.js, rules.js |
 | `poker/done.py` | the game is over for good: what still works then, the results, the table after | table.py |
 | `poker/photo.py` | takes a small JPEG apart and puts only the picture together again | nothing |

@@ -240,7 +240,7 @@ def roles(pw, size, out):
     tells = ["Notice when it is your turn"] if g.evaluate("typeof Notification==='function'&&!/Android/.test(navigator.userAgent)&&Notification.permission!=='denied'") else []
     MINE = ["Your next game", "Straddle when I can", "Top up by itself", "Sit out from the next hand", "Appearance", "Amounts in big blinds", "Bet buttons", "When all in, show", *(["Buttons for the left hand"] if p.w < 900 else []), "Messages and emotes at the seats", "Things people throw",
             *(["Keys"] if p.w >= 900 else []), "Sound", "Volume", "Emote sounds", "Your picture", *tells, "Move to another device", "Change your PIN", "What\u2019s new", "Leave table"]
-    HOST = ["Games tonight", "Blinds", "Extras", "Buy-in", "Credit line", "Rake", "Build a game", "Who picks", "Bomb pots", "Dice bombs", "Double board", "Straddles", "Blackjack and baccarat", "Bank again for the same player", "The bank may allow side bets", "Run it twice", "Peel the river", "Roll for the last call",
+    HOST = ["Games tonight", "Blinds", "Extras", "Buy-in", "Credit line", "Rake", "Build a game", "Who picks", "Bomb pots", "Dice bombs", "Double board", "Straddles", "Blackjack and baccarat", "Bank again for the same player", "The bank may allow side bets", "Run it twice", "Peel cards", "Roll for the last call",
             "Show cards to who has folded", "Pay to see cards", "Table name", "Timers", "Lock the table", "Let people watch", "Emotes, pictures, throwing things"]
     g.keyboard.press("s")
     g.wait_for_timeout(400)

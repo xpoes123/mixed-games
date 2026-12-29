@@ -511,11 +511,12 @@ def test_bots_pass_and_play_hands_to_the_end():
             now = t.next_event(now) + .01
             t.tick(now)
             continue
+        sent = False
         states = {p.id: t.view_for(p.id, now) for p in t.people.values()}
         for pid, state in states.items():
             question = bots.asked(state)
-            if question and question[0] in ("act", "rebuy"):
-                m = bots.reply(state, rng)
+            if question and question[0] in ("act", "rebuy", "run_twice", "see_answer"):
+                sent, m = True, bots.reply(state, rng)
                 passes += m.get("action") == "pass"
                 try:
                     t.command(pid, m, now)
@@ -523,6 +524,9 @@ def test_bots_pass_and_play_hands_to_the_end():
                     assert e.code in ("stale", "not_your_turn", "rebuy_pending")
                 if m.get("action") != "pass":
                     break
+        if not sent:  # the clock answers for them
+            now = t.next_event(now) + .01
+            t.tick(now)
     assert passes > 30 and t.hand_number > 5
 
 

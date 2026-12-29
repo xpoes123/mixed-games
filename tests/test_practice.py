@@ -94,10 +94,15 @@ def test_the_table_and_who_gets_in(tmp_path):
 
 def test_bots_play_everything_from_their_own_view_only(tmp_path, monkeypatch):
     """The hard rule, first half: all that ever goes into a bot's head is checked like a message to its seat."""
-    ref, sent, heads, real = Referee(), spy(monkeypatch), [], bots.asked
+    ref, sent, seen, heads, real, pick = Referee(), spy(monkeypatch), set(), [], bots.asked, random.Random(2)
     ref.watch(monkeypatch)
     def asked(state):
-        heads.append(json.dumps(state))
+        if any(x["id"] == state["you"]["id"] and x.get("bot") for x in state["people"]) and (one := hash(text := json.dumps(state))) not in seen:
+            seen.add(one)  # 500 of all of them, each as likely as any other. All together would take 3 GB
+            if len(heads) < 500:
+                heads.append(text)
+            elif (place := pick.randrange(len(seen))) < 500:
+                heads[place] = text
         return real(state)
     monkeypatch.setattr(srv.bots, "asked", asked)
     with site(tmp_path / "p.db", clock=QUICK, bot_pace=.004) as s:
@@ -107,6 +112,7 @@ def test_bots_play_everything_from_their_own_view_only(tmp_path, monkeypatch):
         games, flips = Counter(), 0
         def done():
             nonlocal flips
+            del p.states[:-1], p.got[:-1]
             for h in p.state["history"]:
                 games[h["game"]] += 1
             if t.hand_number > 12 * (flips + 1) and not p.state["flip"]:
@@ -118,9 +124,8 @@ def test_bots_play_everything_from_their_own_view_only(tmp_path, monkeypatch):
     assert {"act:fold", "act:check", "act:call", "act:draw", "act:draw_keep", "run_twice", "flip_join", "choose_game", "rebuy", "house_open", "house_bet"} <= set(did), did
     assert "roll_offer" in did and "roll_answer" not in did, did
     assert any(raw.get("bomb") for raw, _ in sent) and not {why for _, why in sent} - {None, "table_full"}
-    states = [m for m in map(json.loads, dict.fromkeys(heads)) if any(x["id"] == m["you"]["id"] and x.get("bot") for x in m["people"])]
-    assert len(states) > 500
-    for m in HUMAN.sample(states, 500):  # each is compared with every card of every hand
+    assert len(seen) > 500 == len(heads)
+    for m in map(json.loads, heads):  # each is compared with every card of every hand
         ref.hunted.update({m["hand"]["hand"]: (m["rabbit"] or {}).get("by")} if m["hand"] else {})
         ref.check_frame(json.dumps(m), m["you"]["seat"])
 
