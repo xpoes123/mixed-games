@@ -134,7 +134,7 @@ dialog.news[open] { display: flex; flex-direction: column; overflow: hidden; } /
 .news li .link { position: relative; display: inline; min-height: 0; padding: 0; line-height: inherit; text-align: left; } .news li .link::after { content: ""; position: absolute; inset: -6px 0; }
 .news li .btn { flex: none; min-width: 64px; margin: -2.5px 0; } .news li small { flex: none; min-width: 64px; text-align: center; color: var(--muted); }
 .news.news { max-width: 520px; }
-@media (min-width: 700px) { .news.news { max-width: 860px; } .news section { columns: 2; column-gap: 36px; } }
+@media (min-width: 700px) { .news.news { max-width: 860px; } .news section:has(> div + div) { columns: 2; column-gap: 36px; } }
 @media (min-width: 900px) { dialog { margin: auto; border-radius: 12px; } dialog[open] { animation-name: rise; } @keyframes rise { from { translate: 0 14px; opacity: 0; } } }
 .qr { display: block; width: min(260px, 70vw, 44dvh); margin: 16px auto 0; background: #fff; fill: #000; border-radius: 8px; }
 .qr.gone { opacity: .12; }
