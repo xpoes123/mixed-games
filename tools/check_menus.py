@@ -49,12 +49,13 @@ def ask(p, label, games):
     if label == "all":  # whatever of a family is chosen: its tile stays where it is, and what will be dealt is named in full
         spots = lambda: g.locator(".question .grid button").evaluate_all("L=>L.map(b=>[b.offsetLeft,b.offsetTop].join())")
         at = spots()
-        for head, L in (("sohe", {"sobacc": "SOHE Omahabac", "sojack": "SOHE Omahajack", "sodraw": "SOHE Drawmaha", "sodrawbacc": "SOHE Drawmabacc"}), ("auction", {"auctionplo": "Auction PLO"}), ("plo", {"plo5": "PLO5", "plo6": "PLO6"})):
+        for head, L in (("sohe", {"sobacc": "SOHE Omahabac", "sojack": "SOHE Omahajack", "sodraw": "SOHE Drawmaha", "sodrawbacc": "SOHE Drawmabacc"}), ("auction", {"auctionplo": "Auction PLO", "auctionbacc": "Auction Drawmabacc"}), ("plo", {"plo5": "PLO5", "plo6": "PLO6"})):
             g.locator(f".question .tile[data-id={head}]").click()
             for id, name in L.items():
                 g.locator(f".question .told [data-t={id}]").click()
                 p.need(spots() == at and g.locator(".question .told p b").inner_text() == name and not g.evaluate("(()=>{const e=document.querySelector('.question .told p');return e.scrollHeight-e.clientHeight>1||e.scrollWidth-e.clientWidth>1})()"), f"ask-{label} {id}: the tiles move, or its name is not all there")
                 p.need(g.locator(".question .tile[aria-pressed=true] b").inner_text() == ("SOHE" if head == "sohe" else "Auction" if head == "auction" else name), f"ask-{label} {id}: its tile has another name")
+                if id in ("sodrawbacc", "auctionbacc"): p.shot(f"ask-{label}-{id}")
             g.locator(f".question .told [data-t={head}]").click()
         g.locator(".question .tile[data-id=nlhe]").click()
     out = g.evaluate("(()=>{const q=document.querySelector('.question .builder'),b=q.getBoundingClientRect();return{side:[...q.querySelectorAll('*')].some(e=>e.scrollWidth>e.clientWidth+1&&e.clientWidth&&/auto|scroll/.test(getComputedStyle(e).overflowX)),hidden:[...q.querySelectorAll('.tile')].filter(e=>{const r=e.getBoundingClientRect();return r.bottom>b.bottom+1||r.top<b.top-1||r.left<b.left-1||r.right>b.right+1}).map(e=>e.textContent),sizes:[...new Set([...q.querySelectorAll('.tile:not(.long)')].map(e=>[Math.round(e.offsetWidth/4),e.offsetHeight].join('x')))]}})()")

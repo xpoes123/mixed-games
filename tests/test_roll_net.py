@@ -69,6 +69,7 @@ def page(cases):
     [street] = re.findall(r"^  const STREET = .*$", source, re.M)
     return node(f"""import {{ readFileSync }} from "node:fs";
 import {{ byDice, byNumber as cutPots, rakeOf, rakeShares, tooFew }} from "{STATIC}/ending.js";
+import {{ FIVE }} from "{STATIC}/parts.js";
 import {{ gameOf, keyOf as gameKey, recipe, splitOf }} from "{STATIC}/recipes.js";
 import {{ FOUR, LINES, LINES4 }} from "{(STATIC / 'review-worker.js').as_uri()}";
 const gameName = (id) => id;
