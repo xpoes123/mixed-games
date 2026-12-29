@@ -188,12 +188,12 @@ def test_the_worst_that_can_happen_is_covered():
     r = round_("baccarat", players=2, max_bet=n, purses={0: 1000, 1: None, 2: None})
     for s in r.players:
         r.bet(s, n, "player", {"player_pair": r.side_max, "banker_pair": r.side_max})
-    rig(r, "Kh Kc Kd Ks Ac Ad")  # a tie at 1 wins for Player
+    rig(r, "9h Kc 9d Ks")  # a pair on both sides, and Player wins
     r.deal_next()
     assert r.nets() == dict.fromkeys(r.players, n + 32 * r.side_max) and 0 <= r.stacks()[0]
 
 
-TIES = ("Kh Kc Kd Ks 5c 5d", "Kh Kc Kd Ks Ac Ad", "9h 9c Kd Ks", "4h 4c 4d 4s")  # low and long, the same at 1, short at 9, at 8 with two pairs
+TIES = ("Kh Kc Kd Ks 5c 5d", "9h 9c Kd Ks", "4h 4c 4d 4s")  # with six cards, short at 9, at 8 with two pairs
 OTHERS = ("9h Kc 9d Ks", "Kh 9c Kd 9s", "4h Kc 4d 2s", "Kh 4c 2d 4s 5c 5d")
 
 
@@ -224,17 +224,18 @@ def test_the_bank_never_owes_more_than_it_has_in_baccarat(others, sides):
 
 def test_the_tie_has_a_max_of_its_own():
     """From a real evening, in cents: 726.02 and five players. A round number, and the exact one is in nothing that is sent."""
-    assert top_bet("baccarat", 72602, 5) == 14520 and tie_top(72602, 5, 14520) == 1000  # 13.20 is what could be paid
-    assert [tie_top(n * 11, 1, 10**6) for n in (0, 1, 3, 9, 10, 19, 49, 50, 1999, 2000)] == [0, 1, 2, 5, 10, 10, 20, 50, 1000, 2000]
+    assert top_bet("baccarat", 72602, 5) == 14520 and tie_top(72602, 5, 14520) == 1000  # 18.15 is what could be paid
+    assert [tie_top(n * 8, 1, 10**6) for n in (0, 1, 3, 9, 10, 19, 49, 50, 1999, 2000)] == [0, 1, 2, 5, 10, 10, 20, 50, 1000, 2000]
     assert tie_top(72602, 5, 700) == 700 and tie_top(None, 5, 700, True) == 700 == tie_top(72602, 1, 700, True)  # it can pay the max bet too
     r = round_("baccarat", 5, 14520, {0: 72602, 1: 300, **dict.fromkeys(range(2, 6))}, False)
-    assert (r.view()["max_bet"], r.view()["tie_max"]) == (14520, 1000) and "1320" not in json.dumps({k: v for k, v in r.view().items() if k != "seals"})
+    assert (r.view()["max_bet"], r.view()["tie_max"]) == (14520, 1000) and "1815" not in json.dumps({k: v for k, v in r.view().items() if k != "seals"})
     assert r.most(1, "tie") == 300 and r.most(2, "tie") == 1000 and r.most(2, "banker") == 14520
     with pytest.raises(IllegalAction, match="no_room"):
         r.bet(2, 1001, "tie")
     r.bet(2, 1000, "tie")
     assert Round.load(json.loads(json.dumps(r.dump()))).tie_max == 1000
     old = json.loads(json.dumps(round_("baccarat", 2, 40, {0: 1000, 1: None, 2: None}, False).dump()))
+    old["house"] |= {"fee": 0, "game": "baccarat"}
     del old["house"]["tie_max"]  # of the version before: a tie up to the max bet, which was low enough for it
     r = Round.load(old)
     r.bet(1, 40, "tie")
@@ -250,7 +251,7 @@ def test_the_page_works_out_the_same_max_for_a_tie():
     code = source[source.index("  const atSide ="):source.index("  const ev = el(")]
     cases = [(purse, others, n, sides) for purse, others, sides in product((None, 3, 45, 999, 12345, 72602, 10**8), (1, 2, 5), (False, True)) for top in [top_bet("baccarat", purse, others, sides)] for n in {top, top // 3, top // 20} if n]
     asked = [[None if p is None else p // o, o, n, s] for p, o, n, s in cases]
-    script = f"let H, game = 'baccarat'; const sides = {{}}, house = () => H;\n{code}\nconsole.log(JSON.stringify({json.dumps(asked)}.map(([share, others, n, s]) => {{ H = {{ share, others, tie_worst: 11 * others, side_worst: {{ baccarat: 32 * others }} }}; sides.checked = s; return tieMax(n); }})));"
+    script = f"let H, game = 'baccarat'; const sides = {{}}, house = () => H;\n{code}\nconsole.log(JSON.stringify({json.dumps(asked)}.map(([share, others, n, s]) => {{ H = {{ share, others, tie_worst: 8 * others, side_worst: {{ baccarat: 32 * others }} }}; sides.checked = s; return tieMax(n); }})));"
     out = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, check=True).stdout
     assert json.loads(out) == [tie_top(*c) for c in cases]
 

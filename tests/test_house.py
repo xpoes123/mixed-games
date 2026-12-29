@@ -285,18 +285,48 @@ ALL = (20, "player"), (20, "banker"), (20, "tie")
 
 @pytest.mark.parametrize("cards, sides, nets", [  # player, banker, player, banker, then the third ones
     ("9h 3c Kh 4c", (2, 2), (20, -20, -20)),  # a natural: nobody draws
-    ("Kh 3c 6h 4c", (2, 2), (-20, 20, -20)),  # 6 stands, 7 stands
-    ("Kh 3c 6h 2c 4d", (2, 3), (-20, 20, -20)),  # the player stood, so the banker draws on 5: 9
-    ("Kh 3c 6h 2c Ad", (2, 3), (0, 0, 180)),  # 6 and 6
-    ("Kh Kc 2h 6c 2d", (3, 2), (-20, 20, -20)),  # the banker wins with 6
-    ("Kh Kc 2h 2c 8d 8c", (3, 3), (20, -20, 220)),  # a tie at 0: the player's side wins too
-    ("Kh Kc Ah Kd Ad 2c", (3, 3), (20, -20, 220)),  # and at 2
-    ("Kh Kc 2h 2c Ad Ac", (3, 3), (0, 0, 220)),  # at 3 they get their bets back
-    ("Kh Kc 2h 3c 8d", (3, 2), (-20, 20, -20)),  # 3 does not draw against an 8. 0 against 3
+    ("Kh 3c 6h 4c", (2, 2), (-20, 19, -20)),  # 6 stands, 7 stands
+    ("Kh 3c 6h 2c 4d", (2, 3), (-20, 19, -20)),  # the player stood, so the banker draws on 5: 9
+    ("Kh 3c 6h 2c Ad", (2, 3), (0, 0, 160)),  # 6 and 6
+    ("Kh Kc 2h 6c 2d", (3, 2), (-20, 19, -20)),  # the banker wins with 6
+    ("Kh Kc 2h 2c 8d 8c", (3, 3), (0, 0, 160)),  # a tie at 0 is one like any other
+    ("Kh Kc Ah Kd Ad 2c", (3, 3), (0, 0, 160)),
+    ("Kh Kc 2h 2c Ad Ac", (3, 3), (0, 0, 160)),
+    ("Kh Kc 2h 3c 8d", (3, 2), (-20, 19, -20)),  # 3 does not draw against an 8. 0 against 3
 ])
 def test_baccarat(cards, sides, nets):
     r = baccarat(cards, *ALL)
     assert (len(r.sides["player"]), len(r.sides["banker"])) == sides and tuple(r.nets().values()) == nets
+
+
+def test_the_commission_is_rounded_for_the_bank_and_a_bet_of_1_wins_1():
+    for n, wins in {1: 1, 2: 1, 3: 2, 10: 9, 19: 18, 20: 19, 21: 19, 25: 23, 50: 47, 1000: 950}.items():
+        r = baccarat("Kh 3c 6h 4c", (n, "banker"))
+        assert r.nets() == {1: wins} and r.stacks()[0] == 1000 - wins and r.view()["fee"] == 5
+    assert baccarat("9h 3c Kh 4c", (3, "banker"), (3, "player")).nets() == {1: -3, 2: 3}
+
+
+@pytest.mark.parametrize("cards, nets", [  # as test_baccarat was until December 29
+    ("Kh 3c 6h 4c", (-20, 20, -20)), ("Kh 3c 6h 2c Ad", (0, 0, 180)), ("Kh Kc 2h 2c 8d 8c", (20, -20, 220)), ("Kh Kc Ah Kd Ad 2c", (20, -20, 220)), ("Kh Kc 2h 2c Ad Ac", (0, 0, 220))])
+def test_a_round_from_before_the_commission_is_paid_by_its_own_rules(cards, nets):
+    r = Round.new("x", "baccarat", [(s, 1000) for s in range(4)], 0, 1000, 20, dict.fromkeys(range(4)))
+    for s, spot in enumerate(("player", "banker", "tie"), 1):
+        r.bet(s, 20, spot)
+    d = json.loads(json.dumps(r.dump()))
+    del d["house"]["fee"]
+    r = Round.load({"v": 1, "house": {**d["house"], "game": "baccarat"}})
+    assert r.fee == r.view()["fee"] == 0 and r.at_stake(0) == 3 * 11 * 20
+    r = Round.load(json.loads(json.dumps(r.dump())))  # saved once more by this version
+    rig(r, cards)
+    r.deal_next()
+    assert tuple(r.nets().values()) == nets and Round.load(r.dump()).nets() == r.nets()
+
+
+def test_a_version_without_the_commission_cannot_read_such_a_round():
+    """After a rollback it is called off, and nothing is paid by the wrong rules: that version needs `game`, and cancels what it cannot load (server._load). Blackjack goes on there."""
+    r = baccarat("Kh 3c 6h 4c", (100, "banker"))
+    assert "game" not in r.dump()["house"] and Round.load(r.dump()).nets() == {1: 95} and Round.load(r.dump()).game == "baccarat"
+    assert Round.new("x", "blackjack", [(0, 100), (1, 100)], 0, 100).dump()["house"]["game"] == "blackjack"
 
 
 def test_the_bankers_third_card():
@@ -353,7 +383,7 @@ def test_off_until_the_host_allows_it():
     p = t.people[t.choosing["person"]]
     assert view(t)["choosing"]["house"] is None and code(send, t, p, "house_open", game="blackjack", max_bet=100) == "illegal"
     host(t, "settings", house=True)
-    assert view(t)["choosing"]["house"] == {"games": ["blackjack", "baccarat"], "min": 10, "max": house.MAX_BET, "most": {"blackjack": house.MAX_BET, "baccarat": house.MAX_BET}, "usual": 100, "quick": [50, 100, 250], "wait": 0, "others": 2, "edge": house.EDGE, "share": None, "worst": {"blackjack": 8, "baccarat": 2}, "tie_worst": 22,
+    assert view(t)["choosing"]["house"] == {"games": ["blackjack", "baccarat"], "min": 10, "max": house.MAX_BET, "most": {"blackjack": house.MAX_BET, "baccarat": house.MAX_BET}, "usual": 100, "quick": [50, 100, 250], "wait": 0, "others": 2, "edge": house.EDGE, "share": None, "worst": {"blackjack": 8, "baccarat": 2}, "tie_worst": 16,
                                                "sides": {"blackjack": house.MAX_BET, "baccarat": house.MAX_BET}, "side_worst": {"blackjack": 76, "baccarat": 64}}
     assert code(send, t, person(t, 1), "house_open", game="blackjack", max_bet=100) == "forbidden"
     for n in (8, 51):
@@ -777,6 +807,8 @@ def test_a_round_saved_before_there_was_a_max_bet_is_played_to_its_end(game):
         state, hand = json.loads(json.dumps(t.dump()))
         for d in (hand and hand["house"], state["house_next"]):
             (d or {}).pop("max_bet", None)
+        if hand:
+            hand["house"] |= {"fee": 0, "game": game}
         return Table.load(state, hand, t.clock, NOW)
     t = table()
     host(t, "start")

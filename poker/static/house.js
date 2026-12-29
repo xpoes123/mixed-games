@@ -7,12 +7,13 @@ import { snd } from "./sound.js";
 // Seconds before what follows. show_time in poker/house.py adds up the same ones, so change both.
 // shut to lands: baccarat with the cards peeled. A card dealt face down, one opened by the dealer, a peeled one turned over large, and on its way back to its place.
 const PACE = { deal: .11, dealt: .6, hole: .7, draw: .7, side: .5, sides: .4, third: 1.1, result: 1, shut: .25, open: .6, over: .8, lands: .5 };
-const SPOTS = { player: ["Player", "1 to 1", "P"], banker: ["Banker", "1 to 1", "B"], tie: ["Tie", "9 to 1", "T"] };
+const SPOTS = { player: ["Player", "1 to 1", "P"], banker: ["Banker", "0.95 to 1", "B"], tie: ["Tie", "8 to 1", "T"] };
+const OLD_PAYS = { player: "1 to 1", banker: "1 to 1", tie: "9 to 1" }; // a round without h.fee, from before the commission
 /** Side bets, poker/sidebets.py: the name, what it pays, and what it wins with in words. */
 const EXTRAS = { pairs: ["Perfect Pairs", "12 or 24 to 1"], three: ["21+3", "9, 10, 14 or 19 to 1"], player_pair: ["Player pair", "16 to 1"], banker_pair: ["Banker pair", "16 to 1"] };
 const MADE = { pair: "Pair", twin: "Perfect pair", flush: "Flush", straight: "Straight", trips: "Three of a kind", straight_flush: "Straight flush" };
 const aside = (p) => p.side.reduce((n, x) => n + x.amount, 0);
-const LOW_TIE = 2; // up to here a tie wins for the player's side
+const LOW_TIE = 2; // without h.fee: up to here a tie wins for the player's side
 /** Is a hand being played, or a round with a bank? Are you in it? Does it wait for your bet, or your bid in an auction? For everything beside the table. */
 export const midway = (s) => (s.hand ? !s.hand.done : !!s.house && s.house.phase !== "done");
 export const dealtIn = (s) => midway(s) && (s.hand || s.house).players.some((p) => p.person === s.you.id && !p.folded);
@@ -257,13 +258,13 @@ export function mountRound(k) {
     paint(rush);
     k.redraw(S);
   }
-  /** Baccarat: [total] of a tie that wins for the player's side, else null. */
-  const low = () => { const n = h.won === "tie" ? points(h.sides.player.map((c) => c.card)) : 9; return n <= LOW_TIE ? [n] : null; };
+  /** Baccarat before the commission: [total] of a tie that wins for the player's side, else null. */
+  const low = () => { const n = h.won === "tie" && !h.fee ? points(h.sides.player.map((c) => c.card)) : 9; return n <= LOW_TIE ? [n] : null; };
   function outcome() {
     if (h.phase !== "done") return "";
     const me = mine(), bank = h.players.find((p) => p.seat === h.bank), won = h.won && (h.won === "tie" ? low() ? `Tie at ${low()[0]}: Player wins. ` : "Tie. " : `${spotName(h.won)} wins. `) || "";
     if (h.players.every((p) => !p.bet)) return "Nobody bet";
-    if (me && me !== bank && me.bet) return won + (me.side.some((x) => x.net > 0) ? `${me.net > 0 ? `You win ${k.fmt(me.net)}` : me.net < 0 ? `You lose ${k.fmt(-me.net)}` : "You are even"} with the side bets` : me.net > 0 ? `You win ${k.fmt(me.net)}` : me.net < 0 ? `You lose ${k.fmt(-me.net)}` : "Your bet comes back");
+    if (me && me !== bank && me.bet) return won + (me.side.some((x) => x.net > 0) ? `${me.net > 0 ? `You win ${k.fmt(me.net)}` : me.net < 0 ? `You lose ${k.fmt(-me.net)}` : "You are even"} with the side bets` : me.net > 0 ? `You win ${k.fmt(me.net)}${h.fee && me.spot === "banker" && h.won === "banker" ? ` (${h.fee}% commission)` : ""}` : me.net < 0 ? `You lose ${k.fmt(-me.net)}` : "Your bet comes back");
     return `${won}${me === bank ? "You" : "The bank"} ${bank.net > 0 ? `win${me === bank ? "" : "s"} ${k.fmt(bank.net)}` : bank.net < 0 ? `lose${me === bank ? "" : "s"} ${k.fmt(-bank.net)}` : `break${me === bank ? "" : "s"} even`}`;
   }
 
@@ -317,7 +318,7 @@ export function mountRound(k) {
     } else for (const b of sizes.querySelectorAll("button")) b.setAttribute("aria-pressed", "false");
     const b = (label, small, key, n, spot) => el("button", { type: "button", class: `a ${n === 0 ? "no" : spot || "hand"}`, disabled: n !== 0 && !good(spot), onclick: () => place(n, spot) }, el("span", {}, label), small && el("small", {}, small), el("kbd", {}, key));
     const bets = m && bet <= m ? `Bet ${num(bet)}` : m === h.max_bet ? `Max bet ${num(m)}` : h.own != null ? `Your limit allows ${num(m)}` : h.max_bet ? `You have ${num(me.stack + me.bet)}` : `The most is ${num(m)}`, debt = bet > 0 && bet <= m && beyond(bet + total()), over = bet > 0 && bet <= m && !good("player") && `max ${num(h.funds)} in all`; // over: only the side bets are too much
-    spots.replaceChildren(b("No bet", "", "N", 0), ...(h.sides ? Object.entries(SPOTS).map(([id, [name, pays, key]]) => b(name, over || (bet > h.most[id] ? h.most[id] || !m ? `max ${num(h.most[id])}` : "not this time" : debt ? blue(`${num(debt)} bankroll`) : pays), key, null, id)) : [b(bets, over || (debt ? blue(`${num(debt)} from your bankroll`) : total() && bet <= m ? `and ${num(total())} at the side` : ""), "\u21b5", null)]));
+    spots.replaceChildren(b("No bet", "", "N", 0), ...(h.sides ? Object.entries(SPOTS).map(([id, [name, pays, key]]) => b(name, over || (bet > h.most[id] ? h.most[id] || !m ? `max ${num(h.most[id])}` : "not this time" : debt ? blue(`${num(debt)} bankroll`) : !h.fee ? OLD_PAYS[id] : id === "banker" && bet % 20 ? `wins ${num(Math.floor(bet * (100 - h.fee) / 100) || 1)}` : pays), key, null, id)) : [b(bets, over || (debt ? blue(`${num(debt)} from your bankroll`) : total() && bet <= m ? `and ${num(total())} at the side` : ""), "\u21b5", null)]));
   }
   /** Can what is chosen be bet, with the side bets? */
   const good = (spot) => bet > 0 && bet <= (h.most[spot || "hand"] ?? top()) && !(h.funds != null && total() && bet + total() > h.funds);

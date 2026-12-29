@@ -64,12 +64,12 @@ def test_a_round_with_a_bank_says_what_surprises_people():
     """Before the first bet, and first in the rules. The numbers are those of poker/house.py."""
     first = rules("Object.fromEntries(['blackjack', 'baccarat'].map((g) => [g, R.firstLines(g)]))")
     assert all(len(two) == 2 and all(0 < len(x) <= 90 for x in two) for two in first.values())
-    assert house.LOW_TIE == 2 and first["baccarat"][0].startswith("A tie at 0, 1 or 2 wins for Player.") and house._pay("hand", 20) == 30
+    assert first["baccarat"][0] == f"Banker wins pay {100 - house.FEE} for 100. A tie gives your bet back." and house._pay("hand", 20) == 30
     assert "3 to 2" in first["blackjack"][0] and "every 17" in first["blackjack"][0]
     source = (STATIC / "rules.js").read_text().split("const BANK = {")[1].split("\n};")[0]
     jack, bacc = source.split('"baccarat": ')
     assert "Two packs, shuffled" in jack and "One pack, shuffled" in bacc and [house.GAMES[g]["packs"] for g in ("blackjack", "baccarat")] == [2, 1]
-    assert "Split aces are played on" in jack and f"{house.TIE} to 1, or {house.LONG_TIE} to 1" in bacc and bacc.index("A tie at 0, 1 or 2") < bacc.index("Aces count")
+    assert "Split aces are played on" in jack and f"bet on the tie pays {house.TIE} to 1" in bacc and f"keeps {house.FEE} %" in bacc and bacc.index("commission") < bacc.index("Aces count")
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="needs node")

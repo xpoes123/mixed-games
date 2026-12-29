@@ -72,7 +72,7 @@ export function mountChoose(table, { send, now, done = () => {} }) {
   };
   /** What stands in the corner of a bank's tile: how long somebody who just was the bank waits, or what it wins on average. */
   const corner = (h) => Object.fromEntries(h.games.map((id) => [id, h.wait ? { text: `in ${h.wait} orbit${h.wait > 1 ? "s" : ""}`, title: "You were the bank a short while ago. An orbit is once around the table.", off: true }
-    : h.edge ? { text: `EV ${range(...h.edge[id], (n) => n.toFixed(1)).replace(" to ", "\u2013")}%`, title: "EV: what the bank wins on average, of all bets" } : null]));
+    : h.edge ? { text: `EV ${range(...h.edge[id], (n) => n.toFixed(1)).replace(" to ", "\u2013")}%`, title: `EV: what the bank wins on average, of all bets${id === "baccarat" ? " on Player and Banker. Of bets on the tie more" : ""}` } : null]));
   const called = (id) => { const own = !state.choosing.games.includes(id) && recipeOf(id) && ownOf(recipeOf(id)); return own && { name: own.name }; };
   const here = () => ({ ...state.choosing, build: mayBuild(state) });
   const flip = (label, key, on, press) => el("button", { type: "button", "aria-pressed": String(on), onclick: press }, label, el("kbd", {}, key));
