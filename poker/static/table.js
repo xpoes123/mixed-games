@@ -16,6 +16,7 @@ import {mountSee, seeWords} from './paysee.js';
 import {goes} from './evening.js';
 import {mountCall} from './call.js';
 import {chances, refused} from './chances.js';
+import {mountOver, overText, switched} from './limits.js';
 import {mountOuts} from './outs.js';
 import {mountPeel, RATIO} from './peel.js';
 import {byDice, byNumber as cutPots, countOf, nets, paid, partsWon, rakeOf, rakeShares, tooFew} from './ending.js';
@@ -984,7 +985,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     noOdds(); faded = two = false; words(); [...bEl, ...rEl].forEach(c => still ? drop(c) : retire(c, fade(c, 220))); bEl = []; rEl = []; thrown = 0; die.clear();
     msgBase = outcomeText = ''; baseNote(); $('.made').textContent = ''; setPot([], true);
   }
-  const call = mountCall(root, stage, {live: t => live(t), sound: () => snd.game(), over: () => baseNote()}), callOf = h => ({hand: h.hand, game: h.game, double: !!h.double, bomb: !!h.bomb, dice: !!h.by_dice, facts: factsOf(h)});
+  const call = mountCall(root, stage, {live: t => live(t), sound: () => snd.game(), over: () => baseNote()}), callOf = h => ({hand: h.hand, game: h.game, double: !!h.double, bomb: !!h.bomb, dice: !!h.by_dice, limit: switched(S, h), facts: factsOf(h)});
   const readCall = [() => { const ms = rush || H?.kind == 'flip' ? 0 : call.left(); if (ms) queue.unshift([() => {}, Math.max(20, ms)], readCall); }];
   function newHand(h, log) {
     call.next(callOf(h), S, shortName(h.game, h.double));
@@ -1648,6 +1649,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   /* A bid is made with the slider for a raise. It is nobody's turn, so it has a turn of its own: from 0 up, and the middle button is for no bid. */
   const bidding = () => !!turn?.bid, bidTurn = s => ({bid: true, hand: s.hand.hand, key: 'bid ' + s.hand.hand, legal: {raise: {kind: 'bid', min: 0, max: s.bid.most, pot: null}, call: null, check: false, fold: false}});
   const canRaise = () => !!(turn && L().raise);
+  const beyond = mountOver(); // from pot limit to no limit
   const unit = () => { const bb = bigBlind; return [5000, 1000, 500, 100, 25, 5].find(u => u <= bb / 2) || 1; };
   function presets() {
     if (bidding()) { const {max} = lim(), all = max >= mine().stack; return [...[1, 2, 4].map(n => [n + 'x', n * bigBlind]).filter(([, v]) => v < max), [all ? 'All in' : 'Max', max]]; }
@@ -1667,11 +1669,13 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   function unghost() { drop(ghost); ghost = null; if (S && me().chips) me().chips.style.opacity = ''; }
   const along = f => `calc(14px + ${f} * (100% - 28px))`;
   function setVal(v, why) {
-    const {min, max, kind} = lim(); v = Math.max(min, Math.min(max, v)); val = v;
+    const {min, max, kind} = lim(); v = Math.max(min, Math.min(max, v)); if (v != val || closed()) beyond.reset(); val = v;
     if (why && !g.big) bar.classList.add('sizing');
     const f = v2f(v); $('.knob').style.left = along(f); $('.track u').style.width = `calc(${f} * (100% - 28px))`;
     const verb = {bet: 'Bet', complete: 'Complete'}[kind] || 'Raise', t = closed() ? verb : kind == 'bid' ? v ? (v >= mine().stack ? 'All in ' : 'Bid ') + fmt(v) : 'Bid' : v >= whole() ? 'All in ' + fmt(v) : verb + (kind == 'bet' ? ' ' : ' to ') + fmt(v);
-    label(B.raise, B.raise.children[0], t, 12); $('.amount').textContent = fmt(v);
+    label(B.raise, B.raise.children[0], t, 12); B.raise.classList.toggle('sure', beyond.asking());
+    if (beyond.asking()) { const b = document.createElement('b'), s = B.raise.children[0]; b.textContent = 'Press again'; s.textContent = overText(v >= whole() ? 'All in for ' + fmt(v) : t, v, lim().pot, cur(H)); s.append('\n', b); }
+    $('.amount').textContent = fmt(v);
     root.querySelectorAll('.p').forEach(b => b.classList.toggle('on', +b.dataset.v == v));
     track.setAttribute('aria-valuemin', min); track.setAttribute('aria-valuemax', max); track.setAttribute('aria-valuenow', v); track.setAttribute('aria-valuetext', fmt(v));
     if (why && !bidding()) { if (!ghost) { ghost = mkChips(v, ...g.bets[0], true); ghost.a.onclick = exact; } fill(ghost, v); if (me().chips) me().chips.style.opacity = 0; }
@@ -1694,14 +1698,14 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     const draws = picking() || deciding(); mode(draws ? 'wait' : 'act');
     if (draws) { msgBase = under(); baseNote(); drawBtns(); refan(me()); if (ready && turn.legal.pick) return drawIt(); }
     callText(); const can = !!L().raise; B.raise.classList.toggle('none', !can); $('.size').classList.toggle('none', !can); ($('.size').inert = !can);
-    if (can) { sizing(); setVal(presets()[0][1]); }
+    beyond.reset(); if (can) { sizing(); setVal(presets()[0][1]); }
     $('.rollit').hidden = !L().roll;
     t0 = performance.now(); if (!silent && told != keyOf(S)) { snd.turn(); buzz([12, 60, 12]); } told = keyOf(S); // once for each turn
     if (document.title != 'Your turn') wasTitle = document.title;
     document.title = 'Your turn'; live(draws ? msgBase : 'Your turn. ' + B.call.children[0].textContent);
   }
   function endTurn() {
-    if (!turn) return; const draws = picking() || deciding(), bid = bidding(); mix(false); turn = null; bar.classList.remove('bidding'); if (bid) refan(me()); $('.rollit').hidden = true; unghost(); if (draws) { drawBtns(); msgBase = under(); if (!msg.t) baseNote(); } if ($('.type').open) $('.type').close();
+    if (!turn) return; beyond.reset(); B.raise.classList.remove('sure'); const draws = picking() || deciding(), bid = bidding(); mix(false); turn = null; bar.classList.remove('bidding'); if (bid) refan(me()); $('.rollit').hidden = true; unghost(); if (draws) { drawBtns(); msgBase = under(); if (!msg.t) baseNote(); } if ($('.type').open) $('.type').close();
     if (document.title == 'Your turn') document.title = wasTitle; if (root.contains(document.activeElement)) document.activeElement.blur();
   }
   function commit(d, a, amount) {
@@ -1741,6 +1745,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   function act(a) {
     if (!turn || L().take || bidding() && a == 'fold') return; if (picking()) return a == 'call' && drawIt(true); if (deciding()) return; if (early() && a != 'raise') return bidding() || aimed(a);
     if (a == 'fold' && free()) { B.fold.classList.remove('shake'); void B.fold.offsetWidth; B.fold.classList.add('shake'); note('Checking is free'); return; }
+    if (a == 'raise' && canRaise() && !bidding()) { const was = beyond.asking(), held = beyond.holds(S, val, lim().pot); if (held && was) return; if (held) { setVal(val, 'set'); return live(B.raise.children[0].textContent.replace('\n', '. ')); } }
     if (a != 'raise' || canRaise()) commit(turn, a, val);
   }
   /* press feedback on touch-down, commit on release, drag off to cancel */
@@ -1750,6 +1755,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     for (const e of ['pointerup', 'pointerleave', 'pointercancel']) on(b, e, off);
     on(b, 'click', e => n != 'raise' || !turn || bidding() ? act(n) : e.detail && early() ? aimed('any') : closed() ? sizes(true) : act(n));
   }
+  on(B.raise, 'keydown', e => { if (e.repeat) e.preventDefault(); }); // a key held down is one press
   $('.a.shut').onclick = () => { if (canRaise()) sizes(false); };
   /* bet track: follows the finger, clicks into presets */
   {

@@ -36,13 +36,14 @@ def test_the_words():
       {facts}
       const N2 = {{nlhe: 2, pineapple: 3, plo: 4, plo5: 5, tictac: 4, tesseract: 4, sobacc: 7, sojack: 7, sodraw: 7, sodrawbacc: 7}};
       const is = (game, more = {{}}) => ({{game, double: false, bomb: false, ...more, facts: factsOf({{game, players: [{{cards: Array(N2[game] || 5)}}]}})}});
-      const say = (a, b, line, known) => {{ const w = wordsOf(a && is(...a), is(...b), line, 'Maya', known); return w && [w.over, w.extra, w.about]; }};
+      const say = (a, b, line, known, name) => {{ const w = wordsOf(a && is(...a), is(...b), line, 'Maya', known, name); return w && [w.over, w.extra, w.about]; }};
       console.log(JSON.stringify([
         say(['drawmabacc'], ['drawmajack'], 'Priya chose Drawmajack'), say(['drawmajack'], ['drawmajack'], 'Priya chose Drawmajack'),
         say(['drawmaha'], ['drawmabacc'], 'Maya chose Drawmabacc'), say(['drawmabacc'], ['drawmaha']), say(['drawmaha'], ['drawmaha49'], 'Random game: Drawmaha 49'),
         say(['plo'], ['plo5'], 'Leo chose a random game: 5-Card Pot Limit Omaha'), say(['plo'], ['tictac']), say(['tictac'], ['tesseract']), say(['sobacc'], ['sojack']), say(['sodraw'], ['sodrawbacc']),
         say(['plo'], ['plo', {{bomb: true}}]), say(['plo', {{bomb: true}}], ['plo']), say(['plo', {{bomb: true}}], ['plo', {{bomb: true}}]), say(['plo'], ['plo', {{double: true}}]), say(['plo', {{double: true}}], ['plo']),
-        say(['plo'], ['nlhe']), say(['nlhe'], ['plo']), say(['nlhe'], ['plo'], '', true), say(null, ['plo']), say(null, ['plo'], 'A chose B chose Pot Limit Omaha')]))"""
+        say(['plo'], ['nlhe']), say(['nlhe'], ['plo']), say(['nlhe'], ['plo'], '', true), say(null, ['plo']), say(null, ['plo'], 'A chose B chose Pot Limit Omaha'),
+        say(['plo'], ['nlhe', {{limit: 'No limit', double: true, bomb: true}}], 'Priya chose No Limit Hold\\'em'), say(['nlhe'], ['plo', {{limit: 'Pot limit'}}], '', true), say(['plo'], ['plo', {{limit: 'Pot limit'}}], '', true), say(['plo'], ['o5-nl', {{limit: 'No limit', bomb: true}}], '', true, '5-card Omaha, no limit')]))"""
     out = json.loads(subprocess.run(["node", "--input-type=module"], input=run, stdout=subprocess.PIPE, text=True, check=True).stdout)
     two = "Your hand is exactly two of your own cards and three from the board"
     assert out == [
@@ -50,7 +51,9 @@ def test_the_words():
         ["You picked", "", "Now also baccarat"], ["Now", "", "Now without baccarat"], ["Random game", "", "Now the most points, not the best five in hand"],
         ["Leo picked random", "", "Now five cards, not four"], ["Now", "", "Now a square of nine, not a row of five"], ["Now", "", "Now a square of sixteen, not a square of nine"], ["Now", "", "Now blackjack, not baccarat"], ["Now", "", "Now also baccarat"],
         ["Now", "Bomb pot", ""], None, None, ["Now", "Two boards", ""], ["Now", "One board", ""],
-        ["Now", "", ""], ["Now", "", two], ["Now", "", ""], None, ["A chose B picked", "", two]]
+        ["Now", "", ""], ["Now", "", two], ["Now", "", ""], None, ["A chose B picked", "", two],
+        ["Priya picked", "No limit, two boards, bomb pot", ""], ["Now", "Pot limit", ""], ["Now", "Pot limit", ""],  # the last: a flip of the same game came between
+        ["Now", "Bomb pot", "Now five cards, not four"]]
 
 
 def test_another_game_long_after_the_last_choice():
