@@ -249,7 +249,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("what", nargs="?", choices=["slow"])
     p.add_argument("folder", nargs="?")
-    p.add_argument("--workers", type=int, default=int(os.environ.get("TEST_WORKERS", 4)))
+    p.add_argument("--workers", type=int, default=int(os.environ.get("TEST_WORKERS", 8)))
     p.add_argument("--out", default=str(Path.home() / "data/mixed-games/suite"))
     p.add_argument("--alone", action="store_true")
     a = p.parse_args()

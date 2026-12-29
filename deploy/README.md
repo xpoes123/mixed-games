@@ -12,7 +12,7 @@ One uvicorn worker (`poker.service`, user `poker`) on 127.0.0.1:7800, behind Cad
 
 ## 1. Make a release (at home, on `main`, everything committed)
 ```
-PLAYWRIGHT=/path/to/python-with-playwright tools/release.sh       # all tests, then a tag
+PLAYWRIGHT=/path/to/python-with-playwright tools/release.sh       # all tests, about four minutes, then a tag
 git push origin main release-...                                  # the tag it printed
 ```
 
