@@ -1610,7 +1610,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   });
   function colourMarks() {
     colourBox.update(); const can = mayColour(); $('.flop').hidden = !can;
-    if (can && !msg.t && !msgBase) try { if (!localStorage.getItem('poker-colours')) { localStorage.setItem('poker-colours', 1); note(matchMedia('(hover: none)').matches ? 'Tap the empty board to bet on a red or black flop' : 'Click the empty board, or Shift R, to bet on a red or black flop', 5000); } } catch { /* then without */ }
+    if (can && !msg.t && !msgBase) try { if (!localStorage.getItem('poker-colours')) { localStorage.setItem('poker-colours', 1); note(matchMedia('(hover: none)').matches ? 'Tap the empty board to bet on a red or black flop' : 'Click the empty board, or Shift\u00a0R, to bet on a red or black flop', 5000); } } catch { /* then without */ }
     const x = colours(); if (queue || flopTold == H?.hand || !S.red_black && !x?.flop || H?.done) return;
     flopTold = H.hand; const t = S.red_black ? colourLine(S.red_black, S.you.id) : `${x.flop == 'red' ? 'Red' : 'Black'}. Nobody took the other side: your ${fmt(x.amount)} stays`; note(t, 3600); live(t);
   }
