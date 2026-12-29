@@ -192,7 +192,7 @@ def test_the_table_after(tmp_path):
         new = a.http("POST", path, {}).json()["code"]
         assert a.http("POST", path, {}).json()["code"] == new != a.code and len(new) == 16
         assert b.wait(lambda x: x["done"]["next"]) and b.status().json()["done"]["next"] == new
-        assert "next" not in Player(s).status(a.code).json()["done"] and new not in json.dumps(b.states)
+        assert "next" not in Player(s).status(a.code).json()["done"] and new not in json.dumps(list(b.states))
         old, fresh = s.room(a.code).table, s.room(new).table
         assert fresh._settings() == old._settings() and fresh.starting_stack == old.starting_stack and fresh.people[fresh.host].pin == old.people[old.host].pin
         assert [p.name for p in fresh.people.values()] == ["Maya"] and fresh.status == "waiting" and not fresh.history

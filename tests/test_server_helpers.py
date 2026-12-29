@@ -4,6 +4,8 @@ import contextlib
 import json
 import threading
 import time
+from collections import deque
+from collections.abc import Sequence
 
 import httpx
 import uvicorn
@@ -103,13 +105,39 @@ def wait_for(check, seconds=8, idle=None):
     raise AssertionError("timed out waiting")
 
 
+class States(Sequence):
+    """Every state somebody was sent. Only the newest few are kept as read, the others as text and read anew: as Python objects those of an evening take some 400 MB."""
+
+    def __init__(self):
+        self.texts, self.read = [], deque(maxlen=4)
+
+    def append(self, text, state):
+        self.read.append((text, state))
+        self.texts.append(text)
+
+    def _of(self, text):
+        return next((state for t, state in reversed(tuple(self.read)) if t is text), None) or json.loads(text)
+
+    def __len__(self):
+        return len(self.texts)
+
+    def __getitem__(self, i):
+        return [self._of(t) for t in self.texts[i]] if isinstance(i, slice) else self._of(self.texts[i])
+
+    def __iter__(self):
+        return (self._of(t) for t in list(self.texts))
+
+    def __delitem__(self, i):
+        del self.texts[i]
+
+
 class Player:
     def __init__(self, site: Site, name="Maya", cookie=None):
         self.site, self.name, self.cookie = site, name, cookie
         self.code = self.ws = None
         self.got: list[str] = []  # every body and every frame, as received
         self.replies: dict = {}
-        self.states: list[dict] = []
+        self.states = States()
         self.pongs: list[dict] = []
         self.throws: list[dict] = []
         self.bends: list[dict] = []
@@ -167,7 +195,7 @@ class Player:
                 self.got.append(text)
                 m = json.loads(text)
                 if m.get("type") == "state":
-                    self.states.append(m)
+                    self.states.append(text, m)
                 elif m.get("type") == "pong":
                     self.pongs.append(m)
                 elif m.get("type") == "throw":
