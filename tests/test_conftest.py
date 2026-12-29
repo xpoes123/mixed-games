@@ -185,5 +185,17 @@ def test_what_the_second_machine_takes_over_is_left_out_here_and_needs_a_result(
     assert len(took) == 3
 
 
+def test_what_only_waited_is_tried_again_unless_something_is_wrong_for_certain(tmp_path, monkeypatch):
+    monkeypatch.setenv("PLAYWRIGHT", "none")
+    late, wrong = line("tests/a", False, "AssertionError: timed out waiting"), line("tests/b", False)
+    for bad, steps, tried in (([late], {}, 5), ([late, wrong], {}, 0), ([late], {"play": ["line 3: AssertionError: a card"]}, 0), ([late], {"play": ["line 3: TimeoutError: "]}, 8)):
+        s, tries = suite.Suite(type("", (), {"out": str(tmp_path / "out"), "workers": 2, "alone": True})), []
+        s.bad_steps = steps
+        monkeypatch.setattr(s, "pytest", lambda *args, **env: tries.append(args) or [])
+        monkeypatch.setattr(s, "steps", lambda *args: tries.append(args) or {})
+        s.again(bad)
+        assert len(tries) == tried and bool(s.failed) == (not tried) and len(s.flaky) + len(s.failed) == len(bad) + len(steps)
+
+
 def test_the_packages_here_are_those_of_the_server():
     assert suite.differ() == []

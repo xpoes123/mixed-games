@@ -230,7 +230,9 @@ class Suite:
 
     def again(self, bad: list[dict]) -> None:
         """Nothing else runs now, and that is fair: what counts against the game is no question of time."""
-        excused = 0
+        late = lambda whys: all(waited_too_long(re.sub(r"^line \d+: ", "", w)) for w in whys)
+        sure = bool(self.failed) or any(x["seed"] is None or not waited_too_long(x["why"]) for x in bad) or not all(map(late, self.bad_steps.values()))
+        excused = MOST_FLAKY if sure else 0  # one fault that nothing excuses: it has failed, and trying the others again would only take time
         for x in bad:
             name, why = x["test"], x["why"].strip().split("\n")[0][:200]
             if excused < MOST_FLAKY and x["seed"] is not None and waited_too_long(x["why"]):
@@ -241,7 +243,7 @@ class Suite:
                     continue
             self.failed[name] = why
         for step, whys in self.bad_steps.items():
-            if excused < MOST_FLAKY and all(waited_too_long(re.sub(r"^line \d+: ", "", w)) for w in whys):
+            if excused < MOST_FLAKY and late(whys):
                 excused += 1
                 if not any(self.steps(f"e2e-again-{step}-{n}", step) for n in range(3)):
                     self.flaky[f"e2e {step}"] = whys[0][:200]

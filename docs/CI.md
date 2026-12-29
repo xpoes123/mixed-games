@@ -36,7 +36,7 @@ A pytest worker needs 0.25 GB, some for a moment 0.4 GB, four browser steps toge
 ## What may be tried again
 - **Too few events.** A test of random play says with `enough(...)` (tests/conftest.py) what must have come up to show anything. If the cards gave too little, the test is played again from the start with
   other cards, five times at most. The end of the run names it. A test that is named often has a fault of its own: a loop that stops, or a number too high.
-- **Waited too long.** A test or a browser step whose failure was a time that ran out may pass later: pytest twice with the same cards and three times with others, a browser step three times. Then it is FLAKY, and named in the output and in the tag.
+- **Waited too long.** (Only if nothing else failed. Otherwise the run has failed anyway, and says so at once.) A test or a browser step whose failure was a time that ran out may pass later: pytest twice with the same cards and three times with others, a browser step three times. Then it is FLAKY, and named in the output and in the tag.
   At most two in one run.
 - **Everything else stands**, even if it never comes back. A wrong chip or a card in the wrong place that shows once in a hundred runs is a fault that is there.
 
