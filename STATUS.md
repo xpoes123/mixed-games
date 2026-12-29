@@ -1,21 +1,19 @@
 # Status
 
 ## Now
-- Real tables run at poker.djiang.xyz: twenty-two games (SOHE with seven cards is the newest: two for Hold'em, and five that are a hand of Omahabac, Omahajack, Drawmaha or Drawmabacc), a double board as an option for every game but Tic Tac Tesseract, SOHE Drawmaha and SOHE Drawmabacc, dealer's choice, bomb pots, flips anybody can propose, also for somebody's whole stack and in a game of their choice, run it twice, roll for it, throws, showing your cards to somebody who has folded, win chances, ledger, rebuys, cents, straddles, stand-up, squid, rake, time bank, felts and card backs.
-- Team PLO (branch `teamplo`, not released): two partners share an Omaha hand and decide in turn, off in the default list. Hand files are version 25 for it.
-- Big O (same branch): five cards, high and eight-or-better low, off in the default list. `low` is a new part for mixes too.
-- Irish (same branch): four cards, two go after the flop, then Hold'em. Pot limit, off in the default list.
-- Side games start when everybody who plays has said yes to what they cost, and nothing is set aside any more; squid has a number of squids for the round. Debts from them and from the bank come from the bankroll once the chips are gone (docs/SPEC.md, Side games). Blackjack has a Book button.
-- Branch `ofc`: open-face Chinese (Pineapple) for two or three, with progressive Fantasyland and jokers as a switch (docs/OFC.md). Up to date with main; ships after the next update.
-- Play with bots from the start page: one person, three bots, nothing kept.
-- Updates: `tools/release.sh` on main, push main and the tag, `deploy/deploy.sh` on the server (deploy/README.md). On a game night: deploy/GAMENIGHT.md.
-- `design/feel.html` is the prototype. New ideas may start there, but nobody plays on it.
+- Real tables run at poker.djiang.xyz. 27 games, mixes people build themselves, and a bank (blackjack, baccarat, craps; craps only once the host turns it on). The rest is in docs/SPEC.md.
+- Live since 29 Dec 08:25: Team PLO, Big O, Irish (all off in the usual list), craps, and a log of what people press (no cards, chat or amounts; `poker/uxlog.py`).
+- Open-face is a side game: challenge somebody at the table, or play it alone from the start page. It has its own tab.
+- Coming next (being merged): speed fixes from the session of 28 Dec (picking a game, waits), red or black, selling a look at a card.
+- Updates: `tools/release.sh`, push main and the tag, `deploy/deploy.sh` on the server (deploy/README.md). On a game night: deploy/GAMENIGHT.md.
 
 ## Next
-1. Tables for up to eight, with games shown or greyed out by the number of people (branch `seats`).
-2. Real phones and real Safari: only the Firefox and WebKit engines were tested.
-3. To decide: a file anybody can download with every card of the night, opened after the game (docs/SPEC.md says folded cards stay private).
-4. The end of a hand: the winning five in the middle for 4 s, 3 s for each of two parts, 2.5 s of three. If that feels slow or quick, change `finish` in table.js and `_show_time` in table.py together.
+1. After the next game: read the press log and see where people get stuck.
+2. To decide (David): cut the usual list to the 14 games people picked; does a hot streak end when its holder wins nothing.
+3. Before the repo goes private: a read-only deploy key on the server, checks moved off GitHub Actions.
+4. Room on the server's disk: 94 % full.
+5. Real phones and real Safari: only the Firefox and WebKit engines were tested.
+6. Tables for eight (branch `seats`).
 
 ## Parked
 - Load figures for many tables; memory limits in poker.service are guesses.
