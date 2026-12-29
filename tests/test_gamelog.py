@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from poker import buying, done, evening, house
+from poker import buying, craps, done, evening, house
 from poker import store as store_mod
 from poker import table as mod
 from poker import waitlist, watch
@@ -23,16 +23,16 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "tools"))
 from gamelog import read, replay  # noqa: E402
 
 # Written out on purpose: a new field in the log must be added here, and so be looked at, before the suite passes.
-SETTINGS = {"build", "title", "stakes", "games", "names", "rotate_every", "run_twice", "roll", "peel", "choice", "draw", "even", "act_seconds", "pick_seconds", "bank_seconds", "bank_hands", "bomb", "bomb_dice", "double", "straddle", "house", "house_wait", "side_bets", "bounty_card", "hot_streak", "side", "side_amount", "squids", "rake", "rake_cap", "throws", "sweat", "pay_to_see", "watch", "credit", "flips", "buy_min", "buy_max", "match"}
+SETTINGS = {"build", "title", "stakes", "games", "names", "rotate_every", "run_twice", "roll", "peel", "choice", "draw", "even", "act_seconds", "pick_seconds", "bank_seconds", "bank_hands", "bomb", "bomb_dice", "double", "straddle", "house", "house_wait", "side_bets", "bounty_card", "hot_streak", "side", "side_amount", "squids", "rake", "rake_cap", "throws", "sweat", "pay_to_see", "watch", "credit", "flips", "craps", "buy_min", "buy_max", "match"}
 FIELDS = {
     "create": SETTINGS | {"starting_stack", "cents"}, "snapshot": SETTINGS | {"host", "people", "gone", "cents", "raked"}, "settings": SETTINGS | {"names", "by"},
-    "settings_now": SETTINGS, "restored": {"number", "aside", "raked"}, "close": {"why"},
+    "settings_now": SETTINGS, "restored": {"number", "aside", "raked", "craps"}, "close": {"why"},
     "request": {"request", "name", "stack", "limit", "watch"}, "decline": {"request", "by"},
     "wait": {"request", "name", "stack", "by"}, "wait_ask": {"request"}, "wait_pass": {"request"}, "wait_first": {"request", "by"}, "wait_end": {"request", "why", "by"},
     "join": {"person", "name", "seat", "stack", "bought_in", "limit", "by", "resumes"}, "leave": {"person"}, "kick": {"person", "by"},
     "out": {"person", "name", "stack", "bought_in"}, "sit_out": {"person"}, "sit_in": {"person"},
     "put_out": {"person", "by"}, "put_in": {"person", "by"}, "merge": {"person", "into", "by"},
-    "unmerge": {"person", "name", "bought_in", "stack", "into", "into_bought_in", "into_stack", "side", "by"},
+    "unmerge": {"person", "name", "bought_in", "stack", "into", "into_bought_in", "into_stack", "side", "craps", "by"},
     "timeout": {"person", "connected"}, "device": {"person", "via"}, "device_approve": {"person", "by"},
     "device_answer": {"person", "mine"}, "host": {"person", "by"}, "cohost": {"person", "by"}, "lock": {"locked", "by"}, "last_round": {"on", "by"}, "finish": {"on", "by"}, "leaving": {"person", "minutes", "hands"},
     "unlock_pin": {"person", "by"}, "set_pin": {"person"}, "start": {"by"}, "pause": {"by"},
@@ -50,8 +50,10 @@ FIELDS = {
     "side_answer": {"person", "terms", "ok"}, "side_on": {"terms", "people"}, "side_off": {"terms"},
     "round": {"kind", "amount", "total", "need", "people"}, "aside_more": {"person", "amount"}, "round_off": {"kind"}, "aside_back": {"why", "back"},
     "side": {"kind", "number", "person", "each", "missing", "aside", "left", "moves"}, "squid": {"number", "person", "stake", "got", "held", "why"},
+    "craps_open": {"person", "max_bet", "fund"}, "craps_bet": {"person", "bet", "number", "amount"}, "craps_closing": {"person"}, "craps_left": {"person", "stays"},
+    "craps_roll": {"dice", "was", "point", "shooter", "by", "bank", "bank_net", "back", "players"}, "craps_end": {"bank", "why", "net", "back"},
 }
-INNER = {"players": [{"seat", "person", "name", "stack"}, {"seat", "person", "start", "paid", "won", "refund", "end"}, {"seat", "person", "start", "staked", "end"}],
+INNER = {"players": [{"seat", "person", "name", "stack"}, {"seat", "person", "start", "paid", "won", "refund", "end"}, {"seat", "person", "start", "staked", "end"}, {"person", "net"}],
          "wins": [{"run", "pot", "half", "seat", "amount"}], "people": [{"person", "name", "seat", "stack", "bought_in", "left"}],
          "gone": [{"person", "name", "stack", "bought_in"}], "back": [{"person", "amount"}]}
 HAND_NAMES = re.compile(r"pair|flush|straight|kind|full house|high card|quads|trips", re.I)
@@ -61,7 +63,7 @@ def check_fields(events):
     for e in events:
         assert set(e) == FIELDS[e["event"]] | {"seq", "at", "event"}, e["event"]
         for key, shapes in INNER.items():
-            assert all(set(x) in shapes for x in e.get(key, []) if e["event"] not in ("round", "side_on"))
+            assert all(set(x) in shapes for x in e.get(key) or [] if e["event"] not in ("round", "side_on") and (e["event"], key) != ("craps_roll", "back"))
         assert all(set(x) == {"from", "to", "amount"} for x in e.get("moves", []))
 
 
@@ -71,7 +73,7 @@ def recorded(source):
 
 
 def test_every_kind_of_event_is_listed():
-    assert recorded(Path(mod.__file__).read_text()) | recorded(Path(house.__file__).read_text()) | recorded(Path(watch.__file__).read_text()) | recorded(Path(evening.__file__).read_text()) | recorded(Path(buying.__file__).read_text()) | recorded(Path(done.__file__).read_text()) | recorded(Path(waitlist.__file__).read_text()) | {"join"} == set(FIELDS)
+    assert recorded(Path(mod.__file__).read_text()) | recorded(Path(house.__file__).read_text()) | recorded(Path(watch.__file__).read_text()) | recorded(Path(evening.__file__).read_text()) | recorded(Path(buying.__file__).read_text()) | recorded(Path(done.__file__).read_text()) | recorded(Path(waitlist.__file__).read_text()) | recorded(Path(craps.__file__).read_text()) | {"join"} == set(FIELDS)
 
 
 def cards_in(text: str) -> list[str]:

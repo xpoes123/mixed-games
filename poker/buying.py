@@ -79,7 +79,7 @@ class BuyTable:
             return
         to = min(want["to"] or self._largest(p), self._buy_top(p))
         amount = int(to) - p.stack
-        if amount <= 0 or to > self.MOST or self._outside(p, amount) or self._past_limit(p, amount) or p.bought_in + amount > self._free_to(p):
+        if amount <= 0 or to > self.MOST or self._outside(p, amount) or self._past_limit(p, amount) or p.bought_in + self._craps_held(p) + amount > self._free_to(p):
             return
         self._set_chips(p, p.stack + amount, now, "top_up")
         self._note_buy(p, "top_up", amount, amount)

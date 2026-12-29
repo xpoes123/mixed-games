@@ -49,7 +49,7 @@ def test_a_table_from_before_keeps_what_it_has():
 
 OTHER = {"title": "Mine", "stakes": {"small_blind": 50, "big_blind": 100}, "games": ["plo"], "rotate_every": 3, "run_twice": "off", "roll": "off", "peel": "any", "choice": "hand", "draw": "all", "even": True, "act_seconds": 60, "pick_seconds": 45,
          "bank_seconds": 10, "bank_hands": 5, "bomb": 5, "bomb_dice": "pay", "double": True, "straddle": True, "house": True, "house_wait": 5, "side_bets": True, "build": "all", "names": {}, "bounty_card": 5, "hot_streak": 5, "side": "squid", "side_amount": 5, "squids": 5,
-         "throws": False, "watch": False, "flips": False, "rake": 5, "rake_cap": 5, "sweat": False, "pay_to_see": False, "credit": 5000, "cents": True, "buy_min": 100, "buy_max": 5000, "match": False}
+         "throws": False, "watch": False, "flips": False, "craps": False, "rake": 5, "rake_cap": 5, "sweat": False, "pay_to_see": False, "credit": 5000, "cents": True, "buy_min": 100, "buy_max": 5000, "match": False}
 
 
 @pytest.mark.parametrize("role", ROLES)

@@ -1207,6 +1207,10 @@ def create_app(config: Config) -> Harden:
     async def page():
         return FileResponse(STATIC / "index.html")
 
+    @app.get("/t/{code}/craps")
+    async def craps_page():
+        return FileResponse(STATIC / "craps.html")
+
     @app.get("/healthz")
     async def healthz(request: Request):
         # Caddy's requests come from this machine too, but it always says for whom.
