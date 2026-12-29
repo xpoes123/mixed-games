@@ -209,7 +209,7 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   .made{height:20px;margin-top:4px;padding:0 12px;text-align:center;font-size:14px;line-height:20px;font-weight:600;color:#ffffffd0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.made.past{opacity:.6}
   &.split .made span{display:inline-block}&.split:not(.large) .made{height:36px;line-height:18px;white-space:normal;text-wrap:balance} /* two or three hands to read: two lines on a phone, also while there is little to say */
   &.lots:not(.large) .made{height:42px;font-size:12px;line-height:14px} /* four or five hands on two boards: three lines */
-  #room:has(.notice) &.lots.large .made{padding:0 290px;overflow:visible;position:relative;top:-8px;font-size:13px;line-height:16px;white-space:normal;text-wrap:balance} /* a notice stands on the left: two lines beside it */
+  #room:has(.notice) &.four.large .made{height:32px;margin-bottom:-12px;padding:0 290px;overflow:visible;position:relative;top:-8px;font-size:13px;line-height:16px;white-space:normal;text-wrap:balance} /* a notice stands on the left: two lines beside it */
   &.split:not(.large) .made.dense{font-size:12px;line-height:12px} /* more than fits */
 
   .bar{position:relative;padding:8px 12px calc(12px + env(safe-area-inset-bottom));width:100%;max-width:620px;margin:0 auto;display:grid;gap:8px}
@@ -302,11 +302,12 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
     .msg.low.up{font-size:13px;translate:-50% min(0px,calc(36px - 100%))} /* the question of a flip under a tall board: into the gap, not down behind your cards */
     .msg.low:has(small){translate:-50% calc(var(--lift,0) * -1px)} /* off your cards, which are right below: lift() */
     .stage.hush:has(.mark.lines) .msg{font-size:13px} /* between two open fans of seven */
+    .stage.narrow .msg{font-size:13px} /* between two open fans of six or seven */
     .msg.tight{font-size:13px;line-height:1.1} /* a long name under a tall board: smaller, not down on your cards */
     .stage.hush .msg.low,.msg.news{translate:-50% calc(1.2em - 100%)} /* a second line goes up: the roll's bar, or your cards, are right below */
     .card.fan .r{font-size:calc(var(--w)*.46)}.card.fan .r.ten{transform:scaleX(.62)}
     /* sizing a raise: hidden until Raise is pressed, then it lies over the foot of the table and the table does not move */
-    .rollit{height:38px;padding:0 10px;font-size:14px}&:has(.rollit:not([hidden])):not(:has(.bar:is(.sizing,.mixing))) .made{padding-right:108px;text-align:left}&.split:has(.rollit:not([hidden])):not(:has(.bar:is(.sizing,.mixing))) .made{font-size:12px;line-height:12px}
+    .rollit{height:max(38px,calc(38px/var(--zoom,1)));padding:0 10px;font-size:14px}&:has(.rollit:not([hidden])):not(:has(.bar:is(.sizing,.mixing))) .made{padding-right:108px;text-align:left}&.split:has(.rollit:not([hidden])):not(:has(.bar:is(.sizing,.mixing))) .made{font-size:12px;line-height:12px}
     .size{display:none}.pills button{flex:1 1 0;font-size:16px}
     .bar.sizing .size{display:grid;gap:4px;position:absolute;left:0;right:0;bottom:calc(100% - 4px);padding:8px 12px 0;background:var(--room);z-index:41}
     &:has(.bar.sizing) .later button:not(.mine){visibility:hidden} /* on a tablet half of their words would stick out beside the sizes */

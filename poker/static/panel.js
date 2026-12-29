@@ -730,8 +730,8 @@ function playersView(send, code, now, log) {
   const quick = quickRow(send, code, now), friends = button("New table with friends", () => leavePractice(send), "btn wide");
   const note = el("p", { class: "note" }, "Friends open the link and ask for a seat. Nobody sits down until the host approves.");
   const eyes = el("h3"), watchers = el("div", { class: "rows" });
-  const lineHead = el("h3"), line = el("div", { class: "rows" });
-  const node = el("div", {}, quick.node, head, waiting, count, people, lineHead, line, eyes, watchers, note, friends);
+  const lineHead = el("h3"), inRow = el("div", { class: "rows" });
+  const node = el("div", {}, quick.node, head, waiting, count, people, lineHead, inRow, eyes, watchers, note, friends);
 
   function request(first) {
     const name = el("b"), about = el("p", { class: "note" }), info = el("p", { class: "note" });
@@ -919,7 +919,7 @@ function playersView(send, code, now, log) {
     update(s) {
       text(lineHead, `Waiting: ${s.waitlist.length}`);
       lineHead.hidden = !s.waitlist.length;
-      keyed(line, s.waitlist, (x) => x.id, inLine);
+      keyed(inRow, s.waitlist, (x) => x.id, inLine);
       text(eyes, `${s.watchers.length} watching`);
       eyes.hidden = !s.watchers.length;
       keyed(watchers, s.watchers, (w) => w.id, watcher);

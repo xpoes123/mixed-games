@@ -237,8 +237,8 @@ MEASURE = r"""S=>{const root=document.querySelector('#table'),q=(s,e=root)=>[...
   const seats=q('.seat').map(e=>({e,i:+e.dataset.slot,x:R(e).x+R(e).width/2,y:R(e).y+R(e).height/2})),near=r=>seats.reduce((a,b)=>Math.hypot(b.x-r.x-r.width/2,b.y-r.y-r.height/2)<Math.hypot(a.x-r.x-r.width/2,a.y-r.y-r.height/2)?b:a).i;
   for(const s of seats)push('plate '+s.i,'p'+s.i,R(s.e.querySelector('.plate')));q('.slot').forEach(e=>push('place on the board','b',R(e)));for(const s of seats){const n=B.length;text('cards drawn '+s.i,'d',s.e.querySelector('.drew'));if(B[n])B[n].y+=4}
   // A card face up is known by what it is, one face down belongs to the nearest seat.
-  const code=e=>(e.querySelector('.r')??e.querySelector('.f text')).textContent.replace('10','T')+(e.querySelector('.f').style.color.match(/--(.)/)||[])[1],h=S.hand,of={};for(const p of h.players)for(const c of[...S.shown?.[p.seat]||[],...S.sweats?.find(x=>x.cards&&x.from==p.person)?.cards||p.cards])if(c.card)of[c.card]=(p.seat-(S.you.seat??0)+6)%6;
-  q('.card').forEach(c=>{const i=c.classList.contains('up')?of[code(c)]:c.classList.contains('out')?null:near(R(c));push(i==null?'board':'cards '+i,i==null?'b':'p'+i,R(c));if(B.length)B[B.length-1].down=!c.classList.contains('up')});
+  const code=e=>(e.querySelector('.r')??e.querySelector('.f text')).textContent.replace('10','T')+(e.querySelector('.f').style.color.match(/--(.)/)||[])[1],h=S.hand,of={};for(const p of h.players)for(const c of[...S.shown?.[p.seat]||[],...S.sweats?.find(x=>x.cards&&x.from==p.person)?.cards||p.cards])if(c.card){const i=(p.seat-(S.you.seat??0)+6)%6;of[c.card]=(of[c.card]??i)==i?i:-1} // with a second deck two people may hold the same card
+  q('.card').forEach(c=>{const i=c.classList.contains('up')&&of[code(c)]!=-1?of[code(c)]:c.classList.contains('out')?null:near(R(c));push(i==null?'board':'cards '+i,i==null?'b':'p'+i,R(c));if(B.length)B[B.length-1].down=!c.classList.contains('up')});
   q('.chips').forEach(c=>{if(getComputedStyle(c).opacity=='0')return;const s=R(c.querySelector('svg')),m=3*Z,i=near(s);B.push({n:'chips '+i,o:'c'+i,x:s.left+m,y:s.top+m,X:s.right-m,Y:s.bottom-m*2});text('amount '+i,'c'+i,c.querySelector('.amt'))});
   if(seen(root.querySelector('.pot')))text('pot','pot',root.querySelector('.pot'));if(root.querySelector('.msg.on'))text('result','msg',root.querySelector('.msg span'));text('hand name','made',root.querySelector('.made'));q('.mark span').forEach(e=>{if(getComputedStyle(e.parentNode).opacity=='0')return;const n=B.length,many=e.firstElementChild;text(many?'what the pot is split into':'name on the felt','mark',e);if(B[n]){const r=B[n],k=many?2*Z:(r.Y-r.y)*.22;r.y+=k;r.Y-=k}}); // capitals: the letters, not the line
  push('dealer button','btn',R(root.querySelector('.dealer')));
@@ -909,7 +909,7 @@ OVER_ROW = """async()=>{const Z=()=>[...document.querySelectorAll('.telling .car
   const L=[...document.querySelectorAll('.telling .card.lit')].filter(e=>getComputedStyle(e).zIndex=='28').map(R),E=[],T=[...document.querySelectorAll('.pot:not(.off) :is(small,span),.msg.on b,.seat:not(.empty) .n,.seat:not(.empty) .st')];
   if(!document.querySelector('.telling'))return[];if(!L.length)return['nothing in the middle'];for(const r of L)if(r.left<0||r.right>innerWidth||r.top<0)E.push('a card leaves the screen');
   for(const e of T){const d=document.createRange();d.selectNodeContents(e);const t=d.getBoundingClientRect();if(!t.width||e.closest('.empty')||e.closest('.pot')&&getComputedStyle(e.closest('.pot')).opacity<.1)continue;for(const r of L)if(Math.min(r.right,t.right)-Math.max(r.left,t.left)>2.5&&Math.min(r.bottom,t.bottom)-Math.max(r.top,t.top)>3)E.push('a card in the middle lies over '+e.textContent)}
-  const said=[],w=document.createTreeWalker(document.querySelector('.msg.on span'),4);while(w.nextNode()){const d=document.createRange();d.selectNodeContents(w.currentNode);said.push(...d.getClientRects())}
+  const said=[],w=document.createTreeWalker(document.querySelector('.msg.on span')||document.createElement('i'),4);while(w.nextNode()){const d=document.createRange();d.selectNodeContents(w.currentNode);said.push(...d.getClientRects())}
   for(const c of document.querySelectorAll('.card')){if(+getComputedStyle(c).opacity<.3||getComputedStyle(c).zIndex=='10')continue;const r=R(c);if(said.some(m=>Math.min(r.right,m.right)-Math.max(r.left,m.left)>2.5&&Math.min(r.bottom,m.bottom)-Math.max(r.top,m.top)>3))E.push('the words lie on a card')}return[...new Set(E)]}"""
 
 
@@ -939,8 +939,9 @@ def ends(a):
             for _ in range(260):
                 t = ev("(document.querySelector('.telling')||document.querySelector('.msg.on b'))&&document.querySelector('.msg.on')?.textContent||''")
                 if t and t not in seen:
-                    seen.append(t); g.wait_for_timeout(750); g.screenshot(path=f"{out}/{name}-ends-{game}-{n}-{len(seen)}.png")
+                    seen.append(t); g.wait_for_timeout(750)  # the words stand for 1.06 s: looked at first, the picture takes longer
                     bad += [f"{n}, {t}: {x}" for x in (ev(OVER_ROW) if not still else ["something moved"] * ev("!!document.querySelector('.telling')")) if x != "nothing in the middle" or "bust" not in t]
+                    g.screenshot(path=f"{out}/{name}-ends-{game}-{n}-{len(seen)}.png")
                     if len(seen) == 1 and n == 1 and not still:  # another size in the middle of it
                         w, hh = {**SIZES, **MORE}[name]; g.set_viewport_size({"width": w - 20, "height": hh - 10}); g.wait_for_timeout(120); bad += [f"another size, {t}: {x}" for x in ev(OVER_ROW)]; g.set_viewport_size({"width": w, "height": hh})
                 if ev("!!document.querySelector('.seat.win')"): late += 1
