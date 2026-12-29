@@ -199,7 +199,7 @@ export function ask({ title, body, fields = [], ok, danger, onOk, no }) {
   form.querySelector("input")?.select();
   return d;
 }
-const BESIDE = { openface: "open-face beside the game" }; // where the name of the game is not the word for it
+const BESIDE = { openface: "open-face" }; // where the name of the game is not the word for it
 const say = (message) => Object.assign(new Error("say"), { say: message });
 
 /** Runs a command from a button: no double clicks, and a refusal is said out loud. */

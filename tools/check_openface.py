@@ -286,7 +286,7 @@ async def table(w: World) -> str:
     # the ledger says what of it was open-face, and a turn at poker shows on the page of the match
     await a.page.bring_to_front()
     await a.page.keyboard.press("l")
-    await expect(a.page.locator("#panel")).to_contain_text("at open-face beside the game")
+    await expect(a.page.locator("#panel")).to_contain_text("at open-face")
     await look(a, a.page, "ledger", OUT)
     await a.page.keyboard.press("Escape")
     even(a)

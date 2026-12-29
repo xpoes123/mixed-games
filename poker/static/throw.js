@@ -119,7 +119,7 @@ export function mountThrows(root, table, { send, busy, react, flip, match, allIn
   cools("throw", things);
   const asked = el("b"), yes = btn("btn white", () => reveal(), "Show cards", el("kbd", {}, "\u21b5")), ask = el("div", { class: "asks" }, el("p", {}, asked, el("small", {}, "Only they see them, until this hand is over. You can't take it back.")), el("div", {}, btn("btn", () => question(false), "Back"), yes));
   const stack = el("button", { type: "button", class: "stack", onmousedown: still, onclick: () => { const id = aim; open(null); flip(id); } }, "Flip for this stack", el("kbd", {}, "\u21e7F"));
-  const face = btn("stack", () => { const id = aim; open(null); match(id); }, "Challenge to open-face");
+  const face = btn("stack face", () => { const id = aim; open(null); match(id); }, "Challenge to open-face");
   const box = el("section", { class: "aim", hidden: true }, el("div", {}, offer, luckBox, at, things, ask, stack, face));
   root.append(box);
   const away = (e) => { if (aim && !box.contains(e.target) && !e.target.closest?.(".spot")) open(null); };
