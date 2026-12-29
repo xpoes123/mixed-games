@@ -59,7 +59,7 @@ def ask(p, label, games):
         g.locator(".question .tile[data-id=nlhe]").click()
     out = g.evaluate("(()=>{const q=document.querySelector('.question .builder'),b=q.getBoundingClientRect();return{side:[...q.querySelectorAll('*')].some(e=>e.scrollWidth>e.clientWidth+1&&e.clientWidth&&/auto|scroll/.test(getComputedStyle(e).overflowX)),hidden:[...q.querySelectorAll('.tile')].filter(e=>{const r=e.getBoundingClientRect();return r.bottom>b.bottom+1||r.top<b.top-1||r.left<b.left-1||r.right>b.right+1}).map(e=>e.textContent),sizes:[...new Set([...q.querySelectorAll('.tile:not(.long)')].map(e=>[Math.round(e.offsetWidth/4),e.offsetHeight].join('x')))]}})()")
     p.need(not out["side"] and not out["hidden"] and len(out["sizes"]) == 1, f"ask-{label}: not every game in sight at once and as big: {out}")
-    for i, b in enumerate(g.locator(".question .tile:not([disabled])").all()):
+    for i, b in enumerate(g.locator(".question .tile:not(.own, [disabled])").all()):
         b.scroll_into_view_if_needed()
         b.click()
         height[b.get_attribute("data-id")] = box()
@@ -237,7 +237,7 @@ def plain(p, label, games):
     p.need(not g.locator(".question [data-t^=tab-], .question [data-t=k-omaha], .question .dim").locator("visible=true").count(), "there are toggles")
     box = lambda: g.evaluate("(()=>{const q=document.querySelector('.question').getBoundingClientRect();return[q.top,q.bottom].map(Math.round)})()")
     first = box()
-    for b in g.locator(".question .tile").all():
+    for b in g.locator(".question .tile:not(.own)").all():
         b.scroll_into_view_if_needed(); b.click(); g.wait_for_timeout(30)
         p.need(max(abs(a - b) for a, b in zip(box(), first)) <= 1, f"plain-{label}-{b.get_attribute('data-id')} moves the question from {first} to {box()}")
         tidy(p, ".question", f"plain-{label}-{b.get_attribute('data-id')}")

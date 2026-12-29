@@ -104,33 +104,6 @@ const at = (x, y, s) => `<g transform="translate(${x} ${y})">${s}</g>`;
 /** The board as a square of n by n. shade(row, column): how strong, 1 is full. */
 const square = (n, u, x = 0, y = 0, shade = () => 1) => Array.from({ length: n * n }, (_, i) => [i / n | 0, i % n]).map(([r, c]) => `<rect x="${x + c * (u + 1.5)}" y="${y + r * (u + 1.5)}" width="${u}" height="${u}" rx="1" fill="currentColor" opacity="${shade(r, c)}"/>`).join("");
 
-/** Your cards in a game and what happens to them. id: or facts, for a game that somebody made (factsOf in mix.js). more: so many cards on top, in a family where you can have more. h: the height of a card. `only`: no board and no goal, for the strip, which has them beside it. */
-export function handPic(id, more = 0, h = 13, only = false) {
-  const g = FACTS[id] || id, w = Math.round(h * .62 * 2) / 2, gap = h > 16 ? 2.5 : 1.5, wide = h > 16 ? 6 : 3, sq = !only && /^sq/.test(g.board || "");
-  let x = 0, s = "";
-  if (sq) { const n = +g.board[2]; s = square(n, (h - (n - 1) * 1.5) / n); x = h + 6; }
-  for (let i = 0; i < g.hand; i++) {
-    if (g.lot && i === g.hand - g.lot) { s += at(x + 1, h / 2 - 7, ACT.bid); x += 18; } else if (g.split === i || g.hollow && i === g.hand - g.hollow) x += wide;
-    s += g.act === "away" && i > 1 ? open(x, 0, w, h, true) : g.hollow && i >= g.hand - g.hollow ? open(x, 0, w, h) : solid(x, 0, w, h);
-    x += w + gap;
-  }
-  for (let i = 0; i < more; i++, x += w + gap) s += pale(solid(x, 0, w, h));
-  if (ACT[g.act]) { s += at(x + 2, h / 2 - 7, ACT[g.act]); x += 17; }
-  if (!only && g.goal && !(sq && g.act)) { s += `<text x="${x + 2}" y="${h / 2 + 4.2}" font-size="12" font-weight="700" fill="currentColor">${g.goal}</text>`; x += 3 + String(g.goal).length * 7.2; }
-  return svg(Math.ceil(x), h, s);
-}
-/** The whole board, h high. A row has its gaps after the flop and the turn. */
-export function boardPic(id, h = 20) {
-  const b = FACTS[id].board, w = Math.round(h * .62 * 2) / 2;
-  if (!b) return "";
-  if (b !== "row") { const n = +b[2], u = (h + 14 - (n - 1) * 1.5) / n; return svg(h + 14, h + 14, square(n, u)); }
-  return svg(Math.ceil(5 * (w + 2.5) + 3.5), h, Array.from({ length: 5 }, (_, i) => solid(i * (w + 2.5) + (i > 2 ? 3 : 0) + (i > 3 ? 3 : 0), 0, w, h)).join(""));
-}
-/** How many of your cards a part of the pot is played with. */
-export function partPic(kind, cards = 5) {
-  const [,, usual, hollow] = PARTS[kind], n = ["points", "low"].includes(kind) ? cards : usual;
-  return n ? svg(n * 7.5 - 1.5, 10, Array.from({ length: n }, (_, i) => (hollow ? open : solid)(i * 7.5, 0, 6, 10)).join("")) : "";
-}
 /** A step of the hand, 46 by 32. */
 export function stepPic(step, id) {
   const W = 46, H = 32, g = FACTS[id] || id;

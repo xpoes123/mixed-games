@@ -45,7 +45,7 @@ export function mountChoose(table, { send, now, done = () => {} }) {
   let page = null; // the rules, open over the question
   const rules = button("Rules", () => { page = showRules({ open: game === RANDOM ? state.table.game : list.recipe ? keyOf(list.recipe) : game, ...rulesOf(state), games: state.choosing.games, banks: house()?.games, left: () => Math.max(0, Math.ceil((asked - now()) / 1000)),
     deal: (id) => { if (id !== game) { double = false; pick(id); } deal.click(); }, can: (id) => state.choosing?.yours && !house()?.games.includes(id) && (!recipeOf(id) || !blocked(recipeOf(id), here())) }); }, "link");
-  root.append(el("p", {}, el("b", {}, el("i", {}, "Your button. "), "Pick the game"), note, el("label", { class: "check", title: "Deal this whenever you get the button. The game's name at the top changes it." }, every, "Every time"), list.own, rules, left),
+  root.append(el("p", {}, el("b", {}, el("i", {}, "Your button. "), "Pick the game"), note, el("label", { class: "check", title: "Deal this whenever you get the button. The game's name at the top changes it." }, every, "Every time"), rules, left),
     list.node, el("div", { class: "gm-side" }, list.told, what, el("div", { class: "doit" }, bombs, cost, deal)));
 
   const allow = el("label", { class: "check", title: "Small bets at the side of theirs: a pair, 21+3" }, sides, "Side bets");
@@ -61,7 +61,7 @@ export function mountChoose(table, { send, now, done = () => {} }) {
   };
   /** What stands in the corner of a bank's tile: how long somebody who just was the bank waits, or what it wins on average. */
   const corner = (h) => Object.fromEntries(h.games.map((id) => [id, h.wait ? { text: `in ${h.wait} orbit${h.wait > 1 ? "s" : ""}`, title: "You were the bank a short while ago. An orbit is once around the table.", off: true }
-    : h.edge ? { text: `EV ${range(...h.edge[id], (n) => n.toFixed(1)).replace(" to ", "\u2013")}%`, title: "EV: what the bank wins on average, of all bets" } : null]));
+    : h.edge ? { text: `${range(...h.edge[id], (n) => n.toFixed(1)).replace(" to ", "\u2013")}%`, title: "EV: what the bank wins on average, of all bets" } : null]));
   const called = (id) => { const own = !state.choosing.games.includes(id) && recipeOf(id) && ownOf(recipeOf(id)); return own && { name: own.name }; };
   const here = () => ({ ...state.choosing, build: mayBuild(state) });
   const flip = (label, key, on, press) => el("button", { type: "button", "aria-pressed": String(on), onclick: press }, label, el("kbd", {}, key));

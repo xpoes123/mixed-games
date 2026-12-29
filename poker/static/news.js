@@ -14,7 +14,7 @@ export const NEWS = [
     "Heads up, tap a card of theirs and offer chips to see it",
   ], host: [
     "Simple, Home game or Everything: one press in Settings, Host",
-    "Make your own game when you pick one, and dice bombs",
+    "Build your own game when you pick one, and dice bombs",
     "End the game when you are done, and everybody sees who pays whom",
   ] },
   { id: "2026-12-28", date: "December 28", short: "New games and more since last night.", parts: [
