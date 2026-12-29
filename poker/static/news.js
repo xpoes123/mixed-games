@@ -8,9 +8,15 @@ import { button, dialog, el, run } from "./panel.js";
 
 const HOST = "host", PLAYERS = "players";
 export const NEWS = [
-  { id: "2026-12-28c", date: "December 28", lines: [
-    "Baccarat: the biggest bet on a side peels its cards",
-    "Auction Drawmabacc: bid for your fifth card",
+  { id: "2026-12-28c", date: "December 28", short: "One more game, and the table says what you play for.", parts: [
+    { title: "", rows: [
+      ["Auction Drawmabacc", "bid for your fifth card", { rules: ["auctionbacc"] }],
+      ["Baccarat", "the biggest bet on a side peels its cards", { off: (t) => !t.house }],
+      ["The felt", "says what the pot is split into"],
+      ["The original chips", "and one press back to any original look"],
+      ["Moving tables", "move as soon as you turn them on"],
+      ["Ledger", "a total, and what is on the table"],
+    ] },
   ] },
   { id: "2026-12-28b", date: "December 28", lines: [
     "Emotes and a profile picture, both under Chat",

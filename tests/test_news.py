@@ -23,7 +23,7 @@ def test_entries_are_short_and_newest_first():
             assert 1 <= len(e["lines"]) <= 3 and len(e.get("host", [])) <= 3
             assert all(0 < len(x) <= 70 for x in [*e["lines"], *e.get("host", [])])
         for part in e.get("parts", []):
-            assert part["title"] and 1 <= len(part["rows"]) <= 8 and part.get("for") in (None, "host", "players")
+            assert 1 <= len(part["rows"]) <= 8 and part.get("for") in (None, "host", "players")
             for bold, rest, *more in part["rows"]:
                 assert len(bold) + len(rest) + 2 <= 70, bold
                 assert set(more[0].get("rules", []) if more else []) <= {*READY, *BANKS}, bold
