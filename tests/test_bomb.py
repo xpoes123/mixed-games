@@ -25,6 +25,7 @@ SCHEMA = json.loads((hf.Path(__file__).parent.parent / "docs/hand.schema.json").
 
 
 def settle(game, ring, paid, folded, hole, runs):
+    game = "drawmabacc" if game == "auctionbacc" else game  # the same showdown
     if game in SPLIT:
         return settle_split(game, ring, paid, folded, hole, runs)
     out = {}
