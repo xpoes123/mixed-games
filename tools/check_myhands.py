@@ -71,7 +71,7 @@ def walk(p, size, d):
         while time.time() < end:
             if done(): return
             for x in (g, host):
-                go = x.locator("section.bar[aria-label='Your action']:not(.wait)").get_by_role("button", name=re.compile("^(Check|Call|All in)"))
+                go = x.locator("section.bar[aria-label='Your action']:not(.wait) .go").get_by_role("button", name=re.compile("^(Check|Call|All in)"))
                 try:
                     if go.count() and go.first.is_visible(): go.first.click(timeout=700)
                 except Exception: pass
@@ -94,7 +94,7 @@ def walk(p, size, d):
             x = host.locator(".notice").get_by_role("button", name="Approve", exact=True); x.first.wait_for(timeout=20000); host.wait_for_timeout(600); x.first.click(); host.wait_for_timeout(600)
         host.locator(".notice").get_by_role("button", name="Start").click()
         # in the middle of a hand with a board, after some whole ones
-        running = lambda: g.locator(".card.up:not(.mine)").count() >= 3 and not g.evaluate("!!document.querySelector('.seat.win')")
+        running = lambda: g.locator(".card.up:not(.mine)").count() >= 3 and g.locator("section.bar[aria-label='Your action']:not(.wait) .go").is_visible()  # their turn, so the hand waits for them
         play(g, lambda: sum("\"hand\":" in t[:8] for t in g.evaluate(KEPT).values()) >= 4 and running())
         leave(g, "^Leave now and fold"); says(g, "You left the table"); left = offered(g, "left"); need(left >= 4, "hands are missing"); fair(g, "left"); before = g.evaluate(KEPT); snap(g, "left")
         # read without a connection
@@ -107,7 +107,7 @@ def walk(p, size, d):
         with g.expect_download() as got: press(g, "Save file")
         g.wait_for_timeout(200); text = pathlib.Path(got.value.path()).read_text(); file = json.loads(text); file = file if isinstance(file, list) else file.get("hands", [file]); need(len(file) >= 4, f"{len(file)} hands in the file"); every = set().union(*g.sent.values()); need(set(CARD.findall(text)) <= every, "the file has a card that was never sent")
         g.locator("#hands .rv-tabs").get_by_text("Stats").click(); snap(g, "stats"); need(g.socks == socks and g.asks == asks, "reading the hands asked the server")
-        g.keyboard.press("Escape"); need(not g.locator("#hands").is_visible() and kept(g).count() == 1, "Escape does not lead back"); g.wait_for_timeout(300); need(g.evaluate("document.activeElement.className") == "kept", "the focus is lost after closing"); g.context.set_offline(False)
+        g.keyboard.press("Escape"); need(not g.locator("#hands").is_visible(), "Escape does not lead back"); kept(g).wait_for(); g.wait_for_timeout(300); need(g.evaluate("document.activeElement.className") == "kept", "the focus is lost after closing"); g.context.set_offline(False)
         # that hand is over by now: nothing new came
         g.wait_for_timeout(4000); need(g.evaluate(KEPT) == before, "the saved hands changed after leaving"); g.reload(); says(g, "Welcome back, Leo"); need(offered(g, "welcome back") == left and g.evaluate(KEPT) == before, "other hands after a reload"); snap(g, "welcome-back")
         kept(g).click(); g.locator("#hands .rv-row").first.wait_for(); need(g.locator("#hands .rv-row").count() == left, "other hands in the list after a reload"); g.locator("#hands [aria-label=Close]").click()
@@ -117,6 +117,10 @@ def walk(p, size, d):
         play(new, lambda: len(new.evaluate(KEPT)) >= 2); host.keyboard.press("Escape"); host.locator("#nav-players:visible, #nav-table:visible").first.click(); r = host.locator("#panel .person", has_text="Leo"); r.locator("button.small").click(); r.get_by_role("button", name=re.compile("^Remove")).click(); press(host, "Remove")
         says(new, "You were removed"); offered(new, "removed"); fair(new, "removed"); snap(new, "removed")
         g.goto(url); g.locator(".kept").wait_for(); snap(g, "link-later"); all_ = offered(g, "the link later")
+        # the game was ended while they were gone: as the server says it (tools/check_done.py plays it)
+        row = lambda name, net: {"person": name, "name": name, "bought_in": 1000, "stack": 1000 + net, "net": net}
+        g.route("**/api/t/*", lambda r: r.fulfill(json={"status": "none", "title": "Friday night", "host": "Maya", "watch": False, "done": {"over": True, "at": 1798400000000, "cents": False, "ledger": [row("Maya", 60), row("Leo", -60)], "payments": [], "you": ["Leo"]}}))
+        g.reload(); says(g, "Game over"); offered(g, "game over"); g.locator(".kept").scroll_into_view_if_needed(); snap(g, "game-over"); g.unroute("**/api/t/*")
         # everybody goes: the table closes
         bots.terminate(); bots.wait(15); bots = None; host.keyboard.press("Escape"); host.wait_for_timeout(1500); leave(host, "^Leave( now and fold)?$"); host.locator("#s-say").wait_for(); offered(host, "the host, left"); snap(host, "host-left")
         host.wait_for_timeout(1500); g.reload(); says(g, "The table is closed"); need(offered(g, "closed") == all_, "hands are gone with the table"); snap(g, "closed")
