@@ -519,11 +519,11 @@ function drawOver(s) {
   box.hidden = !on;
   $("table").inert = on;
   if (!on) return void (box.shape = null);
-  if (s.you.watching && !s.ledger && !room.asked) { // who left the seat to watch has a line in the ledger too, which only the first page knows
+  if (s.you.watching && !host && !room.asked) { // who left the seat to watch has a line in the ledger too, which only the first page knows
     room.asked = true;
     status(code).then((x) => { info = x; if (room) { box.shape = null; drawOver(room.told); } }).catch(() => {});
   }
-  const mine = !s.ledger ? info.done?.ledger && info.done : { ledger: s.ledger, paid: s.done.paid, you: [s.you.id] };
+  const mine = s.you.watching && !host ? info.done?.ledger && info.done : { ledger: s.ledger, paid: s.done.paid, you: [s.you.id, ...s.ledger.filter((r) => r.mine).map((r) => r.person)] };
   const shape = JSON.stringify([s.table.title, s.done, mine, host]);
   if (box.shape === shape) return;
   box.shape = shape;
@@ -586,7 +586,6 @@ function drawTop(s) {
   $("game").disabled = false;
   $("game").title = also ? "On tonight (A)" : picks ? "Pick your game for when you get the button (N)" : "Rules (W)";
   $("nav-link").hidden = !!t.practice;
-  $("nav-ledger").hidden = !s.ledger;
   const n = s.watchers.length, words = n ? `Players, ${n} watching` : "Players";
   if (n) more.textContent += `, ${n} watching`;
   // On a phone the blinds go to the second line when they do not fit beside the name of the game, so the table's name is what is cut.
@@ -773,7 +772,7 @@ function showKeys() {
   d.classList.add("broad");
 }
 
-const PLAIN = { p: () => room.panel.toggle("players"), l: () => room.state?.ledger && room.panel.toggle("ledger"), t: () => room.panel.open("chat"), s: () => room.panel.toggle("settings"), q: () => room.talk.open(),
+const PLAIN = { p: () => room.panel.toggle("players"), l: () => room.panel.toggle("ledger"), t: () => room.panel.open("chat"), s: () => room.panel.toggle("settings"), q: () => room.talk.open(),
   e: () => room.panel.toggle("log"), a: () => room.panel.toggle("games"), v: () => room.panel.look(), h: () => toggleReview(), i: () => room.state?.table.practice || copyLink(code), n: () => $("game").click(), w: rules, "?": showKeys };
 const press = (role) => $("notices").querySelector(`[data-role=${role}]`)?.click();
 const can = (c) => room.state?.you.can.includes(c);
