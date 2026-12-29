@@ -17,6 +17,12 @@ def test_every_module_parses(tmp_path):
     assert not bad
 
 
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_the_page_does_not_tell_an_end_early():
+    r = subprocess.run(["node", "--test", "--test-force-exit", "tests/sync.test.mjs"], capture_output=True, text=True, timeout=60)
+    assert not r.returncode, r.stdout[-3000:]
+
+
 def declared(line):
     """The names a line of `const a = ..., b = ...` or a function declares. Commas inside brackets or texts belong to what is in there."""
     if m := re.match(r"\s*(?:export )?(?:async )?function\*? (\w+)", line):
