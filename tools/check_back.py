@@ -3,7 +3,7 @@ left, removed, PIN set and changed from the seat. After each step the page must 
 
   ~/code/games/games/venv/bin/python tools/check_back.py [--size 360x560] [--out DIR] [--port N]
 """
-import argparse, os, pathlib, re, subprocess, sys, tempfile, time
+import argparse, os, pathlib, re, socket, subprocess, sys, tempfile, time
 from playwright.sync_api import sync_playwright
 from ports import free_port
 
@@ -23,7 +23,12 @@ FITS = """()=>{const bad=[],box=[...document.querySelectorAll('dialog[open]')].p
 def walk(p, size, d):
     w, h = map(int, size.split("x")); touch = w < 900; n = 0
     env = {**os.environ, "POKER_INSECURE_COOKIES": "1", "POKER_ORIGIN": base, "POKER_PORT": str(a.port), "POKER_DB": f"{d}/poker.db"}
-    log = open(f"{d}/log", "w+"); server = subprocess.Popen([project_python(), "-m", "poker.server"], cwd=ROOT, env=env, stdout=log, stderr=log); b = p.chromium.launch()
+    log = open(f"{d}/log", "w+"); server = subprocess.Popen([project_python(), "-m", "poker.server"], cwd=ROOT, env=env, stdout=log, stderr=log)
+    for _ in range(300):  # a slow machine needs seconds until the server answers
+        with socket.socket() as x:
+            if server.poll() is not None or not x.connect_ex(("127.0.0.1", a.port)): break
+        time.sleep(.1)
+    b = p.chromium.launch()
 
     def need(ok, what):
         if not ok: bad.append(f"{size}: {what}"); print("BAD", bad[-1], flush=True)
