@@ -71,7 +71,7 @@ def page(cases):
 import {{ byDice, byNumber as cutPots, rakeOf, rakeShares, tooFew }} from "{STATIC}/ending.js";
 import {{ FIVE }} from "{STATIC}/parts.js";
 import {{ gameOf, keyOf as gameKey, recipe, splitOf }} from "{STATIC}/recipes.js";
-import {{ FOUR, LINES, LINES4 }} from "{(STATIC / 'review-worker.js').as_uri()}";
+import {{ FOUR, LINES, LINES4, lowOf, lowWords }} from "{(STATIC / 'review-worker.js').as_uri()}";
 const gameName = (id) => id;
 {rules}
 let S;
