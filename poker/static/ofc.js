@@ -1,6 +1,6 @@
 // A hand of open-face Chinese: everybody's rows, your cards to set, and the end, in place of the oval that table.js draws.
 // table.js keeps the clock's sounds and what is asked after a hand. `k` is what it lends, see the end of mountTable. openface.js lends the same for a match beside the game,
-// and `stands`, `outWords` and `under`: how to write what is beside a name, what the button on your own rows is called, and how high its own buttons are, which lie at the lower edge after a hand.
+// and `stands` and `outWords`: how to write what is beside a name, and what the button on your own rows is called. `under`: how high the buttons are that lie at the lower edge after a hand.
 import { button, dialog, el } from "./panel.js";
 import { cfg, clothOf, onLook, railOf, stillOf } from "./looks.js";
 import { ROOM, best, chain, isJoker, royalty, word } from "./ofcscore.js";
@@ -365,7 +365,7 @@ export function mountOfc(k) {
   function layout() {
     if (!h || root.hidden) return;
     const W = root.clientWidth, H = root.clientHeight, wide = W > H * 1.15, n = h.players.length - 1, big = W >= 900 || W >= 700 && H >= 700, count = h.players.find(isMe)?.fantasy || 0, land = count > 5;
-    const T = big ? 15 : 7, foot3 = big ? 34 : 26, gap = big ? 5 : 3, rowGap = big ? 9 : 8, plate = big ? 50 : wide ? 40 : 42, sgap = big ? 4 : n > 1 && !wide ? 2 : 3, srow = big ? 10 : 8, air = big ? 34 : H < 540 ? 14 : 26;
+    const T = big ? 15 : 7, foot3 = big ? 34 : 26, gap = big ? 5 : 3, rowGap = wide && !big ? 8 : 9, plate = big ? 50 : wide ? 40 : 42, sgap = big ? 4 : n > 1 && !wide ? 2 : 3, srow = big ? 10 : 8, air = big ? 34 : H < 540 ? 14 : 26;
     const handGap = (x) => 12 + x * .36; // a lifted card stays a quarter of a card away from your rows
     const tagOver = big ? 16 : 11, sumsH = big ? 56 : 44, tight = wide && !big, under = k.under ? k.under + (tight ? 2 : 6) : 0, need = under ? tagOver + sumsH + T + (tight ? 2 : 6) + under - foot3 : 0; // below your rows: the last tag, the result, the rail, and what the page has there
     const tw = Math.min(W - 2 * T - (big ? 24 : 4), wide ? 1500 : 900), side = 4 + T + (wide ? big ? 26 : 5 : big ? 24 : 10); // side: from the edge of the stage to the first card
@@ -413,14 +413,14 @@ export function mountOfc(k) {
     const ty = Math.min(fy + (fh3 - bh) / 2 - (big ? 10 : 0), land ? handY - 18 - bh : H); // theirs, on a wide screen: clear of the many cards of Fantasyland
     ring.forEach((e, i) => (alone ? box(e, cx - ow / 2 - beside - bw, ty, bw) : wide ? box(e, i ? W - fx - off - bw : fx + off, ty, bw) : box(e, n > 1 ? fx + between + i * (bw + between) : (W - bw) / 2, side + spare * .3, bw)));
     const pw = big ? 104 : wide ? 84 : Math.min(92, w + gap - 6 + (W - ow) / 2 - fx - 4);
-    own.plate.hidden = !!k.under && h.phase === "done" && wide && !big; // a phone on its side has no room for it above the buttons then, and the result says the same
-    if (wide) box(own.plate, -Math.max(0, handWide(fw, w) - ow) / 2 - pw - (big ? 22 : 12), fy + fh3 - oy - plate / 2, pw); // on the rail, at the left of your hand
+    own.plate.hidden = !!k.stands && h.phase === "done" && wide && !big; // a phone on its side has no room for it above the buttons then, and the result says the same
+    if (wide) box(own.plate, -Math.max(0, handWide(fw, w) - ow) / 2 - pw - (big ? 22 : 12), fy + fh3 - oy - plate / 2 + (tight ? 8 : 0), pw); // on the rail, at the left of your hand
     else box(own.plate, w + gap - 6 - pw, (w * 1.4 - plate) / 2, pw);
     box(hand, cx - W / 2, handY, W);
     hand.style.height = `${fh.toFixed(1)}px`;
     const mid = handY + fh / 2;
     box(set, cx - (big ? 120 : 92), mid - 26);
-    const sw3 = big ? 460 : wide ? ow + 50 : W - 16;
+    const sw3 = big ? 460 : wide ? Math.max(ow, k.stands ? 234 : 0) : W - 16;
     box(sums, cx - sw3 / 2, sumsY, sw3);
     k.root.style.setProperty("--pillx", `${wide && !big ? cx - ow / 2 : Math.max(6, cx - 230)}px`); // where Sit out and the like stand after a hand
     k.root.style.setProperty("--pillw", `${Math.min(wide && !big ? W - cx + ow / 2 - 6 : W - 12, 460)}px`);

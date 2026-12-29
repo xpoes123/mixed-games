@@ -75,7 +75,7 @@
 .ofc .card.new .f { box-shadow: 0 0 0 2px #fff, 0 0 12px 3px #ffe9a8; }
 .ofc .card[data-stands]:not([data-stands=""])::after { content: attr(data-stands); position: absolute; left: 0; right: 0; bottom: 0; padding-bottom: calc(var(--w) * .07); text-align: center; font: 700 calc(var(--w) * .34)/1.2 var(--font); color: #0d0e10; background: #fff; border-radius: 0 0 calc(var(--w) * .085) calc(var(--w) * .085); }
 
-.ofc .card[data-stands]:not([data-stands=""]) .f svg { transform-origin: 50% 0; transform: translateY(-11%) scale(.8); } .ofc .card[data-stands]:not([data-stands=""]) .f text { display: none; } /* its star above that, whole */
+.ofc .card[data-stands]:not([data-stands=""]) .f svg { transform-origin: 50% 0; transform: translateY(-7%) scale(.8); } .ofc .card[data-stands]:not([data-stands=""]) .f text { display: none; } /* its star above that, whole */
 
 /* your hand on the edge of the table, and Set where it was */
 .hand3 { --w: var(--fw); z-index: 6; display: grid; align-content: start; justify-items: center; pointer-events: none; }
