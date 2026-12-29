@@ -1,6 +1,6 @@
 """The end of a game, with a server and real pages: the host ends it, what host, guest, who left, who watches and a stranger see, ticks, open again, the new table, and the list on the home page.
   ~/code/games/games/venv/bin/python tools/check_done.py [--size WxH] [--port N]   Pictures in ~/data/mixed-games/shots/done. Get 0 problems, then LOOK at them."""
-import argparse
+import re, argparse
 import os
 import subprocess
 import sys
@@ -81,7 +81,7 @@ def check(pw, size, base):
         host.wait_for_timeout(5000)
         settings(left)
         left.get_by_role("button", name="Leave table").click()
-        left.locator("dialog[open]").get_by_role("button", name="Leave", exact=False).last.click()
+        left.locator("dialog[open]").get_by_role("button", name=re.compile("^Leave( now.*)?$")).last.click()  # in a hand: now, not after it
         said(left, "You left the table")
         settings(host)
         host.get_by_role("tab", name="Host").click()
