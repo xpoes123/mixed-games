@@ -508,6 +508,8 @@ async def rebuy(w: World) -> str:
     a, b = await w.table("Maya", "Leo", stack=300)
     for _ in range(4):
         await w.play([a, b], 1, lambda p, hand: "allin", 40)  # one: after a split pot the next one may be the last there is
+        for p in (a, b):  # whoever does not see the end yet is all in, and that is 0 as well
+            await p.until("the end of the hand", lambda s: s["hand"]["done"], 20)
         if broke := next((p for p in (a, b) if p.me()["stack"] == 0), None):
             break
         done = a.state["hand"]["hand"]
