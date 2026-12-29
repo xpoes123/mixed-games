@@ -293,8 +293,10 @@ def test_without_a_limit_who_is_not_there_does_not_hold_up_the_pick(how):
         assert t.hand.game == "plo"
 
 
-def test_a_bot_is_asked_again_after_a_pause_without_a_limit(tmp_path):
+def test_a_bot_is_asked_again_after_a_pause_without_a_limit(tmp_path, monkeypatch):
     """The question reads the same as before, and was never answered."""
+    delay = bots.delay
+    monkeypatch.setattr(bots, "delay", lambda state, rng: 7 if bots.asked(state)[0] == "choose" else delay(state, rng))  # 1.4 s: the pause must come before the answer
     with site(tmp_path / "p.db", clock=mod.Clock(between_hands=.05), bot_pace=.2) as s:
         p = Player(s, "Maya")
         p.code = p.http("POST", "/api/practice", {}).json()["code"]
