@@ -8,10 +8,10 @@
 // ex: {you, board (a square in reading order), out: a card that was thrown away, use: for each part [your cards, cards of the board, what they make]}
 import { MIX, mayReshuffle, recipeOf } from "./recipes.js";
 
-export const TYPES = [["one", "One winner"], ["two", "Halves"], ["three", "Thirds and more"], ["stud", "Stud"], ["draw", "Draw"], ["bank", "Bank"]];
+export const TYPES = [["one", "One winner"], ["two", "Halves"], ["three", "Thirds and more"], ["stud", "Stud"], ["draw", "Draw"], ["bank", "Bank"], ["rows", "Three rows"]];
 /** Where a game stands when one is picked: always in this order, whatever is on or played most, so that a finger finds it again. With a full list each kind fills whole rows of four. */
 export const KINDS = [["one", "One pot"], ["split", "Split pot"], ["draw", "Draw"], ["board", "Board"], ["own", "Yours"], ["bank", "Bank"]];
-export const kindOf = (f) => (f.type === "bank" ? "bank" : f.board !== "row" || f.act === "die" ? "board" : f.parts.length < 2 ? "one" : f.act === "draw" ? "draw" : "split");
+export const kindOf = (f) => (["bank", "rows"].includes(f.type) ? "bank" : f.board !== "row" || f.act === "die" ? "board" : f.parts.length < 2 ? "one" : f.act === "draw" ? "draw" : "split");
 export const STEPS = { cards: ["", 1], one: ["", 0], bid: ["Bid", 0], pick: ["Pick", 1], flop: ["Flop", 1], turn: ["Turn", 1], river: ["River", 1], corners: ["Corners", 1], edges: ["Edges", 1], centre: ["Centre", 1],
   corners4: ["Corners", 1], sides4: ["Sides", 1], middle4: ["Middle", 1], all: ["Board", 1], die1: ["A die", 1], die2: ["Again", 1], away: ["One away", 0], split: ["Split", 0], draw: ["Draw", 0], pass3: ["Pass 3", 0], pass2: ["Pass 2", 0], pass1: ["Pass 1", 0] }; // 1: then a round of betting
 const BACC = "Aces 1, tens and pictures 0, and only the last digit counts. 9 is the best.", JACK = "Aces 1 or 11, pictures 10. 21 is the best, over 21 is bust.";
@@ -77,6 +77,7 @@ export const FACTS = {
   ...Object.fromEntries(Object.entries(WORDS).map(([id, words]) => [id, { ...factsOf(recipeOf(id)), ...words }])),
   blackjack: { hand: 2, goal: 21, type: "bank", kin: "One round. Everybody plays against you, and you set the max bet." },
   baccarat: { hand: 2, goal: 9, type: "bank", kin: "One round. Everybody bets on one of two hands against you, and you set the max bet." },
+  ofc: { hand: 13, type: "rows", kin: "For 2 or 3 players. Set 13 cards in three rows, each against the same row of theirs." },
 };
 export const typeOf = (g) => g?.type || ["one", "two", "three"][Math.min(g?.parts?.length || 1, 3) - 1];
 /** The name of a step in this game. */

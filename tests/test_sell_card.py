@@ -167,6 +167,13 @@ def test_somebody_who_came_during_the_hand_cannot_pay():
     assert "pay" not in view(t, p)["sells"][0] and code(pay, t, p, q) == "forbidden"
 
 
+def test_not_in_open_face():
+    t = begin(3, ofc="only", ofc_point=2)
+    p = next(iter(t.people.values()))
+    assert t.deal_now and view(t, p)["you"].get("sell") is None and view(t, p)["sells"] == []
+    assert code(sell, t, p) == code(sell, t, p, 5, 0) == "illegal" and code(pay, t, p, p, n=1) == "stale"
+
+
 def test_a_restart_keeps_the_offer():
     t = begin()
     q, p = two(t)

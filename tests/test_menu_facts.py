@@ -32,7 +32,7 @@ def menu():
 
 
 def test_every_game_is_in_the_menu_with_its_steps(menu):
-    assert set(menu["facts"]) == set(READY) | set(HOUSE_GAMES)
+    assert set(menu["facts"]) == set(READY) | set(HOUSE_GAMES) | {"ofc"}
     for game, pics in menu["pics"].items():
         assert all(p.startswith("<svg") for p in pics) and "NaN" not in "".join(pics) and "undefined" not in "".join(pics), game
     assert all(20 < len(f["kin"]) <= 92 for f in menu["facts"].values())

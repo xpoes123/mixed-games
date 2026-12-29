@@ -1,0 +1,65 @@
+# Open-face Chinese
+
+Pineapple open-face Chinese for two or three, `poker/ofc.py`. Rules and sources first, then how it sits at our table.
+
+## The hand
+- Five cards, all set. Then four times three cards: two set, one thrown away face down. A set card stays. Front 3, middle 5, back 5.
+- Back >= middle >= front, or the hand is fouled. A front has three ranks to compare, so AA9 in front is under AA952 in the middle and AAT is over it.
+- 1-6 scoring: a point for each row won, a tied row for nobody, 3 more for all three. Each pair of players is scored by itself.
+- A fouled hand loses all three rows (6) to each hand that is not, and its royalties. Two fouled hands: nothing between them.
+- Royalties, of which each pair pays the difference, also when a row is lost:
+
+| | front | middle | back |
+|---|---|---|---|
+| pair | 66 1, 77 2, ... QQ 7, KK 8, AA 9 | | |
+| three of a kind | 222 10, 333 11, ... AAA 22 | 2 | |
+| straight | | 4 | 2 |
+| flush | | 8 | 4 |
+| full house | | 12 | 6 |
+| four of a kind | | 20 | 10 |
+| straight flush | | 30 | 15 |
+| royal flush | | 50 | 25 |
+
+- Fantasyland, progressive: queens in front without a foul bring 14 cards in the next open-face hand, kings 15, aces 16, three of a kind 17. They come all at once, 13 are set, the rest is thrown away.
+- Staying there: three of a kind in front, or four of a kind or better in the back. Always with 14 cards. A full house in the middle, which some let count, does not.
+- Order: left of the button first, the button last. The cards of a round are dealt to all at its start, so that people can think while they wait, and are set in turn.
+
+### Where rules differ, what we took
+| | taken | others |
+|---|---|---|
+| who gets to Fantasyland, with how many cards | QQ+, 14 to 17 | always 14 ("regular") |
+| cards for who stays | 14 | as many as before ("ultimate") |
+| the button while somebody is in Fantasyland | moves on as in every game, as other games come between | stays |
+| what was thrown away | never shown, also not after the hand | opened at the end by some apps |
+| two jokers in a row that would make five of a kind | not possible | a hand above all others |
+
+### Jokers
+Off by default. Two of them, 54 cards. A joker is any card that is not in its own row already; it may be one that lies elsewhere. It counts as what makes the best valid hand: first no foul if there is
+a way, then the best back, the best middle under it, the best front under that. As a joker counts in one row only, what is best for a row is never worse for another. No five of a kind. A hand with a joker ties the
+same hand without one. Royalties and Fantasyland count. What each was is shown on the card at the end.
+
+### Sources
+- Rules and scoring: [Wikipedia](https://en.wikipedia.org/wiki/Open-face_Chinese_poker), [Pagat](https://pagat.com/partition/openface.html), [Board Game Arena](https://en.doc.boardgamearena.com/Gamehelpopenfacechinesepoker)
+- Apps: [Phenom Poker](https://phenompoker.com/rules/ofc/) (progressive, ultimate and jokers), [OFC Edge](https://ofcedge.com/) (the same variants)
+- Read in search results only, as the pages did not load: [TonyBet](https://tonybetpoker.com/rules/specific-game-rules/fantasyland) and [Khelo365](https://www.khelo365.com/poker-online/open-face-chinese/progressive-pineapple), both 14 cards for who stays
+
+## At our table
+- `ofc`: `off`, `on` (with dealer's choice whoever has the button may pick it, one hand each time) or `only` (every hand). It is on in the presets Home game and Everything, off in Simple. The host sets it with what a point is worth (`ofc_point`, 0 is half a big blind) and `ofc_jokers`.
+  Whoever picks it may take another value, up to 5 big blinds or the usual value if that is more, and the jokers or not.
+- Two or three players. With more its tile is dim where games are picked and says "2 or 3 players", as a bank that has to wait does. At an `only` table the poker games are dealt then, and the log says so once; the fourth player waits for the next hand. If too many are there by the time it
+  is dealt, the log says so and a poker game comes. At a practice table one of the bots sits the hand out.
+- Chips move once, at the end, by the sum of a player's points: `pay` in `poker/ofc.py`, the only place that knows about running out. Who loses more than their chips pays the rest from their bankroll, as after a round with a bank: it counts
+  as bought in, and the log and the end say how much. Only what is beyond the limit somebody set for themselves is not paid: the winners share what there is by what they won, the odd chips to the first from the left of the button, and the rest is
+  said as missing. So a missing amount shows that somebody has a limit and has reached it. No limit can be lowered during a hand one plays.
+- Fantasyland belongs to the person, not to the seat or the game: it waits for their next hand of open-face, whatever is played before it, also over a restart, and stands at their seat. Leaving the table ends it.
+- Time: as other games, with the time bank. In Fantasyland the cards are set hidden, whenever that player likes; only when the others are done does a clock run for it, 30 seconds longer than a turn.
+- Out of time, or gone: the cards are set by the bots' rule (`poker/ofcplay.py`), which never fouls when there is still a way not to. The hand of somebody who has left is played to its end and counts.
+- No rake, no side games, no hand files; `state.ofc_past` has the last 10 hands, to go through step by step on the page (Ledger).
+
+## Privacy
+- The cards somebody has to set, what they threw away, and all of Fantasyland until the end are in that person's state only, and never in an error or a log. When it is over, the first two are in nobody's.
+- That somebody in Fantasyland has set their cards changes nothing for the others, so they are sent nothing. It shows only once the others are done, by who is waited for. The game log says that such a hand was dealt, not when it was set.
+- The deck is sealed as in every game: `seals` before the first card, 52 or 54 of them, and the page checks every card it is shown. A thrown away card stays sealed.
+
+## Checks
+`tests/test_ofc.py` (rules, payments, table; `tests/ofc_simple.py` is a second scorer that tries every card for a joker), `tests/test_privacy_ofc.py`, `tools/check_ofc.py` (pictures, five sizes).
