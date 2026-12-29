@@ -93,6 +93,7 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   .stake{z-index:14;height:26px;margin-top:-13px;display:flex;align-items:center;gap:3px;font-size:15px;font-weight:700;color:#efe3d8}.stake svg{height:24px;fill:currentColor}.stake small{font-size:12px;font-weight:600;opacity:.8;white-space:nowrap}.stake.off{visibility:hidden}&.large .stake svg{height:30px}&.large .stake{font-size:18px}
   &.large .side{height:20px;bottom:-21px;font-size:14px;padding:0 5px;gap:4px}&.large .side .squid{height:17px}&.large .side .pile2{height:12px}&.large .seat[data-slot="3"] .side{bottom:auto}
   &:not(.large):has(.later button:not(.mine,.add,[hidden])) .seat[data-slot="0"] .drew{display:none} /* a phone has room for one: Sit out next hand. You know what you drew */
+  .mark.covered{visibility:hidden}
   .drew:empty{display:none}.drew.best{background:#f5c542;color:#17130a;box-shadow:none}
   /* Cards shown by the two top corners may go below their plate, so on a big screen their label is beside it, away from the dealer button. */
   &.large .seat:is([data-slot="2"],[data-slot="4"]) .under{top:50%;translate:0 -50%;left:auto;right:calc(100% + 7px);align-items:flex-end}&.large .seat[data-slot="4"] .under{right:auto;left:calc(100% + 7px);align-items:flex-start}
@@ -100,10 +101,10 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   .drew small{display:block;font-size:.92em;color:#f5c542}
   .drew.own{line-height:14px;padding:2px 6px}
   &.large .seat.beside[data-slot] .under{top:calc(100% - 3px);left:4px;right:auto;translate:none;align-items:flex-start}&:not(.large) .seat.beside[data-slot] .under{top:calc(50% - 15px);left:calc(100% + 5px);right:auto;bottom:auto;translate:none;align-items:flex-start}&:not(.large) .seat.beside.far .under{margin-left:20px}
-  &.large .seat[data-slot="3"]:not(.beside) .drew.own{width:max-content;max-width:84px;white-space:normal;position:relative;top:5px} /* the cards of the next seat are close, and its own six reach down to it */
+  &.large .seat[data-slot="3"]:not(.beside) .drew.own{width:max-content;max-width:84px;white-space:normal;position:relative;top:9px} /* the cards of the next seat are close, and its own six reach down to it */
   &.large .seat.far:is([data-slot="1"],[data-slot="5"]) .drew.own{width:max-content;max-width:78px;white-space:normal}
   &:not(.large) .seat.far:not(.beside) .drew.own{max-width:72px;white-space:normal} /* the dealer button lies next to it */
-  &:not(.large):has(.mark.lines) .seat.beside:not(.far) .drew.own{width:max-content;max-width:120px;white-space:normal} /* four parts in words do not fit in one line */
+  &:not(.large):has(.mark:is(.lines,.made-of)) .seat.beside:not(.far) .drew.own{width:max-content;max-width:120px;white-space:normal} /* four parts in words do not fit in one line */
   &:not(.large) .seat.beside.far .drew.own{width:max-content;max-width:104px;white-space:normal}
   .tag{max-width:calc(100% - 6px);overflow:hidden;text-overflow:ellipsis}
   .tag:empty{display:none}.seat[data-slot="4"] .tag,.seat[data-slot="5"] .tag{left:auto;right:5px}

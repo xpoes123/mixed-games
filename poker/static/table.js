@@ -352,7 +352,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   marks.forEach(m => { m.onclick = e => { if (e.target.closest('.made-of b')) rules(); }; }); // what it says is explained there
   function inform() {
     const m = marks[0], half = m.firstChild.offsetWidth / 2, [x, y] = m.at || [0, 0], edge = !g.big ? square ? 0 : g.cx + g.felt[2] / 2 - 58 : square ? g.cx - g.half - 6 : g.cx - g.bw * 2.5 - 24; // a phone: the cards and bets of the seat on the right. Else the board
-    const fits = !(m.classList.contains('made-of') && !g.big) /* a press on the parts does it */ && zoom() > .8 /* else it is too small to press */ && !m.hidden && half && m.style.visibility != 'hidden' && !root.classList.contains('auction') && x + half + 24 <= edge; info.hidden = !fits; root.classList.toggle('noinfo', !fits); if (fits) put(info, x + half + 15, y);
+    const fits = !(m.classList.contains('made-of') && !g.big) /* a press on the parts does it */ && zoom() > .8 /* else it is too small to press */ && !m.hidden && half && m.style.visibility != 'hidden' && !m.classList.contains('covered') && !root.classList.contains('auction') && x + half + 24 <= edge; info.hidden = !fits; root.classList.toggle('noinfo', !fits); if (fits) put(info, x + half + 15, y);
   }
   function geo() {
     // Too low for what lies on it, as in a low window: the table gets smaller as a whole, so nothing runs into anything else.
@@ -479,7 +479,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   }
   function peekSpot(p, i, n) {
     if (!beside(p) && !(square && !g.big && p.i % 2 == 0)) {
-      const at = spot(p, i, n, true); if (g.big && n > 4 && p.i % 4 == 1) at[1] -= 9; return at; // clear of a bet beside the plate
+      const at = spot(p, i, n, true); if (g.big && n > 4 && p.i % 4 == 1) at[1] -= 9; else if (!g.big && n > 5) { at[1] -= .5; at[3] *= .89; } return at; // clear of a bet beside the plate
     }
     const cut = p.cut && n > p.cut ? .35 : 0, tight = (n - 1) / (n - 1 + 2 * cut), [x, y] = g.seats[p.i]; i += i < p.cut ? -cut : cut;
     let z = g.big ? 1.2 : 1.25, gap = (g.big ? n < 3 ? 52 : 26 : n < 3 ? 34 : 15) * tight, c, at = y;
@@ -1003,9 +1003,11 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
       still ? upNow(c) : turnUp(c);
     });
     p.ce.forEach((c, i) => still && place(c, ...spotOf(p, i))); refan(p);
-    folded ? past(p) : p.ce.forEach(c => c.classList.remove('past'));
+    folded ? past(p) : p.ce.forEach(c => c.classList.remove('past')); cover();
   }
-  function unpeek(p) { if (!p.peek) return; p.peek = false; p.ce.forEach(c => c.classList.remove('past')); p.el.classList.remove('beside', 'far'); }
+  /** Six or seven open cards beside the board reach over the words on the felt: half a word says less than none. */
+  const cover = () => { marks.forEach((m, k) => m.classList.toggle('covered', P.some(p => p.peek && p.ce.length > 5 && (g.big ? p.i == (k ? 5 : 1) && /made-of|lines/.test(m.className) : p.i % 4 == 1 && m.classList.contains('made-of'))))); inform(); };
+  function unpeek(p) { if (!p.peek) return; p.peek = false; p.ce.forEach(c => c.classList.remove('past')); p.el.classList.remove('beside', 'far'); cover(); }
   const past = p => p.ce.forEach(c => c.classList.add('past')); // folded, but still for you to see
   function peekWord(p, L) {
     const all = !!S.shown[p.seat], v = !L.includes(null) && held({cards: L.map(card => ({card})), folded: false}, {}), only = document.createElement('small');
