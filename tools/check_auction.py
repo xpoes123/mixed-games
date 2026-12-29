@@ -1,5 +1,5 @@
 """The auction on the real page, at five sizes: bids, picks, the look and the cards turned over. Pictures and measurements.
-  ~/code/games/games/venv/bin/python tools/check_auction.py [--out DIR] [--size NAME] [--game auction|auctionplo]
+  ~/code/games/games/venv/bin/python tools/check_auction.py [--out DIR] [--size NAME] [--game auction|auctionplo|auctionbacc]
 Get 0 problems, then LOOK at the pictures."""
 import argparse
 import os
@@ -141,7 +141,7 @@ if __name__ == "__main__":
     bad = []
     with sync_playwright() as pw:
         for size in SIZES if not o.size else [o.size]:
-            for game in ("auction", "auctionplo") if not o.game else [o.game]:
+            for game in ("auction", "auctionplo", "auctionbacc") if not o.game else [o.game]:
                 for n, kind in [(6, k) for k in o.kind] if o.kind else [(n, "") for n in o.players]:
                     bad += run(pw, size, game, o.out, n, kind)
     print("\n".join(bad))

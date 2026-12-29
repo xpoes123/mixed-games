@@ -420,7 +420,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   // Where the pot and the result are written. With fans or two boards on a phone the result goes low, between the plates.
   function words() {
     const lots = auction?.on() && auction.room(); root.classList.toggle('auction', !!lots); // the open cards have the middle: the pot above them, the words below
-    const front = g.front ||= g.bets[0], bet = lots ? g.big ? [g.cx - g.hw * 1.35 - 100, g.hero] : [g.cx - Math.max(100, Math.min(130, g.felt[2] / 2 - 40)), g.hero - g.hw * .7 - 14] : front; // your own bet makes way for the words
+    const front = g.front ||= g.bets[0], bet = lots ? g.big ? [g.cx - g.hw * 1.35 - 100, g.hero] : [g.cx - Math.max(100, Math.min(P.find(p => p.i == 0)?.ce.length > 3 ? 168 : 130, g.felt[2] / 2 - 40)) /* on a tablet four of your own reach further */, g.hero - g.hw * .7 - 14] : front; // your own bet makes way for the words
     if (String(bet) != String(g.bets[0])) { g.bets[0] = bet; const c = P.find(p => p.i == 0)?.chips; if (c) lots ? put(c, ...bet) : mv(c, ...bet, {ms: 260}); }
     if (lots) { msg.classList.remove('low', 'wide', 'news'); potEl.classList.remove('beside'); msg.style.width = msg.style.marginLeft = ''; msgRoom(); put(potEl, g.cx, lots.top - (g.big ? 24 : 15)); put(msg, g.cx, lots.bottom + (g.big ? 24 : 17)); if (g.big) marks.forEach((m, i) => { const half = m.firstChild.offsetWidth / 2, x = Math.max(Math.abs(g.marks[i][0] - g.cx), lots.half + half + 24); m.style.visibility = x + half > g.seats[5][0] - g.cx + 12 ? 'hidden' : ''; put(m, g.cx + (i ? 1 : -1) * x, g.marks[i][1]); }); return; }
     if (g.big && !square) marks.forEach((m, i) => { m.style.visibility = ''; place(m, ...g.marks[i]); });
