@@ -12,6 +12,7 @@ import { allowNotify, BETS, canNotify, goodBets, USUAL } from "./prefs.js";
 import { presetRows } from "./presets.js";
 import { snd } from "./sound.js";
 import { isOver } from "./over.js";
+import { seen } from "./ux.js";
 import { ask, askEnd, askFlip, askLeave, askMove, askPick, askPin, blindsRow, button, canPick, CHIPS, chipsSay, dealersChoice, el, field, GAMES, gamesForm, menu, myself, openBankrolls, openRebuys, run, shortName, text, toast, twice as doubles, why, WHY } from "./panel.js";
 
 /** Your answer to "Run it twice?" ahead of time. The table keeps it, so it holds while this page is closed; the browser keeps it for the next table (app.js). */
@@ -285,9 +286,10 @@ export function settingsView(send, now, go, keysOpen) {
   const bets = betsPage(), betsLine = row("Bet buttons", () => open("bets")), oddsPick = menu([["ev", "Chips (EV)"], ["pct", "Percent"], ["off", "Nothing"]]), odds = el("label", { class: "set" }, el("b", {}, "When all in, show"), oddsPick.node);
   oddsPick.node.onchange = () => setLook("odds", oddsPick.value);
   const left = flick("Buttons for the left hand", (on) => setLook("left", on)), tells = flick("Notice when it is your turn", async (on) => { setLook("notify", on && await allowNotify()); if (on && !cfg.notify) toast("The browser does not allow it. You can change that in its settings for this page."); });
+  const usage = flick("Share how I use the page", (on) => setLook("usage", on));
   const keysRow = row("Keys", () => keysOpen(), "keysrow"), move = row("Move to another device", () => askMove(send, now)), pin = row("", () => askPin(send, now())), whatsNew = row("What\u2019s new", () => showNews(now(), send)), leave = row("", () => askLeave(send, now()), "red");
   const playing = [el("h3", {}, "Playing"), block(ahead, runsLine, bends, under, topLine, sit)];
-  const yours = el("div", {}, stand, heir, playing, el("h3", {}, "What you see and hear"), block(look, unit, betsLine, odds, left, talk, things, keysRow), el("h3", {}, "Sound and notices"), block(sound, volume, moods, tells), el("h3", {}, "Your seat"), block(myPic, move, pin, whatsNew, leave));
+  const yours = el("div", {}, stand, heir, playing, el("h3", {}, "What you see and hear"), block(look, unit, betsLine, odds, left, talk, things, keysRow), el("h3", {}, "Sound and notices"), block(sound, volume, moods, tells), el("h3", {}, "Your seat"), block(myPic, move, pin, whatsNew, leave), el("h3", {}, "Making this better"), block(usage));
   const looks = appearance(el);
   const lookNode = el("div", { id: "set-look" }, looks.node), OWN = { look: ["Appearance", lookNode], runs: ["Run it twice", runs.node], topup: ["Top up by itself", topUp.node], bets: ["Bet buttons", bets.node] };
 
@@ -307,6 +309,7 @@ export function settingsView(send, now, go, keysOpen) {
     if (part === "host" && !role) part = "you";
     bar.hidden = !role || !!page;
     pageNode.hidden = !page;
+    seen("page", page);
     [["you", heads[0]], ["host", heads[1]]].forEach(([id, h]) => { h.setAttribute("aria-selected", String(id === part)); sections[id].hidden = !!page || id !== part; });
     form.hidden = !parts[page];
     for (const id in parts) parts[id].hidden = id !== page;
@@ -344,6 +347,7 @@ export function settingsView(send, now, go, keysOpen) {
     vol.value = cfg.vol; volume.hidden = cfg.mute; moods.set(cfg.moods); moods.node.hidden = cfg.mute || !cfg.talk;
     betsLine.set(bets.says()); bets.paint(); oddsPick.value = cfg.odds; left.set(cfg.left); left.node.hidden = innerWidth >= 900;
     tells.set(cfg.notify, "Only when this page is not in sight. It says no more than that."); tells.node.hidden = !canNotify();
+    usage.set(cfg.usage, "Presses, times, errors and the kind of screen are kept for 60 days, never cards, chat, names or amounts.");
     if (page === "look") looks.paint();
   }
   function update(s) {

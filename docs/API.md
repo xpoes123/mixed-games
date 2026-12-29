@@ -167,6 +167,8 @@ Clock offset: `now + roundtrip / 2 - <your clock at arrival>`, from the ping wit
 **Screen.** Send `{"type": "screen", "small": true}`, without `id` or `key`, first thing on every connection, and again when it has changed for 2 seconds: is this a phone, by the short side of the page (under 500)? Yes or no and nothing else;
 any other shape is `invalid`. No answer comes. A connection that says nothing is no phone, and a person's newest connection counts. It is forgotten with the connection: not stored, not in the table log or the game log. Said too often it is told with the next state.
 
+**Usage.** `{"type": "ux", "events": [[kind, what, how, n], ...]}`, without `id` or `key`, up to 80 events: see docs/SPEC.md, Usage log. No answer ever comes, whatever is in it. Per person 6, then 1 every 5 seconds.
+
 | Close code | Meaning | Do |
 |---|---|---|
 | 4001 | signed out: you left, were kicked, moved device, or the table closed | `GET /api/t/{code}` and show that screen |
