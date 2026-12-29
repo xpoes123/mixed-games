@@ -58,7 +58,7 @@ def look(pw, size, games, out):
     for k in games:
         two, game = k.endswith("+"), k.removesuffix("+")
         r = recipes.of(game)
-        bare = w < 700 and (two or r.boards == 2) and (r.side == 3 or len(r.parts) > 3)  # two squares on a phone, or more words than a line holds: only the name, at the top of the page
+        bare = w < h and (two or r.boards == 2) and (r.side == 3 or len(r.parts) > 3)  # two squares on a phone, or more words than a line holds: only the name, at the top of the page
         for when in ("bets", "flop"):
             s, _ = deal(p, game, two)
             if when == "bets": bets(s)
