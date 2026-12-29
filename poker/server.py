@@ -42,13 +42,14 @@ from poker.presets import OFF, PRESETS
 from poker.store import GameLog, Store
 from poker.table import (Clock, MoveTakeover, NewPractice, NewTable, PinTakeover, Refused, SeatRequest, SetPin, Table, TakeSeat, Thing, digest, hash_pin,
                          parse, same_name)
+from poker.waitlist import Wait
 
 log = logging.getLogger("poker")
 STATIC = Path(__file__).parent / "static"
 MAX_BYTES = 4096  # one HTTP body or one WebSocket message
 COOKIE_AGE = 365 * 24 * 3600
 STATUS = {"invalid": 400, "origin": 403, "declined": 403, "closed": 403, "forbidden": 403, "done": 403, "illegal": 403, "not_found": 404, "method": 405,
-          "already_member": 409, "too_big": 413, "slow_down": 429, "server": 500, "busy": 503}
+          "already_member": 409, "no_wait": 409, "seat_gone": 409, "too_big": 413, "slow_down": 429, "server": 500, "busy": 503}
 HEADERS = {
     "Content-Security-Policy": "default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; "
                                "frame-ancestors 'none'",
@@ -61,7 +62,7 @@ HEADERS = {
     "X-Robots-Tag": "noindex, nofollow",
 }
 # burst, then this many per second. Everything is per IP except message, chat, picture, set_pin, ping, screen and peel_at, which are per person.
-LIMITS = {"status": (60, 5), "create": (10, 1 / 360), "practice": (6, 1 / 60), "request": (10, 1 / 30), "takeover": (10, 1 / 60),
+LIMITS = {"status": (60, 5), "create": (10, 1 / 360), "practice": (6, 1 / 60), "request": (10, 1 / 30), "wait": (10, 1 / 3), "takeover": (10, 1 / 60),
           "connect": (30, 1), "message": (20, 5), "chat": (5, 0.5), "picture": (5, 1 / 30), "photo": (90, 3), "set_pin": (5, 1 / 30), "ping": (40, 5), "screen": (6, 0.2), "peel_at": (6, 12)}
 # Emotes and throws, per person, each of the two counted by itself: seconds between two, and a longer pause after `many` that came `within` so many seconds.
 COOL = {"gap": 5, "many": 3, "within": 30, "pause": 20}
@@ -790,6 +791,20 @@ class Server:
             room.table.take_seat(token, m.sides, now)
             return await self._taken(room, token, None, now)
 
+    async def wait(self, request: Request, code: str) -> JSONResponse:
+        """In line without watching: sit down, pass, or off the list. Who watches says it over their socket."""
+        self.check_origin(request)
+        self.limit("wait", request)
+        m = parse(Wait, await read_json(request))
+        room = self.room(code)
+        async with room.turn() as now:
+            self._alive(room)
+            token = self.token(request)
+            room.table.wait_says(token, m, now)
+            await self._save(room, now)
+            self._tell(room, now)
+            return self.answer(room.table.status_for(token, now))
+
     async def take_by_pin(self, request: Request, code: str) -> JSONResponse:
         """Unknown table, wrong name, wrong PIN, no PIN and locked: same work, same answer."""
         self.check_origin(request)
@@ -1227,6 +1242,10 @@ def create_app(config: Config) -> Harden:
     @app.post("/api/t/{code}/seat")
     async def take_seat(request: Request, code: str):
         return await app.state.server.take_seat(request, code)
+
+    @app.post("/api/t/{code}/wait")
+    async def wait(request: Request, code: str):
+        return await app.state.server.wait(request, code)
 
     @app.post("/api/t/{code}/pin")
     async def take_by_pin(request: Request, code: str):

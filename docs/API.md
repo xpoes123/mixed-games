@@ -55,6 +55,8 @@ When the game is over there is `done` too: `{"at"}`, for a browser that had a se
 | HTTP 404 | no such table | "This link does not work" |
 
 A pending person has no WebSocket, so polling is the only way to hear of the decision.
+With a yes at a full table they are on the wait list. If they may watch, the answer is `watching` from then on. If not, it stays `pending` and has `wait`: `{"place": 2, "left": null}`. `left`: a seat is kept for them, for so many more milliseconds.
+They answer with `POST /api/t/{code}/wait` `{"do": "sit"}`, `"pass"` or, at any time, `"off"`; the answer is as above, and `seat_gone` or `no_wait` when it is too late.
 
 ## HTTP
 
@@ -438,6 +440,9 @@ Draw host controls from `you.can`, which lists the types this person may send ri
 - A request with `"watch": true` is for watching: `stack`, `seat` and `limit` are ignored, `replaces` is `invalid`. Errors `name_taken`, `watch_full`, `closed`.
 
 **`decline`** (host, co-host) `{"id": 22, "type": "decline", "request": "a1b2c3d4e5f60718"}`. Twice blocks that browser at this table.
+**`wait_first`** (host, co-host) `{"id": 58, "type": "wait_first", "request": "a1b2c3d4e5f60718"}`: to the front of the wait list. `request` is the `id` of one of `waitlist`.
+**`wait_off`** (host, co-host) `{"id": 59, "type": "wait_off", "request": "a1b2c3d4e5f60718"}`: off the list. They may ask again after 5 minutes. While no seat is free for somebody new, `approve` puts them on that list instead of answering `table_full`; `line_full` when 10 are on it.
+
 **`rebuy_answer`** (host, co-host) `{"id": 32, "type": "rebuy_answer", "person": "c96fe4c7b93eb33c", "ok": true, "amount": 500}`
 - `amount` is optional: what they asked for. The host may give more or less, a co-host the same or less. It is ignored with `"ok": false`, which drops the request without a word to the table.
 - An approval is final for host and co-host; only the player can still cancel it. To correct one, use `set_stack` afterwards.
@@ -543,8 +548,9 @@ browser is `watching`, and connecting again brings them back. Name and PIN work 
 `requests` and the open `rebuys` and `bankrolls`; nothing else of the host's. `host` in the answer to a stranger is then their name.
 
 ### Watching
-Who watches uses the same socket and gets the same `state`, with `you` = `{"id", "name", "watching": true, "can": ["chat", "ask_seat", "move", "leave"], "asked": false, "back": null}` (`back` as in the answer to a stranger: what they left their seat with and will sit down with) with `ledger` (without `side`; `"mine": true` on a line of their own from before, which is the only place where that key stands), and without what is for players: no `rebuys`, `bankrolls`, `requests`,
+Who watches uses the same socket and gets the same `state`, with `you` = `{"id", "name", "watching": true, "can": ["chat", "ask_seat", "move", "leave", "wait"], "asked": false, "wait": null, "back": null}` (`back` as in the answer to a stranger: what they left their seat with and will sit down with) with `ledger` (without `side`; `"mine": true` on a line of their own from before, which is the only place where that key stands), and without what is for players: no `rebuys`, `bankrolls`, `requests`,
 `pin_locked` or `legal`, and no `yours` anywhere. All cards that are not open to the whole table are `{"down": true}`. They may send only what `can` lists: `chat`, `move` and `leave` as above, and
+**`wait`** `{"id": 57, "type": "wait", "do": "sit"}`, `"pass"` or `"off"`: on the wait list, see `you.wait`. `sit` and `pass` only while a seat is kept for them, else `seat_gone`.
 **`ask_seat`** `{"id": 45, "type": "ask_seat", "stack": 1000, "limit": 5000, "note": "one more hour"}`: the usual request for a seat, in the table's own unit, all three optional, and `sides`, the terms of `state.sides.asked` that the page has told them of. `you.asked` is `true` until it is answered. After a yes the next `state` on the
 same socket has `you.seat`. After a no they go on watching.
 In the same way a player who sent `watch` gets the next `state` as a watcher, with a new `you.id`. So compare `you.id` with the last state and draw everything new when it changes.
@@ -568,7 +574,7 @@ If your connection is slow, states in between are skipped. For animation and sou
  "people": [{"id": "9c40d0b4f9c16bb9", "name": "Maya", "seat": 0, "stack": 1000, "picture": null, "sitting_out": false, "away": false, "connected": true, "left": false, "bank": 60},
             {"id": "c96fe4c7b93eb33c", "name": "Leo", "seat": 1, "stack": 995, "picture": null, "sitting_out": false, "away": false, "connected": true, "left": false, "bank": 60},
             {"id": "8316f8df63c0b658", "name": "Priya", "seat": 2, "stack": 990, "picture": null, "sitting_out": false, "away": false, "connected": true, "left": false, "bank": 60}],
- "watchers": [{"id": "5d1f7be0a92c4e36", "name": "Ines", "connected": true}],
+ "watchers": [{"id": "5d1f7be0a92c4e36", "name": "Ines", "connected": true}], "waitlist": [], "full": false,
  "ledger": [{"person": "9c40d0b4f9c16bb9", "name": "Maya", "bought_in": 1000, "stack": 1000, "net": 0, "left": false},
             {"person": "c96fe4c7b93eb33c", "name": "Leo", "bought_in": 1000, "stack": 1000, "net": 0, "left": false},
             {"person": "8316f8df63c0b658", "name": "Priya", "bought_in": 1000, "stack": 1000, "net": 0, "left": false}],
@@ -614,6 +620,9 @@ If your connection is slow, states in between are skipped. For animation and sou
 | `you.move_request` | `null` or `{"request": "...", "until": 1798334260595}`: ask "Is this you on a new device?" |
 | `people` | in seat order. `picture`: null, the name of a drawn face, or the id of a photo to get by HTTP; an id never changes what it shows. `connected` turns false only after 5 seconds without any socket, so a phone that changes network does not flicker. `away`: `sitting_out`, and only because their time ran out. `left`: gone, seat held until the hand ends. `leaving`: only there if they said when they must go, in ms; it stays when that time is over. `leaving_hands`: the same in hands, those after the one that runs. 0: this is the last, -1: they have been played. Never both. `stack`: chips behind, bets already taken off. 0 means broke or all in: offer `rebuy` when no hand is running or they are not in it |
 | `watchers` | who is watching, in the order they came. Everybody sees it |
+| `waitlist` | who waits for a seat, in their order: `[{"id", "name", "asked"}]`. `asked`: a seat is kept for them right now. Everybody sees it |
+| `full` | no seat is free for somebody new: whoever the host lets in now goes on that list |
+| `you.wait` | only for who watches: `null`, or `{"place": 2, "until": null}`, their own place on it. `until`: a seat is kept for them until then, and they answer with `wait` |
 | `ledger` | everyone who ever sat, see below. The sum of `net` is always 0. `side`, only when there is some: the part of `bought_in` that paid for side games and rounds with a bank |
 | `rebuys` | open and approved-but-waiting requests, oldest first: `{"person", "name", "amount", "at", "approved", "limit", "match", "outside"}`. `match`: `null`, or the person they want to match. `outside`: `null`, `"below"` or `"above"` the host's limits (in `requests` too). Host and co-host see all, a player only their own, so for them it is `[]` or one entry |
 | `menu` | `counts`: hands of each game that are over, flips not counted, rounds with a bank counted. `usual`: the entries of the menu, most played first, from 20 hands on; the order changes once per orbit at most. For everybody, also who watches |
@@ -743,11 +752,13 @@ There is no message for these, on purpose. Keep the choice in the page, and when
 | `own_choice` `no_line` | socket | see `put_in`, `merge` |
 | `no_flip` `flip_nobody` `flip_open` `flip_too_big` `flip_short` `flip_wait` | socket | see the flip messages |
 | `watch_full` | socket | 10 people are watching, all of them connected |
+| `no_wait` `seat_gone` | socket, 409 | not on the wait list any more; no seat is kept for you right now |
+| `line_full` | socket | 10 people are on the wait list |
 | `no_request` `no_person` `name_taken` `seat_taken` `table_full` `need_players` `too_many_players` `no_double` | socket | see Host |
 | `wrong_pin` `pin_locked` | socket | `set_pin`: `old` is not your PIN; 5 wrong tries, wait an hour or ask the host to unlock it |
 
 ## Limits
-Per IP: create 10, then 10 an hour. Practice 6, then 1 a minute. Request 10, then 2 a minute. `pin` and `move` together 10, then 1 a minute. Status 60, then 5 a
+Per IP: create 10, then 10 an hour. Practice 6, then 1 a minute. Request 10, then 2 a minute. `wait` 10, then 20 a minute. `pin` and `move` together 10, then 1 a minute. Status 60, then 5 a
 second. New sockets 30, then 1 a second, 30 open. Per person: 20 messages, then 5 a second; chat 5, then 1 every 2 seconds; pictures 5, then 2 a minute (getting photos: 90, then 3 a second, per IP); pings 40, then 5 a second, `screen` 6, then 1 every 5 seconds, and `peel_at` 6, then 12 a second, each counted apart.
 Emotes: 5 seconds between two, and 20 after three within 30 seconds; the first one after a hand never waits. Throws the same, counted apart from emotes.
 A table nobody has touched for 48 hours is deleted. One whose game is over stays for 30 days after its end, at most 100 of those (the oldest goes first).

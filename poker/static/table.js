@@ -6,7 +6,7 @@ import {FACES, backOf, cfg, clothOf, isFun, moving, nextLook, onLook, railOf, se
 import {amount, cardText, fromBankroll, keys, num, payWords} from './money.js';
 import {ownBets} from './prefs.js';
 import {askAdd, mayAdd, usualRebuy} from './buyin.js';
-import {askLeave, askSeat, canWatch, comesDouble, flipAgain, gameName, justBroke, lastFlip, rebuyBelow, run as doing, shortName, takeSeat, undrawn} from './panel.js';
+import {askLeave, askLine, askSeat, canWatch, comesDouble, flipAgain, gameName, justBroke, lastFlip, nth, rebuyBelow, run as doing, shortName, takeSeat, undrawn} from './panel.js';
 import {chipTop as funTop} from './fun.js';
 import {midway, mountRound} from './house.js';
 import {auctioning, mountAuction, wantsBid} from './auction.js';
@@ -241,7 +241,7 @@ const HTML = `
   <div class="dice at" aria-hidden="true"><div></div><div></div><i></i></div></div>
 <div class="later"><button type="button" aria-pressed="false" hidden><i></i><span>Sit out next hand</span><kbd>⇧O</kbd></button><button type="button" class="mine" hidden><span aria-live="polite"></span><u>Take it back</u></button><button type="button" class="owed" hidden><span aria-live="polite"></span><u>OK</u></button><button type="button" class="add" hidden>Add chips<kbd>⇧B</kbd></button></div>
 <div class="made"></div>
-<div class="pills"><button class="join" hidden><span></span><kbd>1</kbd></button><button class="pass" hidden>Not this one<kbd>2</kbd></button><button class="unflip" hidden>Take it back<kbd>2</kbd></button><button class="dr" hidden><span></span><kbd>C</kbd></button><button class="dn" hidden>Face down<kbd>D</kbd></button><button class="keep" hidden>Keep it<kbd>1</kbd></button><button class="swap" hidden>Swap, face down<kbd>2</kbd></button><button class="once" hidden>Run it once<kbd>1</kbd></button><button class="twice" hidden>Run it twice<kbd>2</kbd></button><button class="peelit" hidden>Peel the river<kbd>Z</kbd></button><span class="bends" hidden></span><button class="sell" hidden><span></span><kbd>C</kbd></button><button class="nosell" hidden>No<kbd>F</kbd></button><button class="buy" hidden><span></span><kbd>1</kbd></button><button class="much" hidden>Other amount<kbd>2</kbd></button><button class="show" hidden><span>Show cards</span><kbd>\u21e7C</kbd></button><button class="rabbit" hidden>Rabbit hunt<kbd>R</kbd></button><button class="again" hidden><span></span></button><button class="sit" hidden><span></span><kbd>⇧O</kbd></button><button class="only" hidden>Leave the seat and watch</button><button class="seatme" hidden></button><button class="unwatch" hidden>Stop watching</button></div>
+<div class="pills"><button class="join" hidden><span></span><kbd>1</kbd></button><button class="pass" hidden>Not this one<kbd>2</kbd></button><button class="unflip" hidden>Take it back<kbd>2</kbd></button><button class="dr" hidden><span></span><kbd>C</kbd></button><button class="dn" hidden>Face down<kbd>D</kbd></button><button class="keep" hidden>Keep it<kbd>1</kbd></button><button class="swap" hidden>Swap, face down<kbd>2</kbd></button><button class="once" hidden>Run it once<kbd>1</kbd></button><button class="twice" hidden>Run it twice<kbd>2</kbd></button><button class="peelit" hidden>Peel the river<kbd>Z</kbd></button><span class="bends" hidden></span><button class="sell" hidden><span></span><kbd>C</kbd></button><button class="nosell" hidden>No<kbd>F</kbd></button><button class="buy" hidden><span></span><kbd>1</kbd></button><button class="much" hidden>Other amount<kbd>2</kbd></button><button class="show" hidden><span>Show cards</span><kbd>\u21e7C</kbd></button><button class="rabbit" hidden>Rabbit hunt<kbd>R</kbd></button><button class="again" hidden><span></span></button><button class="sit" hidden><span></span><kbd>⇧O</kbd></button><button class="only" hidden>Leave the seat and watch</button><button class="seatme" hidden><small></small><span></span><kbd>1</kbd></button><button class="unwatch" hidden><span></span><kbd>2</kbd></button></div>
 <div class="choose"></div>
 <section class="bar wait" aria-label="Your action">
   <button class="rollit" hidden>Roll for it<kbd>O</kbd></button>
@@ -1791,7 +1791,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   const step = n => canRaise() && setVal(val + n * bigBlind, 'drag'), up = e => step(e.shiftKey ? 5 : 1), down = e => step(e.shiftKey ? -5 : -1);
   const KEYS = {f: () => selling() ? sell(false) : turn ? act('fold') : plan('fold'), c: () => selling() ? sell(true) : turn ? act('call') : $('.dr').hidden ? plan('call') : drawIt(), y: () => turn ? early() && aimed('any') : plan('any'), r: () => $('.rabbit').hidden ? canRaise() && B.raise.click() : $('.rabbit').click(),
     o: () => outs.on() ? outs.toggle() : mix(true), z: () => peel.mine() ? peel.press(true) : takePeel(), enter: exact, m: mute, g: e => cycle(...e.shiftKey ? ['felt', 'Felt colour'] : ['cloth', 'Felt']), b: () => cycle('pat', 'Card back'), d: () => picking() ? drawIt(false) : cycle('deck', 'Suit colours'), u: () => cycle('unit', 'Amounts'), x: () => FACES.length && cycle('face', 'Cards'), arrowup: up, arrowright: up, arrowdown: down, arrowleft: down};
-  for (const i of [1, 2, 3, 4, 5, 6, 7]) KEYS[i] = () => auctioning(H) && !bidding() ? auction.press(i - 1) : !$('.join').hidden ? i < 3 && join(i == 1) : !$('.unflip').hidden ? i == 2 && unflip() : !$('.buy').hidden ? i < 3 && buy(i == 1) : picking() ? pick(me().ce[i - 1]) : deciding() ? i < 3 && keepIt(i == 1) : !$('.twice').hidden ? i < 3 && answer(i == 2) : turn ? canRaise() && root.querySelectorAll('.p')[i - 1]?.click() : pick(me().ce[i - 1]);
+  for (const i of [1, 2, 3, 4, 5, 6, 7]) KEYS[i] = () => S?.you.watching ? kept() && i < 3 && sitDown(i == 1 ? 'sit' : 'pass') : auctioning(H) && !bidding() ? auction.press(i - 1) : !$('.join').hidden ? i < 3 && join(i == 1) : !$('.unflip').hidden ? i == 2 && unflip() : !$('.buy').hidden ? i < 3 && buy(i == 1) : picking() ? pick(me().ce[i - 1]) : deciding() ? i < 3 && keepIt(i == 1) : !$('.twice').hidden ? i < 3 && answer(i == 2) : turn ? canRaise() && root.querySelectorAll('.p')[i - 1]?.click() : pick(me().ce[i - 1]);
   on(window, 'keyup', e => { if (e.key.toLowerCase() == 'z') peel.press(false); });
   on(window, 'keydown', e => {
     if (!S || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.('input,textarea,select,[contenteditable]')) return;
@@ -1889,7 +1889,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     $('.sit').hidden = live || inRound(S) || invited() || mineToTake() || !S.you.can.includes(away ? 'sit_in' : 'sit_out') || !away && (!past || !(m || !queue || buys || again || own?.folded /* it stays there while the end is told */) || !S.people.find(x => x.id == S.you.id)?.stack && $('.buy').hidden);
     const seat = S.people.find(x => x.id == S.you.id), out = !!S.you.watching; // chips gone and nothing on the way: one press to give up the seat and stay
     $('.only').hidden = !(seat && !seat.stack && !live && !inRound(S) && !queue && !house.busy() && !invited() && $('.buy').hidden && !S.rebuys?.some(r => r.person == S.you.id) && canWatch(S));
-    $('.seatme').hidden = $('.unwatch').hidden = !out; $('.seatme').disabled = !!S.you.asked; const runs = S.table.host == S.you.id; const mayBack = S.you.can.includes('take_seat'); $('.seatme').disabled &&= !mayBack; $('.seatme').textContent = mayBack ? 'Take your seat again' : S.you.asked ? 'Asked for a seat' : runs ? 'Take a seat' : 'Ask for a seat'; $('.unwatch').textContent = runs ? 'Leave' : 'Stop watching';
+    $('.seatme').hidden = $('.unwatch').hidden = !out; if (out) seatWords();
     $('.sit span').textContent = away ? "I'm back" : 'Sit out';
     // While you play a hand: only the next one is meant, so it stays within reach and can be taken back.
     const next = $('.later button'); next.hidden = !(live || inRound(S)) || flipped() || !S.you.can.includes(away ? 'sit_in' : 'sit_out'); next.setAttribute('aria-pressed', String(!!away));
@@ -1916,7 +1916,20 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   $('.later .mine').onclick = () => doing(send('rebuy_cancel'), $('.later .mine'));
   $('.later .add').onclick = () => askAdd(send, () => S);
   $('.again').onclick = () => { const l = lastFlip(S); $('.again').hidden = true; if (l) flipAgain(tell, l); };
-  $('.only').onclick = () => doing(send('watch'), $('.only')); $('.seatme').onclick = () => (S.you.can.includes('take_seat') ? takeSeat : askSeat)(send, () => S); $('.unwatch').onclick = () => askLeave(send, S);
+  $('.only').onclick = () => doing(send('watch'), $('.only')); $('.seatme').onclick = () => kept() ? sitDown('sit') : S.you.wait ? askLine(send, S.you.wait) : (mayBack() ? takeSeat : askSeat)(send, () => S); $('.unwatch').onclick = () => kept() ? sitDown('pass') : askLeave(send, S);
+  /* the wait list: a seat is kept for you, and the two buttons of who watches are the answer */
+  const mayBack = () => S.you.can.includes('take_seat'), kept = () => S?.you.wait?.until; let keptAt = 0, keptT = 0;
+  function sitDown(what) { if (performance.now() - keptAt < 400) return; /* a press meant for what was there before */ doing(send('wait', {do: what}).then(() => what == 'pass' && note('You keep your place in line', 2200)), $(what == 'sit' ? '.seatme' : '.unwatch')); }
+  function seatWords() {
+    const a = $('.seatme'), b = $('.unwatch'), until = kept(), hosts = S.table.host == S.you.id, ready = a.classList.contains('ready');
+    const say = (el, t) => { if (el.textContent != t) el.textContent = t; };
+    if (!!until != ready) { a.classList.toggle('ready', !!until); keptAt = performance.now(); clearInterval(keptT); if (until) { live('Your seat is ready'); keptT = setInterval(() => { if (bye.signal.aborted || !kept()) return clearInterval(keptT); seatWords(); }, 250); } }
+    a.disabled = !!S.you.asked && !until && !mayBack();
+    say(a.children[0], until ? `Your seat is ready, ${Math.max(0, Math.ceil((until - serverNow()) / 1000))} s` : '');
+    say(a.children[1], until ? 'Sit down' : S.you.wait ? `${nth(S.you.wait.place)} in line` : S.full && (mayBack() || !S.you.asked) ? 'Join the wait list' : mayBack() ? 'Take your seat again' : S.you.asked ? 'Asked for a seat' : hosts ? 'Take a seat' : 'Ask for a seat');
+    say(b.children[0], until ? 'Pass' : hosts ? 'Leave' : 'Stop watching'); a.children[2].hidden = b.children[1].hidden = !until;
+    if (until) a.setAttribute('aria-label', 'Your seat is ready. Sit down'); else a.removeAttribute('aria-label');
+  }
   $('.sit').onclick = $('.later button').onclick = () => tell(S.you.sitting_out ? 'sit_in' : 'sit_out', {});
 
   /* ---------- states ---------- */

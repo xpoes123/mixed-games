@@ -255,11 +255,11 @@ def test_nobody_is_needed_or_waited_for():
     assert code(host, t, "throw", person=w.id, item="rose") == "no_person"
 
 
-def test_a_watcher_can_send_four_things_and_a_fifth_after_a_seat():
+def test_a_watcher_can_send_five_things_and_a_sixth_after_a_seat():
     t = make(3)
     w = let_in(t, 9)
     host(t, "start")
-    assert set(WATCH_COMMANDS) - {"take_seat"} == {"chat", "ask_seat", "move", "leave"} == set(t.watch_view(w.id, NOW)["you"]["can"])
+    assert set(WATCH_COMMANDS) - {"take_seat"} == {"chat", "ask_seat", "move", "leave", "wait"} == set(t.watch_view(w.id, NOW)["you"]["can"])
     before = json.dumps(t.dump(), sort_keys=True)
     messages = {**host_messages(t.host), "act": {"turn_id": t.turn_id, "action": "fold"}, "throw": {"person": t.host, "item": "rose"}, "flip_start": {"amount": 5}}
     for kind in set(COMMANDS) - set(WATCH_COMMANDS):

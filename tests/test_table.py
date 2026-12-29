@@ -132,10 +132,12 @@ def test_no_game_the_deck_cannot_serve(monkeypatch):
     monkeypatch.setattr(mod, "SEATS", 12)
     t = make(7)
     host(t, "settings", games=["nlhe", "plo6"])
-    assert code(add, t, 7) == "table_full"
+    assert not add(t, 7) and len(t.people) == 7
+    t.waitlist = []
     host(t, "settings", games=["plo5"])
     add(t, 8), add(t, 9)
-    assert code(add, t, 10) == "table_full" and len(t.people) == 9
+    assert not add(t, 10) and len(t.people) == 9
+    t.waitlist = []
     assert code(host, t, "settings", games=["nlhe", "plo6"]) == "too_many_players" and t.games == ["plo5"]
     host(t, "settings", games=["plo"])
     add(t, 11)
@@ -343,7 +345,7 @@ def test_stack_and_settings_wait_for_the_hand():
 
 def test_table_full():
     t = make(6)
-    assert code(add, t, 6) == "table_full"
+    assert not add(t, 6) and [x["name"] for x in t.waitlist] == ["P6"] and len(t.people) == 6  # in line, see test_waitlist.py
 
 
 def test_wrongly_approved_device_does_not_get_the_last_hand():

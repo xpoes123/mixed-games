@@ -25,10 +25,10 @@ export const canNotify = () => typeof Notification === "function" && !/Android/.
 export const allowNotify = async () => (await Notification.requestPermission().catch(() => "denied")) === "granted";
 let note = null;
 /** Only these two words: whoever sees the screen learns nothing of the hand. */
-export function notifyTurn() {
+export function notifyTurn(words = "Your turn") {
   if (!cfg.notify || !document.hidden || typeof Notification !== "function" || Notification.permission !== "granted") return;
   try {
-    note = new Notification("Your turn", { tag: "turn", silent: true }); // the page has its own sound
+    note = new Notification(words, { tag: "turn", silent: true }); // the page has its own sound
     note.onclick = () => { focus(); note?.close(); };
   } catch { /* not on this device */ }
 }

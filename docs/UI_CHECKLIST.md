@@ -27,6 +27,7 @@ The script saves them. It cannot judge taste, so open at least: phone my turn, p
 ## Not covered
 Safari, Firefox, a real phone, sound (listen to it), and how motion feels.
 - Bets going into the pot and out to the winner carry no numbers, move together and fade before they cover any text. Totals never count backwards.
+- Run `tools/check_wait.py`: the wait list, for who waits (with watching on and off), the host, and the seat that is ready.
 - Run `tools/check_plo6.py` too: six-card Omaha rules, pot limit and whole hands. The layout checks cover both games.
 - Run `tools/check_twice.py`: real all-ins, run once and twice.
 - Run `tools/check_menus.py`: every menu of games with 3, 8, 17 and all of them, for the host, a player and a watcher, at five sizes, and the rules of every game. The question must not move when another game or any toggle is pressed, and every toggle leads to a game or says why not.

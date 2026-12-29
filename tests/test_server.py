@@ -299,9 +299,9 @@ def test_parallel_joins_and_approvals(s):
     ids = [host.post("approve", request=r["id"]) for r in requests for _ in range(2)]
     replies = [wait_for(lambda i=i: host.replies.get(i)) for i in ids]
     codes = [r.get("error", "ok") for r in replies]
-    assert codes.count("ok") == 5 and codes.count("no_request") == 5 and codes.count("table_full") == 6
+    assert codes.count("ok") == 8 and codes.count("no_request") == 8  # five have a seat, three are in line
     seats = [p["seat"] for p in host.wait(lambda st: len(st["people"]) == 6)["people"]]
-    assert seats == list(range(6))
+    assert seats == list(range(6)) and len(host.state["waitlist"]) == 3
 
 
 def test_slow_reader_does_not_stop_the_table(s):

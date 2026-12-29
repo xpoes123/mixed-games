@@ -144,14 +144,16 @@ def test_a_seat_again_needs_nobody():
     assert sum(r["net"] for r in t.view_for(t.host, NOW)["ledger"]) == 0 and len(t.view_for(t.host, NOW)["ledger"]) == 3
 
 
-def test_a_seat_that_is_not_free_leaves_no_request():
+def test_a_seat_that_is_not_free_puts_the_host_in_line():
     t = make(6)
     w = up(t)
     t.command(t.host, {"type": "chat", "text": "hi"}, NOW) if t.host in t.people else say(t, w, "chat", text="hi")
     from poker.table import SeatRequest, parse
     t.request(digest("40"), parse(SeatRequest, {"name": "New", "stack": 500}), None, NOW)
     say(t, w, "approve", request=list(t.requests)[-1])
-    assert code(say, t, w, "ask_seat") == "table_full" and not t.requests
+    say(t, w, "ask_seat")
+    say(t, w, "ask_seat")
+    assert [x["name"] for x in t.waitlist] == ["P0"] and not t.requests
 
 
 # --- while they are gone ---
