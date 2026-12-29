@@ -490,6 +490,7 @@ table { width: 100%; border-collapse: collapse; }
 th, td { text-align: right; padding: 9px 0 9px 8px; font-weight: 600; border-top: 1px solid #ffffff14; white-space: nowrap; }
 th:first-child { text-align: left; padding-left: 0; white-space: normal; overflow-wrap: anywhere; }
 th .bk { white-space: normal; } /* else the label pushes Net off the panel */
+#view-ledger td { font-size: 14px; } /* the names get the room */
 thead th { font-size: 13px; color: var(--muted); border: 0; padding-top: 0; }
 td:last-child { font-weight: 750; }
 tfoot th, tfoot td { border-top-color: #ffffff3d; } .ontable { display: block; font-size: 13px; font-weight: 500; color: var(--muted); }
