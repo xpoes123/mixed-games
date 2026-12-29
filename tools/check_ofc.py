@@ -38,6 +38,7 @@ CHECK = """() => {
   for (const r of all('.row3')) { const L = [...r.querySelectorAll('.slot3')].map(box), b = L[0], z = L.at(-1);
     for (const [x, y] of [[b.left, b.top], [z.right, b.top], [b.left, b.bottom], [z.right, b.bottom]]) { const dx = Math.max(f.left + bend - x, x - f.right + bend, 0), dy = Math.max(f.top + bend - y, y - f.bottom + bend, 0); if (x < f.left || x > f.right || y < f.top || y > f.bottom || Math.hypot(dx, dy) > bend + 1) { bad.push('off the felt: row ' + r.dataset.row + ' of ' + name(r)); break; } } }
   for (const b of all('.board3')) { const m = [...b.querySelectorAll('.row3')].map(r => { const s = [...r.querySelectorAll('.slot3')].map(box); return (s[0].left + s.at(-1).right) / 2; }); if (Math.max(...m) - Math.min(...m) > 1) bad.push('the rows are not a pyramid'); }
+  for (const t of all('.mine3 .row3 > p')) if (box(t).right > f.right + 1) bad.push('over the rail: ' + name(t));
   const own = all('.mine3 .slot3')[0], small = all('.others3 .slot3')[0], low = document.querySelector('.notice') ? 28 : 36, up = all('.hand3 .picked')[0], back = all('.mine3 .row3').at(-1), hand = all('.hand3:not(.was, .rest) .card');
   if (up && back && box(up).top - box(back).bottom < box(own).height * .2) bad.push('the lifted card is only ' + (box(up).top - box(back).bottom).toFixed(0) + ' from your rows');
   if (own && box(own).width < low) bad.push('your cards are ' + box(own).width.toFixed(0) + ' wide');
@@ -175,6 +176,10 @@ def live(pw, size, out):
             bad.append(f"{size} live: what was sent is not what was placed")
             break
         rounds += 1
+    if s.t.deal_now:  # it could not be played on
+        g.screenshot(path=out / f"live-stuck-{size}.png")
+        b.b.close()
+        return bad
     took, began = time.time() - began, time.time()
     g.wait_for_function("() => [...document.querySelectorAll('.sums3')].some(e => !e.hidden && /You (win|lose|break)/.test(e.textContent))", timeout=9000)
     told, given = time.time() - began, ofc.show_time(s.t.ofc_last)

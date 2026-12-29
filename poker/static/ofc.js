@@ -268,7 +268,7 @@ export function mountOfc(k) {
       if (shown) {
         n = rowPoints(h, p.seat, row);
         if (large && !p.result.foul) bits.push(el("span", {}, p.result.rows[row].name));
-        bits.push(el("b", {}, n ? plus(n) : "0"));
+        if (n) bits.push(el("b", {}, plus(n)));
       }
     } else if (large && isMe(p)) {
       const all = mine()?.rows?.some((r) => r.length) ? mine().rows.map(codes) : with_();
@@ -328,6 +328,7 @@ export function mountOfc(k) {
     else t = turn ? (turn === "You" ? "" : `${turn} sets`) : wait.length ? `Waiting for ${wait.join(" and ")}` : "";
     line.textContent = t;
     line.classList.toggle("bad", !talks && !!foul && !lost);
+    line.classList.toggle("hint", !talks && open && !hinted && m.round < 2);
     out.hidden = !(h.players.some(isMe) && h.phase === "play" && S.you.can.includes(S.you.sitting_out ? "sit_in" : "sit_out"));
     out.setAttribute("aria-pressed", String(!!S.you.sitting_out));
     sums.hidden = !over || !seen.sum;
@@ -363,12 +364,12 @@ export function mountOfc(k) {
     if (!h || root.hidden) return;
     const W = root.clientWidth, H = root.clientHeight, wide = W > H * 1.15, n = h.players.length - 1, big = W >= 900 || W >= 700 && H >= 700, m = mine(), count = m && !m.round ? m.cards.length : 0;
     fan = count > 5;
-    const T = big ? 15 : 7, foot3 = big ? 34 : 26, gap = big ? 5 : 3, rowGap = big ? 9 : wide ? 5 : 7, plate = big ? 50 : wide ? 40 : 42, sgap = big ? 4 : 3, srow = big ? 8 : 7, air = big ? 34 : 26;
+    const T = big ? 15 : 7, foot3 = big ? 34 : 26, gap = big ? 5 : 3, rowGap = big ? 9 : wide ? 5 : 7, plate = big ? 50 : wide ? 40 : 42, sgap = big ? 4 : 3, srow = big ? 8 : 7, air = big ? 34 : H < 540 ? 14 : 26;
     const handGap = (x) => 12 + x * .36; // a lifted card stays a quarter of a card away from your rows
     const tw = Math.min(W - 2 * T - (big ? 24 : 4), wide ? 1500 : 900), side = 4 + T + (wide ? big ? 26 : 8 : big ? 24 : 10); // side: from the edge of the stage to the first card
-    const cards3 = fan ? Math.ceil(count / 2) : 5, STEP = .7;
-    const handOf = (w) => { if (!fan) return { fw: w, fh: w * 1.4 }; const fw = Math.min(w * .92, (Math.min(wide ? W * .56 : W - 12, 760)) / (1 + (cards3 - 1) * STEP)); return { fw, fh: fw * 1.4 * 1.62 }; };
-    const handWide = (fw) => (fan ? fw * (1 + (cards3 - 1) * STEP) : 0);
+    const cards3 = fan ? Math.ceil(count / 2) : 5, broad = Math.min(wide ? W * .56 : W - 12, 760);
+    const handOf = (w) => { if (!fan) return { fw: w, fh: w * 1.4 }; const fw = Math.min(w * .96, broad / (1 + (cards3 - 1) * .66)); return { fw, fh: fw * 1.4 * 1.56 }; };
+    const stepOf = (fw) => Math.min(fw * .86, (broad - fw) / (cards3 - 1)), handWide = (fw) => (fan ? fw + (cards3 - 1) * stepOf(fw) : 0);
     const own3 = (w) => 3 * w * 1.4 + 2 * rowGap + handGap(w) + handOf(w).fh; // your rows and your hand
     const small = (w) => 3 * w * 1.15 + 2 * srow + plate + 6;
     let sw = 0, w;
@@ -392,7 +393,7 @@ export function mountOfc(k) {
     const { fw, fh } = handOf(w), ow = 5 * w + 4 * gap, oh = 3 * w * 1.4 + 2 * rowGap, bw = 5 * sw + 4 * sgap, bh = small(sw), top = 4 + T;
     const handY = H - foot3 - fh, spare = Math.max(0, handY - handGap(w) - oh - side - (wide ? 0 : bh + air)), oy = handY - handGap(w) - oh - (wide ? spare / 2 : spare * .4), fy = Math.max(top, wide ? Math.min(top + spare / 2, oy - side) : top), fh3 = handY + fh * (fan ? .5 : .45) - fy;
     const fx = (W - tw) / 2, cx = alone ? (W + bw + beside) / 2 : W / 2, bend = wide ? Math.min(tw, fh3) / 2 : Math.min(tw / 2, big ? 110 : 62);
-    for (const [name, x] of Object.entries({ sw, ow: w, fw, step: fw * STEP, gap, rowgap: rowGap, sgap, srow, ph: plate })) root.style.setProperty(`--${name}`, `${Math.floor(x * 10) / 10}px`);
+    for (const [name, x] of Object.entries({ sw, ow: w, fw, step: stepOf(fw), gap, rowgap: rowGap, sgap, srow, ph: plate })) root.style.setProperty(`--${name}`, `${Math.floor(x * 10) / 10}px`);
     root.classList.toggle("wide3", wide);
     root.classList.toggle("big3", big);
     const looks = [cfg.cloth, cfg.felt, cfg.rail, tw, fh3, T, bend].join();
@@ -400,7 +401,7 @@ export function mountOfc(k) {
     box(felt, fx, fy);
     box(own.el, cx - ow / 2, oy, ow);
     root.style.setProperty("--cx", `${cx.toFixed(1)}px`);
-    const edge = Math.min(W - 4, wide && n > 1 ? cx + ow / 2 + ((tw - ow) / 2 - bw) / 2 : W - 4); // how far to the right a tag of yours may hang
+    const edge = Math.min(fx + tw - 5, wide && n > 1 ? cx + ow / 2 + ((tw - ow) / 2 - bw) / 2 : W); // how far to the right a tag of yours may hang: not over the rail
     root.style.setProperty("--hang", `${(edge - cx - ow / 2).toFixed(1)}px`);
     const ring = [...others.children], between = n > 1 && !wide ? (tw - 2 * bw) / 3 : 0;
     ring.forEach((e, i) => (alone ? box(e, cx - ow / 2 - beside - bw, fy + (fh3 - bh) / 2 - (big ? 10 : 0), bw) : wide ? box(e, i ? W - fx - (tw / 2 - ow / 2 + bw) / 2 - (big ? 6 : 0) : fx + (tw / 2 - ow / 2 - bw) / 2 + (big ? 6 : 0), fy + (fh3 - bh) / 2 - (big ? 10 : 0), bw) : box(e, n > 1 ? fx + between + i * (bw + between) : (W - bw) / 2, side + spare * .3, bw)));
@@ -411,9 +412,10 @@ const pw = big ? 104 : wide ? 84 : Math.min(92, w + gap - 6 + (W - ow) / 2 - fx 
     hand.style.height = `${fh.toFixed(1)}px`;
     const mid = handY + fh / 2;
     box(set, cx - (big ? 120 : 92), mid - 26);
-    box(sums, cx - Math.min(W - 16, 460) / 2, handY - 4, Math.min(W - 16, 460));
-    k.root.style.setProperty("--pillx", `${Math.max(6, cx - 230)}px`); // where Sit out and the like stand after a hand
-    k.root.style.setProperty("--pillw", `${Math.min(W - 12, 460)}px`);
+    const sw3 = big ? 460 : wide ? ow : W - 16;
+    box(sums, cx - sw3 / 2, handY - (big ? 4 : handGap(w) * .6), sw3);
+    k.root.style.setProperty("--pillx", `${wide && !big ? cx - ow / 2 : Math.max(6, cx - 230)}px`); // where Sit out and the like stand after a hand
+    k.root.style.setProperty("--pillw", `${Math.min(wide && !big ? W - cx + ow / 2 - 6 : W - 12, 460)}px`);
   }
 
   // ---------- time ----------
@@ -574,7 +576,7 @@ export function showDeal(past, you) {
         r.slots.forEach((slot, i) => { if (!L[i]) return slot.replaceChildren(); const c = makeCard(L[i][0]); c.classList.add("short"); c.classList.toggle("new", L[i][1]); if (end && !p.result.foul && isJoker(L[i][0])) c.dataset.stands = inWords(p.result.rows[row].stands[j++]); slot.replaceChildren(c); });
         const n = rowPoints(past, p.seat, row);
         r.label.className = !end || !n ? "" : n > 0 ? "up3" : "down3";
-        r.label.replaceChildren(...(end ? [el("b", {}, n ? plus(n) : "0")] : []));
+        r.label.replaceChildren(...(end && n ? [el("b", {}, plus(n))] : []));
         r.el.classList.toggle("lost", end && n < 0);
         r.el.title = end ? p.result.rows[row].name : "";
       });

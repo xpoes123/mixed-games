@@ -56,6 +56,12 @@ same hand without one. Royalties and Fantasyland count. What each was is shown o
 - Out of time, or gone: the cards are set by the bots' rule (`poker/ofcplay.py`), which never fouls when there is still a way not to. The hand of somebody who has left is played to its end and counts.
 - No rake, no side games, no hand files; `state.ofc_past` has the last 10 hands, to go through step by step on the page (Ledger).
 
+### How it looks (static/ofc.js)
+- One table, the felt and rail picked for poker. Everybody's rows lie on it as a pyramid, 3 over 5 over 5, yours large, with your hand on the table's edge below them. A table with corners that round has room for two others side by side on a phone, so there the oval is squarer.
+- One card is always lifted, so a tap on a row sets it: three cards are two taps and Set. A tap on a card set this round takes it back, but not in its first 0.9 seconds, when a second tap on the same row is meant. With all set and the one left over lifted, a tap on a set card makes them change places.
+- Set appears only when it can be pressed, where the hand was. The card left over says "Goes away".
+- The end is told from the back row to the front one, as `PACE` says. The table of points opens with a tap on the result.
+
 ## Matches
 The usual way to play open-face here. At the poker table itself (host setting `ofc`) it is off in a new table and in all three presets, and the host may switch it on.
 Several hands in a row for two or three, beside the poker game and on a page of their own: `poker/openface.py`, host setting `openface` (on in Home game and Everything, off in Simple; a table from before has it where it had flips on).

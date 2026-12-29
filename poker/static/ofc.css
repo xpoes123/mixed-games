@@ -76,7 +76,7 @@
 /* your hand on the edge of the table, and Set where it was */
 .hand3 { --w: var(--fw); z-index: 6; display: grid; align-content: start; justify-items: center; pointer-events: none; }
 .hand3 > div { display: flex; pointer-events: auto; }
-.hand3 > div + div { margin-top: calc(var(--w) * -.53); }
+.hand3 > div + div { margin-top: calc(var(--w) * -.62); }
 .hand3:not(:has(.fan)) .slot3 + .slot3 { margin-left: calc(var(--w) * -.07); }
 .hand3 .card { rotate: calc(var(--k, 0) * 2.2deg); top: calc(var(--k, 0) * var(--k, 0) * 1.6px); bottom: auto; height: calc(var(--w) * 1.4); }
 .hand3 .card .f { box-shadow: 0 0 0 .5px #0008, 0 10px 20px #000b; }
@@ -90,13 +90,14 @@
 .hand3.rest > div::after { content: "Goes away"; position: absolute; left: 50%; bottom: -3px; translate: -50% 0; padding: 0 7px; border-radius: 5px; background: #0d0e10; color: #fff; box-shadow: 0 0 0 1px #ffffff26; font-size: 12px; line-height: 18px; font-weight: 650; white-space: nowrap; pointer-events: none; z-index: 5; }
 .hand3.rest > div:has(.slot3 + .slot3)::after { content: "Go away"; }
 .ofc.set .hand3.rest { justify-items: end; padding-right: calc(50% + 112px); } .big3.ofc.set .hand3.rest { padding-right: calc(50% + 146px); }
+.wide3.ofc.set:not(.big3) .hand3.rest { justify-items: start; padding: 0 0 0 calc(50% + 112px); }
 .ofc.set .hand3.rest .slot3 + .slot3 { margin-left: calc(var(--w) * -.62); }
 .hand3.was { --w: calc(var(--fw) * .5); } .hand3.was .f::after { opacity: .5 !important; }
 .ofc .set3 { z-index: 7; width: 184px; height: 52px; font-size: 18px; animation: set3 .22s cubic-bezier(.2, .9, .25, 1); }
 .big3 .set3 { width: 240px; }
 @keyframes set3 { from { opacity: 0; transform: translateY(8px) scale(.96); } }
 
-.sums3 { z-index: 7; display: grid; justify-items: center; gap: 1px; padding: 4px; min-height: 44px; color: #fff; text-align: center; }
+.sums3 { z-index: 7; display: grid; justify-items: center; gap: 1px; padding: 2px; min-height: 44px; align-content: start; color: #fff; text-align: center; }
 .sums3 b { font-size: 16px; line-height: 20px; font-weight: 750; text-wrap: balance; }
 .sums3 b.long { font-size: 13px; line-height: 16px; }
 .sums3 span { font-size: 13px; line-height: 17px; font-weight: 600; color: #ffffffc0; }
@@ -122,7 +123,7 @@
 .foot3 .out3[aria-pressed=true] { color: #fff; } .out3[aria-pressed=true] i { background: #fff; box-shadow: inset 0 0 0 2px var(--room); }
 .ofc:not(.wide3, .big3) .foot3 { grid-template-columns: auto minmax(0, 1fr) auto; }
 .ofc:not(.wide3, .big3) .out3:not([hidden]) ~ .say3 { text-align: right; }
-.ofc:not(.wide3, .big3) .out3:has(~ .say3.bad) { display: none; }
+.ofc:not(.wide3, .big3) .out3:has(~ .say3:is(.bad, .hint)) { display: none; }
 
 .chip3 { left: 0; top: 0; z-index: 60; pointer-events: none; }
 .ptable.open3 .pills { left: var(--pillx); right: auto; width: var(--pillw); bottom: calc(6px + env(safe-area-inset-bottom)); }
