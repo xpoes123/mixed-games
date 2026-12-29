@@ -8,6 +8,9 @@ import { button, dialog, el, run } from "./panel.js";
 
 const HOST = "host", PLAYERS = "players";
 export const NEWS = [
+  { id: "2026-12-29c", date: "December 29", lines: [
+    "Passing games: see who passes to you, too",
+  ] },
   { id: "2026-12-29b", date: "December 29", lines: [
     "Open-face Chinese for 2 or 3 players, when you pick the game",
     "Fantasyland from queens up, and points go by the row",
@@ -54,45 +57,6 @@ export const NEWS = [
     "Simple, Home game or Everything: one press in Settings, Host",
     "Build your own game when you pick one, and dice bombs",
     "End the game when you are done, and everybody sees who pays whom",
-  ] },
-  { id: "2026-12-28", date: "December 28", short: "New games and more since last night.", parts: [
-    { title: "New games", rows: [
-      ["Auction Hold'em and Omaha", "bid for an open card", { rules: ["auction", "auctionplo"] }],
-      ["Crayfish", "Omaha, but dice take board cards away", { rules: ["crayfish"] }],
-      ["Omaha 49 Pass", "pass cards, then a three-way split", { rules: ["pass49"] }],
-      ["Tic Tac Tesseract", "sixteen cards, any three in a line", { rules: ["tesseract"] }],
-      ["SOHE Bacc, Jack, Draw", "split two and five", { rules: ["sobacc", "sojack", "sodraw", "sodrawbacc"] }],
-      ["Blackjack, baccarat", "a bank waits 3 orbits", { rules: ["blackjack", "baccarat"], off: (t) => !t.house || t.house_wait !== 3 }],
-      ["Two boards", "now in the Tic Tac games too", { rules: ["tictac", "tictacbacc"] }],
-      ["A change of game", "is said large, and the i opens the rules"],
-    ] },
-    { title: "For you", rows: [
-      ["Show a friend your cards", "tap a seat that folded", { off: (t) => !t.sweat }],
-      ["Flip for a whole stack", "in any game: tap a seat"],
-      ["Run it once or twice", "pick it once, in Settings", { off: (t) => t.run_twice === "off" }],
-      ["Lost it all?", "Rebuy while the winner is still shown"],
-      ["Leaving soon?", "Press Leave and say when"],
-      ["Coming back later?", "You get the chips you left with"],
-      ["Hand history", "filter for big pots or your hands"],
-      ["Only watching", "press Leave, then stay and watch", { off: (t) => !t.watch }],
-    ] },
-    { title: "Ask the host for", for: PLAYERS, rows: [
-      ["Bounty card", "win with it and everybody pays you", { ask: "Can we play with a bounty card?", on: (t) => t.bounty_card > 0 }],
-      ["Hot streak", "win three in a row and get paid", { ask: "Can we play with hot streaks?", on: (t) => t.hot_streak > 0 }],
-      ["Squid or stand-up", "win over half of the main pot", { ask: "Can we play squid or stand-up?", on: (t) => t.side !== "off" }],
-      ["Random games", "a surprise game each time", { ask: "Can we play random games?", on: (t) => t.choice === "random" }],
-      ["Last round", "so everybody knows when it ends", { ask: "Can we play a last round?" }],
-    ] },
-    { title: "For your table", for: HOST, rows: [
-      ["Credit line", "friends buy in again without asking you"],
-      ["Bounty card", "extra chips for winning with one card"],
-      ["Hot streak", "extra chips from the third win in a row"],
-      ["Squid, stand-up", "win over half of the main pot"],
-      ["Random games", "for everybody, or only two-board bombs"],
-      ["Bank again after", "3 orbits, or as you like", { off: (t) => !t.house }],
-      ["Rake", "a percent of the pot, with a cap"],
-      ["Last round", "a few more hands, then Settle up"],
-    ], note: "All in Settings, Host." },
   ] },
 ];
 const HOLD = "poker.news", KEEP = 5; // in this browser: the newest entry that was seen. How many entries the list shows
