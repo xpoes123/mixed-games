@@ -367,9 +367,10 @@ export function mountOfc(k) {
     const T = big ? 15 : 7, foot3 = big ? 34 : 26, gap = big ? 5 : 3, rowGap = big ? 9 : wide ? 5 : 7, plate = big ? 50 : wide ? 40 : 42, sgap = big ? 4 : 3, srow = big ? 8 : 7, air = big ? 34 : H < 540 ? 14 : 26;
     const handGap = (x) => 12 + x * .36; // a lifted card stays a quarter of a card away from your rows
     const tw = Math.min(W - 2 * T - (big ? 24 : 4), wide ? 1500 : 900), side = 4 + T + (wide ? big ? 26 : 8 : big ? 24 : 10); // side: from the edge of the stage to the first card
-    const cards3 = fan ? Math.ceil(count / 2) : 5, broad = Math.min(wide ? W * .56 : W - 12, 760);
-    const handOf = (w) => { if (!fan) return { fw: w, fh: w * 1.4 }; const fw = Math.min(w * .96, broad / (1 + (cards3 - 1) * .66)); return { fw, fh: fw * 1.4 * 1.56 }; };
-    const stepOf = (fw) => Math.min(fw * .86, (broad - fw) / (cards3 - 1)), handWide = (fw) => (fan ? fw + (cards3 - 1) * stepOf(fw) : 0);
+    const cards3 = fan ? Math.ceil(count / 2) : 5, beside = big ? 64 : 34, alone = wide && n === 1, // alone: one other, and the two of you in the middle of the table
+      broad = (w) => Math.min(alone ? 5 * w + 4 * gap + 2 * beside - 12 : wide ? W * .56 : W - 12, 760);
+    const handOf = (w) => { if (!fan) return { fw: w, fh: w * 1.4 }; const fw = Math.min(w * .96, broad(w) / (1 + (cards3 - 1) * .66)); return { fw, fh: fw * 1.4 * 1.56 }; };
+    const stepOf = (fw, x) => Math.min(fw * .86, (broad(x) - fw) / (cards3 - 1)), handWide = (fw, x) => (fan ? fw + (cards3 - 1) * stepOf(fw, x) : 0);
     const own3 = (w) => 3 * w * 1.4 + 2 * rowGap + handGap(w) + handOf(w).fh; // your rows and your hand
     const small = (w) => 3 * w * 1.15 + 2 * srow + plate + 6;
     let sw = 0, w;
@@ -388,12 +389,11 @@ export function mountOfc(k) {
       w = fit(room - small(sw), Math.min((tw - 14 + gap) / 5 - gap, 128));
       while (sw < Math.min(most, w * .72) && own3(w) + small(sw + .5) < room) sw += .5; // what is left makes theirs larger
     }
-    const beside = big ? 64 : 34, alone = wide && n === 1; // one other: the two of you in the middle of the table
     if (alone) sw = Math.min(w * .72, (tw - 5 * w - 4 * gap - beside - (big ? 90 : 30)) / 5 - sgap, (H - 2 * side - foot3 - plate) / 3 / 1.15 - srow);
     const { fw, fh } = handOf(w), ow = 5 * w + 4 * gap, oh = 3 * w * 1.4 + 2 * rowGap, bw = 5 * sw + 4 * sgap, bh = small(sw), top = 4 + T;
     const handY = H - foot3 - fh, spare = Math.max(0, handY - handGap(w) - oh - side - (wide ? 0 : bh + air)), oy = handY - handGap(w) - oh - (wide ? spare / 2 : spare * .4), fy = Math.max(top, wide ? Math.min(top + spare / 2, oy - side) : top), fh3 = handY + fh * (fan ? .5 : .45) - fy;
     const fx = (W - tw) / 2, cx = alone ? (W + bw + beside) / 2 : W / 2, bend = wide ? Math.min(tw, fh3) / 2 : Math.min(tw / 2, big ? 110 : 62);
-    for (const [name, x] of Object.entries({ sw, ow: w, fw, step: stepOf(fw), gap, rowgap: rowGap, sgap, srow, ph: plate })) root.style.setProperty(`--${name}`, `${Math.floor(x * 10) / 10}px`);
+    for (const [name, x] of Object.entries({ sw, ow: w, fw, step: stepOf(fw, w), gap, rowgap: rowGap, sgap, srow, ph: plate })) root.style.setProperty(`--${name}`, `${Math.floor(x * 10) / 10}px`);
     root.classList.toggle("wide3", wide);
     root.classList.toggle("big3", big);
     const looks = [cfg.cloth, cfg.felt, cfg.rail, tw, fh3, T, bend].join();
@@ -406,7 +406,7 @@ export function mountOfc(k) {
     const ring = [...others.children], between = n > 1 && !wide ? (tw - 2 * bw) / 3 : 0;
     ring.forEach((e, i) => (alone ? box(e, cx - ow / 2 - beside - bw, fy + (fh3 - bh) / 2 - (big ? 10 : 0), bw) : wide ? box(e, i ? W - fx - (tw / 2 - ow / 2 + bw) / 2 - (big ? 6 : 0) : fx + (tw / 2 - ow / 2 - bw) / 2 + (big ? 6 : 0), fy + (fh3 - bh) / 2 - (big ? 10 : 0), bw) : box(e, n > 1 ? fx + between + i * (bw + between) : (W - bw) / 2, side + spare * .3, bw)));
 const pw = big ? 104 : wide ? 84 : Math.min(92, w + gap - 6 + (W - ow) / 2 - fx - 4);
-    if (wide) box(own.plate, -Math.max(0, handWide(fw) - ow) / 2 - pw - (big ? 22 : 12), fy + fh3 - oy - plate / 2, pw); // on the rail, at the left of your hand
+    if (wide) box(own.plate, -Math.max(0, handWide(fw, w) - ow) / 2 - pw - (big ? 22 : 12), fy + fh3 - oy - plate / 2, pw); // on the rail, at the left of your hand
     else box(own.plate, w + gap - 6 - pw, (w * 1.4 - plate) / 2, pw);
     box(hand, cx - W / 2, handY, W);
     hand.style.height = `${fh.toFixed(1)}px`;
