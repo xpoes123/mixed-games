@@ -281,7 +281,7 @@ def test_nobody_pays_who_has_not_said_yes_to_these_numbers(seed):
                 assert set(by) == {e["person"]} and by[e["person"]] <= ring[2] and (e["person"] in ring[1] or e["left"])
             else:
                 assert all(on[e["kind"]] in dealt[pid] for pid in by)
-    assert paid  # how many is luck
+    assert paid > 3
     check_fields(events)
     lines, wrong = replay(events)
     assert not wrong and lines == t.view_for(t.host, now)["ledger"]
