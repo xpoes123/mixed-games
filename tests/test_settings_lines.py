@@ -36,7 +36,7 @@ def test_the_lines_say_what_the_server_has():
     big = full.stakes["big_blind"]
     assert a["games"] == "NLHE" and a["who"] == "In order" and {a[k] for k in ("credit", "rake", "card", "streak", "side", "bomb")} == {"Off"}
     assert (b["games"], b["who"], b["bomb"], b["card"], b["streak"], b["side"], b["rake"], b["credit"], b["time"], b["name"]) == (
-        "2 of 21", "The button, once around", f"{round(7.5 * big)} each", "25", "10", "Squid, 100", "2.5%, up to 60", "5,000", "1 min, bank 2 min", "Friday")
+        "2 of 21", "The button, once around", f"{round(7.5 * big)} each", "25", "10", "Squid, 100", "2.5%, up to 60", "5,000", "1 min, bank 2 min, pick 30 s", "Friday")
     assert (c["blinds"], c["side"], c["time"], c["who"]) == ("0.25/0.50", "Stand-up, 10.50", "No limit", "In order, every 4 hands")
 
 

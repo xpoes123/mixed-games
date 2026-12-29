@@ -229,7 +229,7 @@ who is not a member.
   | from 60, or from 20 if it took half of somebody's stack | 4.5, but it never stretches the whole wait past 14 |
 
   Cards somebody shows then, and a rabbit hunt, are seen for 3 seconds at least. With a bounty card every fold leaves 5 seconds to show. Who is broke has 10 seconds on top to ask for chips, the host 15 for the answer.
-- Time to act: host setting `act_seconds`, 5 to 600, default 30, or no limit. Then a time bank runs: `bank_seconds`, 0 or 5 to 300, default 60. Only seconds used come off; an
+- Time to act: host setting `act_seconds`, 5 to 600, default 30, or no limit. Then a time bank runs: `bank_seconds`, 0 to 600, default 60. Only seconds used come off; an
   empty one is full again after `bank_hands` hands dealt to the player, 2 to 200, default 20, in equal steps. Not while sitting out or away. Everyone sees every bank.
   Without a limit nobody who is there is folded by time; who is disconnected or sitting out has 30 seconds.
 - On expiry: check if free, else fold; stand pat on a draw. Disconnected plays the same timer, no longer
@@ -384,7 +384,7 @@ who is not a member.
 - What is drawn, host setting `draw`, one list of four: only the game (the default: one board, no bombs), full random (also a bomb 1 time in 5 and two boards 1 time in 4 where the game can), only bombs, only double board bombs. The page says the chances. Bombs have the
   size of `bomb`. If no game of the list can have two boards, or no size is set, the server refuses the setting and the page says why at the list: nothing else is dealt in its place. What was drawn stays as long as its game, and is told with it: "Random game: Drawmabacc, double board, bomb pot".
 - Dealer's choice: before every hand, or once per round of the button, the player who gets the button picks one of the
-  table's games. 20 seconds, counted from the end of the hand before; no choice, or away: the last game goes on. The game stays until the next choice. It holds up only
+  table's games. Host setting `pick_seconds`, 10 to 300, default 30, or no limit, counted from the end of the hand before; no choice, or away: the last game goes on. Without a limit too who is away or disconnected holds up nothing: it goes on at once. The game stays until the next choice. It holds up only
   the deal. Who leaves or sits out while choosing passes it on. A flip neither uses up a choice nor moves the button. Everybody sees who is choosing and what came of it.
 - A random game can be picked wherever a game is, also every time. The server draws it with `secrets`: first an entry of the menu, see the next point, then the number of cards if it has several. Only from games on the
   table's list that those dealt in have cards for, never a round with a bank, and never what the same person had last, by choice or by chance, while there is something else (Omaha counts as one, whatever the number).

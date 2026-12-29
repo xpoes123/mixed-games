@@ -81,8 +81,19 @@ export function settingsView(send, now, go, keysOpen) {
   const totalField = field("Squids in a round", total.node), top = el("p", { class: "note" });
   const everyField = field("Hands before the game changes", every);
   const secs = (n) => n >= 60 && n % 60 === 0 ? `${n / 60} min` : `${n} seconds`;
-  const act = menu([[15, "15 seconds"], [30, "30 seconds"], [60, "1 min"], [null, "No limit"]], secs);
-  const bank = menu([[0, "None"], [30, "30 seconds"], [60, "1 min"], [120, "2 min"]], secs);
+  /** The usual times, and "Other" with a field beside it for any number of seconds. value: NaN when it is not one from `least` to `most`. */
+  const timeMenu = (usual, least, most, name) => {
+    const all = [...usual, ["other", "Other\u2026"]], pick = menu(all), own = el("input", { type: "text", inputmode: "numeric", autocomplete: "off", maxlength: 3, placeholder: "Seconds", "aria-label": name, hidden: true }), unit = el("i", { hidden: true }, "s");
+    const tidy = () => { own.hidden = unit.hidden = pick.value !== "other"; };
+    pick.node.onchange = () => { tidy(); if (!own.hidden) own.focus(); };
+    return { node: el("div", { class: "secs" }, pick.node, own, unit),
+      get value() { if (pick.value !== "other") return pick.value; const n = whole(own.value); return n >= least && n <= most ? n : NaN; },
+      set value(v) { const known = usual.some(([n]) => n === v); pick.value = known ? v : "other"; own.value = known ? "" : v; tidy(); },
+      get wrong() { return Number.isNaN(this.value) ? `${name}: ${least} to ${most}.` : ""; } };
+  };
+  const act = timeMenu([[15, "15 seconds"], [30, "30 seconds"], [60, "1 min"], [null, "No limit"]], 5, 600, "Seconds to act");
+  const picking = timeMenu([[15, "15 seconds"], [30, "30 seconds"], [60, "1 min"], [120, "2 min"], [null, "No limit"]], 10, 300, "Seconds to pick the game");
+  const bank = timeMenu([[0, "None"], [30, "30 seconds"], [60, "1 min"], [120, "2 min"]], 0, 600, "Seconds in the bank");
   const refill = menu([[10, "10 hands"], [20, "20 hands"], [50, "50 hands"]], (n) => `${n} hands`);
   const bankField = field("Time bank", bank.node), refillField = field("Full again after", refill.node);
   const credit = el("input", { ...CHIPS, required: false, placeholder: "Off" });
@@ -98,7 +109,7 @@ export function settingsView(send, now, go, keysOpen) {
     who: ["Who picks", ["choice", "draw", "even", "rotate_every", "bomb", "house"], [el("div", { class: "games" }, whoPicks), everyField]],
     bomb: ["Bomb pots", ["bomb"], []],
     blinds: ["Blinds", ["stakes"], [usual.node, noCents, el("div", { class: "two" }, field("Small blind", small), field("Big blind", big)), newCents]],
-    time: ["Time to act", ["act_seconds", "bank_seconds", "bank_hands"], [field("Time to act", act.node), el("div", { class: "two" }, bankField, refillField)]],
+    time: ["Timers", ["act_seconds", "pick_seconds", "bank_seconds", "bank_hands"], [field("Time to act", act.node), field("Time to pick the game", picking.node, "With dealer\u2019s choice."), el("div", { class: "two" }, bankField, refillField)]],
     credit: ["Credit line", ["credit"], [field("Credit line", credit, "Up to this many chips in all, the first buy-in included, players buy in again without asking you. Somebody's own limit comes first."), link("Only for one player: under Players", () => go("players"))], true],
     rake: ["Rake", ["rake", "rake_cap"], [el("div", { class: "two" }, field("Rake", rake.node), rakeField), el("p", { class: "note" }, "A part of each pot that nobody at the table gets. No flop, no rake. Everybody sees it.")]],
     extras: ["Extras", ["side", "side_amount", "squids", "bounty_card", "hot_streak", "flips"], [el("p", { class: "note" }, "What costs chips outside the pot starts only when everybody has said yes. They are asked when you save."), el("div", { class: "extra" }, el("div", { class: "set" }, el("b", {}, "Squid or stand-up", el("small", {}, "Everybody has to win a pot, or pay."))),
@@ -117,10 +128,12 @@ export function settingsView(send, now, go, keysOpen) {
     const [card, row3, each, line, rakeCap] = [named, streak, cost, credit, rakeMost].map((x) => (x.value.trim() ? amount(x.value) : 0)), limits = buys.value;
     return { title: title.value.trim(), games: [...t.games.filter((g) => chosen.includes(g)), ...chosen.filter((g) => !t.games.includes(g))], rotate_every: whole(every.value), choice: games.choice, draw: games.draw, even: games.even,
       bomb: games.choice === "off" ? games.bomb || 0 : games.bomb, house: games.house, credit: line, ...limits, bounty_card: cardRow.on.checked ? card : 0, hot_streak: streakRow.on.checked ? row3 : 0, flips: flipRow.on.checked, side: side(), side_amount: each, squids: side() === "squid" ? total.value : 0, rake: rake.value, rake_cap: rakeCap,
-      act_seconds: act.value, bank_seconds: bank.value, bank_hands: refill.value, stakes: { ...t.stakes, small_blind: amount(small.value), big_blind: amount(big.value) } };
+      act_seconds: act.value, pick_seconds: picking.value, bank_seconds: bank.value, bank_hands: refill.value, stakes: { ...t.stakes, small_blind: amount(small.value), big_blind: amount(big.value) } };
   }
   function wrong(id, f) {
     const { small_blind: sb, big_blind: bb } = f.stakes;
+    const slow = id === "time" && (act.wrong || picking.wrong || (act.value === null ? "" : bank.wrong)); // the bank has no field without a limit
+    if (slow) return slow;
     if (id === "blinds" && Number.isNaN(sb + bb) || PAGES[id][1].some((k) => Number.isNaN(f[k]) && !["rotate_every", "bomb"].includes(k))) return chipsSay();
     if (id === "blinds" && (!(sb > 0) || !(bb >= sb))) return "The small blind cannot be bigger than the big blind.";
     if (id === "extras" && (f.side !== "off" && !f.side_amount || cardRow.on.checked && !f.bounty_card || streakRow.on.checked && !f.hot_streak)) return "Type how many chips it costs, or turn it off.";
@@ -155,7 +168,7 @@ export function settingsView(send, now, go, keysOpen) {
     for (const [r] of sides) r.checked = r.value === t.side;
     totals.splice(0, Infinity, [0, "Auto: two more than players"], ...Array.from({ length: 2 * here() + 2 }, (_, i) => [here() - 1 + i, String(here() - 1 + i)]));
     total.value = t.squids || 0;
-    act.value = t.act_seconds; bank.value = t.bank_seconds; refill.value = t.bank_hands;
+    act.value = t.act_seconds; picking.value = t.pick_seconds; bank.value = t.bank_seconds; refill.value = t.bank_hands;
     games.set(t.games, t.choice, t.bomb, t.double, t.house, t.draw, t.even);
     dirty = false;
     error.textContent = "";

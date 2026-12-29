@@ -200,7 +200,7 @@ export function showRules({ open, games, banks = [], table = {}, bomb, straddle,
   }
   const go = button("", () => { d.close(); deal(now); }, "btn red");
   if (deal) {
-    const back = button("Back", () => d.close()), tick = () => { if (!d.isConnected) return clearInterval(timer); back.textContent = `Back, ${left()} s`; }, timer = setInterval(tick, 250);
+    const back = button("Back", () => d.close()), tick = () => { if (!d.isConnected) return clearInterval(timer); const s = left(); back.textContent = s === null ? "Back" : `Back, ${s} s`; }, timer = setInterval(tick, 250);
     d.lastChild.replaceWith(el("div", { class: "foot" }, back, go));
     tick();
   } else d.lastChild.classList.add("foot");

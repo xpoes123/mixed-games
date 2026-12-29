@@ -129,12 +129,6 @@ def _distinct(items: list) -> list:
     return items
 
 
-def _off_or_five(seconds: int) -> int:
-    if 0 < seconds < 5:
-        raise ValueError
-    return seconds
-
-
 def _stakes(raw: dict) -> dict:
     try:
         stakes = asdict(Stakes(**raw))
@@ -175,7 +169,8 @@ Roll = Literal["ask", "off"]  # "ask" means on. Nobody is asked any more, but st
 Choice = Literal["off", "random", "hand", "orbit"]  # who picks the game: the table's order, chance, or dealer's choice before every hand or once around
 Draw = Literal["game", "all", "bombs", "double_bombs"]  # what chance decides with `choice` "random": the game alone, bombs and boards too, or the game of what is always a bomb
 ActSeconds = Annotated[int, Field(ge=5, le=600)] | None  # None: no limit
-BankSeconds = Annotated[int, Field(ge=0, le=300), AfterValidator(_off_or_five)]
+BankSeconds = Annotated[int, Field(ge=0, le=600)]
+PickSeconds = Annotated[int, Field(ge=10, le=300)] | None  # None: no limit
 BankHands = Annotated[int, Field(ge=2, le=200)]
 BombDice = Literal["off", "pay", "cards", "both"]  # everybody's die says how many big blinds they put in, how many cards they get, or both
 Bomb = Annotated[float, Field(ge=0, le=200, allow_inf_nan=False)]  # big blinds, also a part of one: the page asks for chips
@@ -215,6 +210,7 @@ class NewTable(Msg):
     draw: Draw = "game"
     even: bool = False  # random games: all as often as each other. Else mostly what people at the table choose, see poker/taste.py
     act_seconds: ActSeconds = 30
+    pick_seconds: PickSeconds = 30
     bank_seconds: BankSeconds = 60
     bank_hands: BankHands = 20
     bomb: Bomb = 0
@@ -542,7 +538,8 @@ class Settings(Msg):
     choice: Choice | None = None
     draw: Draw | None = None
     even: bool | None = None
-    act_seconds: ActSeconds = None  # null is a value here, unlike in the others: see _do_settings
+    act_seconds: ActSeconds = None  # null is a value here and in the next, unlike in the others: see _do_settings
+    pick_seconds: PickSeconds = None
     bank_seconds: BankSeconds | None = None
     bank_hands: BankHands | None = None
     bomb: Bomb | None = None
@@ -743,7 +740,7 @@ class Clock:
     runout: float = 1.5  # between streets while it runs twice
     flip: float = 15  # to say yes to a flip
     propose: float = 60  # until the same player may propose another flip, after one that came to nothing
-    choose: float = 20  # dealer's choice, from the end of the hand before
+    choose: float = 30  # dealer's choice, from the end of the hand before: only for tables that do not say, as `turn`
     bomb: float = 3  # more for the first decision of a bomb pot, while the page shows the antes, the deal and the flop
     call: float = 2  # and of a hand of another game than the one before, while the page says which: static/call.js
     bomb_dice: float = 1.5  # and more on top of that while everybody's die is thrown
@@ -854,6 +851,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
         self.double = False  # are two boards allowed
         self.doubling = False  # the chooser wants them, for as long as `bombing`
         self.act_seconds: float | None = clock.turn  # None: no limit
+        self.pick_seconds: float | None = clock.choose  # to pick the game. None: no limit
         self.bank_seconds: float = clock.bank
         self.bank_hands = 20  # dealt hands that fill an empty bank
         self.starting_stack = 1000
@@ -923,7 +921,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
         t.buy_min, t.buy_max, t.match = m.buy_min, m.buy_max, m.match
         t.rake, t.rake_cap = m.rake, m.rake_cap
         t.bounty_card, t.hot_streak = m.bounty_card, m.hot_streak
-        for key in m.model_fields_set & {"act_seconds", "bank_seconds", "bank_hands"}:
+        for key in m.model_fields_set & {"act_seconds", "pick_seconds", "bank_seconds", "bank_hands"}:
             setattr(t, key, getattr(m, key))
         t.starting_stack = m.stack
         p = t._seat(token, m.name, 0, m.stack, pin)
@@ -2001,7 +1999,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
         if m.cents and not self.cents:
             self._to_cents(m, now)
         asks = self._asks()
-        self.new_settings.update({k: v for k, v in m.model_dump(exclude_unset=True, exclude={"cents"}).items() if v is not None or k == "act_seconds"})
+        self.new_settings.update({k: v for k, v in m.model_dump(exclude_unset=True, exclude={"cents"}).items() if v is not None or k in ("act_seconds", "pick_seconds")})
         self._answers(p, [terms for game, terms in self._asks().items() if terms != asks.get(game)], True, now)  # who sets it is in
         self._record(now, "settings", **m.model_dump(exclude={"cents"}), by=p.id)
         self._tell_settings(p, before, now)
@@ -2494,7 +2492,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
             self.choosing = None  # only the bank could be chosen, and not by them yet
             return
         start = max(now, self.next_at - self.clock.between_hands if self.next_at else 0)  # after a roll has been shown
-        self.choosing = {"person": p.id, "deadline": start + self.clock.choose}
+        self.choosing = {"person": p.id, "deadline": self.pick_seconds and start + self.pick_seconds}
         self.kept = None
 
     def _draw_at(self) -> float | None:
@@ -2503,7 +2501,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
         return at if at is None or self.spare < DRAW else at - DRAW
 
     def _choice_due(self) -> float | None:
-        """When the last game goes on by itself. At once if the player is away."""
+        """When the last game goes on by itself. At once if the player is away, also without a limit. None: never, they are there and have no limit."""
         if not self.choosing:
             return None
         return self.choosing["deadline"] if self.choosing["person"] in self.online else 0
@@ -3199,7 +3197,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
     def _settings(self) -> dict:
         return {"title": self.title, "stakes": self.stakes, "games": self.games, "names": self.own_names, "rotate_every": self.rotate_every,
                 "run_twice": self.run_twice, "roll": self.roll, "peel": self.peel, "choice": self.choice, "draw": self.draw, "even": self.even,
-                "act_seconds": self.act_seconds, "bank_seconds": self.bank_seconds, "bank_hands": self.bank_hands, "bomb": self.bomb, "bomb_dice": self.bomb_dice, "double": self.double, "straddle": self.straddle,
+                "act_seconds": self.act_seconds, "pick_seconds": self.pick_seconds, "bank_seconds": self.bank_seconds, "bank_hands": self.bank_hands, "bomb": self.bomb, "bomb_dice": self.bomb_dice, "double": self.double, "straddle": self.straddle,
                 "house": self.house, "house_wait": self.house_wait, "side_bets": self.side_bets, "bounty_card": self.bounty_card, "hot_streak": self.hot_streak, "side": self.side, "side_amount": self.side_amount, "squids": self.squids, "rake": self.rake, "rake_cap": self.rake_cap, "throws": self.throws, "sweat": self.sweat, "pay_to_see": self.pay_to_see, "watch": self.watch_on, "credit": self.credit, "build": self.build, "flips": self.flips, "buy_min": self.buy_min, "buy_max": self.buy_max, "match": self.match}
 
     def _say_rake(self, now: float) -> None:
@@ -3233,7 +3231,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
         elif self.choice == RANDOM and new.get("draw", self.draw) != self.draw:
             self.hands_in_game, self.chooser = 0, None  # drawn anew
         had, played_for, raked = self.games, self._played_for(), (self.rake, self.rake and self.rake_cap)
-        for key in ("title", "stakes", "games", "rotate_every", "run_twice", "roll", "peel", "choice", "draw", "even", "act_seconds", "bank_seconds", "bank_hands", "bomb", "bomb_dice", "double", "straddle",
+        for key in ("title", "stakes", "games", "rotate_every", "run_twice", "roll", "peel", "choice", "draw", "even", "act_seconds", "pick_seconds", "bank_seconds", "bank_hands", "bomb", "bomb_dice", "double", "straddle",
                     "house", "house_wait", "side_bets", "bounty_card", "hot_streak", "side", "side_amount", "squids", "rake", "rake_cap", "throws", "sweat", "pay_to_see", "credit", "build", "flips", "buy_min", "buy_max", "match"):
             if key in new:
                 setattr(self, key, new[key])
@@ -3451,7 +3449,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
                 "rotate_every": self.rotate_every, "run_twice": self.run_twice, "roll": self.roll, "peel": self.peel, "choice": self.choice, "draw": self.draw, "even": self.even,
                 # Random games: what was drawn with `game`. None while that is still to come.
                 "drawn": {"bomb": self.bombing, "double": self.doubling} if self.choice == RANDOM and not self._draw_due() else None,
-                "act_seconds": self.act_seconds, "bank_seconds": self.bank_seconds, "bank_hands": self.bank_hands, "bomb": self.bomb, "bomb_dice": self.bomb_dice, "double": self.double, "straddle": self.straddle,
+                "act_seconds": self.act_seconds, "pick_seconds": self.pick_seconds, "bank_seconds": self.bank_seconds, "bank_hands": self.bank_hands, "bomb": self.bomb, "bomb_dice": self.bomb_dice, "double": self.double, "straddle": self.straddle,
                 "throws": self.throws, "sweat": self.sweat, "pay_to_see": self.pay_to_see, "watch": self.watch_on, "credit": self.credit, "build": self.build, "flips": self.flips, "buy_min": self.buy_min, "buy_max": self.buy_max, "match": self.match,
                 "house": self.house, "house_wait": self.house_wait, "side_bets": self.side_bets, "bounty_card": self.bounty_card, "hot_streak": self.hot_streak, "side": self.side, "side_amount": self.side_amount, "squids": self.squids, "rake": self.rake, "rake_cap": self.rake_cap, "game": self.games[self.game_index],
                 # With dealer's choice nobody knows what comes next, or when.
@@ -3505,7 +3503,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
             # Everybody chooses at once what to pass, each with their own time. Who is in `waiting` has not chosen yet.
             "passing": {"waiting": [{"seat": self.people[pid].seat, "deadline": until and _ms(until), "bank_deadline": until and _ms(self._pass_ends(pid))}
                                     for pid, until in sorted(self.passing.items(), key=lambda x: self.people[x[0]].seat)]} if self.passing else None,
-            "choosing": self.choosing and {"seat": self.people[self.choosing["person"]].seat, "deadline": _ms(self.choosing["deadline"]),
+            "choosing": self.choosing and {"seat": self.people[self.choosing["person"]].seat, "deadline": self.choosing["deadline"] and _ms(self.choosing["deadline"]),
                                            "games": self._choices(), "bomb": self._bomb_size(), "double": self.double, "house": None},
             "updating": self.held,
             "last_round": self._last_round_view(),
@@ -3682,7 +3680,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
               "history", "hand_id", "deadline", "next_at", "own_until", "gone",
               "starting_stack", "hand_number", "log_id", "seq", "events", "run_twice", "asked", "flip", "roll", "peel", "peeling",
               "choice", "draw", "even", "liked", "choosing", "chooser", "orbit", "kept", "picked",
-              "act_seconds", "bank_seconds", "bank_hands", "bomb", "bomb_dice", "bombing", "double", "doubling", "practice", "bots", "asleep", "cents", "straddle",
+              "act_seconds", "pick_seconds", "bank_seconds", "bank_hands", "bomb", "bomb_dice", "bombing", "double", "doubling", "practice", "bots", "asleep", "cents", "straddle",
               "bounty_card", "hot_streak", "named", "streak", "side", "side_amount", "squids", "said", "on", "rake", "rake_cap", "raked", "round", "aside", "side_in", "raises", "throws", "flips", "flip_wait",
               "house", "house_wait", "hosted", "side_bets", "house_next", "house_last", "house_past", "merged", "browsers", "put_out", "quiet", "missed", "sweat", "sweats", "runs", "credit", "credits", "coming", "passing", "closing", "done", "leaving", "leaving_hands", "counts", "usual", "likes", "like_names",
               "buy_min", "buy_max", "match", "tops", "pay_to_see", "see", "seen", "pictures", "unpictured")
@@ -3731,7 +3729,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
                  "events": [], "online": [], "run_twice": t.run_twice, "asked": None, "flip": None, "roll": t.roll, "peel": t.peel, "peeling": None,
                  "choice": t.choice, "draw": t.draw, "even": t.even, "liked": t.liked,
                  "choosing": None, "chooser": None, "orbit": None, "kept": None, "picked": {}, "own_until": None,
-                 "act_seconds": t.act_seconds, "bank_seconds": t.bank_seconds, "bank_hands": t.bank_hands,
+                 "act_seconds": t.act_seconds, "pick_seconds": t.pick_seconds, "bank_seconds": t.bank_seconds, "bank_hands": t.bank_hands,
                  "bomb": 0, "bomb_dice": "off", "bombing": False, "double": False, "doubling": False, "practice": False, "bots": [], "asleep": False, "cents": False, "straddle": False,
                  "bounty_card": 0, "hot_streak": 0, "named": None, "streak": None, "side": "off", "side_amount": 0, "squids": 0, "said": {}, "on": {}, "rake": 0, "rake_cap": 0, "raked": 0, "round": None, "aside": {}, "side_in": {}, "raises": {}, "throws": True, "flips": True, "flip_wait": {},
                  "house": False, "house_wait": 3, "hosted": {}, "side_bets": False, "house_next": None, "house_last": None, "house_past": [],
@@ -3795,7 +3793,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
         t.host_away_since = None if t.host in t.online else t.practice and state.get("away") or now
         if t.flip and t.flip["deadline"] is not None:
             t.flip = {**t.flip, "deadline": max(t.flip["deadline"], now + RESTART_GRACE)}
-        if t.choosing:
+        if t.choosing and t.choosing["deadline"] is not None:
             t.choosing = {**t.choosing, "deadline": max(t.choosing["deadline"], now + RESTART_GRACE)}
         if isinstance(t.hand, Hand) and t.hand.to_pass and not t.passing:  # stored by a version in which they split and threw away in turn
             t._advance(now, moved=False)
