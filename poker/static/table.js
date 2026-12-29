@@ -429,7 +429,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     if (!g) return;
     if (g.big) { // between the board and the cards of the seat on the right, below what the seat above it bets or was shown, and clear of the pots
       const m = marks[1]; if (!g.marks[1] || !m.classList.contains('made-of')) return;
-      const half = m.firstChild.offsetWidth / 2, high = m.firstChild.offsetHeight / 2, y = Math.max(g.marks[1][1], g.bets[4][1] + Math.max(26, g.bw * .65 + 5) + high), [px, py] = potEl.at || [0, 0];
+      const half = m.firstChild.offsetWidth / 2, high = m.firstChild.offsetHeight / 2, y = Math.max(g.marks[1][1], g.bets[4][1] + 26 + high, G(H?.game).draw ? Math.min(g.bets[4][1] + g.bw * .65 + 5 + high, g.bets[5][1] - 30 - high) : 0), [px, py] = potEl.at || [0, 0];
       const pots = !potEl.classList.contains('off') && Math.abs(py - y) < high + potEl.offsetHeight / 2 ? px - potEl.offsetWidth / 2 + Math.max(...[...potEl.children].map(e => e.offsetLeft + e.offsetWidth)) + 6 : 0, from = Math.max(pots < g.marks[1][0] ? pots : 0, duo ? g.cx + g.mid / 2 + g.bw * 3 + g.gap * 2 : g.cx + g.bw * 2);
       return put(m, Math.max(from + 8 + half, Math.min(g.marks[1][0], g.seats[5][0] - 46 - half)), y);
     }
@@ -458,12 +458,14 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     put(potEl, none ? g.cx : left ? g.marks[0][0] + (extra ? 20 : 0) : side ? g.marks[1][0] : g.px, none ? g.board : left ? g.marks[0][1] + marks[0].firstChild.offsetHeight / 2 + (extra ? 52 : 30) : side ? (marks[1].at?.[1] ?? g.marks[1][1]) + marks[1].firstChild.offsetHeight / 2 + 30 : Math.max(top, beneath));
     layParts(); cover();
     msg.classList.toggle('near', !g.big && !!H?.done && square == 4); // then it may be three lines, in the place of the parts
+    // Two runs need a long line, but with the panel open the plates beside it are close. Before the words are measured.
+    if (g.big) { const w = square ? g.side : two ? Math.min(640, g.seats[5][0] - g.seats[1][0] - 160) : 0; msg.style.width = w ? w + 'px' : ''; msg.style.marginLeft = w ? -w / 2 + 'px' : ''; }
+    const under = (e, y) => y + e.offsetHeight / 2 + 14 /* the words hang from 12 above their point */, parts = square && g.big && marks[1].classList.contains('made-of') ? under(marks[1].firstChild, marks[1].at[1]) : 0, crowd = duo && !!parts && Math.max(g.msg, parts) + msg.offsetHeight - 12 > g.bets[5][1] - 11 && !!H && !H.done;
+    stage.classList.toggle('crowd', crowd); // no room between them and a bet: what the pot is split into goes while something is said
     if (msg.hint == 'dice' && !(square && g.big)) put(msg, g.cx, g.board); // no board yet, and bets all round it
-    else put(msg, g.mx - (duo && g.big && !g.aside ? 10 : 0) - (square && g.big && P.some(p => p.i == 5 && p.bet) ? 8 : 0) /* the amount lies there */, square && g.big ? Math.max(g.msg, marks[1].classList.contains('made-of') ? marks[1].at[1] + (marks[1].firstChild.offsetHeight + msg.offsetHeight) / 2 + 2 : 0, wanted.classList.contains('off') ? 0 : wanted.at[1] + (wanted.offsetHeight + msg.offsetHeight) / 2 + 2) : mixing() || msg.hint == 'news' || msg.hint && !choosing(H) /* no bets while everybody picks, but cards held up */ ? g.big ? g.msg - 5 : g.seats[1][1] + 26 /* clear of the bets, which still count */ : low ? H?.done && (square == 4 || duo) && !stage.classList.contains('hush') ? below() : g.seats[1][1] + (P.some(p => p.bet) && !stage.classList.contains('hush') /* a roll: the bar lies right below, and no bets show */ ? selling() ? 15 : 22 : 10) : two && !double(H) ? g.board + g.bw * 1.2 + 24 : g.msg - (g.big && (S?.see || P.some(p => !p.i && p.ce.some(c => c.pub))) ? 6 : 0) /* your bet is right below, and the card may be up */);
+    else put(msg, g.mx - (duo && g.big && !g.aside ? 10 : 0) - (square && g.big && P.some(p => p.i == 5 && p.bet) ? Math.max(0, Math.min(8, g.mx - msg.offsetWidth / 2 - g.cx - (duo ? g.mid / 2 + g.bw * 3 + g.gap * 2 : g.bw * square / 2 + g.gap) - 4)) : 0) /* the amount lies there */, square && g.big ? crowd ? marks[1].at[1] - msg.offsetHeight / 2 + 12 : Math.max(g.msg, parts, wanted.classList.contains('off') ? 0 : under(wanted, wanted.at[1])) : mixing() || msg.hint == 'news' || msg.hint && !choosing(H) /* no bets while everybody picks, but cards held up */ ? g.big ? g.msg - 5 : g.seats[1][1] + 26 /* clear of the bets, which still count */ : low ? H?.done && (square == 4 || duo) && !stage.classList.contains('hush') ? below() : g.seats[1][1] + (P.some(p => p.bet) && !stage.classList.contains('hush') /* a roll: the bar lies right below, and no bets show */ ? selling() ? 15 : 22 : 10) : two && !double(H) ? g.board + g.bw * 1.2 + 24 : g.msg - (S?.see || S?.shown[S.you?.seat]?.some(Boolean) || P.some(p => !p.i && p.ce.some(c => c.pub)) ? g.big ? 6 : 5 : 0) /* your bet is right below, and the card may be up */);
     if (mid) return tellThere();
     if (square == 4 || duo) msgRoom();
-    // Two runs need a long line, but with the panel open the plates beside it are close.
-    if (g.big) { const w = square ? g.side : two ? Math.min(640, g.seats[5][0] - g.seats[1][0] - 160) : 0; msg.style.width = w ? w + 'px' : ''; msg.style.marginLeft = w ? -w / 2 + 'px' : ''; }
   }
   // More than two cards are held as a fan, every corner showing. x, y: the middle of the fan.
   function fan(i, n, x, y, step, deg) { const a = (i - (n - 1) / 2) * deg * Math.PI / 180, R = step / (deg * Math.PI / 180); return [x + R * Math.sin(a), y + R * (1 - Math.cos(a)), a * 180 / Math.PI]; }
@@ -1990,6 +1992,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     if (was?.see && !state.see && same && b.turn == a.turn && !fresh) {
       const {by, to} = was.see, L = (state.shown[state.people.find(x => x.id == to)?.seat] || []), n = L.length - (was.shown[state.people.find(x => x.id == to)?.seat]?.length || 0);
       if (n > 0) note(to == state.you.id ? 'Everybody sees it now' : `${name(to)} shows ${was.see.card != null ? 'a card' : 'all cards'}`, 2200); else if (by == state.you.id) note(`${name(to)} shows nothing`, 2200);
+      words(); // the card is up, your bet right below
     }
     if (was?.run_twice && !state.run_twice) for (const p of P) if (p.word == 'Twice') { p.word = ''; rest(p); } // decided
     for (const x of state.people) if (x.connected && !x.away && P[x.seat].tag.textContent == 'Away') P[x.seat].tag.textContent = ''; // at once, not after what is being played
