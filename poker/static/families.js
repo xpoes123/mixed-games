@@ -10,9 +10,9 @@ export const REUSED = "Discards may be shuffled back in";
 export const ready = (s) => s.people.filter((p) => !p.left && !p.sitting_out && p.stack > 0).length;
 
 const FAMILIES = [
-  { name: "Omaha", title: "Pot Limit Omaha", sizes: [[4, "plo"], [5, "plo5"], [6, "plo6"]] },
-  { name: "SOHE", what: "With", title: "Two hands at once: two cards for Hold'em, the others for this", sizes: [["Omaha", "sohe"], ["Omahabac", "sobacc"], ["Omahajack", "sojack"], ["Drawmaha", "sodraw"], ["Drawmabacc", "sodrawbacc"]] },
-  { name: "Auction", what: "With", title: "Bid to pick a card first", sizes: [["Hold'em", "auction"], ["Omaha", "auctionplo"]] },
+  { name: "Omaha", title: "Pot Limit Omaha", says: "Use two of yours and three from the board.", sizes: [[4, "plo"], [5, "plo5"], [6, "plo6"]] },
+  { name: "SOHE", what: "With", title: "Two hands at once: two cards for Hold'em, the others for this", says: "Two play Hold'em, the rest:", sizes: [["Omaha", "sohe"], ["Omahabac", "sobacc"], ["Omahajack", "sojack"], ["Drawmaha", "sodraw"], ["Drawmabacc", "sodrawbacc"]] },
+  { name: "Auction", what: "With", title: "Bid to pick a card first", says: "Bid for the pick of the open cards. For:", sizes: [["Hold'em", "auction"], ["Omaha", "auctionplo"]] },
 ];
 
 const KEY = "poker.cards", kept = {}; // family -> the game last picked, for when storage is blocked too
@@ -24,7 +24,7 @@ export function entries(ids) {
   for (const id of ids) {
     const f = FAMILIES.find((x) => x.sizes.some(([, g]) => g === id)), sizes = f ? f.sizes.filter(([, g]) => ids.includes(g)) : [];
     if (sizes.length < 2) out.push({ name: shortName(id), title: gameName(id), games: [id], sizes: [] });
-    else if (!out.some((e) => e.name === f.name)) out.push({ name: f.name, title: f.title, games: sizes.map(([, g]) => g), what: f.what || "Cards", sizes });
+    else if (!out.some((e) => e.name === f.name)) out.push({ name: f.name, title: f.title, games: sizes.map(([, g]) => g), what: f.what || "Cards", says: f.says, sizes });
   }
   return out;
 }

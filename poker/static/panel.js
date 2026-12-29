@@ -27,7 +27,7 @@ export const GAMES = { nlhe: "No Limit Hold'em", pineapple: "Crazy Pineapple", p
   sobacc: "SOHE Omahabac", sojack: "SOHE Omahajack", sodraw: "SOHE Drawmaha", sodrawbacc: "SOHE Drawmabacc", tictac: "Tic Tac Tomaha", tesseract: "Tic Tac Tesseract", auction: "Auction Hold'em", auctionplo: "Auction Omaha", crayfish: "Crayfish",
   drawmaha: "Drawmaha", drawmaha49: "Drawmaha 49", omahabac: "Omahabac", omahajack: "Omahajack", drawmabacc: "Drawmabacc", drawmajack: "Drawmajack", tictacbacc: "Tic Tac Drawmabacc", pass49: "Omaha 49 Pass" };
 const NOT_YET = []; // games the table cannot play yet
-const SHORT = { nlhe: "Hold'em", pineapple: "Pineapple", plo: "PLO", plo5: "PLO5", plo6: "PLO6", sohe: "SOHE", tictac: "Tic Tac", tesseract: "Tesseract", auction: "Auction", auctionplo: "Auction PLO", tictacbacc: "Tic Tac Bacc", pass49: "Pass 49", blackjack: "Blackjack", baccarat: "Baccarat", random: "Random" };
+const SHORT = { nlhe: "Hold'em", pineapple: "Crazy Pineapple", plo: "PLO", plo5: "PLO5", plo6: "PLO6", sohe: "SOHE", tictac: "Tic Tac", tesseract: "Tesseract", auction: "Auction", auctionplo: "Auction PLO", tictacbacc: "Tic Tac Bacc", pass49: "Pass 49", blackjack: "Blackjack", baccarat: "Baccarat", random: "Random" };
 export const RANDOM = "random"; // in place of a game: drawn just before the deal
 export const twice = (id) => !!gameOf(id)?.double; // can be dealt with two boards when somebody asks for it: recipes.js
 const listed = (L) => L.join(" or ");
@@ -37,6 +37,8 @@ export const crowded = (id, double) => { const g = gameOf(id); return !!double |
 /** What to say at those while somebody plays on a phone, else nothing. The host learns how many, whoever else picks the game only that. */
 export const onPhones = (s) => s.phones ? (s.phones.length ? `Small on ${s.phones.length} phone${s.phones.length > 1 ? "s" : ""}` : "") : s.choosing?.small ? "Small on phones" : "";
 export const shortName = (id, double) => (SHORT[id] || gameName(id)) + (double && !gameOf(id)?.two ? " ×2" : "");
+/** On the button of a game, where two lines fit: the name as it is said at the table, also where it is shorter elsewhere. */
+export const spokenName = (id) => (["tictac", "tictacbacc", "pass49", "auction", "auctionplo"].includes(id) ? gameName(id) : shortName(id));
 const NAMES = {}; // what people call the games they put together, at this table
 /** From every state: the names on the table's list, and for the host of what is starred. */
 export const nameGames = (s) => Object.assign(NAMES, s.likes?.names, s.table.names);
@@ -247,7 +249,7 @@ export function flipGame(s) {
 
 /** The games of the table to pick one from, in place of the rest of the dialog `d` while it is open. A button beside the title says which one is on. */
 function flipGames(d, now, moved) {
-  const form = d.querySelector("form"), usual = now().menu?.usual;
+  const form = d.querySelector("form");
   const list = mountBuilder({ pick: (o, r, how) => pick(o.game, how) }), random = button("Random", () => pick(RANDOM, "whole"));
   random.title = "Any of these games, drawn when the flip is dealt";
   const take = button("Take this game", () => show(false), "btn white wide");
@@ -261,7 +263,7 @@ function flipGames(d, now, moved) {
     how ? show(false) : draw();
   }
   function draw() {
-    list.draw({ games: now().table.games, usual, on: on(), players: ready(now()) });
+    list.draw({ games: now().table.games, on: on(), players: ready(now()) });
     random.setAttribute("aria-pressed", String(on() === RANDOM));
     tell();
   }
@@ -395,7 +397,7 @@ export const leavePractice = (send) => send("leave").catch(() => {}).finally(() 
 /** Dealer's choice, ahead of time: every press counts at once, so there is nothing to save. */
 export function askPick(send, now) {
   const small = el("p", { class: "note", role: "status" }); // only the host knows of phones here
-  const row = el("div", { class: "doit" }), extra = el("div", { class: "doit" }), what = el("div", { class: "gm-what" }), t = now().table, usual = now().menu?.usual;
+  const row = el("div", { class: "doit" }), extra = el("div", { class: "doit" }), what = el("div", { class: "gm-what" }), t = now().table;
   const always = el("input", { type: "checkbox", onchange: () => set({ always: always.checked })() }), every = el("label", { class: "check" }, always, "Every time I get the button");
   let pick = now().you.pick;
   const set = (change) => async (e) => {
@@ -412,8 +414,8 @@ export function askPick(send, now) {
   const choice = (label, on, change, title) => el("button", { type: "button", "aria-pressed": String(on), onclick: set(change), title }, label);
   function draw() {
     const words = onPhones(now());
-    row.replaceChildren(choice("Ask me", !pick, null), ...(t.games.length > 1 ? [choice("Random", pick?.game === RANDOM, { game: RANDOM }, "Any of these games, drawn just before the deal")] : []));
-    list.draw({ games: t.games, usual, on: mix ? keyOf(mix) : soon ? put.game : pick?.game, two: !mix && !!(soon ? put : pick)?.double, build, players: ready(now()), option: t.double, twice: t.run_twice !== "off" });
+    row.replaceChildren(choice("Ask me", !pick, null), ...(t.games.length > 1 ? [choice("Random", pick?.game === RANDOM, { game: RANDOM }, "Any of these games, drawn just before the deal")] : []), list.own);
+    list.draw({ games: t.games, on: mix ? keyOf(mix) : soon ? put.game : pick?.game, two: !mix && !!(soon ? put : pick)?.double, build, players: ready(now()), option: t.double, twice: t.run_twice !== "off" });
     list.told.hidden = !pick && !mix && !soon;
     what.replaceChildren(...(mix ? [el("p", { class: "why" }, `${blocked(mix, here())}. ${pick ? `Your next game is still ${shortName(pick.game, pick.double)}.` : "You are asked when you get the button."}`)] : pick?.bomb && t.bomb_dice !== "off" ? [el("p", {}, bombSays(t, pick.bomb))] : pick || soon ? [] : [el("p", {}, `You are asked when you get the button.${t.house ? " Then you can also be the bank for blackjack or baccarat." : ""}`)]));
     const boards = t.double && pick && (pick.game === RANDOM || !list.making);

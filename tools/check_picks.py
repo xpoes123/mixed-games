@@ -119,7 +119,7 @@ GROUPS = {"Cards": ["k-holdem", "holdem", "pineapple", "k-both", "sohe4", "sohe5
 
 def toggle(p, t, where=".question"):
     """Press a toggle, on a phone in its tab."""
-    more = p.g.locator(f"{where} .told .own")
+    more = p.g.locator(f"{where} .own")
     if more.is_visible(): more.click()
     tab = p.g.locator(f"{where} [data-t=tab-{next(k for k, L in GROUPS.items() if t in L)}]")
     if tab.is_visible(): tab.click()
@@ -129,6 +129,8 @@ def toggle(p, t, where=".question"):
 def make(p, id, where=".question"):
     """A game put together from Hold'em, press by press."""
     r = p.g.evaluate("id=>import('/static/recipes.js').then(m=>m.recipeOf(id))", id)
+    back = p.g.locator(f"{where} .told").get_by_role("button", name="All games")
+    if back.is_visible(): back.click()
     p.g.locator(f"{where} .tile[data-id=nlhe]").click()
     for t in [f"k-{'omaha' if r['cards'].startswith('omaha') else 'both' if r['cards'].startswith('sohe') else 'holdem'}", r["cards"], r["board"], *(x for x in r["parts"] if x not in ("omaha", "holdem")), *r["steps"]]:
         b = p.g.locator(f"{where} .mix-rows [data-t={t}]")
@@ -148,11 +150,11 @@ def cards(pw, size, out):
             p.still(s.view())
             g.wait_for_selector(".question:not([hidden]) .deal", timeout=15000)
             return s
-        named = lambda: g.locator(".question .tile b").evaluate_all("L=>L.map(b=>b.textContent)")
-        name, two = lambda: g.locator(".question .told .name b").inner_text(), lambda: g.locator(".question [data-t=two], .question .bombs button:has-text('Double board')").first.get_attribute("aria-pressed") == "true"  # one of the toggles, and before they are there a button
+        named = lambda: g.locator(".question .tile[data-id] b").evaluate_all("L=>L.map(b=>b.textContent)")
+        name, two = lambda: g.locator(".question .tile[aria-pressed=true] b").text_content(), lambda: g.locator(".question [data-t=two], .question .bombs button:has-text('Double board')").first.get_attribute("aria-pressed") == "true"  # one of the toggles, and before they are there a button
         deal = lambda: (g.click(".question .deal"), g.wait_for_timeout(200), p.sent[-1].get("game"))[-1]
         s = ask()
-        want = {"all": ["Hold'em", "Pineapple", "PLO"], "few": ["Hold'em", "PLO"], "one": ["Hold'em", "PLO6"], "only": ["PLO"]}[label]
+        want = {"all": ["Hold'em", "Crazy Pineapple", "PLO"], "few": ["Hold'em", "PLO"], "one": ["Hold'em", "PLO6"], "only": ["PLO"]}[label]
         p.need(named()[:len(want)] == want and len(named()) == len({FAMILY.get(x, x) for x in games}), f"{label}: the games are {named()}")
         p.fits(".choose", 3, f"cards-{label}-start")
         if label != "only": g.locator(".question .tile", has_text=want[-1]).click()

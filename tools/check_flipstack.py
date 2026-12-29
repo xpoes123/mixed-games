@@ -82,7 +82,7 @@ def check(pw, name, out, mode):
     s.t.command(s.ids[0], {"type": "flip_start", "amount": 500 * k}, s.now); p.push(); g.wait_for_timeout(350); v = s.view(); plain = names_of(ev(SAME, v) + ev(MEASURE, v))
     s.t.command(s.t.host, {"type": "flip_cancel"}, s.now); s.t.flip_wait = {}; p.push(); g.wait_for_timeout(2600)
     g.keyboard.press("Shift+F"); g.wait_for_timeout(300); g.locator("dialog[open] .stacks label").nth(1).click()
-    if many: g.click("dialog[open] .game"); g.click("dialog[open] .games button:has-text('%s')" % ("Random" if game == "random" else "Tic Tac Bacc")); g.wait_for_timeout(100); need(ev(CELLS)[1][2], "picking a game forgets the stack"); shot("g-picked")
+    if many: g.click("dialog[open] .game"); g.click("dialog[open] .games button%s" % (":has-text('Random')" if game == "random" else f"[data-id={game}]")); g.wait_for_timeout(100); need(ev(CELLS)[1][2], "picking a game forgets the stack"); shot("g-picked")
     g.keyboard.press("Enter"); g.wait_for_timeout(350); word = msg(); settled("who, later", plain); g.wait_for_timeout(2100)
     m = p.sent[-1] if p.sent else {}; need(m.get("type") == "flip_start" and m.get("of") == s.ids[1] and m.get("game") == game, f"sends {m}")
     called = {"tictacbacc": "Tic Tac Bacc", "random": "a random game"}.get(game, ""); f = called and called + " "; cap = lambda t: t[0].upper() + t[1:]
