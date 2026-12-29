@@ -12,7 +12,7 @@ from poker.table import COMMANDS, Clock, digest
 from test_server_helpers import Player, act, actor, join, site, table, wait_for
 
 # Written out on purpose: a new command must be added here, and so be given a test, before the suite passes.
-MEMBER = {"side_answer", "paid", "unpaid", "pick_game", "ofc_open", "ofc_set", "like", "house_open", "house_bet", "house_act", "straddle", "runs", "act", "bid", "sit_out", "sit_in", "leave", "leaving", "watch", "show", "chat", "throw", "emote", "picture", "sweat", "see_ask", "see_answer", "move", "move_answer", "set_pin", "rebuy", "rebuy_cancel", "bankroll", "top_up", "rabbit", "run_twice", "peel", "peel_turn",
+MEMBER = {"side_answer", "paid", "unpaid", "pick_game", "ofc_open", "ofc_set", "like", "house_open", "house_bet", "house_act", "straddle", "runs", "act", "bid", "sit_out", "sit_in", "leave", "leaving", "watch", "show", "chat", "throw", "emote", "picture", "sweat", "see_ask", "see_answer", "red_black", "move", "move_answer", "set_pin", "rebuy", "rebuy_cancel", "bankroll", "top_up", "rabbit", "run_twice", "peel", "peel_turn",
           "roll_offer", "roll_answer", "choose_game", "flip_join", "flip_start", "flip_cancel"}
 APPROVER = {"approve", "wait_first", "wait_off", "flip_ok", "decline", "rebuy_answer", "bankroll_answer"}
 PAUSER = {"start", "pause", "put_out", "put_in"}

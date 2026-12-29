@@ -32,6 +32,7 @@ One Python 3.12+ process, one uvicorn worker, FastAPI + WebSocket, SQLite, vanil
 | `poker/static/limits.js` | from pot limit to no limit: the first bet of more than the pot is asked about on its own button, and the call says "No limit" or "Pot limit". The line is `legal.raise.pot`, the engine's most in pot limit | table.js, recipes.js |
 | `poker/static/call.js` | another game than the hand before: who picked what, and how it differs, large before the first decision | table.js, rules.js |
 | `poker/payments.py` | who already paid whom | table.py |
+| `poker/redblack.py` | red or black: a pick on the colour of the flop | table.py |
 | `poker/done.py` | the game is over for good: what still works then, the results, the table after | table.py |
 | `poker/photo.py` | takes a small JPEG apart and puts only the picture together again | nothing |
 | `poker/watch.py` | people who watch, the table's side of it: a list of their own, and what they are sent and may send | table.py |
@@ -63,7 +64,7 @@ HTTP
 
 WebSocket `/api/t/{code}/ws`. Client sends `{id, type, ...}`, gets `{re: id, ok}` or `{re: id, error: "<code>"}`.
 - Any command may carry `key`, so that sending it again after a lost connection does not do it twice. `ping` measures the connection. Details in docs/API.md.
-- Player: `act {turn_id, action, amount?, cards?}`, `sit_out`, `sit_in`, `leave`, `show {cards}`, `rabbit {hand}`, `chat {text}`, `throw {person, item}`, `emote {emote}`, `picture {face}`, `sweat {person, hand}`, `see_ask {turn_id, card?, amount}`, `see_answer {turn_id, ok}`
+- Player: `act {turn_id, action, amount?, cards?}`, `sit_out`, `sit_in`, `leave`, `show {cards}`, `rabbit {hand}`, `chat {text}`, `throw {person, item}`, `emote {emote}`, `picture {face}`, `sweat {person, hand}`, `see_ask {turn_id, card?, amount}`, `see_answer {turn_id, ok}`, `red_black {hand, colour}`
 - Player: `run_twice {turn_id, yes}` and `flip_join {yes}`, only while it is asked. `flip_start {amount, of?, game?}`: from the host or co-host an offer, from anybody else a proposal that needs a majority. `flip_cancel`: whoever started it, the host or co-host. `roll_offer {turn_id, call}` in place of `act`: it rolls at once. `choose_game {game, bomb?, double?}` when it is your choice
 - Player: `set_pin {pin, old?}`. `watch`, to give up the seat and go on watching. Who watches: `chat {text}`, `ask_seat {stack?, limit?, note?}`, `move`, `leave`, and nothing else
 - Player: `rebuy {amount}`, `rebuy_cancel`, `bankroll {limit}`. Host: `credit {person, limit}`. Host and co-host: `rebuy_answer {person, ok, amount?}`, `bankroll_answer {person, ok, limit}`
@@ -149,6 +150,9 @@ A street on which you only pick from your own cards adds a key, only then: `"pic
     only a JPEG by its bytes, a square of 64 to 128 pixels, 12 KB at most, and it keeps only the segments a picture needs, so place, camera, comments and whatever is behind the end are gone (`poker/photo.py`). State names it by a random 128-bit id;
     the bytes come once, by HTTP, with the cookie of somebody at the table, and any other request gets the 404 of a table that does not exist. Photos are only in the server's memory: never on disk, so in no backup. After a restart the
     pages of those who are there send theirs again. A photo goes with the seat, the table, a new picture, the owner's word or the host's; what the host took away does not come back by itself. Tests: `tests/test_picture.py`.
+32. Red or black. A pick hints at the picker's own cards, so until the flop lies it is told to nobody but them, and nor is that somebody has picked: no message, no log line, no event in the game log, no other time, and a player the clock put
+    away does not come back by it. With the flop everybody learns the colour and who wins how much, for that is the result; who pays is named when they pay, after the hand. Is nobody on the other side, only those who picked are told, each for
+    themselves. It closes as soon as everybody is all in, for then cards lie open. Whether somebody may pick tells their limit, so it is theirs alone. Tests: `tests/test_redblack.py`, the referee in `tests/test_privacy_hands.py`.
 
 ## Shuffle and seals
 - Shuffle with `secrets.SystemRandom`. Never `random`, never a stored or time seed.
@@ -473,6 +477,11 @@ who is not a member.
     for one side bet, for each player. If the bank cannot stand behind them at the deal any more, the max bet gets smaller first, and without a usual size left there are no side bets that time.
   - Side games, rotation and hand files know nothing of a round. Ledger, game log, seals, restart and holding for an update are as for a hand; `state.house_past` has a line for each. Who leaves before the cards takes the bet back. If the bank
     leaves, is removed or loses the connection, the round goes on, their chips are in it and their bankroll pays the rest. Chips given or taken by the host wait for the end of the round.
+  - Red or black, `red_black` and `red_black_amount` (0: one big blind; on in the presets Home game and Everything, off in Simple and at tables from before): before the flop, who is in the hand may pick the colour that most of its three cards will
+    have, once, also out of turn. It asks for no yes beforehand and has no round. The winners share what the losers put in; what does not divide goes one each to the first of them from the left of the button. Nobody on the other side, no flop, or
+    a cancelled hand: nobody pays. Folding or leaving keeps a pick. Paid when the hand is over, from the stack and then the bankroll, but never past one's own limit: who could not pay cannot pick. The amount cannot change within a hand.
+    Only where the first of the board is one flop of three cards: not in the Tic Tac games, Crayfish, flips, open-face or with a bank. With two boards, or run twice, the first (upper) one counts. In a bomb pot only where there is something to
+    choose before the flop (Pass 49, SOHE, auctions). Bots do not pick. On the table nothing stands for it: the empty board is the way in, and Shift R, with one hint in each browser. Two taps on the felt still check.
 - Showing your cards to somebody who has folded: tap their seat. "Show Leo my cards" stands above the things to throw, apart from them, and asks once more in another place, because it cannot be taken back.
   Shift C goes straight to the question. They see the cards at your seat with what they make and "Only you"; the others see a short note and "Sees Maya" at the seat. Win chances are not worked out from these cards.
   When the hand ends they turn face down again, unless they are shown to all. On by default; the host can switch it off for the table (`sweat`).

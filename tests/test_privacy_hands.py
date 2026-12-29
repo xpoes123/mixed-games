@@ -18,7 +18,7 @@ CARD = re.compile(r"(?:[2-9TJQKA][cdhs]|X[12])")  # X1 and X2: the jokers of ope
 HEX32, HEX64 = re.compile(r"[0-9a-f]{32}"), re.compile(r"[0-9a-f]{64}")
 ALLOWED_KEYS = {
     "state": {"boot", "release", "updating", "last_round", "done", "payments", "news", "turn_id", "flip", "flip_next", "flip_by", "rabbit", "run_twice", "choosing", "rebuy_wait", "bid", "ledger", "rebuys", "bankrolls", "sweats", "type", "version", "now", "table", "you", "people", "watchers", "hand", "legal", "timer", "shown", "next_hand_at", "chat", "pays", "round", "squid", "winner", "sides", "streak", "house", "house_past",
-              "history", "log", "peel", "requests", "pin_locked", "merged", "phones", "credits", "sides_said", "comes_back", "next_settings", "passing", "menu", "docket", "likes", "see", "waitlist", "full", "ofc", "ofc_past", "fantasyland"},
+              "history", "log", "peel", "requests", "pin_locked", "merged", "phones", "credits", "sides_said", "comes_back", "next_settings", "passing", "menu", "docket", "likes", "see", "waitlist", "full", "ofc", "ofc_past", "fantasyland", "red_black"},
     "hand": {"hand", "game", "name", "button", "turn", "to_act", "done", "street", "pot", "pots", "board", "boards", "players", "wins",
              "seals", "log", "kind", "roll", "bomb", "double", "rake", "each", "bounty_card", "auction", "dice", "by_dice", "places"},
     "by_dice": {"kind", "seals", "thrown"}, "by_die": {"seat", "n", "i", "salt"},
@@ -499,9 +499,13 @@ class Referee:
                            and set(e["card"]) == ALLOWED_KEYS["card"] for e in hand.get("log", []))
                 assert all(w["hand"] is None or not re.search(rf"\b{CARD.pattern}\b", w["hand"]) for w in hand["wins"])
         for pay in [*m["pays"], *(x for h in m["history"] for x in h["pays"])]:
-            assert set(pay) - {"bankroll"} == ALLOWED_KEYS["pay"] | {"streak": {"won"}, "see": {"to", "to_name", "cards"}}.get(pay["kind"], set()) and all(set(x) == {"from", "to", "amount", "squids"} for x in pay["moves"])
+            assert set(pay) - {"bankroll"} == ALLOWED_KEYS["pay"] | {"streak": {"won"}, "see": {"to", "to_name", "cards"}, "colour": {"colour", "wins"}}.get(pay["kind"], set()) and all(set(x) == {"from", "to", "amount", "squids"} for x in pay["moves"])
             assert all(set(x) == {"seat", "person", "name", "paid", "amount"} for x in pay.get("bankroll", []))
         assert m["see"] is None or set(m["see"]) == {"by", "to", "amount", "card", "until"} | ({"no", "yours"} if m["see"]["to"] == m["you"]["id"] else set()), "only its owner knows of an answer"
+        # Red or black: only your own pick, and of the others who won, once the flop lies.
+        flop = m["hand"] and not m["hand"]["done"] and len(m["hand"]["board"]) >= 3
+        assert m["red_black"] is None or flop and set(m["red_black"]) == {"colour", "wins"} and all(set(x) == {"person", "name", "amount"} for x in m["red_black"]["wins"])
+        assert m["you"].get("red_black") is None or set(m["you"]["red_black"]) == {"amount", "pick", "flop"} and bool(m["you"]["red_black"]["flop"]) <= bool(flop)
         assert "see" not in m.get("legal", {}) or set(m["legal"]["see"]) == {"person", "most"}
         assert m["passing"] is None or set(m["passing"]) == {"waiting"} and all(set(x) == {"seat", "deadline", "bank_deadline"} for x in m["passing"]["waiting"]) \
             and [x["seat"] for x in m["passing"]["waiting"]] == (sorted(s["seat"] for s in m["hand"]["players"] if s.get("ready") is False) if m["hand"] else [x["seat"] for x in m["passing"]["waiting"]])
@@ -587,6 +591,12 @@ def play_hand(ref, players, mood, rng, draw=None):
             return
         views = [neutral(st, st["you"]["seat"]) for st in states]
         assert all(v == views[0] for v in views), f"two players were told different things: {sorted(set().union(*(differing(views[0], v) for v in views)))}"
+        for q in players:  # red or black: nobody else gets so much as a message
+            if (x := q.state["you"]["red_black"]) and x["pick"] is None and rng.random() < .3:
+                was = [o.state["version"] for o in players if o is not q]
+                r = q.send("red_black", hand=hand["hand"], colour=rng.choice(["red", "black"]))
+                assert r.get("ok") or r["error"] in ("stale", "illegal")
+                assert not r.get("ok") or hand["to_act"] is None or [o.state["version"] for o in players if o is not q] == was
         if states[0]["passing"]:  # everybody still in, all at once
             assert {q.state["you"]["seat"] for q in players if "legal" in q.state} == {s["seat"] for s in hand["players"] if not s["folded"]}
             draw(None)
@@ -647,7 +657,7 @@ def test_full_hands_never_leak_a_card(tmp_path, monkeypatch, game, seed):
     rng = random.Random(seed)  # choices only; cards are really random
     n = [2, 3, 5, 6][seed]
     with site(tmp_path / "p.db", clock=Clock(turn=30, bank=30, between_hands=0.5, runout=0.05, look=0.05, throw=0.05)) as s:
-        players = table(s, n, games=[game], run_twice="ask", bounty_card=9, hot_streak=4, side="stand" if seed % 2 else "squid", side_amount=5)
+        players = table(s, n, games=[game], run_twice="ask", bounty_card=9, hot_streak=4, red_black=True, side="stand" if seed % 2 else "squid", side_amount=5)
         endings = set()
         players[0].do("start")
         for number in range(12):
