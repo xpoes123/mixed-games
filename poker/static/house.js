@@ -275,7 +275,7 @@ export function mountRound(k) {
   const own = el("input", { type: "text", autocomplete: "off", maxlength: 10, "aria-label": "Another amount", placeholder: "Other" });
   const change = button("Change", () => { changing = true; ask(); }), done = el("p", {}, said, change);
   // Side bets: a small button beside your plate, and in place of the rows for the bet one row for each of them.
-  const rows = el("div", { class: "extra", role: "group", "aria-label": "Side bets", hidden: true }), door = el("button", { type: "button", class: "sidedoor", onclick: () => { more = !more; fill(); } });
+  const rows = el("div", { class: "asides", role: "group", "aria-label": "Side bets", hidden: true }), door = el("button", { type: "button", class: "sidedoor", onclick: () => { more = !more; fill(); } });
   form.append(done, sizes, spots, rows, door);
   const total = () => Object.values(extra).reduce((n, x) => n + x, 0);
   const sideSizes = () => { const m = h.side_max; return [...new Set([Math.floor(m / 5), Math.floor(m / 2), m])].filter(Boolean); };
@@ -482,7 +482,7 @@ export function mountRound(k) {
     /** Split or long hands beside the words under the bank's cards, on a phone. */
     crowded: () => !!h?.players.some((p) => k.P[p.seat].i % 4 === 1 && (p.hands.length > 1 || p.hands[0]?.cards.length > 3)),
     /** The end has been said, though it is still being shown. */
-    told: () => told && !news && h?.phase === "done",
+    told: () => told && h?.phase === "done",
     busy: () => !!timer || news, // news: about to be told
     destroy() { clear(); form.remove(); play.remove(); cap.remove(); },
   };

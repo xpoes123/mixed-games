@@ -56,7 +56,7 @@ def add(pw, size, out):
     p.need(f"Match " in words and f"+{gap:,}" in words and "400 to 3,000 here." in words, f"the sheet: {words!r} for {gap}")
     p.fits("dialog[open]", 3, "sheet")
     g.fill("dialog[open] input", "9000"); p.need("the host is asked" in d.inner_text(), "outside the limits, and no word"); p.shot("sheet-outside")
-    g.click("dialog[open] .quick >> nth=0"); g.wait_for_timeout(400)
+    g.click("dialog[open] .buys >> nth=0"); g.wait_for_timeout(400)
     p.need(ONLY(p.sent[-1]) == {"amount": gap, "match": True} and not d.is_visible(), f"Match sends {p.sent[-1]}")
     p.need("next hand" in g.locator(".later .mine").inner_text() and not g.locator(".later .add").is_visible(), "no word of the chips on their way"); p.shot("on-their-way")
     bad += p.end()

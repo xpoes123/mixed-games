@@ -675,7 +675,7 @@ export function mountPanel(root, { send, code, keys }) {
 function quickRow(send, code, now) {
   const link = button("Copy link", () => copyLink(code)), flip = button("Flip", () => askFlip(send, now)), leave = button("Leave", () => askLeave(send, now()), "btn redtext");
   const sit = button("", (e) => run(send(myself(now()).sitting_out ? "sit_in" : "sit_out"), e.currentTarget));
-  return { node: el("div", { class: "quick" }, link, flip, sit, leave), update(s) {
+  return { node: el("div", { class: "acts" }, link, flip, sit, leave), update(s) {
     const can = (c) => s.you.can.includes(c), out = myself(s)?.sitting_out;
     link.hidden = !!s.table.practice;
     flip.hidden = !can("flip_start");

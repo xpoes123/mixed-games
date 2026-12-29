@@ -103,7 +103,7 @@ def check(pw, size):
         # leaving in so many minutes: my own, and somebody else's
         g.locator("#nav-table:visible, #nav-players:visible").first.click()
         g.wait_for_timeout(500)
-        out_, view = g.locator(".quick").get_by_role("button", name="Leave"), g.viewport_size
+        out_, view = g.locator(".acts").get_by_role("button", name="Leave"), g.viewport_size
         box = out_.bounding_box()
         need(box and box["y"] + box["height"] <= view["height"], "Leave is out of sight")
         shot("players")

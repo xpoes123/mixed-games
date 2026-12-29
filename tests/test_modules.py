@@ -86,3 +86,15 @@ def test_what_the_table_calls_itself_is_nobody_elses_style():
             for one in selector.split(","):
                 if (m := re.fullmatch(r"\s*\.([\w-]+)\s*", one)) and m[1] in own:
                     assert not re.search(r"(?<![\w-])(width|height|display|margin|position|flex)\s*:", body), f"{sheet.name}: .{m[1]} is a class of the whole table"
+
+
+def test_no_class_gets_its_looks_from_two_sheets():
+    """`quick` was the row of games, the row of buttons under Players and an amount to buy: each had something of the others."""
+    seen = {}
+    for sheet in (Path(__file__).parent.parent / "poker/static").glob("*.css"):
+        text = re.sub(r"/\*.*?\*/", "", sheet.read_text(), flags=re.S)
+        for selector, _ in re.findall(r"^([^\s{}@][^{}]*)\{([^{}]*)", text, re.M):
+            for one in selector.split(","):
+                if m := re.fullmatch(r"\s*\.([\w-]+)\s*", one):
+                    seen.setdefault(m[1], set()).add(sheet.name)
+    assert not {c: sheets for c, sheets in seen.items() if len(sheets) > 1 and c not in ("ptable", "bk")}  # bk: a color in one, upright letters in the other

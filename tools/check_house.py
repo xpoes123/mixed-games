@@ -21,7 +21,7 @@ CHECK = """() => {
   add('total', '.total span'); add('amount', '.chips .amt'); add('spot', '.chips .on'); add('plate', '.seat:not(.empty) .plate'); add('cap', '.cap b'); add('cap', '.cap span'); add('dealer', '.dealer');
   add('msg', '.msg.on span'); add('ask', '.choose > :not([hidden])'); add('tag', '.seat .tag'); add('debt', '.seat .debt'); add('later', '.later button:not(.mine, .owed)'); add('pot', '.pot:not(.off)', (e) => e.querySelector('small'));
   for (const n of document.querySelectorAll('.notice')) for (const e of document.querySelector('.ptable').classList.contains('large') ? [n] : n.children) { const r = seen(e); if (r) all.push(['notice', r, e.textContent.trim().slice(0, 24)]); }
-  add('own', '.later .mine'); add('own', '.later .owed');
+  add('own', '.wager .sidedoor'); add('own', '.later .mine'); add('own', '.later .owed');
   const cards = [...document.querySelectorAll('.stage > .card')].map((e) => ['card', seen(e), '']).filter((x) => x[1]);
   const hit = (a, b, by = 2) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > by && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > by;
   for (let i = 0; i < all.length; i++) {
@@ -41,7 +41,7 @@ CHECK = """() => {
 TILES = """() => [...document.querySelectorAll('.question .quick .tile:is([data-id=blackjack], [data-id=baccarat])')].flatMap((b) => {
   const s = b.querySelector('small'), r = document.createRange(), name = b.querySelector('b'); if (!s) return [`nothing in the corner of ${b.textContent}`];
   r.selectNode(name); const n = r.getBoundingClientRect(), e = s.getBoundingClientRect(), t = b.getBoundingClientRect();
-  return e.left < t.left + 2 || e.right > t.right || e.bottom > t.bottom || n.bottom - 2 > e.top && n.right > e.left && n.left < e.right ? [`"${s.textContent}" does not fit on ${name.textContent}`] : [];
+  return e.left < t.left + 2 || e.right > t.right || e.bottom > t.bottom || n.bottom - 2 > e.top && e.bottom - 2 > n.top && n.right > e.left && n.left < e.right ? [`"${s.textContent}" does not fit on ${name.textContent}`] : [];
 })"""
 
 
@@ -337,7 +337,7 @@ def live_sides(pw, size, out):
         g.wait_for_timeout(500)
         if phone:
             g.tap(".sidedoor")
-            g.tap(".extra button >> nth=0")
+            g.tap(".asides button >> nth=0")
             g.tap(".sidedoor")
             g.tap(".wager .a:not(.no)")
         else:
@@ -557,7 +557,7 @@ def main():
                     b.g.click(".wager .sidedoor")
                     if not name.endswith("-open"):
                         for i in (2, 4):
-                            b.g.click(f".wager .extra button >> nth={i}")
+                            b.g.click(f".wager .asides button >> nth={i}")
                         b.g.click(".wager .sidedoor")
                 found = found_ev + b.g.evaluate(CHECK) + b.errs
                 if "-debt" in name and not name.endswith("-asked"):  # nobody may miss what comes out of a bankroll

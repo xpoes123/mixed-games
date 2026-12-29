@@ -25,7 +25,7 @@ export function askAdd(send, now) {
   const s = now(), mine = s.table.host === s.you.id, left = leftToBuy(s), who = s.table.match && largest(s), gap = who ? who.stack - has(s) : 0;
   const asks = (n) => !mine && (n > free(s) || outside(s, n)), short = left !== null && has(s) === 0 && left < (s.table.buy_min || 0);
   const row = (label, n, fields) => {
-    const node = el("button", { type: "button", class: "quick", onclick: async () => { if (await run(send("rebuy", { amount: n, ...fields }), node)) d.close(); } },
+    const node = el("button", { type: "button", class: "buys", onclick: async () => { if (await run(send("rebuy", { amount: n, ...fields }), node)) d.close(); } },
       el("b", {}, label, el("small", {}, asks(n) ? "The host is asked" : "")), el("span", {}, `+${num(n)}`));
     return node;
   };
@@ -51,7 +51,7 @@ export function askAdd(send, now) {
       await send("rebuy", { amount: n });
     },
   });
-  const first = d.querySelector(".quick"); // no keyboard over the sheet on a phone
+  const first = d.querySelector(".buys"); // no keyboard over the sheet on a phone
   if (first) first.focus();
 }
 
