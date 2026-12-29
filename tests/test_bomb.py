@@ -185,11 +185,12 @@ def test_nobody_chose_means_no_bomb():
     host(t, "start")
     bomb(t)
     fold_out(t)
-    due(t, NOW + 30)
+    at = t.choosing["deadline"]
+    due(t, at)
     assert t.hand.game == "plo" and t.hand.bomb is None
-    fold_out(t, NOW + 30)
-    t.set_online(t.choosing["person"], False, NOW + 30)
-    due(t, NOW + 36)
+    fold_out(t, at)
+    t.set_online(t.choosing["person"], False, at)
+    due(t, at + 6)
     assert t.hand.bomb is None and [e["by"] for e in t.events if e["event"] == "choice"] == ["player", "clock", "away"]
 
 
