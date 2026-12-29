@@ -1588,7 +1588,8 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   let ahead = null; const drawSoon = () => !turn && !queue && H?.street == 'draw' && !task() && markable() && !(S.legal && sent == keyOf(S)) && me().ce.some(c => c.sel);
   function hintMark() { if (hinted || queue || picking() || msg.t || !markable()) return; hinted = true; note(task() ? `Pick ${task().mark}` : g.big ? 'Click a card to mark it for the draw' : 'Tap cards to draw', 2600); msg.hint = true; words(); }
   function drawBtns() {
-    gets();
+    gets(); const lot = auction?.lifted();
+    if (lot) { $('.dr').hidden = $('.dr').disabled = false; $('.dr span').textContent = `Take ${cardText(lot)}`; return; }
     if (task()) {
       const on = markable() && choosing(H) && (picking() || !ready && !(S.legal && sent == keyOf(S))), full = me().ce.filter(c => c.sel).length == task().n; $('.dr').hidden = !on; $('.dr').disabled = !full; $('.dr span').textContent = task().go; $('.dn').hidden = $('.keep').hidden = $('.swap').hidden = true; if (!queue) { msgBase = under(); if (!msg.t) baseNote(); } /* while steps run, theirs are the words */ return;
     }
@@ -1679,6 +1680,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   }
   let ready = false; // pressed while the page still showed what came before
   function drawIt(open) {
+    if (auction.lifted()) return auction.take();
     if (task()) {
       const have = codes(mine().cards), cards = me().ce.filter(c => c.sel).map(c => have.indexOf(c.code)); if (!markable() || !choosing(H) || cards.length != task().n || cards.includes(-1)) return;
       if (picking()) return played({action: turn.legal.pick.do, cards}); ready = true; buzz(8); return drawBtns();
@@ -1855,7 +1857,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     if (r) commit(turn, r); else if (!same) note('The bet changed. Choose again', 1800);
   }
   function act(a) {
-    if (!turn || L().take || bidding() && a == 'fold') return; if (picking()) return a == 'call' && drawIt(true); if (deciding()) return; if (early() && a != 'raise') return bidding() || aimed(a);
+    if (!turn || bidding() && a == 'fold') return; if (picking() || L().take) return a == 'call' && drawIt(true); if (deciding()) return; if (early() && a != 'raise') return bidding() || aimed(a);
     if (a == 'fold' && free()) { B.fold.classList.remove('shake'); void B.fold.offsetWidth; B.fold.classList.add('shake'); note('Checking is free'); return; }
     if (a == 'raise' && canRaise() && !bidding()) { const was = beyond.asking(), held = beyond.holds(S, val, lim().pot); if (held && was) return; if (held) { setVal(val, 'set'); return live(B.raise.children[0].textContent.replace('\n', '. ')); } }
     if (a != 'raise' || canRaise()) commit(turn, a, val);
@@ -2150,6 +2152,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   layout(); ro.observe(stage); btn.hidden = true;
   auction = mountAuction({geo: () => g, state: () => S, hand: () => H, now: serverNow, busy: () => !!queue, rushing: () => rush, fmt, live, buzz, mkCard, face, turnUp, upNow, size, place, mv, dealTo, drop, pan,
     under() { msgBase = under(); if (!msg.t) baseNote(); },
+    buttons: () => drawBtns(),
     take(lot) { if (turn?.legal.take) played({action: 'take', cards: [lot]}); },
     away: c => retire(c, fade(c, 260)),
     bid(seat, n, word) { const p = P[seat]; p.stack -= n; money(p); p.i ? bidTag(p, word) : speak(p, word, true); if (n && !rush) slide(mkChips(n, ...g.seats[p.i]), g.px, potEl.at[1], 520); setPot([pot + n]); },

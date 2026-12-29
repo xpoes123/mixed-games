@@ -60,6 +60,7 @@ def run(pw, size, game, out, n=6, kind=""):
         t.command(s.ids[i], {"type": "bid", "hand": t.hand_id, "amount": amount}, s.now)
 
     def pick(best=True):
+        br.catch_up()  # or the page thinks its five seconds are over
         s.now += .5
         t.command(t._actor().id, {"type": "act", "hand": t.hand_id, "turn": t.hand.turn, "action": "take", "cards": [min(set(range(n + 1)) - set(t.hand.auction["taken"])) if kind == "bounty" else t.hand.usual_lot()]}, s.now)
 
@@ -97,10 +98,23 @@ def run(pw, size, game, out, n=6, kind=""):
             g.wait_for_timeout(500)
             shot("4-my-pick")
             was = len(br.sent)
+            lot, card = t.hand.usual_lot(), g.locator(".card.lot").first
             if kind == "keys":
-                g.keyboard.press(str(t.hand.usual_lot() + 1))
+                g.keyboard.press(str(lot + 1))
             else:
-                g.locator(".card.lot").first.click()
+                card.click()
+            g.wait_for_timeout(450)
+            if len(br.sent) != was or g.locator(".card.lot.lifted").count() != 1 or not g.inner_text(".dr").startswith("Take "):
+                bad.append(f"{tag}: one press should lift the card and name it on the button")
+            shot("4-lifted")
+            if kind == "bounty":  # nothing more: it goes when the time is over
+                g.wait_for_timeout(5000)
+            elif kind == "keys":
+                g.keyboard.press("c")
+            elif n > 3:
+                card.click()
+            else:
+                g.click(".dr")
             g.wait_for_timeout(150)
             g.screenshot(path=f"{out}/{tag}-5-flying.png")
             g.wait_for_timeout(700)
