@@ -39,8 +39,19 @@ def still(pw, size, out, bad):
     bad += [f"{size}: page error {e}" for e in p.errs]; p.b.close()
 
 
+def shared(s):
+    d = s.t.hand.dump(); deck, first = d["decks"][0]["cards"], 2 * len(s.ids)
+    for i, c in enumerate("Th Jc Qd Ks Ah".split(), first): j = deck.index(c); deck[i], deck[j] = deck[j], deck[i]
+    d["decks"][0]["order"] = list(range(52)); s.t.hand = type(s.t.hand).load(d)
+    while s.t.hand:
+        before = s.view(); s.act("fold") if s.t._actor().id == s.t.streak["person"] else s.passive()
+    assert len(s.t.history[-1]["wins"]) == 5 and not s.t.streak
+    return before
+
+
 def end(s, winner):
-    """Everybody else folds."""
+    """Everybody else folds. None: the one with the streak folds, and all others share the pot with the straight on the board."""
+    if winner is None: return shared(s)
     while s.t.hand:
         before = s.view(); s.passive() if s.t._actor().id == s.ids[winner] else s.act("fold")
     return before
@@ -52,8 +63,8 @@ def told(pw, size, out, bad, calm=False):
     if calm: g.emulate_media(reduced_motion="reduce"); g.reload(); g.wait_for_timeout(900)
     now = 2_000_000.0
     # name, streak before, who wins, line, mark after, stacks
-    for i, (what, was, winner, line, run) in enumerate((
-            ("begins", 1, 1, "Leo has won 2 in a row. A third win takes 50 from everybody", ["2 wins in a row", "3rd costs you 50"]), ("pays", 2, 1, "Leo wins 3 in a row: 50 from each, 20 missing", ["3 wins in a row", "4th costs you 100"]),
+    for i, (what, was, winner, line, run) in enumerate((("over", 3, None, "Leo's streak is over", None),
+            ("begins", 1, 1, "Leo has won 2 in a row. A third win takes 50 from everybody", ["2 wins in a row", "3rd costs you 50"]), ("pays", 2, 1, "Leo wins 3 in a row: 50 from each, 20 from the bankroll of", ["3 wins in a row", "4th costs you 100"]),
             ("ended", 3, 2, "Priya ends Leo's streak", None), ("ended-by-me", 2, 0, "You end Leo's streak", None))):
         s = p.sim = Sim(6, stacks=[2000] * 5 + [30 if what == "pays" else 2000], sides={"hot_streak": 50}, now=now + 1000 * i); s.version = 10_000 * (i + 1); s.t.streak = {"person": s.ids[1], "won": was}
         before = end(s, winner); p.still(before); g.wait_for_timeout(800)
@@ -66,8 +77,8 @@ def told(pw, size, out, bad, calm=False):
         if not found: bad.append(f"{name}: never said {line!r}, but {sorted({y['msg'] for y in seen})}"); continue
         if x["run"] != run: bad.append(f"{name}: the mark is {x['run']}")
         first = next(j for j, y in enumerate(seen) if line in y["msg"]); changed = next((j for j, y in enumerate(seen) if y["run"] != seen[0]["run"]), None)
-        if changed is not None and not any(w in seen[changed]["msg"] for w in (" win ", " wins ")): bad.append(f"{name}: the mark changes before the result is said, with {seen[changed]['msg']!r}")
-        if what.startswith("ended") and not calm and not any(y["ash"] for y in seen): bad.append(f"{name}: the flame does not go out")
+        if changed is not None and not any(w in seen[changed]["msg"] for w in (" win ", " wins ", "Split pot")): bad.append(f"{name}: the mark changes before the result is said, with {seen[changed]['msg']!r}")
+        if what in ("ended", "ended-by-me", "over") and not calm and not any(y["ash"] for y in seen): bad.append(f"{name}: the flame does not go out")
         if what == "pays" and not calm and not any(y["flare"] for y in seen[first:]): bad.append(f"{name}: no flare")
         if calm and any(y["ash"] or y["flare"] for y in seen): bad.append(f"{name}: it moves")
         bad += [f"{name}: {y}" for y in ev(CLEAR) + ev(BOX) if "the mark at" in y]

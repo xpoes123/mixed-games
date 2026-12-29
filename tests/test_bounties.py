@@ -256,6 +256,55 @@ def test_a_hand_nobody_won_waits():
     assert win(t, 1) == [10]
 
 
+def test_it_ends_with_a_hand_its_holder_gets_nothing_of():
+    """Dealt in and no part of any pot: over, also when others share it and nobody wins the hand."""
+    for wins in ({"who": (2, 3)}, {"pots": [{"pot": 0, "run": 1, "seat": 2, "amount": 7}, {"pot": 0, "run": 2, "seat": 3, "amount": 7}]},
+                 {"pots": [{"pot": 0, "seat": 2, "amount": 5}, {"pot": 0, "seat": 3, "amount": 5}, {"pot": 1, "seat": 0, "amount": 90}]}):
+        t = table(4, hot_streak=10)
+        assert [win(t, 1) for _ in range(3)] == [[], [], [10]]
+        before = stacks(t)
+        assert win(t, *wins.get("who", ()), pots=wins.get("pots")) == [] and t.streak is None and stacks(t) == before
+        assert t.state_for(t.host, NOW)["streak"] is None
+        assert [win(t, 1) for _ in range(3)] == [[], [], [10]]  # from the start again
+
+
+@pytest.mark.parametrize("game, wins", [
+    ("plo", [{"pot": 0, "seat": 1, "amount": 6}, {"pot": 0, "seat": 2, "amount": 6}]),
+    ("plo", [{"pot": 0, "seat": 1, "amount": 4}, {"pot": 0, "seat": 2, "amount": 4}, {"pot": 0, "seat": 3, "amount": 4}]),
+    ("drawmabacc", [{"pot": 0, "half": h, "seat": s, "amount": 10} for h, s in (("omaha", 1), ("draw", 2), ("baccarat", 3))]),
+    ("plo", [{"pot": 0, "seat": 2, "amount": 6}, {"pot": 0, "seat": 3, "amount": 6}, {"pot": 1, "seat": 1, "amount": 1}])])  # only a side pot
+def test_a_part_of_a_hand_nobody_won_keeps_it(game, wins):
+    t = table(4, hot_streak=10)
+    win(t, 1), win(t, 1)
+    assert win(t, pots=wins, game=game) == [] and t.streak == {"person": person(t, 1).id, "won": 2}
+    assert win(t, 1) == [10]
+
+
+def test_a_part_does_not_help_when_somebody_else_wins_the_hand():
+    t = table(4, hot_streak=10)
+    win(t, 1), win(t, 1)
+    wins = [{"pot": 0, "half": h, "seat": s, "amount": 10} for h, s in (("omaha", 2), ("draw", 1), ("baccarat", 2))]
+    assert win(t, pots=wins, game="drawmabacc") == [] and t.streak == {"person": person(t, 2).id, "won": 1}
+
+
+def test_a_hand_they_are_not_dealt_into():
+    t = table(4, hot_streak=10)
+    win(t, 1), win(t, 1)
+    t.dealt = {seat: pid for seat, pid in t.dealt.items() if seat != 1}
+    assert win(t, 2, 3) == [] and t.streak["won"] == 2  # nobody won it
+    win(t, 2)
+    assert t.streak == {"person": person(t, 2).id, "won": 1}
+
+
+def test_a_hand_that_is_shared_without_them_costs_nobody_anything(monkeypatch):
+    """Dealt and played to the end: two have the same hand, and the one with the streak has nothing."""
+    t = table(3, ["AsKs", "AhKh", "Qc3d"], monkeypatch, hot_streak=50)
+    t.streak = {"person": t.dealt[ring(t)[2]], "won": 5}
+    check_down(t)
+    assert len(t.history[-1]["wins"]) == 2 and t.streak is None and not t.history[-1]["pays"]
+    check(t)
+
+
 def test_more_than_half_of_the_main_pot_wins():
     t = table(4, hot_streak=10)
     win(t, 1), win(t, 1)

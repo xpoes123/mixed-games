@@ -730,7 +730,7 @@ If your connection is slow, states in between are skipped. For animation and sou
 | `sides_said` | only for the host: `[{"terms", "no": [<id>], "open": [<id>]}]`, who of those who play is not in and who has not answered |
 | `you.bounty_card` | `null`, or chips from each player, already your part of the amount: you won with the bounty card and nobody saw it. Show that card before the next deal to get them. Nobody else is told |
 | `hand.bounty_card` | the card named for this hand, `"Qs"`: only its code, for it is not dealt and has no seal. Missing when there is none. In `history` too. Whether you hold it is for the page to see in your own cards; nothing in the state says who has it |
-| `streak` | `null`, or who won the last hand that anybody won, and how many in a row: `{"person": <id>, "won": 2, "next": 50}`. `next`: what each other player pays if they win the next one too, 0 while that is not the third. Only while `hot_streak` is on |
+| `streak` | `null`, or who has won hands in a row, and how many (`hot_streak` below says when it ends): `{"person": <id>, "won": 2, "next": 50}`. `next`: what each other player pays if they win the next one too, 0 while that is not the third. Only while `hot_streak` is on |
 | `hand.kind` | `"flip"` for a flip, missing for every other hand. In `history` too |
 | `hand.roll` | only in a hand that ended with a roll, also in `history`: `{"seat": 0, "call": 40, "roll": 71, "picked": "fold"}`. Then `cards` of everybody who was still in are open, also of who folded by the roll or is `mucked`; `folded`, `shown` and `mucked` say what the hand itself did. Hands the showdown did not show are in `shown` too |
 | `run_twice` | `null`, or while it is asked `{"seats": [0, 2], "deadline": 1798334240595, "twice": [2], "yours": null}`: the seats asked, when no answer becomes no, the seats that said twice so far, and your own answer, `null`, `true` or `false`. `yours` is there only if you are asked. After a restart the deadline moves, at least 10 seconds from then |
@@ -772,7 +772,7 @@ Host settings, also in `POST /api/tables`. Amounts are whole numbers like all ot
 - `bounty_card`: 0 is off. Before each hand but flips the server names a card, `hand.bounty_card`. Who holds it at the end gets amount x (what they won of all pots) / (all pots), rounded down, from everybody else dealt in.
   Open at the end it pays at once; otherwise `show` with that card does it.
 - `hot_streak`: 0 is off. The third hand in a row won by the same player pays them the amount from everybody else dealt in, the fourth twice that, the n-th n - 2 times. A hand is won with more than half of the main pot;
-  one that nobody won changes nothing. Leaving, or the host turning it off, ends the streak.
+  one that nobody won changes nothing for a holder who got a part of a pot, and ends the streak of one who was dealt in and got nothing. Somebody else's win, leaving, or the host turning it off ends it too.
 - `red_black`: `true` or `false`. `red_black_amount`: chips for a pick, 0 for one big blind; `table` has what it is now. Nobody has to say yes to it: a pick is one.
 - `side`: `"off"`, `"stand"` or `"squid"`, with `side_amount` above 0, else `invalid`. `squids`: how many a squid round has, 1 to 24, or 0 for two more than players at its start. `side_amount` x the squids, or x 8 if that is more, is at most 10,000,000. `side_cap` of older pages is accepted and ignored.
   A round starts at a deal with three players or more. A change of any of the three ends a round between hands: nobody pays.

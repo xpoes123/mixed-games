@@ -915,7 +915,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         self.house_past: list[dict] = []  # a line for each round
         self.bounty_card, self.hot_streak = 0, 0
         self.named: str | None = None  # the bounty card of the live or last hand. Everybody sees it
-        self.streak: dict | None = None  # {"person", "won"}: who won the last hand that anybody won, and how many in a row
+        self.streak: dict | None = None  # {"person", "won"}: who has won hands in a row, and how many, see _count_streak
         self.side, self.side_amount, self.squids = "off", 0, 0
         self.rake, self.rake_cap = 0, 0  # percent, and the most for one hand
         self.raked = 0  # all that was taken so far. A line of its own in the ledger
@@ -3340,9 +3340,12 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
                 self.owed_card = {"person": p.id, "amount": each}
 
     def _count_streak(self, hand: Hand, now: float) -> None:
-        """Until somebody else wins a hand. One that nobody won changes nothing."""
+        """Hands in a row: over with the first one that its holder is dealt in and gets nothing of, whoever won it, or that somebody else wins. A part of a pot that nobody won keeps it as it is."""
         seat = hand_winner(hand)
         if seat is None:
+            got = {self.dealt[w["seat"]] for w in hand.wins}
+            if self.streak and got and self.streak["person"] in self.dealt.values() and self.streak["person"] not in got:
+                self.streak = None
             return
         p = self.people[self.dealt[seat]]
         self.streak = {"person": p.id, "won": self.streak["won"] + 1 if self.streak and self.streak["person"] == p.id else 1}

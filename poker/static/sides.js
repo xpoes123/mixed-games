@@ -96,10 +96,11 @@ export function mountSides({stage, seats: P, potEl, calm, fmt, put, mv, slide, m
     return now.streak || was.streak ? [run, ...given(was, now)] : given(was, now);
   }
   const nameIn = (S, id) => id == S.you.id ? 'You' : S.people.find(x => x.id == id)?.name;
-  /** Said once: that a streak has begun, or who ended one. */
+  /** Said once: that a streak has begun, who ended one, or that it ended with a pot others shared. */
   function streakLine(was, now) {
     const a = was.streak, b = now.streak, same = a && b && a.person == b.person, who = b && nameIn(now, b.person), me = who == 'You';
     if (a?.won > 1 && b && !same) { const of = a.person == now.you.id ? 'your' : (nameIn(now, a.person) || nameIn(was, a.person)) + '\'s'; return `${who} end${me ? '' : 's'} ${of} streak`; }
+    if (a?.won > 1 && !b) return a.person == now.you.id ? 'Your streak is over' : `${nameIn(now, a.person) || nameIn(was, a.person)}'s streak is over`;
     return b?.won == 2 && !(same && a.won > 1) ? begun(now) : '';
   }
   const begun = S => { const who = nameIn(S, S.streak.person); return `${who} ${who == 'You' ? 'have' : 'has'} won 2 in a row. A third win takes ${fmt(S.streak.next)} from everybody`; };
