@@ -90,7 +90,7 @@ def lines(p, need, shot):
             board = len(s.view()["hand"]["board"])
             if board > (4 if runs == 2 else 3) and board != n:
                 n = board; p.push(); g.wait_for_timeout(2600); x = lit(); shot(f"line-{i}-{board}")
-                need(len(x) == runs and all(v in ((1, 2, 3) if (game, board) == ("tesseract", 4) else (2, 3)) for v in x.values()) and (board < (16 if game == "tesseract" else 8) or set(x.values()) == {3}), f"{game:} with {board} cards: lit {x}")
+                need(len(x) == runs and all(v in ((1, 2, 3) if (game, board) == ("tesseract", 4) else (2, 3)) for v in x.values()) and (board < (16 if game == "tesseract" else 9) or set(x.values()) == {3}), f"{game:} with {board} cards: lit {x}")
                 if board == (16 if game == "tesseract" else 9): break
             s.passive()
         while s.who() != s.ids[0]: s.passive()
@@ -137,7 +137,7 @@ def sides(p, need, shot):
         g.locator(".run small").click(); g.wait_for_timeout(400); said = g.locator("#toast").inner_text(); shot(f"streak-{i}"); need("more than half of the main pot" in said and "ends" in said, f"the flame says {said!r}")
         r = g.evaluate("(()=>{const r=document.createRange();r.selectNodeContents(document.querySelector('#toast'));const b=r.getBoundingClientRect();return [b.left,b.right,innerWidth]})()"); need(r[0] >= 0 and r[1] <= r[2], f"cut: {r}")
     s = Sim(4, now=3e6); s.t.command(s.t.host, {"type": "transfer", "person": s.ids[1]}, s.now); s.t.command(s.ids[1], {"type": "settings", "side": "stand", "side_amount": 50}, s.now); fresh(p, s)
-    g.locator(".notice button").first.click(); g.wait_for_timeout(500); said = g.locator("dialog[open]").inner_text(); shot("standup"); need("Win a pot to sit down. The last one standing pays" in said, f"the question is {said!r}")
+    g.locator(".notice button").first.click(); g.wait_for_timeout(500); said = g.locator("dialog[open]").inner_text(); shot("standup"); need("Win the most chips in a hand to sit down. The last one standing pays" in said, f"the question is {said!r}")
 
 
 def unit(p, need, shot):

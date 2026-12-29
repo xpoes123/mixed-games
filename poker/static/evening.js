@@ -53,8 +53,10 @@ export function laterRow(send, s, now, close) {
 }
 
 /** What a game is, in one sentence for somebody who has never seen it: beside their cards in their first hand of it. Where the menu explains it by another game, it is said here without. */
+const TWO = "You must use two of your cards, and three from the board.";
 const SAYS = {
-  tesseract: "Two of your cards, and any three next to each other in a line on the board.", tictacbacc: "Three parts: Omaha with a line of the square, your five cards after a draw, and baccarat.",
+  plo: TWO, plo5: TWO, plo6: TWO,
+  tesseract: "Two of yours, and three side by side in one line.", tictacbacc: "Three parts: Omaha with a line of the square, your five cards after a draw, and baccarat.",
   drawmaha: "Half for Omaha, half for the best five in your hand. You can swap cards once.", drawmaha49: "Half for Omaha, half for the most points in your hand. You can swap cards once.",
   drawmabacc: "Three parts: Omaha, your five cards after a draw, and baccarat.", drawmajack: "Three parts: Omaha, your five cards after a draw, and blackjack.",
   auctionbacc: "Bid for a fifth card. Three parts: Omaha, your five cards after a draw, and baccarat.",
