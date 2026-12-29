@@ -3541,7 +3541,8 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
                 "top_up": self.tops.get(me.id) and {"to": self.tops[me.id]["to"], "match": self.tops[me.id]["to"] is None},
                 "bought": self.bought.get(me.id),
                 "flip_wait": self.flip_hands or None if self.flips and not self._allowed(me, "approve", now) else None,
-                "can": [kind for kind, (need, _) in COMMANDS.items() if self._allowed(me, need, now) and (self.flips or not kind.startswith("flip_")) and (not self.over or kind in AFTER)],
+                "can": [kind for kind, (need, _) in COMMANDS.items() if self._allowed(me, need, now) and (self.flips or not kind.startswith("flip_")) and (not self.over or kind in AFTER)
+                        and (kind != "rabbit" or self.hand or self.hunt or self.hunt_dice)],  # nothing to look at: a draw was still to come, or the server restarted
                 "put_out": self.put_out.get(me.id),  # by whom
                 "sides": self._my_sides(me),
                 "move_request": next(

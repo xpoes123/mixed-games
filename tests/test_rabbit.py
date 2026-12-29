@@ -134,6 +134,16 @@ def test_only_those_dealt_in_may_ask():
         assert code(ask, t, q) == "forbidden" and "rabbit" in view(t, q)["you"]["can"]
 
 
+def test_not_offered_where_a_draw_was_still_to_come():
+    for game, street, there in (("drawmaha", "preflop", False), ("drawmaha", "flop", False), ("plo", "flop", True)):
+        t = make(3, games=[game])
+        host(t, "start")
+        to_street(t, street)
+        while t.hand:
+            fold_out(t)
+        assert ("rabbit" in view(t, person(t, 1))["you"]["can"]) == there, (game, street)
+
+
 def test_all_in_showdown_has_nothing_missing():
     t = make(2)
     host(t, "start")
