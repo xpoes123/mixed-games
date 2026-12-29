@@ -1048,7 +1048,8 @@ def fits(a):
                         if line in ("Your next game", "Keys", "Move to another device", "Set a PIN", "Change your PIN"): continue  # dialogs, looked at on their own
                         p.setting(line, part)
                         if g.locator("dialog[open]").count(): look(f"settings {line}", "dialog[open]", 2); key("Escape"); g.wait_for_timeout(150); continue
-                        look(f"settings {line}", "#panel", 2); g.locator("#view-settings .goback").click()
+                        look(f"settings {line}", "#panel", 2)
+                        if g.locator("#view-settings:visible").count(): g.locator("#view-settings .goback").click()  # "Games tonight" leads to another tab
             key("Escape"); g.wait_for_timeout(450); g.keyboard.press("Escape") if ev("!!document.querySelector('#panel.open')") else None
         for k, what in (("?", "keys"), ("Shift+B", "rebuy"), ("Shift+M", "move"), ("Shift+X", "leave")):
             key(k); g.wait_for_timeout(200)
@@ -1750,7 +1751,7 @@ def sides(a):
         told = text(".msg"); need(told.startswith("You win with the bounty card") and "from bankrolls" in told, "after showing the table says " + told); shot("bounty"); bad += [f"bounty: {x}" for x in ev(SAME, s.view()) if "face up" not in x]  # your other card stays open for you alone
         owed = ev("""()=>[...document.querySelectorAll('.debt')].filter(e=>e.textContent).map(e=>{const r=e.getBoundingClientRect();return[e.textContent,r.left>=-1&&r.right<=innerWidth+1&&r.width>40]})"""); need(owed == [["Bankroll \u2212" + ("1.50" if cents else "30"), True]] * 5, f"what came from the bankrolls: {owed}")
         g.keyboard.press("h"); g.wait_for_timeout(500); shot("hands")
-        if phone: g.click("#review li button", timeout=3000); g.wait_for_timeout(300)
+        if phone or name == "sideways": g.click("#review li button", timeout=3000); g.wait_for_timeout(300)
         g.locator("#review button:has-text('End')").first.click(); g.wait_for_timeout(200)
         need("You win with the bounty card" in g.locator("#review").inner_text().replace("\u2060", ""), "the hand read again says nothing of the bounty"); shot("again"); g.keyboard.press("Escape"); g.wait_for_timeout(300)
         g.keyboard.press("w"); g.wait_for_timeout(300); g.click("dialog[open] summary:has-text('Squid')"); g.wait_for_timeout(200); shot("rules")
