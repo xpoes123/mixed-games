@@ -509,8 +509,10 @@ async def rows(browser, only: str = "") -> str:
                             await page.wait_for_timeout(400)
                             await still(f"{k * .4:.1f} s into the end")
                     else:
+                        await page.wait_for_selector(".ofc.over3")
                         await page.evaluate("Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange'))")
                         await page.wait_for_timeout(700)
+                        await page.wait_for_selector(".sums3:visible")
                     await still("the end")
                 if moment in ("first", "turn-0", "turn-5", "end", "set"):
                     found.extend(f"{name}-{moment} {size}: {x}" for x in [*await page.evaluate(ROWS), *await page.evaluate(AROUND)])
@@ -535,7 +537,7 @@ async def main(a) -> int:
                     for i, step in enumerate(a.steps or ["rows", "table", "three", "alone"]):
                         if step.startswith("rows"):
                             try:
-                                print(step, "ok:", await rows(browser, step[5:]))
+                                print(step, "ok:", await rows(browser, step[5:]))  # rows:foul for one kind of them
                             except Exception:
                                 failed += 1
                                 print(step, "FAILED", traceback.format_exc()[-1500:])
