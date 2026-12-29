@@ -1558,12 +1558,12 @@ def felt(a):
         s = Sim(game="plo")
         p.still(s.view()); quiet = ev(color)
         for k, game in enumerate(("nlhe", "pineapple", Two("plo"), *PARTS), 1):
-            s = Sim(game=game, now=s.now + 100); s.version = 1000 * k
+            s = Sim(game=game, now=s.now + 100, auction=True); s.version = 1000 * k
             v = s.view(); p.give(v); g.wait_for_timeout(1500)
             if ev(color) != "rgb(255, 255, 255)": bad.append(f"{game}: a new game is not shown in white: {ev(color)}")
             if game == "omahajack": g.screenshot(path=f"{out}/{name}-felt-new-game.png")
             g.wait_for_timeout(4200)
-            bad += [f"{game}: {x}" for x in ev(SAME, v) + ev(MEASURE, v)]
+            if not s.t.hand.auction: bad += [f"{game}: {x}" for x in ev(SAME, v) + ev(MEASURE, v)]  # here the bids have only begun: their own checks look at that
             while s.t.hand: s.passive()
             s.next(); s.version += 1; p.give(s.view()); g.wait_for_timeout(2500)
             if ev(color) != quiet: bad.append(f"{game}: the name is not quiet again in the next hand: {ev(color)}")
