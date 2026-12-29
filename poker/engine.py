@@ -952,6 +952,14 @@ class Hand:
         except Exception as e:  # PokerKit messages can contain cards
             raise RuntimeError(f"engine: {type(e).__name__}") from None
 
+    def take_back(self, seat: int) -> None:
+        """What `seat` chose at the same time as the others, before the last one has: as if they had not. Nothing has moved, so nothing else changes, and `actions` holds no trace of it."""
+        i = self.seats.index(seat) if seat in self.seats else None
+        if self.done or not self._choosing or i not in self.chosen:
+            raise IllegalAction("not_allowed")
+        del self.chosen[i], self.actions[next(n for n in reversed(range(len(self.actions))) if self.actions[n][0] == seat)]
+        self.early -= 1
+
     def _pass_on(self, chosen, count):
         s = self.state
         to = {k: self.seats.index(self.next_to(self.seats[k])) for k in sorted(chosen)}

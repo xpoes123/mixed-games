@@ -1557,6 +1557,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     $('.sell').hidden = $('.nosell').hidden = !sells; if (sells) $('.sell span').textContent = `Show, +${fmt(S.see.amount)}`;
     seeBox.update(); sellBox.update(); seeMarks();
     colourMarks();
+    if (mayBackUp() && !msg.t) try { if (!localStorage.getItem('poker-back')) { localStorage.setItem('poker-back', 1); note('Tap your cards to choose again', 3000); } } catch { /* then without */ }
     if (S.you.sell && !S.you.sell.no && (faded || !turn && !markable() /* there a tap marks */) && !queue && nothingAsked()) try { if (!localStorage.getItem('poker-show')) { localStorage.setItem('poker-show', 1); note('Tap your card to show it to everybody', 4500); } } catch { /* then without */ }
     const open = !queue && answering(); $('.once').hidden = $('.twice').hidden = !open;
     if (open && asked != S.run_twice.deadline) { asked = S.run_twice.deadline; live('Run it twice?'); if (!quiet) { snd.turn(); buzz([12, 60, 12]); } }
@@ -1641,7 +1642,14 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   const forSale = () => { const x = S?.sells?.find(x => x.person == S.you.id), i = onSale ?? x?.yours; return i == null ? null : codes(mine()?.cards || [])[i]; };
   const sellBox = mountSell(root.parentNode, {send, now: () => S, cards: ownCards, mark: i => { onSale = i; seeMarks(); }, shown: () => { note('Everybody sees it now', 2200); live('Everybody sees it now'); }}); bye.signal.addEventListener('abort', sellBox.off);
   const sellCard = c => { if (S?.you.sell) sellBox.open(ownCards().find(x => x.e == c)?.index); };
-  const tapped = c => offering() || markable() ? pick(c) : sellCard(c);
+  const tapped = c => offering() || markable() || mayBackUp() ? pick(c) : sellCard(c);
+  /* What you chose while others still choose comes back with a tap on your cards: they are marked as they were, and the button is there again. */
+  const mayBackUp = () => { const b = S?.you.take_back; return !!b && !queue && H == S.hand && !(b.until && serverNow() >= b.until); };
+  let backingUp = 0;
+  function backUp() {
+    if (performance.now() - backingUp < 1500 || performance.now() - playedAt < 400 /* the second half of a double tap */) return; backingUp = performance.now(); sent = ''; buzz(8);
+    Promise.resolve(send('take_back', {hand: S.hand.hand, turn: S.hand.turn})).then(() => live('Taken back. Choose again'), () => {}).finally(() => { backingUp = 0; }); // too late: then the cards are on their way, and that is to be seen
+  }
   /* Red or black (redblack.js): the empty board is the way in, and nothing stands there. */
   const colours = () => H && !H.done && !auctioning(H) && !mixing() ? S.you.red_black : null, mayColour = () => !queue && !!colours() && !colours().pick, has = x => `You have ${x.pick == 'red' ? 'Red' : 'Black'} for ${fmt(x.amount)}`;
   const boardAt = () => { const r = stage.getBoundingClientRect(), z = zoom(); return [r.left + g.cx * z, r.top + g.board * z, z]; };
@@ -1664,6 +1672,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     flopTold = H.hand; const t = S.red_black ? colourLine(S.red_black, S.you.id) : `${x.flop == 'red' ? 'Red' : 'Black'}. Nobody took the other side: your ${fmt(x.amount)} stays`; note(t, 3600); live(t);
   }
   function pick(c) {
+    if (c && !offering() && mayBackUp()) return backUp();
     if (c && offering()) { c.sel = !c.sel; buzz(6); refan(me()); showWords(); return live($('.show span').textContent); }
     if (!c || !markable()) return; if (!task() && me().ce.indexOf(c) < me().cut) return note(`Your two for ${apart(H.game)[1]} stay`, 1600); ready = false; ahead = null; c.sel = !c.sel; const L = me().ce.filter(x => x.sel && x != c); if (task() && c.sel && L.length >= task().n) L[0].sel = false; buzz(6); refan(me()); if (task()) hinted = true; if (picking() || task()) return drawBtns(); drawBtns();
     const n = me().ce.filter(c => c.sel).length, t = n ? `Marked ${n} for the draw` : 'No cards marked'; hinted = true; note(t); live(t);
@@ -1681,7 +1690,8 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     played({action: 'draw', cards, ...(up && {open: true})});
   }
   function keepIt(keep) { if (deciding()) played({action: 'draw_keep', keep}); }
-  function played(f) { ready = false; ahead = null; const d = turn; endTurn(); mode('wait'); deliver(d.key, 'act', {hand: d.hand, turn: d.turn, ...f}); }
+  let playedAt = 0;
+  function played(f) { ready = false; ahead = null; playedAt = performance.now(); const d = turn; endTurn(); mode('wait'); deliver(d.key, 'act', {hand: d.hand, turn: d.turn, ...f}); }
   $('.dr').onclick = () => drawIt(true); $('.dn').onclick = () => drawIt(false); $('.keep').onclick = () => keepIt(true); $('.swap').onclick = () => keepIt(false);
   let saidAt = 0; $('.pills').addEventListener('click', e => { if (performance.now() - saidAt < 400) e.stopPropagation(); }, true); // the second half of a double tap must not sit you out: other buttons take their place
   function join(yes) { if ($('.join').hidden) return; saidAt = performance.now(); const amount = S.flip.share ?? S.flip.amount; S.flip.yours = yes; if (yes) S.flip.in.push(S.you.id); draw(); tell('flip_join', yes ? {yes, amount} : {yes}); }

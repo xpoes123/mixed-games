@@ -337,6 +337,11 @@ class Act(Msg):
     keep: bool | None = None  # with draw_keep
 
 
+class TakeBack(Msg):
+    hand: Id
+    turn: Annotated[int, Field(ge=0, le=100_000)]
+
+
 class Bid(Msg):
     hand: Id
     amount: Annotated[int, Field(ge=0, le=MAX_CHIPS)]
@@ -635,6 +640,7 @@ class Settings(Msg):
 #   member: anyone seated   approve: host or co-host   pause: host, or the stand-in while the host is away
 COMMANDS: dict[str, tuple[str, type[Msg]]] = {
     "act": ("member", Act),
+    "take_back": ("member", TakeBack),
     "bid": ("member", Bid),
     "roll_offer": ("member", RollOffer),
     "roll_answer": ("member", RollAnswer),
@@ -981,6 +987,8 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         self.asked: dict[str, bool | None] | None = None  # "run it twice?": person id -> answer. A yes is open at once, a no ends it
         # While everybody chooses cards to pass: person id -> until when, for those still waited for (as `deadline`, with their own bank on top)
         self.passing: dict[str, float | None] | None = None
+        # Of those who have chosen while others still have to: person id -> {"until", "used": what it took from their bank, "cards": places}. They may take it back. SECRET
+        self.chose: dict[str, dict] = {}
         self.runs: dict[str, str] = {}  # person id -> "ask", "once" or "twice": their answer ahead of time, also while their page is closed. Not a field of Person, see `bots`
         # {"amount", "by", "deadline": None until the question is open, "answers": {person id: bool}, "vote": needs a majority}
         # "shares": {person id: the most they said yes to}. "ok": the host or co-host lets a proposal go on without its majority.
@@ -1336,12 +1344,14 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         return bool(self.passing) and p.id in self.passing
 
     def _do_pass(self, p: Person, m: Act, now: float) -> None:
-        until = self.passing[p.id]
+        until, had = self.passing[p.id], p.bank
         try:
             self._pass(now, p, "player", m.action, m.amount, m.cards)
         except IllegalAction:
             raise Refused("illegal") from None
         self._use_bank(p, now, until)
+        if self.passing:
+            self.chose = {**self.chose, p.id: {"until": until, "used": had - p.bank, "cards": m.cards}}
         self._present(p, now)
         self._advance(now, moved=self.passing is None)
 
@@ -1351,7 +1361,31 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         self.hand.act(p.seat, action, amount, cards)
         self._record(now, "act", number=self.hand_number, seat=p.seat, person=p.id, action=action, amount=None, count=len(cards), by=by)
         self.passing = _without(self.passing, p.id) if self.hand.turn == turn else None
+        if not self.passing:
+            self.chose = {}
         self._record_actions(now, by)
+
+    def _back_until(self, p: Person, now: float) -> tuple[float | None, bool]:
+        """Until when somebody who has chosen may take it back, None without a limit, and whether they may at all: while another one still has to choose, and in the time they had for it."""
+        kept = self.chose.get(p.id)
+        if not kept or not self.passing or p.id in self.passing:
+            return None, False
+        until = kept["until"]
+        ends = until if until is None or self.act_seconds is None else until + p.bank + kept["used"]
+        return ends, ends is None or now < ends
+
+    def _do_take_back(self, p: Person, m: TakeBack, now: float) -> None:
+        """They choose again, in what is left of the same time. The others see that they are still choosing, as before. If they then do not, what they had chosen counts."""
+        if not self.hand or m.hand != self.hand_id or m.turn != self.hand.turn or not self._back_until(p, now)[1]:
+            raise Refused("stale")
+        self.hand.take_back(p.seat)
+        kept = self.chose[p.id]
+        p.bank += kept["used"]
+        self.chose = {**self.chose, p.id: {**kept, "used": 0}}
+        self.passing = {**self.passing, p.id: kept["until"]}
+        self._record(now, "take_back", number=self.hand_number, seat=p.seat, person=p.id)
+        self._present(p, now)
+        self.watch(now)
 
     def _acted(self, p: Person, now: float) -> None:
         self._use_bank(p, now)
@@ -3029,7 +3063,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         # Before there is a deck, and nothing of it goes into the deck: the card says nothing about where any card is.
         self.named = secrets.choice(CARDS) if "card" in self.on and not flip and not game_of(game).team else None
         self.rolled = self.passing = self.peeling = self.see = None
-        self.seen, self.colours = dict(NOTHING_SEEN), {}
+        self.seen, self.colours, self.chose = dict(NOTHING_SEEN), {}, {}
         self.quiet = []
         self.dealt = {p.seat: p.id for p in players}
         self.names = {p.seat: p.name for p in players}
@@ -3199,7 +3233,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
     def _pass_for(self, p: Person, now: float, leaving: bool) -> None:
         if self.deal_now:
             return self._ofc_auto(now, p, "left" if leaving else "clock")
-        self._pass(now, p, "left" if leaving else "clock", self.hand.legal(p.seat)["pick"]["do"], None, self.hand.usual_pick(p.seat))
+        self._pass(now, p, "left" if leaving else "clock", self.hand.legal(p.seat)["pick"]["do"], None, self.chose[p.id]["cards"] if p.id in self.chose else self.hand.usual_pick(p.seat))
 
     def _auto_act(self, now: float, leaving: bool) -> None:
         if self.deal_now:
@@ -3656,7 +3690,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
     def void_hand(self, now: float) -> None:
         """The rules engine failed. Stacks still hold their pre-hand values, so drop the hand and pause."""
         self.hand = self.next_at = self.asked = self.rolled = self.passing = self.peeling = None
-        self.sweats, self.colours = {}, {}
+        self.sweats, self.colours, self.chose = {}, {}, {}
         self.status = "paused"
         self._record(now, "void", number=self.hand_number, hand=self.hand_id)
         self._see_pay(now, told=False)  # the cards were seen all the same
@@ -3934,6 +3968,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
     def view_for(self, person_id: str, now: float) -> dict:
         """What the whole table sees, and on top of it what is this player's own."""
         me = self.people[person_id]
+        until, may_back = self._back_until(me, now)
         view = {
             **self.public_view(now),
             "you": {
@@ -3948,6 +3983,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
                 "top_up": self.tops.get(me.id) and {"to": self.tops[me.id]["to"], "match": self.tops[me.id]["to"] is None},
                 "bought": self.bought.get(me.id),
                 "red_black": self._my_colour(me),
+                "take_back": {"until": until and _ms(until)} if may_back else None,
                 "flip_wait": self.flip_hands or None if self.flips and not self._allowed(me, "approve", now) else None,
                 "flip_again": self._flip_again(me) if not self._allowed(me, "approve", now) else None,
                 "can": [kind for kind, (need, _) in COMMANDS.items() if (self._allowed(me, need, now) or self._fills_in(me, kind, now)) and (self.flips or not kind.startswith("flip_")) and not self._beside_off(kind) and not self._shut(kind) and (not self.over or kind in AFTER)
@@ -4121,7 +4157,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
               "choice", "draw", "even", "liked", "choosing", "chooser", "orbit", "kept", "picked",
               "act_seconds", "pick_seconds", "bank_seconds", "bank_hands", "bomb", "bomb_dice", "bombing", "double", "doubling", "practice", "bots", "asleep", "cents", "straddle",
               "bounty_card", "hot_streak", "named", "streak", "side", "side_amount", "squids", "said", "on", "rake", "rake_cap", "raked", "round", "aside", "side_in", "raises", "throws", "flips", "flip_hands", "flip_more",
-              "house", "house_wait", "hosted", "side_bets", "house_next", "house_last", "house_past", "merged", "browsers", "put_out", "quiet", "missed", "sweat", "sweats", "runs", "credit", "credits", "coming", "passing", "closing", "done", "payments", "leaving", "leaving_hands", "going", "went", "counts", "usual", "likes", "like_names",
+              "house", "house_wait", "hosted", "side_bets", "house_next", "house_last", "house_past", "merged", "browsers", "put_out", "quiet", "missed", "sweat", "sweats", "runs", "credit", "credits", "coming", "passing", "chose", "closing", "done", "payments", "leaving", "leaving_hands", "going", "went", "counts", "usual", "likes", "like_names",
               "buy_min", "buy_max", "match", "tops", "pay_to_see", "see", "seen", "pictures", "unpictured", "waitlist",
               "ofc", "ofc_point", "ofc_jokers", "ofc_next", "ofc_last", "ofc_past", "ofc_full", "fantasy", "red_black", "red_black_amount", "colours", "beside_net", "openface", "openface_game", "craps", "craps_game", "only")
 
@@ -4179,7 +4215,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
                  "bomb": 0, "bomb_dice": "off", "bombing": False, "double": False, "doubling": False, "practice": False, "bots": [], "asleep": False, "cents": False, "straddle": False,
                  "bounty_card": 0, "hot_streak": 0, "named": None, "streak": None, "side": "off", "side_amount": 0, "squids": 0, "said": {}, "on": {}, "rake": 0, "rake_cap": 0, "raked": 0, "round": None, "aside": {}, "side_in": {}, "raises": {}, "throws": True, "flips": True, "flip_hands": 0, "flip_more": False,
                  "house": False, "house_wait": 3, "hosted": {}, "side_bets": False, "house_next": None, "house_last": None, "house_past": [],
-                 "merged": [], "browsers": {}, "put_out": {}, "quiet": [], "missed": {}, "sweat": True, "sweats": {}, "runs": {}, "credit": 0, "coming": {}, "passing": None, "closing": None, "done": None, "payments": [], "leaving": {}, "leaving_hands": {}, "going": {}, "went": {}, "own_names": {}, "build": "host", "counts": t.counts, "usual": t.usual, "likes": t.likes, "like_names": t.like_names, "buy_min": 0, "buy_max": 0, "match": True, "tops": {},
+                 "merged": [], "browsers": {}, "put_out": {}, "quiet": [], "missed": {}, "sweat": True, "sweats": {}, "runs": {}, "credit": 0, "coming": {}, "passing": None, "chose": {}, "closing": None, "done": None, "payments": [], "leaving": {}, "leaving_hands": {}, "going": {}, "went": {}, "own_names": {}, "build": "host", "counts": t.counts, "usual": t.usual, "likes": t.likes, "like_names": t.like_names, "buy_min": 0, "buy_max": 0, "match": True, "tops": {},
                  "pay_to_see": False, "see": None, "seen": dict(NOTHING_SEEN), "pictures": {}, "unpictured": [], "waitlist": [], "kicked": [],  # the host of a table from before turns pay to see on
                  "ofc": "off", "ofc_point": 0, "ofc_jokers": False, "ofc_next": None, "ofc_last": None, "ofc_past": [], "ofc_full": False, "fantasy": {},
                  "red_black": False, "red_black_amount": 0, "colours": {}, "beside_net": {}, "openface": state.get("flips", True), "openface_game": None, "craps": False, "craps_game": None, "only": None,
@@ -4239,6 +4275,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         t.deadline = None if t.see else t.deadline and max(t.deadline, now + RESTART_GRACE)
         t.see = t.see and {**t.see, "until": max(t.see["until"], now + RESTART_GRACE)}
         t.passing = t.passing and {pid: until and max(until, now + RESTART_GRACE) for pid, until in t.passing.items()}
+        t.chose = {pid: {**x, "until": x["until"] and max(x["until"], now + RESTART_GRACE)} for pid, x in t.chose.items()}
         # Nobody is connected, but most were a moment ago. The server takes away those who do not come back.
         t.watch_on = state.get("watch", True)
         t._load_watchers(state.get("watchers", []))

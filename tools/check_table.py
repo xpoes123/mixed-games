@@ -1425,7 +1425,7 @@ PICKS = {"pineapple": ("discard", "flop", 3), "irish": ("discard", "flop", 4), *
 
 
 def picks(a):
-    """The discard of Crazy Pineapple and Irish and the split of SOHE with everything moving: everybody at the same time. First and last to choose, marked while the betting runs, changed, by key, by the clock, folded."""
+    """The discard of Crazy Pineapple and Irish and the split of SOHE with everything moving: everybody at the same time. First and last to choose, marked while the betting runs, changed, taken back, by key, by the clock, folded."""
     name, out, game = a
     (street, first, many), bad, count = PICKS[game], [], SPLITS[game].cut if game in SPLITS else game_of(game).recipe.discard
     with sync_playwright() as pw:
@@ -1479,6 +1479,11 @@ def picks(a):
                     if plan != "last":
                         g.is_visible(".dr") and bad.append(f"{plan}: sent, and the button stays"); ev(MARKED) == count or bad.append(f"{plan}: the chosen cards are not held out"); settled(plan + " waiting")
                         if plan == "asked": p.still(s.view(), 300); ev(MARKED) == count or bad.append("after a reload the page has forgotten the choice")
+                        if plan in ("asked", "key"):  # and taken back, while others still choose: marked as before, and the button is there
+                            g.wait_for_timeout(1500); sent = len(p.sent); g.keyboard.press("1") if plan == "key" else tap(0); g.wait_for_timeout(500)
+                            [m["type"] for m in p.sent[sent:]] == ["take_back"] and me in s.t.passing or bad.append(f"{plan}: not taken back, {[m['type'] for m in p.sent[sent:]]}")
+                            ev(MARKED) == count and g.is_visible(".dr") and g.is_enabled(".dr") or bad.append(f"{plan}: taken back, {ev(MARKED)} marked, and no button"); settled(plan + " taken back")
+                            g.wait_for_timeout(1200); g.click(".dr"); g.wait_for_timeout(500); me in s.t.passing and bad.append(f"{plan}: not chosen again")
                 else:
                     tap(0); p.catch_up()
                     for _ in range(8):
