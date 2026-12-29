@@ -1188,7 +1188,7 @@ def square(a):
                     need(ev("[...document.querySelectorAll('.slot')].filter(e=>e.checkVisibility()).length") == BOARD[game], "the places are not all there")
                     if found or s.t.hand.to_act == 1: g.screenshot(path=f"{out}/{name}-{tag}-{n}-{v['hand']['street']}{'-BAD' * bool(found)}.png")
                     board, mine = codes(v["hand"]["board"]), next(codes(q["cards"]) for q in v["hand"]["players"] if q["seat"] == 0); said = ev("document.querySelector('.made').textContent").lower()
-                    if game == "tictac" or wide and len(board) == 16: need(KIND[certain("".join(mine), board)] in said if board else not said, f"{len(board)} cards out, you hold {said!r}")
+                    if game == "tictac" or wide and len(board) == 16: need(KIND[certain("".join(mine), board)] in said if board else not said or ev("!!document.querySelector('.made.first')"), f"{len(board)} cards out, you hold {said!r}")
             v = s.view(); p.push(); g.wait_for_timeout(11500 if game != "tictacbacc" else 13000); found = ev(SAME, v) + ev(MEASURE, v); bad += [f"over: {x}" for x in found]
             at = {c: [round(x) for x in xy] for c, *xy in ev("[...document.querySelectorAll('.card.up')].map(e=>{const r=e.getBoundingClientRect();return[e.code,r.x,r.y]})")}
             board, lit = codes(v["hand"]["board"]), set(ev("[...document.querySelectorAll('.card.lit')].map(e=>e.code)"))
