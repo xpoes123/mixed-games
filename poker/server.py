@@ -42,6 +42,7 @@ from poker.presets import OFF, PRESETS
 from poker.store import GameLog, Store
 from poker.table import (Clock, MoveTakeover, NewPractice, NewTable, PinTakeover, Refused, SeatRequest, SetPin, Table, TakeSeat, Thing, digest, hash_pin,
                          parse, same_name)
+from poker.uxlog import UxLog
 from poker.waitlist import Wait
 
 log = logging.getLogger("poker")
@@ -61,9 +62,9 @@ HEADERS = {
     "Cross-Origin-Resource-Policy": "same-origin",
     "X-Robots-Tag": "noindex, nofollow",
 }
-# burst, then this many per second. Everything is per IP except message, chat, picture, set_pin, ping, screen and peel_at, which are per person.
+# burst, then this many per second. Everything is per IP except message, chat, picture, set_pin, ping, screen, peel_at and ux, which are per person.
 LIMITS = {"status": (60, 5), "create": (10, 1 / 360), "practice": (6, 1 / 60), "request": (10, 1 / 30), "wait": (10, 1 / 3), "takeover": (10, 1 / 60),
-          "connect": (30, 1), "message": (20, 5), "chat": (5, 0.5), "picture": (5, 1 / 30), "photo": (90, 3), "set_pin": (5, 1 / 30), "ping": (40, 5), "screen": (6, 0.2), "peel_at": (6, 12)}
+          "connect": (30, 1), "message": (20, 5), "chat": (5, 0.5), "picture": (5, 1 / 30), "photo": (90, 3), "set_pin": (5, 1 / 30), "ping": (40, 5), "screen": (6, 0.2), "peel_at": (6, 12), "ux": (6, .2)}
 # Emotes and throws, per person, each of the two counted by itself: seconds between two, and a longer pause after `many` that came `within` so many seconds.
 COOL = {"gap": 5, "many": 3, "within": 30, "pause": 20}
 KEYS, KEY_SECONDS = 64, 120  # answers remembered per person, for commands sent again
@@ -250,6 +251,7 @@ class Server:
         self.cookie = "id" if config.insecure_cookies else "__Host-id"
         self.store: Store | None = None
         self.gamelog = GameLog(str(Path(config.db).with_name("gamelog.db")))
+        self.ux = UxLog(str(Path(config.db).with_name("ux.db")), RELEASE)
         # One thread each: SQLite wants its writes one after another, and the log must not hold up the tables.
         self.disk, self.log_disk = ThreadPoolExecutor(1), ThreadPoolExecutor(1)
         self.boot = secrets.token_hex(8)
@@ -344,6 +346,7 @@ class Server:
             thread.shutdown()
         self.store.close()
         self.gamelog.close()
+        self.ux.close()
 
     def _spawn(self, where: str, work) -> None:
         async def guarded():
@@ -623,6 +626,7 @@ class Server:
     async def janitor(self) -> None:
         while True:
             await asyncio.sleep(60)
+            self.ux.flush()
             await self.sweep()
 
     async def sweep(self) -> None:
@@ -974,12 +978,13 @@ class Server:
             if screen:
                 sock.small = raw["small"]  # in any case, so that what counts is the last word. Said too often, it is told with the next state
             bend = type(raw) is dict and raw.keys() == {"type", "hand", "at"} and raw["type"] == "peel_at"  # and this: many in a second, for the eyes only
-            if not self.limiter.take("ping" if ping else "screen" if screen else "peel_at" if bend else "message", f"{room.key}{sock.person}"):
+            ux = type(raw) is dict and raw.keys() == {"type", "events"} and raw["type"] == "ux"  # and this: poker/uxlog.py. No answer, whatever is in it
+            if not self.limiter.take("ping" if ping else "screen" if screen else "peel_at" if bend else "ux" if ux else "message", f"{room.key}{sock.person}"):
                 strikes += 1
                 if strikes > 50:
                     sock.close_code = 1008
                     return
-                if not ping and not screen and not bend:
+                if not ping and not screen and not bend and not ux:
                     sock.reply({"re": _id(raw), "error": "slow_down"})
             elif ping:
                 sock.pong = json.dumps({"type": "pong", "t": raw["t"], "now": int(time.time() * 1000)})
@@ -988,6 +993,9 @@ class Server:
                 self._spawn("screen", self._screen(room))
             elif bend:
                 self._bend(room, sock, raw)
+            elif ux:
+                if not room.table.practice:
+                    self.ux.take(room.key, sock.token, raw["events"], time.time())
             else:
                 # Its own task, so that pings behind it need not wait, and it is finished even if this socket dies now.
                 # Tasks start in the order they were made, so commands keep their order.

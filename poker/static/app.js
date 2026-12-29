@@ -23,13 +23,14 @@ import { forget, keep, known, lastName, recall } from "./mine.js";
 import { askAdd, boughtWords, limitsForm, mayAdd, usualRebuy } from "./buyin.js";
 import { notifyTurn, turnSeen, unpack } from "./prefs.js";
 import { newsWords, paidLine } from "./extras.js";
+import * as ux from "./ux.js";
 import { askedAgo, askEnd, askFlip, sideRows, askBankroll, askGiveSeat, askLeave, nowWatching, askMove, askPick, bankrollAsk, canPick, comesDouble, copyLink, nth, dealersChoice, dialog, el, gameName, gamesForm, blindsRow, hush, icon, mountPanel, MOST, NAME, openBankrolls, openRebuys, run, toast, undrawn,
   askSide, beyond, rebuyBelow, nameGames, rebuyMore, shortName, showSettle, leftToBuy, why } from "./panel.js";
 
 const $ = (id) => document.getElementById(id);
 const code = location.pathname.startsWith("/t/") ? location.pathname.slice(3) : null;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const broke = (where, e) => console.error(`${where} failed: ${e?.name}`); // never the message or the state: they can hold cards
+const broke = (where, e) => { console.error(`${where} failed: ${e?.name}`); ux.bad(e); }; // never the message or the state: they can hold cards
 
 let info = { title: "", host: "" }; // what a person without a seat may know
 let room = null, poll = 0;
@@ -412,7 +413,9 @@ async function enter() {
     if (type === "leave" && !fields?.after) r.leaving = true;
     const gone = r.leaving && type === "leave" && r.state?.you.watching && r.state.table.host === r.state.you.id; // the table keeps them as a watcher who is not there
     if (type === "act" || type === "bid") r.first.done();
-    return r.conn.send(type, fields).then((x) => { if (gone && room === r) ended({ why: "left" }); return x; }).catch((e) => { if (e.message !== "closed") r.leaving = false; throw e; });
+    const answer = r.conn.send(type, fields);
+    ux.sent(type, fields, answer);
+    return answer.then((x) => { if (gone && room === r) ended({ why: "left" }); return x; }).catch((e) => { if (e.message !== "closed") r.leaving = false; throw e; });
   };
   r.send = send;
   r.panel = mountPanel($("panel"), { send, code, keys: showKeys });
@@ -430,6 +433,7 @@ async function enter() {
   r.emotes = mount((_, args) => mountEmotes($("table"), args), null, { busy: () => r.sync.behind() });
   r.review = mount(review.mountReview, $("review"), { code, art: table.art, unit: () => cfg.unit, entries, short: shortName }, "Hand history is not available yet.");
   r.conn = connect(code, { hello: () => { r.small = small(); return [{ type: "screen", small: r.small }]; }, onState, onClosed: ended, onOnline, clock, onThrow: (m) => isHidden(m.from) || r.throws.show?.(m), onBend: (m) => r.table.bent?.(m), onEmote: (m) => r.emotes.show?.(m), onWait: cool.wait });
+  r.ux = ux.start({ tell: r.conn.tell, state: () => r.state, rtt: () => clock.rtt });
 }
 
 /** Is this a phone, by the room there is: the short side, so that turning it changes nothing. Tablets and windows on a desktop have more. The host is told yes or no (docs/API.md). */
@@ -447,6 +451,7 @@ function closeRoom() {
   clearTimeout(room.timeUp);
   room.news.destroy();
   record();
+  room.ux();
   room.conn.close();
   room.sync.stop();
   cool.forget();
@@ -458,6 +463,7 @@ function closeRoom() {
 
 function onOnline(on) {
   if (!room) return;
+  ux.online(on);
   clearTimeout(room.away);
   if (on) { $("offline").hidden = true; room.sync.back(); return; }
   room.sync.lost();
@@ -518,7 +524,7 @@ function onState(state) {
   room.kept.push(state);
   hearAsks(state);
   const turn = state.legal ? `${state.hand?.hand} ${state.hand?.turn}` : state.house?.legal ? `${state.house.hand} ${state.house.turn}` : wantsBet(state) ? `bet ${(state.house || state.hand)?.hand}` : state.choosing?.yours ? "game" : "";
-  if (turn !== room.turn) { room.turn = turn; turn ? notifyTurn() : turnSeen(); }
+  if (turn !== room.turn) { room.turn = turn; ux.turn(turn); turn ? notifyTurn() : turnSeen(); }
   if (state.table.run_twice !== "off" && state.you.runs === null && cfg.runs !== "ask" && !room.runs) { room.runs = true; room.send("runs", { always: cfg.runs }).catch(() => {}); } // new at this table: what was set at the last one
   tellRest();
   checkSeals(state);
@@ -655,6 +661,7 @@ function drawTop(s) {
 $("panel").addEventListener("panel", () => {
   if (!room?.panel) return; // still being mounted
   const tab = room.panel.tab;
+  ux.seen("panel", tab);
   if (innerWidth >= 1200) localStorage.setItem("poker.panel", tab ? "open" : "shut");
   for (const id of ["chat", "players", "ledger", "games", "settings"]) $(`nav-${id}`).setAttribute("aria-expanded", tab === id || id === "ledger" && tab === "log");
   $("nav-table").setAttribute("aria-expanded", !!tab && tab !== "chat");
@@ -664,6 +671,7 @@ $("shade").onclick = () => room?.panel.close();
 
 function toggleReview(open = $("review").hidden) {
   $("review").hidden = !open;
+  ux.seen("review", open && "hands");
   if (open && room.review.open) room.review.open();
 }
 

@@ -20,6 +20,7 @@ import { isEmote } from "./talk.js";
 import { makePicker } from "./emotes.js";
 import { hide, isHidden } from "./hide.js";
 import { askPicture, pic, picOf, setPic } from "./picture.js";
+import { asked } from "./ux.js";
 
 export { num };
 const clock = (at) => new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
@@ -170,6 +171,7 @@ export function dialog(title, ...kids) {
   d.onclose = () => d.remove();
   document.body.append(d);
   d.showModal();
+  asked(d);
   return d;
 }
 
