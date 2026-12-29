@@ -214,7 +214,7 @@ export async function run(promise, btn, done, words) {
 
 export const myself = (s) => s.people.find((p) => p.id === s.you.id);
 const flipSizes = (s) => [5, 25, 50].map((n) => n * (s.table.stakes.big_blind || 10));
-const offersFlips = (s) => s.you.can.includes("approve"); // host and co-host. Anybody else's flip is a proposal, for the majority to decide
+const offersFlips = (s) => s.you.can.includes("flip_ok"); // host and co-host. Anybody else's flip is a proposal, for the majority to decide
 const myFlip = (s) => offersFlips(s) || s.flip_by?.person === s.you.id; // may this person call off the one that is on
 
 /** The most a flip can be for: somebody here must have it. Who has less is in for all they have. */
@@ -236,7 +236,7 @@ const mayApprove = (s) => !!s.flip_by?.vote && !s.flip_by.ok && s.you.can.includ
 /** Whose whole stack a flip can be for, you first. Who is all in may still win: it is what they have after the hand that counts. */
 export function flipStacks(s) {
   const playing = midway(s) ? (s.hand || s.house).players.filter((p) => !p.folded).map((p) => p.person) : [];
-  return s.people.filter((p) => p.connected && !p.left && (p.stack > 0 || playing.includes(p.id))).sort((a, b) => (a.seat - myself(s).seat + 6) % 6 - (b.seat - myself(s).seat + 6) % 6);
+  return s.people.filter((p) => p.connected && !p.left && (p.stack > 0 || playing.includes(p.id))).sort((a, b) => (a.seat - (myself(s)?.seat ?? 0) + 6) % 6 - (b.seat - (myself(s)?.seat ?? 0) + 6) % 6);
 }
 
 /** What a flip is dealt in without a choice, as _flip_game in poker/table.py: the game of the hand before, or the one chosen since. */
@@ -438,11 +438,11 @@ export const canPick = (s) => dealersChoice(s.table) && s.you.can.includes("pick
 /** From the page of somebody who watches: the normal request, for the host to say yes to. */
 export function askSeat(send, now) {
   const s = now(), { back } = s.you, stack = el("input", { ...CHIPS, required: false, placeholder: "Table's usual buy-in" }), limit = el("input", { ...CHIPS, required: false, placeholder: "No limit set" }), note = el("input", { type: "text", maxlength: 140, autocomplete: "off" });
-  const told = s.sides?.asked || [];
+  const told = s.sides?.asked || [], hosts = s.table.host === s.you.id;
   ask({
-    title: "Ask for a seat", ok: "Ask", body: (s.people.length > 5 ? "All 6 seats are taken now. The host can let you in when one is free." : "The host has to say yes. Until then you go on watching.")
+    title: hosts ? "Take a seat" : "Ask for a seat", ok: hosts ? "Sit down" : "Ask", body: (s.people.length > 5 ? `All 6 seats are taken now.${hosts ? "" : " The host can let you in when one is free."}` : hosts ? "You are the host, so nobody is asked." : "The host has to say yes. Until then you go on watching.")
       + (!back ? "" : back.stack ? ` You come back with ${num(back.stack)}, what you left with.` : " You come back with what you have left when the hand ends.") + (told.length ? ` With a seat you are in: ${told.map((x) => sideWords(x)).join(" ")}` : ""),
-    fields: [!back && field("Buy-in", stack, "Leave it empty for the usual amount."), field("Your limit", limit, "The most chips you will bring in all, the buy-in included. You can change it later."), field("Note to the host", note)].filter(Boolean),
+    fields: [!back && field("Buy-in", stack, "Leave it empty for the usual amount."), field("Your limit", limit, "The most chips you will bring in all, the buy-in included. You can change it later."), !hosts && field("Note to the host", note)].filter(Boolean),
     onOk: async () => {
       const chips = amount(stack.value), most = amount(limit.value);
       if (stack.value.trim() && !(chips > 0 && chips <= MOST) || limit.value.trim() && !(most > 0 && most <= MOST)) throw say(chipsSay());
@@ -453,20 +453,35 @@ export function askSeat(send, now) {
 }
 export const canWatch = (s) => s.table.watch && s.you.can.includes("watch") && s.people.filter((p) => !p.left).length > 1;
 
+let gotUp = -Infinity;
+/** This page has just begun to watch: what was on goes, and a second press that was meant for it does nothing. */
+export function nowWatching() {
+  gotUp = performance.now();
+  document.querySelectorAll("dialog[open]").forEach((d) => d.close());
+}
+const STILL = (s) => `You stay the host: come back in this browser${s.you.has_pin ? " or with your name and PIN" : ""}. Until then somebody at the table can let people in, nothing more.`;
+
 export function askLeave(send, state) {
-  if (state.you.watching) return ask({ title: "Stop watching?", ok: "Stop watching", body: "To come back, the host has to let you in again.", onOk: () => send("leave").catch((e) => { if (e.message !== "closed") throw e; }) });
+  const hosts = state.table.host === state.you.id, quit = (fields) => send("leave", fields).catch((e) => { if (e.message !== "closed") throw e; });
+  if (state.you.watching) {
+    if (performance.now() - gotUp < 1500) return;
+    const d = ask({ title: hosts ? "Leave the table?" : "Stop watching?", ok: hosts ? "Leave" : "Stop watching", body: hosts ? STILL(state) : "To come back, the host has to let you in again.", onOk: () => quit() });
+    d.querySelector(".pair .btn").focus(); // Cancel: Enter is easily pressed once too often
+    return;
+  }
   if (state.table.practice) return leavePractice(send); // nothing to lose there
   const me = myself(state), alone = state.people.filter((p) => !p.left).length < 2;
-  const live = dealtIn(state), left = !live ? "" : state.hand ? "Your hand is folded and chips already bet stay in the pot. "
-    : state.house.phase === "bets" && state.house.players.at(-1).person !== me.id ? "Your bet comes back. " : "This round is played to its end, and your chips in it still count. ";
+  const live = dealtIn(state), hand = state.hand ? "hand" : "round";
   const place = state.round?.people.find((x) => x.person === me.id), aside = place?.aside;
   // Before a win the whole cost of the round is paid: see _leave_round in poker/table.py.
   const owed = place && !place.won && !live ? Math.max(0, (state.round.need || 0) - aside) : 0, debt = Math.max(0, owed - me.stack), game = state.round?.kind === "stand" ? "stand-up" : "squid";
   const d = ask({
-    title: "Leave the table?", ok: "Leave", danger: true, fields: [!alone && laterRow(send, state, Date.now() + skew, () => d.close()), canWatch(state) && button("Leave the seat and watch", async (e) => { if (await run(send("watch"), e.currentTarget)) d.close(); }, "btn wide")].filter(Boolean),
+    title: "Leave the table?", ok: live ? `Leave after this ${hand}` : "Leave", danger: true, fields: [!alone && laterRow(send, state, Date.now() + skew, () => d.close()), canWatch(state) && button("Leave the seat and watch", async (e) => { if (await run(send("watch", { after: live }), e.currentTarget)) d.close(); }, "btn wide"),
+      live && button(state.hand ? "Leave now and fold" : "Leave now", async (e) => { if (await run(quit(), e.currentTarget)) d.close(); }, "link")].filter(Boolean),
     body: alone ? "You are the last one here, so the table closes for good."
-      : `${left}${aside + owed ? `${num(aside + owed)} for the ${game} round goes to the others${debt ? `, ${num(debt)} of it from your bankroll` : ""}. ` : ""}You leave with ${num(me.stack - owed + debt)} chips and your seat opens up. The ledger keeps your result${me.stack > owed ? ", and if you come back you come back with these chips" : ""}.`,
-    onOk: () => send("leave").catch((e) => { if (e.message !== "closed") throw e; }),
+      : live ? `You finish this ${hand}, then your seat opens up. The ledger keeps your result, and if you come back you come back with your chips. ${hosts ? STILL(state) : ""}`.trim()
+      : `${aside + owed ? `${num(aside + owed)} for the ${game} round goes to the others${debt ? `, ${num(debt)} of it from your bankroll` : ""}. ` : ""}You leave with ${num(me.stack - owed + debt)} chips and your seat opens up. The ledger keeps your result${me.stack > owed ? ", and if you come back you come back with these chips" : ""}.${hosts ? ` ${STILL(state)}` : ""}`,
+    onOk: () => quit({ after: live }),
   });
 }
 
@@ -582,7 +597,7 @@ export function mountPanel(root, { send, code, keys }) {
   };
   const back = button("Your turn. Back to the table", () => close(), "btn white turn");
   const grip = el("div", { class: "grip" }), name = el("h2");
-  const up = button("Back", () => open(state?.you.watching ? "players" : "ledger"), "goback"); // from the log
+  const up = button("Back", () => open(state?.ledger ? "ledger" : "players"), "goback"); // from the log
   const shutter = button("", () => close(), "icon");
   shutter.setAttribute("aria-label", "Close panel");
   shutter.append(icon("close"));
@@ -623,8 +638,8 @@ export function mountPanel(root, { send, code, keys }) {
   }
   function draw() {
     if (!state) return;
-    tabs.ledger.hidden = !!state.you.watching;
-    if (state.you.watching && tab === "ledger") { tab = "players"; return show(); }
+    tabs.ledger.hidden = !state.ledger;
+    if (!state.ledger && tab === "ledger") { tab = "players"; return show(); }
     const last = state.chat.at(-1)?.at || 0;
     if (seenChat === null || !shut && tab === "chat") seenChat = last;
     const wishes = state.you.can.includes("docket") ? wanted(state) : 0; // the host is told once, by the dot
@@ -807,7 +822,7 @@ function playersView(send, code, now, log) {
       }),
       cohost,
       act("Make host", () => ask({ title: `Make ${p.name} the host?`, ok: "Make host",
-        body: "You stay in your seat and lose the host tools.", onOk: () => send("transfer", { person: p.id }) })),
+        body: `You ${now().you.watching ? "" : "stay in your seat and "}lose the host tools.`, onOk: () => send("transfer", { person: p.id }) })),
       unlock,
       act("Remove", () => ask({ title: `Remove ${p.name}?`, ok: "Remove", danger: true,
         body: "They are signed out at once and lose the seat. They can ask again after 5 minutes.", onOk: () => send("kick", { person: p.id }) }), "btn redtext"));
@@ -847,12 +862,16 @@ function playersView(send, code, now, log) {
     const name = el("b"), tags = el("small"), out = button("Remove", () => ask({ title: `Remove ${w.name}?`, ok: "Remove", danger: true,
       body: "They stop watching at once. They can ask again after 5 minutes.", onOk: () => send("kick", { person: w.id }) }), "btn small");
     out.setAttribute("aria-label", `Remove ${w.name}`);
-    return { node: el("div", { class: "person" }, el("div", { class: "line" }, el("div", { class: "who" }, name, tags), out)), set(next) {
+    const lead = button("Make host", () => ask({ title: `Make ${w.name} the host?`, ok: "Make host",
+      body: `They go on watching, with the host's tools and without seeing any cards. You ${now().you.watching ? "" : "stay in your seat and "}lose the tools.`, onOk: () => send("transfer", { person: w.id }) }), "btn small");
+    lead.setAttribute("aria-label", `Make ${w.name} the host`);
+    return { node: el("div", { class: "person" }, el("div", { class: "line" }, el("div", { class: "who" }, name, tags), lead, out)), set(next) {
       w = next;
       const s = now();
       text(name, w.name);
-      text(tags, [w.id === s.you.id && "You", !w.connected && "Offline"].filter(Boolean).join(", "));
-      out.hidden = !s.you.can.includes("kick");
+      text(tags, [w.id === s.you.id && "You", w.id === s.table.host && "Host", !w.connected && "Offline"].filter(Boolean).join(", "));
+      out.hidden = !s.you.can.includes("kick") || w.id === s.table.host;
+      lead.hidden = !s.you.can.includes("transfer") || w.id === s.table.host;
     } };
   }
   return {
@@ -868,7 +887,7 @@ function playersView(send, code, now, log) {
       text(count, s.table.practice ? "Players" : `${s.people.length} of 6 seats taken`);
       note.hidden = !!s.table.practice;
       quick.update(s);
-      logRow.node.hidden = !s.you.watching; // who plays has it below the ledger
+      logRow.node.hidden = !!s.ledger; // who plays has it below the ledger
       friends.hidden = !s.table.practice;
       keyed(people, s.people, (p) => p.id, person);
     },

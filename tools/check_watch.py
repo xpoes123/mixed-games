@@ -1,5 +1,5 @@
 """Pictures of and checks for the page of somebody who watches, on the real page (see check_table.py for how).
-  ~/code/games/games/venv/bin/python tools/check_watch.py [--out DIR] [--size NAME] [--only table|beside]
+  ~/code/games/games/venv/bin/python tools/check_watch.py [--out DIR] [--size NAME] [--only table|beside|host]
 The same measures as for a player: nothing on top of what must be read, and on screen exactly what the state says. The state is the one a watcher gets."""
 import argparse
 import json
@@ -154,17 +154,122 @@ def beside(pw, size, out):
     return bad
 
 
+class Zero(Browser):
+    """Person 0 in their browser, whoever they are at the table just now: what they press is really done."""
+
+    def play(self, s):
+        t, self.sim, plain = s.t, s, s.t.command
+        t.command = lambda pid, raw, now: t.watch_command(pid, raw, now) if pid in t.watchers else plain(pid, raw, now)
+        self.push()
+        self.g.wait_for_timeout(700)
+
+    def me(self):
+        return self.sim.t.who(digest("0"))
+
+    def _message(self, data):
+        if self.sim:
+            self.sim.ids[0] = self.me().id
+        super()._message(data)
+
+    def push(self):
+        self.catch_up()
+        self.sim.t.tick(self.sim.now)
+        self.sim.ids[0] = self.sim.seen_by = self.me().id
+        self.give(view(self.sim))
+
+
+def host(pw, size, out):
+    """The host without a seat: getting up in a hand, the second press, the tools, giving the role to somebody who watches, and going for good."""
+    bad = []
+    b = Zero(pw, size)
+    g, s = b.g, Sim(n=4)
+    t = s.t
+    for n in ("Ines", "Bartholomew the 2nd!"):
+        t.request(digest(n), parse(SeatRequest, {"name": n, "watch": True}), None, s.now)
+        t.command(t.host, {"type": "approve", "request": list(t.requests)[-1]}, s.now)
+        t.set_online(t.watcher(digest(n)).id, True, s.now)
+
+    def shot(what):
+        g.wait_for_timeout(500)
+        g.screenshot(path=out / f"{size}-host-{what}.png")
+        for box in g.locator("dialog[open]").all():
+            if box.evaluate("e=>e.scrollWidth>e.clientWidth+1||e.getBoundingClientRect().bottom>innerHeight+1"):
+                bad.append(f"{size} host {what}: the dialog does not fit")
+
+    def must(ok, words):
+        if not ok:
+            bad.append(f"{size} host: {words}")
+
+    b.play(s)
+    g.keyboard.press("Shift+X")
+    shot("leave")
+    g.locator("dialog[open]").get_by_text("Leave the seat and watch").click()
+    g.wait_for_timeout(500)
+    must(t.going == {t.host: "watch"}, "not noted for the end of the hand")
+    shot("going")
+    while t.hand:
+        s.act("fold")
+    b.push()
+    s.now = t.own_until + 1
+    b.push()
+    must(t.host in t.watchers, "the role went with the seat")
+    g.keyboard.press("Shift+X")
+    g.keyboard.press("Enter")
+    g.wait_for_timeout(300)
+    must(not g.locator("dialog[open]").count() and t.host in t.online, "a second press asks to end the watching")
+    t.request(digest("New"), parse(SeatRequest, {"name": "Nadia", "stack": 1500}), None, s.now)
+    b.push()
+    shot("watching")
+    must(g.locator("#notices").get_by_text("Approve").count(), "no way to approve a request")
+    for key, what in (("p", "players"), ("l", "ledger"), ("s", "settings")):
+        g.keyboard.press(key)
+        shot(what)
+        must(g.locator(f"#view-{what}:visible").count(), f"{what} does not open")
+    g.keyboard.press("p")
+    g.wait_for_timeout(400)
+    g.locator("#view-players").get_by_role("button", name="Make Ines the host").click()
+    shot("make-host")
+    g.keyboard.press("Escape")
+    g.wait_for_timeout(200)
+    g.keyboard.press("Escape")
+    if g.locator("#panel .goback, #panel .close").count() and g.locator("#panel:visible").count():
+        g.evaluate("document.activeElement.blur()")
+    g.wait_for_timeout(1500)
+    g.keyboard.press("Shift+X")
+    shot("gone-ask")
+    must(g.evaluate("document.activeElement.textContent") == "Cancel", "Enter would leave")
+    b.status = "watching"
+    g.locator("dialog[open]").get_by_role("button", name="Leave", exact=True).click()
+    shot("gone")
+    must(t.host_left and t.host in t.watchers, "leaving ended the role")
+    b.sim = None
+    b.ws = None
+    g.get_by_role("button", name="Go back").click()
+    g.wait_for_timeout(800)
+    t.set_online(t.host, True, s.now)
+    b.sim = s
+    b.push()
+    shot("back")
+    must("settings" in t.watch_view(t.host, s.now)["you"]["can"] and g.locator("#room:visible").count(), "not back as host")
+    t.command(t.host, {"type": "transfer", "person": t.watcher(digest("Ines")).id}, s.now)
+    b.push()
+    shot("given")
+    bad += [f"{size} host: {x}" for x in b.errs]
+    b.b.close()
+    return bad
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--out", type=Path, default=Path("/tmp/check-watch"))
     p.add_argument("--size", choices=SIZES)
-    p.add_argument("--only", choices=["table", "beside"])
+    p.add_argument("--only", choices=["table", "beside", "host"])
     a = p.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
     bad = []
     with sync_playwright() as pw:
         for size in [a.size] if a.size else SIZES:
-            found = (look(pw, size, a.out) if a.only != "beside" else []) + (beside(pw, size, a.out) if a.only != "table" else [])
+            found = [x for name, part in (("table", look), ("beside", beside), ("host", host)) if a.only in (None, name) for x in part(pw, size, a.out)]
             print(f"{size}: {len(found)} problems", flush=True)
             bad += found
     print("\n".join(dict.fromkeys(bad)))

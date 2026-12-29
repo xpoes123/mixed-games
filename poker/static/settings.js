@@ -361,7 +361,7 @@ export function settingsView(send, now, go, keysOpen) {
     move.node.hidden = !can("move");
     pin.node.hidden = !can("set_pin") || practice;
     text(pin.node.firstChild.firstChild, s.you.has_pin ? "Change your PIN" : "Set a PIN");
-    text(leave.node.firstChild.firstChild, s.you.watching ? "Stop watching" : "Leave table");
+    text(leave.node.firstChild.firstChild, s.you.watching && !role ? "Stop watching" : "Leave table");
     if (!role) return;
     // The host's
     hostLines.hidden = role !== "host";

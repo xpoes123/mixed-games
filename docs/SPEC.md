@@ -113,7 +113,7 @@ A street on which you only pick from your own cards adds a key, only then: `"pic
     are at that moment, new ones after a draw too, sorted, with the number and salt any visible card has, in `sweats` and nowhere else: no early choice, mark for the draw or time bank. Everybody else is told
     who shows whom, never a card: not in state, log, history, game log, export or error. It ends with the hand and is in no history: what the other one's page keeps and exports holds these cards only if
     the whole table saw them. If the owner folds or leaves, it stays until the hand ends. A device move or a restart keeps it; somebody else in that seat gets nothing.
-21. Who watches is sent `public_view` and five things about themselves: their id and name, what they may send, whether they have asked for a seat, and the chips they left their own seat with. `public_view` is built without a person: no
+21. The host who watches is sent this and what the tools need: `ledger`, `rebuys`, `bankrolls`, `requests` and the other keys of the host, never `legal`, `bid` or a card that is not open to all. Anybody else who watches is sent `public_view` and five things about themselves: their id and name, what they may send, whether they have asked for a seat, and the chips they left their own seat with. `public_view` is built without a person: no
     code in it knows who will read it, and `view_for` adds to it what a player may see besides. So a watcher gets no closed card in any game or phase, also not when a player shows theirs to somebody who folded: only who shows whom, as everybody is told. They get no legal actions, nobody's private state, no ledger, rebuys or
     requests, and no message at all when something changes that only others see. This holds from the moment a player gets up to watch, also for the hand they were just in: their own cards are gone from their page like everybody's.
 22. Whether somebody plays on a phone (yes or no, said by their page from its size, never the device) is known to the host and co-host only, in `phones`. Whoever picks the game is told that somebody does, not who or how many. Nobody else's state holds a
@@ -162,7 +162,7 @@ A street on which you only pick from your own cards adds a key, only then: `"pic
 none -> pending -> member, or declined. Host sees name and requested stack, may edit the stack, then approves.
 - Same cookie reconnects straight to its seat. Otherwise see Taking your seat back.
 - One pending request per cookie, capped per table. Declined people wait before asking again.
-- Someone approved mid-hand is dealt in on the next hand. Host leaving passes host to the longest-seated player.
+- Someone approved mid-hand is dealt in on the next hand. The host role never moves by itself: see The host without a seat.
 - A request may carry a short note, and the host sees whether that cookie has played here before, so they know who is asking.
 - Names are unique per table, with lookalike letters treated as equal, so nobody can pose as someone already seated.
   A name uses one script, and no invisible or rare look-alike letters.
@@ -182,7 +182,12 @@ none -> pending -> member, or declined. Host sees name and requested stack, may 
   is shown already, and marked, from `next_settings`, which only the host is sent.
 - What costs chips outside the pot has one page, Extras. Games tonight, Blinds and Extras stand before "Advanced", which has four groups: Buy-in and chips, The deal, All in and showdown, Table and people. A new setting goes into one of them, at most seven to a group.
 - What is on is said to everybody: under the game's name when it costs chips outside the pot, and in full under Games, with what each costs and the most one can lose. When the host changes any of it, or the blinds, everybody else gets one notice (`news`), which also says that it starts with the next hand.
-- Host away 5 minutes with no co-host: play continues, the longest-seated player may pause and resume, requests wait.
+- **The host without a seat.** Whoever is host stays host until they press "Make host" for somebody else, a player or somebody who watches: not by leaving the seat, closing the page, running out of time or chips, or a restart. Who gives up the seat to watch keeps
+  all the host's tools, and sees what a watcher sees plus what the tools need (requests, rebuys, the ledger, next settings); never a card. Who leaves the table altogether is kept as a watcher who is not there, does not count against the 10 and keeps their name.
+  They are host again at once in the same browser, or by name and PIN. While such a host is gone (at once after "Leave", after 5 minutes without a connection) the co-host, or else whoever has sat here longest and is connected, may answer who asks for a seat or
+  chips, and nothing more: no settings, pause, chips or removing, and they are not shown as host. It ends when the host is back. The table still closes when nobody has a seat, also while the host watches.
+- "Leave" and "Leave the seat and watch" in the middle of a hand count when it is over: they play it, everybody sees how it ended, then the seat opens up. Until then it says "Last hand" at the seat, and "Stay" takes it back. "Leave now and fold" is there for who must go.
+- Host away 5 minutes with no co-host: play continues, the longest-seated player may pause and resume, requests wait. This is for a host who has a seat.
 
 ### Watching
 - Who opens the link picks Play or Watch. To watch takes a name and the host's yes, by the same request, limits and refusals as a seat. It works at a full table too. At most 10 watch;
@@ -190,7 +195,7 @@ none -> pending -> member, or declined. Host sees name and requested stack, may 
 - They see the table as from outside: board, bets, stacks, names, hands that are open to all, chat and the table log. They have no seat, chips, ledger line or clock, nobody waits for them, and nothing asks for their attention.
 - They may chat (marked as watching), stop watching, move to another device by link, and ask for a seat, which the host approves as always. Until then they go on watching, and a no leaves them watching.
   No throws: these fly from seat to seat. No PIN: who lost the cookie asks again.
-- A player may give up the seat and watch, with one press and no new yes, for the host has let them in once. The seat opens up as if they had left, a hand they are in is folded or played out in the same way, and their ledger line stays. With a seat again they go on
+- A player may give up the seat and watch, with one press and no new yes, for the host has let them in once. The seat opens up as if they had left, in the middle of a hand when that is over, and their ledger line stays. With a seat again they go on
   with the same line.
 - Everybody sees how many watch, and who, under Players. The table log says who comes and goes. The host may remove one: they are out at once, and may ask again after 5 minutes.
 - Host setting `watch`, on for every table, also for those from before there was one. Off: nobody can ask to, and who is watching is sent away, between hands like every setting.
@@ -198,7 +203,7 @@ none -> pending -> member, or declined. Host sees name and requested stack, may 
 - A name is taken for as long as its watcher is connected; nobody can pose as one of them.
 - Reload, a restart and an update keep them watching. They do not keep a table alive: it closes when the last player leaves, and an idle one expires as if they were not there. No watching at practice tables.
 - Playing in one browser and watching in another, or a watcher telling a player things, gives nothing: all a watcher is sent is on every player's page at the same moment. That is why the host need not worry whom they let watch, and why rule 21
-  must never get an exception. Whatever is ever shown to some players only does not go into `public_view`.
+  must never get an exception. The host who watches is none: they get what the tools need, not a card. Whatever is ever shown to some players only does not go into `public_view`.
 
 ### Taking your seat back
 Must take seconds. All three routes keep seat, chips, cards and host role, and sign out the old device.

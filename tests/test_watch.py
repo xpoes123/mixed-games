@@ -231,7 +231,7 @@ def test_nobody_is_needed_or_waited_for():
     assert code(host, t, "flip_start", amount=10) == "flip_too_big"
     t.set_online(t.host, False, NOW)
     assert t._stand_in(NOW + HOST_AWAY + 1) is None
-    for kind in ("transfer", "cohost", "set_stack", "unlock_pin"):
+    for kind in ("cohost", "set_stack", "unlock_pin"):
         assert code(host, t, kind, person=w.id, **({"stack": 5} if kind == "set_stack" else {})) == "no_person"
     assert code(host, t, "throw", person=w.id, item="rose") == "no_person"
 

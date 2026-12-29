@@ -76,6 +76,29 @@ class EveningTable:
     def _not_leaving(self, pid: str) -> None:
         self.leaving = {x: at for x, at in self.leaving.items() if x != pid}
         self.leaving_hands = {x: n for x, n in self.leaving_hands.items() if x != pid}
+        self.going = {x: how for x, how in self.going.items() if x != pid}
+
+    # --- Leave in the middle of a hand: when it is over, and everybody has seen how it ended ---
+
+    def _plays(self, p) -> bool:
+        """Has this person still a part in what runs? Not who has folded."""
+        return self._in_hand(p) and (self.round_now is not None or not next(s["folded"] for s in self.hand.view(None)["players"] if s["seat"] == p.seat))
+
+    def _go_later(self, p, how: str, now: float) -> None:
+        self._not_leaving(p.id)
+        self.going[p.id], self.leaving_hands[p.id] = how, 0  # "Last hand" at the seat
+        self._record(now, "leaving", person=p.id, minutes=None, hands=0)
+
+    def _go(self, now: float, dealing: bool = False) -> None:
+        if self.going and not self.hand and (dealing or self.own_until is None):
+            for pid, how in list(self.going.items()):
+                p = self.people[pid]
+                self._not_leaving(pid)
+                if how == "watch" and self._others(p):  # else the table would close, and they wanted to see it
+                    self._do_watch(p, None, now)
+                elif how == "leave":
+                    self._do_leave(p, None, now)
+            self._schedule(now)
 
     def _do_leaving(self, p, m: Leaving, now: float) -> None:
         self._not_leaving(p.id)

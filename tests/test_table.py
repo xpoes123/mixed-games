@@ -40,7 +40,7 @@ def make(n=3, clock=Clock(), **over):
 def add(t, i, now=NOW, **over):
     """Told of the side games before, as the join page does, so they are in."""
     t.request(digest(str(i)), parse(SeatRequest, {"name": f"P{i}", "stack": 1000, "sides": list(t._asks().values())}), None, now)
-    t.command(t.host, {"type": "approve", "request": list(t.requests)[-1], **over}, now)
+    by_host(t, "approve", now, request=list(t.requests)[-1], **over)
     return t.person(digest(str(i)))
 
 
@@ -48,9 +48,14 @@ def person(t, i):
     return t.person(digest(str(i)))
 
 
+def by_host(t, type, now=NOW, **fields):
+    """With a seat or without."""
+    return (t.command if t.host in t.people else t.watch_command)(t.host, {"type": type, **fields}, now)
+
+
 def host(t, type, now=NOW, **fields):
     """And with new settings everybody at once says yes to the side games."""
-    out = t.command(t.host, {"type": type, **fields}, now)
+    out = by_host(t, type, now, **fields)
     if type == "settings":
         all_in(t, now)
     return out
@@ -293,16 +298,15 @@ def test_leaving_on_your_turn_folds_at_once():
     assert t.hand.turn == turn + 1 and t.deadline == NOW + 37
 
 
-def test_host_leaving_mid_hand_passes_host_to_the_longest_seated():
+def test_host_leaving_mid_hand_stays_host():
     t = make(4)
-    t.command(t.host, {"type": "cohost", "person": person(t, 1).id}, NOW)
     host(t, "start")
     old = t.host
     t.command(old, {"type": "leave"}, NOW)
-    assert t.host == person(t, 1).id and t.cohost is None
+    assert t.host in t.watchers and t.host not in t.online and person(t, 1).id == t._stands_in(NOW)
     fold_out(t)
-    assert old not in t.people
-    assert t.status_for(None, NOW)["host"] == "P1"
+    assert old not in t.people and t.watchers[t.host].name == "P0"
+    assert t.status_for(None, NOW)["host"] == "P1"  # who can let somebody in now
 
 
 def test_everyone_leaving_mid_hand_closes_the_table():
