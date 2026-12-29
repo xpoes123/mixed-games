@@ -75,7 +75,7 @@ const MOVES = {
 };
 
 /** table: the element the table is in. busy(): the page still shows how a hand ends. react(): your own seat was tapped. flip(id): ask about a flip for their stack. allIn(): who is all in while cards are to come. */
-export function mountThrows(root, table, { send, busy, react, flip, allIn = () => [] }) {
+export function mountThrows(root, table, { send, busy, react, flip, match, allIn = () => [] }) {
   const stage = table.querySelector(".stage"), seats = [...table.querySelectorAll(".seat")];
   let state = null, aim = null, flying = 0, asking = 0; // asking: since when the question is up, 0 when it is not
   const layer = el("div", { class: "throws", "aria-hidden": "true" }), there = el("div", { class: "throws there", "aria-hidden": "true" }); // what flies, and what has landed: over the plates, under open cards

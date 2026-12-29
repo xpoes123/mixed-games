@@ -78,7 +78,7 @@ export function matchNews(was, s) {
   const o = own(s), before = was && own(was)?.sent;
   if (!o || !before || o.sent) return "";
   const m = matchOf(s);
-  return m ? (before.match ? "You are in from the next hand." : `${names(before.to)} accepted.`) : o.wait.some((x) => before.to.some((p) => p.person === x.person) && x.until - s.now > 61_000) ? `${names(before.to)} ${before.to.length > 1 ? "do" : "does"} not want to play open-face now.` : "";
+  return m ? (before.match ? "You are in from the next hand." : `${names(before.to)} accepted.`) : o.wait.some((x) => before.to.some((p) => p.person === x.person) && x.until - s.now > 61_000) ? before.to.length > 1 ? "Not everybody wants to play open-face now." : `${names(before.to)} does not want to play open-face now.` : "";
 }
 
 /** The lines in the Games tab: a match of one's own, those of others, or nothing. */

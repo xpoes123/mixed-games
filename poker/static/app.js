@@ -15,6 +15,7 @@ import { rulesOf, showRules } from "./rules.js";
 import { lastRound, lastWords, mountFirst, timeUp } from "./evening.js";
 import { dayOf, isOver, overPage, ownNet } from "./over.js";
 import { mountNews } from "./news.js";
+import { askAlone, askMatch, matchNews, matchNotices, pageOf, termWords } from "./facedoor.js";
 import { AUTO, amount, hasCents, num, setCents, signed, SIDE } from "./money.js";
 import { makeClock, makeSync } from "./sync.js";
 import { snd } from "./sound.js";
@@ -143,11 +144,11 @@ const seatSides = () => (info.sides ? [el("p", { class: "note" }, "With a seat y
 /** Who left with chips is not asked how many they want. */
 function sameStack() {
   const field = $("ask").elements.stack.closest(".field"), line = $("ask-back");
-  field.hidden = !!info.back;
+  field.hidden = !!info.back || !!info.only;
   line.hidden = !info.back;
   if (info.back) { $("ask").elements.stack.value = ""; line.textContent = comesWith(); }
-  $("ask-sides").replaceChildren(...seatSides());
-  $("ask-sides").hidden = toWatch || !info.sides;
+  $("ask-sides").replaceChildren(...(info.only ? [`Open-face, ${termWords(info.only)}. You see the terms again before you play.`] : seatSides()));
+  $("ask-sides").hidden = toWatch || !info.sides && !info.only;
 }
 
 /** Asks the server who we are here, and shows that. `again`: they pressed "Ask again". */
@@ -164,6 +165,7 @@ async function refresh(again) {
     return;
   }
   info = s;
+  if (s.only && !s.done && ["member", "watching"].includes(s.status)) return void location.replace(pageOf()); // a table with nothing but a match of open-face
   if (s.status === "member" || s.status === "watching" && !s.done?.ledger) return enter();
   if (s.done?.ledger) return results();
   if (s.done) return tell("The game is over", `${s.host} ended it. The results are there for those who played.`, ...(s.done.next ? [NEXT] : []), NEW);
@@ -301,6 +303,7 @@ async function playBots() {
   }
 }
 $("bots").onclick = playBots;
+$("ofc").onclick = () => askAlone(createTable, $("create").elements.name.value.trim() || lastName());
 addEventListener("pageshow", () => { $("bots").disabled = false; }); // back from the table
 submit("ask", async (f) => {
   if (toWatch) { await post(code, "request", { name: f.name, watch: true, ...(f.note && { note: f.note }) }); return void await asked("watch", f.name); }
@@ -370,7 +373,7 @@ function preview() {
   const watch = toWatch;
   $("ask-title").textContent = watch ? "Watch" : "Take a seat";
   $("ask-host").textContent = `${info.title}. ${info.host} lets you in.`;
-  for (const x of $("ask").querySelectorAll(".seats")) x.hidden = watch || !!info?.back && x.contains($("ask").elements.stack); // sameStack
+  for (const x of $("ask").querySelectorAll(".seats")) x.hidden = watch || !!info?.only && !x.querySelector("[name=pin]") || !!info?.back && x.contains($("ask").elements.stack); // sameStack
   $("ask-back").hidden = watch || !info?.back;
   $("ask-go").textContent = watch ? "Ask to watch" : "Ask for a seat";
   games.tidy();
@@ -380,7 +383,7 @@ function preview() {
   $("print").lastChild.textContent = create ? `${what} ${f.small}/${f.big}` : "";
   $("plate").hidden = !form || watch;
   $("plate").firstChild.textContent = f.name || "You";
-  $("plate").lastChild.textContent = f.stack && !Number.isNaN(amount(f.stack)) ? num(amount(f.stack)) : create ? "0" : info.back ? info.back.stack ? num(info.back.stack) : "" : "Usual buy-in";
+  $("plate").lastChild.textContent = f.stack && !Number.isNaN(amount(f.stack)) ? num(amount(f.stack)) : create ? "0" : info.only ? "" : info.back ? info.back.stack ? num(info.back.stack) : "" : "Usual buy-in";
 }
 
 // ---------- the table ----------
@@ -425,7 +428,7 @@ async function enter() {
   const allIn = () => r.table.allIn?.() || [];
   r.talk = mountTalk($("room"), $("table"), { send, now: clock.now, chat: () => r.panel.open("chat"), read: () => { r.panel.read(); dot("chat", r.panel.unread()); }, picture: () => askPicture(send, () => r.state), allIn });
   r.pictures = mount((_, args) => mountPictures($("table"), args), null, code);
-  r.throws = mount((_, args) => mountThrows($("room"), $("table"), args), null, { send, busy: () => r.sync.behind(), react: () => r.talk.open(), flip: (id) => askFlip(send, () => r.state, id), allIn });
+  r.throws = mount((_, args) => mountThrows($("room"), $("table"), args), null, { send, busy: () => r.sync.behind(), react: () => r.talk.open(), flip: (id) => askFlip(send, () => r.state, id), match: (id) => askMatch(send, r.state, r.state.people.filter((p) => p.id === id)), allIn });
   r.news = mountNews(send, { busy: () => document.querySelector("dialog[open]") || !$("review").hidden || innerWidth < 900 && r.panel.tab || document.activeElement?.matches("input, textarea"), redraw: () => room === r && r.told && drawNotices(r.told) });
   r.emotes = mount((_, args) => mountEmotes($("table"), args), null, { busy: () => r.sync.behind() });
   r.review = mount(review.mountReview, $("review"), { code, art: table.art, unit: () => cfg.unit, entries, short: shortName }, "Hand history is not available yet.");
@@ -508,6 +511,9 @@ function onState(state) {
   if (mine && !room.state) keep(code, { name: mine });
   if (state.you.wait && !room.state && room.came) toast("No seat is free yet. You are in line, and can watch until then.");
   hearSeat(state);
+  const match = matchNews(room.state, state);
+  if (match) toast(match);
+  if (state.you.openface?.turn && room.state && !room.state.you.openface?.turn && !document.hidden) snd.turn(); // the page of the match says so itself when it is in front
   room.state = state;
   setCents(state.table.cents);
   nameGames(state);
@@ -684,6 +690,7 @@ function noticesFor(s) {
       ["No, stop it", go("move_answer", { request, mine: false }), "red"], ["Yes, it is me", go("move_answer", { request, mine: true })]);
   }
   if (isOver(s)) return out;
+  matchNotices(send, s, add);
   if (s.you.pick_next && s.you.pick && !midway(s)) add("pick", `${pickName(s).replace(/^Random/, "A random game")} is next, your pick.`, ["Change", go("pick_game", {})]); // only they are told. It holds up nothing: without a press it is dealt
   const playing = s.people.filter((p) => !p.left && !p.sitting_out && p.stack).length, side = (terms) => s.sides.asked.find((x) => x.terms === terms), names = (ids) => and(ids.map((id) => s.people.find((p) => p.id === id)?.name));
   for (const { terms, ask } of s.you.sides || []) {

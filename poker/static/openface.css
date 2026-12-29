@@ -7,13 +7,13 @@
 #openface .calls p { flex: 1 1 220px; margin: 0; font-size: 14px; line-height: 19px; }
 #openface .calls section > div { display: flex; gap: 8px; margin-left: auto; }
 #openface .play { grid-row: 3; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
-#openface :is(.play, .door, .after)[hidden] { display: none; }
+#openface [hidden] { display: none; }
 #openface .play > .ptable { grid-row: 2; height: auto; min-height: 0; }
 #openface .stops { margin: 0; padding: 0 8px 4px; font-size: 13px; line-height: 17px; text-align: center; color: var(--muted); }
 #openface .after { grid-row: 3; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 16px; padding: 6px 10px 10px; }
 #openface .after p { margin: 0; font-size: 14px; line-height: 19px; }
 #openface .after .btn { min-height: 44px; }
-#openface .after:not([hidden]) ~ * , #openface .play:has(.after:not([hidden])) .acts3 { display: none; }
+#openface .play:has(.after:not([hidden])) .acts3 { display: none; }
 #openface .play:has(.after:not([hidden])) .tray3 { padding-bottom: 0; }
 #openface .door { grid-row: 3; }
 #openface .door p { margin: 0; }

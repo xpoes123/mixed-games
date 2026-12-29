@@ -261,7 +261,7 @@ export function settingsView(send, now, go, keysOpen) {
     chipsHead, block(line.buyin, line.credit, line.rake),
     deal, block(modes[2], line.who, line.bomb, modes[0], switches.double, switches.straddle),
     bankHead, block(switches.house, modes[3], switches.side_bets),
-    el("h3", {}, "Open-face"), block(modes[4], line.ofc, switches.jokers),
+    el("h3", {}, "Open-face"), block(modes[4], line.ofc, switches.jokers, switches.openface),
     el("h3", {}, "All in and showdown"), block(switches.twice, modes[1], switches.roll, switches.sweat, switches.see),
     el("h3", {}, "Table and people"), block(line.name, line.time, lock, switches.watch, switches.throws))));
   // A co-host lets people in and answers for chips; the flips are theirs too. Nothing else is shown to them.
@@ -403,7 +403,7 @@ export function settingsView(send, now, go, keysOpen) {
     const words = says(t, Object.keys(GAMES).length, shortName), LATER = "Starts with the next hand";
     for (const [id, [, keys]] of Object.entries(PAGES)) line[id].set(words[id], waits(s, id === "who" ? keys.filter((k) => !line[k] && !switches[k]) : keys) ? LATER : "");
     const two = t.games.filter(doubles), one = t.games.filter((g) => !doubles(g)).map((g) => shortName(g)), dealer = dealersChoice(t);
-    const about = { double: dealer ? "The button may ask for it. Half the pot on each" : `Half the pot on each${one.length ? `. Not in ${one.join(" or ")}` : ""}`, house: "The button may be the bank", jokers: "Each is the card that is best for its row", side_bets: "On pairs and the like. They cost more than the game itself", twice: "Asks when players are all in",
+    const about = { double: dealer ? "The button may ask for it. Half the pot on each" : `Half the pot on each${one.length ? `. Not in ${one.join(" or ")}` : ""}`, house: "The button may be the bank", jokers: "Each is the card that is best for its row", openface: "In a tab of its own, from the bankroll. The poker game goes on", side_bets: "On pairs and the like. They cost more than the game itself", twice: "Asks when players are all in",
       roll: "Anybody facing a bet on the river may open everybody's hand and let a number decide. Nobody is asked.", watch: "You approve each of them. They see only what is open to the whole table." };
     for (const [id, x] of Object.entries(switches)) x.set(t[x.key] === x.on, waits(s, [x.key]) ? LATER : about[id]);
     for (const m of modes) { if (!(m.node.hidden = !(m.key in t))) m.set(t[m.key], waits(s, [m.key]) ? LATER : m.key === "ofc" ? t.ofc === "on" && !dealer ? "Only with dealer\u2019s choice" : "For 2 or 3 players" : ""); }

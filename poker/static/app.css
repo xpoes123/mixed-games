@@ -159,7 +159,8 @@ dialog.news[open] { display: flex; flex-direction: column; overflow: hidden; } /
 #gate section > form { margin-top: 20px; display: grid; gap: 14px; }
 #gate section > h1 + p { margin-top: 8px; font-size: 16px; color: #d5d8dd; }
 #gate section > .note { margin-top: 18px; }
-.start { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.start { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.start > div { display: flex; gap: 8px; }
 #bots-error:empty { display: none; }
 .doors { display: grid; gap: 10px; }
 #s-door .doors { margin-top: 24px; }

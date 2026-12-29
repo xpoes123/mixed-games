@@ -5,6 +5,7 @@ import { num, signed } from "./money.js";
 import { mountOfc } from "./ofc.js";
 import { ask, askEnd, button, copyLink, el, keyed, run, showSettle, text } from "./panel.js";
 import { showRules } from "./rules.js";
+import { snd } from "./sound.js";
 
 const code = location.pathname.split("/")[2], root = document.getElementById("openface");
 const RULES = ["Two people play, or three. Everybody sees what a point is worth and the stop loss before they say yes, and neither changes.",
@@ -41,7 +42,7 @@ function asTable(m) {
     ofc: { ...m.hand, players: m.hand.players.map((p) => ({ ...p, stack: net(p.person), ...(p.result && { result: { ...p.result, next: m.over ? 0 : p.result.next } }) })) } };
 }
 
-let first = true;
+let first = true, myTurn = false;
 function onState(state) {
   if (state.done?.over) return void location.replace(`/t/${code}`); // the results are there
   s = state;
@@ -50,8 +51,13 @@ function onState(state) {
   const m = shown();
   if (m?.hand) { ofc.take(asTable(m), first); play.hidden = false; ofc.play(first, false); }
   first = false;
+  const turn = !!s.you.openface?.turn;
+  if (turn && !myTurn) snd.turn();
+  myTurn = turn;
+  if (turn && !back.classList.contains("turn")) document.title = "Your turn at open-face";
   draw();
 }
+document.addEventListener("visibilitychange", () => { if (document.hidden) ofc.finish(); });
 
 function draw() {
   if (!s) return;
@@ -68,30 +74,29 @@ function draw() {
   doors(board ? null : m);
 }
 
-let count = 0;
+let count = 0, footed = "";
 /** Under the end of a hand: when the next one comes, or that it is over and what then. */
 function after(m, telling) {
   clearTimeout(count);
   foot.hidden = telling || m.running;
-  if (foot.hidden) return;
-  const kids = [], own = m.people.some((p) => p.person === s.you.id), o = s.you.openface;
+  if (foot.hidden) return void (footed = "");
+  const own = m.people.some((p) => p.person === s.you.id), o = s.you.openface, others = m.people.filter((p) => p.person !== s.you.id);
+  const free = own && !!o?.open && !o.sent && !o.match, can = free && others.every((p) => { const x = s.people.find((y) => y.id === p.person); return !!x && mayAsk(s, x); });
+  const shape = JSON.stringify([m.match, !!m.over, free, can]); // the buttons stay the same ones while the seconds run, or a press is lost
+  if (shape !== footed) {
+    footed = shape;
+    const terms = { point: m.point, stop: m.stop, jokers: m.jokers }, ids = others.map((p) => p.person), off = (b) => { b.disabled = !can; return b; };
+    const again = (e) => run(send("openface_ask", { to: ids, terms }), e.currentTarget, null, { own_limit: "Your bankroll does not reach that far any more.", illegal: "That is not possible now." });
+    foot.replaceChildren(...[el("p"), ...(m.over ? [free && off(button("Play again", again, "btn white")), free && off(button("Other terms", () => askMatch(send, s, others, terms))), button("Close", () => { past = m.match; looking = ""; draw(); })]
+      : [own && button("Leave the match", () => leave(m))])].filter(Boolean));
+  }
   if (m.over) {
-    const who = m.people.find((p) => p.person === m.over.by)?.name, others = m.people.filter((p) => p.person !== s.you.id);
-    kids.push(el("p", {}, el("b", {}, "The match is over"), who || m.over.by === null ? `: ${WHY[m.over.why](m.over.by === s.you.id ? "you" : who)}. ` : ". ", m.people.map((p) => `${p.person === s.you.id ? "You" : p.name} ${p.net ? signed(p.net) : "even"}`).join(", ")));
-    const can = own && others.every((p) => { const x = s.people.find((y) => y.id === p.person); return x && mayAsk(s, x); }), terms = { point: m.point, stop: m.stop, jokers: m.jokers };
-    kids.push(el("div", { class: "pair" }, own && o?.open && !o.sent ? button("Play again", (e) => run(send("openface_ask", { to: others.map((p) => p.person), terms }), e.currentTarget, null, { own_limit: "Your bankroll does not reach that far any more.", illegal: "That is not possible now." }), "btn white") : null,
-      own && o?.open && !o.sent ? button("Other terms", () => askMatch(send, s, others, terms)) : null, button("Close", () => { past = m.match; looking = ""; draw(); })));
-    if (own && o?.open && !o.sent && !can) kids.at(-1).querySelectorAll(".btn:not(:last-child)").forEach((b) => { b.disabled = true; });
+    const by = m.people.find((p) => p.person === m.over.by), why = WHY[m.over.why](by?.person === s.you.id ? "you" : by?.name);
+    text(foot.firstChild, `The match is over: ${why}. ${m.people.map((p) => `${p.person === s.you.id ? "You" : p.name} ${p.net ? signed(p.net) : "even"}`).join(", ")}`);
   } else {
-    const left = m.next ? Math.max(0, Math.ceil((m.next - clock.now()) / 1000)) : 0;
-    kids.push(el("p", {}, `Next hand in ${left} s${m.joining.length ? `, with ${names(m.joining)}` : ""}`), own && button("Leave the match", () => leave(m)));
+    text(foot.firstChild, `Next hand in ${Math.max(0, Math.ceil(((m.next || 0) - clock.now()) / 1000))} s${m.joining.length ? `, with ${names(m.joining)}` : ""}`);
     count = setTimeout(draw, 500);
   }
-  const shape = kids.map((k) => k && k.textContent).join("|") + kids.length;
-  if (foot.shape === shape && !m.over) return;
-  if (foot.shape === shape && [...foot.querySelectorAll("button")].map((b) => b.disabled).join() === [...kids].flatMap((k) => [...(k?.querySelectorAll?.("button") || [])]).map((b) => b.disabled).join()) return;
-  foot.shape = shape;
-  foot.replaceChildren(...kids.filter(Boolean));
 }
 
 /** Who asks something of you: to play, to join, or for a seat. */
