@@ -1545,7 +1545,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   function asking() {
     msg.classList.toggle('up', !!S?.flip);
     const busy = queue || house.busy() || ofc.busy(), flip = !busy && invited(); $('.join').hidden = $('.pass').hidden = !flip;
-    if (flip) $('.join span').textContent = `I'm in for ${fmt(S.flip.share ?? S.flip.amount)}${S.flip.share < S.flip.amount && S.flip.share == S.people.find(x => x.id == S.you.id).stack ? ', all I have' : ''}`;
+    if (flip) $('.join span').textContent = `Flip for ${fmt(S.flip.share ?? S.flip.amount)}${S.flip.share < S.flip.amount && S.flip.share == S.people.find(x => x.id == S.you.id).stack ? ', all I have' : ''}`;
     const lets = !busy && letting(); $('.letflip').hidden = !lets;
     if ((flip || lets) && asked != S.flip.deadline) { asked = S.flip.deadline; live(flipWords()); if (!quiet) { snd.turn(); buzz([12, 60, 12]); } }
     $('.unflip span').textContent = mineToTake() ? 'Take it back' : 'Call it off';

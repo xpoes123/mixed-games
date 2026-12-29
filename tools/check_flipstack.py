@@ -178,7 +178,7 @@ def let(pw, name, out):
         def ask():
             t.flip_hands = 0; does(5, "flip_start", amount=1000); s.now += 3; t.tick(s.now); p.push(); g.wait_for_timeout(500)  # noqa: B023
         ask()
-        if who in ("host", "short", "cohost"): want = ["I'm in for 137, all I have" if who == "short" else "I'm in for 1,000", "Not this one", "Let them flip"]
+        if who in ("host", "short", "cohost"): want = ["Flip for 137, all I have" if who == "short" else "Flip for 1,000", "Not this one", "Let them flip"]
         else: want = ["Call it off", "Let them flip"]
         need("or you" in msg(), "the question: " + msg()); ok("asked", want)
         p.sent.clear()
