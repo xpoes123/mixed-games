@@ -517,7 +517,7 @@ who is not a member.
 - "Games" shows everybody what is on tonight and how often it was played. What is off is behind one line at the end for players; the host has the switches there and sees what is liked.
 
 ### Craps beside the game
-Crapless craps on a page of its own, for the people at the table. The host may switch it off (on in Home game and Everything, off in Simple). At the table it is one line under Games and one notice when somebody opens it: nothing asks anybody to play. `poker/craps.py`, `poker/static/craps.js`.
+Crapless craps on a page of its own, for the people at the table. The host may switch it off (on in Home game and Everything, off in Simple). At the table it is one line under Games and one notice when somebody opens it: nothing asks anybody to play. `poker/craps.py`, `poker/static/craps.js`; what any game beside the table needs is in `poker/beside.py` and `poker/static/beside.js`.
 - Any player opens it as the bank and says the max bet. On the come-out 7 wins the pass line, every other number becomes the point, 2, 3, 11 and 12 too. There is no don't pass and no other bet.
 - It pays what casinos pay, and the rules on the page say what each bet costs on average: pass line 1 to 1 (5.38 %); numbers 2 and 12 11 to 2 (7.14 %), 3 and 11 11 to 4 (6.25 %), 4 and 10 9 to 5 (6.67 %), 5 and 9 7 to 5 (4.00 %), 6 and 8 7 to 6 (1.52 %).
   Odds behind the line, up to 3 times it, at what they are worth: 6, 3 and 2 to 1, 3 to 2, 6 to 5. A win is rounded down to a whole chip (or hundredth), the rest stays with the bank.

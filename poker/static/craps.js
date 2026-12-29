@@ -1,7 +1,6 @@
 // The craps page of a table: /t/CODE/craps. The rules and the money are poker/craps.py. This page draws `state.craps`, and what `state.you.craps` says is possible.
 import { mountBeside, tableLink } from "./beside.js";
 import { mountDie } from "./die.js";
-import { midway } from "./house.js";
 import { calm } from "./looks.js";
 import { amount, keys, num, signed } from "./money.js";
 import { button, dialog, el, run, text } from "./panel.js";
