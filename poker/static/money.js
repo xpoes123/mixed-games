@@ -69,6 +69,7 @@ export const sideLine = (x, c) => ({ name: SIDE[x.game], cost: `${num(x.amount, 
 
 /** What came from the bankroll of `person` in the hand or round that has just ended: for side games, or lost to or as a bank beyond their stack. */
 export const fromBankroll = (s, person) => (s.house ? s.house.phase === "done" ? [s.house.players.find((p) => p.person === person)?.bankroll || 0] : []
+  : s.ofc ? s.ofc.phase === "done" ? [s.ofc.players.find((p) => p.person === person)?.result.bankroll || 0] : []
   : s.hand?.done ? (s.pays || []).flatMap((p) => (p.bankroll || []).filter((x) => x.person === person).map((x) => x.amount)) : []).reduce((a, b) => a + b, 0);
 
 /** "5%, up to 3": what goes from each pot to nobody at the table. */

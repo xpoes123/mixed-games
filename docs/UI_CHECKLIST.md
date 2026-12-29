@@ -71,3 +71,4 @@ Safari, Firefox, a real phone, sound (listen to it), and how motion feels.
 - Run `tools/check_back.py`: every way back to a seat on a real server, at five sizes: tab closed, new device with and without a PIN, a name nobody has, a no from the old device, left, removed, and a PIN set from the seat.
 - Run `tools/check_outs.py`: the outs at five sizes, every list worked out a second time, on no card, plate, pot or button. Look at the pictures.
 - Run `tools/check_peel.py`: the river peel on two pages at once, who peels and who looks on, at five sizes, with the key, and without movement. Look at the strips. `tools/check_squeeze.py`: the same for baccarat, one page for each side (`--how drag,key,calm,wait`).
+- Run `tools/check_ofc.py`: open-face Chinese at five sizes with two and three players: setting cards by tap, by dragging and by key, Fantasyland with 17 cards, jokers, a foul, the end and its time. Look at the pictures.

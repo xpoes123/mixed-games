@@ -10,6 +10,7 @@ from math import exp, log, log2
 
 from poker import odds
 from poker.games import game as game_of
+from poker.ofcplay import choose
 from poker.recipes import PASSES
 from poker.sidebets import BETS as SIDE_BETS
 
@@ -301,6 +302,16 @@ def house_act(state: dict) -> str:
     return state["house"]["legal"]["book"]
 
 
+def ofc_set(state: dict, rng: random.Random, tries: int = 14) -> dict:
+    """Open-face: which cards go where, from what this seat sees."""
+    h, seat = state["ofc"], state["you"]["seat"]
+    mine, codes = h["mine"], lambda faces: [c["card"] for c in faces]
+    own = next(p for p in h["players"] if p["seat"] == seat)["rows"]
+    dead = codes([*mine["dead"], *(c for p in h["players"] if p["seat"] != seat for r in p["rows"] for c in r)])
+    rows = choose([codes(r) for r in own], codes(mine["cards"]), dead, h["jokers"], tries, rng)
+    return {"type": "ofc_set", "hand": h["hand"], "round": mine["round"], **dict(zip(("front", "middle", "back"), rows))}
+
+
 def asked(state: dict) -> tuple | None:
     """What this seat has to answer now, and a mark that changes with every new question."""
     hand, you = state["hand"], state["you"]
@@ -318,6 +329,8 @@ def asked(state: dict) -> tuple | None:
             return "house_act", state["turn_id"]
         said = any(p["seat"] == you["seat"] and p["said"] for p in h["players"])
         return ("house_bet", h["hand"]) if h["most"] and not said else None
+    if (h := state.get("ofc")) and h["mine"] and h["mine"]["now"]:
+        return "ofc_set", h["hand"], h["mine"]["round"]
     if (q := state["run_twice"]) and q.get("yours", 0) is None:
         return "run_twice", state["turn_id"]
     if (q := state["flip"]) and you["id"] in q["eligible"] and q["yours"] is None:
@@ -372,6 +385,8 @@ def reply(state: dict, rng: random.Random) -> dict:
         return {"type": what, **house_bet(state, rng)}
     if what == "house_act":
         return {"type": what, **turn, "action": house_act(state)}
+    if what == "ofc_set":
+        return ofc_set(state, rng)
     if what == "peel_turn":
         return {"type": what, "hand": state["house"]["hand"], "turn": state["house"]["turn"]}
     if what == "sweat":
@@ -382,6 +397,8 @@ def reply(state: dict, rng: random.Random) -> dict:
         return {"type": "flip_join", "yes": rng.random() < .8}
     if what == "choose":
         q = state["choosing"]
+        if (h := q.get("ofc")) and h["fits"] and rng.random() < .12:
+            return {"type": "ofc_open", "point": h["point"], "jokers": h["jokers"]}
         if (h := q.get("house")) and not h.get("wait") and rng.random() < .15:
             game = rng.choice(h["games"])
             return {"type": "house_open", "game": game, "max_bet": h["usual"], "sides": h["usual"] <= h["sides"].get(game, 0) and rng.random() < .7}
@@ -393,6 +410,8 @@ def reply(state: dict, rng: random.Random) -> dict:
 
 def safe(state: dict) -> dict:
     """For when thinking went wrong: stand pat, check or fold."""
+    if (h := state.get("ofc")) and h["mine"]:
+        return ofc_set(state, random.Random(0), 1)
     legal = state["legal"]
     pick = legal.get("pick")
     move = {"action": "take", "cards": legal["take"][:1]} if legal.get("take") else {"action": pick["do"], "cards": list(range(pick["count"]))} if pick else {"action": "draw", "cards": []} if legal["draw"] else {"action": "draw_keep", "keep": True} if legal["draw_keep"] \

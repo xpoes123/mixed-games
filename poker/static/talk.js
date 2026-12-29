@@ -43,7 +43,7 @@ export function mountTalk(root, table, { send, now, chat, read, picture, allIn }
 
   /* ---------- at the seats ---------- */
   function show(c) {
-    const at = state.people.find((p) => p.id === c.person)?.seat, plate = table.querySelectorAll(".seat")[at]?.querySelector(".plate");
+    const at = state.people.find((p) => p.id === c.person)?.seat, plate = table.querySelector(`.ofc:not([hidden]) [data-seat="${at}"] header`) || table.querySelectorAll(".seat")[at]?.querySelector(".plate");
     if (!plate) return;
     said.get(c.person)?.node.remove();
     const big = isEmote(c.text), node = el("button", { type: "button", class: big ? "emote" : "", tabindex: "-1", onclick: () => open(true) }, el("span", {}, c.text));

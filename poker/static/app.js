@@ -411,7 +411,7 @@ async function enter() {
   const send = (type, fields) => {
     if (type === "leave" && !fields?.after) r.leaving = true;
     const gone = r.leaving && type === "leave" && r.state?.you.watching && r.state.table.host === r.state.you.id; // the table keeps them as a watcher who is not there
-    if (type === "act" || type === "bid") r.first.done();
+    if (type === "act" || type === "bid" || type === "ofc_set") r.first.done();
     return r.conn.send(type, fields).then((x) => { if (gone && room === r) ended({ why: "left" }); return x; }).catch((e) => { if (e.message !== "closed") r.leaving = false; throw e; });
   };
   r.send = send;
@@ -607,20 +607,20 @@ for (const [id, label, key, pic, onclick] of NAV)
     pic && icon(pic), el("span", {}, label), el("i", { class: "dot", hidden: true })));
 const dot = (id, on) => { $(`nav-${id}`).lastChild.hidden = !on; };
 
-const rules = () => { const s = room?.state; if (s) showRules({ open: (s.hand || s.house || s.table).game, ...rulesOf(s) }); };
+const rules = () => { const s = room?.state; if (s) showRules({ open: (s.hand || s.house || s.ofc || s.table).game, ...rulesOf(s) }); };
 $("game-i").onclick = (e) => { if (e.detail) $("game-i").blur(); rules(); }; // pressed, not by a key: no frame round it afterwards
 /** With something on besides the pots, the name of the game opens the list of it: the games, the rules and your pick are there too. */
 $("game").onclick = () => { if (room?.state && paidLine(room.state.table, room.state.sides?.on)) room.panel.open("games"); else if (room?.state && canPick(room.state)) askPick(room.send, () => room.state); else rules(); };
 
 function drawTop(s) {
   const [name, stakes, more] = $("game").children, t = s.table, drawing = room.choose.drawing(), chance = t.choice === "random" && t.games.length > 1;
-  const id = drawing && s.hand && !s.hand.done || undrawn(t) && !s.hand && !s.house ? "random" : (s.hand || s.house || t).game; // the result on the table belongs to the hand before
+  const id = drawing && s.hand && !s.hand.done || undrawn(t) && !s.hand && !s.house && !s.ofc ? "random" : (s.hand || s.house || s.ofc || t).game; // the result on the table belongs to the hand before
   const say = (g, double = comesDouble(t, g)) => g === "drawmaha49" && innerWidth < 500 ? `Maha 49${double ? " ×2" : ""}` : innerWidth < 900 || canPick(s) || gameName(g, double).length > 20 ? shortName(g, double) : gameName(g, double); // notices stand right of it. On a phone the 49 would be cut off
   const flip = s.hand?.kind === "flip" && Math.max(...s.hand.log.map((e) => (e.type === "ante" ? e.amount : 0))); // who has fewer chips puts in less
   name.textContent = flip ? `Flip for ${num(flip)}` : say(id, s.hand ? s.hand.double : comesDouble(t, id));
   stakes.textContent = flip ? "" : `${num(t.stakes.small_blind)}/${num(t.stakes.big_blind)}`;
   const any = s.hand?.by_dice && s.hand.by_dice.kind !== "pay"; // a dice bomb with cards by number is hold'em, whatever was picked
-  const soon = !s.house && !drawing && t.game !== id && !(any && (!s.hand.done || t.choice === "orbit")), next = drawing ? id !== "random" && "random" : soon ? t.game : chance ? id !== "random" && "random" : t.choice === "off" && t.games.length > 1 && t.next_game !== t.game && t.next_game;
+  const soon = !s.house && !s.ofc && !drawing && t.game !== id && !(any && (!s.hand.done || t.choice === "orbit")), next = t.ofc === "only" && s.ofc ? "" : drawing ? id !== "random" && "random" : soon ? t.game : chance ? id !== "random" && "random" : t.choice === "off" && t.games.length > 1 && t.next_game !== t.game && t.next_game;
   more.textContent = next ? `${soon && t.drawn?.bomb === "dice" && t.bomb_dice !== "pay" ? "Dice bomb" : `${say(next)}${soon && t.drawn?.bomb ? t.drawn.bomb === "dice" ? ", dice bomb" : ", bomb" : ""}`} ${!soon && t.hands_left > 1 ? `in ${t.hands_left} hands` : "next hand"}` : t.practice ? "Practice" : t.title;
   const also = paidLine(t, s.sides?.on), hides = also && !(next && (soon || t.hands_left <= 1)); // what is played for besides goes before a game that is still some hands away
   if (hides) more.textContent = also;
@@ -647,8 +647,8 @@ function drawTop(s) {
   dot("players", wants);
   dot("ledger", chips);
   dot("chat", room.panel.unread());
-  document.title = (wants + chips ? `(${wants + chips}) ` : s.legal || s.house?.legal ? "Your turn: " : wantsBet(s) ? s.bid ? "Your bid: " : "Place your bet: " : s.choosing?.yours ? "Pick the game: " : s.you.wait?.until ? "Your seat: " : "") + t.title;
-  const due = s.legal || s.house?.legal || wantsBet(s) || s.choosing?.yours || s.you.wait?.until, tab = document.querySelector("link[rel=icon]"), face = `/static/icon${due ? "-turn" : ""}.svg`;
+  document.title = (wants + chips ? `(${wants + chips}) ` : s.legal || s.house?.legal || s.ofc?.mine?.now ? "Your turn: " : wantsBet(s) ? s.bid ? "Your bid: " : "Place your bet: " : s.choosing?.yours ? "Pick the game: " : s.you.wait?.until ? "Your seat: " : "") + t.title;
+  const due = s.legal || s.house?.legal || s.ofc?.mine?.now || wantsBet(s) || s.choosing?.yours || s.you.wait?.until, tab = document.querySelector("link[rel=icon]"), face = `/static/icon${due ? "-turn" : ""}.svg`;
   if (tab.getAttribute("href") !== face) tab.href = face;
 }
 
@@ -730,7 +730,7 @@ function noticesFor(s) {
   if (s.you.put_out && !inHand) add("out", `${s.you.put_out} sat you out.`); // "I'm back" is the big button below
   if (me?.away) add("away", inHand ? "You ran out of time. From the next hand you are away." : "You ran out of time, so you are away.");
   if (s.updating) add("update", midway(s) ? "Updating the site after this hand." : "Updating the site. The next hand comes in a moment.");
-  const paused = () => (midway(s) || s.hand?.board.length || s.house) && add("paused", midway(s) ? "Pausing after this hand." : "The game is paused."); // else the felt says it
+  const paused = () => (midway(s) || s.hand?.board.length || s.house || s.ofc) && add("paused", midway(s) ? "Pausing after this hand." : "The game is paused."); // else the felt says it
   if (s.you.watching && s.table.host !== s.you.id) { if (s.table.status === "paused" && !s.last_round?.over) paused(); return out; } // the felt says what else the table waits for
   const now = room.clock.now();
   if (s.you.going) add("going", `After this ${s.house ? "round" : "hand"} you ${s.you.going === "watch" ? "give up the seat and watch" : "leave the table"}.`, ["Stay", go("leaving", { minutes: null })]);
@@ -781,7 +781,8 @@ function drawNotices(s) {
 const checked = new Map(); // hand, deck, position, card -> true or false
 let checkedHand = "";
 async function checkSeals(s) {
-  const hand = s.hand || s.house && { ...s.house, seals: [s.house.seals], board: [...s.house.cards, ...Object.values(s.house.sides || {}).flat()], players: s.house.players.map((p) => ({ cards: p.hands.flatMap((x) => x.cards) })) };
+  const hand = s.hand || s.house && { ...s.house, seals: [s.house.seals], board: [...s.house.cards, ...Object.values(s.house.sides || {}).flat()], players: s.house.players.map((p) => ({ cards: p.hands.flatMap((x) => x.cards) })) }
+    || s.ofc && { ...s.ofc, seals: [s.ofc.seals], board: [...(s.ofc.mine?.cards || []), ...(s.ofc.mine?.dead || []), ...(s.ofc.mine?.rows || []).flat()], players: s.ofc.players.map((p) => ({ cards: p.rows.flat() })) };
   if (!hand?.seals?.length || !crypto.subtle) return;
   if (hand.hand !== checkedHand) { checked.clear(); checkedHand = hand.hand; }
   const cards = [...hand.board, ...hand.players.flatMap((p) => p.cards), ...Object.values(s.shown || {}).flat(), ...(s.rabbit?.cards || []), ...s.sweats.flatMap((x) => x.cards || []),
@@ -809,7 +810,8 @@ async function checkSeals(s) {
 const KEYS = [
   ["Your action", [["F", "Fold"], ["C", "Check or call"], ["R", "Bet or raise, rabbit hunt after a hand"], ["Y", "Call any, before your turn"], ["Shift P", "Pay the other to see a card, when two are left"], ["1 to 5", "Bet sizes"], ["\u2190 \u2192", "Change the size"], ["Enter", "Type an exact size"], ["O", "Outs, when everybody is all in"], ["O ", "Roll for it, on the last call"], ["Z", "Peel the river. Hold it down to bend the card"], ["1 2", "Answer when the table asks"], ["Swipe", "Flick your cards up to fold"], ["Tap", "Double-tap the felt to check"]]],
   ["Table", [["P", "Players"], ["L", "Ledger"], ["T", "Chat"], ["Q", "Emotes, then a digit"], ["Shift T", "Throw something, then 1 to 8, or Enter for good luck. \u2190 \u2192 change who"], ["Shift C", "Show your cards to somebody who folded, then Enter. After a hand: to everybody, or only those picked with 1 to 7"], ["A", "Games"], ["S", "Settings"], ["E", "Table log"], ["V", "Appearance"], ["H", "Hand history"], ["I", "Copy the link"], ["W", "Rules of the games"], ["Esc", "Close"], ["?", "This list"]]],
-  ["Dealer's choice", [["N", "Pick your game ahead of time"], ["1 to 5", "Pick the game, again for more cards"], ["/", "Find a game"], ["R", "A random game"], ["← →", "Number of cards"], ["B", "Bomb or no bomb"], ["D", "Two boards"], ["J K", "Be the bank: blackjack or baccarat"], ["Enter", "Deal"]]],
+  ["Dealer's choice", [["N", "Pick your game ahead of time"], ["1 to 5", "Pick the game, again for more cards"], ["/", "Find a game"], ["R", "A random game"], ["← →", "Number of cards"], ["B", "Bomb or no bomb"], ["D", "Two boards"], ["J K", "Be the bank: blackjack or baccarat"], ["O", "Open-face, X for jokers"], ["Enter", "Deal"]]],
+  ["Open-face", [["1 to 9", "Pick up a card"], ["\u2190 \u2192", "The next card"], ["F M B", "Into the front, middle or back"], ["\u232b", "Take the last one back"], ["Enter", "Set"]]],
   ["You", [["1 2", "Sit down or pass, when you waited and a seat is free"], ["Shift O", "Sit out, or back in"], ["Shift B", "Add chips"], ["Shift F", "Start or propose a flip"], ["Shift M", "Move to another device"], ["Shift X", "Leave"]]],
   ["Hand history", [["\u2191 \u2193", "Hand above or below"], ["\u2190 \u2192", "Step by step"], ["F", "Filters"]]],
   ["Look and sound", [["M", "Sound on or off"], ["G B X", "Felt, card back, card style"], ["Shift G", "Felt colour"], ["D", "Two or four suit colours"], ["U", "Chips or big blinds"]]],

@@ -8,6 +8,13 @@ import { button, dialog, el, run } from "./panel.js";
 
 const HOST = "host", PLAYERS = "players";
 export const NEWS = [
+  { id: "2026-12-29b", date: "December 29", lines: [
+    "Open-face Chinese for 2 or 3 players, when you pick the game",
+    "Fantasyland from queens up, and points go by the row",
+  ], host: [
+    "It is off at first: Settings, Host, Open-face Chinese",
+    "What a point is worth and jokers are set there too",
+  ] },
   { id: "2026-12-29", date: "December 29", short: "A line for a full table, and your seat back with one press.", parts: [
     { title: "", rows: [
       ["Table full?", "get in line, and you are asked when a seat opens"],
@@ -88,7 +95,7 @@ export const NEWS = [
     ], note: "All in Settings, Host." },
   ] },
 ];
-const HOLD = "poker.news", KEEP = 4; // in this browser: the newest entry that was seen. How many entries the list shows
+const HOLD = "poker.news", KEEP = 5; // in this browser: the newest entry that was seen. How many entries the list shows
 const newest = NEWS[0], asked = new Set();
 
 /** null: nothing kept here yet. "~" is after every id: nothing is told where it could not be remembered, nor to a test that did not ask. */
@@ -131,7 +138,7 @@ export function mountNews(send, { busy, redraw }) {
   return {
     update(s) {
       if (list?.isConnected) { // your turn goes first. It is told again later
-        if (s.legal || s.house?.legal || wantsBet(s) || s.choosing?.yours) { list.late = true; for (const d of document.querySelectorAll("dialog.news, dialog:has(> .rules)")) d.close(); redraw(); }
+        if (s.legal || s.house?.legal || s.ofc?.mine?.now || wantsBet(s) || s.choosing?.yours) { list.late = true; for (const d of document.querySelectorAll("dialog.news, dialog:has(> .rules)")) d.close(); redraw(); }
       } else if (fresh() && !line && !s.table.practice && !midway(s) && s.table.status !== "playing" && !busy()) (list = showNews(s, send)).addEventListener("close", redraw);
     },
     /** For the notices: [key, words, actions] or null. */

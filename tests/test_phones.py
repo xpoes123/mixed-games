@@ -118,11 +118,11 @@ def test_nothing_but_yes_or_no(s, raw):
 
 def test_not_stored_and_not_in_the_log(s):
     a, b = table(s, 2)
-    before = len(s.room(a.code).table.events)
+    before = s.room(a.code).table.seq  # not how many there are: the server takes those out that it has written to the log
     says(b, True)
     a.wait(lambda x: x["phones"] == [b.id])
     t = s.room(a.code).table
-    assert len(t.events) == before and "small" not in t.dump()[0] and not reload(t).small
+    assert t.seq == before and "small" not in t.dump()[0] and not reload(t).small
     assert not re.search(r"phone|screen", json.dumps(t.events) + json.dumps(t.log))
 
 

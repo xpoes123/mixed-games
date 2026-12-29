@@ -7,7 +7,7 @@ import { limitsForm, topUpPage } from "./buyin.js";
 import { AUTO, amount, hasCents, num, setCents, whole } from "./money.js";
 import { midway } from "./house.js";
 import { showNews } from "./news.js";
-import { changed, coming, says, waits } from "./lines.js";
+import { changed, coming, halfBlind, says, waits } from "./lines.js";
 import { allowNotify, BETS, canNotify, goodBets, USUAL } from "./prefs.js";
 import { presetRows } from "./presets.js";
 import { snd } from "./sound.js";
@@ -96,10 +96,10 @@ export function settingsView(send, now, go, keysOpen) {
   const bank = timeMenu([[0, "None"], [30, "30 seconds"], [60, "1 min"], [120, "2 min"]], 0, 600, "Seconds in the bank");
   const refill = menu([[10, "10 hands"], [20, "20 hands"], [50, "50 hands"]], (n) => `${n} hands`);
   const bankField = field("Time bank", bank.node), refillField = field("Full again after", refill.node);
-  const credit = el("input", { ...CHIPS, required: false, placeholder: "Off" });
+  const credit = el("input", { ...CHIPS, required: false, placeholder: "Off" }), point = el("input", { ...CHIPS, required: false });
   const usual = blindsRow(small, big), tight = () => !now().table.cents && !!(now().hand || now().house || now().history.length || now().house_past?.length); // a hand was played with whole chips
   const noCents = el("p", { class: "note" }, "This table has played with whole chips. For cents, ", el("a", { href: "/" }, "open a new table"), "."), newCents = el("p", { class: "note" }, "This gives the table cents, for good. The usual buy-in becomes 100 big blinds.");
-  const toCents = () => !now().table.cents && [small.value, big.value, games.typed, named.value, streak.value, cost.value, credit.value, rakeMost.value, ...buys.inputs.map((x) => x.value)].some(hasCents);
+  const toCents = () => !now().table.cents && [small.value, big.value, games.typed, named.value, streak.value, cost.value, credit.value, rakeMost.value, point.value, ...buys.inputs.map((x) => x.value)].some(hasCents);
 
   // Where somebody may look first for what has its place elsewhere. Gone while something here waits to be saved.
   const links = [], link = (label, onclick) => { const node = el("p", { class: "links" }, button(label, onclick, "link")); links.push(node); return node; };
@@ -115,6 +115,7 @@ export function settingsView(send, now, go, keysOpen) {
     extras: ["Extras", ["side", "side_amount", "squids", "bounty_card", "hot_streak", "flips"], [el("p", { class: "note" }, "What costs chips outside the pot starts only when everybody has said yes. They are asked when you save."), el("div", { class: "extra" }, el("div", { class: "set" }, el("b", {}, "Squid or stand-up", el("small", {}, "Everybody has to win a pot, or pay."))),
       el("div", { class: "seg", role: "group", "aria-label": "Squid or stand-up" }, sides.map(([r, label]) => el("label", {}, r, el("span", {}, label)))), costField, totalField, top), cardRow.node, streakRow.node, flipRow.node, link("Bomb pots, double boards and the bank", () => { home(); const d = hostLines.querySelector("details"); d.open = true; deal.scrollIntoView({ block: "center" }); line.bomb.node.focus({ preventScroll: true }); })]],
     buyin: ["Buy-in", ["buy_min", "buy_max", "match"], buys.nodes],
+    ofc: ["What a point is worth", ["ofc_point"], [field("A point is worth", point, "Left empty it goes with the stakes. The button may take another value for its hand.")], true],
     name: ["Table name", ["title"], [field("Table name", title)], true],
   };
   const parts = Object.fromEntries(Object.entries(PAGES).map(([id, [, , nodes]]) => [id, el("div", { hidden: true }, nodes)]));
@@ -127,7 +128,7 @@ export function settingsView(send, now, go, keysOpen) {
     const t = coming(now()), chosen = games.games;
     const [card, row3, each, line, rakeCap] = [named, streak, cost, credit, rakeMost].map((x) => (x.value.trim() ? amount(x.value) : 0)), limits = buys.value;
     return { title: title.value.trim(), games: [...t.games.filter((g) => chosen.includes(g)), ...chosen.filter((g) => !t.games.includes(g))], rotate_every: whole(every.value), choice: games.choice, draw: games.draw, even: games.even,
-      bomb: games.choice === "off" ? games.bomb || 0 : games.bomb, house: games.house, credit: line, ...limits, bounty_card: cardRow.on.checked ? card : 0, hot_streak: streakRow.on.checked ? row3 : 0, flips: flipRow.on.checked, side: side(), side_amount: each, squids: side() === "squid" ? total.value : 0, rake: rake.value, rake_cap: rakeCap,
+      bomb: games.choice === "off" ? games.bomb || 0 : games.bomb, house: games.house, ofc_point: point.value.trim() ? amount(point.value) : 0, credit: line, ...limits, bounty_card: cardRow.on.checked ? card : 0, hot_streak: streakRow.on.checked ? row3 : 0, flips: flipRow.on.checked, side: side(), side_amount: each, squids: side() === "squid" ? total.value : 0, rake: rake.value, rake_cap: rakeCap,
       act_seconds: act.value, pick_seconds: picking.value, bank_seconds: bank.value, bank_hands: refill.value, stakes: { ...t.stakes, small_blind: amount(small.value), big_blind: amount(big.value) } };
   }
   function wrong(id, f) {
@@ -158,10 +159,11 @@ export function settingsView(send, now, go, keysOpen) {
   function fill() {
     const t = coming(now());
     title.value = t.title;
-    for (const x of [small, big, named, streak, cost, credit, rakeMost, ...buys.inputs]) x.inputMode = "decimal";
+    for (const x of [small, big, named, streak, cost, credit, rakeMost, point, ...buys.inputs]) x.inputMode = "decimal";
     small.value = num(t.stakes.small_blind); big.value = num(t.stakes.big_blind);
     every.value = t.rotate_every;
-    for (const [x, n] of [[credit, t.credit], [named, t.bounty_card], [streak, t.hot_streak], [cost, t.side_amount], [rakeMost, t.rake_cap]]) x.value = n ? num(n) : "";
+    for (const [x, n] of [[credit, t.credit], [named, t.bounty_card], [streak, t.hot_streak], [cost, t.side_amount], [rakeMost, t.rake_cap], [point, t.ofc_point === halfBlind(t) ? 0 : t.ofc_point]]) x.value = n ? num(n) : "";
+    point.placeholder = num(halfBlind(t));
     cardRow.on.checked = !!t.bounty_card; streakRow.on.checked = !!t.hot_streak; flipRow.on.checked = t.flips;
     buys.set(t);
     rake.value = t.rake || 0;
@@ -231,14 +233,14 @@ export function settingsView(send, now, go, keysOpen) {
   };
   const switches = {
     double: flip("double", "Double board"), house: flip("house", "Blackjack and baccarat"), side_bets: flip("side_bets", "The bank may allow side bets"), twice: flip("run_twice", "Run it twice", "ask", "off"), straddle: flip("straddle", "Straddles"),
-    roll: flip("roll", "Roll for the last call", "ask", "off"), throws: flip("throws", "Emotes, pictures, throwing things"), sweat: flip("sweat", "Show cards to who has folded"), see: flip("pay_to_see", "Pay to see cards"),
+    roll: flip("roll", "Roll for the last call", "ask", "off"), throws: flip("throws", "Emotes, pictures, throwing things"), sweat: flip("sweat", "Show cards to who has folded"), see: flip("pay_to_see", "Pay to see cards"), jokers: flip("ofc_jokers", "Two jokers in open-face"),
     watch: flip("watch", "Let people watch", true, false, () => now().watchers.length > 0 && ask({ title: "Send away who is watching?", ok: "Send away", danger: true,
       body: `${now().watchers.map((w) => w.name).join(", ")} would have to go.`, onOk: async () => { await send("settings", { watch: false }); said(); } })),
   };
   const lock = flick("Lock the table", async (on, input) => { await run(send("lock", { locked: on }), input); update(now()); });
   // Settings with a few words to choose from, from any version of the server that has them: {key: [label, [value, word]...]}
   const modes = Object.entries({ bomb_dice: ["Dice bombs", ["off", "Off"], ["both", "Chips and cards"], ["pay", "Chips"], ["cards", "Cards"]], peel: ["Peel cards", ["off", "Off"], ["big", "Big pots"], ["any", "Any pot"]], build: ["Build a game", ["off", "Off"], ["host", "Host only"], ["all", "Players can build too"]],
-    house_wait: ["Bank again for the same player", [0, "Any time"], [2, "After 2 orbits"], [3, "After 3 orbits"], [5, "After 5 orbits"]] }).map(([key, [label, ...values]]) => {
+    house_wait: ["Bank again for the same player", [0, "Any time"], [2, "After 2 orbits"], [3, "After 3 orbits"], [5, "After 5 orbits"]], ofc: ["Open-face Chinese", ["off", "Off"], ["on", "May be picked"], ["only", "Every hand"]] }).map(([key, [label, ...values]]) => {
     const small = el("small"), pick = menu(values, (n) => `After ${n} orbits`);
     pick.node.onchange = async () => { if (await run(send("settings", { [key]: pick.value }), pick.node)) said(); update(now()); };
     return { key, label, node: el("label", { class: "set" }, el("b", {}, label, small), pick.node), values, set(v, more) { pick.value = v; text(small, more); } };
@@ -259,6 +261,7 @@ export function settingsView(send, now, go, keysOpen) {
     chipsHead, block(line.buyin, line.credit, line.rake),
     deal, block(modes[2], line.who, line.bomb, modes[0], switches.double, switches.straddle),
     bankHead, block(switches.house, modes[3], switches.side_bets),
+    el("h3", {}, "Open-face"), block(modes[4], line.ofc, switches.jokers),
     el("h3", {}, "All in and showdown"), block(switches.twice, modes[1], switches.roll, switches.sweat, switches.see),
     el("h3", {}, "Table and people"), block(line.name, line.time, lock, switches.watch, switches.throws))));
   // A co-host lets people in and answers for chips; the flips are theirs too. Nothing else is shown to them.
@@ -400,16 +403,17 @@ export function settingsView(send, now, go, keysOpen) {
     const words = says(t, Object.keys(GAMES).length, shortName), LATER = "Starts with the next hand";
     for (const [id, [, keys]] of Object.entries(PAGES)) line[id].set(words[id], waits(s, id === "who" ? keys.filter((k) => !line[k] && !switches[k]) : keys) ? LATER : "");
     const two = t.games.filter(doubles), one = t.games.filter((g) => !doubles(g)).map((g) => shortName(g)), dealer = dealersChoice(t);
-    const about = { double: dealer ? "The button may ask for it. Half the pot on each" : `Half the pot on each${one.length ? `. Not in ${one.join(" or ")}` : ""}`, house: "The button may be the bank", side_bets: "On pairs and the like. They cost more than the game itself", twice: "Asks when players are all in",
+    const about = { double: dealer ? "The button may ask for it. Half the pot on each" : `Half the pot on each${one.length ? `. Not in ${one.join(" or ")}` : ""}`, house: "The button may be the bank", jokers: "Each is the card that is best for its row", side_bets: "On pairs and the like. They cost more than the game itself", twice: "Asks when players are all in",
       roll: "Anybody facing a bet on the river may open everybody's hand and let a number decide. Nobody is asked.", watch: "You approve each of them. They see only what is open to the whole table." };
     for (const [id, x] of Object.entries(switches)) x.set(t[x.key] === x.on, waits(s, [x.key]) ? LATER : about[id]);
-    for (const m of modes) { if (!(m.node.hidden = !(m.key in t))) m.set(t[m.key], waits(s, [m.key]) ? LATER : ""); }
+    for (const m of modes) { if (!(m.node.hidden = !(m.key in t))) m.set(t[m.key], waits(s, [m.key]) ? LATER : m.key === "ofc" ? t.ofc === "on" && !dealer ? "Only with dealer\u2019s choice" : "For 2 or 3 players" : ""); }
     kinds.update(t, !!s.round);
     line.bomb.node.hidden = t.choice === "off" || t.choice === "random" && t.draw === "game";
     modes[0].node.hidden ||= line.bomb.node.hidden || !t.bomb;
     switches.double.node.hidden = !two.length || t.choice === "random";
     switches.house.node.hidden = bankHead.hidden = bankHead.nextElementSibling.hidden = !dealer;
     modes[3].node.hidden ||= switches.side_bets.node.hidden = !dealer || !t.house;
+    line.ofc.node.hidden = switches.jokers.node.hidden = t.ofc === "off";
     line.games.set(words.games, waits(s, ["games"]) ? LATER : "");
     line.name.node.hidden = switches.watch.node.hidden = line.rake.node.hidden = lock.node.hidden = practice;
     lock.set(s.table.locked, s.table.locked ? "Nobody new can ask for a seat" : "Anyone with the link can ask for a seat");

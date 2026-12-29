@@ -342,6 +342,25 @@ on each spot: the max bet, or less by your own limit. It may be more than your s
 
 `state.house_past`: the last 20 rounds, a line each: `{"hand", "game", "at", "max_bet", "bank": name, "won": the bank's, "after": the poker hand before it, "players": [{"person", "name", "bet", "net"}]}`, `bet` and `net` in all, `side` for who had side bets: what those won or lost, and `bankroll` for the bank or a player who paid that much of it from their bankroll. They are not in `history`.
 
+### Open-face Chinese
+Settings `ofc` (`"off"`, `"on"`, `"only"`), `ofc_point` (chips for a point, 0 for half a big blind) and `ofc_jokers`, also for a new table. Rules, and what happens with more than three players: docs/OFC.md.
+
+**`ofc_open`** `{"id": 44, "type": "ofc_open", "point": 10, "jokers": false}`: in place of `choose_game`, by the same person at the same time, when `choosing.ofc` is there: `{"point": the usual, "quick": [values to offer], "max", "jokers", "fits"}`.
+`fits` is false with more than three players. Errors: `stale`, `forbidden`, `illegal`, `too_many_players`.
+
+**`ofc_set`** `{"id": 45, "type": "ofc_set", "hand": "8066b58c309b3501", "round": 1, "front": [0], "middle": [1, 4], "back": [2, 3]}`: places in your own `ofc.mine.cards`. Those not named are thrown away. `round`: 1 to 5, or 0 in Fantasyland.
+All five in round 1, two of three later, 13 in Fantasyland. Errors: `stale`, `forbidden`, `not_your_turn`, `illegal`.
+
+`state.ofc`: the hand, also after its end until something else begins, else `null`. While it is there `hand` is `null`. Everybody gets the same but `mine`.
+`{"hand", "game": "ofc", "name", "phase": "play" or "done", "round", "turn", "to_act": seat or null, "button", "point", "jokers", "players", "pairs", "mine", "log", "seals"}`
+- `players`, from the left of the button: `{"seat", "person", "name", "stack", "fantasy": cards or 0, "waits": cards still to set (not told of Fantasyland), "rows": [front, middle, back]}` with cards as in `hand`; the two jokers are `"X1"` and `"X2"`.
+  At the end also `"result": {"foul", "next": Fantasyland cards for the next hand or 0, "rows": [{"name", "royalty", "stands": [the card each joker is]}], "points", "net": chips, "bankroll": of it from the bankroll, "missing": not paid, beyond the own limit}`.
+- `pairs`, at the end: `{"a", "b", "rows": [1, 0 or -1 for a], "scoop", "royalties", "points"}`.
+- `mine`, only yours and only until the end: `{"round", "now": may you set, "cards", "dead": thrown away, "rows": in Fantasyland what you set, else null}`.
+- `log`: `{"seat", "round", "rows": places in the deck}`. Fantasyland comes in it at the end. `passing.waiting` says who is waited for when only Fantasyland is left.
+
+`state.fantasyland`: `[{"person", "cards"}]`, who has it in their next hand of open-face. `state.ofc_past`: the last 10 hands, `{"hand", "at", "point", "jokers", "button", "pairs", "players": [{"seat", "person", "name", "fantasy", "result"}], "steps": [{"seat", "round", "rows": [cards]}]}`.
+
 
 **`runs`** `{"id": 43, "type": "runs", "always": "once"}`: your answer to "Run it twice?" from now on: `ask`, `once` or `twice`. At any time; while it is asked, it answers too. The table keeps it, so it counts while you are disconnected. `illegal` when the host has `run_twice` off and nothing is being asked.
 `you.runs` is your own, `null` if you never said it at this table; nobody else is told before it is used.
@@ -572,9 +591,9 @@ If your connection is slow, states in between are skipped. For animation and sou
            "stakes": {"small_bet": 20, "ante": 4, "bring_in": 5, "small_blind": 5, "big_blind": 10},
            "games": ["nlhe"], "rotate_every": 6, "run_twice": "ask", "roll": "ask", "peel": "big", "choice": "off", "draw": "game", "even": false, "drawn": null,
            "act_seconds": 30, "pick_seconds": 30, "bank_seconds": 60, "bank_hands": 20, "bomb": 0, "bomb_dice": "off", "double": false, "straddle": false,
-           "house": false, "house_wait": 3, "side_bets": false, "bounty_card": 0, "hot_streak": 0, "side": "off", "side_amount": 0, "squids": 0, "rake": 0, "rake_cap": 0, "throws": true, "sweat": true, "build": "host", "pay_to_see": true, "watch": true, "flips": true, "credit": 0, "names": {}, "buy_min": 0, "buy_max": 0, "match": true, "game": "nlhe", "next_game": "nlhe", "hands_left": 6},
+           "house": false, "ofc": "off", "ofc_point": 5, "ofc_jokers": false, "house_wait": 3, "side_bets": false, "bounty_card": 0, "hot_streak": 0, "side": "off", "side_amount": 0, "squids": 0, "rake": 0, "rake_cap": 0, "throws": true, "sweat": true, "build": "host", "pay_to_see": true, "watch": true, "flips": true, "credit": 0, "names": {}, "buy_min": 0, "buy_max": 0, "match": true, "game": "nlhe", "next_game": "nlhe", "hands_left": 6},
  "you": {"id": "9c40d0b4f9c16bb9", "seat": 0, "sitting_out": false, "has_pin": true, "limit": null, "credit": null, "pick": null, "pick_next": false, "straddle": false, "runs": null, "going": null, "likes": null, "bounty_card": null, "top_up": null, "bought": null, "flip_wait": null, "put_out": null,
-         "can": ["act", "roll_offer", "roll_answer", "run_twice", "peel", "peel_turn", "runs", "choose_game", "house_open", "house_bet", "house_act", "like", "flip_join", "flip_start", "flip_cancel", "sit_out", "sit_in", "leave", "watch", "show", "rabbit", "chat", "throw", "emote", "picture", "sweat", "move", "move_answer", "set_pin", "rebuy", "rebuy_cancel", "side_answer", "bankroll", "approve", "decline",
+         "can": ["act", "roll_offer", "roll_answer", "run_twice", "peel", "peel_turn", "runs", "choose_game", "house_open", "house_bet", "house_act", "ofc_open", "ofc_set", "like", "flip_join", "flip_start", "flip_cancel", "sit_out", "sit_in", "leave", "watch", "show", "rabbit", "chat", "throw", "emote", "picture", "sweat", "move", "move_answer", "set_pin", "rebuy", "rebuy_cancel", "side_answer", "bankroll", "approve", "decline",
                  "rebuy_answer", "bankroll_answer", "start", "pause", "put_out", "put_in", "kick", "set_stack", "merge", "unmerge", "settings", "docket", "side_ask", "transfer", "cohost", "lock", "unlock_pin"],
          "sides": [], "move_request": null},
  "people": [{"id": "9c40d0b4f9c16bb9", "name": "Maya", "seat": 0, "stack": 1000, "picture": null, "sitting_out": false, "away": false, "connected": true, "left": false, "bank": 60},
@@ -585,7 +604,7 @@ If your connection is slow, states in between are skipped. For animation and sou
             {"person": "c96fe4c7b93eb33c", "name": "Leo", "bought_in": 1000, "stack": 1000, "net": 0, "left": false},
             {"person": "8316f8df63c0b658", "name": "Priya", "bought_in": 1000, "stack": 1000, "net": 0, "left": false}],
  "rebuys": [], "bankrolls": [], "news": null, "rebuy_wait": null, "pays": [], "round": null, "streak": null, "squid": null, "winner": null, "last_round": null, "done": null, "sides": {"asked": [], "on": [], "wait": []}, "sides_said": [],
- "house": null, "house_past": [],
+ "house": null, "house_past": [], "ofc": null, "ofc_past": [], "fantasyland": [],
  "hand": {"hand": "8066b58c309b3501", "game": "nlhe", "name": "No Limit Hold'em", "bomb": null, "button": 0, "turn": 0, "to_act": 0,
           "done": false, "street": "preflop", "pot": 15, "board": [], "pots": [], "wins": [],
           "players": [
@@ -680,7 +699,7 @@ If your connection is slow, states in between are skipped. For animation and sou
 | `shown` | cards shown by choice after the hand: `{"0": [{"card", "deck", "i", "salt"}]}`, keyed by seat as a string, sorted, not in hand order. While a hand runs: those shown for money, each `{"card", "place"}`, and the rest once the hand is over |
 | `rabbit` | `null`, or `{"by": <person id>, "cards": [{"card", "deck", "i", "salt"}]}`: the missing board cards in the order they would have come, each with its seal to check against `hand.seals`. Never part of `hand.board` or the result, so draw them apart. `null` again once the next hand is dealt |
 | `rebuy_wait` | `null`, or `{"people": [ids], "from": ms}`: these lost everything in the last hand, so the next one waits up to 10 seconds from `from` for them to ask for chips, and up to 15 more for the answer. It goes on as soon as all of them have chips or sit out. `next_hand_at` is when it starts at the latest. Those who sit out, are away or were broke before do not hold it up |
-| `choosing` | `null`, or while the table waits for a choice `{"seat": 0, "deadline": 1798334250595, "games": ["nlhe", "plo"], "bomb": 50, "double": false, "house": null, "yours": true}`: who gets the button and picks the game. `bomb`: chips each for a bomb pot, `null` when the host has them off. `double`: may the chooser ask for two boards. `house`: see Being the bank, `null` for everybody else. Everybody gets the same but `yours` and `house` |
+| `choosing` | `null`, or while the table waits for a choice `{"seat": 0, "deadline": 1798334250595, "games": ["nlhe", "plo"], "bomb": 50, "double": false, "house": null, "ofc": null, "yours": true}`: who gets the button and picks the game. `bomb`: chips each for a bomb pot, `null` when the host has them off. `double`: may the chooser ask for two boards. `house`: see Being the bank, `null` for everybody else. Everybody gets the same but `yours` and `house` |
 | `next_hand_at` | when the next hand is dealt, or `null`, also while somebody is choosing the game. As long as the page needs to show the end, worked out from the public view of the hand, and a rest that goes by the pot: 1.6 seconds for a small one, 2.1 from 15 big blinds, 4.5 from 60 big blinds, or from 20 if it took half of somebody's stack. That is about 3 seconds for a small pot that nobody wanted, 9 for a small showdown, 12 for a big one, 9 to 17 for an all in, 13 to 18 for a flip, 17 to 22 for a roll. Cards shown and a rabbit hunt are seen for 3 seconds at least, and with a bounty card every fold leaves about 5. After a pause, or when a second player sits down, it is 6 seconds |
 | `history` | the last 10 hands: `hand` as the public saw it, plus `shown`, `rabbit`, `pays`, `squid` and `winner` (all as above), without `seals` and `log`. A flip has `each`: the most that somebody put in. Oldest first |
 | `chat` | last 50: `{"at", "person", "name", "text"}`, and `"watching": true` for a line of somebody who watched |

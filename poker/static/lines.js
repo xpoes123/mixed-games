@@ -13,6 +13,8 @@ export const changed = (before, after, keys) => Object.fromEntries(keys.filter((
 const secs = (n) => (n >= 60 && n % 60 === 0 ? `${n / 60} min` : `${n} s`);
 const chips = (n) => (n ? num(n) : "Off");
 const EXTRA = ["side", "bounty_card", "hot_streak", "flips"]; // what has its place on the page Extras
+/** What a point of open-face is worth unless the host says so, as _ofc_worth in poker/ofc.py. */
+export const halfBlind = (t) => Math.max(1, Math.floor(t.stakes.big_blind / 2));
 const HANDS = (n) => (n > 1 ? `${n} hands` : "hand");
 
 /** t: coming(state). all: how many games there are. name: the short name of a game. */
@@ -28,6 +30,7 @@ export function says(t, all, name) {
     rake: t.rake ? rakeLine(t) : "Off",
     extras: short(extras(t).filter((x) => EXTRA.includes(x.key))) || "None",
     buyin: t.buy_min && t.buy_max ? `${num(t.buy_min)} to ${num(t.buy_max)}` : t.buy_min ? `${num(t.buy_min)} or more` : t.buy_max ? `Up to ${num(t.buy_max)}` : "Any amount",
+    ofc: num(t.ofc_point || halfBlind(t)),
     card: chips(t.bounty_card), streak: chips(t.hot_streak),
     side: { off: "Off", stand: `Stand-up, ${num(t.side_amount)}`, squid: `Squid, ${num(t.side_amount)}` }[t.side],
     name: t.title,
