@@ -718,9 +718,10 @@ function noticesFor(s) {
   }
 
   for (const x of s.sells || []) {
-    const id = `sell${x.person}${x.n}`, { name = "" } = s.people.find((p) => p.id === x.person) || {}, [first] = name.split(" "), who = s.people.filter((p) => p.name.split(" ")[0] === first).length > 1 ? name : first; // three short lines on a phone, and the button has the price
-    if (x.person === s.you.id) add(id, `You offer ${x.card === null ? "a random" : "this"} card for ${num(x.amount)}.`, ["Take it back", go("sell_off", {})]);
-    else add(id, `All see a ${x.card === null ? "random" : "chosen"} card of ${who}.`, x.pay && [`Pay ${num(x.amount)}`, (e) => run(send("sell_pay", { hand: s.hand.hand, person: x.person, n: x.n }), e.currentTarget), "white", "pay"]);
+    const id = `sell${x.person}${x.n}`, { name = "" } = s.people.find((p) => p.id === x.person) || {}, [first] = name.split(" "), who = s.people.filter((p) => p.name.split(" ")[0] === first).length > 1 ? name : first;
+    if (x.person === s.you.id) add(id, "You sell a look", ["Take it back", go("sell_off", {})]);
+    else add(id, `${who} sells a look`, x.pay && [`Pay ${num(x.amount)}`, (e) => run(send("sell_pay", { hand: s.hand.hand, person: x.person, n: x.n }), e.currentTarget), "white", "pay"]);
+    out.at(-1).name = x.person === s.you.id ? "You" : who; out.at(-1).under = `${x.card === null ? "A random" : "One"} card, ${x.person === s.you.id ? `for ${num(x.amount)}` : "shown to all"}`;
   }
 
   const mine = (s.rebuys || []).find((r) => r.person === s.you.id);
@@ -767,10 +768,10 @@ function drawNotices(s) {
   const box = $("notices"), old = new Map([...box.children].map((n) => [n.id, n]));
   const news = room.news.line(s), list = [...noticesFor(s), ...(news ? [news] : [])];
   const nodes = list.map((n) => {
-    const shape = JSON.stringify([n.words, n.actions.map((a) => a[0])]), id = `n-${n.key}`, was = old.get(id);
+    const shape = JSON.stringify([n.words, n.under, n.actions.map((a) => a[0])]), id = `n-${n.key}`, was = old.get(id);
     if (was?.shape === shape) return was;
     const born = Date.now();
-    const node = el("div", { class: "notice", id }, el("p", { title: n.words }, n.words), n.actions.length > 0 && el("div", {}, n.actions.map(([label, fn, cls = "", role]) =>
+    const node = el("div", { class: "notice", id }, el("p", { title: n.words }, ...(n.under ? [el("span", {}, el("b", {}, n.name), n.words.slice(n.name.length)), el("small", {}, n.under)] : [n.words])), n.actions.length > 0 && el("div", {}, n.actions.map(([label, fn, cls = "", role]) =>
       // A second tap meant for the last notice must not land on the one that took its place.
       el("button", { type: "button", class: `btn ${cls}`, "data-role": role, onclick: (e) => { if (Date.now() - born > 400) fn(e); } }, label))));
     if (n.lines) { node.classList.add("first"); node.onclick = n.tap; node.firstChild.replaceWith(...n.lines.map((x) => el("p", {}, x))); }

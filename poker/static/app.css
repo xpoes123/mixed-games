@@ -243,7 +243,17 @@ nav [aria-expanded=true] { color: #fff; background: var(--surface); }
 .notice p { border: solid var(--surface); border-width: 5px 8px; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .notice div { display: flex; gap: 4px; }
 .notice .btn { flex: 1 1 0; min-width: 0; min-height: 0; height: 44px; padding: 0 4px; font-size: 13px; line-height: 15px; white-space: normal; }
-.notice:nth-child(n+2) { display: none; }
+/* A look for sale is one block, right of the top seat. Where open cards already lie at the seat below, it is left of it, and with no side free the name gets shorter. */
+.notice[id^=n-sell] p { display: block; text-wrap: balance; } .notice b { font-weight: inherit; } .notice small { display: block; font-weight: 500; font-size: 11px; line-height: 13px; color: var(--muted); }
+#room:has(.ptable:not(.large)) .notice[id^=n-sell] {
+  display: block; width: calc(50% - 40px); margin: 0 4px 0 auto; padding: 4px 6px 5px; border-radius: 8px; background: var(--surface); box-shadow: 0 0 0 1px #ffffff14; pointer-events: auto; line-height: 14px;
+  & > * { width: auto; border: 0; background: none; } & .btn { height: 28px; margin-top: 3px; } & small { line-height: 12px; } &::after { content: none; }
+}
+#room:has(.ptable:not(.large) .seat[data-slot="4"] .own) {
+  &:not(:has(.seat:is([data-slot="2"], [data-slot="3"]) .own)) .notice[id^=n-sell] { margin: 0 auto 0 4px; }
+  &:has(.seat:is([data-slot="2"], [data-slot="3"]) .own) .notice[id^=n-sell] span { display: flex; white-space: pre; & b { overflow: hidden; text-overflow: ellipsis; } }
+}
+.notice:nth-child(n+2) { display: none !important; }
 .notice.first { font-weight: 500; font-size: 12px; line-height: 14px; cursor: pointer; } .notice.first p { -webkit-line-clamp: 7; pointer-events: auto; }
 @media (max-width: 339px) { .notice.first { font-size: 11px; line-height: 12px; } }
 .notice::after { content: attr(data-more); position: absolute; left: 6px; top: calc(100% + 3px); padding: 0 8px; border-radius: 6px; background: var(--surface); font-size: 12px; color: var(--muted); }
@@ -569,7 +579,7 @@ tr.mine div { display: flex; align-items: center; justify-content: space-between
   @keyframes side { from { translate: 100% 0; } }
 }
 @media (max-width: 499px) { #game.long b { font-size: 11.5px; letter-spacing: -.02em; } }
-@media (max-width: 374px) { #game { font-size: 14px; } #game.low span, #game.low small { font-size: 12px; } #game.low:not(:disabled) { padding-right: 24px; } .notice > * { width: calc(50% - 58px); } .notice .btn { font-size: 12px; padding: 0 2px; } }
+@media (max-width: 374px) { #game { font-size: 14px; } #game.low span, #game.low small { font-size: 12px; } #game.low:not(:disabled) { padding-right: 24px; } .notice > * { width: calc(50% - 58px); } .notice .btn { font-size: 12px; padding: 0 2px; } .notice small { font-size: 10px; } #room:has(.ptable:not(.large)) .notice[id^=n-sell] { padding: 4px 4px 5px; } }
 @media (max-width: 339px) { .notice .btn { font-size: 11px; padding: 0; } }
 #toast { position: fixed; inset: 5px 0 auto; margin: 0 auto; width: fit-content; max-width: min(480px, calc(100vw - 24px)); border: 0; border-radius: 8px; padding: 11px 16px; z-index: 90;
   background: #fff; color: #0d0e10; font-weight: 650; overflow-wrap: anywhere; pointer-events: none; }

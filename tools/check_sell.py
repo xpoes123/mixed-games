@@ -12,7 +12,7 @@ from ports import free_port
 SIZES = [("Maya", 390, 664), ("Leo", 1366, 768), ("Sam", 360, 560), ("Priya", 740, 360), ("Bartholomew Longfell", 820, 1100)]
 IN = "s=>{const e=document.querySelector(s);if(!e)return false;const r=e.getBoundingClientRect();return r.width>0&&r.left>=-1&&r.top>=-1&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1&&[...e.querySelectorAll('button,p')].every(b=>b.scrollWidth<=b.clientWidth+1&&b.scrollHeight<=b.clientHeight+1)}"
 # What the notice lies on: nobody's cards, plates, bets, the board or a button.
-OVER = """()=>{const n=document.querySelector('.notice');if(!n)return['no notice'];const parts=[...n.children].map(e=>e.getBoundingClientRect()),hit=[];
+OVER = """()=>{const n=document.querySelector('.notice');if(!n)return['no notice'];const parts=(n.id.startsWith('n-sell')?[n]:[...n.children]).map(e=>e.getBoundingClientRect()),hit=[];
   for(const e of document.querySelectorAll('#table .plate,#table .card,#table .pills button:not([hidden]),#table .bar button,#table .chips'))if(e.offsetParent!==null&&getComputedStyle(e).visibility!='hidden'){const r=e.getBoundingClientRect();if(r.width&&parts.some(p=>Math.min(p.right,r.right)-Math.max(p.left,r.left)>2&&Math.min(p.bottom,r.bottom)-Math.max(p.top,r.top)>2))hit.push(e.className)}return hit}"""
 
 
@@ -88,7 +88,7 @@ def play(b, base, o, need):
         for q in pages:
             q.g.screenshot(path=f"{o.out}/{tag}-notice-{q.name[:5]}.png")
             need(q.g.evaluate(IN, ".notice"), f"{q.name}, {tag}: the notice or its words are cut off"); need(not (L := q.g.evaluate(OVER)), f"{q.name}, {tag}: the notice lies on {sorted(set(L))}")
-            words = q.g.inner_text(".notice"); need(("Take it back" in words) if q is p else (f"Pay {price}" in words and "All see" in words), f"{q.name}, {tag}: {words!r}")
+            words = q.g.inner_text(".notice"); need(("Take it back" in words) if q is p else (f"Pay {price:,}" in words and "sells a look" in words and "shown to all" in words), f"{q.name}, {tag}: {words!r}")
             if q is not p: need(not any(f'"{c}"' in json.dumps([q.s["hand"], q.s["sells"], q.s["shown"]]) for c in cards), f"{q.name}, {tag}: was sent a card before anybody paid")
     def bought(p, tag):
         seat = str(p.s["you"]["seat"]); everybody(lambda q: q.s["shown"].get(seat) and not q.s["sells"]); host.g.wait_for_timeout(1300)
@@ -105,6 +105,11 @@ def play(b, base, o, need):
     need(money == {x["id"]: x["stack"] for x in host.s["people"]}, "money moved during the hand")
     # The longest name offers a card.
     sell(bart, 6, False, tag="long"); bart.tap(bart.g.locator(".notice .btn", has_text="Take it back")); everybody(lambda x: not x.s["sells"])
+    host.g.wait_for_timeout(20500); sell(bart, 1250, True, tag="long-random"); 
+    for q in (maya, sam):  # as if cards lay open at the seats on both sides: the name gets shorter, the rest is there
+        q.g.evaluate("()=>[2,3,4].forEach(i=>document.querySelector(`#table .seat[data-slot='${i}'] .drew`).classList.add('own'))"); q.g.screenshot(path=f"{o.out}/long-random-between-{q.name}.png")
+        need(q.g.evaluate("()=>{const n=document.querySelector('.notice'),t=n.querySelector('small');return n.offsetHeight<72&&t.scrollWidth<=t.clientWidth+1}"), f"{q.name}: the notice between open cards is too high or cut")
+    bart.tap(bart.g.locator(".notice .btn", has_text="Take it back")); everybody(lambda x: not x.s["sells"])
     # By key on the laptop, taken back by its owner.
     if "legal" in leo.s: move(leo)
     sell(leo, 7, True, key=True, tag="by-key"); leo.tap(leo.g.locator(".notice .btn", has_text="Take it back")); everybody(lambda x: not x.s["sells"])
