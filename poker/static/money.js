@@ -77,7 +77,7 @@ export const AUTO = 2;
 /** What somebody says yes to, with all it can cost. x: of state.sides.asked. `players`: how many play now, where that is known. `you`: {over, limit} of state.you. */
 export function sideWords(x, { players = 0, over = 0, limit = null, c = cents } = {}) {
   const n = (v) => num(v, c), now = x.amount * (players + (x.game === "squid" ? AUTO : -1)), most = x.squids || players < 3 || now >= x.most ? n(x.most || 0) : `${n(now)} with ${players} players and ${n(x.most)} at a full table`;
-  const what = { squid: `${x.squids || "two squids more than players"}${x.squids ? ` squid${x.squids > 1 ? "s" : ""}` : ""}, ${n(x.amount)} each`, stand: `the last one standing pays ${n(x.amount)} to each other player`,
+  const what = { squid: `${x.squids || "two squids more than players"}${x.squids ? ` squid${x.squids > 1 ? "s" : ""}` : ""}, ${n(x.amount)} each`, stand: `win a pot to sit down. The last one standing pays ${n(x.amount)} to each other player`,
     card: `who wins with the card gets ${n(x.amount)} from each player`, streak: `three wins in a row get ${n(x.amount)} from each player, and every win after that ${n(x.amount)} more` }[x.game];
   const lose = x.game === "streak" ? "There is no most you can lose. You pay" : x.game === "card" ? `A hand can cost you up to ${most},` : `You can lose up to ${most} in a round,`;
   return `${SIDE[x.game]}: ${what}. ${lose} from your stack first, then your bankroll${over ? `. That can be ${n(over)} over your limit` : x.game === "streak" && limit ? ", also past your limit" : ""}.`;

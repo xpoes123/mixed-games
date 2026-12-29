@@ -1,5 +1,6 @@
 // What the page shows of the side games: stand-up, squid, the bounty card, the hot streak and red or black. Marks at the seats, the squid beside the pot, and who pays whom.
 // table.js mounts it once and gives it its own hands: places, chips, motion. States come in through `state()`.
+import {toast} from './panel.js';
 import {payWords} from './money.js';
 
 const PER = 500; // for everybody who is paid for squids: PAY_SQUIDS in poker/table.py
@@ -25,7 +26,7 @@ export function mountSides({stage, seats: P, potEl, calm, fmt, put, mv, slide, m
     p.el.classList.toggle('hot', !!run); if (p.sd.key === key) return; p.sd.key = key;
     write(p, x); if (!run) return;
     const e = document.createElement('span'); e.className = 'run'; e.innerHTML = FLAME; const n = document.createElement('b'), t = document.createElement('small'); const w = document.createElement('i'); w.textContent = ' in a row'; n.append(run + ' wins', w); /* not beside another mark: no room */ const [cost, of] = price.split(' you '), you = document.createElement('em'); you.textContent = ' you'; t.append(cost, ...of ? [you, ' ' + of] : []); e.append(n, t);
-    e.setAttribute('role', 'img'); e.setAttribute('aria-label', runs()); e.onpointerenter = () => { e.title = runs(); }; e.onclick = () => note(runs(), 3600); p.sd.append(e);
+    e.setAttribute('role', 'img'); e.setAttribute('aria-label', runs()); e.onpointerenter = () => { e.title = runs(); }; e.onclick = () => toast(`${runs()}. To win is to get more than half of the main pot. It ends when somebody else does, or with no part of a pot.`, 7000); p.sd.append(e);
   }
   const nth = n => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
   /** What the next win costs you, or brings you. */

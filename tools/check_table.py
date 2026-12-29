@@ -1879,7 +1879,7 @@ def bounties(a):
         s = p.sim = Sim(**kw, sides=both); s.version = 50_000; s.t.streak = {"person": s.ids[0], "won": 2}
         mine = next(q for q in s.t.hand.view(0)["players"] if q["seat"] == 0)["cards"]; s.t.named = mine[1]["card"]
         p.still(s.view()); g.click(".wanted"); g.wait_for_timeout(120); need("in your hand: " + each + " from each" in text(".msg"), "a tap on the bounty card says " + text(".msg"))
-        g.click(".run small"); g.wait_for_timeout(120); need(text(".msg") == f"You won 2 in a row. One more pays {'25.50' if cents else '25'} from each", "a tap on the streak says " + text(".msg"))
+        g.click(".run small"); g.wait_for_timeout(120); need(text("#toast").startswith(f"You won 2 in a row. One more pays {'25.50' if cents else '25'} from each.") and "more than half of the main pot" in text("#toast"), "a tap on the streak says " + text("#toast"))
         while s.t.hand: s.act("fold") if s.t._actor().id != s.ids[0] else s.passive()
         p.push(); g.wait_for_timeout(5600); need([x["kind"] for x in s.t.history[-1]["pays"]] == ["streak"] and s.t.owed_card, "the hand did not end as meant")
         need(text(".msg").startswith("You win 3 in a row: "), "after the third the table says " + text(".msg")); need(text(".run") == f"3 wins in a row4th: +{'51' if cents else '50'} each", "the mark says " + text(".run"))

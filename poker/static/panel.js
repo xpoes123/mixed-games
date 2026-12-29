@@ -134,14 +134,14 @@ export function keyed(root, items, key, make) {
 }
 
 let toastTimer, skew = 0; // skew: the server's clock minus ours
-export function toast(message) {
+export function toast(message, ms = 4000) {
   const box = document.getElementById("toast");
   box.textContent = message;
   // A modal dialog is in the top layer, so the message has to be there too.
   if (box.showPopover) { if (box.matches(":popover-open")) box.hidePopover(); box.showPopover(); }
   box.classList.add("on");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(hush, 4000);
+  toastTimer = setTimeout(hush, ms);
 }
 export function hush() {
   const box = document.getElementById("toast");
