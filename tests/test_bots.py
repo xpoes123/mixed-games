@@ -137,7 +137,7 @@ def test_bots_play_teams_like_people():
             h.act(h.to_act, m["action"], m.get("amount"))
         ended[h.street] += 1
         pots.append(h.view(None)["pot"])
-    assert ended["preflop"] < 30 and ended["river"] > 8 and sum(pots) / 60 < 2500, (ended, pots)
+    assert ended[0] < 30 and ended[3] > 8 and sum(pots) / 60 < 2500, (ended, pots)
 
 
 def view(h, seat):
