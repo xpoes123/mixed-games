@@ -403,7 +403,7 @@ nav [aria-expanded=true] { color: #fff; background: var(--surface); }
 .pick:is(.cloth, .rail, .pat, .face, .chips) div { grid: auto-flow / repeat(4, 1fr); gap: 10px; }
 .pick:is(.cloth, .rail) button { min-height: 0; border-radius: 99px; overflow: hidden; }
 .pick.cloth button { aspect-ratio: 314 / 200; }
-.pick.rail button { aspect-ratio: 98 / 60; background: none; box-shadow: none; }
+.pick.rail button { aspect-ratio: 98 / 60; min-height: 40px; background: none; box-shadow: none; }
 .pick:is(.pat, .rail) div { grid-template-columns: repeat(5, 1fr); }
 .pick.face div { grid-template-columns: repeat(8, 1fr); gap: 6px; }
 .pick:is(.pat, .face) button { aspect-ratio: 5 / 7; min-height: 0; background: #fff; border-radius: 6px; overflow: hidden; padding: 0; }

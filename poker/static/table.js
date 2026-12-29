@@ -535,7 +535,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     if (H?.done && square && g.big && i == 5) return [g.seats[5][0] - 62, g.seats[5][1] + 47]; // the words about who won what come close to that plate
     if (H?.done && i % 3 && (!g.big || i % 4 == 1)) { const [x, y] = g.seats[i], over = duo && !g.big && (i == 2 || i == 4); return [x + Math.sign(g.cx - x) * (g.big ? 84 : over ? 64 : 46), over ? y - 26 : y]; } // what is written under the plate needs the room
     const n = holding(); if (!i && !g.big && !$('.later .mine').hidden) return [g.cx + 53, g.seats[0][1] + (n > 2 ? 9 : 0)]; // the words about your chips are there
-    if (!i && n > 2) return [(g.hx < g.cx ? g.cx + 12 : g.cx) + g.hw * (spread(n) / 2 * (n - (me()?.cut ? .1 : 1)) + .5) + 24, g.seats[0][1]];
+    if (!i && n > 2) return [Math.min(g.big ? Infinity : 2 * g.cx - 16, (g.hx < g.cx ? g.cx + 12 : g.cx) + g.hw * (spread(n) / 2 * (n - (me()?.cut ? .1 : 1)) + .5) + 24), g.seats[0][1]];
     const [x, y] = g.seats[i], d = Math.sign(g.cx - x), low = i == 1 || i == 5;
     if (auction?.on() && !g.big && i % 3 && !low) return [x + d * 50, y - 21]; // the open cards lie below these two
     return i % 3 == 0 ? [x + (g.big ? i ? 88 : 94 : 52), y + (g.big && i ? 18 : 0)] : !g.big ? [x + d * (low || g.h > 520 ? 27 : 24), y + (P[i].dw.offsetWidth > 57 ? 41 : 33)] /* below a long word at the foot of the plate */ : low ? [x + d * 28, y + 47] : [x + d * 88, y + 18];
