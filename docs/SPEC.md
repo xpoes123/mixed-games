@@ -185,6 +185,7 @@ none -> pending -> member, or declined. Host sees name and requested stack, may 
 - Names are unique per table, with lookalike letters treated as equal, so nobody can pose as someone already seated.
   A name uses one script, and no invisible or rare look-alike letters.
 - After a no that cookie waits 5 minutes, after the second and any later one 30, and nobody is shut out for good; being let in clears it. The page says whether they were declined or removed and when they can ask again, also after a reload. Only that browser is told.
+- Two open requests under the same name: at each the host has "Same person" in place of "Decline" (`decline` with `same`). It takes that request away without a wait; the other stays. Before, the no to somebody's second device shut them out.
 - A request that is older than 2 minutes shows its age to the host. The host can lock the table to new requests.
 - The host may name a co-host, who can approve and decline new people, answer other players' rebuys (never their own, never more than was asked), and nothing else. Only the host can hand an existing seat to a new device. Nobody new is ever approved automatically; for who had a seat tonight see A seat again.
 - What is new is told once in each browser, from `static/news.js`, which is written by hand for every update. While the table waits the list comes by itself, in a running game a line at the notices when you
@@ -356,6 +357,7 @@ who is not a member.
   - Out of time, away or gone: the server passes cards drawn by chance. Any rule for choosing them would tell the neighbour something about the hand.
   - You know what you passed and what you were given, and to and from whom; it is in your own hand history. Nobody else is told, also not who watches, who was shown somebody's cards or the logs. At the showdown only the final hands open.
   - All-in hands stay closed until the last pass, and running it twice is asked after it. In a flip nothing is passed. Eight players at most.
+- The short name of Tic Tac Drawmabacc is Tic Tac Draw Bacc: without the draw in it nobody expected one. On a phone two squares leave no room for the parts, so the call at the deal says them: "Omaha + Draw + Bacc".
 - Tic Tac Drawmabacc: Drawmabacc on the square. Five cards, pot limit: bet, four corners, bet, the draw, four edges, bet, the centre, bet. A third each for the best two cards with one line, the five cards
   held, and baccarat with the three cards that line hand leaves. Nobody can be bust. Never run twice, six players at most.
 - Draw in these five games: once, after the betting on the flop or the corners, in turn from the left of the button, also all in. A single card may be taken open: keep it, or refuse it for a final one
@@ -374,6 +376,7 @@ who is not a member.
 - The end of a hand: the winner's best five come to the middle with the name of the hand and go back, one part, board or side pot after the other; then everybody who put chips in sees won minus put in
   until the next deal (an uncalled bet is neither). Small marks at the plate say which parts you got. On the square a line goes through the winning three. Without motion the cards are only lit.
 - The line under your cards in the Tic Tac games says what you are sure of: with one card to come the worst that can still happen, after the corners what any two cards of a line already make.
+- Your own best line on the square is lit, quietly, from the first line that is complete until the hand is over; on two squares one in each. Your own two cards too, on two squares only when both take the same. Not after a fold.
 - EV: when every hand still in lies open and board cards are to come, each player's plate shows the chips they get back on average, over all parts of a split pot, each side pot they are in, and both boards.
   The browser works it out (`static/chances.js`) from the open cards alone: every board from the flop on, 20,000 sampled ones before it. Cards refused in an open draw are out of the deck.
   Never from the server or the deck. In the draw games nothing is shown before the last draw: the hands are still closed, and what somebody would throw away is their own decision.
@@ -418,14 +421,14 @@ who is not a member.
     With a part of a pot in a hand nobody won (a chop, a third, a side pot) it neither grows nor ends. By simulation, with everybody in to the end, it pays 4 times in 100 hands of Hold'em with five players, 5 with four and 10 with three; on two boards and in Drawmaha, where nobody wins most hands, 0.1, 0.3 and 2.
     A hand in which everybody folds counts: most streaks have at most one of those. A hand its holder is not dealt in ends it only if somebody wins it. Flips and rounds with a bank do not count. Leaving ends it; a restart does not.
     From two wins on the seat has a flame with the number, what the next win costs whoever looks ("3rd costs you 50"), in the same quiet box as the marks of squid: with an edge of its own people took it for a turn. Below the result it is said once that a streak has begun, who ended one, or that it is over:
-    a page that comes later in that hand still says that it has begun, but not who ended one. `tools/check_streak.py` checks it.
+    a page that comes later in that hand still says that it has begun, but not who ended one. `tools/check_streak.py` checks it. A tap on the flame says how a hand is won and when the streak ends.
   - These two are paid from the stack at once, first the card, then the streak; what somebody has not in front of them comes from their bankroll (see Debts).
-  - Stand-up, `side` `stand`: everybody in the round starts standing, who wins the biggest share of the main pot sits down (see below), the last one standing pays each other player in the round.
+  - Stand-up, `side` `stand`: everybody in the round starts standing, who wins the biggest share of the main pot sits down (see below), the last one standing pays each other player in the round. The question before it starts begins with "Win the biggest share of the main pot to sit down."
   - Squid, `side` `squid`: one squid a hand, in every game, for who wins it (see below). Nobody did: it stays, and the next hand is for one more, as far as there are any. A round has `squids` of them, one player can win many, and the table shows how many are left.
     0 is Auto: two more than players when the round starts, and it stays that number. By the hands of bots that is about 5 hands with four players, 8 with six and 10 with eight, and 1.2, 2 and 2.4 pay. A hand won by somebody outside the round leaves the squid where it is. The round ends when all are gone, or when one player alone has none. Everybody without one pays each other player the amount for each of their squids, so the most to lose is number x amount. If everybody has one nobody pays.
   - Stand-up asks who won the biggest share of the main pot, over all its parts, boards and runs together. Side pots do not count, so who is all in for less can sit down too. If some won as much, all of them sit down, unless nobody would be left standing: then nobody does ("A tie, nobody sits down" below the result),
     and if the winner sits already or is not in the round, nobody new does. It is counted in shares, so an odd chip decides nothing. When everybody else folds the last one has the pot. `most_of_main` in poker/table.py, `state.winner.most`.
-    By the hands of bots over a mix of split games a round is then about 3.5 hands with four players and 7 with six (it was 7 and 17 when it took more than half of the main pot, and would be 6 and 13 if nobody sat down in a tie). In three of ten of those hands two won exactly as much, as half of the pot is on each board or part.
+    By the hands of bots over a mix of split games a round is then about 3.4 hands with four players and 6.3 with six (it was 7 and 17 when it took more than half of the main pot, and would be 6 and 13 if nobody sat down in a tie). In three of ten of those hands two won exactly as much, as half of the pot is on each board or part.
   - For squid and the hot streak a hand is won by who gets more than half of the main pot, over all its parts, boards and runs together. Exactly half is nobody's. Side pots do not count, an uncalled bet goes back and is no pot, and when everybody else
     folds the last one wins. It is counted in shares, not in chips: an odd chip never decides. `hand_winner` in poker/table.py is the one place for this; `state.winner.seat` tells the page. After a hand nobody won the page adds
     "No majority, the squid stays" below the result. "Scoops" in the result means more: every pot, part, board and run. Hands for teams, flips and rounds with a bank count for neither.
@@ -503,6 +506,7 @@ who is not a member.
   - Blackjack: two packs, shuffled for each round. Players' cards lie open, the bank's second one not. The bank looks for a blackjack at once, and stands on every 17. A blackjack pays 3 to 2, and bets are even amounts so that nothing is rounded. Double on any first two cards,
     also after a split; split once, any two cards of the same worth, split aces are played on, and 21 after a split is no blackjack. The bank can always pay a double or split. No insurance, no surrender, no part doubles.
     One after another from the left of the button with the usual clock; out of time or gone: stand, and as in a hand they sit out. The bank decides nothing.
+    In somebody's first three rounds in a browser Book is the white button. The line that asks for bets names the bank.
     The button Book makes the best move by these very rules, whatever may be done, and says which. It goes by nothing but the player's own cards and the bank's open one: `book` in poker/house.py looks it up in `poker/book21.txt`, which
     `tools/bank_odds.py --book` works out ahead for every hand. Playing only by it is the best play below, and the bots do.
   - Baccarat: punto banco with one pack and the usual third cards. One bet each, paid as in a casino. Player pays 1 to 1. Banker pays the same less 5 % commission (`FEE`), which stays with the bank. A tie
@@ -571,6 +575,11 @@ who is not a member.
   price changes. None of them ever puts a whole stack in without asking. Held in the browser and sent only when the turn
   comes, after a random delay of about 1 to 3 seconds, so others cannot tell.
 - Every action has a key. Sounds are layered from studio recordings (design/sounds/mix.py), never synthesized. A sound means "look here": your turn, time running low, bets, new board cards. Other players' folds, checks and calls are quiet. No sounds for dealing, collecting the pot or interface taps.
+- A turn that nobody seems to notice is said once more (`static/remind.js`): after 10 seconds without a press the same sound, and the buttons pulse twice (not with reduced motion). It goes for a turn, a pass or throwing cards away, a draw, bids, a hand against
+  the bank and picking the game; not for an auction pick, which has 5 seconds. Moving the mouse, scrolling or typing in the chat puts it off, a press at the table ends it. Not twice, not after "Everybody waits for you", not when the warning of the last 8 seconds is about to come, and silent with the sound off.
+- The first hand of a game in this browser says what it is, in one line of plain words where the name of your hand stands, until the flop or your first action (`inShort` in static/evening.js). Never again after that. Rounds with a bank and auctions have two lines above the table: there the amounts of a bid lie over the place on a phone.
+- Who asked for chips and got a no reads it beside their seat for a minute, or until they tap it: "The host said no to 2,000 more" (`you.no_chips`). Nobody else is told, there is no sound, and it is not saved.
+- U turns amounts into big blinds. The first time in a browser it says the way back.
 - The host, or the stand-in, may sit somebody out from the next hand and deal them in again. They see who did it and can come back by themselves.
 - Kick or leave mid-hand folds first. Stack changes wait for the hand to end.
 

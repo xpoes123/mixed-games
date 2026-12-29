@@ -51,6 +51,7 @@ MAX_REMEMBERED = 200  # declined and returning visitors
 MAX_EVENTS = 2000  # game log events waiting to be written; more pile up only while the log cannot be written
 MAX_GONE = 100  # ledger lines of people who left; older ones are added together
 DECLINE_WAIT = 300
+NO_CHIPS = 60  # so long the page of whoever asked for chips knows of the host's no
 DECLINED_AGAIN = 1800  # from the second no on, until somebody lets them in
 KICK_WAIT = 300
 BACK_SECONDS = 12 * 3600  # "tonight": so long somebody who got up by themselves gets a seat back without asking
@@ -520,6 +521,10 @@ class RequestId(Msg):
     request: Id
 
 
+class Decline(RequestId):
+    same: bool = False  # the same person asks from another device too: this request goes, and nobody is shut out
+
+
 class Target(Msg):
     person: Id
 
@@ -700,7 +705,7 @@ COMMANDS: dict[str, tuple[str, type[Msg]]] = {
     "bankroll": ("member", Bankroll),
     "top_up": ("member", TopUp),
     "approve": ("approve", Approve),
-    "decline": ("approve", RequestId),
+    "decline": ("approve", Decline),
     "wait_first": ("approve", RequestId),  # the wait list: `request` is what they came with
     "wait_off": ("approve", RequestId),
     "rebuy_answer": ("approve", RebuyAnswer),
@@ -1018,6 +1023,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         self.own_until: float | None = None
         # Memory only too: the board cards that would have come, until the next deal. The rest of the deck is gone.
         self.hunt: list[dict] = []
+        self.no_chips: dict[str, dict] = {}  # person id -> {"amount", "by", "until"}: the host's no to more chips, for their own page only. Memory only
         self.hunt_dice: list[dict] = []  # Crayfish: the dice that were not thrown. Kept like the cards: memory only, until the next deal
         self.luggage: dict[str, list] = {}  # memory only, until the move or two minutes: id -> [SHA-256 of the transfer secret, expires, how their page is set up]
         self.news: dict | None = None  # memory only: what the host changed last, for a notice
@@ -2031,11 +2037,18 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         view = self.hand.view(None)  # poker, a round with a bank or open-face
         return next((s["stack"] for s in view["players"] if s["seat"] == p.seat), 0)
 
-    def _do_decline(self, p: Person, m: RequestId, now: float) -> None:
-        r = self.requests.pop(m.request, None)
+    def _twin_request(self, r: dict) -> bool:
+        """Is somebody else at the door under the same name?"""
+        return not r["replaces"] and any(x is not r and not x["replaces"] and same_name(x["name"], r["name"]) for x in self.requests.values())
+
+    def _do_decline(self, p: Person, m: Decline, now: float) -> None:
+        r = self.requests.get(m.request)
         if not r:
             raise Refused("no_request")
-        self._refuse(r["token"], now + (DECLINE_WAIT if not self.declined.get(r["token"], (0,))[0] else DECLINED_AGAIN), count=1)
+        if m.same and not self._twin_request(r):
+            raise Refused("illegal")
+        del self.requests[r["id"]]
+        if not m.same: self._refuse(r["token"], now + (DECLINE_WAIT if not self.declined.get(r["token"], (0,))[0] else DECLINED_AGAIN), count=1)
         self._record(now, "decline", request=r["id"], by=p.id)
 
     def _do_kick(self, p: Person, m: Target, now: float) -> None:
@@ -2051,7 +2064,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
 
     def _do_set_stack(self, p: Person, m: SetStack, now: float) -> None:
         target = self._target(m.person)
-        self.coming = _without(self.coming, target.id)  # the host's word
+        self.coming, self.no_chips = _without(self.coming, target.id), _without(self.no_chips, target.id)  # the host's word
         self._record(now, "set_stack", person=target.id, stack=m.stack, by=p.id)
         if self._in_hand(target):
             target.new_stack = m.stack
@@ -2158,6 +2171,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
             if within and asks:  # the chips need no yes, the rest does
                 self.raises[p.id] = {"limit": asks, "at": now}
         at = now if self.hand or self.next_at is None else max(now, self.next_at)  # while the end is still shown the host's page keeps quiet about it: their time to answer runs from after it
+        self.no_chips = _without(self.no_chips, p.id)
         p.rebuy = {"amount": amount, "at": at, "limit": None if within else asks, "approved": within, "auto": within, "match": m.match}
         self._record(now, "rebuy", person=p.id, amount=amount, limit=m.limit)
         if not self.hand:
@@ -2176,6 +2190,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         if not target.rebuy or target.rebuy["approved"]:
             raise Refused("no_rebuy")  # also the second click, or the second of two approvers
         if not m.ok:
+            self.no_chips = {**self.no_chips, target.id: {"amount": target.rebuy["amount"], "by": None if p.id == self.host else p.name, "until": now + NO_CHIPS}}
             target.rebuy = None
             self._record(now, "rebuy_answer", person=target.id, ok=False, amount=None, by=p.id)
             return
@@ -3960,6 +3975,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
                 "can": [kind for kind, (need, _) in COMMANDS.items() if (self._allowed(me, need, now) or self._fills_in(me, kind, now)) and (self.flips or not kind.startswith("flip_")) and not self._beside_off(kind) and not self._shut(kind) and (not self.over or kind in AFTER)
                         and (kind != "rabbit" or self.hand or self.hunt or self.hunt_dice)],  # nothing to look at: a draw was still to come, or the server restarted
                 "put_out": self.put_out.get(me.id),  # by whom
+                "no_chips": {"amount": no["amount"], "by": no["by"]} if (no := self.no_chips.get(me.id)) and now < no["until"] else None,
                 "held": self._held(me),  # bound in games beside this one, see beside.py
                 "openface": self._openface_own(me, now),
                 "craps": self._craps_own(me),
@@ -4035,6 +4051,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
                  "played_before": r["token"] in self.played,
                  "same_name_as": next((p.id for p in self.people.values()
                                        if p.token and same_name(p.name, r["name"])), None),
+                 "twice": self._twin_request(r),
                  # What this very browser left with. Nothing says which name that was under.
                  "back": back,
                  # Names alone, so only a question to the host.

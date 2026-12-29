@@ -18,7 +18,7 @@ const short = (text, games) => {
   const [name, ...more] = text.replace(DRAWN, "").split(", "), id = games.find((g) => gameName(g) === name), as = id && name.length > 20 ? shortName(id) : name;
   return more.length ? [as, more.includes("double board") && "two boards", more.includes("bomb pot") && "bomb", more.includes("dice bomb") && "dice bomb"].filter(Boolean).join(", ") : `Random game: ${as}`;
 };
-/** "Leo chose Tic Tac Bacc ×2": with the names on the felt, so that it stays above your own cards on a phone. */
+/** "Leo chose Tic Tac Draw Bacc ×2": with the names on the felt, so that it stays above your own cards on a phone. */
 const brief = (text, games) => {
   const m = text.match(/^(.*? chose )(.*?)(, double board)?(, bomb pot)?$/), id = m && games.find((g) => gameName(g) === m[2]);
   return id ? `${m[1]}${shortName(id, !!m[3])}${m[4] || ""}` : text;

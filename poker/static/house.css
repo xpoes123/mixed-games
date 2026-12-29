@@ -76,6 +76,9 @@
 .act21 .hit { background: var(--accent); color: var(--on-accent); }
 .act21 .stand { background: #fff; color: #0d0e10; }
 
+.act21.learns .book { background: #fff; color: #0d0e10; box-shadow: none; }
+.act21.learns .stand { background: #34383f; color: #fff; }
+
 .rounds { margin-top: 20px; }
 .rounds p { padding: 8px 0; border-top: 1px solid #ffffff14; font-size: 14px; line-height: 1.4; }
 .rounds p b, .rounds p span { display: block; }

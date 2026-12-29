@@ -12,6 +12,10 @@ export const NEWS = [
     "Stand-up: the biggest share of the main pot sits down, or all in a tie",
     "Stand-up and squid: a round is paid before a change or Off counts",
   ] },
+  { id: "2026-12-29m", date: "December 29", lines: [
+    "Your first hand of a game says in one line how it works",
+    "Tic Tac: your best line is lit as soon as there is one",
+  ] },
   { id: "2026-12-29k", date: "December 29", lines: [
     "Play with bots: pick how many, and poker or open-face",
   ] },

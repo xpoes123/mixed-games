@@ -2,6 +2,7 @@
 // Everything on screen is set to its final place at once; motion is laid on top. Steps that must follow each other
 // (sweep, flop, show, win) sit in a queue, and a newer state runs whatever is left of it before drawing itself.
 import {snd} from './sound.js';
+import {mountRemind} from './remind.js';
 import {FACES, backOf, cfg, clothOf, isFun, moving, nextLook, onLook, railOf, setLook, stillOf} from './looks.js';
 import {amount, cardText, colourLine, fromBankroll, keys, num, payWords} from './money.js';
 import {ownBets} from './prefs.js';
@@ -1020,7 +1021,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   const call = mountCall(root, stage, {live: t => live(t), sound: () => snd.game(), over: () => baseNote()}), callOf = h => ({hand: h.hand, game: h.game, double: !!h.double, bomb: !!h.bomb, dice: !!h.by_dice, limit: switched(S, h), facts: factsOf(h)});
   const readCall = [() => { const ms = rush || H?.kind == 'flip' ? 0 : call.left(); if (ms) queue.unshift([() => {}, Math.max(20, ms)], readCall); }];
   function newHand(h, log) {
-    call.next(callOf(h), S, shortName(h.game, h.double));
+    call.next({...callOf(h), parts: !g.big && squared(h.game) && double(h) ? partsOf(h.game, {double: true})?.pot.map(x => x.replace(/ 1\/\d$/, '')).join(' + ') : ''}, S, shortName(h.game, h.double));
     const paid = new Map(); log.forEach(e => { if (['blind', 'straddle', 'ante', 'bring_in'].includes(e.type)) paid.set(e.seat, (paid.get(e.seat) || 0) + e.amount); });
     const won = h.done ? result(h)?.won : null; // a flip arrives finished
     return [[() => clearHand(), 250],
@@ -1362,15 +1363,27 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     if (key != sureKey) { sureKey = key; sureOf = {}; }
     return sureOf[part + run] ??= sure(part, H.game, hole, board, [...RANKS].flatMap(r => [...SUITS].map(x => r + x)).filter(c => !seen.has(c)));
   }
+  let intro = ''; // what this game is, in somebody's first hand of it: there until the flop or their first action (evening.js), in the place of the name of their hand
+  /** Where your best line lies, until the hand is over: on two squares one in each, from the first line that is complete. Your own two cards with it, on two squares only when both take the same. */
+  function ownLines(hole) {
+    if (!square || !H || H.done || rEl.length) return;
+    const all = linesOf(H.game), found = (duo ? [1, 2] : [0]).map(run => {
+      const b = bEl.filter(c => c.run == run).map(c => c.code), whole = b.length == square * square, v = whole ? best(H.game, hole, b) : b.length > 3 && (!duo || all.some(L => L.every(i => i < b.length))) ? surely('omaha', run) : null;
+      return v && {own: v.use.filter(x => hole.some(c => id(c) == x)), board: v.use.filter(x => b.some(c => id(c) == x)), line: lineOf(v.use, b, all)};
+    }).filter(Boolean);
+    const same = found.every(x => String([...x.own].sort()) == String([...found[0].own].sort()));
+    marked(found.flatMap(x => [...x.board, ...same ? x.own : []]), found.flatMap((x, n) => (x.line || []).map(i => i + 9 * n)));
+  }
   // What you hold; after a fold, dimmed, what you would have by now.
   function hint() {
-    $('.made').classList.toggle('past', faded); marked([]);
+    const first = intro && H && !H.done && !faded; $('.made').classList.toggle('past', faded); $('.made').classList.toggle('first', !!first); marked([]);
+    if (first) return void ($('.made').textContent = intro);
     if (S.you.watching) return void ($('.made').textContent = 'You are watching');
     const m = me(), q = P[mateOf(H, S.you.seat)], known = q?.ce.length && q.ce.every(c => c.code && c.classList.contains('up')); // your own cards, and your partner's once they lie open
     const hole = [...m.ce, ...known ? q.ce : []].map(c => c.code).filter(Boolean), codesOf = L => L.filter(c => !c.out).map(c => c.code), all = [...bEl, ...rEl];
     const open = all.every(c => c.out || c.classList.contains('up')), hunted = H?.dice ? H.done && !!S.rabbit && !toThrow(H, thrown) : !!rEl.length, after = hunted && all.length == full(H.game) && open, v = !H || !hole.length || after && q && !known ? null : unsure() ? surely('omaha', +duo) : best(H.game, hole, codesOf(after ? all : bEl));
     const past = double(H) && hunted && all.length == 2 * full(H.game) && open, mineOn = n => (past ? all : bEl).filter(c => !c.run || c.run == n);
-    if (unsure() && !faded && !duo && hole.length) { const u = surely('omaha').use; marked(u, lineOf(u, codesOf(bEl), linesOf(H.game))); }
+    if (hole.length && !faded) ownLines(hole);
     if (splitOf(H?.game)) {
       const boards = !hole.length || cutOf(H.game) && !m.cut ? [] : after ? [all] : two ? [1, 2].map(mineOn) : [bEl], brief = two && (!g.big || splitOf(H.game)?.length > 3);
       const said = splitOf(H.game).filter((x, _, L) => x != 'few' || !L.includes('points')).flatMap(part => { // on a phone two boards leave room for the kind of hand only
@@ -1655,7 +1668,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     clearTimeout(opens); opens = setTimeout(toColour, free() ? 360 : 0); // two taps are a check
   });
   /** One thing at a time: a hint waits until nothing else asks or tells you something. */
-  const nothingAsked = () => !msg.t && !msgBase && !P.some(p => !p.i && p.bet) /* your own chips lie where the words go: another hand will do */ && !document.querySelector('#notices .notice');
+  const nothingAsked = () => !intro && !msg.t && !msgBase && !P.some(p => !p.i && p.bet) /* your own chips lie where the words go: another hand will do */ && !document.querySelector('#notices .notice');
   function colourMarks() {
     colourBox.update(); const can = mayColour(); $('.flop').hidden = !can;
     if (!can && msg.t && msg.firstChild.textContent.endsWith('red or black flop')) { clearTimeout(msg.t); baseNote(); } // too late for it
@@ -1896,9 +1909,15 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
 
   /* every action has a key */
   const cycle = (k, what) => note(`${what}: ${nextLook(k)}`);
+  /** Pressed by accident it changes every number on the table: the first time it says the way back. */
+  function bigUnit() {
+    const name = nextLook('unit'); let told = true;
+    if (cfg.unit == 'bb') try { told = localStorage.getItem('poker.unit'); localStorage.setItem('poker.unit', '1'); } catch { told = false; }
+    told ? note(`Amounts: ${name}`) : note('Amounts in big blinds. U changes back.', 4000);
+  }
   const step = n => canRaise() && setVal(val + n * bigBlind, 'drag'), up = e => step(e.shiftKey ? 5 : 1), down = e => step(e.shiftKey ? -5 : -1);
   const KEYS = {f: () => selling() ? sell(false) : turn ? act('fold') : plan('fold'), c: () => selling() ? sell(true) : turn ? act('call') : $('.dr').hidden ? plan('call') : drawIt(), y: () => turn ? early() && aimed('any') : plan('any'), r: () => $('.rabbit').hidden ? canRaise() && B.raise.click() : $('.rabbit').click(),
-    o: () => outs.on() ? outs.toggle() : mix(true), z: () => peel.mine() ? peel.press(true) : takePeel(), enter: exact, m: mute, g: e => cycle(...e.shiftKey ? ['felt', 'Felt colour'] : ['cloth', 'Felt']), b: () => cycle('pat', 'Card back'), d: () => picking() || drawSoon() && !$('.dn').hidden ? drawIt(false) : cycle('deck', 'Suit colours'), u: () => cycle('unit', 'Amounts'), x: () => FACES.length && cycle('face', 'Cards'), arrowup: up, arrowright: up, arrowdown: down, arrowleft: down};
+    o: () => outs.on() ? outs.toggle() : mix(true), z: () => peel.mine() ? peel.press(true) : takePeel(), enter: exact, m: mute, g: e => cycle(...e.shiftKey ? ['felt', 'Felt colour'] : ['cloth', 'Felt']), b: () => cycle('pat', 'Card back'), d: () => picking() || drawSoon() && !$('.dn').hidden ? drawIt(false) : cycle('deck', 'Suit colours'), u: bigUnit, x: () => FACES.length && cycle('face', 'Cards'), arrowup: up, arrowright: up, arrowdown: down, arrowleft: down};
   for (const i of [1, 2, 3, 4, 5, 6, 7]) KEYS[i] = () => i == 3 && !$('.letflip').hidden ? letFlip() : S?.you.watching && $('.letflip').hidden ? kept() && i < 3 && sitDown(i == 1 ? 'sit' : 'pass') : auctioning(H) && !bidding() ? auction.press(i - 1) : !$('.join').hidden ? i < 3 && join(i == 1) : !$('.unflip').hidden ? i == 2 && unflip() : !$('.buy').hidden ? i < 3 && buy(i == 1) : picking() ? pick(me().ce[i - 1]) : deciding() ? i < 3 && keepIt(i == 1) : !$('.twice').hidden ? i < 3 && answer(i == 2) : turn ? canRaise() && root.querySelectorAll('.p')[i - 1]?.click() : pick(me().ce[i - 1]);
   on(window, 'keyup', e => { if (e.key.toLowerCase() == 'z') peel.press(false); });
   on(window, 'keydown', e => {
@@ -1963,8 +1982,15 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   function lastOne(silent) {
     const only = () => { const h = S?.hand, L = S?.passing && h && !h.done ? h.players.filter(p => 'ready' in p) : [], open = L.filter(p => !p.ready); return L.length > 1 && open.length == 1 && open[0].person == S.you.id && picking() ? `${h.hand} ${h.street}` : null; }, now = only();
     if (!now || now == lastFor) return;
-    lastFor = now; clearTimeout(lastT); if (!silent) lastT = setTimeout(() => { if (!bye.signal.aborted && only() == now) { snd.turn(); buzz([12, 60, 12]); live('Everybody waits for you'); } }, Math.max(0, 3000 - (performance.now() - t0)));
+    lastFor = now; clearTimeout(lastT); if (!silent) lastT = setTimeout(() => { if (!bye.signal.aborted && only() == now) { remind.said(); snd.turn(); buzz([12, 60, 12]); live('Everybody waits for you'); } }, Math.max(0, 3000 - (performance.now() - t0)));
   }
+  /** What waits for you: your turn in any form, also a pass, a draw or a pick, a hand against the bank, and the choice of the next game. */
+  const waiting = () => turn ? turn.key : queue || $('.choose').querySelector(':scope > :not([hidden])') == null ? '' : S?.choosing?.yours ? 'game ' + S.choosing.deadline : S?.house?.legal ? 'bank ' + S.house.hand : '';
+  const remind = mountRemind({root, key: waiting, signal: bye.signal, late: () => !!clock && clock.p.seat == S.you.seat && (clock.alerted || clock.t.deadline - serverNow() < 11e3), again() {
+    snd.turn(); if (!cfg.mute) buzz([12, 60, 12]); if (calm) return;
+    const L = turn && !bar.classList.contains('wait') ? [$('.go')] : root.querySelectorAll('.pills button:not([hidden]), .choose .act21:not([hidden]) .a:enabled, .choose .question:not([hidden]) .doit > button');
+    for (const e of L) e.animate([{scale: 1}, {scale: 1.035}, {scale: 1}], {duration: 420, iterations: 2, easing: 'ease-in-out'});
+  }});
   /** Puts the right buttons on screen for the newest state. Only one set exists at a time. */
   function controls(silent = quiet) {
     const h = S.hand, m = h && !h.done && h.players.find(x => x.seat == S.you.seat && x.person == S.you.id), key = keyOf(S);
@@ -2014,8 +2040,8 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     const due = S.rebuys?.find(r => r.person == S.you.id), line = $('.later .mine'), words = due ? due.approved ? `+${fmt(due.amount)} next hand` : `Asked for ${fmt(due.amount)}` : '';
     if (line.hidden == !!due) { line.hidden = !due; if (g && btnSeat != null) put(btn, ...buttonAt(P[btnSeat].i)); } if (due && line.firstChild.textContent != words) { line.firstChild.textContent = words; } if (!due) line.firstChild.textContent = '';
     // What came from your bankroll in the hand or round that just ended: there until you press it or the next one begins.
-    const sum = queue || house.busy() || ofc.busy() ? 0 : fromBankroll(S, S.you.id), id = `${(S.house || S.ofc || S.hand)?.hand} ${sum}`, bill = $('.later .owed'), told = sum && id != owedSeen ? `${fmt(sum)} came from your bankroll. Bought in: ${fmt(S.ledger?.find(r => r.person == S.you.id)?.bought_in ?? 0)}.` : '';
-    bill.hidden = !told; bill.key = id; if (bill.firstChild.textContent != told) bill.firstChild.textContent = told;
+    const no = S.you.no_chips, sum = queue || house.busy() || ofc.busy() ? 0 : fromBankroll(S, S.you.id), id = sum ? `${(S.house || S.ofc || S.hand)?.hand} ${sum}` : 'no ' + JSON.stringify(no), bill = $('.later .owed'), told = id == owedSeen ? '' : no && !sum ? `${no.by || 'The host'} said no to ${fmt(no.amount)} more.` : sum ? `${fmt(sum)} came from your bankroll. Bought in: ${fmt(S.ledger?.find(r => r.person == S.you.id)?.bought_in ?? 0)}.` : '';
+    bill.classList.toggle('no', !sum); bill.hidden = !told; bill.key = id; if (bill.firstChild.textContent != told) bill.firstChild.textContent = told;
     // Without any on the way, the button for them is in the same place. Not while Rebuy is there, below or in a notice.
     $('.later .add').hidden = !!due || !$('.buy').hidden || !mayAdd(S) || !(live || inRound(S) || seat?.stack);
     for (const p of P) p.el.classList.toggle('adds', p == me() && !$('.later .add').hidden); // a press on your own chips does it too
@@ -2157,7 +2183,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
       const open = i => bEl.filter(c => (!c.run || c.run == i + 1) && c.classList.contains('up')).length; // after a fold nothing more is due
       return (H.boards || [H.board]).some((b, i) => open(i) < (H.done ? b.length : full(H.game))) || toThrow(H, thrown) ? H.players.filter(p => !p.folded && !P[p.seat].stack).map(p => p.person) : [];
     },
-    bent: m => { if ((S?.hand || S?.house)?.hand == m.hand) peel.bent(m.at); }, update, mute, holds: call.holds, see: toSee, sell: () => sellCard(), colours: toColour, unsee: () => seeBox.close() || sellBox.close() || colourBox.close(), busy: () => !!queue || house.busy() || ofc.busy(), key: e => ofc.key(e) || house.key(e), hurry, note,
+    bent: m => { if ((S?.hand || S?.house)?.hand == m.hand) peel.bent(m.at); }, update, mute, intro: t => { if (t == intro) return; intro = t; if (S && g) hint(); }, holds: call.holds, see: toSee, sell: () => sellCard(), colours: toColour, unsee: () => seeBox.close() || sellBox.close() || colourBox.close(), busy: () => !!queue || house.busy() || ofc.busy(), key: e => ofc.key(e) || house.key(e), hurry, note,
     destroy() { bye.abort(); shown?.disconnect(); call.end(); house.destroy(); ofc.destroy(); side.destroy(); stopLooking(); ro.disconnect(); clearTimeout(timer); clearInterval(tickT); clearInterval(askT); clearTimeout(auto?.t); clearTimeout(msg.t); P.forEach(p => clearTimeout(p.tm)); queue = null; endTurn(); root.replaceChildren(); root.classList.remove('ptable'); },
   };
 }

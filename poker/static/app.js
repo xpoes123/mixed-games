@@ -13,7 +13,7 @@ import { isHidden } from "./hide.js";
 import { askPicture, mountPictures } from "./picture.js";
 import { dealtIn, midway, wantsBet } from "./house.js";
 import { rulesOf, showRules } from "./rules.js";
-import { lastRound, lastWords, mountFirst, timeUp } from "./evening.js";
+import { inShort, lastRound, lastWords, mountFirst, timeUp } from "./evening.js";
 import { dayOf, isOver, overPage, ownNet } from "./over.js";
 import { mountNews } from "./news.js";
 import { askAlone, askMatch, matchNews, matchNotices, pageOf, termWords } from "./facedoor.js";
@@ -424,7 +424,7 @@ async function enter() {
   const send = (type, fields) => {
     if (type === "leave" && !fields?.after) r.leaving = true;
     const gone = r.leaving && type === "leave" && r.state?.you.watching && r.state.table.host === r.state.you.id; // the table keeps them as a watcher who is not there
-    if (type === "act" || type === "bid" || type === "ofc_set") r.first.done();
+    if (type === "act" || type === "bid" || type === "ofc_set") { r.first.done(); r.table.intro(""); }
     const answer = r.conn.send(type, fields);
     ux.sent(type, fields, answer);
     return answer.then((x) => { if (gone && room === r) ended({ why: "left" }); return x; }).catch((e) => { if (e.message !== "closed") r.leaving = false; throw e; });
@@ -639,7 +639,7 @@ $("game").onclick = () => { if (room?.state && paidLine(room.state.table, room.s
 function drawTop(s) {
   const [name, stakes, more] = $("game").children, t = s.table, drawing = room.choose.drawing(), chance = t.choice === "random" && t.games.length > 1;
   const id = drawing && s.hand && !s.hand.done || undrawn(t) && !s.hand && !s.house && !s.ofc ? "random" : (s.hand || s.house || s.ofc || t).game; // the result on the table belongs to the hand before
-  const say = (g, double = comesDouble(t, g)) => g === "drawmaha49" && innerWidth < 500 ? `Maha 49${double ? " ×2" : ""}` : innerWidth < 900 || canPick(s) || gameName(g, double).length > 20 ? shortName(g, double) : gameName(g, double); // notices stand right of it. On a phone the 49 would be cut off
+  const say = (g, double = comesDouble(t, g)) => g === "drawmaha49" && innerWidth < 500 ? `Maha 49${double ? " ×2" : ""}` : g === "tictacbacc" && double && innerWidth < 380 ? "Tic Draw Bacc ×2" : innerWidth < 900 || canPick(s) || gameName(g, double).length > 20 ? shortName(g, double) : gameName(g, double); // notices stand right of it. On a phone the 49 would be cut off, or the ×2
   const flip = s.hand?.kind === "flip" && Math.max(...s.hand.log.map((e) => (e.type === "ante" ? e.amount : 0))); // who has fewer chips puts in less
   name.textContent = flip ? `Flip for ${num(flip)}` : say(id, s.hand ? s.hand.double : comesDouble(t, id));
   stakes.textContent = flip ? "" : `${num(t.stakes.small_blind)}/${num(t.stakes.big_blind)}`;
@@ -709,7 +709,7 @@ function higher(s) {
 }
 const deepKey = () => `poker.deep:${code}`, deepSaid = () => { try { return Date.now() - (localStorage.getItem(deepKey()) || 0) < HOUR; } catch { return true; } }, sayDeep = () => { try { localStorage.setItem(deepKey(), Date.now()); } catch { /* storage blocked */ } };
 const pickName = ({ you: { pick: p }, table: t }) => (p.bomb === "dice" && t.bomb_dice !== "pay" ? "Dice bomb" : `${shortName(p.game, p.double)}${p.bomb === "dice" ? ", dice bomb" : p.bomb ? ", bomb" : ""}`);
-function noticesFor(s) {
+function noticesFor(s, lines) {
   const can = (c) => s.you.can.includes(c), out = [], { send } = room;
   const me = s.people.find((p) => p.id === s.you.id), host = s.people.find((p) => p.id === s.table.host);
   const add = (key, words, ...actions) => out.push({ key, words, actions: actions.filter(Boolean) });
@@ -733,13 +733,13 @@ function noticesFor(s) {
     if (r.replaces) continue;
     const old = askedAgo(r.at, room.clock.now()), add = (key, words, ...actions) => out.push({ key, words: old + words, actions });
     const line = !s.table.credit && r.limit > r.stack ? `, and asks for a credit line of ${num(r.limit)}` : "";
-    const twin = s.people.find((p) => p.id === r.same_name_as), no = ["Decline", go("decline", { request: r.id }), "", "no"];
+    const twin = s.people.find((p) => p.id === r.same_name_as), no = r.twice ? ["Same person", go("decline", { request: r.id, same: true }), "", "no"] : ["Decline", go("decline", { request: r.id }), "", "no"]; // the first of two requests under one name: the later one stays
     const more = [r.outside && `That is ${beyond(r.outside, s.table)}.`, r.note && `"${r.note}"`, r.back?.with ? "" : r.back ? `Was here before and left with ${num(r.back.stack)}.` : r.played_before && "Has played here before.",
       !r.back && r.near?.length && `Is it ${s.ledger.find((x) => x.person === r.near[0])?.name}, who left?`].filter(Boolean).join(" ");
     const approve = ["Approve", go("approve", { request: r.id }), "white", "yes"], who = r.watching ? `${r.name}, who is watching,` : r.name;
     if (r.watch && !twin) add(`r${r.id}`, `${r.name} wants to watch. ${more}`, no, approve);
     else if (r.refused) add(`r${r.id}`, `${r.name} asked for a seat already taken. ${twin?.name || "The player"} said it is not them.`, no, ["Look", () => room.panel.open("players"), "white"]);
-    else if (r.wants_back && twin) add(`r${r.id}`, `${twin.name} wants their seat back, on another device.${can("kick") ? "" : ` Only ${host?.name} can give it.`}`, [`Not ${twin.name}`, no[1], "", "no"],
+    else if (r.wants_back && twin) add(`r${r.id}`, `${twin.name} wants their seat back, on another device.${can("kick") ? "" : ` Only ${host?.name} can give it.`}`, [`Not ${twin.name}`, go("decline", { request: r.id }), "", "no"],
       can("kick") ? ["Give it back", () => askGiveSeat(send, r, twin), "white", "yes"] : ["Look", () => room.panel.open("players"), "white"]);
     else if (r.wants_back && !r.back?.with) add(`r${r.id}`, `${r.name} wants a seat back but has none. ${more}`, no, ["Look", () => room.panel.open("players"), "white"]);
     else if (twin) add(`r${r.id}`, `${r.name} wants to come in. ${twin.name} is already seated.`, no,
@@ -811,7 +811,6 @@ function noticesFor(s) {
   const up = s.table.host === s.you.id && can("settings") && s.table.status === "playing" && !midway(s) && !s.flip && !s.choosing?.yours && !deepSaid() && higher(s);
   if (up) add("deep", `Stacks are deep. Raise the blinds to ${num(up.small_blind)}/${num(up.big_blind)}?`, ["Not now", () => { sayDeep(); drawNotices(room.told); }],
     ["Raise blinds", async (e) => { if (await run(send("settings", { stakes: { ...s.table.stakes, ...up } }), e.currentTarget)) { sayDeep(); drawNotices(room.told); } }, "white"]);
-  const lines = !s.ofc && room.first.get(s); // those rows say it themselves
   if (lines) out.push({ key: "first", words: lines.join(" "), lines, actions: [], tap: () => { room.first.done(); drawNotices(room.told); } });
   return out;
 }
@@ -819,7 +818,8 @@ function noticesFor(s) {
 setInterval(() => { if (room?.told?.requests?.length) { drawNotices(room.told); room.panel.update({ ...room.told, now: room.clock.now() }); } }, 30_000); // how long ago they asked
 function drawNotices(s) {
   const box = $("notices"), old = new Map([...box.children].map((n) => [n.id, n]));
-  const news = room.news.line(s), list = [...noticesFor(s), ...(news ? [news] : [])];
+  const news = room.news.line(s), first = s.ofc ? null : room.first.get(s), beside = s.hand && !s.hand.auction, list = [...noticesFor(s, !beside && first), ...(news ? [news] : [])]; // the rows of open-face say it themselves
+  room.table.intro(first && beside ? inShort(s.hand.game) : ""); // beside your cards, whatever else is said up here. On a phone the bids of an auction lie there
   const nodes = list.map((n) => {
     const shape = JSON.stringify([n.words, n.under, n.actions.map((a) => a[0])]), id = `n-${n.key}`, was = old.get(id);
     if (was?.shape === shape) return was;

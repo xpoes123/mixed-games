@@ -29,7 +29,7 @@ export const GAMES = { nlhe: "No Limit Hold'em", pineapple: "Crazy Pineapple", p
   sobacc: "SOHE Omahabac", sojack: "SOHE Omahajack", sodraw: "SOHE Drawmaha", sodrawbacc: "SOHE Drawmabacc", tictac: "Tic Tac Tomaha", tesseract: "Tic Tac Tesseract", auction: "Auction Hold'em", auctionplo: "Auction Omaha", auctionbacc: "Auction Drawmabacc", crayfish: "Crayfish",
   drawmaha: "Drawmaha", drawmaha49: "Drawmaha 49", omahabac: "Omahabac", omahajack: "Omahajack", drawmabacc: "Drawmabacc", drawmajack: "Drawmajack", tictacbacc: "Tic Tac Drawmabacc", pass49: "Omaha 49 Pass", teamplo: "Team Pot Limit Omaha", bigo: "Big O", irish: "Irish" };
 const NOT_YET = []; // games the table cannot play yet
-const SHORT = { nlhe: "Hold'em", pineapple: "Crazy Pineapple", plo: "PLO", plo5: "PLO5", plo6: "PLO6", sohe: "SOHE", tictac: "Tic Tac", tesseract: "Tesseract", auction: "Auction", auctionplo: "Auction PLO", auctionbacc: "Auction Bacc", tictacbacc: "Tic Tac Bacc", pass49: "Pass 49", teamplo: "Team PLO", bigo: "Big O", irish: "Irish", blackjack: "Blackjack", baccarat: "Baccarat", ofc: "Open-face", random: "Random" };
+const SHORT = { nlhe: "Hold'em", pineapple: "Crazy Pineapple", plo: "PLO", plo5: "PLO5", plo6: "PLO6", sohe: "SOHE", tictac: "Tic Tac", tesseract: "Tesseract", auction: "Auction", auctionplo: "Auction PLO", auctionbacc: "Auction Bacc", tictacbacc: "Tic Tac Draw Bacc", pass49: "Pass 49", teamplo: "Team PLO", bigo: "Big O", irish: "Irish", blackjack: "Blackjack", baccarat: "Baccarat", ofc: "Open-face", random: "Random" };
 export const RANDOM = "random"; // in place of a game: drawn just before the deal
 export const twice = (id) => !!gameOf(id)?.double; // can be dealt with two boards when somebody asks for it: recipes.js
 const listed = (L) => L.join(" or ");
@@ -134,14 +134,14 @@ export function keyed(root, items, key, make) {
 }
 
 let toastTimer, skew = 0; // skew: the server's clock minus ours
-export function toast(message) {
+export function toast(message, ms = 4000) {
   const box = document.getElementById("toast");
   box.textContent = message;
   // A modal dialog is in the top layer, so the message has to be there too.
   if (box.showPopover) { if (box.matches(":popover-open")) box.hidePopover(); box.showPopover(); }
   box.classList.add("on");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(hush, 4000);
+  toastTimer = setTimeout(hush, ms);
 }
 export function hush() {
   const box = document.getElementById("toast");
@@ -828,7 +828,7 @@ function playersView(send, code, now, log) {
       if (same.value && !sameField.hidden) extra.line = same.value;
       run(send("approve", { request: r.id, stack, ...extra }), e.currentTarget, "", extra.name && { invalid: NAME });
     }, "btn white");
-    const no = button("Decline", (e) => run(send("decline", { request: r.id }), e.currentTarget));
+    const no = button("", (e) => run(send("decline", { request: r.id, ...(r.twice && { same: true }) }), e.currentTarget));
     const give = button("", () => askGiveSeat(send, r, now().people.find((p) => p.id === r.same_name_as)), "btn wide");
     const form = el("div", {}, el("div", { class: "two" }, field("Chips", chips), field("Credit line", top)), sameField, before, seatField);
     const pair = el("div", { class: "pair" }, no, yes);
@@ -870,6 +870,7 @@ function playersView(send, code, now, log) {
         renameField.hidden = !twin || !!r.replaces;
         yes.hidden = !!r.replaces;
         seatField.hidden = s.full;
+        text(no, r.twice ? "Same person" : "Decline");
         text(yes, s.full && !r.watch ? "Put in line" : "Approve");
         form.hidden = yes.hidden || r.watch;
         const near = r.back ? [] : s.ledger.filter((x) => r.near?.includes(x.person)), key = JSON.stringify(near.map((x) => [x.person, x.name]));

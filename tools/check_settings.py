@@ -447,7 +447,7 @@ def phones(pw, size, out):
     p.push()
     p.setting("Games tonight")
     lines = g.locator("#view-games").get_by_text("Small on 2 phones", exact=True)
-    p.need(lines.count() == 2, f"the host's list says it at {lines.count()} games, not at Tesseract and Tic Tac Bacc")
+    p.need(lines.count() == 2, f"the host's list says it at {lines.count()} games, not at Tesseract and Tic Tac Draw Bacc")
     lines.first.scroll_into_view_if_needed()
     p.shot("phones-host-list")
     return p.end()

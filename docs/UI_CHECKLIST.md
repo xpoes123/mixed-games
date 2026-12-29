@@ -65,12 +65,13 @@ Safari, Firefox, a real phone, sound (listen to it), and how motion feels.
 - Run `tools/check_overbet.py`: from pot limit to no limit: exactly the pot, one chip more, all in, a double-click, keys, another amount, the clock, and the call, at five sizes.
 - `check_turn.py`: whose turn it is, at every seat, in the last seconds, in the time bank, away, on three tables, when several are waited for, and played at the speed of bots.
 - `check_menus.py --only short`: the games that stand first and "All games", in the question, your next game and a flip, by hand and with keys.
+- Run `tools/check_hints.py`: what people tripped over: a turn said once more, the first hand of a game, the lit line on the square, a no to chips, the same person twice, who the bank is, Book in the first rounds, the flame, stand-up, and U.
 - `check_streak.py`: the flame of a hot streak at every seat, alone and beside squid or stand-up, what is said when it begins, pays and ends, also with a pot others share, and without motion.
 - `check_table.py --only sides`: the side games. A hand in which nobody won more than half of the main pot says so in a quiet line below the result, on no card, plate or mark; "scoops" stands only where one player won every pot, part and board.
 - Run `tools/check_history.py`: the hand history after 1,000 hands, at five sizes and on a processor four times slower: every number beside a filter worked out a second time, filters together,
 - After every merge: `tools/check_together.py` (rake, side games, bounties and bombs all on; a flip for a stack; coming back with a credit line) and `tools/check_history.py --all-on`. A new thing a table can have on goes into both.
   the order, back to the same place, all hands into a file and in again.
-- Run `tools/check_evening.py`: the first lines of every game's rules lie on nothing and go with a tap or an action; leaving in half an hour, the mark at the seats and the question when it is over; the last round to Settle up; a pause as a guest sees it.
+- Run `tools/check_evening.py`: the line that says what a game is, in somebody's first hand of it, lies on nothing and goes at the flop or with an action; leaving in half an hour, the mark at the seats and the question when it is over; the last round to Settle up; a pause as a guest sees it.
 - Something new that people will notice: an entry at the top of `poker/static/news.js`, then `tools/check_news.py`: the list fits, Got it is in reach, one's own turn goes first, and it is told once.
 - Run `tools/check_back.py`: every way back to a seat on a real server, at five sizes: tab closed, new device with and without a PIN, a name nobody has, a no from the old device, left, removed, and a PIN set from the seat.
 - Run `tools/check_outs.py`: the outs at five sizes, every list worked out a second time, on no card, plate, pot or button. Look at the pictures.
