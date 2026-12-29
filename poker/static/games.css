@@ -101,7 +101,7 @@ button.tile[aria-pressed=true] .liked { fill: #9a6b00; }
 .flip .games:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr); }
 .flip .games > .btn { width: 100%; }
 @media (max-height: 420px) and (orientation: landscape) { /* what the game says beside the games, as in the question */
-  .flip .games:not([hidden]) { grid-template: "list told" auto "random take" auto / minmax(0, 1fr) minmax(0, 1fr); gap: 8px 16px; }
+  .flip .games:not([hidden]) { grid-template: "list told" auto "random take" auto / minmax(0, 5fr) minmax(0, 3fr); gap: 8px 16px; }
   .flip .games > .builder { grid-area: list; }
   .flip .games > .told { grid-area: told; align-content: start; }
 }
@@ -246,7 +246,7 @@ div.foot > :first-child:has(+ [hidden]) { grid-column: 1 / -1; }
 .told.short .gm-sizes.words:has(:nth-child(3):last-child) button { width: auto; padding: 0 8px; }
 .told.short:has(:nth-child(5)) p { font-size: 13px; line-height: 14px; -webkit-line-clamp: 3; }
 .told.short:has(:nth-child(5)) button { width: 48px; }
-@media (max-width: 699px) { .told.short:has(:nth-child(5)) p span { display: none; } }
+@media (max-width: 699px) { .told.short:is(:has(:nth-child(5)), :has(.words > :nth-child(3):last-child[aria-pressed=true])) p span { display: none; } } /* a long name needs both lines */
 @media (max-width: 379px) { .told.short .gm-sizes:has(:nth-child(5)) { gap: 3px; } .told.short:has(:nth-child(5)) button { width: 45px; } }
 .cost { display: grid; align-content: center; flex: 1 1 0; min-width: 0; height: 44px; }
 .question .cost:not([hidden]) ~ .deal { flex: 0 1 auto; font-size: 15px; line-height: 18px; white-space: normal; }

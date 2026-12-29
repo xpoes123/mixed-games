@@ -78,7 +78,7 @@ export function mountBuilder({ pick, ask = () => "", changed = () => {}, numbere
       rows.replaceChildren();
       const e = whole && !isMade() && one.find((x) => x.sizes.length && x.games.includes(now.on)), k = r && whole ? FACTS[orderOf(r).game]?.kin || `${sentenceOf(r)} ${potOf(r)}` : FACTS[now.on]?.kin;
       const words = now.says || (now.on === RANDOM && !whole ? "Any of these games. It is drawn just before the deal." : e ? e.says : `${whole && isTwo(r) ? "Two boards, half the pot on each." : k}${whole && maybeShort(r, now.players, now.twice) ? " Discards can come back." : ""}`);
-      told.replaceChildren(el("p", {}, e && !now.says ? [el("b", {}, shortName(now.on)), el("span", {}, ` ${words}`)] : words), e && !now.says ? el("div", { class: `gm-sizes${e.what === "With" ? " words" : ""}`, role: "group", "aria-label": e.title }, e.sizes.map(([label, id]) => el("button", { type: "button", "data-t": id, "aria-pressed": String(id === now.on), title: gameName(id), onclick: () => put(recipeOf(id)) }, e.sizes.length > 4 && WITH[label] || String(label)))) : "");
+      told.replaceChildren(el("p", {}, e && !now.says ? [el("b", {}, (e.games[0] === now.on ? shortName : spokenName)(now.on)), el("span", {}, ` ${words}`)] : words), e && !now.says ? el("div", { class: `gm-sizes${e.what === "With" ? " words" : ""}`, role: "group", "aria-label": e.title }, e.sizes.map(([label, id]) => el("button", { type: "button", "data-t": id, "aria-pressed": String(id === now.on), title: gameName(id), onclick: () => put(recipeOf(id)) }, e.sizes.length > 4 && WITH[label] || String(label)))) : "");
       focus && (node.querySelector(`[data-t="${focus}"]`) || told.querySelector(`[data-t="${focus}"]`))?.focus();
       return;
     }
