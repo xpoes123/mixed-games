@@ -13,16 +13,9 @@ from test_engine_playouts import rank5
 from test_handfile import needs_node, node as page
 from test_review import CHECK, STATIC, node, play as evening
 from test_run_twice import rig
-from test_split_games import shown_down
+from test_split_games import low, shown_down
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
-
-
-def low(hole, board):
-    """[8, 6, 4, 3, 1], the smallest list is the best, or None."""
-    n = {"A": 1, **{str(i): i for i in range(2, 9)}}
-    all_ = [sorted((n[c[0]] for c in two + three), reverse=True) for two in itertools.combinations(hole, 2) for three in itertools.combinations(board, 3) if all(c[0] in n for c in two + three)]
-    return min((x for x in all_ if len(set(x)) == 5), default=None)
 
 
 def high(hole, board):
@@ -57,9 +50,9 @@ def test_random_hands_pay_the_high_and_the_low():
         tops, bottoms = [high(h, board) for h in holes], [low(h, board) for h in holes]
         assert won["high"] == {i + 1 for i, x in enumerate(tops) if x == max(tops)}
         some = [x for x in bottoms if x]
-        assert won["low"] == ({i + 1 for i, x in enumerate(bottoms) if x == min(some)} if some else set())
+        assert won["low"] == ({i + 1 for i, x in enumerate(bottoms) if x == max(some)} if some else set())
         assert sum(x[2] for x in got) == 360 and (not some or sum(x[2] for x in got if x[0] == "low") == 180)
-        assert all(x[3] == "-".join("A" if c == 1 else str(c) for c in min(some)) for x in got if x[0] == "low")
+        assert all(x[3] == "-".join("A" if c == -1 else str(-c) for c in max(some)) for x in got if x[0] == "low")
         lows += bool(some)
     assert 100 < lows < 200
 
@@ -75,11 +68,11 @@ def test_the_page_and_the_bots_find_the_same_low():
     numbers = []
     for (hole, board), word in zip(spots, said, strict=True):
         x = low(hole, board)
-        assert word == ("-".join("A" if c == 1 else str(c) for c in x) if x else "No low")
+        assert word == ("-".join("A" if c == -1 else str(-c) for c in x) if x else "No low")
         y = odds._low([odds.card(c) for c in hole], odds._lows([odds.card(c) for c in board]))
         assert (x is None) == (y is None)
         numbers += [(x, y)] * (x is not None)
-    assert all((a < b) == (v > w) for (a, v), (b, w) in itertools.combinations(numbers[:120], 2)) and len(numbers) > 200
+    assert all((a > b) == (v > w) for (a, v), (b, w) in itertools.combinations(numbers[:120], 2)) and len(numbers) > 200
 
 
 @needs_node
