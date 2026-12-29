@@ -3,13 +3,14 @@
 import { snd } from "./sound.js";
 
 const EARLY = 350; // a press this soon was meant for what was there before
+const LAST = 500; // ms before the end of your time the lifted card is taken: enough for the way to the server
 /** Is it before the betting still? */
 export const auctioning = (h) => !!h?.auction && !h.done && h.auction.phase !== "over";
 /** Does it wait for your bid? */
 export const wantsBid = (s) => !!s.bid && s.bid.yours == null;
 
 export function mountAuction(k) {
-  let lots = new Map(), wish = null, since = 0, asked = 0; // lots: number -> its card element, for those that nobody has picked. wish: picked before your turn
+  let lots = new Map(), wish = null, since = 0, asked = 0; // lots: number -> its card element, for those that nobody has picked. wish: the one that is lifted, before your turn or on it
   const h = () => k.hand(), a = () => h()?.auction, count = () => (h()?.players.length || 1) + 1;
   const secs = () => Math.max(0, Math.ceil(((a().phase === "picks" ? k.state().timer?.deadline : a().deadline) - k.now()) / 1000));
   const yours = () => k.state().legal?.take, seated = () => h()?.players.some((p) => p.seat === k.state().you.seat && p.person === k.state().you.id);
@@ -28,7 +29,7 @@ export function mountAuction(k) {
     const { rows, cols, w } = best, high = rows * w * 1.4 + (rows - 1) * gap, y = (top + (tag && high <= bottom - tag - top ? bottom - tag : bottom)) / 2, half = (cols * w + (cols - 1) * gap) / 2;
     return { w, half, top: y - high / 2, bottom: y + high / 2, at(lot) {
       const row = Math.floor(lot / cols), here = row < rows - 1 ? cols : n - cols * (rows - 1);
-      return [g.cx + (lot % cols - (here - 1) / 2) * (w + gap), y - high / 2 + w * .7 + row * (w * 1.4 + gap) - (wish === lot ? 7 : 0), 0, 1];
+      return [g.cx + (lot % cols - (here - 1) / 2) * (w + gap), y - high / 2 + w * .7 + row * (w * 1.4 + gap) - (wish === lot ? g.big ? 7 : 3 : 0), 0, 1];
     } };
   }
   function make(lot, card, r) {
@@ -55,21 +56,24 @@ export function mountAuction(k) {
   function mark() {
     const can = seated() && ["bids", "picks"].includes(a()?.phase) && !picked(k.state().you.seat);
     const waits = a()?.phase === "picks" && !yours() && !k.state().you.watching;
-    for (const [lot, e] of lots) { e.classList.toggle("free", !!can); e.classList.toggle("now", !!yours()); e.classList.toggle("waits", waits && wish !== lot); e.classList.toggle("wish", wish === lot); }
+    for (const [lot, e] of lots) { e.classList.toggle("free", !!can); e.classList.toggle("now", !!yours()); e.classList.toggle("waits", waits && wish !== lot); e.classList.toggle("lifted", wish === lot); }
   }
   const settle = () => { const r = room(); for (const [lot, e] of lots) k.mv(e, ...r.at(lot), { ms: 200 }); };
 
-  /** A press on an open card: yours if it is your turn, else noted for then. Only this page knows until it is sent. */
+  /** A press on an open card lifts it, and on your turn a second one takes it. Before your turn a second one puts it back. Only this page knows until it is sent. */
   function press(lot) {
     if (!lots.get(lot)?.classList.contains("free")) return;
-    if (yours() && !k.busy()) return performance.now() - since < EARLY && wish !== lot ? undefined : take(lot);
+    if (lifted() === lot && performance.now() - since > EARLY) return take(lot);
     wish = wish === lot ? null : lot;
     k.buzz(6);
     mark();
     settle();
     k.under();
+    k.buttons();
   }
-  function take(lot) { wish = null; k.buzz(12); k.take(lot); }
+  /** The one the button names: on your turn, not yet taken. */
+  const lifted = () => (yours() && !k.busy() && lots.has(wish) ? wish : null);
+  function take(lot) { wish = null; k.buzz(12); k.take(lot); k.buttons(); }
 
   // ---------- what happened, one after another ----------
 
@@ -92,7 +96,7 @@ export function mountAuction(k) {
         const lot = now.lots?.findIndex((x) => x.seat === e.seat) ?? -1, c = lots.get(lot);
         if (!c) return;
         lots.delete(lot);
-        c.classList.remove("lot", "free", "now", "waits", "wish"); c.onclick = null;
+        c.classList.remove("lot", "free", "now", "waits", "lifted"); c.onclick = null;
         k.give(p, c);
         if (!k.rushing()) snd.fold(k.pan(p), .6);
       }, 420]);
@@ -109,11 +113,19 @@ export function mountAuction(k) {
 
   return {
     steps, draw, press, room,
+    lifted: () => (lifted() == null ? "" : lots.get(wish).code),
+    take: () => { if (lifted() != null) take(wish); },
     /** Something of it is on the table. */
     on: () => auctioning(h()) || lots.size > 0,
     clear() { for (const lot of [...lots.keys()]) gone(lot); wish = null; },
-    /** It is your turn to pick. What you noted goes out after a moment, as if you had just seen it. */
-    turn() { since = performance.now(); mark(); if (wish != null) { const w = wish, t = k.state().turn_id; setTimeout(() => { if (wish === w && lots.has(w) && yours() && k.state().turn_id === t) take(w); }, 250 + 450 * Math.random()); } },
+    /** It is your turn to pick. What you noted goes out after a moment, as if you had just seen it. What you lift from now on, when your time is over. */
+    turn() {
+      since = performance.now();
+      mark();
+      const w = wish, t = k.state().turn_id, later = (f, ms) => setTimeout(() => { if (lifted() != null && k.state().turn_id === t) f(); }, ms);
+      if (w != null) later(() => { if (wish === w) take(w); }, 250 + 450 * Math.random());
+      if (k.state().timer) later(() => take(wish), Math.max(0, k.state().timer.deadline - k.now() - LAST));
+    },
     /** What the plate of this seat says instead of the name. */
     plate(seat) {
       if (!auctioning(h())) return "";

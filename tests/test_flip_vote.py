@@ -595,7 +595,7 @@ def test_once_more_the_same():
     for i in range(3):
         say(t, i, True)
     assert view(t)["history"][-1]["each"] == 50
-    assert code(send, t, person(t, 1), "flip_start", amount=50, game="plo") == "flip_wait"
+    assert code(send, t, person(t, 1), "flip_start", amount=51, game="plo") == "flip_wait"  # the very same is open to all who were in it, see test_flip_again.py
     host(t, "flip_start", amount=50, game="plo")
     due(t, t.own_until)
     assert view(t)["flip"]["game"] == "plo" and view(t)["flip"]["amount"] == 50

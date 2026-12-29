@@ -212,7 +212,7 @@ def test_the_table_is_not_told_that_a_browser_came_back():
     say(t, person(t, 1), "leave")
     back(t, 1, "Stranger")
     assert view(t)["log"][-1]["text"] == "Stranger joined with 1000"
-    assert "back" not in json.dumps(view(t, person(t, 2))) and "merged" not in view(t, person(t, 2))
+    assert '"back"' not in json.dumps(view(t, person(t, 2))) and "merged" not in view(t, person(t, 2))
 
 
 def test_ledger_is_bounded_and_still_sums_to_zero():

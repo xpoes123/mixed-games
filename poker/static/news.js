@@ -16,6 +16,11 @@ export const NEWS = [
     "Your first hand of a game says in one line how it works",
     "Tic Tac: your best line is lit as soon as there is one",
   ] },
+  { id: "2026-12-29l", date: "December 29", lines: [
+    "Passed or thrown away the wrong card? Tap your cards to take it back",
+    "Out of time while you pick a game? The one you pressed is dealt",
+    "Flip again is there for all who were in it, up to 3 in a row",
+  ] },
   { id: "2026-12-29k", date: "December 29", lines: [
     "Play with bots: pick how many, and poker or open-face",
   ] },

@@ -8,7 +8,7 @@ import { wanted } from "./gameslist.js";
 import { menuOf } from "./menu.js";
 import { askFor, blocked, mayBuild, mountBuilder } from "./builder.js";
 import { keyOf, ownOf, recipeOf } from "./mix.js";
-import { gameOf, titleOf } from "./recipes.js";
+import { flippable, gameOf, titleOf } from "./recipes.js";
 import { TYPES } from "./games.js";
 import { amount, keys, line, num, setCents, signed, whole, SIDE, sideLine, sideWords, ledgerSum } from "./money.js";
 import { dealtIn, midway, wantsBet } from "./house.js";
@@ -233,10 +233,11 @@ function flipMost(s) {
   return here.length > 1 && (offersFlips(s) || has(myself(s)) > 0) ? Math.max(...here) : 0;
 }
 
-/** The last flip of this table, to have it once more: its amount and its game, from the last ten hands. Only for the host and co-host. Null when that is not possible now. */
+/** The last flip of this table, to have it once more: its amount and its game, from the last ten hands. For the host and co-host, and right after it for who was in it. Null when that is not possible now. */
 export function lastFlip(s) {
+  if (!offersFlips(s)) return !s.flip_by && s.you.can.includes("flip_start") && s.you.flip_again?.amount <= flipMost(s) ? s.you.flip_again : null;
   const h = s.history.findLast((x) => x.kind === "flip"), sum = h?.each;
-  return sum && !s.flip_by && s.you.can.includes("flip_start") && offersFlips(s) && s.table.games.includes(h.game) && sum <= flipMost(s) ? { amount: sum, game: h.game } : null;
+  return sum && !s.flip_by && s.you.can.includes("flip_start") && (s.table.games.includes(h.game) || h.game === flipGame(s)) && sum <= flipMost(s) ? { amount: sum, game: s.table.games.includes(h.game) ? h.game : null } : null;
 }
 export const flipAgain = (send, last) => send("flip_start", last);
 /** May this person let the proposal that is on go on without a majority. */
@@ -248,8 +249,14 @@ export function flipStacks(s) {
   return s.people.filter((p) => p.connected && !p.left && (p.stack > 0 || playing.includes(p.id))).sort((a, b) => (a.seat - (myself(s)?.seat ?? 0) + 6) % 6 - (b.seat - (myself(s)?.seat ?? 0) + 6) % 6);
 }
 
-/** What a flip is dealt in without a choice, as _flip_game in poker/table.py: the game of the hand before, or the one chosen since. */
+/** What a flip is dealt in without a choice, as _flip_game in poker/table.py: the game of the hand before, or the one chosen since, and PLO in place of one that is not fair without decisions. */
 export function flipGame(s) {
+  const now = playedLast(s);
+  return flippable(now) ? now : "plo";
+}
+/** The game that is named with a flip: the one somebody picked, or PLO that stands in for another. Null when it is simply the game of the hand before. */
+export const flipNamed = (s) => s.flip_by?.game || (s.flip && s.flip.game !== playedLast(s) ? s.flip.game : null);
+function playedLast(s) {
   const last = s.hand && !s.hand.done ? s.hand : s.history.findLast((h) => h.kind !== "flip");
   return s.table.choice === "off" && last && s.table.games.includes(last.game) ? last.game : s.table.game;
 }
@@ -285,7 +292,7 @@ function flipGames(d, now, moved) {
   d.querySelector("h2").after(open);
   d.append(view);
   tell();
-  return { get game() { return on(); }, tell };
+  return { get game() { return now().table.games.includes(on()) || picked ? on() : null; }, tell }; // null: PLO where it is not on tonight
 }
 
 const flipIn = (s) => `Flip in ${s.you.flip_wait} hand${s.you.flip_wait > 1 ? "s" : ""}`; // never for the host and co-host
@@ -342,7 +349,7 @@ export function askFlip(send, now, of) {
   const start = of ? stacks.find((x) => x.id === of).r : !offer && stacks[0]?.mine ? stacks[0].r : pick === 3 || fits < 0 ? radios[3] : radios[Math.min(pick, fits)];
   start.checked = true;
   tidy();
-  const before = !of && lastFlip(s), again = before && button(["Flip again: ", el("b", {}, `${s.table.games.length > 1 ? `${shortName(before.game)}, ` : ""}${num(before.amount)}`)], async () => { if (await run(flipAgain(send, before), again)) d.close(); }, "btn wide again");
+  const before = !of && lastFlip(s), again = before && button(["Flip again: ", el("b", {}, `${s.table.games.length > 1 ? `${shortName(before.game || flipGame(s))}, ` : ""}${num(before.amount)}`)], async () => { if (await run(flipAgain(send, before), again)) d.close(); }, "btn wide again");
   const d = ask({
     title: offer ? "Start a flip" : "Propose a flip", ok: offer ? "Start" : "Propose", fields: [again, row, ownField, wholes].filter(Boolean), body,
     onOk: async () => {

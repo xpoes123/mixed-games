@@ -210,7 +210,7 @@ def test_a_choice_counts_from_the_end_of_what_is_shown():
     while t.hand:
         legal = t.hand.legal()
         move(t, "fold") if legal["call"] else move(t, "check")
-    assert t.choosing["deadline"] == NOW + 30
+    assert t.choosing["deadline"] == t.shown_at + mod.READ + 30
     choose(t, "plo", NOW + 1)
     flip(t, [0, 1, 2], now=NOW + 6)
     assert not t.choosing and t.next_at == t.own_until > NOW + 17

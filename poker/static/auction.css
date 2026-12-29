@@ -3,7 +3,7 @@
 .ptable .stage > .card.lot.free { pointer-events: auto; cursor: pointer; }
 .ptable .lot.waits .f::after { opacity: .38; } /* somebody else picks */
 .ptable .lot.now .f { box-shadow: 0 0 0 2.5px #f5c542, 0 2px 6px #0006; }
-.ptable .lot.wish .f::before { opacity: 1; }
+.ptable .lot.lifted .f::before { opacity: 1; }
 @media (hover: hover) { .ptable .lot.free:hover .f { filter: brightness(1.06); } }
 /* the picks of the player at the top lie where the money set aside is shown */
 .ptable.auction:not(.large) .seat[data-slot="3"] .side { right: auto; left: 0; top: auto; bottom: -17px; }

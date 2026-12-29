@@ -139,6 +139,11 @@ class Game:
         """Partners who sit across from each other play one hand: poker/teams.py deals it."""
         return self.recipe is not None and self.recipe.team
 
+    @property
+    def flips(self) -> bool:
+        """Is it fair without a decision? Not where people split, bid, draw or pass, for a flip leaves that to chance, and not in teams: everybody flips for themselves."""
+        return not (self.team or self.cut or self.auction or self.draws or any(passing(street[3]) for street in self.rules["streets"]))
+
     def takes(self, players: int) -> bool:
         """Can it be dealt to so many? A game for teams not to every number up to `seats`."""
         return players <= self.seats and (not self.team or players in mix.MIX["teams"])

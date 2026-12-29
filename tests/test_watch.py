@@ -42,6 +42,7 @@ def public(state, seat=None):
         s.pop(key, None)
     for part in ("flip", "choosing"):
         (s[part] or {}).pop("yours", None)
+    (s["choosing"] or {}).pop("pressed", None)
     for key in ("most", "legal", "own"):
         (s["house"] or {}).pop(key, None)
     return s

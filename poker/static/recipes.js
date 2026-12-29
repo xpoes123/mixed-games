@@ -140,6 +140,8 @@ export function gameOf(key) {
   }
   return facts.get(key);
 }
+/** Is a game fair in a flip, where nobody decides anything? As Game.flips in poker/games.py: else a flip without a game of its own is PLO. */
+export const flippable = (key) => { const g = gameOf(key); return !!g && !(g.team || g.cut || g.auction || g.draw || g.pass); };
 /** How far to the left everybody's cards go with `players` still in, in a hand dealt to pass them `places` seats over: the same as seats_over in poker/games.py. */
 export const seatsOver = (places = 1, players = 2) => (places - 1) % (players - 1) + 1;
 /** Who gets the cards of `seat`. seats: those still in, in rising order. */

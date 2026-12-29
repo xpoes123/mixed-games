@@ -7,7 +7,7 @@ import {FACES, backOf, cfg, clothOf, isFun, moving, nextLook, onLook, railOf, se
 import {amount, cardText, colourLine, fromBankroll, keys, num, payWords} from './money.js';
 import {ownBets} from './prefs.js';
 import {askAdd, mayAdd, usualRebuy} from './buyin.js';
-import {askLeave, askLine, askSeat, canWatch, comesDouble, flipAgain, gameName, justBroke, lastFlip, nth, rebuyBelow, run as doing, shortName, takeSeat, undrawn} from './panel.js';
+import {askLeave, askLine, askSeat, canWatch, comesDouble, flipAgain, flipNamed, gameName, justBroke, lastFlip, nth, rebuyBelow, run as doing, shortName, takeSeat, undrawn} from './panel.js';
 import {chipTop as funTop} from './fun.js';
 import {midway, mountRound} from './house.js';
 import {mountOfc} from './ofc.js';
@@ -1527,7 +1527,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   const stackOf = s => { const {of, person, vote} = s.flip_by || {}, who = of && s.people.find(x => x.id == of); return !of ? null : of == s.you.id ? 'your\u00a0stack' : vote && of == person ? 'their\u00a0stack' : who ? `${calls(s, who)}'s\u00a0stack` : 'a\u00a0stack'; };
   const byWhom = (s, or) => { const x = s.people.find(x => x.id == s.flip_by.person); return !x ? or : s.flip_by.of ? calls(s, x) : x.name; };
   /** The game somebody picked for it. At a table with one game, or from an older page, there is none. */
-  const flipOf = s => { const g = s.flip_by?.game; return !g ? '' : g == 'random' ? 'a\u00a0random\u00a0game' : shortName(g).replaceAll(' ', '\u00a0'); };
+  const flipOf = s => { const g = flipNamed(s); return !g ? '' : g == 'random' ? 'a\u00a0random\u00a0game' : shortName(g).replaceAll(' ', '\u00a0'); };
   const flipWords = () => { const f = S.flip, game = flipOf(S) && flipOf(S) + ' ', whose = stackOf(S), amount = whose ? `for ${whose}, ${fmt(f.amount)}\u00a0each` : `for\u00a0${fmt(f.amount)}`; return mineToTake() ? `Your\u00a0flip${game && ','} ${game}${amount}${invited() ? '?' : ':'}` : proposed() ? `${byWhom(S, 'Someone')}: flip\u00a0${game}${amount}?` : `Flip ${game}${whose ? amount : 'for ' + fmt(f.amount)}?`; };
   // Under a tall board on a phone there is no room for the count when the question is long. Who is in shows at the seats.
   const flipCount = () => { const f = S.flip, n = f.in.length; return proposed() && !(msg.classList.contains('low') && !g.big && (stackOf(S) || flipOf(S))) ? `${n}\u00a0of\u00a0${f.eligible.length},\u00a0${n < f.needs ? `needs\u00a0${f.needs}${S.you.can.includes('flip_ok') ? g.big ? '\u00a0or\u00a0you\u00a0let\u00a0them' : '\u00a0or\u00a0you' : ''}` : n < 2 ? 'one\u00a0more' : 'enough'}.\u00a0` : ''; };
@@ -1558,7 +1558,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   function asking() {
     msg.classList.toggle('up', !!S?.flip);
     const busy = queue || house.busy() || ofc.busy(), flip = !busy && invited(); $('.join').hidden = $('.pass').hidden = !flip;
-    if (flip) $('.join span').textContent = `I'm in for ${fmt(S.flip.share ?? S.flip.amount)}${S.flip.share < S.flip.amount && S.flip.share == S.people.find(x => x.id == S.you.id).stack ? ', all I have' : ''}`;
+    if (flip) $('.join span').textContent = `Flip for ${fmt(S.flip.share ?? S.flip.amount)}${S.flip.share < S.flip.amount && S.flip.share == S.people.find(x => x.id == S.you.id).stack ? ', all I have' : ''}`;
     const lets = !busy && letting(); $('.letflip').hidden = !lets;
     if ((flip || lets) && asked != S.flip.deadline) { asked = S.flip.deadline; live(flipWords()); if (!quiet) { snd.turn(); buzz([12, 60, 12]); } }
     $('.unflip span').textContent = mineToTake() ? 'Take it back' : 'Call it off';
@@ -1570,6 +1570,8 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     $('.sell').hidden = $('.nosell').hidden = !sells; if (sells) $('.sell span').textContent = `Show, +${fmt(S.see.amount)}`;
     seeBox.update(); sellBox.update(); seeMarks();
     colourMarks();
+    newTaker();
+    if (mayBackUp() && !msg.t) try { if (!localStorage.getItem('poker-back')) { localStorage.setItem('poker-back', 1); note('Tap your cards to choose again', 3000); } } catch { /* then without */ }
     if (S.you.sell && !S.you.sell.no && (faded || !turn && !markable() /* there a tap marks */) && !queue && nothingAsked()) try { if (!localStorage.getItem('poker-show')) { localStorage.setItem('poker-show', 1); note('Tap your card to show it to everybody', 4500); } } catch { /* then without */ }
     const open = !queue && answering(); $('.once').hidden = $('.twice').hidden = !open;
     if (open && asked != S.run_twice.deadline) { asked = S.run_twice.deadline; live('Run it twice?'); if (!quiet) { snd.turn(); buzz([12, 60, 12]); } }
@@ -1595,12 +1597,20 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     const on = n && L.length > 1 && H.players.some(p => p.seat == me && p.person == S.you.id && !p.folded), to = on && passesTo(me, L, H.places), from = on && passesFrom(me, L, H.places);
     for (const p of P) { const t = !on ? '' : p.seat == to ? `${to == from ? 'Swap' : 'Gets'} ${n}` : p.seat == from ? `Passes you ${n}` : ''; if (t) drew(p, [n], t); else if (/^(Gets|Swap|Passes you) /.test(p.dw.textContent)) drew(p); }
   }
+  /** With this pass your cards go to somebody else than with the one before, because somebody has folded: said once, when it begins, and only here. */
+  let taker = '';
+  function newTaker() {
+    if (queue || !S.passing || !PASS[H?.street] || !markable() || taker == H.hand + H.street) return; taker = H.hand + H.street;
+    const was = H.log.findLast(e => e.type == 'pass' && e.seat == S.you.seat)?.to, to = passTask().to, gone = H.players.find(p => p.seat == was)?.folded ? was : H.log.findLast(e => e.type == 'fold')?.seat;
+    if (was == null || was == to || gone == null) return; const t = `${nameOf(gone)} folded, you pass to ${nameOf(to)}`; note(t, 3500); live(t);
+  }
   let hinted = false;
   /** Marked before your turn to draw: said now, it goes by itself when it is your turn. "up" or "down": how one card is dealt. Only this page knows, and other marks take it back. */
   let ahead = null; const drawSoon = () => !turn && !queue && H?.street == 'draw' && !task() && markable() && !(S.legal && sent == keyOf(S)) && me().ce.some(c => c.sel);
   function hintMark() { if (hinted || queue || picking() || msg.t || !markable()) return; hinted = true; note(task() ? `Pick ${task().mark}` : g.big ? 'Click a card to mark it for the draw' : 'Tap cards to draw', 2600); msg.hint = true; words(); }
   function drawBtns() {
-    gets();
+    gets(); const lot = auction?.lifted();
+    if (lot) { $('.dr').hidden = $('.dr').disabled = false; $('.dr span').textContent = `Take ${cardText(lot)}`; return; }
     if (task()) {
       const on = markable() && choosing(H) && (picking() || !ready && !(S.legal && sent == keyOf(S))), full = me().ce.filter(c => c.sel).length == task().n; $('.dr').hidden = !on; $('.dr').disabled = !full; $('.dr span').textContent = task().go; $('.dn').hidden = $('.keep').hidden = $('.swap').hidden = true; if (!queue) { msgBase = under(); if (!msg.t) baseNote(); } /* while steps run, theirs are the words */ return;
     }
@@ -1654,7 +1664,14 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   const forSale = () => { const x = S?.sells?.find(x => x.person == S.you.id), i = onSale ?? x?.yours; return i == null ? null : codes(mine()?.cards || [])[i]; };
   const sellBox = mountSell(root.parentNode, {send, now: () => S, cards: ownCards, mark: i => { onSale = i; seeMarks(); }, shown: () => { note('Everybody sees it now', 2200); live('Everybody sees it now'); }}); bye.signal.addEventListener('abort', sellBox.off);
   const sellCard = c => { if (S?.you.sell) sellBox.open(ownCards().find(x => x.e == c)?.index); };
-  const tapped = c => offering() || markable() ? pick(c) : sellCard(c);
+  const tapped = c => offering() || markable() || mayBackUp() ? pick(c) : sellCard(c);
+  /* What you chose while others still choose comes back with a tap on your cards: they are marked as they were, and the button is there again. */
+  const mayBackUp = () => { const b = S?.you.take_back; return !!b && !queue && H == S.hand && !(b.until && serverNow() >= b.until); };
+  let backingUp = 0;
+  function backUp() {
+    if (performance.now() - backingUp < 1500 || performance.now() - playedAt < 400 /* the second half of a double tap */) return; backingUp = performance.now(); sent = ''; buzz(8);
+    Promise.resolve(send('take_back', {hand: S.hand.hand, turn: S.hand.turn})).then(() => live('Taken back. Choose again'), () => {}).finally(() => { backingUp = 0; }); // too late: then the cards are on their way, and that is to be seen
+  }
   /* Red or black (redblack.js): the empty board is the way in, and nothing stands there. */
   const colours = () => H && !H.done && !auctioning(H) && !mixing() ? S.you.red_black : null, mayColour = () => !queue && !!colours() && !colours().pick, has = x => `You have ${x.pick == 'red' ? 'Red' : 'Black'} for ${fmt(x.amount)}`;
   const boardAt = () => { const r = stage.getBoundingClientRect(), z = zoom(); return [r.left + g.cx * z, r.top + g.board * z, z]; };
@@ -1677,12 +1694,14 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     flopTold = H.hand; const t = S.red_black ? colourLine(S.red_black, S.you.id) : `${x.flop == 'red' ? 'Red' : 'Black'}. Nobody took the other side: your ${fmt(x.amount)} stays`; note(t, 3600); live(t);
   }
   function pick(c) {
+    if (c && !offering() && mayBackUp()) return backUp();
     if (c && offering()) { c.sel = !c.sel; buzz(6); refan(me()); showWords(); return live($('.show span').textContent); }
     if (!c || !markable()) return; if (!task() && me().ce.indexOf(c) < me().cut) return note(`Your two for ${apart(H.game)[1]} stay`, 1600); ready = false; ahead = null; c.sel = !c.sel; const L = me().ce.filter(x => x.sel && x != c); if (task() && c.sel && L.length >= task().n) L[0].sel = false; buzz(6); refan(me()); if (task()) hinted = true; if (picking() || task()) return drawBtns(); drawBtns();
     const n = me().ce.filter(c => c.sel).length, t = n ? `Marked ${n} for the draw` : 'No cards marked'; hinted = true; note(t); live(t);
   }
   let ready = false; // pressed while the page still showed what came before
   function drawIt(open) {
+    if (auction.lifted()) return auction.take();
     if (task()) {
       const have = codes(mine().cards), cards = me().ce.filter(c => c.sel).map(c => have.indexOf(c.code)); if (!markable() || !choosing(H) || cards.length != task().n || cards.includes(-1)) return;
       if (picking()) return played({action: turn.legal.pick.do, cards}); ready = true; buzz(8); return drawBtns();
@@ -1694,7 +1713,8 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     played({action: 'draw', cards, ...(up && {open: true})});
   }
   function keepIt(keep) { if (deciding()) played({action: 'draw_keep', keep}); }
-  function played(f) { ready = false; ahead = null; const d = turn; endTurn(); mode('wait'); deliver(d.key, 'act', {hand: d.hand, turn: d.turn, ...f}); }
+  let playedAt = 0;
+  function played(f) { ready = false; ahead = null; playedAt = performance.now(); const d = turn; endTurn(); mode('wait'); deliver(d.key, 'act', {hand: d.hand, turn: d.turn, ...f}); }
   $('.dr').onclick = () => drawIt(true); $('.dn').onclick = () => drawIt(false); $('.keep').onclick = () => keepIt(true); $('.swap').onclick = () => keepIt(false);
   let saidAt = 0; $('.pills').addEventListener('click', e => { if (performance.now() - saidAt < 400) e.stopPropagation(); }, true); // the second half of a double tap must not sit you out: other buttons take their place
   function join(yes) { if ($('.join').hidden) return; saidAt = performance.now(); const amount = S.flip.share ?? S.flip.amount; S.flip.yours = yes; if (yes) S.flip.in.push(S.you.id); draw(); tell('flip_join', yes ? {yes, amount} : {yes}); }
@@ -1858,7 +1878,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     if (r) commit(turn, r); else if (!same) note('The bet changed. Choose again', 1800);
   }
   function act(a) {
-    if (!turn || L().take || bidding() && a == 'fold') return; if (picking()) return a == 'call' && drawIt(true); if (deciding()) return; if (early() && a != 'raise') return bidding() || aimed(a);
+    if (!turn || bidding() && a == 'fold') return; if (picking() || L().take) return a == 'call' && drawIt(true); if (deciding()) return; if (early() && a != 'raise') return bidding() || aimed(a);
     if (a == 'fold' && free()) { B.fold.classList.remove('shake'); void B.fold.offsetWidth; B.fold.classList.add('shake'); note('Checking is free'); return; }
     if (a == 'raise' && canRaise() && !bidding()) { const was = beyond.asking(), held = beyond.holds(S, val, lim().pot); if (held && was) return; if (held) { setVal(val, 'set'); return live(B.raise.children[0].textContent.replace('\n', '. ')); } }
     if (a != 'raise' || canRaise()) commit(turn, a, val);
@@ -2166,6 +2186,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   layout(); ro.observe(stage); btn.hidden = true;
   auction = mountAuction({geo: () => g, state: () => S, hand: () => H, now: serverNow, busy: () => !!queue, rushing: () => rush, fmt, live, buzz, mkCard, face, turnUp, upNow, size, place, mv, dealTo, drop, pan,
     under() { msgBase = under(); if (!msg.t) baseNote(); },
+    buttons: () => drawBtns(),
     take(lot) { if (turn?.legal.take) played({action: 'take', cards: [lot]}); },
     away: c => retire(c, fade(c, 260)),
     bid(seat, n, word) { const p = P[seat]; p.stack -= n; money(p); p.i ? bidTag(p, word) : speak(p, word, true); if (n && !rush) slide(mkChips(n, ...g.seats[p.i]), g.px, potEl.at[1], 520); setPot([pot + n]); },

@@ -166,7 +166,7 @@ def test_the_chooser_picks_bomb_or_no_bomb():
     host(t, "start")
     p = t.people[t.choosing["person"]]
     for q in t.people.values():
-        assert view(t, q)["choosing"] == {"seat": 0, "deadline": mod._ms(NOW + 30), "games": ["nlhe", "plo"], "bomb": 50, "double": False, "house": None, "ofc": None, "yours": q is p}
+        assert view(t, q)["choosing"] == {"seat": 0, "deadline": mod._ms(NOW + 30), "games": ["nlhe", "plo"], "bomb": 50, "double": False, "house": None, "ofc": None, "yours": q is p, **({"pressed": None} if q is p else {})}
     bomb(t)
     assert "bomb pot" in t.log[-1]["text"] and t.hand.bomb == view(t)["hand"]["bomb"] == 50 and t.button == p.seat
     assert t._actor().seat == 1 and view(t)["hand"]["street"] == "flop" and view(t)["hand"]["pot"] == 150
@@ -185,11 +185,12 @@ def test_nobody_chose_means_no_bomb():
     host(t, "start")
     bomb(t)
     fold_out(t)
-    due(t, NOW + 30)
+    at = t.choosing["deadline"]
+    due(t, at)
     assert t.hand.game == "plo" and t.hand.bomb is None
-    fold_out(t, NOW + 30)
-    t.set_online(t.choosing["person"], False, NOW + 30)
-    due(t, NOW + 36)
+    fold_out(t, at)
+    t.set_online(t.choosing["person"], False, at)
+    due(t, at + 6)
     assert t.hand.bomb is None and [e["by"] for e in t.events if e["event"] == "choice"] == ["player", "clock", "away"]
 
 

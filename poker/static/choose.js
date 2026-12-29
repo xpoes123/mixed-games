@@ -8,7 +8,7 @@ import { amount, keys, line as written, num } from "./money.js";
 import { rulesOf, showRules } from "./rules.js";
 import { snd } from "./sound.js";
 
-const READ = 2500; // the result of the hand before stays readable this long
+const READ = 2500; // the result of the hand before stays readable this long. READ in poker/table.py
 const SIDES = "poker.sidebets"; // may the others make side bets when you are the bank: as you said the last time
 const HURRY = 12; // seconds left: ask anyway
 const CHOSE = / chose | did not choose, so |^Random game: /;
@@ -32,7 +32,7 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
 export function mountChoose(table, { send, now, done = () => {} }) {
   const root = el("section", { class: "question", "aria-label": "Pick the game", hidden: true });
   table.choose?.append(root);
-  let state = null, asked = 0, free = 0, ticker = 0, game = "", bomb = false, double = false, most = 0, said = null, second = 0, lit = 0, reel = 0, atOnce = false; // atOnce: they pressed Change on their pick ahead, so the menu opens at once
+  let state = null, asked = 0, free = 0, ticker = 0, game = "", bomb = false, double = false, most = 0, said = null, second = 0, lit = 0, reel = 0, told = "", telling = 0, atOnce = false; // atOnce: they pressed Change on their pick ahead, so the menu opens at once
   const canDouble = () => state.choosing.double && (game === RANDOM ? doubles(game, state.choosing.games) : !!gameOf(game)?.double);
   const left = el("span", { class: "left" }), every = el("input", { type: "checkbox" }), sides = el("input", { type: "checkbox", onchange: () => { try { localStorage.setItem(SIDES, sides.checked ? "on" : "off"); } catch { /* storage blocked */ } draw(false); } }); // from now on without asking; the game's name at the top changes it
   const bombs = el("div", { class: "bombs", role: "group", "aria-label": "Bomb pot and boards" }), what = el("div", { class: "gm-what" });
@@ -53,7 +53,7 @@ export function mountChoose(table, { send, now, done = () => {} }) {
   // Or one hand of open-face, see ofc.js: `game` is "ofc" then, and what a point is worth and the jokers are picked with it.
   const open3 = () => state?.choosing?.ofc, face = () => game === "ofc" && !!open3()?.fits, points = el("div", { class: "caps", role: "group", "aria-label": "What a point is worth" });
   let point = 0, jokers = false;
-  const deal = button("Deal", () => face() ? run(send("ofc_open", { point, jokers }), deal, "", { forbidden: "Somebody else is choosing now.", illegal: "That cannot be dealt now. Pick another.", too_many_players: "Open-face is for 2 or 3 players." }) : remember(game) || bank() ? run(send("house_open", { game, max_bet: fit(), sides: sides.checked }), deal, "", { forbidden: "Somebody else is choosing now.", illegal: "That cannot be dealt now. Pick another max bet or game.", bank_wait: "You were the bank a short while ago. Pick another game." }) : run(send("choose_game", { game, ...(bomb && { bomb }), ...(double && canDouble() && { double }), ...(every.checked && { always: true }), ...called(game) }), deal, "", { forbidden: "Somebody else is choosing now.", illegal: "That mode cannot be dealt now. Pick another." }), "btn deal");
+  const deal = button("Deal", () => (clearTimeout(telling), face()) ? run(send("ofc_open", { point, jokers }), deal, "", { forbidden: "Somebody else is choosing now.", illegal: "That cannot be dealt now. Pick another.", too_many_players: "Open-face is for 2 or 3 players." }) : remember(game) || bank() ? run(send("house_open", { game, max_bet: fit(), sides: sides.checked }), deal, "", { forbidden: "Somebody else is choosing now.", illegal: "That cannot be dealt now. Pick another max bet or game.", bank_wait: "You were the bank a short while ago. Pick another game." }) : run(send("choose_game", { ...chosen(), ...(every.checked && { always: true }) }), deal, "", { forbidden: "Somebody else is choosing now.", illegal: "That mode cannot be dealt now. Pick another." }), "btn deal");
   const title = el("span", {}, "Pick the game"), note = el("small", { role: "status" }); // on a phone it stands in the place of the title, so nothing moves
   const list = mountBuilder({ pick: (o) => { double = o.double; pick(o.game); }, numbered: true, changed: () => draw(), ask: askFor(send, () => state) });
   let page = null; // the rules, open over the question
@@ -76,6 +76,7 @@ export function mountChoose(table, { send, now, done = () => {} }) {
   /** What stands in the corner of a bank's tile: how long somebody who just was the bank waits, or what it wins on average. */
   const corner = (h) => Object.fromEntries(h.games.map((id) => [id, h.wait ? { text: `in ${h.wait} orbit${h.wait > 1 ? "s" : ""}`, title: "You were the bank a short while ago.", off: true }
     : h.edge ? { text: `EV ${range(...h.edge[id], (n) => n.toFixed(1)).replace(" to ", "\u2013")}%`, title: `EV: what the bank wins on average, of all bets${id === "baccarat" ? " on Player and Banker. Of bets on the tie more" : ""}` } : null]));
+  const chosen = () => ({ game, ...(bomb && { bomb }), ...(double && canDouble() && { double }), ...called(game) });
   const called = (id) => { const own = !state.choosing.games.includes(id) && recipeOf(id) && ownOf(recipeOf(id)); return own && { name: own.name }; };
   const here = () => ({ ...state.choosing, build: mayBuild(state) });
   const flip = (label, key, on, press) => el("button", { type: "button", "aria-pressed": String(on), onclick: press }, label, el("kbd", {}, key));
@@ -119,6 +120,15 @@ export function mountChoose(table, { send, now, done = () => {} }) {
     worst.replaceChildren(`At worst you lose ${num(lose)}${more ? ", " : "."}`, more ? el("i", { class: "bk" }, `${num(more)} from your bankroll`) : "");
     const last = state.hand?.done && state.hand.kind !== "flip" && state.hand; // it starts with the game that was just played
     deal.replaceChildren(!bank() ? (stop || (!own && !bomb && last && last.game === game && !!last.double === two ? "Same again" : "Deal")) : max > top ? state.you.limit ? `Your limit allows up to ${num(top)}` : `Up to ${num(top)}` : max < h.min ? `At least ${num(h.min)}` : `Be the bank, max bet ${num(max)}${tie < max ? `, ${tie ? `tie ${num(tie)}` : "no tie"}` : ""}`, el("kbd", {}, "\u21b5"));
+    tell();
+  }
+  /** What is pressed is dealt when the time runs out, so the server has to know it. It tells nobody. Not a bank or open-face: those never open without your word. */
+  function tell() {
+    const it = bank() || face() || deal.disabled ? {} : chosen(), as = JSON.stringify(it);
+    if (as === told) return;
+    told = as;
+    clearTimeout(telling);
+    if (!root.hidden) telling = setTimeout(() => { if (state.choosing?.yours) send("mark_game", it).catch(() => {}); }, 300); // the arrow keys run through many, and the server takes five messages a second
   }
   const secsOf = (c) => (c?.deadline ? Math.max(0, Math.ceil((c.deadline - now()) / 1000)) : null); // null: no limit
   const which = (c) => `${c.seat} ${c.deadline}`; // tells one question from the next
@@ -128,7 +138,7 @@ export function mountChoose(table, { send, now, done = () => {} }) {
     if (!(c.yours && atOnce) && t < free && (secs === null || secs > HURRY)) return;
     left.textContent = secs ?? "";
     if (lit !== which(c)) { lit = which(c); table.highlight?.(c.seat, c.deadline); }
-    if (c.yours && root.hidden) { list.reset(); draw(); root.hidden = false; snd.turn(); }
+    if (c.yours && root.hidden) { list.reset(); draw(); root.hidden = false; if (atOnce || c.pressed) told = "", tell(); snd.turn(); }
     if (!c.yours && beat !== second) table.note?.(`${state.people.find((p) => p.seat === c.seat)?.name || "The button"} is choosing the game${secs === null ? "" : `. ${secs}`}`, 1400);
     second = beat;
   }
@@ -184,9 +194,9 @@ export function mountChoose(table, { send, now, done = () => {} }) {
         return;
       }
       if (which(c) !== asked) { asked = which(c); root.hidden = true; game = mine(next.table.game); bomb = double = every.checked = false;
-        const p = c.yours && was?.you.pick_next && was.you.pick;
-        atOnce = !!p;
-        if (p) { if (c.games.includes(p.game) || p.game === RANDOM) game = p.game; bomb = p.bomb; double = p.double; every.checked = p.always; } // it starts from what they had
+        const ahead = c.yours && was?.you.pick_next && was.you.pick, p = ahead || c.pressed; // or what was pressed before this page was loaded
+        atOnce = !!ahead;
+        if (p) { if (c.games.includes(p.game) || p.game === RANDOM) game = p.game; bomb = p.bomb; double = p.double; every.checked = !!p.always; } // it starts from what they had
         most = c.house?.usual || 0; other.value = ""; point = c.ofc?.point || 0; jokers = !!c.ofc?.jokers; }
       if (root.hidden && !c.games.includes(game) && game !== RANDOM && !bank() && !face()) game = mine(c.games[0]);
       if (!c.yours) root.hidden = true;
@@ -210,6 +220,6 @@ export function mountChoose(table, { send, now, done = () => {} }) {
       return true;
     },
     drawing: () => !!reel,
-    destroy() { stop(); clearInterval(ticker); root.remove(); },
+    destroy() { stop(); clearInterval(ticker); clearTimeout(telling); root.remove(); },
   };
 }

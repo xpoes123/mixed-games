@@ -1430,7 +1430,7 @@ PICKS = {"pineapple": ("discard", "flop", 3), "irish": ("discard", "flop", 4), *
 
 
 def picks(a):
-    """The discard of Crazy Pineapple and Irish and the split of SOHE with everything moving: everybody at the same time. First and last to choose, marked while the betting runs, changed, by key, by the clock, folded."""
+    """The discard of Crazy Pineapple and Irish and the split of SOHE with everything moving: everybody at the same time. First and last to choose, marked while the betting runs, changed, taken back, by key, by the clock, folded."""
     name, out, game = a
     (street, first, many), bad, count = PICKS[game], [], SPLITS[game].cut if game in SPLITS else game_of(game).recipe.discard
     with sync_playwright() as pw:
@@ -1484,6 +1484,11 @@ def picks(a):
                     if plan != "last":
                         g.is_visible(".dr") and bad.append(f"{plan}: sent, and the button stays"); ev(MARKED) == count or bad.append(f"{plan}: the chosen cards are not held out"); settled(plan + " waiting")
                         if plan == "asked": p.still(s.view(), 300); ev(MARKED) == count or bad.append("after a reload the page has forgotten the choice")
+                        if plan in ("asked", "key"):  # and taken back, while others still choose: marked as before, and the button is there
+                            g.wait_for_timeout(1500); sent = len(p.sent); g.keyboard.press("1") if plan == "key" else tap(0); g.wait_for_timeout(500)
+                            [m["type"] for m in p.sent[sent:]] == ["take_back"] and me in s.t.passing or bad.append(f"{plan}: not taken back, {[m['type'] for m in p.sent[sent:]]}")
+                            ev(MARKED) == count and g.is_visible(".dr") and g.is_enabled(".dr") or bad.append(f"{plan}: taken back, {ev(MARKED)} marked, and no button"); settled(plan + " taken back")
+                            g.wait_for_timeout(1200); g.click(".dr"); g.wait_for_timeout(500); me in s.t.passing and bad.append(f"{plan}: not chosen again")
                 else:
                     tap(0); p.catch_up()
                     for _ in range(8):
@@ -1582,6 +1587,18 @@ def passes(a):
         p.push(); g.wait_for_timeout(1500)
         while s.t.hand: s.t.tick(s.now) if not s.t.passing else [s.passive() for _ in s.t.hand.to_pass]; p.push(); g.wait_for_timeout(1500)
         told_all(g); settled("all in over", False)
+        # who got mine folds before the next pass: said once, and the button has the new name
+        n = s.version; s = p.sim = Sim(game="pass49"); s.version = n + 100; me = s.ids[0]; far(1); to_pass(0); old = s.t.people[s.t.dealt[s.t.hand.next_to(0)]]
+        while s.t.passing: s.passive()
+        p.push(); g.wait_for_timeout(2500)
+        while street() == "flop":
+            if s.who() == old.id and not s.t.hand.legal()["raise"]: s.passive()
+            elif s.who() == old.id: s.act("fold")
+            else: s.act("bet", amount=60) if s.t.hand.legal()["raise"] and s.t.hand.legal()["raise"]["kind"] == "bet" else s.passive()
+            p.push(); g.wait_for_timeout(150)
+        g.wait_for_timeout(1500); text = ev("document.querySelector('.msg').textContent"); to = s.t.people[s.t.dealt[s.t.hand.next_to(0)]].name
+        need(old.name != to and text == f"{old.name} folded, you pass to {to}", f"{old.name} folded, {to} gets them, and told is {text!r}"); settled("another one gets them"); g.wait_for_timeout(3500)
+        need("Pick 2" in ev("document.querySelector('.msg').textContent"), "after it the question"); p.push(); g.wait_for_timeout(300); need("folded" not in ev("document.querySelector('.msg').textContent"), "said twice")
         # the two marks at every seat, with the longest name, and one that says both
         for when, n, places, gone in (("from the long name", 6, 1, 0), ("swap with the top", 6, 3, 0), ("from the top", 6, 2, 1), ("from the top right", 6, 2, 0), ("heads up", 2, 1, 0)):
             v = s.version; s = p.sim = Sim(n, "pass49"); s.version = v + 100; far(places)
