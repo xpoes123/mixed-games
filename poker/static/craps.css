@@ -1,0 +1,87 @@
+/* The craps page, craps.js. The cloth, the chips and the die are those of the poker table. */
+#craps { height: 100%; height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+#craps .body { display: contents; }
+#craps header .icon i { width: 24px; height: 24px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px currentColor; display: grid; place-items: center; font: 700 14px/1 var(--font); }
+#craps header { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 0 4px; }
+#craps header h1 { font-size: 16px; font-weight: 700; letter-spacing: 0; }
+#craps header a { min-height: 44px; min-width: 96px; display: flex; align-items: center; padding: 0 10px; color: var(--muted); font-weight: 600; text-decoration: none; }
+#craps header a.turn { background: #fff; color: #0d0e10; border-radius: 8px; min-height: 36px; margin-block: 4px; justify-content: center; font-size: 14px; font-weight: 700; }
+#craps header div { min-width: 96px; display: flex; justify-content: flex-end; }
+@media (hover: hover) { #craps header a:not(.turn):hover { color: #fff; } }
+
+.cr { min-height: 0; width: 100%; max-width: 860px; margin: 0 auto; padding: 0 8px 8px; display: grid; gap: 8px; align-content: center;
+  grid-template: "cloth" minmax(0, auto) "help" auto "rail" auto "go" auto / minmax(0, 1fr); }
+.cr .cloth { grid-area: cloth; min-height: 0; border-radius: 18px; padding: 10px; display: grid; gap: 8px; color: #fff;
+  background: url(grain.svg), radial-gradient(120% 90% at 50% 30%, var(--felt-hi), var(--felt)); background-blend-mode: soft-light, normal; box-shadow: 0 0 0 6px #202329, 0 0 0 7px #3a3e47; margin: 7px; }
+.cr .bank { text-align: center; font-size: 13px; font-weight: 600; opacity: .85; overflow-wrap: anywhere; }
+.cr .stage { position: relative; height: clamp(82px, 15dvh, 110px); }
+.cr .stage .die { position: absolute; left: 0; top: 0; --d: 34px; }
+.cr .said { position: absolute; inset: auto 0 0; text-align: center; font-size: 15px; font-weight: 700; line-height: 1.25; }
+.cr .said small { color: inherit; font-size: 13px; font-weight: 600; }
+.cr .numbers { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.cr .spot { position: relative; min-width: 0; min-height: 58px; border-radius: 8px; border: 1.5px solid #ffffff70; display: grid; justify-items: center; align-content: center; line-height: 1.1; padding: 3px 2px; }
+.cr .spot b { font-size: 22px; font-weight: 750; }
+.cr .spot small { font-size: 12px; font-weight: 600; color: #ffffffd0; }
+.cr .spot[aria-disabled="true"] { cursor: default; }
+.cr .spot.dim { border-color: #ffffff38; } .cr .spot.dim > :is(b, small) { opacity: .6; }
+.cr .spot.next { border-color: #fff; box-shadow: 0 0 0 1.5px #fff; }
+@media (hover: hover) { .cr .spot:not([aria-disabled="true"]):hover { background: #ffffff18; } }
+.cr .spot:active:not([aria-disabled="true"]) { background: #ffffff26; }
+.cr .puck { position: absolute; top: -8px; left: -4px; padding: 3px 6px 2px; border-radius: 99px; background: #fff; color: #0d0e10; font-size: 11px; font-weight: 800; line-height: 1.1; box-shadow: 0 1px 3px #0008; }
+.cr .has { display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 13px; font-weight: 750; min-height: 0; }
+.cr .has svg { width: 22px; height: auto; display: block; overflow: visible; }
+.cr .numbers .on > small { display: none; } /* the bet stands where the price stood */
+@media (max-width: 699px), (max-height: 499px) { .cr .long .has svg { display: none; } }
+@media (max-width: 699px), (max-height: 499px) { .cr .low .on > small { display: none; } }
+.cr .low { display: grid; grid-template-columns: 3fr 2fr; gap: 6px; }
+.cr .low .spot { min-height: 48px; grid-auto-flow: column; justify-content: center; align-items: center; gap: 8px; }
+.cr .low .spot b { font-size: 16px; }
+.cr .help { grid-area: help; min-height: 40px; display: grid; place-content: center; text-align: center; font-weight: 600; line-height: 1.3; padding: 0 6px; }
+.cr .rail { grid-area: rail; display: flex; justify-content: center; gap: 4px; }
+.cr .rail button { min-width: 48px; min-height: 48px; padding: 0 6px; border-radius: 8px; display: flex; align-items: center; justify-content: center; gap: 5px; font-weight: 700; color: var(--muted); }
+.cr .rail button:last-child { white-space: nowrap; }
+.cr .rail button svg { width: 24px; height: auto; overflow: visible; }
+.cr .rail button[aria-pressed="true"] { background: var(--surface-2); color: #fff; box-shadow: inset 0 0 0 1.5px #fff; }
+.cr .go { grid-area: go; min-height: 48px; display: grid; }
+.cr .go .btn { min-height: 48px; }
+.cr .go p { align-self: center; text-align: center; color: var(--muted); font-weight: 600; }
+.cr .bankside { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.cr .bankside > :only-child { grid-column: 1 / -1; }
+.cr .bankside .btn { white-space: normal; line-height: 1.15; }
+
+.crdoor { width: 100%; max-width: 420px; margin: auto; padding: 16px; display: grid; gap: 14px; overflow: auto; }
+.crdoor h2 { margin: 0; }
+.crdoor .sizes { display: grid; grid-template-columns: repeat(auto-fit, minmax(60px, 1fr)); gap: 8px; }
+.crdoor .sizes .btn[aria-pressed="true"] { background: #fff; color: #0d0e10; }
+.crdoor input { margin-top: 8px; }
+.crdoor .link { display: grid; place-items: center; text-decoration: none; color: #fff; }
+.crrules { padding-left: 18px; margin: 0; display: grid; gap: 7px; }
+.crprices { width: 100%; border-collapse: collapse; margin: 6px 0 12px; }
+.crprices :is(th, td) { text-align: right; padding: 5px 4px; border-bottom: 1px solid var(--surface-2); font-weight: 600; }
+.crprices :is(th, td):first-child { text-align: left; }
+.crprices th { color: var(--muted); font-size: 13px; }
+
+/* A phone held sideways: the cloth beside what is pressed. */
+@media (max-height: 499px) and (min-width: 560px) {
+  .cr { grid-template: "cloth help" minmax(0, 1fr) "cloth rail" auto "cloth go" auto / minmax(0, 1fr) 218px; max-width: 900px; align-content: stretch; }
+  .cr .cloth { padding: 8px; gap: 6px; align-content: center; }
+  .cr .stage { height: 82px; }
+  .cr .spot { min-height: 50px; }
+  .cr .low .spot { min-height: 44px; }
+  .cr .rail { flex-wrap: wrap; }
+  .cr .bankside { grid-template-columns: 1fr; }
+}
+@media (min-width: 700px) and (min-height: 500px) {
+  .cr .cloth { padding: 18px; gap: 14px; border-radius: 28px; }
+  .cr .bank { font-size: 15px; }
+  .cr .stage { height: 150px; }
+  .cr .stage .die { --d: 52px; }
+  .cr .said { font-size: 19px; } .cr .said small { font-size: 15px; }
+  .cr .spot { min-height: 88px; }
+  .cr .spot b { font-size: 30px; }
+  .cr .spot small, .cr .has { font-size: 15px; }
+  .cr .has svg { width: 28px; }
+  .cr .low .spot { min-height: 62px; } .cr .low .spot b { font-size: 20px; }
+  .cr .help { font-size: 17px; }
+  .cr .go { width: 100%; max-width: 420px; justify-self: center; }
+}

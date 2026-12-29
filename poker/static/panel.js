@@ -62,6 +62,7 @@ export const WHY = {
   flip_short: "You have no chips for a flip.", flip_wait: "After a flip, or one that came to nothing, the table first plays an orbit. The host can start one any time.", flip_nobody: "They have no chips now, or are not connected.",
   below_bought_in: "You have already bought in more than that.", own_limit: "That would take you past your own limit. You can change it under your name in the ledger.",
   limit_in_play: "Your bet or the bank counts on more than that. Lower it when that is over.", side_stale: "The host has changed the side game. Look again.",
+  craps_open: "There is a craps table already.", craps_full: "The bank cannot cover more on that.",
   comes_back: "They come back with what they left with. Let them buy in new first.",
   rebuy_waits: "You have asked for chips that would go past that. Take that back first.", no_request: "That request is gone.", no_person: "They are no longer at the table.",
   no_line: "That line cannot be changed right now. If their hand is still running, wait for its end.",
@@ -362,9 +363,10 @@ export const openRebuys = (s) => s.you.can.includes("rebuy_answer") ? (s.rebuys 
 
 export const boughtIn = (s) => s.ledger?.find((r) => r.person === s.you.id)?.bought_in ?? 0;
 /** Chips you may still buy before your own limit, or null if you set none. */
-export const leftToBuy = (s) => s.you.limit ? Math.max(0, s.you.limit - boughtIn(s)) : null;
+export const held = (s) => s.you.craps?.held || 0; // lies in bets at craps, or behind its bank
+export const leftToBuy = (s) => s.you.limit ? Math.max(0, s.you.limit - boughtIn(s) - held(s)) : null;
 /** Chips the host lets you buy without asking: the credit line, or what was agreed for you alone. Never past your own limit. */
-export const free = (s) => Math.max(0, Math.min(s.you.credit ? s.you.credit - boughtIn(s) : 0, leftToBuy(s) ?? Infinity));
+export const free = (s) => Math.max(0, Math.min(s.you.credit ? s.you.credit - boughtIn(s) - held(s) : 0, leftToBuy(s) ?? Infinity));
 
 /** Has just lost everything while the next hand waits, while the game for it is chosen, or when too few are left to deal one. */
 export const justBroke = (s) => s.you.can.includes("rebuy") && !!(s.rebuy_wait?.people.includes(s.you.id)
@@ -960,7 +962,7 @@ function ledgerView(send, now, log) {
   const row = (first) => {
     if (first.mine) return mineRow();
     let r;
-    const cells = [el("th", { scope: "row" }), el("td"), el("td"), el("td")], name = el("span"), joined = el("div"), side = el("small", { class: "bk", title: "Paid from the bankroll for side games and rounds with a bank. It is part of Bought in." });
+    const cells = [el("th", { scope: "row" }), el("td"), el("td"), el("td")], name = el("span"), joined = el("div"), craps = el("small", { class: "bk", title: "Won or lost at craps. It is counted in Bought in, as chips taken away or brought." }), side = el("small", { class: "bk", title: "Paid from the bankroll for side games and rounds with a bank. It is part of Bought in." });
     const same = button("Same person as…", () => askSame(send, now(), r), "sub"), anew = button("", () => askAnew(send, now().comes_back.find((x) => x.line === r.person), r), "sub");
     cells[0].append(name, joined);
     return { node: el("tr", {}, cells), set(next) {
@@ -968,6 +970,7 @@ function ledgerView(send, now, log) {
       const s = now(), rake = r.person === "rake"; // nobody's: no plus, and no colour
       (rake ? ["Rake", "", "", num(r.net)] : [r.mine ? `${r.name} (you)` : r.left ? `${r.name} (left)` : r.name, num(r.bought_in), num(r.stack), signed(r.net)]).forEach((v, i) => text(i ? cells[i] : name, v));
       if (r.side) { text(side, `${num(r.side)} from bankroll`); joined.before(side); } else side.remove();
+      if (r.craps) { text(craps, `${signed(r.craps)} at craps`); joined.before(craps); } else craps.remove();
       const ask = r.left && r.person !== "earlier" && !rake && s.you.can.includes("merge") && !s.table.practice && !s.people.some((p) => p.id === r.person);
       if (ask === !same.parentNode) ask ? name.after(same) : same.remove(); // not only hidden: a row says nothing but its numbers
       const mine = s.comes_back?.find((x) => x.line === r.person);

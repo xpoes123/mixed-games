@@ -17,6 +17,7 @@ export const NEWS = [
       ["Good luck", "a new emote, for anybody who is all in"],
       ["Picked ahead?", "you can still change it just before the deal"],
       ["Blackjack and baccarat", "show their rules when you first play"],
+      ["Crapless craps", "has a page of its own, under Games", { off: (t) => !t.craps }],
     ] },
     { title: "New for hosts", for: HOST, rows: [
       ["Players", "move people in line up, or off the list"],
