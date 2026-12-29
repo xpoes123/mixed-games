@@ -326,7 +326,7 @@ function read(o) {
 
 const sum = (xs) => xs.reduce((a, b) => a + b, 0);
 /** Left of the button first. Of a team one is in the first half and the other as far on in the second. */
-const ringOf = (players, button) => [...players.filter((p) => p.seat > button), ...players.filter((p) => p.seat <= button)];
+export const ringOf = (players, button) => [...players.filter((p) => p.seat > button), ...players.filter((p) => p.seat <= button)];
 const map = (players, f) => Object.fromEntries(players.map((p) => [p.seat, f(p)]));
 
 class Table {

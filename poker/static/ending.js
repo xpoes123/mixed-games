@@ -48,11 +48,17 @@ export function byNumber(pots, dead, short, bids = 0) {
   return [...out, ...others];
 }
 
+/** Takes what nobody called off `put` again: it is of who bet the most. In a game for teams those are two, half of it from each. */
+export function back(put, bets, n) {
+  const most = Math.max(...Object.values(bets)), top = Object.keys(bets).filter((s) => bets[s] === most);
+  for (const s of n ? top : []) put[s] = (put[s] || 0) - n / top.length;
+}
+
 /** Won minus put in, for every seat that put chips in. What nobody called was never lost. */
 export function nets({ log, wins, rake = 0, by_dice = null }) {
   const put = paid(log), total = (o) => Object.values(o).reduce((a, b) => a + b, 0);
-  const bets = paid(log, false, !byDice({ by_dice })), top = Object.keys(bets).reduce((a, b) => (bets[b] > bets[a] ? b : a), Object.keys(bets)[0]);
-  if (top !== undefined) put[top] -= total(put) - rake - wins.reduce((n, w) => n + w.amount, 0);
+  const bets = paid(log, false, !byDice({ by_dice })), top = Object.keys(bets)[0];
+  if (top !== undefined) back(put, bets, total(put) - rake - wins.reduce((n, w) => n + w.amount, 0));
   const net = Object.fromEntries(Object.entries(put).map(([seat, n]) => [seat, -n]));
   for (const w of wins) net[w.seat] = (net[w.seat] || 0) + w.amount;
   return net;

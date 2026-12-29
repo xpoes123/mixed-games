@@ -34,6 +34,17 @@ test("a guess touches your own chips and turn, and leaves the state it came from
   assert.equal(guess(s, { action: "discard", cards: [] }), null);
 });
 
+test("teams: what you do is drawn for your partner too, as the server writes it", () => {
+  const s = state(), [me, x] = s.hand.players;
+  s.hand.players = [{ ...me, person: "me", partner: 2 }, x, { ...me, seat: 2, person: "m", stack: 60, partner: 0 }]; s.people.push({ id: "m", seat: 2, stack: 60 });
+  const g = guess(s, { action: "call" }), f = guess(s, { action: "fold" });
+  assert.deepEqual([g.hand.pot, g.people.map((p) => p.stack), g.hand.players.map((p) => p.bet)], [45, [90, 90, 50], [10, 10, 10]]);
+  assert.deepEqual(g.hand.log.slice(-2), [CALL, { type: "join", seat: 2, amount: 10 }]);
+  assert.deepEqual(f.hand.log.slice(-2), [FOLD, { ...FOLD, seat: 2 }]);
+  assert.deepEqual([f.hand.pot, f.hand.players.map((p) => p.folded)], [25, [true, false, true]]);
+  assert.deepEqual(guess(s, { action: "raise", amount: 60 }).hand.players.map((p) => p.all_in), [true, false, true]); // the shorter one has no more
+});
+
 test("an action is drawn before it is answered, carries the turn, and settles without a word", async () => {
   const { s, seen, notes, sent } = setup(), a = state();
   s.state(a);

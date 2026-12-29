@@ -2,6 +2,8 @@
 import copy
 import json
 import random
+import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -109,3 +111,14 @@ def test_a_win_for_one_partner_only_is_refused():
     wins[1]["amount"] -= 1
     with pytest.raises(hf.HandError):
         hf.compile_hand(h)
+
+
+@needs_node
+def test_won_and_lost_by_the_log_is_what_the_stacks_say():
+    """What nobody called goes back to both partners, half each."""
+    rows = [{"log": h.log, "wins": h.view(None)["wins"], "rake": h.raked or 0} for h, _ in HANDS]
+    path = Path(__file__).parents[1] / "poker/static/ending.js"
+    run = subprocess.run(["node", "--input-type=module", "-e", f'import {{ nets }} from "{path}"; import {{ readFileSync }} from "node:fs"; console.log(JSON.stringify(JSON.parse(readFileSync(0, "utf8")).map(nets)));'],
+                         input=json.dumps(rows), capture_output=True, text=True, check=True)
+    for (hand, start), net in zip(HANDS, json.loads(run.stdout), strict=True):
+        assert {int(s): n for s, n in net.items()} == {s: hand.stacks()[s] - start[s] for s in start if str(s) in net} and all(hand.stacks()[s] == start[s] for s in start if str(s) not in net)
