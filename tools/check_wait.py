@@ -3,6 +3,7 @@
 import argparse
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -145,6 +146,39 @@ def go(pw, size, out):
                 last.locator(".seatme", has_text="Asked for a seat").wait_for()
                 players_row = host.locator(".notice", has_text="who is watching")
                 players_row.wait_for()
+                # who had a seat tonight and comes back when it is taken: into the line with one press
+                back = page(s, ps[4])
+                back.goto(url)
+                back.wait_for_selector("#table .plate")
+                ps[4].post("leave")
+                helpers.wait_for(lambda: len(t.people) == 5)
+                let_in("Max")
+                back.goto(url)
+                back.get_by_role("button", name="Join the wait list").wait_for()
+                shot(back, "again-full")
+                back.get_by_role("button", name="Join the wait list").click()
+                back.locator(".seatme", has_text="1st in line").wait_for()
+                need(not any(r["name"] == ps[4].name for r in ps[0].state["requests"]), "the host was asked about somebody who had a seat")
+                # a day without the host
+                heir = page(s, ps[1])
+                heir.goto(url)
+                heir.wait_for_selector("#table .plate")
+                need("take_host" not in t.view_for(ps[1].state["you"]["id"], time.time())["you"]["can"], "taking over while the host is here")
+                host.context.close()
+                ps[0].ws.close()
+                helpers.wait_for(lambda: t.host not in t.online)
+                t.host_seen -= 25 * 3600
+                ps[2].do("chat", text="Where is Maya?")
+                heir.wait_for_timeout(500)
+                heir.locator("#nav-settings:visible, #nav-table:visible").first.click()
+                if heir.locator("#tab-settings").is_visible():
+                    heir.locator("#tab-settings").click()
+                heir.get_by_role("button", name="Take over as host").wait_for()
+                shot(heir, "a-day-without-host")
+                heir.get_by_role("button", name="Take over as host").click()
+                shot(heir, "take-over")
+                heir.locator("dialog[open]").get_by_role("button", name="Take over", exact=True).click()
+                helpers.wait_for(lambda: t.host in t.people and t.people[t.host].name == ps[1].name)
             for x in b.contexts:
                 x.close()
     b.close()

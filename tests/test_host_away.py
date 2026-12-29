@@ -252,6 +252,7 @@ def test_a_restart_does_not_begin_the_day_anew_and_a_host_who_is_here_keeps_it()
 
 def test_a_host_who_watches_sets_a_pin():
     t = make(3)
+    t.people[t.host].pin = None  # who was made host may have none
     w = up(t)
     assert t.watch_view(w.id, NOW)["you"]["has_pin"] is False
     say(t, w, "set_pin", pin="135790")
@@ -393,7 +394,8 @@ def test_the_same_browser_comes_back_as_host(tmp_path):
 
 def test_a_pin_from_watching_brings_the_host_back_in_another_browser(tmp_path):
     with site(tmp_path / "p.db") as s:
-        a, b, c = table(s, 3)
+        first, a, c = table(s, 3)
+        first.do("transfer", person=a.id)
         a.send("watch")
         a.wait(lambda st: st["you"].get("watching"))
         assert "error" not in a.send("set_pin", pin="864209")

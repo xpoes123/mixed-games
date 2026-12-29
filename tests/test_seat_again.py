@@ -4,7 +4,7 @@ import json
 import pytest
 
 from poker.table import BACK_SECONDS, KICK_WAIT, Clock, SeatRequest, Table, digest, parse
-from test_server_helpers import Player, site, table, wait_for
+from test_server_helpers import Player, join, site, table, wait_for
 from test_table import NOW, code, fold_out, host, make, move, person
 from test_watch import let_in, say
 
@@ -201,7 +201,7 @@ def test_cents_count_for_the_credit_line_too():
     t = make(6)
     host(t, "credit", person=person(t, 1).id, limit=3000)
     leave(t, 1)
-    host(t, "settings", cents=True)
+    host(t, "settings", cents=True, stakes={"small_blind": 500, "big_blind": 1000})
     assert sit(t, 1).stack == 100_000 and t.credits[person(t, 1).id] == 300_000
 
 
@@ -261,9 +261,7 @@ def test_into_the_line_over_the_wire(tmp_path):
         a, b = people[:2]
         b.post("leave")
         assert wait_for(lambda: b.closed) == 4001
-        new = Player(s, "Eve")
-        from test_server_helpers import join
-        join(a, new)
+        join(a, "Eve")
         assert b.status().json()["seat"] == "line"
         assert b.http("POST", f"/api/t/{a.code}/seat", {}).json()["status"] == "watching"
         b.open()
