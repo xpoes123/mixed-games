@@ -1,6 +1,6 @@
 // A hand of open-face Chinese: everybody's rows, your cards to set, and the end, in place of the oval that table.js draws.
 // table.js keeps the clock's sounds and what is asked after a hand. `k` is what it lends, see the end of mountTable. openface.js lends the same for a match beside the game,
-// and `stands` and `outWords`: how to write what is beside a name, and what the button on your own rows is called.
+// and `stands`, `outWords` and `under`: how to write what is beside a name, what the button on your own rows is called, and how high its own buttons are, which lie at the lower edge after a hand.
 import { button, dialog, el } from "./panel.js";
 import { cfg, clothOf, onLook, railOf, stillOf } from "./looks.js";
 import { ROOM, best, chain, isJoker, royalty, word } from "./ofcscore.js";
@@ -294,6 +294,7 @@ export function mountOfc(k) {
     b.el.classList.toggle("down", net < 0);
   }
   function trayCards(used) {
+    fan = mine()?.cards.length > 5;
     const L = free() ? sorted().filter((n) => put[n] === null) : [], rest = free() && many() === need(), dead = !free() && h.phase === "play" && !mine()?.cards.length ? mine()?.dead || [] : [];
     const put_ = (f, n) => { const c = cardOf(f); used.add(f.i); c.n = n; c.fresh = false; c.classList.remove("short"); c.classList.toggle("fan", fan); c.classList.toggle("move", n !== undefined); c.classList.toggle("picked", n !== undefined && n === sel); face(c, f.card); return el("div", { class: "slot3" }, c); };
     const slots = L.length ? L.map((n) => put_(mine().cards[n], n)) : dead.map((f) => put_(f));
@@ -306,7 +307,7 @@ export function mountOfc(k) {
   }
   let hinted = false; // the first cards somebody ever sets: how it goes
   try { hinted = !!localStorage.getItem("poker.ofc"); } catch { /* storage blocked */ }
-  let fan = false; // Fantasyland: many cards, one over the other
+  let fan = false; // Fantasyland: many cards to set, one over the other
   function bottom() {
     const m = mine(), over = h.phase === "done", open = free(), all = open && with_(), foul = open && many() && !chain(all), lost = open && !chain(kept()), full3 = open && many() === need(), left = open ? m.cards.length - need() : 0;
     suits.hidden = !(open && !m.round && !full3);
@@ -360,19 +361,19 @@ export function mountOfc(k) {
 
   let drawn = "";
   const box = (e, x, y, w) => { e.style.left = `${x.toFixed(1)}px`; e.style.top = `${y.toFixed(1)}px`; if (w) e.style.width = `${w.toFixed(1)}px`; };
+  /** The same from the first card of a hand to its end: the room for the result is kept free from the start, so that no card moves when it comes. */
   function layout() {
     if (!h || root.hidden) return;
-    const W = root.clientWidth, H = root.clientHeight, wide = W > H * 1.15, n = h.players.length - 1, big = W >= 900 || W >= 700 && H >= 700, m = mine(), count = m && !m.round ? m.cards.length : 0;
-    fan = count > 5;
-    const T = big ? 15 : 7, foot3 = big ? 34 : 26, gap = big ? 5 : 3, rowGap = big ? 9 : wide ? 5 : 7, plate = big ? 50 : wide ? 40 : 42, sgap = big ? 4 : 3, srow = big ? 8 : 7, air = big ? 34 : H < 540 ? 14 : 26;
-    const low = !!k.stands && h.phase === "done" && H < 600; // the page of a match has its buttons below then: only the result stands where the hand was
-    const handGap = (x) => (low ? 12 : 12 + x * .36); // a lifted card stays a quarter of a card away from your rows
-    const tw = Math.min(W - 2 * T - (big ? 24 : 4), wide ? 1500 : 900), side = 4 + T + (wide ? big ? 26 : 8 : big ? 24 : 10); // side: from the edge of the stage to the first card
-    const cards3 = fan ? Math.ceil(count / 2) : 5, beside = big ? 64 : 34, alone = wide && n === 1, // alone: one other, and the two of you in the middle of the table
+    const W = root.clientWidth, H = root.clientHeight, wide = W > H * 1.15, n = h.players.length - 1, big = W >= 900 || W >= 700 && H >= 700, count = h.players.find(isMe)?.fantasy || 0, land = count > 5;
+    const T = big ? 15 : 7, foot3 = big ? 34 : 26, gap = big ? 5 : 3, rowGap = big ? 9 : 8, plate = big ? 50 : wide ? 40 : 42, sgap = big ? 4 : n > 1 && !wide ? 2 : 3, srow = big ? 10 : 8, air = big ? 34 : H < 540 ? 14 : 26;
+    const handGap = (x) => 12 + x * .36; // a lifted card stays a quarter of a card away from your rows
+    const tagOver = big ? 16 : 11, sumsH = big ? 56 : 44, tight = wide && !big, under = k.under ? k.under + (tight ? 2 : 6) : 0, need = under ? tagOver + sumsH + T + (tight ? 2 : 6) + under - foot3 : 0; // below your rows: the last tag, the result, the rail, and what the page has there
+    const tw = Math.min(W - 2 * T - (big ? 24 : 4), wide ? 1500 : 900), side = 4 + T + (wide ? big ? 26 : 5 : big ? 24 : 10); // side: from the edge of the stage to the first card
+    const cards3 = land ? Math.ceil(count / 2) : 5, beside = big ? 64 : 34, alone = wide && n === 1, // alone: one other, and the two of you in the middle of the table
       broad = (w) => Math.min(alone ? 5 * w + 4 * gap + 2 * beside - 12 : wide ? W * .56 : W - 12, 760);
-    const handOf = (w) => { if (low) return { fw: w, fh: big ? 60 : 44 }; if (!fan) return { fw: w, fh: w * 1.4 }; const fw = Math.min(w * .96, broad(w) / (1 + (cards3 - 1) * .66)); return { fw, fh: fw * 1.4 * 1.56 }; };
-    const stepOf = (fw, x) => Math.min(fw * .86, (broad(x) - fw) / (cards3 - 1)), handWide = (fw, x) => (fan ? fw + (cards3 - 1) * stepOf(fw, x) : 0);
-    const own3 = (w) => 3 * w * 1.4 + 2 * rowGap + handGap(w) + handOf(w).fh; // your rows and your hand
+    const handOf = (w) => { if (!land) return { fw: w, fh: w * 1.4 }; const fw = Math.min(w * .96, broad(w) / (1 + (cards3 - 1) * .66)); return { fw, fh: fw * 1.4 * 1.56 }; };
+    const stepOf = (fw, x) => Math.min(fw * .86, (broad(x) - fw) / (cards3 - 1)), handWide = (fw, x) => (land ? fw + (cards3 - 1) * stepOf(fw, x) : 0);
+    const below = (w) => Math.max(handGap(w) + handOf(w).fh, need), own3 = (w) => 3 * w * 1.4 + 2 * rowGap + below(w); // your rows and your hand
     const small = (w) => 3 * w * 1.15 + 2 * srow + plate + 6;
     let sw = 0, w;
     const fit = (room, most) => { let x = most; while (x > 20 && own3(x) > room) x -= .5; return x; };
@@ -385,17 +386,17 @@ export function mountOfc(k) {
         sw = Math.min(w * .6, ((tw - 5 * w - 4 * gap) / 2 - (big ? 60 : 24)) / 5 - sgap);
       }
     } else {
-      const most = ((tw - 24 - (n - 1) * 16) / n + sgap) / 5 - sgap, room = H - side - foot3 - air;
+      const most = ((tw - (big ? 40 : 14) - (n - 1) * (big ? 24 : 10)) / n + sgap) / 5 - sgap, room = H - side - foot3 - air;
       sw = Math.min(most, big ? 60 : 34);
       w = fit(room - small(sw), Math.min((tw - 14 + gap) / 5 - gap, 128));
-      while (sw > 25 && w < sw * 1.5) { sw -= .5; w = fit(room - small(sw), Math.min((tw - 14 + gap) / 5 - gap, 128)); }
+      while (sw > 25 && w < sw * 1.35) { sw -= .5; w = fit(room - small(sw), Math.min((tw - 14 + gap) / 5 - gap, 128)); }
       while (sw < Math.min(most, w * .72) && own3(w) + small(sw + .5) < room) sw += .5; // what is left makes theirs larger
     }
     if (alone) sw = Math.min(w * (big ? .72 : .8), (tw - 5 * w - 4 * gap - beside - (big ? 90 : 30)) / 5 - sgap, (H - 2 * side - foot3 - plate) / 3 / 1.15 - srow);
     const { fw, fh } = handOf(w), ow = 5 * w + 4 * gap, oh = 3 * w * 1.4 + 2 * rowGap, top = 4 + T;
     let bw = 5 * sw + 4 * sgap, bh = small(sw);
-    const handY = H - foot3 - fh, spare = Math.max(0, handY - handGap(w) - oh - side - (wide ? 0 : bh + air)), oy = handY - handGap(w) - oh - (wide ? spare / 2 : spare * .4), fy = Math.max(top, wide ? Math.min(top + spare / 2, oy - side) : top), sumsY = handY - (big ? 4 : low ? 2 : handGap(w)),
-      fh3 = Math.max(handY + fh * (fan ? .5 : .45) - fy, h.phase === "done" ? Math.min(H - 2, sumsY + (big ? 60 : 44) + T) - fy : 0); // both lines of the result lie on the cloth
+    const handY = H - foot3 - fh, spare = Math.max(0, H - foot3 - below(w) - oh - side - (wide ? 0 : bh + air)), oy = H - foot3 - below(w) - oh - (wide ? spare / 2 : spare * .4), fy = Math.max(top, wide ? Math.min(top + spare / 2, oy - side) : top);
+    const free = oy + oh + tagOver, end = Math.min(Math.max(handY + fh * (land ? .5 : .45), free + sumsH + T + (tight ? 0 : 4)), H - 2 - under), fh3 = end - fy, sumsY = free + Math.max(0, (end - T - free - sumsH) / 2); // both lines of the result lie on the cloth
     const fx = (W - tw) / 2, cx = alone ? (W + bw + beside) / 2 : W / 2, bend = wide ? Math.min(tw, fh3) / 2 : Math.min(tw / 2, big ? 110 : 62);
     const cut = () => bend - Math.sqrt(Math.max(0, bend ** 2 - (bh / 2) ** 2)); // what the round end of the table takes from a row at the edge
     if (wide && !alone) while (sw > 22 && bw + cut() + (big ? 60 : 24) > (tw - ow) / 2) { sw -= .5; bw = 5 * sw + 4 * sgap; bh = small(sw); }
@@ -408,20 +409,18 @@ export function mountOfc(k) {
     box(felt, fx, fy);
     box(own.el, cx - ow / 2, oy, ow);
     root.style.setProperty("--cx", `${cx.toFixed(1)}px`);
-    const edge = Math.min(fx + tw - 5, wide && n > 1 ? W - fx - off - bw - 3 : W); // how far to the right a tag of yours may hang: not over the rail
-    root.style.setProperty("--hang", `${(edge - cx - ow / 2).toFixed(1)}px`);
     const ring = [...others.children], between = n > 1 && !wide ? (tw - 2 * bw) / 3 : 0;
-    const ty = Math.min(fy + (fh3 - bh) / 2 - (big ? 10 : 0), fan ? handY - 18 - bh : H); // theirs, on a wide screen: clear of the many cards of Fantasyland
+    const ty = Math.min(fy + (fh3 - bh) / 2 - (big ? 10 : 0), land ? handY - 18 - bh : H); // theirs, on a wide screen: clear of the many cards of Fantasyland
     ring.forEach((e, i) => (alone ? box(e, cx - ow / 2 - beside - bw, ty, bw) : wide ? box(e, i ? W - fx - off - bw : fx + off, ty, bw) : box(e, n > 1 ? fx + between + i * (bw + between) : (W - bw) / 2, side + spare * .3, bw)));
-const pw = big ? 104 : wide ? 84 : Math.min(92, w + gap - 6 + (W - ow) / 2 - fx - 4);
-    own.plate.hidden = low && wide && !big; // a phone on its side has no room for it above those buttons, and the result says the same
+    const pw = big ? 104 : wide ? 84 : Math.min(92, w + gap - 6 + (W - ow) / 2 - fx - 4);
+    own.plate.hidden = !!k.under && h.phase === "done" && wide && !big; // a phone on its side has no room for it above the buttons then, and the result says the same
     if (wide) box(own.plate, -Math.max(0, handWide(fw, w) - ow) / 2 - pw - (big ? 22 : 12), fy + fh3 - oy - plate / 2, pw); // on the rail, at the left of your hand
     else box(own.plate, w + gap - 6 - pw, (w * 1.4 - plate) / 2, pw);
     box(hand, cx - W / 2, handY, W);
     hand.style.height = `${fh.toFixed(1)}px`;
     const mid = handY + fh / 2;
     box(set, cx - (big ? 120 : 92), mid - 26);
-    const sw3 = big ? 460 : wide ? ow : W - 16;
+    const sw3 = big ? 460 : wide ? ow + 50 : W - 16;
     box(sums, cx - sw3 / 2, sumsY, sw3);
     k.root.style.setProperty("--pillx", `${wide && !big ? cx - ow / 2 : Math.max(6, cx - 230)}px`); // where Sit out and the like stand after a hand
     k.root.style.setProperty("--pillw", `${Math.min(wide && !big ? W - cx + ow / 2 - 6 : W - 12, 460)}px`);

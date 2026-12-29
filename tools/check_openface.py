@@ -33,7 +33,7 @@ AROUND = """() => {
   for (const e of all('header a, header h1, .btn, .stops, .after, .calls section, .door > *')) { const r = box(e); if (r.left < -1 || r.right > W + 1 || r.top < -1 || r.bottom > H + 1 && !e.closest('.door')) bad.push('off the screen: ' + what(e)); if (e.matches('.btn, h1, a') && e.scrollWidth > e.clientWidth + 1) bad.push('cut: ' + what(e)); }
   const parts = [root.querySelector(':scope > header'), ...all('.stops, .calls, .after, .door, .ofc')], inside = all('.ofc .card, .ofc header, .ofc .row3 > p, .ofc .sums3 > *');
   for (const a of all('.after > *')) for (const b of inside) { const p = box(a), q = box(b); if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1) bad.push('over each other: ' + what(a) + ' / ' + what(b)); }
-  parts.forEach((a, i) => parts.slice(i + 1).forEach(b => { if (a.matches('.after') && b.matches('.ofc')) return; const p = box(a), q = box(b); if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1) bad.push('over each other: ' + what(a) + ' / ' + what(b)); }));
+  parts.forEach((a, i) => parts.slice(i + 1).forEach(b => { if (a.matches('.after, .ofc') && b.matches('.after, .ofc')) return; const p = box(a), q = box(b); if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1) bad.push('over each other: ' + what(a) + ' / ' + what(b)); }));
   for (const e of all('.btn')) if (box(e).height < 43) bad.push('low button: ' + what(e));
   if (document.documentElement.scrollWidth > W) bad.push('wider than the screen');
   return [...new Set(bad)];
@@ -259,7 +259,8 @@ async def table(w: World) -> str:
     assert not a.state["you"]["held"] and not b.state["you"]["held"], "still held"
     await look(a, pa, "over", OUT)
     await look(b, pb, "over-lost", OUT)
-    await expect(pa.locator(".after")).to_contain_text("The match is over")
+    await expect(pa.locator("h1")).to_have_text("Match over")
+    await expect(pa.locator(".stops")).to_contain_text("Ben reached the stop loss")
     assert a.state["hand"]["hand"] != first_poker, "the poker game stood still"
     # with three: Cleo is asked together with Ann, on the page of the match, and one of three reaches the stop loss for all
     LOSES.clear()
@@ -395,7 +396,7 @@ async def alone(w: World) -> str:
 # ---- rows: a match whose states are made here
 
 PLACES = """() => { const z = [...document.querySelectorAll('.ofc .row3')].map(r => [`${r.closest('.mine3') ? 'your' : 'their'} row ${r.dataset.row}`, r]); z.push(['the felt', document.querySelector('.felt3')]);
-  const cards = [...document.querySelectorAll('.ofc .row3 .card')].map(c => ['card ' + c.place, c.parentElement]);
+  const cards = [...document.querySelectorAll('.ofc .row3 .card:not(.move)')].map(c => ['card ' + c.place, c.parentElement]);
   return Object.fromEntries([...z, ...cards].map(([n, e], i) => { const r = e.getBoundingClientRect(); return [n.startsWith('card') ? n : n + ' ' + i, [r.left, r.top, r.width, r.height]]; })); }"""
 
 
@@ -491,7 +492,8 @@ async def rows(browser, only: str = "") -> str:
                 now["state"] = state
                 now["ws"].send(json.dumps(state))
                 if moment != "end":
-                    await page.wait_for_timeout(650)  # the cards have flown
+                    await page.wait_for_timeout(200)
+                    await page.wait_for_function("() => !document.getAnimations().some(a => a.playState === 'running' && a.effect.getComputedTiming().duration < 1500)")  # the cards have flown
                     if moment.startswith("turn") and (moment == "turn-5" or moment == "turn-0"):  # all of yours set, and the last one still to be sent
                         for _ in range(13):
                             if await page.locator(".set3:visible").count():
