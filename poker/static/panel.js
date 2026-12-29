@@ -57,7 +57,7 @@ export const WHY = {
   offline: "No connection. Try again in a moment.", server: "That did not work. Nothing was changed.",
   invalid: "That was not accepted. Check what you typed.", forbidden: "Only the host can do that.",
   flip_open: "A flip is already on.", flip_too_big: "A flip needs 2 connected players with chips, and one with that many.", no_flip: "The flip is already over.",
-  flip_short: "You have no chips for a flip.", flip_wait: "Wait a moment before you propose another flip.", flip_nobody: "They have no chips now, or are not connected.",
+  flip_short: "You have no chips for a flip.", flip_wait: "After a flip, or one that came to nothing, the table first plays an orbit. The host can start one any time.", flip_nobody: "They have no chips now, or are not connected.",
   below_bought_in: "You have already bought in more than that.", own_limit: "That would take you past your own limit. You can change it under your name in the ledger.",
   limit_in_play: "Your bet or the bank counts on more than that. Lower it when that is over.", side_stale: "The host has changed the side game. Look again.",
   comes_back: "They come back with what they left with. Let them buy in new first.",
@@ -224,10 +224,10 @@ function flipMost(s) {
   return here.length > 1 && (offersFlips(s) || has(myself(s)) > 0) ? Math.max(...here) : 0;
 }
 
-/** The last flip of this table, to have it once more: its amount and its game, from the last ten hands. Null when that is not possible now. */
+/** The last flip of this table, to have it once more: its amount and its game, from the last ten hands. Only for the host and co-host. Null when that is not possible now. */
 export function lastFlip(s) {
   const h = s.history.findLast((x) => x.kind === "flip"), sum = h?.each;
-  return sum && !s.flip_by && s.you.can.includes("flip_start") && !((s.you.flip_wait || 0) > Date.now() + skew) && s.table.games.includes(h.game) && sum <= flipMost(s) ? { amount: sum, game: h.game } : null;
+  return sum && !s.flip_by && s.you.can.includes("flip_start") && offersFlips(s) && s.table.games.includes(h.game) && sum <= flipMost(s) ? { amount: sum, game: h.game } : null;
 }
 export const flipAgain = (send, last) => send("flip_start", last);
 /** May this person let the proposal that is on go on without a majority. */
@@ -279,11 +279,12 @@ function flipGames(d, now, moved) {
   return { get game() { return on(); }, tell };
 }
 
+const flipIn = (s) => `Flip in ${s.you.flip_wait} hand${s.you.flip_wait > 1 ? "s" : ""}`; // never for the host and co-host
 const FLIP = "poker.flip"; // in this browser: {pick: 0 to 2 or "own", own: an amount, cents: the same at a table with cents}
 /** One of three amounts or your own, with the last one chosen, so that Enter is enough. Or somebody's whole stack, which is never chosen
     from before; who proposes one has their own chosen first. `of`: whose stack is chosen already. Above it all the last flip, once more. */
 export function askFlip(send, now, of) {
-  const s = now(), offer = offersFlips(s), unit = s.table.cents ? "cents" : "own", secs = Math.ceil(((s.you.flip_wait || 0) - Date.now() - skew) / 1000);
+  const s = now(), offer = offersFlips(s), unit = s.table.cents ? "cents" : "own";
   if (s.flip || s.flip_next) {
     if (!myFlip(s)) return toast(WHY.flip_open);
     if (mayApprove(s)) {
@@ -293,7 +294,7 @@ export function askFlip(send, now, of) {
     }
     return ask({ title: "Call off the flip?", ok: "Call it off", danger: true, onOk: () => send("flip_cancel") });
   }
-  if (!offer && secs > 0) return toast(`You can propose another flip in ${secs} second${secs > 1 ? "s" : ""}.`);
+  if (s.you.flip_wait) return toast(`${flipIn(s)}. ${WHY.flip_wait}`);
   const sizes = flipSizes(s), most = flipMost(s);
   if (!most) return toast(offer || myself(s).stack ? WHY.flip_too_big : "You have no chips for a flip.");
   if (of && !flipStacks(s).some((p) => p.id === of)) return toast(WHY.flip_nobody);
@@ -675,12 +676,14 @@ export function mountPanel(root, { send, code, keys }) {
 function quickRow(send, code, now) {
   const link = button("Copy link", () => copyLink(code)), flip = button("Flip", () => askFlip(send, now)), leave = button("Leave", () => askLeave(send, now()), "btn redtext");
   const sit = button("", (e) => run(send(myself(now()).sitting_out ? "sit_in" : "sit_out"), e.currentTarget));
-  return { node: el("div", { class: "acts" }, link, flip, sit, leave), update(s) {
+  return { node: el("div", { class: "quickrow" }, link, flip, sit, leave), update(s) {
     const can = (c) => s.you.can.includes(c), out = myself(s)?.sitting_out;
     link.hidden = !!s.table.practice;
     flip.hidden = !can("flip_start");
     flip.disabled = !!(s.flip || s.flip_next) && !mayApprove(s) && !myFlip(s);
-    flip.title = s.flip || s.flip_next ? "" : offersFlips(s) ? "Start a flip" : "Propose a flip";
+    const waits = !!s.you.flip_wait && !s.flip_by; // still there to be tapped: then it says why
+    text(flip, waits ? flipIn(s) : "Flip"); flip.classList.toggle("waits", waits);
+    flip.title = waits || s.flip || s.flip_next ? "" : offersFlips(s) ? "Start a flip" : "Propose a flip";
     sit.hidden = !can("sit_out");
     text(sit, out ? "Deal me in" : "Sit out");
     sit.title = out ? "" : "Sit out next hand";

@@ -15,6 +15,7 @@ export const NEWS = [
       ["The felt", "says what the pot is split into"],
       ["The original chips", "and one press back to any original look"],
       ["Moving tables", "move as soon as you turn them on"],
+      ["Flips", "after one, players wait an orbit, the host does not"],
       ["Ledger", "a total, and what is on the table"],
     ] },
   ] },

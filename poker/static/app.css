@@ -356,9 +356,9 @@ nav [aria-expanded=true] { color: #fff; background: var(--surface); }
 #view-settings .sections:not([hidden]) ~ section { margin-top: 16px; } #view-settings section > div { margin-top: 0; }
 #view-settings section h3 { margin: 22px 0 2px; } #view-settings section h3:first-child, #view-settings section [hidden]:first-child + h3 { margin-top: 0; } #view-games h3 { margin: 22px 0 2px; } #view-games [hidden]:first-child + h3 { margin-top: 0; }
 /* on top of the players */
-.acts { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
-.acts .btn { min-width: 0; padding: 0 4px; font-size: 14px; }
-.view .acts > * { margin: 0; }
+.quickrow { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+.quickrow .btn { min-width: 0; padding: 0 4px; font-size: 14px; } .quickrow .waits { font-size: 12.5px; line-height: 15px; white-space: normal; text-wrap: balance; color: var(--muted); }
+.view .quickrow > * { margin: 0; }
 .unfold::after { rotate: 135deg; margin: -4px 0 0; transition: rotate .15s; } .unfold[aria-expanded=true]::after { rotate: -45deg; margin-top: 4px; }
 
 /* settings: two sections, one of them for the host and co-host, and a row of buttons per choice */

@@ -395,7 +395,7 @@ def test_whole_evenings_of_them(seed):
         people = [p for p in t.people.values() if p.token]
         if rng.random() < .15 and not t.flip:
             p, who = rng.choice(people), rng.choice(people)
-            if p.stack and who.stack and who.id in t.online and p.id in t.online and now >= t.flip_wait.get(p.id, 0) and sum(q.stack > 0 and q.id in t.online for q in people) > 1:
+            if p.stack and who.stack and who.id in t.online and p.id in t.online and (p.id == t.host or not t.flip_hands) and sum(q.stack > 0 and q.id in t.online for q in people) > 1:
                 send(t, p, "flip_start", now, of=who.id, amount=who.stack)
         if rng.random() < .03:
             p = rng.choice(people)

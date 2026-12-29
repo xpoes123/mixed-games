@@ -64,7 +64,7 @@
 /* side bets: a button beside your plate, where nothing else is, and their rows in place of those for the bet */
 .wager { position: relative; }
 .wager .sidedoor { position: absolute; right: 0; bottom: 100%; height: 42px; padding: 0 8px; font-size: 13px; font-weight: 600; color: #ffffffd0; text-decoration: underline; text-underline-offset: 3px; }
-.ptable:not(.large) .wager .sidedoor { bottom: calc(100% + 32px); } /* above Add chips */
+.ptable:not(.large) .wager .sidedoor { bottom: calc(100% + 36px); } /* above Add chips */
 .wager .sidedoor[aria-expanded=true] { color: #fff; font-weight: 700; }
 .wager:not(.more) div.asides { display: none; }
 .wager div.asides { display: grid; gap: 8px; }

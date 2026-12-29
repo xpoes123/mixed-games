@@ -471,7 +471,7 @@ class Player:
             self._spawn(self.want("run_twice", wait=pause(.1, 2), turn_id=m["turn_id"], yes=rng.random() < .8))
         elif (flip := m.get("flip")) and flip["yours"] is None and m["you"]["id"] in flip["eligible"] and not self.waiting("flip_join"):
             self._spawn(self.want("flip_join", wait=pause(.1, 1), yes=rng.random() < .8))
-        elif "flip_start" in m["you"]["can"] and hand and not m["flip"] and not m["flip_next"] and rng.random() < .01:
+        elif "flip_start" in m["you"]["can"] and hand and not m["flip"] and not m["flip_next"] and not m["you"]["flip_wait"] and rng.random() < .01:
             self._spawn(self.want("flip_start", amount=50))
         elif (choice := m["choosing"]) and choice["yours"] and not self.waiting("choose_game") and rng.random() < .9:
             self._spawn(self.want("choose_game", wait=pause(.1, 2), times=rng.choice((1, 2)), game=rng.choice(choice["games"]),
