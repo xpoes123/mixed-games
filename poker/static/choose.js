@@ -41,17 +41,17 @@ export function mountChoose(table, { send, now, done = () => {} }) {
   const other = el("input", { type: "text", autocomplete: "off", maxlength: 10, placeholder: "Other", "aria-label": "Another max bet", oninput: () => { most = amount(other.value) || 0; draw(false); } });
   const house = () => state?.choosing?.house, bank = () => !!house()?.games.includes(game) && !house().wait, fit = () => (game === "blackjack" ? most - most % 2 : most); // half of a blackjack bet must be payable
   const high = () => (sides.checked ? house().sides : house().most)[game];
-  const ev = el("small", { class: "ev", role: "status" }); // what being the bank is worth on average: no gift
+  const ev = el("small", { class: "ev", role: "status", title: "On average, if all bet the max" }); // what being the bank is worth on average: no gift
   const worst = el("small", { class: "worst", role: "status" }); // only for who is to be the bank
+  const cost = el("div", { class: "cost" }, worst, ev); // beside the button that takes the bank
   const deal = button("Deal", () => remember(game) || bank() ? run(send("house_open", { game, max_bet: fit(), sides: sides.checked }), deal, "", { forbidden: "Somebody else is choosing now.", illegal: "That cannot be dealt now. Pick another max bet or game.", bank_wait: "You were the bank a short while ago. Pick another game." }) : run(send("choose_game", { game, ...(bomb && { bomb }), ...(double && canDouble() && { double }), ...(every.checked && { always: true }), ...called(game) }), deal, "", { forbidden: "Somebody else is choosing now.", illegal: "That mode cannot be dealt now. Pick another." }), "btn deal");
-  const random = el("button", { type: "button", class: "random", title: "Any of these games, drawn just before the deal", onclick: () => pick(RANDOM) }, "Random", el("kbd", {}, "R"));
   const note = el("small", { role: "status" }); // on a phone it stands in the place of the title, so nothing moves
   const list = mountBuilder({ pick: (o) => { double = o.double; pick(o.game); }, numbered: true, changed: () => draw(), ask: askFor(send, () => state) });
   let page = null; // the rules, open over the question
   const rules = button("Rules", () => { page = showRules({ open: game === RANDOM ? state.table.game : list.recipe ? keyOf(list.recipe) : game, ...rulesOf(state), games: state.choosing.games, banks: house()?.games, left: () => secsOf(state.choosing),
     deal: (id) => { if (id !== game) { double = false; pick(id); } deal.click(); }, can: (id) => state.choosing?.yours && !house()?.games.includes(id) && (!recipeOf(id) || !blocked(recipeOf(id), here())) }); }, "link");
-  root.append(el("p", {}, el("b", {}, el("i", {}, "Your button. "), "Pick the game"), note, el("label", { class: "check", title: "Deal this whenever you get the button. The game's name at the top changes it." }, every, "Every time"), rules, random, left),
-    list.node, el("div", { class: "gm-side" }, list.told, what, el("div", { class: "doit" }, bombs, deal)));
+  root.append(el("p", {}, el("b", {}, el("i", {}, "Your button. "), "Pick the game"), note, el("label", { class: "check", title: "Deal this whenever you get the button. The game's name at the top changes it." }, every, "Every time"), list.own, rules, left),
+    list.node, el("div", { class: "gm-side" }, list.told, what, el("div", { class: "doit" }, bombs, cost, deal)));
 
   const allow = el("label", { class: "check", title: "Small bets at the side of theirs: a pair, 21+3" }, sides, "Side bets");
   /** A bank: side bets as the last time and at first none, as they make its worst case much worse. Not when your own limit would not allow this max bet then. */
@@ -73,10 +73,8 @@ export function mountChoose(table, { send, now, done = () => {} }) {
   function draw(fresh = true) {
     const c = state.choosing, h = house(), own = bank(), small = onPhones(state);
     const two = double && canDouble(), chance = game === RANDOM, build = mayBuild(state), boards = c.double && (chance || !list.making && !own); // with the builder two boards are one of its toggles
-    list.draw({ games: c.games, banks: h?.games || [], corner: h ? corner(h) : {}, usual: state.menu?.usual, on: game, two, build, players: ready(state), option: c.double, twice: state.table.run_twice !== "off" });
+    list.draw({ games: c.games, banks: h?.games || [], corner: h ? corner(h) : {}, random: c.games.length > 1, says: bomb && !own && state.table.bomb_dice !== "off" ? bombSays(state.table, bomb) : "", on: game, two, build, players: ready(state), option: c.double, twice: state.table.run_twice !== "off" });
     list.node.classList.toggle("chance", chance);
-    random.hidden = c.games.length < 2;
-    random.setAttribute("aria-pressed", String(game === RANDOM));
     every.parentNode.classList.toggle("off", own);
     every.disabled = own;
     allow.hidden = !own || !h.sides?.[game]; // none where the bank could not stand behind them
@@ -87,20 +85,23 @@ export function mountChoose(table, { send, now, done = () => {} }) {
       ...(boards ? [Object.assign(flip("Double board", "D", two, () => { double = !double; draw(); }), { disabled: !canDouble(), title: `Two boards, half the pot on each${small && ". Small on phones"}`, className: small ? "small" : "" })] : []));
     note.textContent = !own && crowded(game, two) ? small : "";
     note.hidden = !note.textContent;
-    if (!own) what.replaceChildren(...(bomb && state.table.bomb_dice !== "off" ? [el("p", {}, bombSays(state.table, bomb))] : []));
+    list.told.hidden = own && !list.making; // the max bet stands in its place
+    cost.hidden = !own;
+    if (!own) what.replaceChildren();
     else if (fresh) {
       other.inputMode = keys();
       caps.replaceChildren(el("span", {}, "Max bet"), ...h.quick.map((n) => el("button", { type: "button", "aria-pressed": String(n === most), onclick: () => { most = n; other.value = ""; draw(); } }, num(n))), other);
-      what.replaceChildren(caps, allow, worst, ev);
+      caps.append(allow);
+      what.replaceChildren(caps);
     } else for (const b of caps.querySelectorAll("button")) b.setAttribute("aria-pressed", "false");
     const max = fit(), top = own && high();
     ev.hidden = !own || !h.edge || !(max >= h.min && max <= top);
-    if (!ev.hidden) ev.textContent = `EV about ${range(...h.edge[game], (n) => num(Math.round(n * max * h.others / 100)))} of ${num(max * h.others)}, if all bet the max`;
+    if (!ev.hidden) ev.textContent = `EV about ${range(...h.edge[game], (n) => num(Math.round(n * max * h.others / 100)))} of ${num(max * h.others)}`;
     const stop = own || chance ? "" : list.recipe ? blocked(list.recipe, here(), ready(state)) : "";
     deal.disabled = own ? !(max >= h.min && max <= top) : !!stop;
     const lose = own && !deal.disabled ? max * h.worst[game] + (sides.checked ? Math.max(1, Math.floor(max / 5)) * h.side_worst[game] : 0) : 0, more = Math.max(0, lose - (state.people.find((p) => p.id === state.you.id)?.stack || 0));
     worst.hidden = !lose;
-    worst.replaceChildren(`At the very worst you lose ${num(lose)} this round${more ? ", " : "."}`, more ? el("i", { class: "bk" }, `${num(more)} from your bankroll`) : "");
+    worst.replaceChildren(`At worst you lose ${num(lose)}${more ? ", " : "."}`, more ? el("i", { class: "bk" }, `${num(more)} from your bankroll`) : "");
     deal.replaceChildren(!own ? (stop || "Deal") : max > top ? state.you.limit ? `Your limit allows up to ${num(top)}` : `Up to ${num(top)}` : max < h.min ? `At least ${num(h.min)}` : `Be the bank, max bet ${num(max)}`, el("kbd", {}, "\u21b5"));
   }
   const secsOf = (c) => (c?.deadline ? Math.max(0, Math.ceil((c.deadline - now()) / 1000)) : null); // null: no limit
@@ -178,7 +179,7 @@ export function mountChoose(table, { send, now, done = () => {} }) {
       if (e.target === other && k !== "enter") return false;
       if (k === "enter" && (e.target === document.body || root.contains(e.target))) deal.click();
       else if (!c.house?.wait && c.house?.games["jk".indexOf(k)]) pick(c.house.games["jk".indexOf(k)]);
-      else if (k === "r" && !random.hidden) pick(RANDOM);
+      else if (k === "r" && c.games.length > 1) pick(RANDOM);
       else if (k === "b" && c.bomb && !bank()) { bomb = nextBomb(state.table, bomb); draw(); }
       else if (k === "d" && !bank()) { if (game !== RANDOM && mayBuild(state)) list.toggle("two", "two"); else if (canDouble()) { double = !double; draw(); } }
       else return list.key(k) || (k === "arrowright" || k === "arrowleft") && list.step(k === "arrowright" ? 1 : -1);

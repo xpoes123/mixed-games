@@ -1,4 +1,4 @@
-// Stars: the games somebody likes. They stand first in their own menu, tonight and at the next table, and the host sees how many people like a game, never who.
+// Stars: the games somebody likes. They are marked in their own menu, tonight and at the next table, and the host sees how many people like a game, never who.
 // Kept in this browser as entries of the menu: a star on Omaha with five cards is one on Omaha.
 import { headOf } from "./families.js";
 import { factsFor, ownOf, recipeOf } from "./mix.js";
@@ -28,7 +28,7 @@ export function tellStars(send, s) {
 export const STAR = `<svg class="liked" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.6 9.7l5.8-.8z"/></svg>`;
 /** The button on a game's line and on its rules. */
 export function starButton(id) {
-  const b = el("button", { type: "button", class: "star", "aria-label": `I like ${gameName(headOf(id))}`, title: "First in your menu. The host sees how many like it, not who", "data-k": `l-${headOf(id)}`, onclick: () => { star(id, !starred(id)); draw(); } });
+  const b = el("button", { type: "button", class: "star", "aria-label": `I like ${gameName(headOf(id))}`, title: "Marked in your menu. The host sees how many like it, not who", "data-k": `l-${headOf(id)}`, onclick: () => { star(id, !starred(id)); draw(); } });
   const draw = () => b.setAttribute("aria-pressed", String(starred(id)));
   b.innerHTML = STAR;
   draw();

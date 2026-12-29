@@ -9,6 +9,9 @@
 import { MIX, mayReshuffle, recipeOf } from "./recipes.js";
 
 export const TYPES = [["one", "One winner"], ["two", "Halves"], ["three", "Thirds and more"], ["stud", "Stud"], ["draw", "Draw"], ["bank", "Bank"]];
+/** Where a game stands when one is picked: always in this order, whatever is on or played most, so that a finger finds it again. With a full list each kind fills whole rows of four. */
+export const KINDS = [["one", "One pot"], ["split", "Split pot"], ["draw", "Draw"], ["board", "Board"], ["own", "Yours"], ["bank", "Bank"]];
+export const kindOf = (f) => (f.type === "bank" ? "bank" : f.board !== "row" || f.act === "die" ? "board" : f.parts.length < 2 ? "one" : f.act === "draw" ? "draw" : "split");
 export const STEPS = { cards: ["", 1], one: ["", 0], bid: ["Bid", 0], pick: ["Pick", 1], flop: ["Flop", 1], turn: ["Turn", 1], river: ["River", 1], corners: ["Corners", 1], edges: ["Edges", 1], centre: ["Centre", 1],
   corners4: ["Corners", 1], sides4: ["Sides", 1], middle4: ["Middle", 1], all: ["Board", 1], die1: ["A die", 1], die2: ["Again", 1], away: ["One away", 0], split: ["Split", 0], draw: ["Draw", 0], pass3: ["Pass 3", 0], pass2: ["Pass 2", 0], pass1: ["Pass 1", 0] }; // 1: then a round of betting
 const BACC = "Aces 1, tens and pictures 0, and only the last digit counts. 9 is the best.", JACK = "Aces 1 or 11, pictures 10. 21 is the best, over 21 is bust.";

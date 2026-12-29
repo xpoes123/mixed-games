@@ -63,16 +63,18 @@ button.tile[aria-pressed=true] .liked { fill: #9a6b00; }
 :is(.gm-sizes, .doit, .caps) button[aria-pressed=true]:not(.btn), .random[aria-pressed=true], .games > .btn[aria-pressed=true] { background: #fff; color: #0d0e10; }
 
 /* the question to the button, over the action bar. Its words and buttons are never smaller than here, also where the table is (see --zoom) */
-.question { zoom: calc(1 / max(min(1, var(--zoom, 1)), .74)); display: grid; grid-template: "head" auto "list" minmax(0, 1fr) "side" auto / minmax(0, 1fr); max-width: 1060px; max-height: calc((100dvh - 70px) / var(--grow)); margin: 0 auto; padding: 8px 10px 10px; background: var(--surface); border-radius: 12px; box-shadow: 0 0 0 1px #ffffff14; }
-.question > p { grid-area: head; display: flex; align-items: center; gap: 8px; min-height: 44px; margin-bottom: 6px; font-weight: 700; }
+.question { zoom: calc(1 / max(min(1, var(--zoom, 1)), .74)); display: grid; grid-template: "head" auto "list" minmax(0, 1fr) "side" auto / minmax(0, 1fr); max-width: 1060px; max-height: calc((100dvh - 70px) / var(--grow)); margin: 0 auto; padding: 6px 10px 8px; background: var(--surface); border-radius: 12px; box-shadow: 0 0 0 1px #ffffff14; }
+.question > p { grid-area: head; display: flex; align-items: center; gap: 8px; height: 36px; margin-bottom: 2px; font-weight: 700; }
 .question > p > b, .question > p > small { flex: 1; white-space: nowrap; }
 .question p i { font-style: normal; }
 .question p small { font-weight: 600; }
 .question p .check { min-height: 0; margin: 0; font-size: 14px; }
+.question .own { font-weight: 600; }
 .question .left { min-width: 20px; text-align: right; color: var(--muted); }
-.gm-side { grid-area: side; display: grid; gap: 8px; margin-top: 8px; }
-.question .gm-side { padding-top: 8px; border-top: 1px solid #ffffff1a; }
-.question .deal { flex: 1 1 auto; min-height: 46px; padding: 0 8px; background: var(--accent); font-size: 17px; }
+.gm-side { grid-area: side; display: grid; gap: 6px; margin-top: 6px; }
+.gm-what:empty { display: none; }
+.question:has(.builder:not(.plain)) .gm-side { padding-top: 8px; border-top: 1px solid #ffffff1a; }
+.question .deal { flex: 1 1 auto; min-height: 44px; padding: 0 8px; background: var(--accent); font-size: 17px; }
 .question .deal:disabled { background: var(--surface-2); color: var(--muted); opacity: 1; font-size: 15px; }
 .off { opacity: .4; }
 .bombs { display: flex; gap: 6px; }
@@ -83,18 +85,22 @@ button.tile[aria-pressed=true] .liked { fill: #9a6b00; }
   .question > p b:has(+ small:not([hidden])) { display: none; }
 }
 @media (min-width: 700px) {
-  .question { grid-template: "head head" auto "list side" minmax(0, 1fr) / minmax(0, 1fr) 288px; column-gap: 20px; padding: 8px 14px 14px; }
+  .question { max-width: 640px; padding: 8px 14px 14px; }
+  .question:has(.builder:not(.plain)) { max-width: 1060px; }
+  .question:has(.builder:not(.plain)) { grid-template: "head head" auto "list side" minmax(0, 1fr) / minmax(0, 1fr) 340px; column-gap: 20px; }
   .question > p { margin-bottom: 2px; gap: 14px; }
   .question > p > small { flex: 0 1 auto; }
-  .question .gm-side { grid-template-columns: minmax(0, 1fr); align-content: start; margin: 0; padding: 0; border: 0; }
+  .question:has(.builder:not(.plain)) .gm-side { grid-template-columns: minmax(0, 1fr); align-content: start; margin: 0; padding: 0; border: 0; }
   .gm-filter .long { display: inline; }
   .gm-filter .short { display: none; }
-  .question .doit { flex-wrap: wrap; }
-  .question .doit > .bombs { display: flex; flex: 1 0 100%; }
-  .question .doit > .bombs.none { display: flex; visibility: hidden; } /* Deal stays where it is */
+  .question:has(.builder:not(.plain)) .doit { flex-wrap: wrap; }
+  .question:has(.builder:not(.plain)) .doit > .bombs { flex: 1 0 100%; }
 }
 @media (min-width: 700px) and (max-height: 560px) { /* a phone on its side */
-  .question { max-height: calc((100dvh - 52px) / var(--grow)); padding: 4px 10px 8px; }
+  .question { max-width: 1060px; grid-template: "head head" auto "list side" minmax(0, 1fr) / minmax(0, 1fr) 326px; column-gap: 14px; max-height: calc((100dvh - 52px) / var(--grow)); padding: 4px 10px 8px; }
+  .question .gm-side { align-content: end; margin: 0; padding: 0; border: 0; }
+  .question .doit { flex-wrap: wrap; }
+  .question .doit > .bombs { flex: 1 0 100%; }
   .question > p { margin: 0; }
 }
 
@@ -181,8 +187,28 @@ div.foot > :first-child:has(+ [hidden]) { grid-column: 1 / -1; }
 /* the picker: whole games on top, what the chosen one is made of under them */
 .question > .builder { grid-area: list; }
 .builder { display: grid; gap: 8px; align-content: start; min-height: 0; overflow: hidden auto; scrollbar-width: thin; }
-.quick { display: flex; gap: 6px; overflow: auto hidden; scrollbar-width: none; }
-.quick .tile { flex: 0 0 auto; width: auto; min-width: 84px; }
+/* the games of tonight: a grid of four, kind after kind, never sideways. With room each kind has its line and a heading */
+.grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.grid .kind { display: contents; }
+.grid h4 { display: none; }
+.grid button.tile { justify-items: center; gap: 0; height: 40px; padding: 0 2px; text-align: center; }
+.grid .tile b { font-size: 14px; white-space: normal; text-wrap: balance; }
+.grid .tile.long { grid-column: span 2; }
+.grid .tile small { font-size: 11.5px; line-height: 13px; font-weight: 600; color: inherit; opacity: .7; }
+.grid .tile:disabled { color: #82878f; cursor: default; }
+.grid .tile:disabled small { opacity: 1; color: #a4a9b1; }
+.grid .tile kbd { display: none; }
+.grid .tile .liked { top: 4px; right: 4px; bottom: auto; width: 9px; height: 9px; }
+@media (max-width: 379px) { .grid .tile b { font-size: 13px; } }
+@media (min-width: 700px) and (min-height: 561px) {
+  .grid .tile kbd { display: block; top: 50%; translate: 0 -50%; }
+  .grid:not(.few) { gap: 5px; grid-template-columns: minmax(0, 1fr); }
+  .grid:not(.few) .kind { display: grid; grid-template-columns: 74px repeat(4, minmax(0, 1fr)); gap: 5px; margin: 0; }
+  .grid:not(.few) .kind > :nth-child(4n + 6) { grid-column: 2; } /* the fifth and ninth go under the first */
+  .grid:not(.few) h4 { display: block; padding: 0; grid-row: 1; margin: 0; font-size: 13px; line-height: 40px; font-weight: 600; color: var(--muted); }
+  .grid .tile b { font-size: 15px; }
+  .grid button.tile:has(kbd) { padding: 0 16px; }
+}
 .mix-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding-top: 6px; border-top: 1px solid #ffffff1a; }
 .mix-tabs button { display: grid; gap: 1px; align-content: center; justify-items: center; height: 44px; border-radius: 8px; font-size: 13px; line-height: 16px; font-weight: 600; color: var(--muted); }
 .mix-tabs small { font-size: 13px; line-height: 16px; font-weight: 650; color: #e7e9ed; white-space: nowrap; }
@@ -194,13 +220,12 @@ div.foot > :first-child:has(+ [hidden]) { grid-column: 1 / -1; }
 .mix-rows .cards > div { grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); }
 .mix-rows button { height: 44px; padding: 0 2px; border-radius: 8px; background: var(--surface-2); font-size: 13px; font-weight: 650; white-space: nowrap; }
 .mix-rows [aria-pressed=true] { background: #fff; color: #0d0e10; }
-.mix-rows[hidden], .builder.plain .mix-tabs { display: none; }
-.builder.plain .mix-rows .row { height: 44px; }
+.builder.plain :is(.mix-tabs, .mix-rows), .builder:not(.plain) .grid { display: none; }
 .mix-rows .dim { background: none; box-shadow: inset 0 0 0 1px #3a3e46; color: var(--muted); }
 @media (max-width: 699px) and (max-height: 599px) { .question .builder { gap: 5px; } .question .mix-tabs { padding-top: 4px; } } /* all of the last row in sight */
 .told { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .told .name { display: flex; align-items: center; gap: 8px; height: 24px; }
-.told .name .link { height: 44px; min-width: 48px; margin: -10px 0; }
+.told .name .link { height: 44px; flex: none; min-width: 48px; margin: -10px 0; white-space: nowrap; }
 .told .name b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .told .name small { white-space: nowrap; }
 .told .share b { height: 44px; }
@@ -210,7 +235,6 @@ div.foot > :first-child:has(+ [hidden]) { grid-column: 1 / -1; }
 .told .why { color: #f0c24b; }
 @media (min-width: 700px) and (min-height: 561px) {
   :is(.question, dialog.menu) .mix-tabs { display: none; }
-  :is(.question, dialog.menu) .quick { flex-wrap: wrap; }
   :is(.question, dialog.menu) .mix-rows { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid #ffffff1a; }
   :is(.question, dialog.menu) .mix-rows .row { display: grid; grid-template-columns: 52px minmax(0, 1fr); height: auto; align-items: center; }
   :is(.question, dialog.menu) .mix-rows .row > span { display: block; font-size: 13px; font-weight: 600; color: var(--muted); }
@@ -223,6 +247,26 @@ div.foot > :first-child:has(+ [hidden]) { grid-column: 1 / -1; }
   :is(.question, dialog.menu) .mix-rows .cards > div { flex-wrap: nowrap; }
   :is(.question, dialog.menu) .mix-rows .cards button { padding: 0 8px; font-size: 13px; }
 }
-.question .caps { height: 44px; margin-top: 4px; }
+.question .caps { height: 40px; }
+.question .caps button { height: 40px; }
 .told .name + p { min-height: 57px; }
+/* what the game is, or its number of cards: always as high, so nothing moves */
+.told.short { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; height: 40px; }
+.told.short p { font-size: 14px; line-height: 19px; font-weight: 500; color: #e7e9ed; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.told.short .gm-sizes { gap: 4px; }
+.told.short .gm-sizes button { flex: none; width: 50px; height: 40px; padding: 0 2px; font-size: 13px; line-height: 15px; }
+.told.short .gm-sizes:has(:nth-child(2):last-child) button { width: 72px; }
+.told.short:has(:nth-child(5)) p { font-size: 13px; line-height: 14px; -webkit-line-clamp: 3; }
+.told.short:has(:nth-child(5)) button { width: 48px; }
+.cost { display: grid; align-content: center; flex: 1 1 0; min-width: 0; height: 44px; }
+.question .cost:not([hidden]) ~ .deal { flex: 0 1 auto; font-size: 15px; line-height: 18px; white-space: normal; }
+@media (max-width: 699px) { .question .cost:not([hidden]) ~ .deal { max-width: 48%; } }
+@media (min-width: 700px) and (max-height: 560px) { /* there is room above Deal, and Deal stays where it is */
+  .question .told.short:has(:nth-child(5)) { grid-template-columns: minmax(0, 1fr); height: auto; }
+  .question .told.short:has(:nth-child(5)) .gm-sizes button { flex: 1 1 0; }
+  .question .cost { flex: 1 0 100%; }
+  .question .cost:not([hidden]) ~ .deal { flex: 1 1 auto; }
+}
+.cost[hidden] { display: none; }
+.cost small { font-size: 12px; line-height: 14px; }
 .share.none { height: 44px; }

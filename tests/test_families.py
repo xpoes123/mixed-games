@@ -7,7 +7,7 @@ from poker.games import GAMES, READY, SPLITS
 
 def test_the_games_of_a_family_differ_only_in_the_number_of_cards():
     source = (Path(__file__).parent.parent / "poker/static/families.js").read_text()
-    families = re.findall(r'\{ name: "(\w+)", title: "[^"]+", sizes: \[(.*)\] \}', source)
+    families = re.findall(r'\{ name: "(\w+)", title: "[^"]+", says: "[^"]+", sizes: \[(.*)\] \}', source)
     assert families
     for name, sizes in families:
         pairs = re.findall(r'\[(\d), "(\w+)"\]', sizes)
@@ -21,5 +21,5 @@ def test_the_games_of_a_family_differ_only_in_the_number_of_cards():
 
 def test_the_games_with_a_word_all_split_their_cards():
     source = (Path(__file__).parent.parent / "poker/static/families.js").read_text()
-    [sizes] = re.findall(r'\{ name: "SOHE", what: "With", title: "[^"]+", sizes: \[(.*)\] \}', source)
+    [sizes] = re.findall(r'\{ name: "SOHE", what: "With", title: "[^"]+", says: "[^"]+", sizes: \[(.*)\] \}', source)
     assert [game for _, game in re.findall(r'\["([^"]+)", "(\w+)"\]', sizes)] == list(SPLITS) and set(SPLITS) <= set(READY)

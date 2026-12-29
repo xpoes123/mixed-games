@@ -38,7 +38,7 @@ CHECK = """() => {
 
 
 # The small words in the corner of a tile lie inside it and not on its name.
-TILES = """() => [...document.querySelectorAll('.question .quick .tile:is([data-id=blackjack], [data-id=baccarat])')].flatMap((b) => {
+TILES = """() => [...document.querySelectorAll('.question .grid .tile:is([data-id=blackjack], [data-id=baccarat])')].flatMap((b) => {
   const s = b.querySelector('small'), r = document.createRange(), name = b.querySelector('b'); if (!s) return [`nothing in the corner of ${b.textContent}`];
   r.selectNode(name); const n = r.getBoundingClientRect(), e = s.getBoundingClientRect(), t = b.getBoundingClientRect();
   return e.left < t.left + 2 || e.right > t.right || e.bottom > t.bottom || n.bottom - 2 > e.top && e.bottom - 2 > n.top && n.right > e.left && n.left < e.right ? [`"${s.textContent}" does not fit on ${name.textContent}`] : [];

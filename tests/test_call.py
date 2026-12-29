@@ -59,6 +59,6 @@ def test_another_game_long_after_the_last_choice():
       for (const k of ['document', 'window', 'addEventListener', 'matchMedia', 'localStorage', 'CSS']) Object.defineProperty(globalThis, k, {{ value: any }});
       const {{ mountCall }} = await import({json.dumps((STATIC / 'call.js').as_uri())}), call = mountCall(any, any, {{}});
       const s = {{ log: [{{ at: 1, text: "Leo chose Hold'em" }}], people: [], you: {{}} }}, is = (hand, game) => ({{ hand, game, double: false, bomb: false, facts: {{ cards: 2, board: 0, parts: ['holdem'], acts: '' }} }});
-      call.next(is(1, 'nlhe'), s, "Hold'em"); call.next(is(2, 'pineapple'), s, 'Pineapple'); console.log(call.holds() > 0);
-      call.next({{ ...is(3, 'pineapple'), bomb: true }}, s, 'Pineapple'); console.log(call.holds() > 0)""", stdout=subprocess.PIPE, text=True, check=True).stdout
+      call.next(is(1, 'nlhe'), s, "Hold'em"); call.next(is(2, 'pineapple'), s, 'Crazy Pineapple'); console.log(call.holds() > 0);
+      call.next({{ ...is(3, 'pineapple'), bomb: true }}, s, 'Crazy Pineapple'); console.log(call.holds() > 0)""", stdout=subprocess.PIPE, text=True, check=True).stdout
     assert out.split() == ["true", "true"]  # the second: a bomb pot between two choices

@@ -46,6 +46,8 @@ def ask(p, label, games):
     p.fits(".question", 6, f"ask-{label}")
     box = lambda: g.evaluate("(()=>{const q=document.querySelector('.question').getBoundingClientRect(),d=document.querySelector('.question .deal').getBoundingClientRect();return[q.top,q.bottom,d.top].map(Math.round)})()")
     first, was, height = box(), len(p.sent), {}
+    out = g.evaluate("(()=>{const q=document.querySelector('.question .builder'),b=q.getBoundingClientRect();return{side:[...q.querySelectorAll('*')].some(e=>e.scrollWidth>e.clientWidth+1&&e.clientWidth&&/auto|scroll/.test(getComputedStyle(e).overflowX)),hidden:[...q.querySelectorAll('.tile')].filter(e=>{const r=e.getBoundingClientRect();return r.bottom>b.bottom+1||r.top<b.top-1||r.left<b.left-1||r.right>b.right+1}).map(e=>e.textContent),sizes:[...new Set([...q.querySelectorAll('.tile:not(.long)')].map(e=>[Math.round(e.offsetWidth/4),e.offsetHeight].join('x')))]}})()")
+    p.need(not out["side"] and not out["hidden"] and len(out["sizes"]) == 1, f"ask-{label}: not every game in sight at once and as big: {out}")
     for i, b in enumerate(g.locator(".question .tile:not([disabled])").all()):
         b.scroll_into_view_if_needed()
         b.click()
@@ -62,6 +64,7 @@ def ask(p, label, games):
             p.fits(".question", 6, f"ask-{label}-{id}")
         mixes(p, box, first)
         # the clock runs behind the rules, and Deal in them deals
+        g.locator(".question .told").get_by_role("button", name="All games").click()
         g.locator(".question [data-id=drawmaha]").click()
         g.locator(".question").get_by_role("button", name="Rules").click()
         p.fits("dialog[open]", 4, "ask-rules")
@@ -79,8 +82,9 @@ def ask(p, label, games):
 def mixes(p, box, first):
     """All toggles: nothing moves, a dim one says why, five parts of the pot fit, and an own game gets a name and stands beside the usual ones."""
     g, name = p.g, lambda: g.locator(".question .told .name b").inner_text()
-    p.need(not g.locator(".question [data-t^=tab-], .question .dim").locator("visible=true").count(), "the toggles are there before anybody asked for them")
-    g.locator(".question .told .own").click()
+    p.need(not g.locator(".question [data-t^=tab-], .question .mix-rows button").locator("visible=true").count(), "the toggles are there before anybody asked for them")
+    all_games = lambda: g.locator(".question .told").get_by_role("button", name="All games").click()
+    g.locator(".question .own").click()
     first = box()
     for group, L in GROUPS.items():
         for t in L:
@@ -95,15 +99,21 @@ def mixes(p, box, first):
             p.need(max(abs(a - b) for a, b in zip(box(), first)) <= 1, f"{t} moves the question from {first} to {box()}")
         p.fits(".question", 6, f"mix-{group}")
     toggle(p, "draw") if g.locator(".question .mix-rows [data-t=draw][aria-pressed=true]").count() else None
+    all_games()
     g.locator(".question [data-id=omahabac]").click()
     toggle(p, "fewest")
     g.locator(".question .told").get_by_role("button", name="Save").click()
     g.keyboard.type("Friday Special That Is Long")
     p.fits("dialog[open]", 3, "mix-name")
     g.keyboard.press("Enter")
-    p.need(name() == "Friday Special That Is Lo"[:24] and g.locator(".question .tile[aria-pressed=true] b").inner_text() == name(), f"saved as {name()}")
+    p.need(name() == "Friday Special That Is Lo"[:24] and g.locator(".question .tile[aria-pressed=true] b").text_content() == name(), f"saved as {name()}")
     tidy(p, ".question", "mix-saved")
     p.fits(".question", 4, "mix-saved")
+    all_games()
+    p.need(g.locator(".question .tile[aria-pressed=true]").is_visible(), "a saved game is not among all games")
+    tidy(p, ".question", "mix-saved-games")
+    p.fits(".question", 4, "mix-saved-games")
+    g.locator(".question .own").click()
     g.locator(".question .told").get_by_role("button", name="Edit").click()
     g.locator("dialog[open]").get_by_role("button", name="Delete").click()
     p.need(name() == "Your mix" and not g.locator(".question .tile[aria-pressed=true]").count(), "a deleted game is still there")
@@ -231,16 +241,17 @@ def plain(p, label, games):
 
 
 def stars(p, label, games):
-    """Mine first in every menu: with none, two and a dozen, and the star on the rules of a game."""
+    """Mine are marked in every menu, and nothing changes its place for it: with none, two and a dozen, and the star on the rules of a game."""
     if label != "17": return
-    g = p.g
+    g, order = p.g, None
     for name, L in (("none", []), ("two", ["drawmabacc", "sohe"]), ("many", ["drawmabacc", "sohe", "tictac", "plo", "omahabac", "omahajack", "drawmaha", "drawmaha49", "pass49", "tictacbacc", "pineapple", "nlhe"])):
         g.evaluate("L=>localStorage.setItem('poker.stars',JSON.stringify(L))", L)
         s = table(p, games); p.still(s.view())
         g.wait_for_selector(".question:not([hidden]) .deal", timeout=15000); g.wait_for_timeout(200)
-        first = g.locator(".question .tile").evaluate_all("L=>L.map(b=>b.dataset.id)")
+        first = g.locator(".question .tile[data-id]").evaluate_all("L=>L.map(b=>b.dataset.id)")
+        order = order or first
         heads = [FAMILY.get(x, x) for x in first]
-        p.need(heads[:len(L)] == L and len(set(heads)) == len(heads), f"stars-{name}: {first}")
+        p.need(first == order and len(set(heads)) == len(heads) and g.locator(".question .tile .liked").count() == len(L), f"stars-{name}: {first}")
         p.fits(".question", 4, f"stars-{name}"); tidy(p, ".question", f"stars-{name}")
     g.locator(".question").get_by_role("button", name="Rules").click()
     b = g.locator("dialog[open] .star"); was = b.get_attribute("aria-pressed"); b.click()
