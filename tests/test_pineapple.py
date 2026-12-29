@@ -321,7 +321,8 @@ def test_over_real_sockets_nobody_learns_what_was_picked(tmp_path, monkeypatch, 
     for m in [m for m in players[0].states if m["hand"] and m["hand"]["street"] in ("turn", "river") and not m["hand"]["done"]][::7]:
         hid, seat = m["hand"]["hand"], m["you"]["seat"]
         now = set().union(*ref.held[hid][m["hand"]["turn"]].values())
-        for card in {c for x, cards in ref.held[hid][0].items() if x != seat for c in cards} - now:
+        sold = {ref.secret[hid][salt] for salt in ref.chosen(m["hand"])}  # all have seen it, also if it was thrown away later
+        for card in {c for x, cards in ref.held[hid][0].items() if x != seat for c in cards} - now - sold:
             with pytest.raises(AssertionError, match="not theirs"):
                 ref.check_frame(json.dumps(m | {"history": [], "log": [{"at": 1, "text": card}]}), seat)
             planted += 1

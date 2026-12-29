@@ -464,7 +464,7 @@ Only while `legal.see` is there. Errors: `stale`, `not_your_turn`, `illegal` (no
 **`see_answer`** `{"id": 17, "type": "see_answer", "turn_id": "<turn_id>", "ok": true}`: which card is meant is in `see.yours`. Nobody else is told of a no. Errors: `stale` (over, or answered), `forbidden` (not asked).
 **`sell`** `{"id": 18, "type": "sell", "hand": "<hand.hand>", "card": 1, "amount": 5}`: offer to show the whole table a card of your own. `card`: its index in your own `cards`, one of `you.sell.cards`. Without it, or `null`: a random one, drawn when somebody pays. Errors: `stale` (another hand, or somebody offers you money for your cards), `illegal` (not now, everybody sees that card, or a game for teams), `cards_move` (a pass, a split, a discard or an auction is on), `too_soon` (before `you.sell.at`).
 **`sell_off`** `{"id": 19, "type": "sell_off"}`: takes it back.
-**`sell_pay`** `{"id": 20, "type": "sell_pay", "hand": "<hand.hand>", "person": <id>, "n": 1}`: pay for an offer in `sells`, by its number. Errors: `stale` (gone, or somebody was first), `forbidden` (your own, or you were not dealt in), `own_limit`.
+**`sell_pay`** `{"id": 20, "type": "sell_pay", "hand": "<hand.hand>", "person": "<id>", "n": 1}`: pay for an offer in `sells`, by its number. Errors: `stale` (gone, or somebody was first), `forbidden` (your own, or you were not dealt in), `own_limit`.
 **`red_black`** `{"id": 18, "type": "red_black", "hand": "<hand.hand>", "colour": "red"}`, or `"black"`: only while `you.red_black.pick` is there and `null`, once a hand. Nobody else is told, not even that somebody picked. Errors: `stale` (another hand), `illegal` (the flop lies, folded, picked already, everybody all in, past your own limit, off, or not in this game).
 **`move`**: see Taking a seat back.
 **`move_answer`** `{"id": 14, "type": "move_answer", "request": "a1b2c3d4e5f60718", "mine": false}`: answers `you.move_request`,
@@ -671,7 +671,7 @@ If your connection is slow, states in between are skipped. For animation and sou
  "legal": {"fold": true, "check": false, "call": 10, "raise": {"kind": "raise", "min": 20, "max": 1000, "pot": 35}, "draw": null, "draw_keep": false, "roll": false},
  "flip": null, "flip_next": null, "flip_by": null, "run_twice": null, "peel": null, "passing": null, "choosing": null,
  "timer": {"seat": 0, "deadline": 1798334260595, "bank_deadline": 1798334320595},
- "sweats": [], "see": null, "red_black": null, "shown": {}, "rabbit": null, "next_hand_at": null, "chat": [], "history": [],
+ "sweats": [], "see": null, "sells": [], "red_black": null, "shown": {}, "rabbit": null, "next_hand_at": null, "chat": [], "history": [],
  "log": [{"at": 1798334230576, "text": "Leo joined with 1000"}],
  "menu": {"counts": {"nlhe": 21, "plo5": 9}, "usual": ["nlhe", "plo"]},
  "requests": [], "pin_locked": [], "merged": [], "phones": [], "credits": [], "comes_back": [], "docket": ["nlhe"], "likes": {"games": {"tictac": 2}, "names": {}}, "next_settings": {}}
