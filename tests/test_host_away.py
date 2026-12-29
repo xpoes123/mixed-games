@@ -115,7 +115,7 @@ def test_an_older_version_finds_a_host_with_a_seat():
 # --- what they may do ---
 
 def test_every_tool_works_without_a_seat():
-    for kind in sorted(HOST_TOOLS - {"paid"}):  # that one is for when the game is over
+    for kind in sorted(HOST_TOOLS):
         t = make(4, flips=True)
         host(t, "start")
         w = up(t)
