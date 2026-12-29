@@ -1,6 +1,8 @@
 """Money: every chip on the table is in someone's ledger line, and the lines always sum to zero."""
 import json
 import random
+import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -655,3 +657,12 @@ def test_double_click_on_approve_pays_once(tmp_path):
         answers = [wait_for(lambda i=i: maya.replies.get(i)) for i in ids]
         assert [a.get("error") for a in answers] == [None] + ["no_rebuy"] * 4
         assert leo.wait(lambda st: not st["rebuys"])["ledger"][1]["stack"] == 1500
+
+
+def test_the_total_under_the_ledger():
+    """What those who left took with them is in the total, but not on the table. Nor is the rake."""
+    lines = [{"bought_in": 1000, "stack": 1500, "net": 500, "left": False}, {"bought_in": 2000, "stack": 900, "net": -1100, "left": False},
+             {"bought_in": 500, "stack": 1000, "net": 500, "left": True}, {"bought_in": 0, "stack": 100, "net": 100, "left": True}]
+    code = f"const m=await import({json.dumps(str(Path(mod.__file__).parent / 'static/money.js'))});console.log(JSON.stringify(m.ledgerSum({json.dumps(lines)})))"
+    said = subprocess.run(["node", "--input-type=module", "-e", code], capture_output=True, text=True, timeout=60, check=True).stdout
+    assert json.loads(said) == {"bought": 3500, "stack": 3500, "net": 0, "table": 2400}

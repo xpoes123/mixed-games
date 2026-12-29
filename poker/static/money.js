@@ -71,3 +71,5 @@ export const fromBankroll = (s, person) => (s.house ? s.house.phase === "done" ?
 /** "5%, up to 3": what goes from each pot to nobody at the table. */
 export const rakeLine = (t) => `${t.rake}%${t.rake_cap ? `, up to ${num(t.rake_cap)}` : ""}`;
 
+/** All lines together. table: what lies in front of those who are here, the others took theirs with them. */
+export const ledgerSum = (ledger) => { const sum = (k, L = ledger) => L.reduce((n, r) => n + r[k], 0); return { bought: sum("bought_in"), stack: sum("stack"), net: sum("net"), table: sum("stack", ledger.filter((r) => !r.left)) }; };

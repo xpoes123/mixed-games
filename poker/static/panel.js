@@ -10,7 +10,7 @@ import { askFor, blocked, mayBuild, mountBuilder } from "./builder.js";
 import { keyOf, ownOf, recipeOf } from "./mix.js";
 import { gameOf, titleOf } from "./recipes.js";
 import { TYPES } from "./games.js";
-import { amount, keys, line, num, setCents, signed, whole, SIDE, sideWords } from "./money.js";
+import { amount, keys, line, num, setCents, signed, whole, SIDE, sideWords, ledgerSum } from "./money.js";
 import { dealtIn, midway, wantsBet } from "./house.js";
 import { rulesOf, showRules } from "./rules.js";
 import { laterRow } from "./evening.js";
@@ -553,7 +553,7 @@ export function showSettle(s) {
 export const byNet = (ledger) => [...ledger].sort((a, b) => (a.person === "rake") - (b.person === "rake") || b.net - a.net || a.name.localeCompare(b.name));
 export const ledgerText = (s, at = Date.now()) => [`${s.table.title}, ${new Date(at).toLocaleDateString([], { day: "numeric", month: "short" })}`,
   ...byNet(s.ledger)
-    .map((r) => r.person === "rake" ? `Rake: ${num(r.stack)}` : `${r.name}: ${signed(r.net)} (in ${num(r.bought_in)}, ${r.left ? "left with" : "now"} ${num(r.stack)})`), ...settleText(s)].join("\n");
+    .map((r) => r.person === "rake" ? `Rake: ${num(r.stack)}` : `${r.name}: ${signed(r.net)} (in ${num(r.bought_in)}, ${r.left ? "left with" : "now"} ${num(r.stack)})`), `On the table: ${num(ledgerSum(s.ledger).table)}`, ...settleText(s)].join("\n");
 
 // ---------- the panel ----------
 
@@ -881,8 +881,9 @@ export const copyLink = (code) => copy(`${location.origin}/t/${code}`, "Link cop
 function ledgerView(send, now, log) {
   let lines = null;
   const debt = (x) => (x.bankroll ? ` (${num(x.bankroll)} from the bankroll)` : "");
-  const asks = el("div", { class: "rows" }), tops = el("div", { class: "rows" }), body = el("tbody"), none = el("p", { class: "note" }, "No ledger yet.");
-  const table = el("table", {}, el("thead", {}, el("tr", {}, ["Name", "Bought in", "Now", "Net"].map((h) => el("th", { scope: "col" }, h)))), body);
+  const asks = el("div", { class: "rows" }), tops = el("div", { class: "rows" }), body = el("tbody"), none = el("p", { class: "note" }, "No ledger yet."), onTable = el("small", { class: "ontable" }), sums = [el("td"), el("td"), el("td")];
+  const table = el("table", {}, el("thead", {}, el("tr", {}, ["Name", "Bought in", "Now", "Net"].map((h) => el("th", { scope: "col" }, h)))), body,
+    el("tfoot", {}, el("tr", {}, el("th", { scope: "row" }, "Total", onTable), ...sums)));
   const rebuy = button("Add chips", () => askAdd(send, now), "btn white");
   const share = button("Copy", () => copy(ledgerText(now()), "Ledger copied."));
   const even = button("Settle up", () => showSettle(now()), "btn wide");
@@ -922,6 +923,9 @@ function ledgerView(send, now, log) {
       const has = Array.isArray(s.ledger);
       table.hidden = share.hidden = even.hidden = !has;
       none.hidden = has;
+      const all = ledgerSum(s.ledger || []);
+      text(onTable, `${num(all.table)} on the table`);
+      [num(all.bought), num(all.stack), signed(all.net)].forEach((v, i) => text(sums[i], v));
       const own = s.you.can.includes("bankroll");
       keyed(body, byNet(s.ledger || []).flatMap((r) => own && r.person === s.you.id ? [r, { mine: true, person: "mine", limit: s.you.limit, more: free(s), had: r.bought_in }] : [r]), (r) => r.person, row);
       past.hidden = !s.house_past?.length;
