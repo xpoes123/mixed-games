@@ -10,6 +10,7 @@ const HOST = "host", PLAYERS = "players";
 export const NEWS = [
   { id: "2026-12-29c", date: "December 29", lines: [
     "Passing games: see who passes to you, too",
+    "Settle up: write down who already paid whom, any time",
   ] },
   { id: "2026-12-29b", date: "December 29", lines: [
     "Open-face Chinese for 2 or 3 players, when you pick the game",
