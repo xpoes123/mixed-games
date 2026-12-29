@@ -2622,7 +2622,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
             if here and self.practice and self.only and not self.openface_game:
                 self._face_practice(now)
                 return True
-            if here and self.practice and (self.asleep or self.status == "waiting"):
+            if here and self.practice and not self.only and (self.asleep or self.status == "waiting"):
                 self.asleep = False
                 self._do_start(self.people[person_id], Empty(), now)
                 return True

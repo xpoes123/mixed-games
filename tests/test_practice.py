@@ -451,7 +451,13 @@ def test_open_face_waits_for_the_first_connection_and_survives_a_restart(tmp_pat
         assert not s.room(p.code).table.openface_game
         p.open()
         play(p, lambda: match_of(p)["number"] >= 2)
+        p.close()
+        wait_for(lambda: p.id not in s.room(p.code).table.online)
+        n = len(p.states)
+        p.open()  # back after a while: let in at once, to the same match
+        assert len(p.states) > n and match_of(p) and p.send("openface_cancel", ask="x")["error"] == "stale"
         was = match_of(p)
+        p.close()
     with site(tmp_path / "p.db", clock=QUICK, bot_pace=.01) as s:
         p.site = s
         p.open()

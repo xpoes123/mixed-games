@@ -80,7 +80,8 @@ let count = 0, footed = "";
 /** Under the end of a hand: when the next one comes, or that it is over and what then. */
 function after(m, telling) {
   clearTimeout(count);
-  foot.hidden = telling || m.running;
+  foot.hidden = m.running;
+  foot.style.visibility = telling ? "hidden" : ""; // it has its room from the start of the end, or all rows change their size once more
   if (foot.hidden) return void (footed = "");
   const own = m.people.some((p) => p.person === s.you.id), o = s.you.openface, others = m.people.filter((p) => p.person !== s.you.id);
   const free = own && !!o?.open && !o.sent && !o.match, can = free && others.every((p) => { const x = s.people.find((y) => y.id === p.person); return !!x && mayAsk(s, x); });

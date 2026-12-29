@@ -455,6 +455,8 @@ def delay(state: dict, rng: random.Random) -> float:
     """Seconds a person would take. Only what everybody can see changes it, so it says nothing about the cards.
     Three times faster when no person is left in the hand."""
     hand, legal = state["hand"], state.get("legal")
+    if state["table"].get("only") and state["you"]["openface"]["asks"]:
+        return rng.uniform(.5, 1)  # it always says yes
     if hand is None and (q := state.get("peel")):
         return max(0, q["from"] - state["now"]) / 1000 + rng.uniform(.8, 1.8)  # once the page has dealt the card. No bot keeps the table waiting for a card
     wait = min(7, max(.8, exp(rng.gauss(log(1.9), .55))))  # as people here: half of their answers in 2 seconds, one in ten takes over 4

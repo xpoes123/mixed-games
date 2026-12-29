@@ -49,6 +49,8 @@ def visit(browser, base, name, out, hands):
     need(d.locator(".seg label:visible").count() == 4 and d.get_by_role("radio", name="1").is_checked(), "open-face is for one or two bots")
     shot("0-choice-openface")
     d.get_by_text("Poker", exact=True).click()
+    many = {"360": 5, "390": 1, "laptop": 3}[name]
+    d.get_by_text(str(many), exact=True).click()
     start = time.time()
     d.get_by_role("button", name="Play").click()
     g.wait_for_selector(".card.mine, .question:not([hidden])", timeout=20000)  # the first button may be yours, and then you pick the game
@@ -58,6 +60,7 @@ def visit(browser, base, name, out, hands):
     shot("1-table")
     need(g.locator("#game small").inner_text() == "Practice" or "next hand" in g.locator("#game small").inner_text(), "Practice does not stand at the top")
     need(not g.locator("#nav-link").is_visible(), "Copy link at a practice table")
+    need(g.locator(".ptable .seat:not(.empty) .plate").count() == many + 1, f"not {many + 1} at the table")
     done, seen, end = 0, set(), time.time() + 100 * hands
     told = ""
     while done < hands and time.time() < end:

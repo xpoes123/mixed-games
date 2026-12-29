@@ -394,7 +394,8 @@ export function mountOfc(k) {
     if (alone) sw = Math.min(w * (big ? .72 : .8), (tw - 5 * w - 4 * gap - beside - (big ? 90 : 30)) / 5 - sgap, (H - 2 * side - foot3 - plate) / 3 / 1.15 - srow);
     const { fw, fh } = handOf(w), ow = 5 * w + 4 * gap, oh = 3 * w * 1.4 + 2 * rowGap, top = 4 + T;
     let bw = 5 * sw + 4 * sgap, bh = small(sw);
-    const handY = H - foot3 - fh, spare = Math.max(0, handY - handGap(w) - oh - side - (wide ? 0 : bh + air)), oy = handY - handGap(w) - oh - (wide ? spare / 2 : spare * .4), fy = Math.max(top, wide ? Math.min(top + spare / 2, oy - side) : top), fh3 = handY + fh * (fan ? .5 : .45) - fy;
+    const handY = H - foot3 - fh, spare = Math.max(0, handY - handGap(w) - oh - side - (wide ? 0 : bh + air)), oy = handY - handGap(w) - oh - (wide ? spare / 2 : spare * .4), fy = Math.max(top, wide ? Math.min(top + spare / 2, oy - side) : top), sumsY = handY - (big ? 4 : low ? 2 : handGap(w)),
+      fh3 = Math.max(handY + fh * (fan ? .5 : .45) - fy, h.phase === "done" ? Math.min(H - 2, sumsY + (big ? 60 : 44) + T) - fy : 0); // both lines of the result lie on the cloth
     const fx = (W - tw) / 2, cx = alone ? (W + bw + beside) / 2 : W / 2, bend = wide ? Math.min(tw, fh3) / 2 : Math.min(tw / 2, big ? 110 : 62);
     const cut = () => bend - Math.sqrt(Math.max(0, bend ** 2 - (bh / 2) ** 2)); // what the round end of the table takes from a row at the edge
     if (wide && !alone) while (sw > 22 && bw + cut() + (big ? 60 : 24) > (tw - ow) / 2) { sw -= .5; bw = 5 * sw + 4 * sgap; bh = small(sw); }
@@ -421,7 +422,7 @@ const pw = big ? 104 : wide ? 84 : Math.min(92, w + gap - 6 + (W - ow) / 2 - fx 
     const mid = handY + fh / 2;
     box(set, cx - (big ? 120 : 92), mid - 26);
     const sw3 = big ? 460 : wide ? ow : W - 16;
-    box(sums, cx - sw3 / 2, handY - (big ? 4 : low ? 2 : handGap(w)), sw3);
+    box(sums, cx - sw3 / 2, sumsY, sw3);
     k.root.style.setProperty("--pillx", `${wide && !big ? cx - ow / 2 : Math.max(6, cx - 230)}px`); // where Sit out and the like stand after a hand
     k.root.style.setProperty("--pillw", `${Math.min(wide && !big ? W - cx + ow / 2 - 6 : W - 12, 460)}px`);
   }

@@ -17,7 +17,7 @@ export function askBots(name) {
   const now = last();
   const row = (label, group, options, pick) => {
     const all = options.map(([value, words]) => { const r = el("input", { type: "radio", name: group, value: String(value), onchange: () => { pick(value); show(); } }); return [r, value, el("label", {}, r, el("span", {}, words))]; });
-    return { all, node: el("fieldset", {}, el("legend", {}, label), el("div", { class: "seg" }, all.map((x) => x[2]))) };
+    return { all, node: el("fieldset", {}, el("legend", {}, label), el("div", { class: "seg botpick" }, all.map((x) => x[2]))) };
   };
   const games = row("Game", "bots-game", [["poker", "Poker"], ["openface", "Open-face"]], (v) => { now.game = v; });
   const bots = row("Bots", "bots-many", [1, 2, 3, 4, 5].map((n) => [n, n]), (n) => { now[now.game] = n; });
