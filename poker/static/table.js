@@ -1326,7 +1326,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   const BRIEF = KINDS.map(k => ({'three of a kind': 'trips', 'four of a kind': 'quads'})[k] || k); // beside a plate there is little room
   // What a shown hand is worth, for the part or the board that is being told. A pot won whole has every part.
   function held(p, r) {
-    const hole = p.partner == null ? codes(p.cards) : handOf(H, p.seat); if (p.folded || !hole.length || hole.includes(null)) return null;
+    const hole = p.partner == null ? codes(p.cards) : handOf(H, p.seat); if (p.folded || !hole.length || hole.includes(null) || p.partner != null && hole.length < 4 /* both threw theirs away: yours alone are not the hand of the two */) return null;
     const board = codes(left(H, H.boards ? H.boards[(r.run || 1) - 1] : H.board)), names = r.part ? [r.part] : splitOf(H.game);
     if (!names) { const v = best(H.game, hole, board); return v && {use: v.use, word: BRIEF[v.cat]}; }
     const L = names.filter(x => x != 'few' || r.part || !names.includes('points')).map(part => [part, partHand(part, H.game, hole, board)]).filter(([, v]) => v);

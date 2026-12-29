@@ -2125,7 +2125,7 @@ def teams(args):
         me = lambda s: s.t.people[s.ids[0]].seat
         # Every street, for somebody who decides on the first and for somebody who decides on the second.
         for first in (True, False):
-            s = fresh(1000 * (1 + first))
+            s = fresh(1000 * (2 - first)); first or (p.push(), g.wait_for_timeout(3000))  # the end before is still there
             for _ in range(8):
                 if next(x for x in s.t.hand.view(None)["players"] if x["seat"] == me(s))["decides"] == first: break
                 while s.t.hand: s.passive()
@@ -2154,7 +2154,7 @@ def teams(args):
         while s.t.hand and not s.t.hand.done and s.t.hand.waiting != "runs" and s.t.hand.to_act is not None:
             before, k = s.view(), s.t.hand.legal(); s.act(k["raise"]["kind"], amount=k["raise"]["max"]) if k["raise"] else s.passive()
         after = s.view(); p.still(before); ev("()=>{window.__ev=[];setInterval(()=>{const L=[...document.querySelectorAll('.seat[data-team]')].map(e=>[e.dataset.team,e.querySelector('.st').textContent]).filter(x=>x[1].startsWith('EV'));L.length&&__ev.push(L)},100)}")
-        p.push(); g.wait_for_timeout(3200); g.screenshot(path=f"{out}/{name}-teams{n}{'-cents' if cents else ''}-allin.png"); g.wait_for_timeout(16000)
+        p.push(); g.wait_for_function("__ev.length>3", timeout=9000); g.screenshot(path=f"{out}/{name}-teams{n}{'-cents' if cents else ''}-allin.png"); g.wait_for_timeout(16000)
         got = ev("__ev"); need(bool(got), "no EV for an all in"); need(all(len({v for t2, v in L if t2 == t}) == 1 for L in got[2:-2] for t, _ in L), "partners have different EV"); look("allin-end", s.view())
         bad |= {"page error: " + e for e in p.errs}
         p.b.close()
