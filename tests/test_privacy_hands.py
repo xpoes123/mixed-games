@@ -653,7 +653,7 @@ def play_hand(ref, players, mood, rng, draw=None):
             if any(h is None for h in hands) or len({(h["hand"], h["turn"], h["done"]) for h in hands}) != 1:
                 return False
             return hands[0]["hand"] != getattr(ref, "last", None) and ref.one_send(states) and states
-        states = wait_for(settled)
+        states = wait_for(settled, 12)  # two squares run twice, and looks to pay for: the next deal comes after 8.3 seconds
         hand = states[0]["hand"]
         if hand["done"]:
             ref.last = hand["hand"]
