@@ -63,7 +63,7 @@ input:disabled { opacity: .6; }
 .field i { font-style: normal; font-weight: 500; color: var(--muted); }
 fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 legend { padding: 0 0 5px; }
-.secs { display: flex; align-items: center; gap: 8px; } .secs > select { flex: 1 1 60%; } .secs > input { flex: 1 1 40%; }
+.secs { display: flex; align-items: center; gap: 8px; } .secs > select { flex: 1 1 60%; } .secs > input { flex: 1 1 40%; } .two .secs > input { flex: 0 0 56px; } .two:has(.secs > input:not([hidden])) { grid-template-columns: 3fr 2fr; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .three { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 8px; }
 .blinds { display: grid; grid-template-columns: 1.15fr 1.15fr 1fr 1fr; gap: 6px; margin-bottom: 12px; }
