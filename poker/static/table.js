@@ -6,7 +6,7 @@ import {FACES, backOf, cfg, clothOf, isFun, moving, nextLook, onLook, railOf, se
 import {amount, cardText, fromBankroll, keys, num, payWords} from './money.js';
 import {ownBets} from './prefs.js';
 import {askAdd, mayAdd, usualRebuy} from './buyin.js';
-import {askLeave, askSeat, canWatch, comesDouble, flipAgain, gameName, justBroke, lastFlip, rebuyBelow, run as doing, shortName, undrawn} from './panel.js';
+import {askLeave, askSeat, canWatch, comesDouble, flipAgain, gameName, justBroke, lastFlip, rebuyBelow, run as doing, shortName, takeSeat, undrawn} from './panel.js';
 import {chipTop as funTop} from './fun.js';
 import {midway, mountRound} from './house.js';
 import {auctioning, mountAuction, wantsBid} from './auction.js';
@@ -1889,7 +1889,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     $('.sit').hidden = live || inRound(S) || invited() || mineToTake() || !S.you.can.includes(away ? 'sit_in' : 'sit_out') || !away && (!past || !(m || !queue || buys || again || own?.folded /* it stays there while the end is told */) || !S.people.find(x => x.id == S.you.id)?.stack && $('.buy').hidden);
     const seat = S.people.find(x => x.id == S.you.id), out = !!S.you.watching; // chips gone and nothing on the way: one press to give up the seat and stay
     $('.only').hidden = !(seat && !seat.stack && !live && !inRound(S) && !queue && !house.busy() && !invited() && $('.buy').hidden && !S.rebuys?.some(r => r.person == S.you.id) && canWatch(S));
-    $('.seatme').hidden = $('.unwatch').hidden = !out; $('.seatme').disabled = !!S.you.asked; $('.seatme').textContent = S.you.asked ? 'Asked for a seat' : 'Ask for a seat';
+    $('.seatme').hidden = $('.unwatch').hidden = !out; $('.seatme').disabled = !!S.you.asked; const runs = S.table.host == S.you.id; const mayBack = S.you.can.includes('take_seat'); $('.seatme').disabled &&= !mayBack; $('.seatme').textContent = mayBack ? 'Take your seat again' : S.you.asked ? 'Asked for a seat' : runs ? 'Take a seat' : 'Ask for a seat'; $('.unwatch').textContent = runs ? 'Leave' : 'Stop watching';
     $('.sit span').textContent = away ? "I'm back" : 'Sit out';
     // While you play a hand: only the next one is meant, so it stays within reach and can be taken back.
     const next = $('.later button'); next.hidden = !(live || inRound(S)) || flipped() || !S.you.can.includes(away ? 'sit_in' : 'sit_out'); next.setAttribute('aria-pressed', String(!!away));
@@ -1916,7 +1916,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   $('.later .mine').onclick = () => doing(send('rebuy_cancel'), $('.later .mine'));
   $('.later .add').onclick = () => askAdd(send, () => S);
   $('.again').onclick = () => { const l = lastFlip(S); $('.again').hidden = true; if (l) flipAgain(tell, l); };
-  $('.only').onclick = () => doing(send('watch'), $('.only')); $('.seatme').onclick = () => askSeat(send, () => S); $('.unwatch').onclick = () => askLeave(send, S);
+  $('.only').onclick = () => doing(send('watch'), $('.only')); $('.seatme').onclick = () => (S.you.can.includes('take_seat') ? takeSeat : askSeat)(send, () => S); $('.unwatch').onclick = () => askLeave(send, S);
   $('.sit').onclick = $('.later button').onclick = () => tell(S.you.sitting_out ? 'sit_in' : 'sit_out', {});
 
   /* ---------- states ---------- */

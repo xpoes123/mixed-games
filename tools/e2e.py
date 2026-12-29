@@ -175,7 +175,7 @@ class Player:
             got = await r.json()
             if r.url.endswith("/api/presets"): got = {}  # the same for everybody, says nothing of a table
             if "/move" in r.url: got.pop("prefs", None)  # their own settings, to who has the link
-            extra = set(got) - {"status", "title", "host", "watch", "code", "error", "back"} | set(got.get("back") or {}) - {"stack", "cents"}
+            extra = set(got) - {"status", "title", "host", "watch", "code", "error", "back", "seat", "sides"} | set(got.get("back") or {}) - {"stack", "cents"}
         except Exception:
             return  # the page moved on before the body was read
         if extra:
@@ -523,21 +523,18 @@ async def leave(w: World) -> str:
     a, b, c = await w.table("Maya", "Leo", "Priya")
     await open_panel(b, "Settings")
     await b.button("Leave table").click()
-    await b.page.get_by_role("dialog", name="Leave the table?").get_by_role("button", name="Leave", exact=True).click()
+    box = b.page.get_by_role("dialog", name="Leave the table?")
+    await expect(box.get_by_role("button", name="Leave after this hand")).to_be_visible()
+    await box.get_by_role("button", name="Leave now and fold").click()
     await expect(b.page.get_by_role("heading", name="You left the table")).to_be_visible()
     await w.play([a, c], 1)
     await a.until("Leo to be gone", lambda s: all(p["name"] != "Leo" or p["left"] for p in s["people"]))
     line = next(r for r in a.state["ledger"] if r["name"] == "Leo" and r["left"])
     chips = f"{line['stack']:,}"
-    await b.button("Ask for a seat").click()
-    await expect(b.page.locator("#ask-back")).to_contain_text(f"You come back with {chips}")
-    await b.page.evaluate("document.getElementById('ask-more').open=true")
-    await expect(b.page.locator("#ask [name=stack]")).to_be_hidden()
-    await b.page.screenshot(path=SHOTS / "back-ask.png")
-    await b.page.locator("#ask").get_by_label("Your name", exact=True).fill("Leo")
-    await b.page.locator("#ask button.white").click()
+    await b.page.reload()  # the page as it is on coming back later
     await expect(b.page.locator("#say-text")).to_contain_text(chips)
-    await w.notice(a, f"Leo is back with {chips}", "Approve")
+    await b.page.screenshot(path=SHOTS / "back-ask.png")
+    await b.button("Take your seat again").click()  # who left by themselves asks nobody
     await a.until("Leo with the same chips", lambda s: any(r["name"] == "Leo" and not r["left"] and r["bought_in"] == line["bought_in"] for r in s["ledger"]))
     return "left mid hand, the others played on, and came back with the same chips"
 
@@ -677,7 +674,9 @@ async def alone(w: World) -> str:
     hand = a.state["hand"]["hand"]
     await open_panel(b, "Settings")
     await b.button("Leave table").click()
-    await b.page.get_by_role("dialog", name="Leave the table?").get_by_role("button", name="Leave", exact=True).click()
+    box = b.page.get_by_role("dialog", name="Leave the table?")
+    await expect(box.get_by_role("button", name="Leave after this hand")).to_be_visible()
+    await box.get_by_role("button", name="Leave now and fold").click()
     await expect(b.page.get_by_role("heading", name="You left the table")).to_be_visible()
     end = time.monotonic() + 20
     while (h := a.state["hand"]) and not h["done"]:
@@ -719,7 +718,7 @@ async def watching(w: World) -> str:
     await c.until("the table", lambda s: s["you"].get("watching"))
 
     async def outside() -> None:
-        assert not c.cards() and "ledger" not in c.state and await c.page.locator(".card.mine").count() == 0, "a watcher has something of their own"
+        assert not c.cards() and all("side" not in r for r in c.state["ledger"]) and await c.page.locator(".card.mine").count() == 0, "a watcher has something of their own"
         await expect(c.button("Stop watching")).to_be_visible()
         await expect(c.page.locator(BAR)).to_be_hidden()
 
@@ -757,7 +756,7 @@ async def watching(w: World) -> str:
     await shot(c, "7-asked")
     await w.notice(a, "Ines, who is watching, wants a seat", "Approve")
     await c.until("a seat", lambda s: s["you"].get("seat") == 2)
-    playing = asyncio.create_task(w.play([a, b], 2))  # Ines never acts, and gives the seat up as soon as there are cards
+    playing = asyncio.create_task(w.play([a, b], 2))  # Ines says as soon as there are cards that she gives the seat up
     try:
         await c.until("cards", lambda s: s["hand"] and len(c.cards()) == 2, 40)
         await shot(c, "8-seated")
@@ -767,9 +766,14 @@ async def watching(w: World) -> str:
         await asyncio.sleep(.4)
         await shot(c, "9-leave-or-watch")
         await c.button("Leave the seat and watch").last.click()
-        await c.until("to watch again", lambda s: s["you"].get("watching"))
+        await c.until("to be on the way out when the hand is over", lambda s: s["you"].get("going") == "watch" or s["you"].get("watching"))
         await c.page.keyboard.press("Escape")
         await c.page.keyboard.press("Escape")
+        end = time.monotonic() + 60
+        while not c.state["you"].get("watching"):  # she plays this hand to its end
+            assert time.monotonic() < end, "she does not get up when the hand is over"
+            await c.act()
+            await asyncio.sleep(.05)
         await outside()
         await playing
     finally:

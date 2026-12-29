@@ -113,7 +113,7 @@ def test_the_log_replays():
     seen, now, t = hands(t, 12)
     assert seen == draws(t)
     lines, wrong = replay(t.events)
-    assert not wrong and lines == view(t, now=now)["ledger"]
+    assert not wrong and lines == t._ledger()
     assert next(e for e in t.events if e["event"] == "create")["choice"] == RANDOM
     check_fields(t.events)
 

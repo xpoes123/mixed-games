@@ -98,7 +98,7 @@ class DoneTable:
         """For the page before the table. The results only for a browser that had a seat here, also when it left earlier."""
         out, me = {"at": int(self.done["at"] * 1000)}, self.person(token)
         mine = [me.id] if me else [g["person"] for g in self._lines_of(token)] if token else []
-        if mine:
+        if mine and self.host != getattr(self.watcher(token), "id", None):  # the host goes in, seat or not, and has it there
             out |= {"ledger": self._ledger(), "you": mine, "cents": self.cents, "paid": self._paid_view()}
         return out
 
@@ -111,7 +111,7 @@ class DoneTable:
     def fresh(self, token: str, now: float):
         """A new table for the same evening next week: title, games and all settings, everybody's chips anew. Only the host sits there already."""
         from poker.table import NewTable, parse
-        host = self.people[self.host]
+        host = self.people.get(self.host) or self.watchers[self.host]
         t = type(self).create(parse(NewTable, {"title": self.title, "name": host.name, "stack": self.starting_stack, "pin": "000000", "stakes": self.stakes,
                                                "games": self.games, "names": self.own_names, "cents": self.cents}), host.pin, token, self.clock, now)
         t.new_settings = self._settings()

@@ -291,7 +291,7 @@ def test_every_ready_game_can_be_chosen_and_the_log_adds_up():
         now = t.own_until
         balanced(t)
     lines, wrong = replay(t.events)
-    assert not wrong and lines == view(t, now=now)["ledger"]
+    assert not wrong and lines == t._ledger()
 
 
 @pytest.mark.parametrize("always", [False, True])

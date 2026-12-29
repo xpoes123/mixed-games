@@ -87,15 +87,12 @@ def walk(p, size, d):
         need(new.locator("#no-pin").is_visible(), "no way on without a PIN"); new.fill("#pin [name=pin]", "864209"); press(new, "Get my seat back"); seated(new); says(leo, "Signed out here"); snap(leo, "signed-out"); leo = new
         # left, and back
         leo.keyboard.press("Escape"); leo.keyboard.press("Shift+X"); press(leo, "Leave"); says(leo, "You left the table"); snap(leo, "left"); leo.reload(); says(leo, "Welcome back, Leo"); snap(leo, "left-reloaded")
-        need("1,000" in leo.inner_text("#say-text") and "ledger" in leo.inner_text("#say-text"), "the chips or the ledger are not named"); press(leo, "Watch"); says(leo, "Watch")
-        leo.evaluate("document.getElementById('ask-more').open=true"); need(not leo.locator("#ask [name=stack], #ask-back").locator("visible=true").count(), "chips for somebody who watches"); press(leo, "Back"); leo.reload(); says(leo, "Welcome back, Leo"); press(leo, "Ask for a seat"); says(leo, "Take a seat")
-        leo.evaluate("document.getElementById('ask-more').open=true"); need(leo.locator("#ask-back").inner_text().startswith("You come back with 1,000") and not leo.locator("#ask [name=stack]").is_visible(), "a buy-in for who comes back with chips"); snap(leo, "back-with-chips")
-        need(leo.input_value("#ask [name=name]") == "Leo", "the name is gone")
-        press(leo, "Ask for a seat"); notice(host, "is back with 1,000, what they left with", "Approve"); seated(leo)
-        # up to watch, and back from there
-        leo.keyboard.press("Escape"); leo.keyboard.press("Shift+X"); press(leo, "Leave the seat and watch"); leo.locator(".seatme").wait_for(); leo.locator(".seatme").click(); d = leo.locator("dialog[open]")
-        d.get_by_text("You come back with 1,000, what you left with.").wait_for(); need(not d.get_by_label("Buy-in", exact=True).count(), "a buy-in for who watches and has chips"); snap(leo, "from-watching")
-        press(leo, "Ask"); notice(host, "who is watching, is back with 1,000, what they left with", "Approve"); leo.locator(".seatme").wait_for(state="hidden"); seated(leo)
+        need("1,000" in leo.inner_text("#say-text") and "Nobody has to let you in" in leo.inner_text("#say-text"), "the chips are not named, or that nobody is asked"); press(leo, "Watch"); says(leo, "Watch")
+        leo.evaluate("document.getElementById('ask-more').open=true"); need(not leo.locator("#ask [name=stack], #ask-back").locator("visible=true").count(), "chips for somebody who watches"); press(leo, "Back"); leo.reload(); says(leo, "Welcome back, Leo")
+        press(leo, "Take your seat again"); seated(leo); need(not host.locator(".notice", has_text="is back with").count(), "the host was asked about a seat that needs no yes")
+        # up to watch, and back from there: nobody is asked either
+        leo.keyboard.press("Escape"); leo.keyboard.press("Shift+X"); press(leo, "Leave the seat and watch"); again = leo.locator(".seatme", has_text="Take your seat again"); again.wait_for(); snap(leo, "from-watching")
+        again.click(); leo.locator(".seatme").wait_for(state="hidden"); seated(leo); need(not host.locator(".notice", has_text="is back with").count(), "the host was asked about somebody who watched")
         # removed
         host.keyboard.press("Escape"); host.locator("#nav-players:visible, #nav-table:visible").first.click(); r = host.locator("#panel .person", has_text="Leo"); r.locator("button.small").click(); r.get_by_role("button", name=re.compile("^Remove")).click(); press(host, "Remove")
         says(leo, "You were removed"); snap(leo, "removed"); need("Ask again in" in leo.inner_text("#say-do"), "no countdown"); leo.goto(base + "/"); leo.wait_for_timeout(500); need(not leo.locator("#mine").is_visible(), "a way back to a seat that is gone")

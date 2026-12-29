@@ -159,7 +159,7 @@ def test_outsiders_get_the_status_fields_and_nothing_else(s):
     for who, p in people.items():
         p.got.clear()
         r = p.status(host.code)
-        assert r.json() == {"status": want[who], "title": "Friday", "host": "Maya", "watch": True, **({"back": {"stack": 1000, "cents": False}} if who == "left" else {})}, who  # their own chips
+        assert r.json() == {"status": want[who], "title": "Friday", "host": "Maya", "watch": True, **({"back": {"stack": 1000, "cents": False}, "seat": True} if who == "left" else {})}, who  # their own chips
         assert refused_ws(p, host.code) == unknown, who
         assert refused_ws(p, "B" * 16) == unknown, who
         assert "Leo" not in "".join(p.got) and "hello" not in "".join(p.got)

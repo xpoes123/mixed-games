@@ -2,6 +2,7 @@
 import json
 import random
 import subprocess
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -17,7 +18,7 @@ def say(t, p, type, now=NOW, **fields):
 
 
 def view(t, p=None, now=NOW):
-    return t.view_for(p.id if p else t.host, now)
+    return t.state_for(p.id if p else t.host, now)
 
 
 def line(t, p):
@@ -178,6 +179,8 @@ def test_coming_back_after_leaving_mid_hand():
     host(t, "start")
     p, i = t._actor(), next(i for i in range(3) if person(t, i) is t._actor())
     name = p.name
+    if p.id == t.host:  # who would stay host without a seat
+        host(t, "transfer", person=person(t, (i + 1) % 3).id)
     move(t, "raise", amount=300)
     say(t, p, "leave")
     fold_out(t)
@@ -507,7 +510,7 @@ class Books:
             if p.token:
                 v = view(t, p)
                 assert {x["person"]: [x["bought_in"], x["stack"], x["left"]] for x in v["ledger"]} == self.lines
-                if p.id not in (t.host, t.cohost):
+                if p.id not in (t.host, t.cohost, t._stands_in(NOW)):
                     assert {r["person"] for r in v["rebuys"]} <= {p.id}
 
 
@@ -559,8 +562,13 @@ def test_random_evenings(seed):
                 else:
                     names += 1
                     browser, name, old = str(names), f"N{names}x", None
-                t.request(digest(browser), parse(SeatRequest, {"name": name, "stack": 500 + amount}), None, now)
-                host(t, "approve", now, request=next(r["id"] for r in t.requests.values() if r["token"] == digest(browser)))
+                if w := t.watcher(digest(browser)):  # who got up as host, and may have given that away since
+                    name = w.name
+                    t.watch_command(w.id, {"type": "ask_seat", "stack": 500 + amount}, now)
+                else:
+                    t.request(digest(browser), parse(SeatRequest, {"name": name, "stack": 500 + amount}), None, now)
+                if t.requests:
+                    host(t, "approve", now, request=next(r["id"] for r in t.requests.values() if r["token"] == digest(browser)))
                 new = person(t, browser)
                 t.set_online(new.id, True, now)
                 was = books.lines.pop(old) if old else [0, 0, False]
@@ -582,9 +590,9 @@ def test_random_evenings(seed):
                     books.pay(p.id, amount)
             elif what == "answer" and any(q.rebuy for q in here):
                 q = rng.choice([q for q in here if q.rebuy])
-                ok, by = rng.random() < 0.8, t.people[t.cohost or t.host]
+                ok, by = rng.random() < 0.8, t.people.get(t.cohost or t.host)
                 paid = amount if rng.random() < 0.3 else q.rebuy["amount"]
-                say(t, by, "rebuy_answer", now, person=q.id, ok=ok, amount=paid)
+                (partial(say, t, by) if by else partial(host, t))("rebuy_answer", now, person=q.id, ok=ok, amount=paid)
                 if ok and not was_playing:
                     books.pay(q.id, paid)
             elif what == "cancel":

@@ -25,7 +25,7 @@ def mine(t, i):
 
 def said(t):
     """What the host sees of who is not in, by seats."""
-    return [{k: [t.people[pid].seat for pid in x[k]] for k in ("no", "open")} for x in t.view_for(t.host, NOW)["sides_said"]]
+    return [{k: [t.people[pid].seat for pid in x[k]] for k in ("no", "open")} for x in t.state_for(t.host, NOW)["sides_said"]]
 
 
 def deal(t):
@@ -50,7 +50,7 @@ SQUID = {"side": "squid", "side_amount": 50, "squids": 8}
 def test_it_starts_when_all_have_said_yes():
     t = playing(**SQUID)
     assert t.hand and mine(t, 1) == [{"terms": "squid:50:8", "answer": None, "ask": True, "over": 0}] and mine(t, 0)[0]["answer"] is True  # who sets it is in
-    assert t.view_for(t.host, NOW)["sides"] == {"asked": [{"terms": "squid:50:8", "game": "squid", "amount": 50, "squids": 8, "most": 400}], "on": [], "wait": []}
+    assert t.state_for(t.host, NOW)["sides"] == {"asked": [{"terms": "squid:50:8", "game": "squid", "amount": 50, "squids": 8, "most": 400}], "on": [], "wait": []}
     say(t, 1)
     say(t, 2)
     assert said(t) == [{"no": [], "open": [3]}]
@@ -108,7 +108,7 @@ def test_wanting_out_is_for_the_next_round():
 
 def test_the_card_and_the_streak():
     t = playing(3, bounty_card=20, hot_streak=10)
-    v = t.view_for(t.host, NOW)["sides"]["asked"]
+    v = t.state_for(t.host, NOW)["sides"]["asked"]
     assert [(x["game"], x["amount"], x["most"]) for x in v] == [("card", 20, 20), ("streak", 10, None)]
     say(t, 1, game=0)
     say(t, 2, game=0)
@@ -126,6 +126,11 @@ def test_the_card_and_the_streak():
     assert not t.named and set(t.on) == {"streak"} and t.streak["won"] >= 1
 
 
+def as_host(t, raw, now):
+    """With a seat or without."""
+    return (t.command if t.host in t.people else t.watch_command)(t.host, raw, now)
+
+
 @pytest.mark.parametrize("ok", [True, False])
 def test_back_from_away_is_asked_before_the_deal(ok):
     t = make(4, Clock(between_hands=6))
@@ -138,7 +143,7 @@ def test_back_from_away_is_asked_before_the_deal(ok):
     assert deal(t) == [0, 1, 2] and t.round
     cmd(t, 3, "sit_in")
     assert mine(t, 3)[0]["ask"]
-    assert deal(t) == [0, 1, 2] and t.view_for(t.host, NOW)["sides"]["wait"] == [person(t, 3).id]
+    assert deal(t) == [0, 1, 2] and t.state_for(t.host, NOW)["sides"]["wait"] == [person(t, 3).id]
     say(t, 3, ok)
     end_hand(t)
     t.round and t._end_round(NOW)
@@ -158,7 +163,7 @@ def test_two_players_and_one_has_not_said():
     end_hand(t)
     person(t, 2).sitting_out, t.said = False, {pid: x for pid, x in t.said.items() if pid != person(t, 2).id}
     t.tick(NOW + 60)
-    assert not t.hand and t.view_for(t.host, NOW)["sides"]["wait"] == [person(t, 2).id]
+    assert not t.hand and t.state_for(t.host, NOW)["sides"]["wait"] == [person(t, 2).id]
     say(t, 2, False, now=NOW + 60)
     t.tick(NOW + 120)
     assert t.hand and not t.on and not t.named
@@ -188,7 +193,7 @@ def test_only_oneself_is_told_how_far_over_the_limit_it_goes():
     cmd(t, 0, "start")
     cmd(t, 0, "settings", hot_streak=5, **SQUID)
     assert [x["over"] for x in mine(t, 1)] == [150, 0] and [x["over"] for x in mine(t, 0)] == [0, 0]
-    assert "1250" not in json.dumps(t.view_for(t.host, NOW)["sides"]) + json.dumps(t.view_for(t.host, NOW)["sides_said"])
+    assert "1250" not in json.dumps(t.state_for(t.host, NOW)["sides"]) + json.dumps(t.state_for(t.host, NOW)["sides_said"])
 
 
 def test_a_restart_and_a_stored_table():
@@ -230,15 +235,15 @@ def test_nobody_pays_who_has_not_said_yes_to_these_numbers(seed):
                 new += 1
                 terms = list(t._asks().values())
                 t.request(digest(str(new)), parse(SeatRequest, {"name": f"P{new}", "sides": rng.choice([[], terms, terms])}), None, now)
-                t.command(t.host, {"type": "approve", "request": list(t.requests)[-1]}, now)
+                as_host(t, {"type": "approve", "request": list(t.requests)[-1]}, now)
                 t.set_online(t.person(digest(str(new))).id, True, now)
             elif roll < .03:
                 t.command(p.id, {"type": rng.choice(["sit_out", "sit_in", "sit_in"])}, now)
             elif roll < .035:
-                t.command(t.host, {"type": "settings", **rng.choice([{"side": "off"}, {"side": "squid", "side_amount": rng.choice([10, 30]), "squids": rng.choice([0, 4, 6])}, {"side": "stand", "side_amount": 20},
+                as_host(t, {"type": "settings", **rng.choice([{"side": "off"}, {"side": "squid", "side_amount": rng.choice([10, 30]), "squids": rng.choice([0, 4, 6])}, {"side": "stand", "side_amount": 20},
                                                                        {"bounty_card": rng.choice([0, 15])}, {"hot_streak": rng.choice([0, 10])}])}, now)
             elif roll < .04:
-                t.command(t.host, {"type": "side_ask", "terms": rng.choice(list(t._asks().values()) or ["x"])}, now)
+                as_host(t, {"type": "side_ask", "terms": rng.choice(list(t._asks().values()) or ["x"])}, now)
             elif roll < .05:
                 t = Table.load(*json.loads(json.dumps(t.dump())), t.clock, now)
                 t.restored(now, 0)
@@ -249,7 +254,7 @@ def test_nobody_pays_who_has_not_said_yes_to_these_numbers(seed):
                 if x["ask"] or rng.random() < .1:
                     t.command(p.id, {"type": "side_answer", "terms": x["terms"], "ok": rng.random() < .95}, now)
             elif not p.stack and not t.hand:
-                t.command(t.host, {"type": "set_stack", "person": p.id, "stack": rng.choice([30, 500])}, now)
+                as_host(t, {"type": "set_stack", "person": p.id, "stack": rng.choice([30, 500])}, now)
             elif t.hand and t._actor():
                 legal = t.hand.legal()
                 if legal["raise"] and rng.random() < .1:
@@ -260,7 +265,7 @@ def test_nobody_pays_who_has_not_said_yes_to_these_numbers(seed):
             pass
         t.tick(now)
         events, t.events = events + t.events, []
-        assert sum(x["net"] for x in t.view_for(t.host, now)["ledger"]) == 0 and all(q.stack >= 0 for q in t.people.values())
+        assert sum(x["net"] for x in t.state_for(t.host, now)["ledger"]) == 0 and all(q.stack >= 0 for q in t.people.values())
     yes, on, dealt, ring, paid = defaultdict(set), {}, {}, None, 0
     for e in events:
         if e["event"] == "side_answer":
@@ -286,4 +291,4 @@ def test_nobody_pays_who_has_not_said_yes_to_these_numbers(seed):
     assert paid > 3
     check_fields(events)
     lines, wrong = replay(events)
-    assert not wrong and lines == t.view_for(t.host, now)["ledger"]
+    assert not wrong and lines == t._ledger()

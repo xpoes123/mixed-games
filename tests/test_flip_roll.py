@@ -34,7 +34,7 @@ def due(t, now=NOW):
 
 
 def view(t, p=None, now=NOW):
-    return t.view_for(p.id if p else t.host, now)
+    return t.state_for(p.id if p else t.host, now)
 
 
 def reload(t, now=NOW):
@@ -546,7 +546,7 @@ def test_a_rolled_game_adds_up_in_the_log():
         due(t, now)
         balanced(t)
     lines, wrong = replay(t.events)
-    assert not wrong and lines == view(t, now=now)["ledger"]
+    assert not wrong and lines == t._ledger()
     kinds = Counter(e["event"] for e in t.events)
     assert kinds["roll"] > 20 and not {"roll_offer", "roll_off"} & set(kinds)
 

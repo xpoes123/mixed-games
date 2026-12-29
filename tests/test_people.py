@@ -20,7 +20,7 @@ def agreed(t):
     """The nets sum to zero, and the game log tells the same ledger."""
     balanced(t)
     lines, wrong = replay(t.events)
-    assert not wrong and lines == view(t)["ledger"]
+    assert not wrong and lines == t._ledger()
 
 
 def left(t, i, stack):
@@ -169,6 +169,8 @@ def test_back_under_another_name_before_the_hand_is_over():
     host(t, "start")
     p = t._actor()
     i = next(i for i in range(3) if person(t, i) is p)
+    if p.id == t.host:  # who would stay host without a seat
+        host(t, "transfer", person=person(t, (i + 1) % 3).id)
     move(t, "raise", amount=300)
     say(t, p, "leave")
     q = back(t, i, "Quick", 1000)
@@ -576,6 +578,8 @@ def test_back_while_their_last_hand_still_runs():
     host(t, "start")
     p = t._actor()
     i = next(i for i in range(3) if person(t, i) is p)
+    if p.id == t.host:  # who would stay host without a seat
+        host(t, "transfer", person=person(t, (i + 1) % 3).id)
     move(t, "raise", amount=300)
     say(t, p, "leave")
     assert t.status_for(digest(str(i)), NOW)["back"] == {"stack": None, "cents": False}

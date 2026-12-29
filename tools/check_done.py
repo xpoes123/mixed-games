@@ -2,6 +2,7 @@
   ~/code/games/games/venv/bin/python tools/check_done.py [--size WxH] [--port N]   Pictures in ~/data/mixed-games/shots/done. Get 0 problems, then LOOK at them."""
 import argparse
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -10,6 +11,8 @@ import urllib.request
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
+
+from ports import free_port
 
 ROOT, OUT = Path(__file__).resolve().parent.parent, Path.home() / "data/mixed-games/shots/done"
 SIZES = ["360x560", "390x664", "740x360", "820x1100", "1366x768"]
@@ -81,7 +84,7 @@ def check(pw, size, base):
         host.wait_for_timeout(5000)
         settings(left)
         left.get_by_role("button", name="Leave table").click()
-        left.locator("dialog[open]").get_by_role("button", name="Leave", exact=False).last.click()
+        left.locator("dialog[open]").get_by_role("button", name=re.compile("^Leave( now.*)?$")).last.click()  # in a hand: now, not after it
         said(left, "You left the table")
         settings(host)
         host.get_by_role("tab", name="Host").click()
@@ -178,7 +181,7 @@ def check(pw, size, base):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--size")
-    ap.add_argument("--port", type=int, default=7883)
+    ap.add_argument("--port", type=int, default=free_port())
     a = ap.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
     base, wrong = f"http://localhost:{a.port}", 0

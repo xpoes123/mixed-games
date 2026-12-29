@@ -40,7 +40,7 @@ from poker.photo import MAX_PHOTO, clean
 from poker.peel import place
 from poker.presets import OFF, PRESETS
 from poker.store import GameLog, Store
-from poker.table import (Clock, MoveTakeover, NewPractice, NewTable, PinTakeover, Refused, SeatRequest, SetPin, Table, Thing, digest, hash_pin,
+from poker.table import (Clock, MoveTakeover, NewPractice, NewTable, PinTakeover, Refused, SeatRequest, SetPin, Table, TakeSeat, Thing, digest, hash_pin,
                          parse, same_name)
 
 log = logging.getLogger("poker")
@@ -747,7 +747,7 @@ class Server:
         old, token = self.room(code), self.token(request)
         async with old.turn() as now:
             self._alive(old)
-            host = old.table.person(token)
+            host = old.table.who(token)
             if not host or host.id != old.table.host or not old.table.over:
                 raise Refused("forbidden")
             if (seed := old.table.done["next"]) and digest(next_code(code, seed)) in self.rooms:
@@ -777,6 +777,18 @@ class Server:
             await self._save(room, now)
             self._tell(room, now)
             return self.answer(room.table.status_for(token, now), cookie)
+
+    async def take_seat(self, request: Request, code: str) -> JSONResponse:
+        """Back in the same browser, without asking. See Table.take_seat."""
+        self.check_origin(request)
+        self.limit("request", request)
+        m = parse(TakeSeat, await read_json(request))
+        room = self.room(code)
+        async with room.turn() as now:
+            self._alive(room)
+            token = self.token(request)
+            room.table.take_seat(token, m.sides, now)
+            return await self._taken(room, token, None, now)
 
     async def take_by_pin(self, request: Request, code: str) -> JSONResponse:
         """Unknown table, wrong name, wrong PIN, no PIN and locked: same work, same answer."""
@@ -1211,6 +1223,10 @@ def create_app(config: Config) -> Harden:
     @app.post("/api/t/{code}/request")
     async def ask(request: Request, code: str):
         return await app.state.server.ask(request, code)
+
+    @app.post("/api/t/{code}/seat")
+    async def take_seat(request: Request, code: str):
+        return await app.state.server.take_seat(request, code)
 
     @app.post("/api/t/{code}/pin")
     async def take_by_pin(request: Request, code: str):

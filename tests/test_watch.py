@@ -158,7 +158,26 @@ def test_the_public_view_asks_for_nobodys_own(monkeypatch):
     assert seats == [None]
 
 
-def test_nothing_of_the_ledger_requests_or_private_choices():
+def test_the_ledger_is_to_look_at_and_says_nothing_of_a_bankroll():
+    t = make(4, side="squid", side_amount=5)
+    w = let_in(t, 9)
+    p = person(t, 1)
+    p.bought_in += 30  # as if paid for a side game
+    p.stack += 30
+    t.side_in[p.id] = 30
+    ours, theirs = t.view_for(t.host, NOW)["ledger"], t.watch_view(w.id, NOW)["ledger"]
+    assert any("side" in x for x in ours) and theirs == [{k: v for k, v in x.items() if k != "side"} for x in ours]
+    q = person(t, 2)
+    t.command(q.id, {"type": "watch"}, NOW)
+    was = t.watcher(digest("2"))
+    assert [x["person"] for x in t.watch_view(was.id, NOW)["ledger"] if x.get("mine")] == [q.id]
+    assert not any("mine" in x for x in t.watch_view(w.id, NOW)["ledger"] + t.view_for(t.host, NOW)["ledger"])
+    ask(t, 30)
+    for i in ("30", "nobody", "2", "9"):  # who waits, a stranger, and the door of who watches
+        assert "ledger" not in json.dumps(t.status_for(digest(i), NOW))
+
+
+def test_nothing_of_the_requests_or_private_choices():
     t = make(3, choice="hand", games=["nlhe", "plo"], straddle=True)
     w = let_in(t, 9)
     before = json.dumps(t.watch_view(w.id, NOW))
@@ -168,7 +187,7 @@ def test_nothing_of_the_ledger_requests_or_private_choices():
     t.command(person(t, 2).id, {"type": "straddle", "on": True}, NOW)
     t.request(digest("7"), parse(SeatRequest, {"name": "Zed", "note": "hello"}), None, NOW)
     assert json.dumps(t.watch_view(w.id, NOW)) == before
-    assert not {"ledger", "rebuys", "bankrolls", "requests", "pin_locked", "merged", "legal"} & set(json.loads(before))
+    assert not {"rebuys", "bankrolls", "requests", "pin_locked", "merged", "legal"} & set(json.loads(before))
 
 
 def test_a_player_who_gets_up_in_a_hand_keeps_no_cards():
@@ -231,16 +250,16 @@ def test_nobody_is_needed_or_waited_for():
     assert code(host, t, "flip_start", amount=10) == "flip_too_big"
     t.set_online(t.host, False, NOW)
     assert t._stand_in(NOW + HOST_AWAY + 1) is None
-    for kind in ("transfer", "cohost", "set_stack", "unlock_pin"):
+    for kind in ("cohost", "set_stack", "unlock_pin"):
         assert code(host, t, kind, person=w.id, **({"stack": 5} if kind == "set_stack" else {})) == "no_person"
     assert code(host, t, "throw", person=w.id, item="rose") == "no_person"
 
 
-def test_a_watcher_can_send_four_things():
+def test_a_watcher_can_send_four_things_and_a_fifth_after_a_seat():
     t = make(3)
     w = let_in(t, 9)
     host(t, "start")
-    assert set(WATCH_COMMANDS) == {"chat", "ask_seat", "move", "leave"} == set(t.watch_view(w.id, NOW)["you"]["can"])
+    assert set(WATCH_COMMANDS) - {"take_seat"} == {"chat", "ask_seat", "move", "leave"} == set(t.watch_view(w.id, NOW)["you"]["can"])
     before = json.dumps(t.dump(), sort_keys=True)
     messages = {**host_messages(t.host), "act": {"turn_id": t.turn_id, "action": "fold"}, "throw": {"person": t.host, "item": "rose"}, "flip_start": {"amount": 5}}
     for kind in set(COMMANDS) - set(WATCH_COMMANDS):
@@ -403,8 +422,8 @@ def test_only_watchers_left_closes_the_table():
     let_in(t, 9)
     t.command(person(t, 1).id, {"type": "watch"}, NOW)
     assert not t.closed
-    t.command(t.host, {"type": "watch"}, NOW)
-    assert t.closed
+    t.command(t.host, {"type": "leave"}, NOW)
+    assert t.closed  # who is not the host does not keep it: test_seat_again.py
 
 
 def test_kept_over_a_restart_and_an_old_table_has_none():
@@ -440,7 +459,7 @@ def test_a_real_table_with_somebody_watching(tmp_path, monkeypatch, game):
     with site(tmp_path / "p.db", clock=clock) as s:
         ps = table(s, 4, games=[game], run_twice="ask")
         w = watch(ps[0])
-        assert w.state["you"]["watching"] and "ledger" not in w.state
+        assert w.state["you"]["watching"] and [x["name"] for x in w.state["ledger"]] == [x["name"] for x in ps[0].state["ledger"]]
         ps[0].do("start")
 
         def play(hands, players):
@@ -498,7 +517,7 @@ def test_one_socket_from_watching_to_a_seat_and_out(tmp_path):
         assert r["watching"]
         a.do("approve", request=r["id"])
         w.wait(lambda st: not st["you"].get("watching"))
-        assert w.closed is None and "ledger" in w.state
+        assert w.closed is None and "rebuys" in w.state
         assert next(p for p in a.state["people"] if p["id"] == w.id)["connected"]
         w.do("chat", text="hi")
         a.do("kick", person=w.id)

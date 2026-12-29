@@ -55,10 +55,10 @@ def test_what_people_type():
 
 def test_the_table_says_so_and_never_changes():
     t, old = cents(), make()
-    assert t.view_for(t.host, NOW)["table"]["cents"] is True and "cents" not in old.view_for(old.host, NOW)["table"]
+    assert t.state_for(t.host, NOW)["table"]["cents"] is True and "cents" not in old.view_for(old.host, NOW)["table"]
     assert code(host, t, "settings", cents=False) == "invalid"
     host(t, "settings", stakes={"small_blind": 10, "big_blind": 20})
-    assert t.cents and t.view_for(t.host, NOW)["table"]["stakes"]["small_blind"] == 10
+    assert t.cents and t.state_for(t.host, NOW)["table"]["stakes"]["small_blind"] == 10
     for bad in ({"stack": 0.5}, {"stakes": {"small_blind": 0.1, "big_blind": 0.2}}, {"cents": 1}):
         assert code(parse, NewTable, {"title": "T", "name": "P", "stack": 1, "pin": "123456", "stakes": BLINDS, "games": ["nlhe"], **bad}) == "invalid"
 
@@ -71,14 +71,14 @@ def test_the_host_can_switch_until_the_first_hand():
     t.request(digest("late"), SeatRequest(name="Late", stack=30, limit=90), None, NOW)
     assert code(host, t, "settings", cents=True) == "invalid" and not t.cents  # the blinds must come with it
     host(t, "settings", cents=True, stakes=new)
-    v = t.view_for(t.host, NOW)
+    v = t.state_for(t.host, NOW)
     assert v["table"]["cents"] is True and t.stakes["big_blind"] == 20 and t.starting_stack == 2000 and t.bounty_card == 500
     assert [(p.stack, p.bought_in, p.limit) for p in (a, b, c)] == [(2000, 2000, None), (5000, 5000, 20000), (2000, 2000, 100 * 1000)]
     assert [(r["stack"], r["limit"]) for r in t.requests.values()] == [(3000, 9000)] and all(x["net"] == 0 for x in v["ledger"])
     host(t, "settings", cents=True, stakes=new)  # again: nothing is multiplied twice
     assert a.stack == 2000 and t.stakes["big_blind"] == 20
     lines, wrong = replay(t.events)
-    assert not wrong and lines == t.view_for(t.host, NOW)["ledger"]
+    assert not wrong and lines == t._ledger()
     host(t, "start")
     whole = make()
     host(whole, "start")
@@ -187,11 +187,11 @@ def test_hands_with_cents_add_up(seed):
                 move(t, r["kind"], now, amount=rng.randint(r["min"], r["max"]))
             else:
                 move(t, "check" if legal["check"] else rng.choice(["call", "call", "fold"]), now)
-        v = t.view_for(t.host, now)
+        v = t.state_for(t.host, now)
         assert sum(x["net"] for x in v["ledger"]) == 0
         assert not any(isinstance(x, float) for x in numbers([v["ledger"], v["people"], v["hand"], v["table"]["stakes"], v["rebuys"]]))
     lines, wrong = replay(t.events)
-    assert not wrong and lines == t.view_for(t.host, now)["ledger"]
+    assert not wrong and lines == t._ledger()
     assert t.events[0]["cents"] is True
 
 

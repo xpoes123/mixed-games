@@ -4,7 +4,7 @@ import hmac
 import secrets
 from dataclasses import asdict, dataclass
 
-from poker.done import WATCH_AFTER
+from poker.done import AFTER, WATCH_AFTER
 
 MAX_WATCHERS = 10
 
@@ -38,20 +38,41 @@ class WatchTable:
         return self.watch_view(some_id, now) if some_id in self.watchers else self.view_for(some_id, now)
 
     def watch_view(self, watcher_id: str, now: float) -> dict:
-        from poker.table import WATCH_COMMANDS
-        w = self.watchers[watcher_id]
-        return {**self.public_view(now), "you": {"id": w.id, "name": w.name, "watching": True, "can": [kind for kind in WATCH_COMMANDS if not self.over or kind in WATCH_AFTER],
+        from poker.table import HOST_TOOLS, WATCH_COMMANDS
+        w, own, view = self.watchers[watcher_id], [], self.public_view(now)
+        if w.id == self.host:  # the tools and what they need, and nothing of a player's: no cards here either
+            own = [kind for kind in sorted(HOST_TOOLS) if (not self.over or kind in AFTER) and (self.flips or not kind.startswith("flip_"))]
+            view |= {**self._book_view(w, now), **self._tools_view(w, now)}
+            view["ledger"] = self._watch_ledger(w, view["ledger"])
+            if view["done"]:
+                view["done"]["paid"] = self._paid_view()
+        else:  # what every player sees in the rows of the ledger, but not what came from a bankroll
+            view["ledger"] = self._watch_ledger(w, [{k: v for k, v in line.items() if k != "side"} for line in self._ledger()])
+        return {**view, "you": {"id": w.id, "name": w.name, "watching": True, "can": [*(kind for kind in WATCH_COMMANDS if (not self.over or kind in WATCH_AFTER) and (kind != "take_seat" or self._may_return(w.token, now))), *own],
                                                  "asked": self._request_of(w.token) is not None,
                                                  "back": self._own_back(w.token)}}  # what they will sit down with, if they left with chips
 
+    def _watch_ledger(self, w: Watcher, lines: list[dict]) -> list[dict]:
+        """`mine`: from when they had a seat themselves. Only they are told."""
+        mine = {g["person"] for g in self._lines_of(w.token)} | {p.id for p in [self._still_in(w.token)] if p}
+        return [{**line, "mine": True} if line["person"] in mine else line for line in lines]
+
     def watch_command(self, watcher_id: str, raw: dict, now: float) -> dict:
         """The only way in for watchers. What is not in WATCH_COMMANDS is refused, whatever it is."""
-        from poker.table import COMMANDS, WATCH_COMMANDS, parse
+        from poker.table import COMMANDS, HOST_TOOLS, WATCH_COMMANDS, parse
         w = self.watchers.get(watcher_id)
         if not w:
             raise _no("not_found")
         raw = dict(raw)
         kind = raw.pop("type", None)
+        if self.host_left and w.id == self.host and kind != "leave":
+            self._watcher_online(w, True, now)  # said in one tab, and here is another
+        if w.id == self.host and isinstance(kind, str) and kind in HOST_TOOLS:
+            if self.over and kind not in AFTER:
+                raise _no("done")
+            extra = getattr(self, f"_do_{kind}")(w, parse(COMMANDS[kind][1], raw), now)
+            self._schedule(now)
+            return extra or {}
         if not isinstance(kind, str) or kind not in WATCH_COMMANDS:
             raise _no("forbidden" if isinstance(kind, str) and kind in COMMANDS else "unknown_type")
         if self.over and kind not in WATCH_AFTER:
@@ -66,15 +87,15 @@ class WatchTable:
     def _name_for(self, name: str, token: str, now: float) -> None:
         """Nobody takes the name of somebody who watches. One who is not connected gives way: usually it is the same person in another browser."""
         same = [w for w in self.watchers.values() if w.token != token and _same(w.name, name)]
-        if any(w.id in self.online for w in same):
+        if any(w.id in self.online or w.id == self.host for w in same):
             raise _no("name_taken")
         for w in same:
             self._end_watching(w, now, "replaced")
 
     def _place_for(self, now: float) -> None:
-        if len(self.watchers) < MAX_WATCHERS:
+        if len(self.watchers.keys() - {self.host}) < MAX_WATCHERS:
             return
-        gone = [w for w in self.watchers.values() if w.id not in self.online]
+        gone = [w for w in self.watchers.values() if w.id not in self.online and w.id != self.host]
         if not gone:
             raise _no("watch_full")
         self._end_watching(min(gone, key=lambda w: w.gone or 0), now, "replaced")
@@ -102,12 +123,19 @@ class WatchTable:
 
     def _do_watch(self, p, m, now: float) -> None:
         """A player gives up the seat and goes on watching. They were let in once, so nobody is asked again."""
-        if not self._may_watch():
-            raise _no("closed")
-        self._place_for(now)
-        token = p.token
-        w = self._add_watcher(token, p.name, p.pin, p.id in self.online, now)
-        self._say(now, f"{p.name} left the seat and is watching")
+        host = p.id == self.host
+        try:
+            if not host:  # who always may
+                self._watch_room(now)
+        except Exception:
+            if m is None:  # it has become full or was switched off since they said it
+                return self._do_leave(p, None, now)
+            raise
+        if m and m.after and self._plays(p):
+            return self._go_later(p, "watch", now)
+        self._went(p, now)
+        w = (self._host_gets_up if host else self._add_watcher_of)(p, p.id in self.online, now)
+        self._say(now, f"{p.name} left the seat and is watching" + (", still the host" if host else ""))
         self._record(now, "leave", person=p.id)
         self._record(now, "watch", person=w.id, name=w.name, by=p.id, was=p.id)
         self._remove(p, now)
@@ -118,13 +146,31 @@ class WatchTable:
         self._chat(now, w, m.text, watching=True)
 
     def _watcher_ask_seat(self, w: Watcher, m, now: float) -> None:
-        """The normal request. Also at a locked table: that keeps strangers out, and this one was let in."""
+        """The normal request. Also at a locked table: that keeps strangers out, and this one was let in. The host's needs nobody's yes."""
+        from poker.table import Approve, Refused
         self._ask(w.token, w.name, m.stack, m.limit, m.note, w.pin, now)
+        if w.id == self.host:
+            rid = self._request_of(w.token)["id"]
+            try:
+                self._do_approve(w, Approve(request=rid), now)
+            except Refused:
+                self.requests.pop(rid, None)
+                raise
+            self._schedule(now)
+
+    def _watcher_take_seat(self, w: Watcher, m, now: float) -> None:
+        self.take_seat(w.token, m.sides, now)
 
     def _watcher_move(self, w: Watcher, m, now: float) -> dict:
         return self._move_link(w, m, now)
 
     def _watcher_leave(self, w: Watcher, m, now: float) -> None:
+        if w.id == self.host:
+            self._watcher_online(w, False, now)
+            self.host_left = True
+            if self.closed:
+                self.close(now, "empty")
+            return self._say(now, f"{w.name} left and is still the host")
         self._say(now, f"{w.name} stopped watching")
         self._end_watching(w, now, "left")
 
@@ -142,13 +188,15 @@ class WatchTable:
 
     def _kick_watcher(self, p, w: Watcher, now: float) -> None:
         from poker.table import KICK_WAIT
+        if w.id == self.host:
+            raise _no("invalid")
         self._refuse(w.token, now + KICK_WAIT, count=0)
         self._say(now, f"{w.name} was removed by the host")
         self._end_watching(w, now, "kicked", by=p.id)
 
     def _watching_off(self, now: float) -> None:
         self.requests = {k: r for k, r in self.requests.items() if not r.get("watch")}
-        for w in list(self.watchers.values()):
+        for w in [w for w in self.watchers.values() if w.id != self.host]:
             self._say(now, f"{w.name} stopped watching")
             self._end_watching(w, now, "off")
 
@@ -158,6 +206,8 @@ class WatchTable:
             if w.id in self.online:
                 self.online.add(person_id)
             self._drop_watcher(w)
+            if w.id == self.host:
+                self._host_is(person_id, now)
             self._record(now, "watch_end", person=w.id, why="seat", by=None)
 
     def _move_watcher(self, hashed: str, token: str, now: float) -> bool:
@@ -169,20 +219,97 @@ class WatchTable:
             raise _no("already_member")
         for other in list(self.watchers.values()):
             if other.token == token and other is not w:
+                if other.id == self.host:
+                    raise _no("already_member")
                 self._drop_watcher(other)
         self.requests = {k: r if r["token"] != w.token else {**r, "token": token} for k, r in self.requests.items() if r["token"] != token}
         self.declined.pop(token, None)
+        self._watcher_moves(w, token, now, "link")
+        return True
+
+    def _watcher_moves(self, w: Watcher, token: str, now: float, via: str) -> None:
         # A line from when they had a seat goes on in the new browser too, if they ever sit down again.
         for pid in [g["person"] for g in self.gone if w.token in self._tokens(g)] + [p.id for p in self.people.values() if not p.token and p.was == w.token]:
             self.browsers = {**self.browsers, pid: [*self.browsers.get(pid, []), token][-10:]}
         w.token, w.move = token, None
         self._say(now, f"{w.name} moved to a new device")
-        self._record(now, "device", person=w.id, via="link")
-        return True
+        self._record(now, "device", person=w.id, via=via)
 
-    def _watcher_online(self, w: Watcher, here: bool, now: float) -> None:
+    def _watcher_online(self, w: Watcher, here: bool, now: float) -> bool:
+        """True if it must be stored."""
         (self.online.add if here else self.online.discard)(w.id)
         w.gone = None if here else now
+        if w.id != self.host:
+            return False
+        back, self.host_away_since = here and self.host_left, None if here else now
+        if back:
+            self.host_left = False
+            self._say(now, f"{w.name}, the host, is back")
+        return back
+
+    # ---- a host without a seat: still the host, until they make somebody else host. Gone from the table, they are a watcher who is not there
+
+    def _others(self, p) -> bool:
+        """Does somebody go on sitting here without them? If not, the table closes when they get up."""
+        return self.host in self.watchers and not self.host_left or any(q.token and q is not p and q.id not in self.bots for q in self.people.values())
+
+    def _watch_room(self, now: float) -> None:
+        if not self._may_watch():
+            raise _no("closed")
+        self._place_for(now)
+
+    def _add_watcher_of(self, p, here: bool, now: float) -> Watcher:
+        return self._add_watcher(p.token or p.was, p.name, p.pin, here, now)
+
+    def _host_is(self, some_id: str, now: float) -> None:
+        """The same person under another id. Not said: for the table nothing has changed."""
+        self.host, self.host_left, self.host_tries = some_id, False, [0, 0.0]
+        self.host_away_since = None if some_id in self.online else now
+        self._record(now, "host", person=some_id, by=None)
+
+    def _host_gets_up(self, p, here: bool, now: float) -> Watcher:
+        w = self._add_watcher_of(p, here, now)
+        self._host_is(w.id, now)
+        return w
+
+    def _stands_in(self, now: float) -> str | None:
+        """While the host has neither a seat nor the page open, somebody must be able to answer who asks for a seat or chips: the co-host, or whoever
+        sits here longest. Nothing more than that. Not one who asks for chips themselves, if there is another."""
+        from poker.table import HOST_AWAY
+        if self.host not in self.watchers or self.host in self.online or not self.host_left and now < (self.host_away_since or now) + HOST_AWAY:
+            return None
+        here = [q for q in self.people.values() if q.token and q.id in self.online and q.id not in self.bots]
+        return min(here, key=lambda q: (bool(q.rebuy and not q.rebuy["approved"]), q.id != self.cohost, q.joined)).id if here else None
+
+    def _lets_in(self, p, now: float) -> bool:
+        return self._allowed(p, "approve", now) or p.id == self._stands_in(now)
+
+    def _asks_whom(self, now: float) -> str:
+        """The name on the page of who wants to come in."""
+        who = self._stands_in(now) or self.host
+        return (self.people.get(who) or self.watchers[who]).name
+
+    def _host_try(self, w: Watcher, now: float) -> tuple[str, list[str]] | None:
+        """As _count_try for a player."""
+        from poker.table import PIN_LOCK, PIN_TRIES
+        tries, until = self.host_tries
+        if not w.pin or now < until:
+            return None
+        tries = 1 if until else tries + 1
+        self.host_tries = [tries, now + PIN_LOCK if tries >= PIN_TRIES else 0.0]
+        return w.id, w.pin
+
+    def _host_by_pin(self, w: Watcher, pin: list[str], hashed: str, token: str, now: float) -> None:
+        if w.pin != pin or not hmac.compare_digest(hashed, pin[1]):
+            raise _no("not_found")
+        if self.person(token):
+            raise _no("already_member")
+        if (other := self.watcher(token)) and other is not w:
+            self._drop_watcher(other)
+        self.requests = {k: r for k, r in self.requests.items() if r["token"] not in (token, w.token)}
+        self.declined.pop(token, None)
+        self._watcher_moves(w, token, now, "pin")
+        self.host_tries = [0, 0.0]
 
     # ---- stored
 
