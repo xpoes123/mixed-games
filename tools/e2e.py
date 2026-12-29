@@ -523,7 +523,7 @@ async def leave(w: World) -> str:
     a, b, c = await w.table("Maya", "Leo", "Priya")
     await open_panel(b, "Settings")
     await b.button("Leave table").click()
-    await b.page.get_by_role("dialog", name="Leave the table?").get_by_role("button", name="Leave", exact=True).click()
+    await b.page.get_by_role("dialog", name="Leave the table?").get_by_role("button", name="Leave now and fold", exact=True).click()
     await expect(b.page.get_by_role("heading", name="You left the table")).to_be_visible()
     await w.play([a, c], 1)
     await a.until("Leo to be gone", lambda s: all(p["name"] != "Leo" or p["left"] for p in s["people"]))
@@ -677,7 +677,7 @@ async def alone(w: World) -> str:
     hand = a.state["hand"]["hand"]
     await open_panel(b, "Settings")
     await b.button("Leave table").click()
-    await b.page.get_by_role("dialog", name="Leave the table?").get_by_role("button", name="Leave", exact=True).click()
+    await b.page.get_by_role("dialog", name="Leave the table?").get_by_role("button", name="Leave now and fold", exact=True).click()
     await expect(b.page.get_by_role("heading", name="You left the table")).to_be_visible()
     end = time.monotonic() + 20
     while (h := a.state["hand"]) and not h["done"]:
@@ -757,7 +757,7 @@ async def watching(w: World) -> str:
     await shot(c, "7-asked")
     await w.notice(a, "Ines, who is watching, wants a seat", "Approve")
     await c.until("a seat", lambda s: s["you"].get("seat") == 2)
-    playing = asyncio.create_task(w.play([a, b], 2))  # Ines never acts, and gives the seat up as soon as there are cards
+    playing = asyncio.create_task(w.play([a, b], 2))  # Ines gives the seat up as soon as there are cards: it counts after the hand
     try:
         await c.until("cards", lambda s: s["hand"] and len(c.cards()) == 2, 40)
         await shot(c, "8-seated")
@@ -767,9 +767,15 @@ async def watching(w: World) -> str:
         await asyncio.sleep(.4)
         await shot(c, "9-leave-or-watch")
         await c.button("Leave the seat and watch").last.click()
-        await c.until("to watch again", lambda s: s["you"].get("watching"))
+        await asyncio.sleep(.4)
+        assert not c.state["you"].get("watching"), "out of the seat in the middle of a hand"
         await c.page.keyboard.press("Escape")
         await c.page.keyboard.press("Escape")
+        end = time.monotonic() + 45
+        while not c.state["you"].get("watching"):  # they finish the hand like anybody
+            assert time.monotonic() < end, "still in the seat after the hand"
+            await c.act()
+            await asyncio.sleep(.05)
         await outside()
         await playing
     finally:
