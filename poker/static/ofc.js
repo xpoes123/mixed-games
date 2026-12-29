@@ -421,7 +421,7 @@ const pw = big ? 104 : wide ? 84 : Math.min(92, w + gap - 6 + (W - ow) / 2 - fx 
     const mid = handY + fh / 2;
     box(set, cx - (big ? 120 : 92), mid - 26);
     const sw3 = big ? 460 : wide ? ow : W - 16;
-    box(sums, cx - sw3 / 2, handY - (big ? 4 : handGap(w)), sw3);
+    box(sums, cx - sw3 / 2, handY - (big ? 4 : low ? 2 : handGap(w)), sw3);
     k.root.style.setProperty("--pillx", `${wide && !big ? cx - ow / 2 : Math.max(6, cx - 230)}px`); // where Sit out and the like stand after a hand
     k.root.style.setProperty("--pillw", `${Math.min(wide && !big ? W - cx + ow / 2 - 6 : W - 12, 460)}px`);
   }
