@@ -176,7 +176,7 @@ BombDice = Literal["off", "pay", "cards", "both"]  # everybody's die says how ma
 Bomb = Annotated[float, Field(ge=0, le=200, allow_inf_nan=False)]  # big blinds, also a part of one: the page asks for chips
 Side = Literal["off", "stand", "squid"]
 Thing = Literal["tomato", "egg", "pie", "fish", "beer", "rose", "clover", "heart"]  # drawn in static/throw.js
-Mood = Literal["laugh", "cry", "tilt", "sweat", "think", "nh", "wow", "clown", "sleep", "rich", "bye", "beg", "sus", "cooler"]  # drawn in static/emotes.js
+Mood = Literal["laugh", "cry", "tilt", "sweat", "think", "nh", "wow", "clown", "sleep", "rich", "bye", "beg", "sus", "cooler", "luck"]  # drawn in static/moods.js
 Face = Literal["fox", "frog", "owl", "cat", "bear", "donkey", "fish", "shark", "whale", "penguin", "robot", "ghost"]  # drawn in static/picture.js
 SideAmount = Annotated[int, Field(ge=0, le=MAX_CHIPS)]
 Squids = Annotated[int, Field(ge=0, le=24)]  # in a round, 0: AUTO_SQUIDS more than players
@@ -409,6 +409,7 @@ class Throw(Msg):
 
 class Emote(Msg):
     emote: Mood
+    person: Id | None = None  # only with "luck": whom it is wished
 
 
 class Picture(Msg):
@@ -1515,6 +1516,10 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
 
     def _do_emote(self, p: Person, m: Emote, now: float) -> None:
         """Like a throw: only whether it may be sent."""
+        if m.person is not None:
+            if m.emote != "luck":
+                raise Refused("invalid")
+            return self._do_throw(p, m, now)  # to somebody else who sits here
         if not self.throws:
             raise Refused("illegal")
 

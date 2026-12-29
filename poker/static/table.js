@@ -2019,6 +2019,12 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   return {
     // For choose.js: a place over the action buttons, which are away while anything is in it, and the seat that decides with its time running.
     choose: $('.choose'), highlight,
+    /** Who is all in, as this page shows it now, while a card is still to come. Not in a flip: there everybody is. */
+    allIn() {
+      if (!H || H.kind == 'flip' || S.house) return [];
+      const open = i => bEl.filter(c => (!c.run || c.run == i + 1) && c.classList.contains('up')).length; // after a fold nothing more is due
+      return (H.boards || [H.board]).some((b, i) => open(i) < (H.done ? b.length : full(H.game))) || toThrow(H, thrown) ? H.players.filter(p => !p.folded && !P[p.seat].stack).map(p => p.person) : [];
+    },
     bent: m => { if ((S?.hand || S?.house)?.hand == m.hand) peel.bent(m.at); }, update, mute, holds: call.holds, see: toSee, unsee: () => seeBox.close(), busy: () => !!queue || house.busy(), key: e => house.key(e), hurry, note,
     destroy() { bye.abort(); shown?.disconnect(); call.end(); house.destroy(); side.destroy(); stopLooking(); ro.disconnect(); clearTimeout(timer); clearInterval(tickT); clearInterval(askT); clearTimeout(auto?.t); clearTimeout(msg.t); P.forEach(p => clearTimeout(p.tm)); queue = null; endTurn(); root.replaceChildren(); root.classList.remove('ptable'); },
   };

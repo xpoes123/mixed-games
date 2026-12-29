@@ -28,7 +28,7 @@ const bill = (x, y, turn, i) => `<g transform="translate(${x} ${y}) rotate(${tur
 const Z = (x, y, k, i) => `<g transform="translate(${x} ${y}) scale(${k})">${part("zed", line("M-5-6H5L-5 6H5", 3.600, "#cfe0ff"), `data-i="${i}"`)}</g>`;
 const curl = (list) => list.map(([x, y, r, c]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`).join("");
 const star = (x, y, r, color, m, i = 0) => part(m, `<path d="M${x} ${y - r}q${r * .18} ${r * .82} ${r} ${r}-${r * .82} ${r * .18}-${r} ${r}-${r * .18}-${r * .82}-${r}-${r} ${r * .82}-${r * .18} ${r}-${r}z" fill="${color}"/>`, `data-i="${i}"`);
-/** Four leaves around 0 0, each a heart, with a lighter fold. */
+/** Four leaves around 0 0, 40 wide, each a heart, with a lighter fold. */
 export const CLOVER = [45, 135, 225, 315].map((a) => `<g transform="rotate(${a})"><path d="M0 1C-9-6-14-12-12-19c2-6 9-7 12-1 3-6 10-5 12 1 2 7-3 13-12 20z" fill="#3fa650"/><path d="M0 1C9-6 14-12 12-19c-1-3-3-5-5-5 2 8-1 16-7 25z" fill="#2c833c"/><path d="M0-4v-9" stroke="#8fdc98" stroke-width="2.500" stroke-linecap="round"/></g>`).join("");
 
 /* ---------- the moods: id, what it is called, the drawing ---------- */

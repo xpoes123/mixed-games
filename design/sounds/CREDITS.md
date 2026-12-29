@@ -11,7 +11,7 @@ Emotes, cut by `moods.py` into `poker/static/moodclips.js`, with the names it wa
 - Tilted (`kettle`): Airborne Sound, "Variety 2 Sound Effects" (2018). Clown (`horn`): Coll Anderson, "Slapstick Comedy" (2015)
 - Wow (`gasp2`): Epic Stock Media, "AAA Game Character Police Officer" (2026)
 - Asleep (`snore`): 2496SoundEffects, "Oh Baby! Pack 1" (2019). Please (`whimper`): Soundopolis, "Dogs" (2020)
-- Money (`till`): SoundBits, "Antiques" (2019)
+- Money and Good luck (only its small bell) (both `till`): SoundBits, "Antiques" (2019)
 - Cooler (`ice1`, `ice2`): Articulated Sounds, "Thin Ice" (2017), and Membrans, "Ice Cold Sound Pack 01" (2015)
 
 CC0 1.0 (public domain), from freesound.org:

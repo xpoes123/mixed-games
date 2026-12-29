@@ -170,7 +170,7 @@ class Browser:
             self.sim.t.command(self.sim.ids[0], {k: v for k, v in m.items() if k not in ("id", "key")}, self.sim.now)
             self.ws.send(json.dumps({"re": m["id"], "type": "ok", **({"secret": "x" * 43, "expires_at": int(self.sim.now * 1000) + 300000} if m["type"] == "move" else {})}))
             if m["type"] == "throw": self.throw(0, self.sim.ids.index(m["person"]), m["item"])
-            if m["type"] == "emote": self.emote(0, m["emote"])
+            if m["type"] == "emote": self.emote(0, m["emote"], m.get("person"))
             if m["type"] in getattr(self, "waits", {}): self.ws.send(json.dumps({"type": "wait", "what": m["type"], "hand": None, **self.waits[m["type"]]}))
             self.push()
         except Refused as e:
@@ -179,8 +179,8 @@ class Browser:
     def throw(self, a, b, item):
         self.ws.send(json.dumps({"type": "throw", "from": self.sim.ids[a], "to": self.sim.ids[b], "item": item}))
 
-    def emote(self, a, emote):
-        self.ws.send(json.dumps({"type": "emote", "from": self.sim.ids[a], "emote": emote}))
+    def emote(self, a, emote, to=None):
+        self.ws.send(json.dumps({"type": "emote", "from": self.sim.ids[a], "emote": emote, **({"to": to} if to else {})}))
 
     def give(self, state):
         at, now = self.last

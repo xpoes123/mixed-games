@@ -71,7 +71,7 @@ def check(pw, size, out, games):
     g.locator("#nav-chat").click() if p.w < 900 else g.keyboard.press("q")
     g.wait_for_timeout(250); g.screenshot(path=f"{out}/{size}-choice.png")
     r = ev("(()=>{const r=document.querySelector('.talkbar').getBoundingClientRect(),b=[...document.querySelectorAll('.talkbar .moods button')].map(e=>e.getBoundingClientRect());return[r.left,r.right,r.bottom,b.length,Math.min(...b.map(x=>x.width)),Math.min(...b.map(x=>x.height))]})()")
-    if r[0] < 0 or r[1] > p.w or r[2] > p.h or r[3] != 14 or r[4] < 40 or r[5] < 40: bad.add(f"{size} choice: {r}")
+    if r[0] < 0 or r[1] > p.w or r[2] > p.h or r[3] != 15 or r[4] < 40 or r[5] < 40: bad.add(f"{size} choice: {r}")
     g.locator(".talkbar .moods button[aria-label=Cooler]").click(); g.wait_for_timeout(250)
     if [m["emote"] for m in p.sent if m["type"] == "emote"] != ["cooler"] or g.is_visible(".talkbar"): bad.add(f"{size}: a press sends {p.sent}")
     if ev("document.querySelectorAll('.mood').length") != 1: bad.add(f"{size}: your own emote is not there")
