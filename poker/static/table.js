@@ -757,7 +757,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
         } else Q.push([() => blinds.forEach(f => f()), 260]);
         deal(Q, h);
       } else if (e.type == 'run_twice') {
-        collect(); Q.push([() => { two = true; note('Running it twice', 1500); live('Running it twice'); const at = potEl.at && xf(...potEl.at); words(); if (at && !rush && !calm && !document.hidden) potEl.animate([{transform: at}, {transform: xf(...potEl.at)}], {duration: 460 / PACE, easing: EASE}); /* up, together with the board */ bEl.forEach(c => { const [x, y, , s] = bpos(c); mv(c, x, y, {s}); }); }, 700]);
+        collect(); Q.push([() => { two = true; cover(); note('Running it twice', 1500); live('Running it twice'); const at = potEl.at && xf(...potEl.at); words(); if (at && !rush && !calm && !document.hidden) potEl.animate([{transform: at}, {transform: xf(...potEl.at)}], {duration: 460 / PACE, easing: EASE}); /* up, together with the board */ bEl.forEach(c => { const [x, y, , s] = bpos(c); mv(c, x, y, {s}); }); }, 700]);
       } else if (e.type == 'street' && e.run) {
         let L = []; const n = STREET[e.name]; // straight to its place in its own row
         Q.push([() => {
@@ -1018,7 +1018,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     folded ? past(p) : p.ce.forEach(c => c.classList.remove('past')); cover();
   }
   /** Six or seven open cards beside the board reach over the words on the felt: half a word says less than none. */
-  const cover = () => { marks.forEach((m, k) => m.classList.toggle('covered', P.some(p => (p.peek ? p.ce.length > 5 : p.i && p.ce[0]?.open && p.ce.length > (g.big ? 4 : 3)) && (g.big ? p.i == (k ? 5 : 1) && /made-of|lines/.test(m.className) : p.i % 4 == 1 && m.classList.contains('made-of'))))); inform(); };
+  const cover = () => { marks.forEach((m, k) => m.classList.toggle('covered', P.some(p => (p.peek ? p.ce.length > 5 : p.i && p.ce[0]?.open && p.ce.length > (g.big ? 4 : 3)) && (g.big ? p.i == (k ? 5 : 1) && /made-of|lines/.test(m.className) : p.i % 4 == 1 && m.classList.contains('made-of'))) || !g.big && two && !double(H) && m.classList.contains('made-of') /* the second row lies there */)); inform(); };
   function unpeek(p) { if (!p.peek) return; p.peek = false; p.ce.forEach(c => c.classList.remove('past')); p.el.classList.remove('beside', 'far'); cover(); }
   const past = p => p.ce.forEach(c => c.classList.add('past')); // folded, but still for you to see
   function peekWord(p, L) {
@@ -1397,7 +1397,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
       if (p.chips) { if (still) p.chips.a.style.visibility = ''; lean(p.chips, p.i); place(p.chips, ...g.bets[p.i]); }
       drew(p, offered(H) == p.seat ? [] : hp?.drew); if (p.i && auctioning(H) && hp) bidTag(p, auction.plate(p.seat)); cards(p, hp, still);
     }
-    two = !!H?.boards; auction.draw(); words(); reading(H);
+    two = !!H?.boards; auction.draw(); cover(); words(); reading(H);
     const base = two && !double(H) ? H.log.filter(e => e.type == 'street' && !e.run).reduce((n, e) => n + (STREET[e.name] || 0), 0) : 0;
     const dice = [...(H?.dice?.thrown || []), ...(H?.done && S.rabbit?.dice || [])], fallen = new Set(dice.map(d => d.n)); thrown = dice.length; die.clear(); // Crayfish
     const row = (L, run, from = 0) => codes(L).slice(from).map((code, i) => ({code, k: from + i, run}));

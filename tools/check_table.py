@@ -3,6 +3,7 @@
 Run after every change to how the table looks or responds, get 0 problems, then LOOK at the pictures. Same sizes and rules as
 tools/check_ui.py, which checks the prototype; docs/UI_CHECKLIST.md says what and why."""
 import argparse
+import base64
 import itertools
 import json
 import mimetypes
@@ -254,7 +255,7 @@ MEASURE = r"""S=>{const root=document.querySelector('#table'),q=(s,e=root)=>[...
   q('.pills button,.go button,.adv button').forEach(e=>{if(!seen(e))return;const d=document.createRange();d.selectNodeContents(e);const a=d.getBoundingClientRect(),b=R(e);if(Math.abs(a.top+a.height/2-b.top-b.height/2)>4||Math.abs(a.left+a.width/2-b.left-b.width/2)>4)bad.add('text not in the middle: '+e.textContent)});
   // a name may lose its top edge to the cards, not its middle
   q('.card.up').forEach(c=>{const a=R(c);for(const s of seats){const e=s.e.querySelector('.n'),b=R(e);if(e.textContent&&a.left<b.right&&a.right>b.left&&a.top<b.top&&a.bottom>b.top+b.height*.62)bad.add('cards hide the name at seat '+s.i)}});
-  const m=root.querySelector('.made'),was=m.textContent;const tight=seen(root.querySelector('.rollit'))||seen(root.querySelector('.outs>button:not([hidden])'));for(const t of tight?['Queens full of sevens']:['High: two pair, aces and tens  \u00b7  Low: 8-6-4-3-A','You would have had: ten high straight flush']){m.textContent=t;if(m.scrollWidth>m.clientWidth)bad.add('no room for: '+t)}m.textContent=was;const sp=root.classList.contains('split'),kids=[...m.childNodes];root.classList.add('split');for(const t of[['Omaha: queens full of sevens.','Draw: queens full of sevens.','Blackjack: bust'],...(tight?[]:[['Omaha: three of a kind, then full house.','Draw: three of a kind.','Blackjack: bust, then 21']])]){m.replaceChildren(...t.flatMap(x=>{const e=document.createElement('span');e.textContent=x;return[e,' ']}));if(m.scrollWidth>m.clientWidth||m.scrollHeight>m.clientHeight)bad.add('no room for: '+t.join(' '))}root.classList.toggle('split',sp);m.replaceChildren(...kids);
+  const m=root.querySelector('.made'),was=m.textContent;const tight=seen(root.querySelector('.rollit'))||seen(root.querySelector('.outs>button:not([hidden])'));for(const t of tight?['Queens full of sevens']:['High: two pair, aces and tens  \u00b7  Low: 8-6-4-3-A','You would have had: ten high straight flush']){m.textContent=t;if(m.scrollWidth>m.clientWidth)bad.add('no room for: '+t)}m.textContent=was;const sp=root.classList.contains('split'),kids=[...m.childNodes];root.classList.add('split');for(const t of[...(tight?[['Omaha: pair of jacks.','Draw: king high.','Bacc: 4']]:[['Omaha: queens full of sevens.','Draw: queens full of sevens.','Blackjack: bust'],['Omaha: three of a kind, then full house.','Draw: three of a kind.','Blackjack: bust, then 21']])]){m.replaceChildren(...t.flatMap(x=>{const e=document.createElement('span');e.textContent=x;return[e,' ']}));if(m.scrollWidth>m.clientWidth||m.scrollHeight>m.clientHeight)bad.add('no room for: '+t.join(' '))}root.classList.toggle('split',sp);m.replaceChildren(...kids);
   q('.plate .st').forEach(e=>{if(e.scrollWidth>e.parentNode.offsetWidth)bad.add('plate too narrow for '+e.textContent)});
   return[...bad]}"""
 
@@ -569,6 +570,13 @@ def runs(a):
     return f"run it twice {name} {game}", bad
 
 
+def cut_off(g, picture):
+    """How many open board cards have ink in the strip along their top edge. From a picture: Chrome's own measures were right when it drew the numbers too large, and a second picture was right too."""
+    at = g.evaluate("[...document.querySelectorAll('.stage>.card.up:not(.mine,.out)')].map(e=>{const r=e.getBoundingClientRect();return[r.x+r.width*.12,r.y+r.height*.02,r.width*.5,r.height*.04]})")
+    return g.evaluate("""async([src,L])=>{const i=await createImageBitmap(new Blob([Uint8Array.from(atob(src),x=>x.charCodeAt(0))])),k=i.width/innerWidth,c=document.createElement('canvas');c.width=i.width;c.height=i.height;const x=c.getContext('2d');x.drawImage(i,0,0);
+      return L.filter(([a,b,w,h])=>{const d=x.getImageData(Math.ceil(a*k),Math.ceil(b*k),Math.floor(w*k),Math.max(1,Math.floor(h*k))).data;let n=0;for(let j=0;j<d.length;j+=4)n+=Math.abs(d[j]-d[0])+Math.abs(d[j+1]-d[1])+Math.abs(d[j+2]-d[2])>150;return n>2}).length}""", [base64.b64encode(Path(picture).read_bytes()).decode(), at])
+
+
 def boards(a):
     """Two boards: big bets of every seat round two boards, then a showdown that is read board by board and part by part."""
     name, out, game = a
@@ -583,6 +591,7 @@ def boards(a):
             s.act("bet", amount=s.t.hand.legal()["raise"]["min"]); s.passive(); s.act("raise", amount=s.t.hand.legal()["raise"]["min" if game in ("nlhe", "pineapple", "auction") or game in OWN and game[0] == "h" else "max"])
             while s.t._actor().id != s.ids[0]: s.passive()
             p.still(s.view()); g.wait_for_timeout(500); check(f"bets-{street}", s.view())
+            if (cut := cut_off(g, f"{out}/{name}-{game}-bets-{street}.png")): bad.append(f"bets-{street}: the numbers of {cut} board cards are cut off at the top")
         bad += ["page error: " + e for e in p.errs]; p.b.close(); p = Browser(pw, name); g, ev = p.g, p.g.evaluate  # another table, another clock
         s = p.sim = Sim(3, game, stacks=[2000] * 3)
         while s.t.hand and not s.t.hand.done: before = s.view(); s.passive()
@@ -740,7 +749,7 @@ def extras(a):
                 p.version = getattr(p, "version", 0) + 5000; before["version"] += p.version; s.version += p.version
                 p.still(before); g.wait_for_timeout(1000)  # just after a page is back in front, sync.js replays nothing
                 ev("""key=>{window.seen=[];clearInterval(window.seer);window.seer=setInterval(()=>seen.push([!!document.querySelector(key),!!document.querySelector('[id^=n-r]'),
-                  document.querySelector('.msg.on')?.textContent||'',Math.round(document.querySelector('#table').getBoundingClientRect().height),document.querySelector('#nav-table i').hidden]),30)}""", key)
+                  document.querySelector('.msg.on')?.textContent||'',Math.round(document.querySelector('#table').getBoundingClientRect().height),document.querySelector('#nav-ledger i').hidden]),30)}""", key)
                 p.give(s.view()); g.wait_for_timeout(600); shot(f"{loser}-during"); g.wait_for_timeout(13000); seen = ev("(clearInterval(seer),seen)")
                 first = next((i for i, x in enumerate(seen) if x[0]), None); who = "you" if not loser else "another"
                 if first is None: need(False, f"{who} out of chips: no notice at all"); continue
