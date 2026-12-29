@@ -21,7 +21,8 @@ import { AUTO, amount, hasCents, num, setCents, signed, SIDE } from "./money.js"
 import { makeClock, makeSync } from "./sync.js";
 import { snd } from "./sound.js";
 import { presetPick } from "./presets.js";
-import { forget, keep, known, lastName, recall } from "./mine.js";
+import { forget, keep, known, lastName, recall, shut } from "./mine.js";
+import { countHands, hideHands, offerHands, openHands } from "./myhands.js";
 import { askAdd, boughtWords, limitsForm, mayAdd, usualRebuy } from "./buyin.js";
 import { notifyTurn, turnSeen, unpack } from "./prefs.js";
 import { newsWords, paidLine } from "./extras.js";
@@ -55,6 +56,7 @@ visualViewport?.addEventListener("resize", fit); // a pinch
 
 function screen(name) {
   clearTimeout(poll);
+  hideHands();
   document.querySelectorAll("dialog[open]").forEach((d) => d.close());
   hush();
   $("room").hidden = true;
@@ -72,6 +74,7 @@ function screen(name) {
   $("no-pin").textContent = `Ask ${info.host} instead`;
   if (code && ["ask", "pin"].includes(name)) $(name).elements.name.value ||= recall(code).name || lastName();
   if (name === "ask") sameStack();
+  if (code && ["door", "say", "over"].includes(name)) offerHands($(`s-${name}`), code);
   preview();
   const first = $(`s-${name}`).querySelector("input");
   if (first && matchMedia("(hover:hover)").matches) first.focus();
@@ -85,6 +88,8 @@ function tell(title, words, ...buttons) {
   $("say-do").replaceChildren(...buttons.map(([label, onclick, cls], i) => el("button", { type: "button", class: cls || (i ? "btn wide" : "btn white wide"), onclick }, label)));
   if (!same) { screen("say"); $("say-title").focus(); }
 }
+/** A page that goes on by itself or is gone in a moment: nobody is offered something to read there. */
+const passing = (...page) => { tell(...page); hideHands(); };
 const NEW = ["New table", () => { location.href = "/"; }];
 let toWatch = false; // what the form asks for: a seat, or only to watch
 function askFor(watch = false) { toWatch = watch; screen("ask"); }
@@ -116,7 +121,7 @@ function waiting() {
   const { asked, name } = recall(code), { host } = info;
   const what = asked && name && { seat: `${name} wants a seat`, watch: `${name} wants to watch`, back: `${name} wants their seat back` }[asked];
   const more = [info.back && asked !== "watch" && comesWith(), asked === "back" && "If the old device is still on, it can say no for 30 seconds. You sit down between hands."].filter(Boolean).join(" ");
-  tell(`Asking ${host}`, `${what ? `${host} sees that ${what}.` : `${host} has been told.`} Tell them to open Players. This page goes on by itself.`);
+  passing(`Asking ${host}`, `${what ? `${host} sees that ${what}.` : `${host} has been told.`} Tell them to open Players. This page goes on by itself.`);
   $("say-more").replaceChildren(...[more && el("p", {}, more), ...(["watch", "back"].includes(asked) ? [] : seatSides())].filter(Boolean));
 }
 
@@ -134,7 +139,7 @@ function inLine({ place, left }) {
     refresh();
   };
   if ($("say-title").textContent === title && !$("s-say").hidden) $("say-text").textContent = words; // the buttons stay under the finger
-  else tell(title, words, ...(left ? [["Sit down", say("sit")], ["Pass", say("pass")]] : [["Get off the list", say("off"), "btn wide"]]));
+  else passing(title, words, ...(left ? [["Sit down", say("sit")], ["Pass", say("pass")]] : [["Get off the list", say("off"), "btn wide"]]));
   if (left > keptFor) { snd.turn(); notifyTurn("Your seat is ready"); } // asked just now, or once more
   keptFor = left || 0;
 }
@@ -160,9 +165,11 @@ async function refresh(again) {
   try {
     s = await status(code);
   } catch (e) {
-    if (e.message === "not_found") forget(code);
+    if (e.message === "not_found") shut(code);
+    if (e.message === "not_found" && recall(code).shut) info = { ...info, title: recall(code).title };
+    if (e.message === "not_found" && recall(code).shut) return tell("The table is closed", "This link does not open it any more.", NEW);
     if (e.message === "not_found") return tell("This link does not work", "The table is closed or the link is not complete. Ask your friend to send it again.", NEW);
-    if ($("gate").hidden || !$("s-say").hidden || !info.title) tell("No connection", "Trying again.");
+    if ($("gate").hidden || !$("s-say").hidden || !info.title) passing("No connection", "Trying again.");
     poll = setTimeout(refresh, 3000 + Math.random() * 1000);
     return;
   }
@@ -213,9 +220,9 @@ function ended(why) {
   closeRoom();
   if (state?.table.practice && (leaving || why.why === "gone")) return leaving ? void (location.href = "/") : tell("The practice table is closed", "You left it a while ago, or opened another one.", NEW);
   if (why.title) info = why;
-  if (why.why === "gone") forget(code);
+  if (why.why === "gone") shut(code);
   else if (why.why !== "tabs") keep(code, { seated: false });
-  if (why.why === "tabs") return tell("Open in too many tabs", "This table is open in more than 4 tabs. This one was closed.", ["Use this tab", enter]);
+  if (why.why === "tabs") return passing("Open in too many tabs", "This table is open in more than 4 tabs. This one was closed.", ["Use this tab", enter]);
   if (leaving && hosts && watched) return tell("You left the table", "You are still the host.", HOSTS, NEW);
   if (leaving && watched) return tell("You stopped watching", "To come back, ask the host again.", ASK, NEW);
   if (leaving) {
@@ -347,16 +354,30 @@ $("to-pin").onclick = () => screen("pin");
 $("to-watch").onclick = () => askFor(true);
 for (const b of document.querySelectorAll("#gate .back")) b.onclick = () => screen("door");
 
+/** The last table that is closed, for 30 days, if this browser still has hands of it. One line and no more: the older ones open from their links. */
+async function lastClosed() {
+  for (const at of known()) {
+    const { shut: when, title } = recall(at);
+    if (!when) continue;
+    const words = Date.now() - when < 30 * 86_400_000 && await countHands(at);
+    if (words) return { at, title, words };
+    forget(at);
+  }
+  return null;
+}
+
 /** Tables where this browser has a seat, or watches: one press on the start page. The server is asked, so nothing old is offered. */
 async function drawMine() {
-  const rows = await Promise.all(known().map(async (at) => {
-    try { return { at, ...await status(at) }; } catch (e) { if (e.message === "not_found") forget(at); return {}; }
+  const rows = await Promise.all(known().filter((at) => !recall(at).shut).map(async (at) => {
+    try { return { at, ...await status(at) }; } catch (e) { if (e.message === "not_found") shut(at); return {}; }
   }));
-  const door = (t, title, words, cls = "door") => el("button", { type: "button", class: cls, onclick: () => { location.href = `/t/${t.at}`; } }, el("b", {}, title), el("small", {}, words));
+  const last = await lastClosed();
+  const door = (t, title, words, cls = "door", go = () => { location.href = `/t/${t.at}`; }) => el("button", { type: "button", class: cls, onclick: go }, el("b", {}, title), el("small", {}, words));
   const own = (d) => { setCents(d.cents); const net = signed(ownNet(d)); preview(); return net; }; // the form below has its own unit
   $("mine").replaceChildren(...rows.filter((t) => ["member", "watching"].includes(t.status) && !t.done).map((t, i) =>
     door(t, `Back to ${t.title}`, `${t.status === "member" ? "Your seat is kept" : "You are watching"}. ${t.host} is hosting.`, i ? "door" : "door white")),
-    ...rows.filter((t) => t.done?.ledger).sort((a, b) => b.done.at - a.done.at).map((t) => door(t, t.title, `Done, ${dayOf(t.done.at)}. You: ${own(t.done)}`, "door done")));
+    ...rows.filter((t) => t.done?.ledger).sort((a, b) => b.done.at - a.done.at).map((t) => door(t, t.title, `Done, ${dayOf(t.done.at)}. You: ${own(t.done)}`, "door done")),
+    ...(last ? [door(last, last.title, `Closed. ${last.words}`, "door done", () => openHands(last.at, drawMine))] : []));
   $("mine").hidden = !$("mine").children.length;
 }
 for (const i of document.querySelectorAll("input[name=pin]")) i.addEventListener("input", () => { i.value = i.value.replace(/\D/g, ""); });
@@ -407,11 +428,12 @@ async function enter() {
   clearTimeout(poll);
   const [table, review] = await loadAll();
   if (room) return;
+  hideHands();
   $("gate").hidden = true;
   $("room").hidden = false;
   document.title = info.title;
   const came = recall(code).asked === "seat";
-  keep(code, { seated: true, asked: null, left: null });
+  keep(code, { seated: true, asked: null, left: null, shut: null });
   const r = room = { came, state: null, leaving: false, parts: [], away: 0, later: 0, told: null, kept: [], first: mountFirst() };
   const send = (type, fields) => {
     if (type === "leave" && !fields?.after) r.leaving = true;
@@ -516,7 +538,7 @@ function onState(state) {
   if (up) nowWatching();
   if (room.state?.you.watching && !state.you.watching) toast("You have a seat.");
   const mine = state.you.name || state.people.find((p) => p.id === state.you.id)?.name;
-  if (mine && !room.state) keep(code, { name: mine });
+  if (mine && !room.state) keep(code, { name: mine, title: state.table.practice ? null : state.table.title });
   if (state.you.wait && !room.state && room.came) toast("No seat is free yet. You are in line, and can watch until then.");
   hearSeat(state);
   const match = matchNews(room.state, state);
@@ -931,7 +953,7 @@ async function takeMove() {
   const secret = new URLSearchParams(location.hash.slice(1)).get("move");
   if (location.hash) history.replaceState(null, "", location.pathname); // out of the address bar before it is used
   if (!secret || !code) return;
-  tell("Taking your seat", "One moment.");
+  passing("Taking your seat", "One moment.");
   for (let i = 0; ; i++) {
     try {
       if (unpack((await post(code, "move", { secret })).prefs)) { location.reload(); await new Promise(() => {}); } // what is set there is read when a page starts

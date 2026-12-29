@@ -373,6 +373,17 @@ export async function moveOld(storage) {
   }
 }
 
+/** How many hands of this table the list would show. It only reads. 0 when the browser keeps nothing, or does not let us look. */
+export async function savedHands(code) {
+  try {
+    const storage = window.localStorage;
+    await moveOld(storage);
+    const store = new Store(storage);
+    store.open(await tableId(code), false);
+    return store.sorted().length;
+  } catch { return 0; }
+}
+
 /** Items are {id, rec} while a hand can still change and {id, hand, rabbit} once it is over. Holds hands in memory until open(). */
 export class Store {
   constructor(storage, onchange = () => {}) {
@@ -385,13 +396,13 @@ export class Store {
     this.live = null;
   }
 
-  /** Starts saving under this table's id, together with what came in before. */
-  open(id) {
+  /** Starts saving under this table's id, together with what came in before. tidy: old hands of other tables may go. Not when somebody only reads. */
+  open(id, tidy = true) {
     const early = [...this.items.values()], cleared = this.skip;
     this.key = `${PREFIX}${id}.`;
     try {
       this.keys().filter((k) => k.startsWith(this.key)).forEach((k) => this.load(k, this.storage.getItem(k)));
-      this.trim(ROOM);
+      if (tidy) this.trim(ROOM);
     } catch { this.saving = false; }
     if (cleared.size) this.write(`${this.key}skip`, JSON.stringify([...this.skip = new Set([...this.skip, ...cleared])]));
     for (const item of early) if (!this.skip.has(item.id)) this.put(this.items.get(item.id)?.hand ? this.items.get(item.id) : item);
@@ -507,8 +518,9 @@ export class Store {
     return [...this.items.values()].filter((x) => x.id !== this.live).sort((a, b) => at(a) - at(b));
   }
 
+  /** Without a state nobody says which hands the server still lists: at most the last ten, and one that went on without us. */
   clear(state) {
-    this.skip = new Set([...(state?.history || []).map((h) => h.hand), ...(state?.hand?.done ? [state.hand.hand] : [])]);
+    this.skip = new Set(!state ? [...this.skip, ...this.sorted().slice(-11).map((x) => x.id)].slice(-30) : [...(state.history || []).map((h) => h.hand), ...(state.hand?.done ? [state.hand.hand] : [])]);
     this.write(`${this.key}skip`, JSON.stringify([...this.skip]));
     this.sorted().forEach((x) => this.forget(x.id));
   }
@@ -590,19 +602,20 @@ async function toClipboard(text, near) {
 }
 
 /** unit() is "chips" or "bb"; entries(ids) are the games as the menu has them, short(id) a game's name in a line. */
-export function mountReview(root, { code, art: drawings, unit = () => "chips", entries = (ids) => ids.map((id) => ({ name: id, games: [id], sizes: [] })), short = (id) => id }) {
+/** past: for who is not at the table any more, called when they close it. The hands are read from the browser, and no state comes. */
+export function mountReview(root, { code, art: drawings, unit = () => "chips", entries = (ids) => ids.map((id) => ({ name: id, games: [id], sizes: [] })), short = (id) => id, past = null }) {
   art = drawings;
   let storage = null;
   try { storage = window.localStorage; } catch { /* blocked */ }
   const store = new Store(storage, () => shown() && drawAll());
-  if (storage) (async () => { await moveOld(storage); store.open(await tableId(code)); warm(); })().catch(() => { store.saving = false; });
+  if (storage) (async () => { await moveOld(storage); store.open(await tableId(code), !past); warm(); })().catch(() => { store.saving = false; });
   const cache = new Map(), rows = new Map(), chances = new Map();
   let imported = [], tab = "hands", picked = null, at = 0, list = [], state = null, worker = null, wanted = null;
 
   // The page owns `root` and shows it by `hidden`; it covers the table but not the side panel.
   const box = el("div", "rv"), outer = el("div", "rv-outer", null, box), sheet = el("dialog", "rv-sheet");
   box.tabIndex = -1;
-  const shown = () => !root.hidden, wide = () => outer.clientWidth >= 820, close = () => { if (sheet.open) sheet.close(); root.hidden = true; };
+  const shown = () => !root.hidden, wide = () => outer.clientWidth >= 820, close = () => { if (sheet.open) sheet.close(); root.hidden = true; past?.(); };
 
   /** {id, hand, rec, f} for an item, worked out once per version of it. */
   function look(item) {
@@ -745,7 +758,7 @@ export function mountReview(root, { code, art: drawings, unit = () => "chips", e
     importer.hidden = tab !== "imported" || set.open;
     bar.hidden = !all.length;
     empty.hidden = list.length > 0 || set.open;
-    empty.textContent = all.length ? "No hand fits these filters." : tab === "imported" ? "Open a hand file from a friend, or one you saved before." : "Hands show up here when they end.";
+    empty.textContent = all.length ? "No hand fits these filters." : tab === "imported" ? "Open a hand file from a friend, or one you saved before." : past ? "No hands of this table are kept here." : "Hands show up here when they end.";
     drawFoot(all.length);
   }
 

@@ -8,6 +8,9 @@ import { button, dialog, el, run } from "./panel.js";
 
 const HOST = "host", PLAYERS = "players";
 export const NEWS = [
+  { id: "2026-12-29j", date: "December 29", lines: [
+    "Left the table? Your hands are still there: open the table's link",
+  ] },
   { id: "2026-12-29i", date: "December 29", lines: [
     "Show a card during the hand: tap it, then Show it for free",
     "The whole table sees it at once, and you can't take it back",

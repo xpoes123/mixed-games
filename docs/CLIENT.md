@@ -13,6 +13,7 @@ Names, titles, notes and chat are other people's text: `textContent` only.
 | `table.js`, `table.css`, `sound.js`, `clips.js`, `fonts/` | the table, action bar, pre-action buttons, hotkeys, sounds |
 | `emotes.js`, `moods.js`, `cool.js`, `moodclips.js`, `picture.js`, `hide.js`, `emotes.css` | emotes with their sounds and the wait between two (also for throws), pictures of the players, and what one hides of somebody |
 | `review.js`, `review.css` | hand history, step-by-step replay, session stats |
+| `myhands.js` | the hand history for who is not at the table any more: the button on the pages before the table, and the page over them |
 | `review-filters.js` | the filters and the order of the hand history |
 | `poker/*.py`, `docs/API.md` | server |
 | `deploy/`, `tools/` | service, proxy, bots, end-to-end test |
@@ -31,7 +32,7 @@ export function mountTable(root, {send, now, idle}) // -> {update(state, {fresh}
 // panel.js
 export function mountPanel(root, {send, code}) // -> {update(state), open(tab), destroy()}
 // review.js
-export function mountReview(root, {code, art, unit, entries, short}) // -> {update(state), open(handId?), back(), destroy()}; back() closes the filters if they are open
+export function mountReview(root, {code, art, unit, entries, short, past}) // -> {update(state), open(handId?), back(), destroy()}; back() closes the filters if they are open. past: for who has left, called on closing
 ```
 `app.js` passes each state to all three. Hotkeys: the table owns F, C, R, Y, 1 to 5, arrows, Enter, M. The shell owns L (ledger), H (hand history),
 T (chat), Escape. Nobody acts on keys while a text field has focus.

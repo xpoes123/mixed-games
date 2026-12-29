@@ -255,8 +255,15 @@ Must take seconds. All three routes keep seat, chips, cards and host role, and s
    Takes effect between hands, so a wrong approval never exposes live cards.
    Who asks gets the same answer whether anybody here has that name or not, and the page says so little too: it tells what was asked, not what the host sees. Only host and co-host read that nobody here has that name.
    A locked table takes no such request either; a PIN and a move link still work there.
-The page keeps in the browser's own storage, for the last 6 tables: the link's code, the person's own name, what they asked for, and what they were told when they left. Never a PIN, a cookie or anything of others.
+The page keeps in the browser's own storage, for the last 12 tables: the link's code, the table's title, the person's own name, what they asked for, and what they were told when they left. Never a PIN, a cookie or anything of others.
 With it the start page asks the server about those tables and offers "Back to Friday night" where this cookie still has its seat. The server answers no more than it answers for any link.
+When a table is closed only its code (which opens nothing any more), its title and the own name are left, and since when.
+- **Your hands after leaving** (`static/myhands.js`). The hand history is kept in the browser and nowhere else; the server has the last 10 hands of a table and no more. So who left, was removed, signed out by another device, or comes back to the link when the table is
+  closed finds "Your 212 hands" below the buttons of that page: the same history, with filters, replay, export and Delete all. It needs no PIN, no seat and no connection, and the server is neither asked nor told. It is there only in the browser they played in, only if it still has hands of that table,
+  and not on pages that go on by themselves (waiting for the host, in line). A practice table counts too. On the start page one line stands for the last table that closed, for 30 days, never for a practice table; a game that was ended is there anyway, and its page has the button.
+  - It holds what was on their page and nothing newer: a hand that went on without them ends where they left, "The end was not seen". Whoever uses that browser later can read it, as before from the seat; Delete all removes it, and deleted hands do not come back from the server's list when they sit down again.
+  - Room: 1,000 hands for each table and 2.5 million characters for all. An evening of 280 hands with five and six cards takes about 0.68 million, so more than three fit. Beyond that the oldest hands of other tables go, when a table is opened to play, never by reading.
+  - Tests: `tests/test_myhands.py`, `tools/check_myhands.py`.
 The table sees "Maya moved to a new device" in the log, so a takeover is never silent. Never list player names to someone
 who is not a member.
 
