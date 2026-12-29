@@ -3,7 +3,7 @@ import { mountBeside, tableLink } from "./beside.js";
 import { OVER, answer, askJoin, askMatch, askedWords, matchOf, matches, mayAsk, names, takeBack, termWords } from "./facedoor.js";
 import { num, signed } from "./money.js";
 import { mountOfc } from "./ofc.js";
-import { ask, askEnd, button, copyLink, el, keyed, run, showSettle, text } from "./panel.js";
+import { ask, askEnd, button, copyLink, el, keyed, redrawSettle, run, showSettle, text } from "./panel.js";
 import { showRules } from "./rules.js";
 import { snd } from "./sound.js";
 
@@ -46,6 +46,7 @@ let first = true, myTurn = false;
 function onState(state) {
   if (state.done?.over) return void location.replace(`/t/${code}`); // the results are there
   s = state;
+  redrawSettle();
   if (s.table.only) root.classList.add("alone");
   const m = shown();
   if (m?.hand) { ofc.take(asTable(m), first); play.hidden = false; ofc.play(first, false); }
@@ -139,7 +140,7 @@ function doors(joining) {
   } else if (!o?.sent && !L.length && !s.you.watching) kids.push(el("p", {}, only ? "Nobody else is here yet. Send the link to one or two friends." : "Nobody at the table can play now."));
   for (const m of L) kids.push(el("div", { class: "pair" }, button(`Watch ${names(m.people)}`, () => { looking = m.match; first = true; onState(s); }), o?.open && !o.sent && m.people.length + m.joining.length < 3 && button("Ask to join", (e) => askJoin(send, m, e.currentTarget))));
   if (only) {
-    kids.push(host && button("Copy the link for your friends", () => copyLink(code), `btn wide${here.length ? "" : " white"}`), button("Results and who pays whom", () => showSettle(s), "btn wide"));
+    kids.push(host && button("Copy the link for your friends", () => copyLink(code), `btn wide${here.length ? "" : " white"}`), button("Results and who pays whom", () => showSettle(() => s, send), "btn wide"));
     if (can("finish")) kids.push(button("End the game", () => askEnd(send, s), "btn wide"));
     else if (can("leave")) kids.push(button("Leave", () => ask({ title: "Leave the table?", body: "Your line in the ledger is kept.", ok: "Leave", onOk: () => send("leave") }), "btn wide"));
   } else kids.push(tableLink("Back to the poker table"));

@@ -86,7 +86,7 @@ class FaceLeave(Msg):
 
 # All that can be done at a table that has nothing but matches, see Table.only.
 ONLY = {"openface_ask", "openface_answer", "openface_cancel", "openface_set", "openface_leave", "leave", "watch", "chat", "emote", "move", "move_answer", "set_pin", "bankroll",
-        "approve", "decline", "kick", "transfer", "cohost", "lock", "finish", "paid", "unlock_pin", "merge", "unmerge", "take_host"}
+        "approve", "decline", "kick", "transfer", "cohost", "lock", "finish", "paid", "unpaid", "unlock_pin", "merge", "unmerge", "take_host"}
 
 
 def _ms(t: float) -> int:

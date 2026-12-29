@@ -22,7 +22,7 @@ from poker.house import EDGE, BOOK, GAMES, Round, banker_draws, book, key, kind,
 
 CARDS = [r + s for r in "A23456789TJQK" for s in "cdhs"]
 OURS = (2, 0, 1, 2, 1, 0)  # packs, bank draws on soft 17, double after a split, hands after splits, split aces play on, surrender
-MEASURED = {"player": .034, "banker": -.034, "tie": -.046, "perfect": -EDGE["blackjack"][0], "chart": -.077, "friend": -EDGE["blackjack"][1]}  # the page shows EDGE of poker/house.py
+MEASURED = {"player": -1.286, "banker": -1.012, "tie": -15.746, "perfect": -EDGE["blackjack"][0], "chart": -.077, "friend": -EDGE["blackjack"][1]}  # the page shows EDGE of poker/house.py
 SIDES = {"pairs": 0, "three": .009, "player_pair": 0, "banker_pair": 0}  # exact, the same for every size of bet
 
 
@@ -73,6 +73,7 @@ def real_baccarat(player: int, banker: int, cards_p: int, cards_b: int, bet: int
 
 
 def baccarat_edges(bet: int = 20) -> dict:
+    """20: what the bank keeps of a win on the banker is not rounded."""
     out = Counter()
     for end, p in baccarat_ends().items():
         for spot, net in real_baccarat(*end, bet).items():
@@ -86,12 +87,12 @@ def candidates(packs: int = 1) -> list:
     ev = lambda f: 100 * sum(p * f(a, b, x, y) for (a, b, x, y), p in ends)  # noqa: E731
     sign = lambda a, b: (a > b) - (a < b)  # noqa: E731
     player, banker = ev(lambda a, b, x, y: sign(a, b)), lambda f: ev(lambda a, b, x, y: f(b) if b > a else -(a > b))
-    sides = [("even money", player, -player), ("5 % off every banker win", player, banker(lambda t: .95)), ("banker pays half with 6", player, banker(lambda t: .5 if t == 6 else 1)),
+    sides = [("5 % off every banker win: OURS", player, banker(lambda t: .95)), ("even money", player, -player), ("banker pays half with 6", player, banker(lambda t: .5 if t == 6 else 1)),
              ("banker's 7 with three cards gives the bet back", player, ev(lambda a, b, x, y: 0 if b == 7 and y == 3 and b > a else sign(b, a)))]
     for words, ties in (("a tie at 8 is the player's", {8}), ("a tie at 9 is the player's", {9}), ("ties at 3 and 5 are the player's", {3, 5}), ("ties at 0 to 2 are the player's", {0, 1, 2})):
         e = ev(lambda a, b, x, y: sign(a, b) or a in ties)
         sides.append((words, e, -e))
-    tie = [(f"{n} to 1", ev(lambda a, b, x, y: n if a == b else -1)) for n in (8, 9, 10)]
+    tie = [(f"{n} to 1" + ": OURS" * (n == 8), ev(lambda a, b, x, y: n if a == b else -1)) for n in (8, 9, 10)]
     tie += [("9 to 1, 14 to 1 at 0 to 2", ev(lambda a, b, x, y: -1 if a != b else 14 if a < 3 else 9)), ("9 to 1, 10 to 1 from 6 up", ev(lambda a, b, x, y: -1 if a != b else 10 if a > 5 else 9)),
             ("9 to 1, 11 to 1 with six cards", ev(lambda a, b, x, y: -1 if a != b else 11 if x == y == 3 else 9))]
     return [sides, tie]
@@ -258,6 +259,7 @@ def main() -> None:
             for words, t in tie:
                 print(f"    tie {words:44} {t:+.3f}")
         print("  the real code:", {k: round(v, 3) for k, v in baccarat_edges().items()})
+        print("  a bet on the banker by its size, as a win is rounded down: " + ", ".join(f"{n}: {baccarat_edges(n)['banker']:+.2f}" for n in (1, 2, 5, 10, 15, 20, 25, 50, 100)))
     assert GAMES["blackjack"]["packs"] == OURS[0]
     with tempfile.TemporaryDirectory() as folder, ThreadPoolExecutor(a.workers) as ex:
         exe = build(folder)

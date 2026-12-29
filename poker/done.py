@@ -3,31 +3,19 @@ results behind the same link for a month. The host can open it again, or go on a
 import base64
 import hashlib
 import secrets
-from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict
 
 KEPT = 30 * 24 * 3600  # seconds a table stays after its end
-MOST_PAID = 60  # ticks. More payments than people are never needed
 
 # All that may be sent to a table that is done, besides what somebody who watches may do there.
-AFTER = {"finish", "paid", "chat", "emote", "move", "move_answer", "set_pin", "unlock_pin"}
+AFTER = {"finish", "paid", "unpaid", "chat", "emote", "move", "move_answer", "set_pin", "unlock_pin"}
 WATCH_AFTER = {"chat", "move", "leave"}
-
-Who = Annotated[str, Field(min_length=1, max_length=40)]
 
 
 class Finish(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     on: bool
-
-
-class Paid(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True)
-    payer: Who
-    to: Who
-    amount: Annotated[int, Field(gt=0, lt=2**53)]
-    paid: bool
 
 
 def next_code(code: str, seed: str) -> str:
@@ -37,7 +25,7 @@ def next_code(code: str, seed: str) -> str:
 
 class DoneTable:
     def _done(self) -> None:
-        # {"at", "over": False while the last hand is still played or looked at, "paid": [[payer, to, amount]], "next": seed of the table after, or None}
+        # {"at", "over": False while the last hand is still played or looked at, "next": seed of the table after, or None}
         self.done: dict | None = None
 
     @property
@@ -49,7 +37,7 @@ class DoneTable:
             return
         if m.on and (self.practice or self.status == "waiting" and not self.only):
             raise self.no("invalid")
-        was, self.done = self.over, {"at": now, "over": False, "paid": [], "next": None} if m.on else None
+        was, self.done = self.over, {"at": now, "over": False, "next": None} if m.on else None
         self._record(now, "finish", on=m.on, by=p.id)
         self._say(now, (f"{p.name} ended the game" + (". This hand is the last" if self.hand else "")) if m.on else f"{p.name} opened the game again" if was else f"{p.name} lets the game go on")
 
@@ -73,34 +61,17 @@ class DoneTable:
         self.done = {**self.done, "at": now, "over": True}
         self._say(now, "Game over")
 
-    def _do_paid(self, p, m: Paid, now: float) -> None:
-        """Said by whoever pays or gets the money. The page works out who pays whom, from the ledger, and shows only the ticks that fit."""
-        names = {r["name"] for r in self._ledger()}
-        if not self.over or p.name not in (m.payer, m.to):
-            raise self.no("forbidden")
-        if m.payer == m.to or {m.payer, m.to} - names - {"the rake"}:
-            raise self.no("invalid")
-        line = [m.payer, m.to, m.amount]
-        paid = [x for x in self.done["paid"] if x != line] + [line] * m.paid
-        if len(paid) > MOST_PAID:
-            raise self.no("invalid")
-        self.done = {**self.done, "paid": paid}
-
     def _done_view(self) -> dict | None:
         """For the whole table. The way to the next one is not in it, only that there is one: see Server.status."""
         d = self.done
         return d and {"at": int(d["at"] * 1000), "over": d["over"], "next": d["next"] is not None}
-
-    def _paid_view(self) -> list[dict]:
-        """For whoever sees the ledger, so not for somebody who watches."""
-        return [{"payer": a, "to": b, "amount": n} for a, b, n in self.done["paid"]]
 
     def _done_status(self, token: str | None) -> dict:
         """For the page before the table. The results only for a browser that had a seat here, also when it left earlier."""
         out, me = {"at": int(self.done["at"] * 1000)}, self.person(token)
         mine = [me.id] if me else [g["person"] for g in self._lines_of(token)] if token else []
         if mine and self.host != getattr(self.watcher(token), "id", None):  # the host goes in, seat or not, and has it there
-            out |= {"ledger": self._ledger(), "you": mine, "cents": self.cents, "paid": self._paid_view()}
+            out |= {"ledger": self._ledger(), "you": mine, "cents": self.cents, "payments": self._payments_view()}
         return out
 
     def _was_here(self, token: str | None) -> bool:

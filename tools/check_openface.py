@@ -371,11 +371,21 @@ async def alone(w: World) -> str:
     await a.page.wait_for_timeout(6000)
     await look(a, a.page, "alone-over", OUT)
     await a.page.get_by_role("button", name="Close").click()
+    await a.page.get_by_role("button", name="Results and who pays whom").click()
+    d = a.page.locator("dialog[open]")
+    if any(x["net"] for x in a.state["ledger"]):
+        await d.get_by_label("Paid").check()
+        await a.until("the payment", lambda s: s["payments"])
+        await expect(d.locator("li.paid")).to_have_count(1)
+        await look(a, a.page, "settled", OUT)
+    await d.get_by_role("button", name="Close").click()
     await a.page.get_by_role("button", name="End the game").click()
     await a.page.locator("dialog[open]").get_by_role("button", name="End the game").click()
     await a.page.wait_for_url(re.compile(r"/t/[\w-]+$"))
     await expect(a.page.locator("#over")).to_contain_text("Ann", timeout=10_000)
     await a.page.screenshot(path=OUT / "results.png")
+    await a.page.get_by_role("button", name="Open this game again").click()
+    await a.page.wait_for_url("**/openface")
     return f"{n} hands without a poker game"
 
 

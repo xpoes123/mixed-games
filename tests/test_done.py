@@ -36,7 +36,7 @@ def test_the_hand_is_played_and_its_end_seen_before_it_is_over():
     t = make(3)
     host(t, "start")
     host(t, "finish", on=True)
-    assert seen(t)["done"] == {"at": int(NOW * 1000), "over": False, "next": False, "paid": []} and t.hand
+    assert seen(t)["done"] == {"at": int(NOW * 1000), "over": False, "next": False} and t.hand
     say(t, 1, "chat", text="gg")
     t = reload(t, NOW)
     while t.hand:
@@ -141,25 +141,6 @@ def test_an_old_table_loads_and_an_older_version_only_finds_a_pause():
     assert state["status"] == "paused" and hand is None
     del state["done"]
     assert Table.load(state, None, t.clock, now).done is None
-
-
-def test_whoever_pays_or_gets_it_ticks_it_off():
-    t, now = ended()
-    line = {"payer": "P1", "to": "P2", "amount": 40}
-    say(t, 1, "paid", now, **line, paid=True)
-    say(t, 2, "paid", now, **line, paid=True)
-    assert seen(t)["done"]["paid"] == seen(t, 1)["done"]["paid"] == [line]
-    assert code(say, t, 0, "paid", now, **line, paid=False) == "forbidden"  # the host neither
-    say(t, 2, "paid", now, **line, paid=False)
-    assert seen(t)["done"]["paid"] == []
-    for bad in ({"to": "Nobody"}, {"to": "P1"}, {"amount": 0}, {"amount": 1.5}, {"more": 1}):
-        assert code(say, t, 1, "paid", now, **{**line, "paid": True, **bad}) == "invalid"
-    for n in range(60):
-        say(t, 1, "paid", now, **{**line, "amount": n + 1}, paid=True)
-    assert code(say, t, 1, "paid", now, **line | {"amount": 99}, paid=True) == "invalid"
-    t = make(3)
-    host(t, "start")
-    assert code(say, t, 1, "paid", **line, paid=True) == "forbidden"
 
 
 def test_who_sees_the_results():
