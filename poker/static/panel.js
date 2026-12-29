@@ -67,6 +67,7 @@ export const WHY = {
   no_line: "That line cannot be changed right now. If their hand is still running, wait for its end.",
   wrong_pin: "That is not the PIN you have now. After 5 wrong tries it is locked for an hour, or until the host unlocks it.",
   pin_locked: "Too many wrong tries. The PIN is locked for an hour, or until the host unlocks it.",
+  payments_changed: "The payments have just changed. Look again.", payments_full: "That is as many payments as fit here. Take one back first.",
   own_choice: "They sat out themselves. Only they can come back.",
   name_taken: "Someone at the table already has that name.", seat_taken: "That seat is taken.",
   table_full: "All 6 seats are taken.", line_full: "10 people are waiting already.", no_wait: "Not on the wait list any more.", seat_gone: "That seat is not kept any more.", watch_full: "10 people are watching already.", need_players: "Starting needs 2 players with chips.",
@@ -564,26 +565,92 @@ const askApart = (send, s, m) => {
 
 /** Who pays whom, so that everybody ends at 0: [{from, to, amount}]. Never more payments than people less one. Somebody who left and came back counts once.
  *  The rake gets its part like a player, and is never taken for one of that name.
- *  Equal amounts first, then the largest with the largest. ponytail: not always the fewest possible, that takes trying every group. */
-export function settle(ledger) {
-  const net = new Map();
-  for (const r of ledger) { const key = r.person === "rake" ? 0 : r.name; net.set(key, (net.get(key) || 0) + r.net); }
-  const side = (sign) => [...net].filter(([, n]) => n * sign > 0).map(([name, n]) => ({ name: name || "the rake", n: n * sign })), owe = side(-1), get = side(1), out = [];
-  const most = (list) => list.reduce((a, b) => (b.n > a.n ? b : a));
-  const pay = (a, b) => { const amount = Math.min(a.n, b.n); out.push({ from: a.name, to: b.name, amount }); a.n -= amount; b.n -= amount; };
-  for (const a of owe) { const b = get.find((x) => x.n === a.n); if (b) pay(a, b); }
-  for (;;) {
-    const a = owe.filter((x) => x.n), b = get.filter((x) => x.n);
-    if (!a.length || !b.length) return out;
-    pay(most(a), most(b));
-  }
+ *  Equal amounts first, then the largest with the largest. ponytail: not always the fewest possible, that takes trying every group.
+ *  `payments`: made already. One comes off its own line, so that the others stay as people were told; one that has no line there, or is larger, makes them all anew. */
+export function settle(ledger, payments = []) {
+  const net = new Map(), key = (r) => (r.person === "rake" ? 0 : r.name), of = new Map(ledger.map((r) => [r.person, key(r)]));
+  for (const r of ledger) net.set(key(r), (net.get(key(r)) || 0) + r.net);
+  const made = payments.map((p) => ({ from: of.get(p.payer), to: of.get(p.to), amount: p.amount })).filter((p) => p.from !== p.to);
+  const plan = () => {
+    const side = (sign) => [...net].filter(([, n]) => n * sign > 0).map(([name, n]) => ({ name: name || "the rake", n: n * sign })), owe = side(-1), get = side(1), out = [];
+    const most = (list) => list.reduce((a, b) => (b.n > a.n ? b : a));
+    const pay = (a, b) => { const amount = Math.min(a.n, b.n); out.push({ from: a.name, to: b.name, amount }); a.n -= amount; b.n -= amount; };
+    for (const a of owe) { const b = get.find((x) => x.n === a.n); if (b) pay(a, b); }
+    for (;;) {
+      const a = owe.filter((x) => x.n), b = get.filter((x) => x.n);
+      if (!a.length || !b.length) return out;
+      pay(most(a), most(b));
+    }
+  };
+  const lines = plan();
+  if (made.every((p) => { const x = lines.find((l) => l.from === (p.from || "the rake") && l.to === (p.to || "the rake")); return x && (x.amount -= p.amount) >= 0; })) return lines.filter((x) => x.amount);
+  for (const p of made) { net.set(p.from, net.get(p.from) + p.amount); net.set(p.to, net.get(p.to) - p.amount); }
+  return plan();
 }
-const settleText = (s) => settle(s.ledger).map((p) => `${p.from} pays ${p.to} ${num(p.amount)}`);
-export function showSettle(s) {
-  const lines = settle(s.ledger);
-  dialog("Settle up", lines.length ? el("ul", { class: "settle" }, lines.map((p) => el("li", {}, el("span", {}, el("b", {}, p.from), " pays ", el("b", {}, p.to)), el("b", {}, num(p.amount))))) : el("p", {}, "Nobody owes anything."),
-    s.ledger.some((r) => r.person === "rake") && el("p", { class: "note" }, "The rake is nobody's at the table. Agree on who keeps it."),
-    el("p", { class: "note" }, midway(s) ? "Up to the last hand. The one being played is not in it yet." : "Up to the last hand."), lines.length > 0 && button("Copy", () => copy(settleText(s).join("\n"), "Payments copied."), "btn wide"));
+const settleText = (s) => [...settle(s.ledger, s.payments).map((p) => `${p.from} pays ${p.to} ${num(p.amount)}`), ...(s.payments || []).map((p) => `${lineName(s.ledger, p.payer)} paid ${lineName(s.ledger, p.to)} ${num(p.amount)}`)];
+const lineName = (ledger, id) => (id === "rake" ? "the rake" : ledger.find((r) => r.person === id)?.name);
+/** Those who can pay or be paid: [id, name], each name once, as in settle(). Who sits here comes first in the ledger. */
+const lineIds = (ledger) => [...new Map(ledger.map((r) => [lineName(ledger, r.person), r.person]).reverse())].map(([name, id]) => [id, name]).reverse();
+const mayNote = (s, a, b) => [a, b, s.table.host, s.table.cohost].includes(s.you.id);
+const noted = (s, payer, to) => s.payments.filter((p) => p.payer === payer && p.to === to).length;
+
+/** What is still owed and what was paid. A tick writes that payment down, and taking it away takes it back.
+ *  now(), send: only there for somebody who may write some down. */
+export function settleList({ ledger, payments = [], now, send }) {
+  const ids = new Map(lineIds(ledger).map(([id, name]) => [name, id]));
+  const row = (payer, to, amount, x) => {
+    const names = [payer, to].map((id) => el("b", {}, lineName(ledger, id))), may = send && mayNote(now(), payer, to);
+    const box = may && el("input", { type: "checkbox", checked: !!x, onchange: async () => {
+      box.disabled = true;
+      if (await run(x ? send("unpaid", { payment: x.id }) : send("paid", { payer, to, amount, seen: noted(now(), payer, to) }))) return; // the next state draws it anew
+      box.checked = !!x;
+      box.disabled = false;
+    } });
+    return el("li", { class: x ? "paid" : null }, el("span", {}, names[0], x ? " paid " : " pays ", names[1], x?.by && el("small", {}, `Written down by ${x.by}`)), el("b", {}, num(amount)),
+      may ? el("label", { class: "check" }, box, "Paid") : x && el("small", {}, "Paid"));
+  };
+  const due = settle(ledger, payments).map((p) => row(ids.get(p.from), ids.get(p.to), p.amount)), done = payments.map((x) => row(x.payer, x.to, x.amount, x));
+  return [!due.length && el("p", {}, "Nobody owes anything."), due.length + done.length > 0 && el("ul", { class: "settle ticks" }, due, done),
+    send && ids.size > 1 && button("Add a payment", () => askPaid(now, send), "link")].filter(Boolean);
+}
+/** Any amount between any two. Who is neither host nor co-host is one of them. */
+function askPaid(now, send) {
+  const s = now(), me = s.you.id, all = mayNote(s), list = lineIds(s.ledger), mine = settle(s.ledger, s.payments).map((p) => [p.from, p.to].map((name) => list.find(([, x]) => x === name)[0]));
+  const pick = () => el("select", {}, list.map(([id, name]) => el("option", { value: id }, name))), who = pick(), to = pick(), sum = el("input", { ...CHIPS });
+  [who.value, to.value] = mine.find((p) => p.includes(me)) || all && mine[0] || [me, list.find(([id]) => id !== me)[0]];
+  if (who.value === "") who.value = list.find(([id]) => id !== to.value)[0]; // a host who only watches has no line
+  const other = (changed, rest) => () => {
+    if (!all && changed.value !== me) rest.value = me;
+    else if (changed.value === rest.value) rest.value = list.find(([id]) => id !== changed.value)[0];
+  };
+  who.onchange = other(who, to);
+  to.onchange = other(to, who);
+  let seen = s;
+  ask({
+    title: "Add a payment", ok: "Add", fields: [field("Who paid", who), field("To", to), field("Amount", sum)],
+    onOk: () => {
+      const n = amount(sum.value), was = noted(seen, who.value, to.value);
+      if (!(n > 0 && n <= MOST)) throw say(chipsSay());
+      seen = now(); // told once that something changed, they decide
+      return send("paid", { payer: who.value, to: to.value, amount: n, seen: was });
+    },
+  });
+}
+let drawSettle = null; // while it is open
+export function showSettle(now, send) {
+  let shape;
+  const body = el("div", { class: "settling" }), d = dialog("Settle up", body);
+  const draw = drawSettle = () => {
+    const s = now(), next = JSON.stringify([s.ledger, s.payments, s.table.host, s.table.cohost, midway(s)]);
+    if (next === shape) return;
+    shape = next;
+    body.replaceChildren(...[...settleList({ ...s, ...(s.you.can.includes("paid") && !s.table.practice ? { now, send } : {}) }),
+      s.ledger.some((r) => r.person === "rake") && el("p", { class: "note" }, "The rake is nobody's at the table. Agree on who keeps it."),
+      el("p", { class: "note" }, midway(s) ? "Up to the last hand. The one being played is not in it yet." : "Up to the last hand."),
+      settleText(s).length > 0 && button("Copy", () => copy(settleText(now()).join("\n"), "Payments copied."), "btn wide")].filter(Boolean));
+  };
+  draw();
+  d.addEventListener("close", () => { if (drawSettle === draw) drawSettle = null; });
 }
 
 export const byNet = (ledger) => [...ledger].sort((a, b) => (a.person === "rake") - (b.person === "rake") || b.net - a.net || a.name.localeCompare(b.name));
@@ -692,7 +759,8 @@ export function mountPanel(root, { send, code, keys }) {
       open("settings");
       views.settings.open("look");
     },
-    update(next) { state = next; setCents(next.table.cents); skew = next.now - Date.now(); draw(); },
+    update(next) { state = next; setCents(next.table.cents); skew = next.now - Date.now(); draw(); drawSettle?.(); },
+    settle: () => showSettle(now, send),
     open, close, unread,
     /** The last lines were read elsewhere. */
     read() { seenChat = state?.chat.at(-1)?.at || seenChat; draw(); },
@@ -947,7 +1015,7 @@ function ledgerView(send, now, log) {
     el("tfoot", {}, el("tr", {}, el("th", { scope: "row" }, "Total", onTable), ...sums)));
   const rebuy = button("Add chips", () => askAdd(send, now), "btn white");
   const share = button("Copy", () => copy(ledgerText(now()), "Ledger copied."));
-  const even = button("Settle up", () => showSettle(now()), "btn wide");
+  const even = button("Settle up", () => showSettle(now, send), "btn wide");
   const rounds = el("div"), past = el("section", { class: "rounds" }, el("h3", {}, "Rounds with a bank"), rounds);
   const node = el("div", {}, asks, tops, table, none, el("div", { class: "pair" }, share, rebuy), even, past,
     el("p", { class: "note" }, "Play chips. Net is chips now minus chips bought. The numbers move when a hand ends."), lineRow("Table log", log).node);
@@ -983,7 +1051,7 @@ function ledgerView(send, now, log) {
       keyed(tops, s.bankrolls || [], (r) => r.person, () => bankrollRow(send, now));
       const has = Array.isArray(s.ledger);
       table.hidden = share.hidden = even.hidden = !has;
-      if (s.you.watching && s.table.host !== s.you.id) even.hidden = true; // only to look at
+      if (s.you.watching && s.table.host !== s.you.id && !s.payments?.length) even.hidden = true; // only to look at
       none.hidden = has;
       const all = ledgerSum(s.ledger || []);
       text(onTable, `${num(all.table)} on the table`);

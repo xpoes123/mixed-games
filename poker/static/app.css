@@ -459,8 +459,11 @@ nav [aria-expanded=true] { color: #fff; background: var(--surface); }
 .ended > .settle.ticks { margin: 8px auto 0; }
 .settle.ticks li { align-items: center; padding: 6px 12px; min-height: 56px; }
 .settle.ticks span { flex: 1; }
-.settle.ticks li > small { width: 34px; }
-.settle.ticks .paid > :is(span, b) { opacity: .55; text-decoration: line-through; }
+.settle.ticks span small { display: block; }
+.settle.ticks .paid > :is(span, b) { color: var(--muted); }
+.settling .ticks li { padding: 6px 0; }
+.settling > * + * { margin-top: 12px; }
+.settling > .link { display: block; }
 .missing { display: grid; place-items: center; height: 100%; color: var(--muted); padding: 20px; text-align: center; }
 
 /* the panel: a column on a desktop, a sheet on a phone */
