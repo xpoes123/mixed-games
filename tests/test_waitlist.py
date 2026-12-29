@@ -450,3 +450,50 @@ def test_two_in_line_press_for_one_seat(s):
     [x.start() for x in both], [x.join() for x in both]
     assert got["Ann"].get("ok") and got["Ben"].get("error") == "seat_gone"
     assert len(players[0].wait(lambda st: len(st["people"]) == 6)["people"]) == 6
+
+
+# --- after a no: told what it was and until when ---
+
+def told(t, token, now):
+    out = t.status_for(token, now)
+    assert ("refused" in out) == (out["status"] == "declined") and "refused" not in t.status_for(digest("a stranger"), now)
+    return (out["refused"]["why"], out["refused"]["left"]) if "refused" in out else out["status"]
+
+
+def no(t, token, now):
+    t.request(token, parse(SeatRequest, {"name": "Zoe", "stack": 500}), None, now)
+    t.command(t.host, {"type": "decline", "request": t._request_of(token)["id"]}, now)
+
+
+def test_who_was_removed_reads_that_and_then_what_came_last():
+    t = make(3)
+    token = person(t, 2).token
+    host(t, "kick", person=person(t, 2).id)
+    assert told(t, token, NOW) == ("removed", 300) and told(t, token, NOW + 299.5) == ("removed", 1) and told(t, token, NOW + 300) == "none"
+    assert told(Table.load(*json.loads(json.dumps(t.dump())), t.clock, NOW), token, NOW) == ("removed", 300)
+    no(t, token, NOW + 400)
+    assert told(t, token, NOW + 400) == ("declined", 300) and not t.kicked  # their first no: being removed is none
+    no(t, token, NOW + 700)
+    assert told(t, token, NOW + 700) == ("declined", 1800)
+    no(t, token, NOW + 2500)
+    assert told(t, token, NOW + 2500) == ("declined", 1800) and told(t, token, NOW + 4300) == "none"
+
+
+def test_a_watcher_who_is_removed_reads_that():
+    t = make(3)
+    w = let_in(t, 9)
+    host(t, "kick", person=w.id)
+    assert told(t, w.token, NOW) == ("removed", 300)
+
+
+def test_a_table_of_the_version_before_opens_to_who_was_shut_out():
+    t = make(3)
+    once, twice = digest("once"), digest("twice")
+    no(t, once, NOW), no(t, twice, NOW), no(t, twice, NOW + 300)
+    state, hand = json.loads(json.dumps(t.dump()))
+    del state["kicked"]
+    state["declined"][twice] = [2, NOW + 600]  # it waited 5 minutes, and then for good
+    t = Table.load(state, hand, t.clock, NOW + 300)
+    assert told(t, once, NOW + 299) == ("declined", 1) and told(t, twice, NOW + 300) == ("declined", 300) and told(t, twice, NOW + 600) == "none"
+    no(t, twice, NOW + 600)
+    assert told(t, twice, NOW + 600) == ("declined", 1800)

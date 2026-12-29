@@ -86,7 +86,7 @@ A street on which you only pick from your own cards adds a key, only then: `"pic
 1. A client never receives a card it may not see, nor anything derived from one: no hand strength, no hash input, no odd timing or size.
    Down cards are `{"down": true}`. Opponents' discards are a count, and no order or place of a card tells more. The one exception is a card drawn open: everybody saw it.
 2. At showdown only hands the rules require to be shown are sent. Mucked and folded hands stay private, in history too.
-3. Pending, declined and unknown visitors get the four fields above. No players, stacks, chat, game or seat count, nor whether anybody watches. Two exceptions: a browser whose person left with chips is told that one number, its own; and at a table with side games everybody is told which, their amounts and the most they cost, and whether it has cents, because taking a seat is the yes to them. Not whether they are played now. A third: who is on the wait list and does not watch is told their own place and when they are asked, nothing about the others. Nobody is told that a table is full before the host has let them in.
+3. Pending, declined and unknown visitors get the four fields above, a declined one also why and for how long. No players, stacks, chat, game or seat count, nor whether anybody watches. Two exceptions: a browser whose person left with chips is told that one number, its own; and at a table with side games everybody is told which, their amounts and the most they cost, and whether it has cents, because taking a seat is the yes to them. Not whether they are played now. A third: who is on the wait list and does not watch is told their own place and when they are asked, nothing about the others. Nobody is told that a table is full before the host has let them in.
 4. Unknown table, malformed code and not permitted all give the same 404.
 5. Identity is a 256-bit random `__Host-` cookie: HttpOnly, Secure, SameSite=Lax. Only its SHA-256 is stored. People are
    referred to by a per-table random id that grants nothing.
@@ -167,7 +167,8 @@ none -> pending -> member, or declined. Host sees name and requested stack, may 
 - A request may carry a short note, and the host sees whether that cookie has played here before, so they know who is asking.
 - Names are unique per table, with lookalike letters treated as equal, so nobody can pose as someone already seated.
   A name uses one script, and no invisible or rare look-alike letters.
-- Declined twice blocks that cookie at that table. The host can lock the table to new requests.
+- After a no that cookie waits 5 minutes, after the second and any later one 30, and nobody is shut out for good; being let in clears it. The page says whether they were declined or removed and when they can ask again, also after a reload. Only that browser is told.
+- A request that is older than 2 minutes shows its age to the host. The host can lock the table to new requests.
 - The host may name a co-host, who can approve and decline new people, answer other players' rebuys (never their own, never more than was asked), and nothing else. Only the host can hand an existing seat to a new device. Nobody new is ever approved automatically; for who had a seat tonight see A seat again.
 - What is new is told once in each browser, from `static/news.js`, which is written by hand for every update. While the table waits the list comes by itself, in a running game a line at the notices when you
   have nothing to decide. Your turn closes the list, and it is told again later. A small update tells one line that goes by itself after 15 seconds, and nobody who is here for the first time; a big one tells everybody.

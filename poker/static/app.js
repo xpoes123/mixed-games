@@ -23,7 +23,7 @@ import { forget, keep, known, lastName, recall } from "./mine.js";
 import { askAdd, boughtWords, limitsForm, mayAdd, usualRebuy } from "./buyin.js";
 import { notifyTurn, turnSeen, unpack } from "./prefs.js";
 import { newsWords, paidLine } from "./extras.js";
-import { askEnd, askFlip, sideRows, askBankroll, askGiveSeat, askLeave, nowWatching, askMove, askPick, bankrollAsk, canPick, comesDouble, copyLink, nth, dealersChoice, dialog, el, gameName, gamesForm, blindsRow, hush, icon, mountPanel, MOST, NAME, openBankrolls, openRebuys, run, toast, undrawn,
+import { askedAgo, askEnd, askFlip, sideRows, askBankroll, askGiveSeat, askLeave, nowWatching, askMove, askPick, bankrollAsk, canPick, comesDouble, copyLink, nth, dealersChoice, dialog, el, gameName, gamesForm, blindsRow, hush, icon, mountPanel, MOST, NAME, openBankrolls, openRebuys, run, toast, undrawn,
   askSide, beyond, rebuyBelow, nameGames, rebuyMore, shortName, showSettle, leftToBuy, why } from "./panel.js";
 
 const $ = (id) => document.getElementById(id);
@@ -94,17 +94,16 @@ const againSeat = () => [info.seat === "line" ? "Join the wait list" : "Take you
 }];
 const ASK = ["Ask for a seat", () => refresh(true)]; // what they come back with may have changed since
 const BACK = ["Get your seat back", () => screen("pin")];
-const AGAIN = 5 * 60_000; // KICK_WAIT and DECLINE_WAIT in table.py
 
-/** Said no, or removed. The button counts down if this page knows since when, and then asks the server whether it is time. */
-function refused(title, words) {
-  const until = recall(code).until || 0;
-  tell(title, words, ["Ask again", async () => { btn.disabled = true; await refresh(true); btn.disabled = false; }], NEW);
+/** Said no, or removed, and how long until they may ask again. Then the button asks the server whether it is time. */
+function refused({ refused: { why, left } = {} }, more = "") {
+  const until = Date.now() + (left || 0) * 1000;
+  tell(why === "removed" ? "You were removed" : "The host said no", more, ["Ask again", async () => { btn.disabled = true; await refresh(true); btn.disabled = false; }], NEW);
   const btn = $("say-do").firstChild;
   const tick = () => {
     const s = Math.ceil((until - Date.now()) / 1000);
     btn.disabled = s > 0;
-    btn.textContent = s > 0 ? `Ask again in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : "Ask again";
+    $("say-text").textContent = `You can ask again ${s > 0 ? `in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : "now"}.${more}`;
     if (s > 0) poll = setTimeout(tick, 1000);
   };
   tick();
@@ -177,8 +176,8 @@ async function refresh(again) {
     document.title = `${s.wait?.left ? "Your seat" : "Waiting"}: ${s.title}`;
     poll = setTimeout(refresh, 2000 + Math.random() * 1000);
   } else if (s.status === "declined") {
-    if (was.asked) keep(code, { asked: null, until: Date.now() + AGAIN }); // just now
-    refused("Not this time", again === true ? `It is too early, or ${s.host} does not want you to ask again.` : `${s.host} said no.`);
+    if (was.asked) keep(code, { asked: null });
+    refused(s);
   } else if (again === true) askFor();
   else if (was.left || s.seat) leftPage(was);
   else screen("door");
@@ -229,10 +228,7 @@ function ended(why) {
     return tell("You left the table", `${words} ${line}${hosts && why.why === "left" ? " You are still the host." : ""}`.trim(), hosts && why.why === "left" ? HOSTS : me ? againSeat() : ASK, NEW);
   }
   if (why.why === "gone") return tell("The table is closed", "Everyone has left, or nobody played for 2 days.", NEW);
-  if (why.status === "declined") {
-    keep(code, { until: Date.now() + AGAIN });
-    return refused("You were removed", `${info.host} took you off the table.${row ? " Your line in the ledger is kept." : ""}`);
-  }
+  if (why.status === "declined") return refused(why, row ? " Your line in the ledger is kept." : "");
   if (why.status === "pending") return refresh();
   if (watched) return tell("You are not watching any more", "The host let nobody watch any longer, or you went on in another browser.", ASK);
   tell("Signed out here", "Your seat is open on another device, or you left from another tab.", BACK, ASK);
@@ -316,7 +312,7 @@ submit("ask", async (f) => {
   await post(code, "request", { name: f.name, ...(f.stack && { stack }), ...(f.limit && { limit }), ...(cents && { cents }), ...(f.note && { note: f.note }), ...(f.pin && { pin: f.pin }), ...(info.sides && { sides: info.sides.games.map((x) => x.terms) }) });
   await asked("seat", f.name);
 });
-const asked = (what, name) => { keep(code, { asked: what, name, until: 0 }); return refresh(); };
+const asked = (what, name) => { keep(code, { asked: what, name }); return refresh(); };
 async function askBack(name) {
   if (name.toLowerCase() === info.host.toLowerCase()) return "The host's seat comes back only with the PIN, or from the old device. There is nobody else who could say yes.";
   try {
@@ -410,7 +406,7 @@ async function enter() {
   $("room").hidden = false;
   document.title = info.title;
   const came = recall(code).asked === "seat";
-  keep(code, { seated: true, asked: null, left: null, until: 0 });
+  keep(code, { seated: true, asked: null, left: null });
   const r = room = { came, state: null, leaving: false, parts: [], away: 0, later: 0, told: null, kept: [], first: mountFirst() };
   const send = (type, fields) => {
     if (type === "leave" && !fields?.after) r.leaving = true;
@@ -696,6 +692,7 @@ function noticesFor(s) {
   }
   if (can("approve")) for (const r of s.requests || []) {
     if (r.replaces) continue;
+    const old = askedAgo(r.at, room.clock.now()), add = (key, words, ...actions) => out.push({ key, words: old + words, actions });
     const line = !s.table.credit && r.limit > r.stack ? `, and asks for a credit line of ${num(r.limit)}` : "";
     const twin = s.people.find((p) => p.id === r.same_name_as), no = ["Decline", go("decline", { request: r.id }), "", "no"];
     const more = [r.outside && `That is ${beyond(r.outside, s.table)}.`, r.note && `"${r.note}"`, r.back?.with ? "" : r.back ? `Was here before and left with ${num(r.back.stack)}.` : r.played_before && "Has played here before.",
@@ -759,6 +756,7 @@ function noticesFor(s) {
   return out;
 }
 
+setInterval(() => { if (room?.told?.requests?.length) { drawNotices(room.told); room.panel.update({ ...room.told, now: room.clock.now() }); } }, 30_000); // how long ago they asked
 function drawNotices(s) {
   const box = $("notices"), old = new Map([...box.children].map((n) => [n.id, n]));
   const news = room.news.line(s), list = [...noticesFor(s), ...(news ? [news] : [])];

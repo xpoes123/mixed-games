@@ -8,7 +8,7 @@ import pytest
 from websockets.exceptions import InvalidStatus
 
 from poker import server as srv
-from poker.table import COMMANDS, Clock
+from poker.table import COMMANDS, Clock, digest
 from test_server_helpers import Player, act, actor, join, site, table, wait_for
 
 # Written out on purpose: a new command must be added here, and so be given a test, before the suite passes.
@@ -159,7 +159,11 @@ def test_outsiders_get_the_status_fields_and_nothing_else(s):
     for who, p in people.items():
         p.got.clear()
         r = p.status(host.code)
-        assert r.json() == {"status": want[who], "title": "Friday", "host": "Maya", "watch": True, **({"back": {"stack": 1000, "cents": False}, "seat": "free"} if who == "left" else {})}, who  # their own chips
+        said, why = r.json(), {"declined": "declined", "kicked": "removed"}.get(who)
+        if why:  # only to that browser: which no it was, and for how long
+            no = said.pop("refused")
+            assert no.keys() == {"why", "left"} and no["why"] == why and 240 < no["left"] <= 300, who
+        assert said == {"status": want[who], "title": "Friday", "host": "Maya", "watch": True, **({"back": {"stack": 1000, "cents": False}, "seat": "free"} if who == "left" else {})}, who  # their own chips
         assert refused_ws(p, host.code) == unknown, who
         assert refused_ws(p, "B" * 16) == unknown, who
         assert "Leo" not in "".join(p.got) and "hello" not in "".join(p.got)
@@ -227,19 +231,26 @@ def test_a_name_in_mixed_scripts_never_reaches_the_host(s):
     assert (r.status_code, r.json()) == (400, {"error": "invalid"}) and host.state["requests"] == []
 
 
-def test_declined_twice_is_final(s, clock):
+def test_nobody_is_declined_for_good(s, clock):
     host = Player(s, "Maya").create().open()
     zed = Player(s, "Zed")
-    for again in (True, False):
+    for wait in (300, 1800, 1800):
         assert zed.ask(host.code).json()["status"] == "pending"
         host.do("decline", request=host.wait(lambda st: st["requests"])["requests"][0]["id"])
         host.wait(lambda st: not st["requests"])
         r = zed.ask(host.code)
         assert (r.status_code, r.json()) == (403, {"error": "declined"})
-        clock.ahead += 301
-        assert zed.status().json()["status"] == ("none" if again else "declined")
-    clock.ahead += 3000
-    assert zed.ask(host.code).status_code == 403
+        said = zed.status().json()
+        assert said["status"] == "declined" and said["refused"]["why"] == "declined" and wait - 20 < said["refused"]["left"] <= wait
+        assert "refused" not in Player(s).http("GET", f"/api/t/{host.code}").json()  # nobody else hears of it
+        clock.ahead += wait - 30
+        assert zed.status().json()["status"] == "declined"
+        clock.ahead += 31
+        assert zed.status().json()["status"] == "none"
+    assert zed.ask(host.code).json()["status"] == "pending"
+    host.do("approve", request=host.wait(lambda st: st["requests"])["requests"][0]["id"])
+    assert zed.status().json()["status"] == "member"
+    assert digest(zed.cookie) not in s.room(host.code).table.declined  # they start anew
 
 
 def test_lock(s):

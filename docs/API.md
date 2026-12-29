@@ -49,7 +49,7 @@ When the game is over there is `done` too: `{"at"}`, for a browser that had a se
 |---|---|---|
 | `none` | never asked, left, or signed out by a takeover | "Take a seat", "I already have a seat", and "Watch" if `watch` |
 | `pending` | waiting for the host | waiting screen; ask again every 2 to 3 seconds |
-| `declined` | declined or kicked; may ask again after 5 minutes (then it reads `none`). Declined twice is final | polite refusal |
+| `declined` | declined or kicked; may ask again after 5 minutes, from the second no on after 30 (then it reads `none`). `refused`: `{"why": "removed" or "declined", "left": 250}`, seconds until then, only to that browser | says which, and counts down |
 | `member` | seated | open the WebSocket |
 | `watching` | let in to watch, see Watching | open the WebSocket |
 | HTTP 404 | no such table | "This link does not work" |
@@ -738,7 +738,7 @@ There is no message for these, on purpose. Keep the choice in the page, and when
 |---|---|---|
 | `invalid` | 400 | not JSON, unknown field, wrong type or out of range |
 | `origin` | 403 | request from another site |
-| `declined` | 403 | declined or kicked lately, or declined twice |
+| `declined` | 403 | declined or kicked lately |
 | `closed` | 403 | table takes no requests now |
 | `not_found` | 404 | unknown table, malformed code, not permitted, failed takeover |
 | `method` | 405 | wrong HTTP method |

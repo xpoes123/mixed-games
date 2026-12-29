@@ -71,7 +71,7 @@ export const WHY = {
   name_taken: "Someone at the table already has that name.", seat_taken: "That seat is taken.",
   table_full: "All 6 seats are taken.", line_full: "10 people are waiting already.", no_wait: "Not on the wait list any more.", seat_gone: "That seat is not kept any more.", watch_full: "10 people are watching already.", need_players: "Starting needs 2 players with chips.",
   slow_down: "Too many tries. Wait a few seconds.", unknown_type: "This table cannot do that yet.",
-  done: "The game is over.", closed: "This table is not taking requests right now.", declined: "The host said no. Try again in 5 minutes.",
+  done: "The game is over.", closed: "This table is not taking requests right now.", declined: "The host said no. You cannot ask again yet.",
   buy_full: "Your stack is as large as it may be bought here.", buy_range: "That is outside your own limits for this table.", no_match: "Nobody has more than you now.",
   rebuy_open: "You already asked. Wait for the host.", no_rebuy: "That was already answered or taken back.",
   get too_many_chips() { return `That is more than ${num(MOST)} chips.`; }, already_member: "That browser already has a seat at this table.", busy: "Too many tables are open. Try again later.", origin: "Open the page from its own address.",
@@ -782,7 +782,7 @@ function playersView(send, code, now, log) {
         r = next;
         const s = now(), twin = s.people.find((p) => p.id === r.same_name_as);
         text(name, r.name);
-        text(about, [r.watch ? "Wants to watch." : r.wants_back ? "Wants their seat back." : r.watching && "Is watching.", r.outside && `Asks for ${beyond(r.outside, s.table)}.`, r.note && `"${r.note}"`, r.played_before && !r.back && "Has played at this table before."].filter(Boolean).join(" "));
+        text(about, [r.watch ? "Wants to watch." : r.wants_back ? "Wants their seat back." : r.watching && "Is watching.", r.outside && `Asks for ${beyond(r.outside, s.table)}.`, r.note && `"${r.note}"`, r.played_before && !r.back && "Has played at this table before.", askedAgo(r.at, Date.now() + skew)].filter(Boolean).join(" "));
         about.hidden = !about.textContent;
         const host = s.you.can.includes("kick");
         text(info, r.replaces ? "Seat handed over. It moves when the hand ends and the old device has had its chance to say no."
@@ -1081,6 +1081,8 @@ const BOMBS = {
   cards: "Dice bomb: Hold'em, the dice give the cards. Everybody puts in the same.",
   both: "Dice bomb: Hold'em, the dice give the cards, and how many big blinds you put in.",
 };
+/** How long ago somebody asked, once that is longer than one waits for an answer. */
+export const askedAgo = (at, now) => { const m = Math.floor((now - at) / 60_000); return m < 2 ? "" : `Asked ${m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`} ago. `; };
 /** The button for a bomb: no bomb, a bomb pot, and where the host has them on offer a dice bomb (bomb_dice in poker/table.py), one after the other. kind: false, true or "dice". each: chips. */
 export const nextBomb = (t, kind) => (!kind ? true : kind !== "dice" && t.bomb_dice !== "off" && "dice");
 export const bombName = (kind, each) => (kind === "dice" ? "Dice bomb" : `Bomb ${num(each)}`);

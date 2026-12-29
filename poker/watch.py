@@ -196,7 +196,7 @@ class WatchTable:
         from poker.table import KICK_WAIT
         if w.id == self.host:
             raise _no("invalid")
-        self._refuse(w.token, now + KICK_WAIT, count=0)
+        self._refuse(w.token, now + KICK_WAIT, count=0, kicked=True)
         self._say(now, f"{w.name} was removed by the host")
         self._end_watching(w, now, "kicked", by=p.id)
 

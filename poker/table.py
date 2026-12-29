@@ -5,6 +5,7 @@ No I/O and no clock: every entry point takes `now` in epoch seconds. The server 
 """
 import hashlib
 import hmac
+import math
 import secrets
 import unicodedata
 from dataclasses import asdict, dataclass
@@ -42,6 +43,7 @@ MAX_REMEMBERED = 200  # declined and returning visitors
 MAX_EVENTS = 2000  # game log events waiting to be written; more pile up only while the log cannot be written
 MAX_GONE = 100  # ledger lines of people who left; older ones are added together
 DECLINE_WAIT = 300
+DECLINED_AGAIN = 1800  # from the second no on, until somebody lets them in
 KICK_WAIT = 300
 BACK_SECONDS = 12 * 3600  # "tonight": so long somebody who got up by themselves gets a seat back without asking
 HOST_AWAY = 300
@@ -802,6 +804,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
         self.put_out: dict[str, str] = {}  # person id -> name of the host who sat them out
         self.requests: dict[str, dict] = {}
         self.declined: dict[str, list] = {}  # token -> [times declined, may ask again at]
+        self.kicked: list[str] = []  # those of them whose last no was that they were removed
         self.played: list[str] = []  # tokens that have been seated here
         self.host = ""  # a person or, when they have no seat, a watcher. Only "Make host" gives it to somebody else
         self.host_left = False  # they pressed Leave, and are kept as a watcher who is not there
@@ -987,6 +990,8 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
         elif token and self._refused(token, now):
             status = "declined"
         out = {"status": status, "title": self.title, "host": self._asks_whom(now), "watch": self._may_watch()}
+        if status == "declined":
+            out["refused"] = {"why": "removed" if token in self.kicked else "declined", "left": math.ceil(self.declined[token][1] - now)}
         if status in ("none", "pending") and token and (back := self._own_back(token)):
             out["back"] = back
         if self._may_return(token, now):
@@ -1008,8 +1013,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
         return next((r for r in self.requests.values() if r["token"] == token), None)
 
     def _refused(self, token: str, now: float) -> bool:
-        times, until = self.declined.get(token, (0, 0))
-        return times >= 2 or now < until
+        return now < self.declined.get(token, (0, 0))[1]
 
     def request(self, token: str, m: SeatRequest, pin: list[str] | None, now: float) -> None:
         if self.who(token):
@@ -1846,7 +1850,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
         r = self.requests.pop(m.request, None)
         if not r:
             raise Refused("no_request")
-        self._refuse(r["token"], now + DECLINE_WAIT, count=1)
+        self._refuse(r["token"], now + (DECLINE_WAIT if not self.declined.get(r["token"], (0,))[0] else DECLINED_AGAIN), count=1)
         self._record(now, "decline", request=r["id"], by=p.id)
 
     def _do_kick(self, p: Person, m: Target, now: float) -> None:
@@ -1855,7 +1859,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
         target = self._target(m.person)
         if target is p:
             raise Refused("invalid")
-        self._refuse(target.token, now + KICK_WAIT, count=0)
+        self._refuse(target.token, now + KICK_WAIT, count=0, kicked=True)
         self._say(now, f"{target.name} was removed by the host")
         self._record(now, "kick", person=target.id, by=p.id)
         self._remove(target, now)
@@ -2362,12 +2366,13 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
     def _remember(self, token: str) -> None:
         self.played = [*(t for t in self.played if t != token), token][-MAX_REMEMBERED:]
 
-    def _refuse(self, token: str, until: float, count: int) -> None:
+    def _refuse(self, token: str, until: float, count: int, kicked: bool = False) -> None:
         times = self.declined.pop(token, [0, 0])[0] + count
         self.went = _without(self.went, token)
         self.declined[token] = [times, until]
         while len(self.declined) > MAX_REMEMBERED:
             del self.declined[next(iter(self.declined))]
+        self.kicked = [t for t in self.kicked if t in self.declined and t != token] + [token] * kicked
 
     def _remove(self, p: Person, now: float) -> None:
         in_hand = self._in_hand(p)
@@ -3809,7 +3814,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
 
     # --- storage. SECRET: goes to the store and nowhere else ---
 
-    _SAVED = ("build", "own_names", "requests", "declined", "played", "host", "cohost", "locked", "status", "title", "stakes", "games",
+    _SAVED = ("build", "own_names", "requests", "declined", "kicked", "played", "host", "cohost", "locked", "status", "title", "stakes", "games",
               "rotate_every", "new_settings", "game_index", "hands_in_game", "button", "joins", "chat", "log",
               "history", "hand_id", "deadline", "next_at", "own_until", "gone",
               "starting_stack", "hand_number", "log_id", "seq", "events", "run_twice", "asked", "flip", "roll", "peel", "peeling",
@@ -3871,7 +3876,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
                  "bounty_card": 0, "hot_streak": 0, "named": None, "streak": None, "side": "off", "side_amount": 0, "squids": 0, "said": {}, "on": {}, "rake": 0, "rake_cap": 0, "raked": 0, "round": None, "aside": {}, "side_in": {}, "raises": {}, "throws": True, "flips": True, "flip_hands": 0,
                  "house": False, "house_wait": 3, "hosted": {}, "side_bets": False, "house_next": None, "house_last": None, "house_past": [],
                  "merged": [], "browsers": {}, "put_out": {}, "quiet": [], "missed": {}, "sweat": True, "sweats": {}, "runs": {}, "credit": 0, "coming": {}, "passing": None, "closing": None, "done": None, "leaving": {}, "leaving_hands": {}, "going": {}, "went": {}, "own_names": {}, "build": "host", "counts": t.counts, "usual": t.usual, "likes": t.likes, "like_names": t.like_names, "buy_min": 0, "buy_max": 0, "match": True, "tops": {},
-                 "pay_to_see": False, "see": None, "seen": dict(NOTHING_SEEN), "pictures": {}, "unpictured": [], "waitlist": [],  # the host of a table from before turns pay to see on
+                 "pay_to_see": False, "see": None, "seen": dict(NOTHING_SEEN), "pictures": {}, "unpictured": [], "waitlist": [], "kicked": [],  # the host of a table from before turns pay to see on
                  # Until Dec 28 2026 every limit was one that the host had agreed to.
                  "credits": {p["id"]: p["limit"] for p in state["people"] if p.get("limit")}, **state}
         for key in ("auctions", "sohe5", "dice", "own", "named_since"):  # the longest list last

@@ -10,7 +10,7 @@ function all() {
 }
 const save = (list) => { try { localStorage.setItem(KEY, JSON.stringify(list.slice(0, MOST))); } catch { /* blocked */ } };
 
-/** {code, name, seated, asked, left, until}. seated: had a place here when it was last seen. asked: "seat", "back" or "watch". until: when they may ask again. */
+/** {code, name, seated, asked, left}. seated: had a place here when it was last seen. asked: "seat", "back" or "watch". */
 export const recall = (code) => all().find((t) => t.code === code) || {};
 export const keep = (code, what) => save([{ ...recall(code), code, ...what }, ...all().filter((t) => t.code !== code)]);
 export const forget = (code) => save(all().filter((t) => t.code !== code));

@@ -531,7 +531,7 @@ def test_a_removed_watcher_is_a_stranger(tmp_path):
         a.do("kick", person=w.id)
         assert wait_for(lambda: w.closed) == 4001
         assert refused_ws(w, a.code) == refused_ws(Player(s), "B" * 16)
-        assert w.status().json() == {"status": "declined", "title": "Friday", "host": "Maya", "watch": True}
+        assert w.status().json() | {"refused": 0} == {"status": "declined", "title": "Friday", "host": "Maya", "watch": True, "refused": 0}
         out = watch(a, "Una")
         out.post("leave")
         assert wait_for(lambda: out.closed) == 4001 and out.status().json()["status"] == "none"

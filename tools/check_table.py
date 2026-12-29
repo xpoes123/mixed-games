@@ -1063,7 +1063,8 @@ def fits(a):
         # the pages before you sit
         g.goto("http://table.test/"); look("new table", "#s-create", 6)
         for status, box in (("none", "#s-door"), ("pending", "#s-say"), ("declined", "#s-say")):
-            p.status = status; g.goto("http://table.test/t/" + "x" * 16); look("page " + status, box)
+            p.status = status; p.more = {"refused": {"why": "removed", "left": 250}} if status == "declined" else {}; g.goto("http://table.test/t/" + "x" * 16); look("page " + status, box)
+            if status == "declined" and "You can ask again in 4:" not in g.locator(box).inner_text(): bad.append("page declined: it does not say when")
             if status == "none":
                 for door, page, n in (("#to-ask", "#s-ask", 6), ("#to-pin", "#s-pin", 4)): g.click(door); look("page " + page, page, n); g.click(page + " .back")
         bad += ["page error: " + e for e in p.errs]

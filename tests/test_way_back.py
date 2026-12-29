@@ -1,5 +1,6 @@
 """Getting one's seat back without a PIN, and setting a PIN from one's seat. Nobody gets into another's seat more easily than before."""
 import json
+import re
 import statistics
 import threading
 import time
@@ -73,7 +74,7 @@ def test_only_the_host_gives_it_and_the_old_device_may_say_no(s, clock):
 def test_an_unknown_name_gets_the_same_answer_in_the_same_time(s):
     host, _ = table(s, 2)
     join(host, "Priya", pin="222222")
-    answers, times = set(), {"Leo": [], "Priya": [], "Nobody": []}
+    now, answers, times = re.compile(r'"left":\d+'), set(), {"Leo": [], "Priya": [], "Nobody": []}
     for _ in range(12):
         for name in times:
             start = time.perf_counter()
@@ -84,11 +85,11 @@ def test_an_unknown_name_gets_the_same_answer_in_the_same_time(s):
             asked(host, name)
             host.do("decline", request=asked(host, name)["id"])
             host.wait(lambda st: not st["requests"])
-            answers.add(("declined", p.status().text, p.http("POST", f"/api/t/{host.code}/request", {"name": name, "back": True}).text))
+            answers.add(("declined", now.sub("", p.status().text), p.http("POST", f"/api/t/{host.code}/request", {"name": name, "back": True}).text))
     assert len(answers) == 2, answers
     typical = {k: statistics.median(v) for k, v in times.items()}
     assert max(typical.values()) < 3 * min(typical.values()), typical
-    assert json.loads(p.status().text).keys() == {"status", "title", "host", "watch"}
+    assert json.loads(p.status().text).keys() == {"status", "title", "host", "watch", "refused"}
 
 
 def test_only_host_and_cohost_hear_that_nobody_has_the_name(s):
@@ -111,7 +112,7 @@ def test_a_lock_and_a_no_count_here_too(s):
         host.wait(lambda st: not st["requests"])
         s.room(host.code).table.declined[digest(p.cookie)][1] = 0  # five minutes later
         r = p.http("POST", f"/api/t/{host.code}/request", {"name": "Leo", "back": True})
-    assert r.json() == {"error": "declined"}  # twice is final
+    assert r.json()["status"] == "pending"
 
 
 # --- a PIN from the seat ---
