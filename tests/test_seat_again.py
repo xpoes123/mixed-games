@@ -89,14 +89,120 @@ def test_a_watcher_who_is_removed_or_never_sat_has_no_seat():
     assert code(sit, t, 1, NOW + 9999) == "forbidden"
 
 
-def test_a_full_table_and_a_taken_name():
+def taken(t, i, name):
+    t.request(digest(str(i)), parse(SeatRequest, {"name": name}), None, NOW)
+    host(t, "approve", request=list(t.requests)[-1])
+
+
+def line(t):
+    return [(x["name"], x["until"] is not None) for x in t.waitlist]
+
+
+def test_at_a_full_table_they_join_the_line_without_asking():
+    t = make(6)
+    host(t, "credit", person=person(t, 1).id, limit=3000)
+    p = person(t, 1)
+    p.stack, person(t, 2).stack = 700, 1300
+    leave(t, 1)
+    taken(t, 20, "New")
+    before = ledger(t)
+    assert t.status_for(digest("1"), NOW)["seat"] == "line"
+    t.take_seat(digest("1"), [], NOW)
+    w = t.watcher(digest("1"))
+    assert line(t) == [("P1", False)] and not t.requests and t.watch_view(w.id, NOW)["you"]["wait"]["place"] == 1
+    assert "take_seat" not in t.watch_view(w.id, NOW)["you"]["can"] and code(t.take_seat, digest("1"), [], NOW) == "forbidden"
+    t = Table.load(*json.loads(json.dumps(t.dump())), Clock(), NOW)
+    leave(t, 3)
+    t.tick(NOW)
+    assert line(t) == [("P1", True)]
+    say(t, t.watcher(digest("1")), "wait", do="sit")
+    q = person(t, 1)
+    assert (q.stack, t.credits[q.id]) == (700, 3000) and {**ledger(t), "P3": None} == {**before, "P3": None} and not t.waitlist and digest("1") not in t.went
+
+
+def test_off_the_line_they_may_come_back_and_with_nothing_they_get_nothing():
+    t = make(6)
+    person(t, 1).stack, person(t, 2).stack = 0, 2000
+    leave(t, 1)
+    taken(t, 20, "New")
+    t.take_seat(digest("1"), [], NOW)
+    say(t, t.watcher(digest("1")), "wait", do="off")
+    assert not t.waitlist and t.status_for(digest("1"), NOW)["seat"] == "line"
+    t.take_seat(digest("1"), [], NOW)
+    leave(t, 3)
+    t.tick(NOW)
+    say(t, t.watcher(digest("1")), "wait", do="sit")
+    assert person(t, 1).stack == 0 and ledger(t)["P1"] == (1000, 0)
+
+
+def test_a_seat_that_is_kept_goes_to_the_line_first():
+    t = make(6)
+    taken(t, 20, "First")
+    leave(t, 1)
+    t.tick(NOW)
+    assert line(t) == [("First", True)] and t.status_for(digest("1"), NOW)["seat"] == "line"
+    t.take_seat(digest("1"), [], NOW)
+    t.tick(NOW)
+    assert line(t) == [("First", True), ("P1", False)] and len(t.people) == 5
+    say(t, t.watcher(digest("1")), "wait", do="off")
+    say(t, t.watcher(digest("20")), "wait", do="pass")  # they do not want this one
+    assert t.status_for(digest("1"), NOW)["seat"] == "free" and sit(t, 1).stack == 1000
+
+
+def test_the_line_waits_until_their_own_old_hand_is_over():
+    t = make(6)
+    host(t, "start")
+    p = t._actor()
+    i = next(i for i in range(6) if person(t, i) is p)
+    if p.id == t.host:
+        host(t, "transfer", person=person(t, (i + 1) % 6).id)
+    move(t, "raise", amount=300)
+    leave(t, i)
+    assert t.status_for(digest(str(i)), NOW)["seat"] == "line"
+    t.take_seat(digest(str(i)), [], NOW)
+    t.tick(NOW)
+    assert line(t) == [(p.name, False)]
+    fold_out(t)
+    t.tick(NOW + 60)
+    assert line(t) == [(p.name, True)] or t.hand
+    assert sum(x["net"] for x in t.state_for(t.host, NOW)["ledger"]) == 0
+
+
+def test_a_host_without_a_seat_stands_in_line_but_may_go_first():
+    t = make(6)
+    leave(t, 0, "watch")
+    taken(t, 20, "New")
+    taken(t, 21, "First")
+    say(t, t.watchers[t.host], "take_seat")
+    assert line(t) == [("First", False), ("P0", False)]
+    say(t, t.watchers[t.host], "wait_first", request=t.waitlist[-1]["id"])
+    leave(t, 3)
+    t.tick(NOW)
+    assert line(t) == [("P0", True), ("First", False)]
+    boss = t.host
+    say(t, t.watchers[boss], "wait", do="sit")
+    assert person(t, 0).id == t.host != boss and t.people[t.host].stack == 1000
+
+
+def test_a_taken_name_and_a_full_line():
     t = make(6)
     leave(t, 1)
-    t.request(digest("20"), parse(SeatRequest, {"name": "P1"}), None, NOW)
-    host(t, "approve", request=list(t.requests)[-1])
-    assert "seat" not in t.status_for(digest("1"), NOW) and code(sit, t, 1) == "forbidden"
+    taken(t, 20, "P1")
     leave(t, 2)
     assert code(sit, t, 1) == "name_taken" and digest("1") in t.went and not t.requests
+    taken(t, 21, "Seven")
+    for i in range(30, 40):
+        taken(t, i, f"W{i}")
+    leave(t, 3)
+    assert code(sit, t, 3) == "line_full" and digest("3") in t.went and not t.requests
+
+
+def test_cents_count_for_the_credit_line_too():
+    t = make(6)
+    host(t, "credit", person=person(t, 1).id, limit=3000)
+    leave(t, 1)
+    host(t, "settings", cents=True)
+    assert sit(t, 1).stack == 100_000 and t.credits[person(t, 1).id] == 300_000
 
 
 # --- the table stays while its host watches ---
@@ -137,7 +243,7 @@ def test_over_the_wire(tmp_path):
         a, b, c = table(s, 3)
         code_ = a.code
         assert b.post("leave") and wait_for(lambda: b.closed) == 4001
-        assert b.status().json()["seat"] is True
+        assert b.status().json()["seat"] == "free"
         stranger = Player(s, "Eve")
         assert stranger.http("POST", f"/api/t/{code_}/seat", {}).status_code == 403
         assert b.http("POST", f"/api/t/{code_}/seat", {}).json()["status"] == "member"
@@ -147,3 +253,18 @@ def test_over_the_wire(tmp_path):
         c.wait(lambda st: st["you"].get("watching") and "take_seat" in st["you"]["can"])
         c.do("take_seat")
         c.wait(lambda st: not st["you"].get("watching"))
+
+
+def test_into_the_line_over_the_wire(tmp_path):
+    with site(tmp_path / "p.db") as s:
+        people = table(s, 6)
+        a, b = people[:2]
+        b.post("leave")
+        assert wait_for(lambda: b.closed) == 4001
+        new = Player(s, "Eve")
+        from test_server_helpers import join
+        join(a, new)
+        assert b.status().json()["seat"] == "line"
+        assert b.http("POST", f"/api/t/{a.code}/seat", {}).json()["status"] == "watching"
+        b.open()
+        assert b.wait(lambda st: st["you"].get("wait"))["you"]["wait"]["place"] == 1 and not a.state["requests"]

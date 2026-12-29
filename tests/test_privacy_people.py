@@ -20,7 +20,7 @@ HOST = {"side_ask", "credit", "buy_in", "merge", "unmerge", "kick", "unpicture",
 
 
 def host_messages(target, request="0" * 16):
-    return {"approve": {"request": request}, "decline": {"request": request}, "wait_first": {"request": request}, "wait_off": {"request": request}, "flip_ok": {}, "start": {}, "pause": {},
+    return {"approve": {"request": request}, "decline": {"request": request}, "wait_first": {"request": request}, "wait_off": {"request": request}, "flip_ok": {}, "start": {}, "pause": {}, "take_host": {},
             "put_out": {"person": target}, "put_in": {"person": target}, "merge": {"line": target, "into": target}, "unmerge": {"line": target},
             "kick": {"person": target}, "unpicture": {"person": target}, "set_stack": {"person": target, "stack": 5}, "settings": {"title": "Mine"}, "docket": {"games": ["plo"], "on": True},
             "transfer": {"person": target}, "cohost": {"person": target}, "lock": {"locked": True}, "last_round": {"on": True}, "finish": {"on": True},
@@ -159,7 +159,7 @@ def test_outsiders_get_the_status_fields_and_nothing_else(s):
     for who, p in people.items():
         p.got.clear()
         r = p.status(host.code)
-        assert r.json() == {"status": want[who], "title": "Friday", "host": "Maya", "watch": True, **({"back": {"stack": 1000, "cents": False}, "seat": True} if who == "left" else {})}, who  # their own chips
+        assert r.json() == {"status": want[who], "title": "Friday", "host": "Maya", "watch": True, **({"back": {"stack": 1000, "cents": False}, "seat": "free"} if who == "left" else {})}, who  # their own chips
         assert refused_ws(p, host.code) == unknown, who
         assert refused_ws(p, "B" * 16) == unknown, who
         assert "Leo" not in "".join(p.got) and "hello" not in "".join(p.got)

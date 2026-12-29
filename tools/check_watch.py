@@ -268,7 +268,7 @@ def back(pw, size, out):
     bad = []
     asks = [{"terms": "squid:30:8", "game": "squid", "amount": 30, "squids": 8, "most": 240}, {"terms": "card:15:0", "game": "card", "amount": 15, "squids": 0, "most": 75}, {"terms": "streak:20:0", "game": "streak", "amount": 20, "squids": 0, "most": None}]
     sides, stack = {"cents": False, "games": asks}, {"stack": 1840, "cents": False}
-    for what, more in (("waiting", {"status": "pending", "sides": sides, "back": stack}), ("again", {"status": "none", "seat": True, "sides": sides, "back": stack}), ("again-plain", {"status": "none", "seat": True, "back": stack})):
+    for what, more in (("waiting", {"status": "pending", "sides": sides, "back": stack}), ("again", {"status": "none", "seat": "free", "sides": sides, "back": stack}), ("again-plain", {"status": "none", "seat": "free", "back": stack})):
         b = Browser(pw, size, seated=False, status=more.pop("status"), more=more)
         b.g.wait_for_timeout(400)
         b.g.screenshot(path=out / f"{size}-back-{what}.png")

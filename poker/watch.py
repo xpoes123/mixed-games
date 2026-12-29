@@ -51,7 +51,8 @@ class WatchTable:
         return {**view, "you": {"id": w.id, "name": w.name, "watching": True, "can": [*(kind for kind in WATCH_COMMANDS if (not self.over or kind in WATCH_AFTER) and (kind != "take_seat" or self._may_return(w.token, now))), *own],
                                                  "asked": self._request_of(w.token) is not None,
                                                  "wait": self._my_wait(w.token),
-                                                 "back": self._own_back(w.token)}}  # what they will sit down with, if they left with chips
+                                                 "back": self._own_back(w.token),
+                                                 **({"has_pin": w.pin is not None} if w.id == self.host else {})}}  # what they will sit down with, if they left with chips
 
     def _watch_ledger(self, w: Watcher, lines: list[dict]) -> list[dict]:
         """`mine`: from when they had a seat themselves. Only they are told."""
@@ -247,7 +248,8 @@ class WatchTable:
         w.gone = None if here else now
         if w.id != self.host:
             return False
-        back, self.host_away_since = here and self.host_left, None if here else now
+        back = here and self.host_left
+        self._host_here(here, now)
         if back:
             self.host_left = False
             self._say(now, f"{w.name}, the host, is back")
@@ -270,8 +272,11 @@ class WatchTable:
     def _host_is(self, some_id: str, now: float) -> None:
         """The same person under another id. Not said: for the table nothing has changed."""
         self.host, self.host_left, self.host_tries = some_id, False, [0, 0.0]
-        self.host_away_since = None if some_id in self.online else now
+        self._host_here(some_id in self.online, now)
         self._record(now, "host", person=some_id, by=None)
+
+    def _host_here(self, here: bool, now: float) -> None:
+        self.host_away_since, self.host_seen = None if here else now, now
 
     def _host_gets_up(self, p, here: bool, now: float) -> Watcher:
         w = self._add_watcher_of(p, here, now)
@@ -284,8 +289,22 @@ class WatchTable:
         from poker.table import HOST_AWAY
         if self.host not in self.watchers or self.host in self.online or not self.host_left and now < (self.host_away_since or now) + HOST_AWAY:
             return None
-        here = [q for q in self.people.values() if q.token and q.id in self.online and q.id not in self.bots]
-        return min(here, key=lambda q: (bool(q.rebuy and not q.rebuy["approved"]), q.id != self.cohost, q.joined)).id if here else None
+        return _id(min(self._sitting_here(), key=lambda q: (bool(q.rebuy and not q.rebuy["approved"]), q.id != self.cohost, q.joined), default=None))
+
+    def _sitting_here(self) -> list:
+        return [q for q in self.people.values() if q.token and q.id in self.online and q.id not in self.bots]
+
+    def _heir(self, now: float) -> str | None:
+        """A host with neither this browser nor a PIN can never come back. After a day without them the co-host, or whoever sits here longest, may take over."""
+        from poker.table import HOST_GONE
+        if self.practice or self.host in self.online or now < self.host_seen + HOST_GONE:
+            return None
+        return _id(min(self._sitting_here(), key=lambda q: (q.id != self.cohost, q.joined), default=None))
+
+    def _fills_in(self, p, kind: str, now: float) -> bool:
+        """What the stand-in may: answer who asks, and let a game that was stopped go on. Not one that the host has called the last round of."""
+        from poker.table import STAND_IN
+        return kind in STAND_IN and self._lets_in(p, now) or kind == "start" and self.status == "paused" and not self.closing and not self.done and p.id == self._stands_in(now)
 
     def _lets_in(self, p, now: float) -> bool:
         return self._allowed(p, "approve", now) or p.id == self._stands_in(now)
@@ -330,3 +349,7 @@ class WatchTable:
 def _same(a: str, b: str) -> bool:
     from poker.table import same_name
     return same_name(a, b)
+
+
+def _id(p) -> str | None:
+    return p and p.id

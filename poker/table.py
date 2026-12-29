@@ -45,6 +45,7 @@ DECLINE_WAIT = 300
 KICK_WAIT = 300
 BACK_SECONDS = 12 * 3600  # "tonight": so long somebody who got up by themselves gets a seat back without asking
 HOST_AWAY = 300
+HOST_GONE = 24 * 3600  # after this long without the host somebody else may take over. Not before: the host stays host until they give it away
 RESTART_GRACE = 10
 MOVE_SECONDS = 120
 ASK_SECONDS = 30
@@ -652,13 +653,14 @@ COMMANDS: dict[str, tuple[str, type[Msg]]] = {
     "finish": ("host", Finish),
     "paid": ("member", Paid),
     "unlock_pin": ("host", Target),
+    "take_host": ("heir", Empty),
 }
 # All that somebody who watches may send, see watch.py.
 WATCH_COMMANDS: dict[str, type[Msg]] = {"chat": Chat, "ask_seat": AskSeat, "take_seat": TakeSeat, "move": Move, "leave": Empty, "wait": Wait}
 
 
 # And what the host may besides while they have no seat: everything that is not a player's own.
-HOST_TOOLS = {k for k, (need, _) in COMMANDS.items() if need != "member"} | {"flip_cancel", "paid"}
+HOST_TOOLS = {k for k, (need, _) in COMMANDS.items() if need not in ("member", "heir")} | {"flip_cancel", "paid", "set_pin"}
 # All that whoever stands in for a host who has gone may do for them.
 STAND_IN = {"approve", "decline", "rebuy_answer", "bankroll_answer"}
 
@@ -807,6 +809,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
         self.going: dict[str, str] = {}  # person id -> "leave" or "watch": when the hand is over and has been seen
         self.cohost: str | None = None
         self.host_away_since: float | None = None
+        self.host_seen = 0.0  # when they were last here, if they are not. Unlike the time above it outlives a restart
         self.locked = False
         self.status = "waiting"  # waiting | playing | paused
         self.title = ""
@@ -951,7 +954,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
         t.starting_stack = m.stack
         p = t._seat(token, m.name, 0, m.stack, pin)
         t.host = p.id
-        t.host_away_since = now
+        t._host_here(False, now)
         t._record(now, "create", **t._settings(), cents=t.cents, starting_stack=t.starting_stack)
         t._record_join(p, now, by=p.id, resumes=None)
         t._answers(p, list(t._asks().values()), True, now)  # who sets the side games is in
@@ -985,7 +988,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
         if status in ("none", "pending") and token and (back := self._own_back(token)):
             out["back"] = back
         if self._may_return(token, now):
-            out["seat"] = True
+            out["seat"] = "line" if self._room_for_new(soon=False) <= 0 else "free"
         if status == "pending" and (wait := self._my_wait(token)):
             out["wait"] = {"place": wait["place"], "left": wait["until"] and max(0, wait["until"] - _ms(now))}
         if (asks := self._asks()) and status != "declined":  # who takes a seat is in, so they are told before
@@ -1073,6 +1076,8 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
         return min(MAX_CHIPS, amount * 100) if self.cents else max(1, amount // 100)
 
     def _allowed(self, p: Person, need: str, now: float) -> bool:
+        if need == "heir":
+            return p.id == self._heir(now)
         return (need == "member" or p.id == self.host
                 or need == "approve" and p.id == self.cohost
                 or need == "pause" and p.id == self._stand_in(now))
@@ -1112,27 +1117,35 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
         self._give_seat(p, token, now, "pin")
         p.pin_tries, p.pin_locked_until = 0, 0
 
+    def _own_pin(self, some_id: str) -> Person | Watcher:
+        """Whose PIN may be set: a player's, and that of a host who watches, or without this browser they would never be host again."""
+        return self.watchers[some_id] if some_id == self.host and some_id in self.watchers else self._target(some_id)
+
     def pin_change(self, person_id: str, m: SetPin, now: float) -> list[str] | None:
         """The first half of setting a PIN from one's own seat: who has one must know it, or an unlocked phone lying about would be enough
         to take the seat for good. A guess counts like one from outside, against the same five. Returns what `old` is to be checked against."""
-        p = self._target(person_id)
+        p = self._own_pin(person_id)
         if self.practice:
             raise Refused("forbidden")  # nobody else gets in there
         if not p.pin:
             return None
         if m.old is None:
             raise Refused("invalid")
-        attempt = self._count_try(p, now)
+        attempt = self._host_try(p, now) if p.id in self.watchers else self._count_try(p, now)
         if not attempt:
             raise Refused("pin_locked")
         return attempt[1]
 
     def pin_changed(self, person_id: str, was: list[str] | None, hashed: str | None, pin: list[str], now: float) -> None:
         """The second half. `was` is what the first gave, `hashed` the old PIN as it was typed."""
-        p = self._target(person_id)
+        p = self._own_pin(person_id)
         if p.pin != was or was and not hmac.compare_digest(hashed, was[1]):
             raise Refused("wrong_pin")
-        p.pin, p.pin_tries, p.pin_locked_until = pin, 0, 0
+        p.pin = pin
+        if p.id in self.watchers:
+            self.host_tries = [0, 0.0]
+        else:
+            p.pin_tries, p.pin_locked_until = 0, 0
         self._record(now, "set_pin", person=p.id)
 
     def _do_set_pin(self, p: Person, m: SetPin, now: float) -> None:
@@ -1199,7 +1212,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
         if not isinstance(kind, str) or kind not in COMMANDS:
             raise Refused("unknown_type")
         need, model = COMMANDS[kind]
-        if not self._allowed(p, need, now) and not (kind in STAND_IN and self._lets_in(p, now)):
+        if not self._allowed(p, need, now) and not self._fills_in(p, kind, now):
             raise Refused("forbidden")
         if self.over and kind not in AFTER:
             raise Refused("done")
@@ -2112,6 +2125,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
         for q in self.requests.values():
             q["stack"], q["limit"] = min(MAX_CHIPS, worth(q["stack"])), q["limit"] and min(MAX_CHIPS, q["limit"] * 100)
         self._line_to_cents(worth, MAX_CHIPS)
+        self.went = {k: {**x, **{what: x[what] and min(MAX_CHIPS, x[what] * 100) for what in ("limit", "credit")}} for k, x in self.went.items()}
         self.stakes = {k: v * 100 for k, v in self.stakes.items()}
         self.rake_cap = min(MAX_CHIPS, self.rake_cap * 100)
         before = self._asks()
@@ -2129,6 +2143,10 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
 
     def _do_transfer(self, p: Person, m: Target, now: float) -> None:
         self._make_host(self.watchers.get(m.person) or self._no_bot(self._target(m.person)), now, by=p.id)
+
+    def _do_take_host(self, p: Person, m: Empty, now: float) -> None:
+        self._say(now, f"{(self.people.get(self.host) or self.watchers[self.host]).name} has not been here for a day")
+        self._make_host(p, now, by=p.id)
 
     def _do_cohost(self, p: Person, m: CoHost, now: float) -> None:
         target = self._no_bot(self._target(m.person)) if m.person is not None else None
@@ -2397,7 +2415,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
         self.raises.pop(p.id, None)
         if self.cohost == p.id:
             self.cohost = None
-        self.host_away_since = None if p.id in self.online else now
+        self._host_here(p.id in self.online, now)
         self._say(now, f"{p.name} is now the host")
         self._record(now, "host", person=p.id, by=by)
 
@@ -2416,7 +2434,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
         if not here and self.hand and self.may_bend(person_id, self.hand_id):
             self.deadline = now  # nobody bends it any more: it turns over
         if person_id == self.host:
-            self.host_away_since = None if here else now
+            self._host_here(here, now)
             if here and self.practice and (self.asleep or self.status == "waiting"):
                 self.asleep = False
                 self._do_start(self.people[person_id], Empty(), now)
@@ -3381,6 +3399,8 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
             times += [now] * bool(self.going and self.own_until is None)
         if self.host_away_since is not None and self.host_away_since + HOST_AWAY > now:
             times.append(self.host_away_since + HOST_AWAY)
+        if self.host not in self.online and self.host_seen + HOST_GONE > now:
+            times.append(self.host_seen + HOST_GONE)
         times += [self._sleep_at(), self._line_due(now)]
         return min((t for t in times if t is not None), default=None)
 
@@ -3627,7 +3647,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
                 "top_up": self.tops.get(me.id) and {"to": self.tops[me.id]["to"], "match": self.tops[me.id]["to"] is None},
                 "bought": self.bought.get(me.id),
                 "flip_wait": self.flip_hands or None if self.flips and not self._allowed(me, "approve", now) else None,
-                "can": [kind for kind, (need, _) in COMMANDS.items() if (self._allowed(me, need, now) or kind in STAND_IN and self._lets_in(me, now)) and (self.flips or not kind.startswith("flip_")) and (not self.over or kind in AFTER)
+                "can": [kind for kind, (need, _) in COMMANDS.items() if (self._allowed(me, need, now) or self._fills_in(me, kind, now)) and (self.flips or not kind.startswith("flip_")) and (not self.over or kind in AFTER)
                         and (kind != "rabbit" or self.hand or self.hunt or self.hunt_dice)],  # nothing to look at: a draw was still to come, or the server restarted
                 "put_out": self.put_out.get(me.id),  # by whom
                 "sides": self._my_sides(me),
@@ -3823,7 +3843,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
             state["deadline"] = self.see["until"] + self.see["left"]
         state["online"] = sorted(self.online)
         state["watch"], state["watchers"] = self.watch_on, self._dump_watchers()
-        state["away"] = self.host_away_since
+        state["away"], state["host_seen"] = self.host_away_since, self.host_seen
         if self.host in self.watchers and not self.closed:  # an older version knows only hosts with a seat, and finds the player who sits here longest
             state["host_now"] = [self.host, self.host_left, self.host_tries]
             state["host"] = min(((p.joined, p.id) for p in self.people.values() if p.token and p.id not in self.bots), default=(0, self.host))[1]
@@ -3904,6 +3924,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
         t.online = {pid for pid in state["online"] if pid in t.watchers or pid in t.people and t.people[pid].token}
         # A practice table left long ago must not look like one in use, or a restart would leave no room for new ones.
         t.host_away_since = None if t.host in t.online else t.practice and state.get("away") or now
+        t.host_seen = now if t.host in t.online else state.get("host_seen", now)
         if t.flip and t.flip["deadline"] is not None:
             t.flip = {**t.flip, "deadline": max(t.flip["deadline"], now + RESTART_GRACE)}
         if t.choosing and t.choosing["deadline"] is not None:

@@ -267,6 +267,7 @@ export function settingsView(send, now, go, keysOpen) {
 
   // ----- your own lines -----
   const stand = button("", (e) => cmd(now().table.status === "playing" ? "pause" : "start")(e), "btn wide"); // who may pause while the host is away
+  const heir = button("Take over as host", () => ask({ title: "Take over as host?", ok: "Take over", body: `${[...now().people, ...now().watchers].find((p) => p.id === now().table.host)?.name || "The host"} has not been here for a day. You get the host's tools, and only you can give them back.`, onOk: () => send("take_host") }), "btn wide");
   const ahead = row("Your next game", () => askPick(send, now)), runsLine = row("Run it twice", () => open("runs")), runs = runsRow(send, now);
   const topUp = topUpPage(send, now, () => home()), topLine = row("Top up by itself", () => open("topup"));
   const under = flick("Straddle when I can", async (on, input) => { await run(send("straddle", { on }), input); update(now()); });
@@ -283,7 +284,7 @@ export function settingsView(send, now, go, keysOpen) {
   const left = flick("Buttons for the left hand", (on) => setLook("left", on)), tells = flick("Notice when it is your turn", async (on) => { setLook("notify", on && await allowNotify()); if (on && !cfg.notify) toast("The browser does not allow it. You can change that in its settings for this page."); });
   const keysRow = row("Keys", () => keysOpen(), "keysrow"), move = row("Move to another device", () => askMove(send, now)), pin = row("", () => askPin(send, now())), whatsNew = row("What\u2019s new", () => showNews(now(), send)), leave = row("", () => askLeave(send, now()), "red");
   const playing = [el("h3", {}, "Playing"), block(ahead, runsLine, bends, under, topLine, sit)];
-  const yours = el("div", {}, stand, playing, el("h3", {}, "What you see and hear"), block(look, unit, betsLine, odds, left, talk, things, keysRow), el("h3", {}, "Sound and notices"), block(sound, volume, moods, tells), el("h3", {}, "Your seat"), block(myPic, move, pin, whatsNew, leave));
+  const yours = el("div", {}, stand, heir, playing, el("h3", {}, "What you see and hear"), block(look, unit, betsLine, odds, left, talk, things, keysRow), el("h3", {}, "Sound and notices"), block(sound, volume, moods, tells), el("h3", {}, "Your seat"), block(myPic, move, pin, whatsNew, leave));
   const looks = appearance(el);
   const lookNode = el("div", { id: "set-look" }, looks.node), OWN = { look: ["Appearance", lookNode], runs: ["Run it twice", runs.node], topup: ["Top up by itself", topUp.node], bets: ["Bet buttons", bets.node] };
 
@@ -352,6 +353,7 @@ export function settingsView(send, now, go, keysOpen) {
     }
     // Yours
     stand.hidden = !!role || !can("start") || s.table.status === "waiting";
+    heir.hidden = !can("take_host");
     text(stand, s.table.status === "paused" ? "Resume" : "Pause after this hand");
     const next = s.you.pick;
     ahead.node.hidden = !canPick(s);

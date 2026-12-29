@@ -85,7 +85,7 @@ function tell(title, words, ...buttons) {
 const NEW = ["New table", () => { location.href = "/"; }];
 let toWatch = false; // what the form asks for: a seat, or only to watch
 function askFor(watch = false) { toWatch = watch; screen("ask"); }
-const AGAIN_SEAT = ["Take your seat again", async (e) => {
+const againSeat = () => [info.seat === "line" ? "Join the wait list" : "Take your seat again", async (e) => {
   const btn = e.currentTarget;
   btn.disabled = true;
   try { await post(code, "seat", info.sides ? { sides: info.sides.games.map((x) => x.terms) } : {}); } catch (x) { toast(why(x)); }
@@ -121,7 +121,7 @@ function waiting() {
 let wasInLine = false, keptFor = 0; // on the wait list without watching. keptFor: milliseconds left at the last look
 function inLine({ place, left }) {
   const title = left ? "Your seat is ready" : `${nth(place)} in line`;
-  const words = left ? `It is kept for you for ${Math.ceil(left / 1000)} more seconds.` : `${info.host} said yes. You are asked when a seat is free. Keep this page open: it makes a sound then.`;
+  const words = left ? `It is kept for you for ${Math.ceil(left / 1000)} more seconds.` : `You are asked when a seat is free. Keep this page open: it makes a sound then.`;
   const say = (what) => async (e) => {
     const btn = e.currentTarget;
     btn.disabled = true;
@@ -199,7 +199,7 @@ async function toNext() {
 }
 const NEXT = ["Go to the new table", toNext];
 
-const leftPage = ({ left, name }) => { tell(name ? `Welcome back, ${name}` : "Welcome back", [info.back && comesWith(), !info.seat && left, info.seat && "Nobody has to let you in."].filter(Boolean).join(" "), info.seat ? AGAIN_SEAT : ASK, ...(info.watch ? [["Watch", () => askFor(true)]] : []), NEW);
+const leftPage = ({ left, name }) => { tell(name ? `Welcome back, ${name}` : "Welcome back", [info.back && comesWith(), !info.seat && left, info.seat === "line" ? "No seat is free right now. You are asked when one is." : info.seat && "Nobody has to let you in."].filter(Boolean).join(" "), info.seat ? againSeat() : ASK, ...(info.watch ? [["Watch", () => askFor(true)]] : []), NEW);
   if (info.seat && info.sides) $("say-more").replaceChildren(...seatSides());
 };
 
@@ -225,8 +225,8 @@ function ended(why) {
     const line = row ? "Your line in the ledger is kept, and goes on if you come back in this browser." : "";
     keep(code, { left: line || "You left the table." });
     const asked = state?.sides?.asked || []; // the server says no if it cannot be, and then the first page asks
-    if (me) info = { ...info, sides: asked.length ? { cents: state.table.cents, games: asked } : undefined };
-    return tell("You left the table", `${words} ${line}${hosts && why.why === "left" ? " You are still the host." : ""}`.trim(), hosts && why.why === "left" ? HOSTS : me ? AGAIN_SEAT : ASK, NEW);
+    if (me) info = { ...info, seat: state.waitlist?.length ? "line" : "free", sides: asked.length ? { cents: state.table.cents, games: asked } : undefined };
+    return tell("You left the table", `${words} ${line}${hosts && why.why === "left" ? " You are still the host." : ""}`.trim(), hosts && why.why === "left" ? HOSTS : me ? againSeat() : ASK, NEW);
   }
   if (why.why === "gone") return tell("The table is closed", "Everyone has left, or nobody played for 2 days.", NEW);
   if (why.status === "declined") {

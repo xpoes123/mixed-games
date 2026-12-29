@@ -398,7 +398,7 @@ class Server:
             return
         state, hand = stored
         old, room.table = room.table, self._load(state, hand, now)
-        room.table.online, room.table.host_away_since = old.online, old.host_away_since
+        room.table.online, room.table.host_away_since, room.table.host_seen = old.online, old.host_away_since, old.host_seen
         room.table.deadline, room.table.passing = state["deadline"], state.get("passing")
         room.table.watch(now)  # who is connected is not from the store
         room.table.pictures, room.table.photos, room.table.unpictured = old.pictures, old.photos, old.unpictured  # and the store has no photos
@@ -996,9 +996,9 @@ class Server:
     async def _check_pin(self, room: Room, sock: Sock, raw: dict) -> Callable | Refused | None:
         """`set_pin` before its turn as a command: the try is counted and stored, and the slow hashing holds up nobody. Returns what is left to do."""
         async with room.turn() as now:
-            p = room.table.person(sock.token) if room.key in self.rooms else None
+            p = room.table.who(sock.token) if room.key in self.rooms else None
             key = raw.get("key")
-            if not p or p.id != sock.person or type(key) is str and room.remembered(sock.token, key, now):
+            if not p or p.id != sock.person or p.id in room.table.watchers and p.id != room.table.host or type(key) is str and room.remembered(sock.token, key, now):
                 return None  # _command says what there is to say
             if not self.limiter.take("set_pin", f"{room.key}{sock.person}"):
                 return Refused("slow_down")

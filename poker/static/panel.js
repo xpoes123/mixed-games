@@ -445,7 +445,8 @@ export const sideRows = (list, c) => el("div", { class: "sidelines" }, list.map(
 export function takeSeat(send, now) {
   const { back } = now().you, told = now().sides?.asked || [], go = () => send("take_seat", told.length ? { sides: told.map((x) => x.terms) } : {});
   if (!told.length) return run(go());
-  ask({ title: "Take your seat again", ok: "Sit down", body: `${back?.stack ? `You come back with ${num(back.stack)}. ` : ""}With a seat you are in:`, fields: [sideRows(told)], onOk: go });
+  const full = now().full;
+  ask({ title: full ? "Join the wait list" : "Take your seat again", ok: full ? "Join" : "Sit down", body: `${full ? "You are asked when a seat is free. " : ""}${back?.stack ? `You come back with ${num(back.stack)}. ` : ""}With a seat you are in:`, fields: [sideRows(told)], onOk: go });
 }
 
 export const nth = (n) => n + (["", "st", "nd", "rd"][n] || "th"); // up to 10 wait

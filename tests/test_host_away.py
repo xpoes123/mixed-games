@@ -4,7 +4,7 @@ import random
 
 import pytest
 
-from poker.table import AFTER, COMMANDS, HOST_AWAY, HOST_TOOLS, STAND_IN, WATCH_COMMANDS, Clock, Rebuy, Refused, Table, digest
+from poker.table import AFTER, COMMANDS, HOST_AWAY, HOST_GONE, HOST_TOOLS, STAND_IN, WATCH_COMMANDS, Clock, Rebuy, Refused, Table, digest
 from test_privacy_hands import Referee
 from test_privacy_people import host_messages
 from test_server_helpers import Player, join, site, table, wait_for
@@ -193,6 +193,80 @@ def test_a_lost_connection_waits_five_minutes_and_a_co_host_comes_first():
     assert t._stands_in(NOW + 900) is None
 
 
+def test_the_stand_in_lets_a_stopped_game_go_on_and_does_not_stop_it():
+    t = make(4)
+    first = person(t, 1)
+    can = lambda: set(t.view_for(first.id, NOW)["you"]["can"])
+    host(t, "start")
+    fold_out(t)
+    host(t, "pause")
+    w = up(t)
+    assert "start" not in can()  # the host is here
+    say(t, w, "leave")
+    assert "start" in can() and "pause" not in can() and code(seat, t, person(t, 2), "start") == "forbidden"
+    seat(t, first, "start")
+    assert t.status == "playing" and not {"start", "pause"} & can() and code(seat, t, first, "pause") == "forbidden"
+    t = make(4)
+    first = person(t, 1)
+    up(t, "leave")
+    assert "start" not in can() and code(seat, t, first, "start") == "forbidden"  # a game that has not begun is the host's to begin
+
+
+# --- a day without them ---
+
+def test_after_a_day_the_co_host_or_who_sits_longest_may_take_over():
+    t = make(4)
+    w = up(t, "leave")
+    first, second, day = person(t, 1), person(t, 2), NOW + HOST_GONE
+    can = lambda p, now: "take_host" in t.view_for(p.id, now)["you"]["can"]
+    assert not can(first, day - 1) and code(seat, t, first, "take_host", day - 1) == "forbidden"
+    assert can(first, day) and not can(second, day) and code(seat, t, second, "take_host", day) == "forbidden" and t.host == w.id  # nothing happens by itself
+    t.set_online(w.id, True, NOW + 23 * 3600)  # was here an hour ago
+    t.set_online(w.id, False, NOW + 23 * 3600)
+    assert not can(first, day) and t.next_event(NOW + 23 * 3600 + HOST_AWAY + 1) <= NOW + 23 * 3600 + HOST_GONE
+    late = NOW + 23 * 3600 + HOST_GONE
+    t.cohost = second.id
+    assert can(second, late) and not can(first, late)
+    seat(t, second, "take_host", late)
+    assert t.host == second.id and t.cohost is None and [x["text"] for x in t.log[-2:]] == ["P0 has not been here for a day", "P2 is now the host"]
+    assert t.events[-1] | {"at": 0} == t.events[-1] | {"at": 0, "event": "host", "person": second.id, "by": second.id}
+    t.set_online(w.id, True, late + 1)
+    assert t.host == second.id and code(say, t, w, "settings", title="Mine") == "forbidden"
+
+
+def test_a_restart_does_not_begin_the_day_anew_and_a_host_who_is_here_keeps_it():
+    t = make(3)
+    boss, first = t.host, person(t, 1).id
+    t.set_online(boss, False, NOW)
+    for hours in (6, 12, 18):
+        t = Table.load(*t.dump(), Clock(), NOW + hours * 3600)
+        t.set_online(first, True, NOW + hours * 3600)
+    assert t._heir(NOW + HOST_GONE - 1) is None and t._heir(NOW + HOST_GONE) == first
+    t = make(3)
+    assert t._heir(NOW + 9 * HOST_GONE) is None and code(host, t, "take_host") == "forbidden"
+    t.set_online(t.host, True, NOW)
+    t = Table.load(*t.dump(), Clock(), NOW + 9 * HOST_GONE)  # here until the server stopped
+    t.set_online(t.host, False, NOW + 9 * HOST_GONE + 30)
+    assert t._heir(NOW + 9 * HOST_GONE + 60) is None
+
+
+def test_a_host_who_watches_sets_a_pin():
+    t = make(3)
+    w = up(t)
+    assert t.watch_view(w.id, NOW)["you"]["has_pin"] is False
+    say(t, w, "set_pin", pin="135790")
+    assert t.watch_view(w.id, NOW)["you"]["has_pin"] and code(say, t, w, "set_pin", pin="222222") == "invalid"
+    for _ in range(4):
+        assert code(say, t, w, "set_pin", pin="222222", old="000000") == "wrong_pin"
+    say(t, w, "set_pin", pin="222222", old="135790")
+    assert t.host_tries == [0, 0.0]
+    for _ in range(5):
+        assert code(say, t, w, "set_pin", pin="222222", old="000000") == "wrong_pin"
+    assert code(say, t, w, "set_pin", pin="333333", old="222222") == "pin_locked"
+    other = let_in(t, 9)
+    assert code(say, t, other, "set_pin", pin="135790") == "forbidden" and "has_pin" not in t.watch_view(other.id, NOW)["you"]
+
+
 def test_back_by_name_and_pin():
     t = make(3)
     t.people[t.host].pin = PIN
@@ -222,7 +296,7 @@ def test_the_host_sees_what_any_watcher_sees_and_the_tools(monkeypatch, game):
         ref.check_frame(json.dumps(theirs), None)  # and the rest of the host's is the same, below
         assert not any(x in json.dumps([mine[k] for k in TOOLS & set(mine)]) for x in ('"cards"', '"salt"', '"card"'))
         assert set(mine) - set(theirs) <= TOOLS and not {"legal", "bid"} & set(mine)
-        assert set(mine["you"]) == set(theirs["you"])
+        assert set(mine["you"]) - {"has_pin"} == set(theirs["you"])
         assert {k: v for k, v in mine.items() if k not in TOOLS | {"you"}} == {k: v for k, v in theirs.items() if k not in TOOLS | {"you"}}
         ends += bool(mine["hand"] and mine["hand"]["done"])
         if (a := t._actor()) and t.hand and rng.random() < .9:
@@ -315,3 +389,20 @@ def test_the_same_browser_comes_back_as_host(tmp_path):
         boss.open(c)
         wait_for(lambda: "approve" not in players[1].state["you"]["can"])
         assert boss.state["table"]["host"] == boss.state["you"]["id"] and "settings" in boss.state["you"]["can"] and boss.state["ledger"]
+
+
+def test_a_pin_from_watching_brings_the_host_back_in_another_browser(tmp_path):
+    with site(tmp_path / "p.db") as s:
+        a, b, c = table(s, 3)
+        a.send("watch")
+        a.wait(lambda st: st["you"].get("watching"))
+        assert "error" not in a.send("set_pin", pin="864209")
+        a.wait(lambda st: st["you"]["has_pin"])
+        c.send("watch")
+        c.wait(lambda st: st["you"].get("watching"))
+        assert c.send("set_pin", pin="864209")["error"] == "forbidden"
+        new = Player(s, a.name)
+        new.code = a.code
+        assert new.http("POST", f"/api/t/{a.code}/pin", {"name": a.name, "pin": "864209"}).status_code == 200
+        new.open()
+        assert new.wait(lambda st: st["you"].get("watching"))["table"]["host"] == new.state["you"]["id"]
