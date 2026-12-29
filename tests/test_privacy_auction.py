@@ -41,7 +41,7 @@ def everything(t, now, *watchers):
     return {**{p.id: t.view_for(p.id, now) for p in t.people.values()}, **{w.id: t.watch_view(w.id, now) for w in watchers}}
 
 
-@pytest.mark.parametrize("game", ["auction", "auctionplo"])
+@pytest.mark.parametrize("game", ["auction", "auctionplo", "auctionbacc"])
 def test_a_bid_is_secret_until_all_are_in(game):
     t = start(game)
     w = let_in(t, 9)
@@ -85,7 +85,7 @@ def test_every_refusal_is_the_same_for_all():
     assert set(t.hand.unsaid()) == {b, c}
 
 
-@pytest.mark.parametrize("game", ["auction", "auctionplo"])
+@pytest.mark.parametrize("game", ["auction", "auctionplo", "auctionbacc"])
 def test_the_picks_are_gone_once_they_are_turned_over(game):
     t = start(game, n=4)
     w = let_in(t, 9)
@@ -127,7 +127,7 @@ def test_the_picks_are_gone_once_they_are_turned_over(game):
     move(t, "call", now)
     hidden()
     while t.hand and not t.hand.done:
-        move(t, "check" if t.hand.legal()["check"] else "fold", now)
+        move(t, "draw", now, cards=[0, 4]) if t.hand.legal().get("draw") else move(t, "check" if t.hand.legal()["check"] else "fold", now)
     past = t.history[-1]["auction"]  # it was open to the whole table, so afterwards it may be read again
     assert {x["seat"]: [c["card"] for c in x["cards"]] for x in past["lots"]} == faces and past["phase"] == "over"
 
@@ -197,7 +197,7 @@ def test_nobody_waits_for_who_is_gone():
 
 def test_an_older_version_can_load_the_table():
     """It does not know the games, so they are not in the list that it reads."""
-    for games, left in ((["nlhe", "auction", "plo"], ["nlhe", "plo"]), (["auction", "auctionplo"], ["nlhe"])):
+    for games, left in ((["nlhe", "auction", "plo"], ["nlhe", "plo"]), (["auction", "auctionplo", "auctionbacc"], ["nlhe"])):
         t = make(3, games=games, rotate_every=1)
         state, _ = json.loads(json.dumps(t.dump()))
         assert state["games"] == left and state["game_index"] < len(left)

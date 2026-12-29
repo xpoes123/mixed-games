@@ -25,7 +25,7 @@ def test_every_game_has_rules():
     for game, text in told.items():
         cards = len(GAMES[game]["streets"][0][1])
         if game_of(game).auction:  # the last card comes from the middle
-            assert "AUCTION(" in text and ("POT" in text) == (GAMES[game]["limit"] == "pot")
+            assert "AUCTION(" in text and ("POT" in source.split(f"  {game}: ")[1].split("],\n")[0]) == (GAMES[game]["limit"] == "pot")
             continue
         assert ("DRAW" in text or "FIVE" in text) == (len(GAMES[game]["hands"]) > 1 and cards == 5 and game != "pass49")  # both say five cards
         word = {2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven"}[cards]

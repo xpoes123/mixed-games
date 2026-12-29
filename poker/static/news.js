@@ -8,6 +8,10 @@ import { button, dialog, el, run } from "./panel.js";
 
 const HOST = "host", PLAYERS = "players";
 export const NEWS = [
+  { id: "2026-12-28c", date: "December 28", lines: [
+    "Baccarat: the biggest bet on a side peels its cards",
+    "Auction Drawmabacc: bid for your fifth card",
+  ] },
   { id: "2026-12-28b", date: "December 28", lines: [
     "Emotes and a profile picture, both under Chat",
     "All in? See your outs, and turn the river over yourself in big pots",

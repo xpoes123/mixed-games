@@ -168,7 +168,7 @@ DICE = {key: game(key).dice for key in READY if game(key).dice}
 SPLITS = {key: t for key in READY for t in map(hand_type, GAMES[key]["hands"]) if hasattr(t, "cut")}
 
 RANDOM = "random"  # what somebody may pick in place of a game: it is drawn just before the deal
-FAMILY = {"plo5": "plo", "plo6": "plo", "sobacc": "sohe", "sojack": "sohe", "sodraw": "sohe", "sodrawbacc": "sohe", "auctionplo": "auction"}  # one entry where a game is picked, as in static/families.js
+FAMILY = {"plo5": "plo", "plo6": "plo", "sobacc": "sohe", "sojack": "sohe", "sodraw": "sohe", "sodrawbacc": "sohe", "auctionplo": "auction", "auctionbacc": "auction"}  # one entry where a game is picked, as in static/families.js
 
 
 START = {"nlhe": 1, "plo": 1, "drawmaha": 1, "pineapple": .5, "sohe": .5, "tictac": .5}  # what a table likes before anybody has chosen anything

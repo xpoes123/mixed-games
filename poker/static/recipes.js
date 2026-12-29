@@ -52,14 +52,14 @@ export const MIX = /* data */ {
   "named": {
     "nlhe": "h2", "pineapple": "h3", "plo": "o4", "plo5": "o5", "plo6": "o6", "sohe": "s4",
     "sobacc": "s5-bacc", "sojack": "s5-jack", "sodraw": "s5-draw-five", "sodrawbacc": "s5-draw-five-bacc",
-    "auction": "h2-bid", "auctionplo": "o4-bid", "crayfish": "o4-dice", "tictac": "o4-9", "tesseract": "o4-16",
+    "auction": "h2-bid", "auctionplo": "o4-bid", "auctionbacc": "o5-draw-bid-five-bacc", "crayfish": "o4-dice", "tictac": "o4-9", "tesseract": "o4-16",
     "drawmaha": "o5-draw-five", "drawmaha49": "o5-draw-most", "omahabac": "o5-bacc", "omahajack": "o5-jack",
     "drawmabacc": "o5-draw-five-bacc", "drawmajack": "o5-draw-five-jack", "tictacbacc": "o5-9-draw-five-bacc", "pass49": "o5-pass-most-few"
   },
   "names": {
     "nlhe": "No Limit Hold'em", "pineapple": "Crazy Pineapple", "plo": "Pot Limit Omaha", "plo5": "5-Card Pot Limit Omaha",
     "plo6": "6-Card Pot Limit Omaha", "sohe": "Simultaneous Omaha Hold'em", "sobacc": "SOHE Omahabac", "sojack": "SOHE Omahajack",
-    "sodraw": "SOHE Drawmaha", "sodrawbacc": "SOHE Drawmabacc", "auction": "Auction Hold'em", "auctionplo": "Auction Omaha",
+    "sodraw": "SOHE Drawmaha", "sodrawbacc": "SOHE Drawmabacc", "auction": "Auction Hold'em", "auctionplo": "Auction Omaha", "auctionbacc": "Auction Drawmabacc",
     "crayfish": "Crayfish", "tictac": "Tic Tac Tomaha", "tesseract": "Tic Tac Tesseract", "drawmaha": "Drawmaha",
     "drawmaha49": "Drawmaha 49", "omahabac": "Omahabac", "omahajack": "Omahajack", "drawmabacc": "Drawmabacc",
     "drawmajack": "Drawmajack", "tictacbacc": "Tic Tac Drawmabacc", "pass49": "Omaha 49 Pass"

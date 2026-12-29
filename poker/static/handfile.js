@@ -68,6 +68,7 @@ function made(key, name) {
 }
 for (const [key, name] of Object.entries(MIX.names)) GAMES.set(key, made(key, name));
 const SEVEN = ["sobacc", "sojack", "sodraw", "sodrawbacc"]; // SOHE with seven cards
+const NOW_NAMED = { "o5-draw-bid-five-bacc": "auctionbacc" }; // as in poker/recipes.py
 /** Before version 21: half for Omaha, half for the most points. */
 const OLD = new Map([["pass49", { ...GAMES.get("pass49"), hands: ["omaha_high", "own_points"] }]]);
 
@@ -176,8 +177,8 @@ function readGame(o, v) {
   }
   if (g.cap !== null && g.limit !== "fixed") fail("game.cap: only a fixed game has a cap");
   const base = g.key.split("_")[0];
-  if (base.includes("-") && !recipeOf(base)) fail("game.key: no game is made of these parts");
-  const known = GAMES.get(g.key) || v > 21 && recipeOf(g.key) && made(g.key, g.name);
+  if (base.includes("-") && !recipeOf(NOW_NAMED[base] || base)) fail("game.key: no game is made of these parts");
+  const now = NOW_NAMED[g.key] || g.key, known = GAMES.get(g.key) || v > 21 && recipeOf(now) && { ...made(now, g.name), key: g.key };
   const same = (rules) => JSON.stringify(rules) === JSON.stringify(g);
   if (known && !same(known) && !(g.key === "auctionplo" && same({ ...known, lots: 3 })) /* so it was for a few hours: three cards were picked at once */ && !(v < 21 && same(OLD.get(g.key)))) fail(`game: these are not the rules of ${g.key}; a variant needs its own key`);
   return g;

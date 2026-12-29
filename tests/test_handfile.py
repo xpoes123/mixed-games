@@ -259,7 +259,8 @@ def test_records_with_a_missing_tail_still_open(played_js):
     records = []
     for n, (hand, start, me) in enumerate(played_js):
         r = record(hand, start, me) | {"complete": False}
-        r["log"] = r["log"][:random.Random(n).randint(0, len(r["log"]))]
+        cut = random.Random(n).randint(0, len(r["log"]))
+        r["log"] = r["log"][:cut + (r["log"][cut:cut + 1] or [{}])[0].get("type", "").startswith("reshuffle")]  # no log ends between the street and its reshuffle: the board card may be one that was thrown away
         records.append(r)
     records[0]["players"][0]["end"] += 7  # does not add up: the stacks become unknown
     records[1]["players"][0].pop("end")
@@ -355,9 +356,19 @@ def test_records_of_stud_and_draw_hands():
     assert node("return data.map((r) => run(() => h.fromRecord(r)));", records) == wanted
 
 
+@needs_node
+def test_a_file_from_before_auction_drawmabacc_had_a_name():
+    new = json.loads(FILES["auctionbacc-draw"])
+    old = {**new, "v": 22, "game": {**new["game"], "key": "o5-draw-bid-five-bacc", "name": "Friday"}}
+    text = hf.dumps(old)
+    assert hf.loads(text) == ([old], []) and node("return h.parse(data);", text) == {"hands": [old], "errors": []}
+    old["game"]["hands"] = ["omaha_high"]
+    assert hf.loads(json.dumps(old))[1] and node("return h.parse(data).errors;", json.dumps(old))
+
+
 # ---- run twice: version 2, or that of the game
 
-SPLIT_V = dict.fromkeys(("drawmaha", "omahabac", "omahajack"), 3) | dict.fromkeys(("drawmabacc", "drawmajack"), 5) | {"tictac": 6, "tictacbacc": 12, "drawmaha49": 13, "tesseract": 14, "pineapple": 7, "sohe": 10, "sobacc": 20, "sojack": 20, "sodraw": 20, "sodrawbacc": 20, "pass49": 21, "auction": 18, "auctionplo": 18, "crayfish": 19}
+SPLIT_V = dict.fromkeys(("drawmaha", "omahabac", "omahajack"), 3) | dict.fromkeys(("drawmabacc", "drawmajack"), 5) | {"tictac": 6, "tictacbacc": 12, "drawmaha49": 13, "tesseract": 14, "pineapple": 7, "sohe": 10, "sobacc": 20, "sojack": 20, "sodraw": 20, "sodrawbacc": 20, "pass49": 21, "auction": 18, "auctionplo": 18, "auctionbacc": 18, "crayfish": 19}
 
 
 def random_twice(seed):

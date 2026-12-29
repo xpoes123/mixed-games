@@ -34,7 +34,8 @@ def test_every_game_pays_right(game):
         ring = sorted(seats, key=lambda s: (s <= button, s))
         assert hand.done and view["kind"] == "flip" and view["game"] == game and "draw" not in {e.get("name") for e in view["log"]}
         hole = {p["seat"]: [c["card"] for c in hand.view(p["seat"])["players"][i]["cards"]] for i, p in enumerate(view["players"])}
-        got = settle(game, ring, dict.fromkeys(ring, amount), set(), hole, live_boards(view))
+        same = {"auctionbacc": "drawmabacc"}.get(game, game)  # a flip has no auction
+        got = settle(same, ring, dict.fromkeys(ring, amount), set(), hole, live_boards(view))
         result = Counter()
         for w in view["wins"]:
             result[w.get("run"), w["pot"], w["seat"]] += w["amount"]
@@ -43,7 +44,7 @@ def test_every_game_pays_right(game):
         assert hand.stacks() == {s: start[s] - amount + sum(x for k, x in got.items() if k[2] == s) for s in ring}
         obj = hf.dump_hand(hand, rng.choice([None, *seats]))
         assert fits(obj, SCHEMA, SCHEMA) and hf.loads(hf.dumps(obj)) == ([obj], [])
-    assert set(halves) >= ({"omaha", *SPLIT[game]} if game in SPLIT else {None})
+    assert set(halves) >= ({"omaha", *SPLIT[same]} if same in SPLIT else {None})
 
 
 @pytest.mark.parametrize("choice", ["off", "hand", "orbit"])

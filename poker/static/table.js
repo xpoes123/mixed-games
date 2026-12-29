@@ -620,12 +620,14 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   function speak(p, t, stay) { rest(p); if (!g.big && t.length > 11) t = t.split(' ')[0]; /* a small plate; the chips say how much */ if (stay) p.word = t; p.nm.textContent = t; p.nm.classList.add('say'); if (!stay) p.tm = setTimeout(() => rest(p), 1700); }
   let msgBase = '', outcomeText = '', toldFlip = null; // the flip whose winner has been said
   function note(t, ms = 1300) { msg.hint = false; msg.firstChild.textContent = t; msg.classList.add('on'); clearTimeout(msg.t); msg.t = setTimeout(baseNote, ms); }
-  function baseNote() { clearTimeout(msg.t); msg.t = 0; if (msg.hint == 'dice') { msg.hint = false; if (!msgBase) return msg.classList.remove('on'); words(); } if (msgBase) { const [t, more] = msgBase.split('\n'); msg.firstChild.textContent = t; if (more) { const e = document.createElement('small'); e.textContent = more; msg.firstChild.append(' ', e); lift(); } } msg.classList.toggle('on', !!msgBase); }
+  function baseNote() { clearTimeout(msg.t); msg.t = 0; msg.classList.remove('tight'); if (msg.hint == 'dice') { msg.hint = false; if (!msgBase) return msg.classList.remove('on'); words(); } if (msgBase) { const [t, more] = msgBase.split('\n'); msg.firstChild.textContent = t; if (more) { const e = document.createElement('small'); e.textContent = more; msg.firstChild.append(' ', e); lift(); } } msg.classList.toggle('on', !!msgBase); }
   /** With the quiet line there may be three: they go up on a phone as far as they lie on your cards. */
-  function lift() {
-    msg.style.setProperty('--lift', 0); const p = me(), low = (msg.getBoundingClientRect().bottom - stage.getBoundingClientRect().top) / zoom();
+  function lift() { msg.style.setProperty('--lift', 0); msg.style.setProperty('--lift', deep()); }
+  /** How far the words lie on your own cards. */
+  function deep() {
+    const p = me(), low = (msg.getBoundingClientRect().bottom - stage.getBoundingClientRect().top) / zoom();
     const top = Math.min(...p.ce.map((c, i) => { const [, y, , z = 1] = spotOf(p, i); return y - g.hw * z * .7 - 3; })); // where they will lie: some may still be in the middle, for the hand that won
-    msg.style.setProperty('--lift', Number.isFinite(top) ? Math.max(0, low + 3 - top) : 0);
+    return Number.isFinite(top) ? Math.max(0, low + 3 - top) : 0;
   }
   // What the line under the board says when nothing else is up: a question, else who won.
   const under = () => question() || outcomeText;
@@ -1147,7 +1149,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   // The hand first, who takes it below.
   function announce(x) {
     clearTimeout(msg.t); msg.t = 0; if (!x.top) return baseNote();
-    const b = document.createElement('b'); b.textContent = x.top[0].toUpperCase() + x.top.slice(1); msg.firstChild.replaceChildren(b, ' ', x.below); msg.classList.add('on');
+    const b = document.createElement('b'); b.textContent = x.top[0].toUpperCase() + x.top.slice(1); msg.firstChild.replaceChildren(b, ' ', x.below); msg.classList.add('on'); msg.classList.remove('tight'); msg.classList.toggle('tight', !g.big && deep() > 3);
   }
   // Won minus put in, at every seat that put chips in, until the next deal.
   function netted(h) {

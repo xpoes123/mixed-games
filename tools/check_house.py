@@ -383,9 +383,7 @@ def live_switch(pw, size, out):
         s.version = getattr(s, "version", 0) + 100
         b.still(s.view(0))
         g.wait_for_timeout(400)
-        g.keyboard.press("s")
-        g.get_by_role("tab", name="Host").click()
-        g.locator("#set-host .advanced").evaluate("e=>{e.open=true}")
+        b.setting()
         g.wait_for_timeout(450)
 
     settings()

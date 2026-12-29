@@ -3,7 +3,7 @@
   .outs{position:relative;height:0;z-index:31;width:100%;max-width:620px;margin:0 auto;zoom:max(1,calc(.74/var(--zoom,1)))}&.large .outs{max-width:760px}
   .outs>button{position:absolute;right:12px;top:2px;height:28px;padding:0 12px;border-radius:7px;background:var(--surface-2);font-size:14px;font-weight:650;white-space:nowrap}.outs>button::after{content:"";position:absolute;inset:-6px -8px}
   .outs [hidden]{display:none}
-  &:has(.outs>button:not([hidden])) .made{padding-inline:78px}
+  &:has(.outs>button:not([hidden])) .made{padding-inline:78px}&:has(.outs>button:not([hidden])) .made.dense{padding-left:8px}
   /* --f, --l: letters and lines. With nothing to press the list has the room of the buttons under it, otherwise those are lower while it is open. */
   .outs .list{--f:18px;--l:25px;position:absolute;inset:-2px 0 auto;height:96px;padding:0 44px 0 12px;display:flex;flex-direction:column;justify-content:center;gap:4px;background:var(--room);font-size:var(--f);line-height:var(--l);overflow:hidden}
   &:has(.pills :is(button,.bends):not([hidden]),.choose>:not([hidden])) .outs .list{--f:15px;--l:20px;height:58px;gap:2px}&:has(.outs.open) .pills button{height:44px}

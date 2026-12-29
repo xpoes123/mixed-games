@@ -1,20 +1,21 @@
 """Auction: all cards but one are dealt, secret bids for who picks first from the open cards, and then a hand like any other. The rules, the chips and the restart;
 what each seat is sent is in test_privacy_auction.py."""
+import json
 import random
 
 import pytest
 
 from poker import handfile as hf
 from poker.engine import Hand, IllegalAction
-from poker.games import GAMES as RULES, MOST_BID, Stakes
+from poker.games import GAMES as RULES, MOST_BID, Stakes, game as game_of, playable
 from poker.hands import best_lot
 from poker.server import Config, Server
-from poker.table import _chips_in, hand_winner
+from poker.table import Table, _chips_in, hand_winner
 from test_table import NOW, host, make, move, person
 
 STAKES = Stakes()
-GAMES = ("auction", "auctionplo")
-OWN = {"auction": 1, "auctionplo": 3}  # how many cards everybody is dealt
+GAMES = ("auction", "auctionplo", "auctionbacc")
+OWN = {"auction": 1, "auctionplo": 3, "auctionbacc": 4}  # how many cards everybody is dealt
 
 
 def new(game="auction", stacks=(1000, 1000, 1000), button=0, **more):
@@ -50,6 +51,9 @@ def play(hand, rng, bids=True):
             legal, seat = hand.legal(), hand.to_act
             if legal.get("take"):
                 hand.act(seat, "take", cards=[rng.choice(legal["take"])])
+                continue
+            if legal.get("draw"):
+                hand.act(seat, "draw", cards=rng.sample(range(5), rng.choice([0, 2, 3])))
                 continue
             moves = [a for a in ("check", "call") if legal[a]] * 3 + ["fold"] * (legal["fold"] and rng.random() < .3)
             r = legal["raise"]
@@ -172,6 +176,7 @@ def test_chips_add_up(game):
         if abs(2 * max(main.values()) - sum(main.values())) > 12:  # odd chips aside
             assert hand_winner(hand) == (max(main, key=main.get) if 2 * max(main.values()) > sum(main.values()) else None)
         shared = {"ask_runs": len(cards)}.get(next(iter(how), ""), 0)
+        shared = shared or any(e["type"] == "reshuffle" for e in v["log"])  # a card that was picked, thrown away and shuffled back in
         assert shared or len(set(cards)) == len(cards)
         held = [c for p in hand.held for c, _ in p]
         assert len(set(held)) == len(held) == n * (1 + OWN[game])
@@ -195,6 +200,8 @@ def test_restart_at_every_step(game):
                 hand.deal_next()
             elif take := hand.legal().get("take"):
                 hand.act(hand.to_act, "take", cards=[rng.choice(take)])
+            elif hand.legal().get("draw"):
+                hand.act(hand.to_act, "draw", cards=[1, 4])
             else:
                 hand.act(hand.to_act, "check" if hand.legal()["check"] else rng.choice(["call", "call", "fold"]))
 
@@ -224,6 +231,23 @@ def test_a_hand_from_when_three_cards_were_picked():
     old = server._load(state, {**hand, "game": "auctionplo"}, NOW)
     assert old.hand is None and server.voided == 1 and {p.stack for p in old.people.values()} == {1000}
     assert old.games == ["auctionplo", "nlhe"]
+
+
+def test_a_game_that_got_its_name_goes_on():
+    """Auction Drawmabacc was made of parts at some tables. The table, the hand in the middle of it and its file are read as before, and a version from before the name can play the hand too."""
+    was, now = "o5-draw-bid-five-bacc", "auctionbacc"
+    assert game_of(was_other := "o5-draw-bid-five").recipe and not playable(was)
+    t = make(3, games=[now, was_other, "nlhe"])
+    host(t, "start")
+    t.command(t.dealt[0], {"type": "bid", "hand": t.hand_id, "amount": 40}, NOW)
+    state, hand = json.loads(json.dumps(t.dump()))
+    assert hand["game"] == was and now not in state["games"] + state["own"][0] and state["named_since"][0] == t.games  # a version from before the name
+    assert Table.load(state, hand, t.clock, NOW).games == t.games
+    old = {**{k: v for k, v in state.items() if k != "named_since"}, "own": [[was, was_other, "nlhe"], 0], "own_names": {was: "Ours", was_other: "Mine"}, "picked": {t.host: was}, "liked": {was: 1}}
+    again = Table.load(old, hand, t.clock, NOW)
+    assert again.games == t.games and again.hand.game == now and again.hand.view(None) == t.hand.view(None)
+    assert again.own_names == {was_other: "Mine"} and again.picked == {t.host: now} and again.liked == {now: 1}
+    json.dumps(again.view_for(again.host, NOW))
 
 
 @pytest.mark.parametrize("phase", ["bids", "picks", "look"])

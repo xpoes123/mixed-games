@@ -49,7 +49,7 @@ def test_every_entry_of_the_menu_is_as_likely_and_then_every_number_of_cards():
     assert all(abs(k - n / 16) < 6 * (n / 16) ** .5 for k in menu.values())  # six standard deviations
     assert all(abs(seen[g] - n / 48) < 6 * (n / 48) ** .5 for g in ("plo", "plo5", "plo6"))
     assert all(abs(seen[g] - n / 80) < 6 * (n / 80) ** .5 for g in ("sohe", "sobacc", "sojack", "sodraw", "sodrawbacc"))
-    assert all(abs(seen[g] - n / 32) < 6 * (n / 32) ** .5 for g in ("auction", "auctionplo"))
+    assert all(abs(seen[g] - n / 48) < 6 * (n / 48) ** .5 for g in ("auction", "auctionplo", "auctionbacc"))
 
 
 def test_not_the_same_entry_twice_in_a_row():

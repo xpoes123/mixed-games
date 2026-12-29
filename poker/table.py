@@ -23,7 +23,7 @@ from poker.hands import halves, hand_type
 from poker.house import GAMES as HOUSE_GAMES, HouseTable, Round, cover as house_cover, WAITS
 from poker.menu import Build, Docket, Like, MenuTable, Name as MixName
 from poker.taste import TasteTable
-from poker.recipes import LONGEST
+from poker.recipes import LONGEST, NOW_NAMED
 from poker.peel import BIG_POT, PAUSE, PeelTable, peels
 from poker.watch import Watcher, WatchTable
 
@@ -3705,7 +3705,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
         state["names_next"] = self.new_settings.get("names")
         if self.flip and self.flip.get("game") and self.flip["game"] not in (*READY, RANDOM):
             state["flip"], state["flip_game"] = {**self.flip, "game": None}, self.flip["game"]
-        for key, new in (("own", own), ("dice", DICE), ("sohe5", {"sodrawbacc"}), ("auctions", AUCTIONS)):
+        for key, new in (("named_since", set(NOW_NAMED.values())), ("own", own), ("dice", DICE), ("sohe5", {"sodrawbacc"}), ("auctions", AUCTIONS)):
             games, index = state["games"], state["game_index"]
             if set(games) & set(new):
                 state[key] = [games, index]
@@ -3727,7 +3727,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
 
     @classmethod
     def load(cls, state: dict, hand: dict | None, clock: Clock, now: float) -> "Table":
-        t, stored = cls(clock), state
+        t, stored = cls(clock), (state := _renamed(state))
         # These are missing from tables stored by older versions.
         state = {"gone": [], "starting_stack": t.starting_stack, "hand_number": 0, "log_id": t.log_id, "seq": 0,
                  "events": [], "online": [], "run_twice": t.run_twice, "asked": None, "flip": None, "roll": t.roll, "peel": t.peel, "peeling": None,
@@ -3741,7 +3741,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
                  "pay_to_see": False, "see": None, "seen": dict(NOTHING_SEEN), "pictures": {}, "unpictured": [],  # the host of a table from before turns pay to see on
                  # Until Dec 28 2026 every limit was one that the host had agreed to.
                  "credits": {p["id"]: p["limit"] for p in state["people"] if p.get("limit")}, **state}
-        for key in ("auctions", "sohe5", "dice", "own"):  # the longest list last
+        for key in ("auctions", "sohe5", "dice", "own", "named_since"):  # the longest list last
             if key in state:
                 state["games"], state["game_index"] = state[key]
             if f"{key}_next" in state:
@@ -3772,6 +3772,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
             t.games = [*READY, *(g for g in t.games if g not in READY)]
             t.game_index = t.games.index(now_on)
         t.people = {p["id"]: Person(**p) for p in state["people"]}
+        t.own_names = {key: name for key, name in t.own_names.items() if key not in READY}
         t.pictures = {pid: face for pid, face in t.pictures.items() if face in get_args(Face)}
         for pid in t.people:
             t.people[pid].stack -= t.aside.get(pid, 0)
@@ -3814,6 +3815,15 @@ LAST = ("back", "left_at", "free")  # of a ledger line: what its person comes ba
 
 _FIRST_GAMES = {"nlhe", "plo", "plo5", "plo6", "tictac", "drawmaha", "omahabac", "omahajack", "drawmabacc", "drawmajack"}  # every game there was before double boards
 _SECOND_GAMES = {"pineapple", "sohe", "drawmaha49", "tictacbacc"}  # and those that came with them. Later versions store what they know
+
+
+def _renamed(x):
+    """What was stored, with the names of today for games that people put together before they had one."""
+    if isinstance(x, dict):
+        return {NOW_NAMED.get(k, k): _renamed(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_renamed(v) for v in x]
+    return NOW_NAMED.get(x, x) if type(x) is str else x
 
 
 def _older(games: list[str], new) -> list[str]:

@@ -28,6 +28,8 @@ const STREETS = "Three cards on the board, bet, a fourth, bet, a fifth, bet.";
 const RULES = {
   auction: [...AUCTION("one card"), HOLDEM, "Best five of your two cards and the board win.", "You can bet everything at any time. Who is all in with a bid still picks, and plays for all bids."],
   auctionplo: [...AUCTION("three cards"), HOLDEM, TWO, POT, "Who is all in with a bid still picks, and plays for all bids."],
+  auctionbacc: [...AUCTION("four cards"), ...DRAW.slice(1), "The pot is split in three.", "One part for the best Omaha hand: exactly two of your cards and three from the board.", "One part for the best five cards in hand, without the board.",
+    "One part for baccarat, with the three cards your Omaha hand does not use.", ...BACC, REUSE("5 players or more"), POT, "Who is all in with a bid still picks, and plays for all bids."],
   crayfish: ["You get four cards.", "Bet, all five cards on the board, bet, a die, bet, a second die, bet.", "Each die takes out the board card with its number, from the left. 6: none.",
     "A card that is out lies face down. The same number again takes nothing more, so three to five cards are left.", TWO, POT, "When everybody is all in, the hands open first and then the dice are thrown."],
   nlhe: ["You get two cards.", HOLDEM, "Best five of the seven cards win.", "You can bet everything at any time."],
@@ -79,7 +81,7 @@ export function told(game) {
     ...(draws ? [REUSE("4 players or more")] : []), POT];
 }
 /** The one or two lines that make a game different from what somebody knows, for the first time they are dealt it. Hold'em needs none. Short ones: on a small phone they stand beside a seat. */
-const FIRST = { auction: [2, 3], auctionplo: [2, 3], crayfish: [2, 4], pineapple: [2, 5], plo: [2, 3], plo5: [2, 3], plo6: [2, 3], sohe: [1], sobacc: [2, 3], sojack: [2, 3], sodraw: [2, 3], sodrawbacc: [2, 3], tictac: [2, 3], tesseract: [2, 3], drawmaha: [5, 7], drawmaha49: [5, 7], pass49: [1, 6], omahabac: [2, 4], omahajack: [2, 4], drawmabacc: [5, 8], drawmajack: [5, 8], tictacbacc: [5, 8] };
+const FIRST = { auction: [2, 3], auctionplo: [2, 3], auctionbacc: [2, 3], crayfish: [2, 4], pineapple: [2, 5], plo: [2, 3], plo5: [2, 3], plo6: [2, 3], sohe: [1], sobacc: [2, 3], sojack: [2, 3], sodraw: [2, 3], sodrawbacc: [2, 3], tictac: [2, 3], tesseract: [2, 3], drawmaha: [5, 7], drawmaha49: [5, 7], pass49: [1, 6], omahabac: [2, 4], omahajack: [2, 4], drawmabacc: [5, 8], drawmajack: [5, 8], tictacbacc: [5, 8] };
 export function firstLines(game) {
   const own = !FACTS[game] && recipeOf(game);
   return own ? [sentenceOf(own).split(". ")[0].replace(/\.?$/, "."), potOf(own)] : FIRST[game]?.map((i) => told(game)[i]);

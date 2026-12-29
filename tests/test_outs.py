@@ -14,7 +14,7 @@ from test_review import STATIC, node
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
 SPOTS = int(os.environ.get("SPOTS", 3))  # for each game and street
-AUCTIONS = {"auction": "nlhe", "auctionplo": "plo"}  # the same showdown
+AUCTIONS = {"auction": "nlhe", "auctionplo": "plo", "auctionbacc": "drawmabacc"}  # the same showdown
 OFFERED = [g for g in PARTS if g != "tesseract"]
 SETTLED = {"draw", "points", "few"}
 

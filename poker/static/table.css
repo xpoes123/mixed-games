@@ -287,10 +287,11 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
     .msg.low.up{font-size:13px;translate:-50% min(0px,calc(36px - 100%))} /* the question of a flip under a tall board: into the gap, not down behind your cards */
     .msg.low:has(small){translate:-50% calc(var(--lift,0) * -1px)} /* off your cards, which are right below: lift() */
     .stage.hush:has(.mark.lines) .msg{font-size:13px} /* between two open fans of seven */
+    .msg.tight{font-size:13px;line-height:1.1} /* a long name under a tall board: smaller, not down on your cards */
     .stage.hush .msg.low,.msg.news{translate:-50% calc(1.2em - 100%)} /* a second line goes up: the roll's bar, or your cards, are right below */
     .card.fan .r{font-size:calc(var(--w)*.46)}.card.fan .r.ten{transform:scaleX(.62)}
     /* sizing a raise: hidden until Raise is pressed, then it lies over the foot of the table and the table does not move */
-    .rollit{padding:0 10px;font-size:14px}&:has(.rollit:not([hidden])):not(:has(.bar:is(.sizing,.mixing))) .made{padding-right:108px;text-align:left}&.split:has(.rollit:not([hidden])):not(:has(.bar:is(.sizing,.mixing))) .made{font-size:12px;line-height:12px}
+    .rollit{height:38px;padding:0 10px;font-size:14px}&:has(.rollit:not([hidden])):not(:has(.bar:is(.sizing,.mixing))) .made{padding-right:108px;text-align:left}&.split:has(.rollit:not([hidden])):not(:has(.bar:is(.sizing,.mixing))) .made{font-size:12px;line-height:12px}
     .size{display:none}.pills button{flex:1 1 0;font-size:16px}
     .bar.sizing .size{display:grid;gap:4px;position:absolute;left:0;right:0;bottom:calc(100% - 4px);padding:8px 12px 0;background:var(--room);z-index:41}
     .bar.sizing .go{grid-template-columns:1fr 2.6fr}.bar.sizing .shut{display:block}.bar.sizing :is(.a.fold,.a.call){display:none}

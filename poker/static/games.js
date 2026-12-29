@@ -42,6 +42,7 @@ const WORDS = {
   plo6: { kin: "Six cards. You must use two of them, and three from the board.", ex: { you: `${FIVE} Qh`, board: BOARD, use: [FLUSH] } },
   auction: { kin: "Hold'em, but you get one card and bid for the pick of the others.", ex: { you: "As Js", board: BOARD, use: [FLUSH] } },
   auctionplo: { kin: "Omaha, but you get three cards and bid for the pick of the fourth.", ex: { you: "As Js 7d 4h", board: BOARD, use: [FLUSH] } },
+  auctionbacc: { kin: "Drawmabacc, but you get four cards and bid for the pick of the fifth.", ex: { you: FIVE, board: BOARD, use: [FLUSH, PAIR, EIGHT] } },
   crayfish: { kin: "Omaha with the whole board at once. Two dice can each take a card out of it.", ex: { you: "As Js 7d 4h", board: BOARD, use: [FLUSH] } },
   tictac: { kin: "Omaha on a square. Two of yours, and three in one line.", ex: { you: "As Js 7d 4h", board: SQUARE, use: [LINE] } },
   tesseract: { kin: "Tic Tac on a bigger square. Any three next to each other in a line.",

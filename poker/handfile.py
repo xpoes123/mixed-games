@@ -18,7 +18,7 @@ from pokerkit import state as ops
 
 from poker.engine import AUTOMATIONS, LIMITS as STRUCTURES, NUMBERS, Hand, _State, cut_pots, paid, rake_shares
 from poker.games import CAP, GAMES as ENGINE_GAMES, flip_streets, game as game_of, name_of, playable
-from poker.recipes import LONGEST
+from poker.recipes import LONGEST, NOW_NAMED
 from poker.hands import describe, halves, hand_type
 
 VERSION = 1  # what is written, unless the hand needs a newer word. 2: a board run twice. 3: draws in turn, open cards, HANDS_3. 4: bomb pots. 5: three parts. 6: HANDS_6. 7: discard. 8: cents. 9: straddles. 10: split. 11: two boards all along. 12: HANDS_12. 13: HANDS_13. 14: HANDS_14. 15: not used any more. 16: pass. 17: rake. 18: an auction. 19: a die. 20: HANDS_20, four parts. 21: HANDS_21. 23: dice bombs
@@ -222,9 +222,10 @@ def _read_game(o, v=3):
     if g["cap"] is not None and g["limit"] != "fixed":
         fail("game.cap: only a fixed game has a cap")
     base = g["key"].split("_")[0]
-    if "-" in base and not playable(base):
+    if "-" in base and not playable(NOW_NAMED.get(base, base)):
         fail("game.key: no game is made of these parts")
-    known = GAMES.get(g["key"]) or v > 21 and playable(g["key"]) and rules_of(g["key"], g["name"])
+    key = NOW_NAMED.get(g["key"], g["key"])
+    known = GAMES.get(g["key"]) or v > 21 and playable(key) and {**rules_of(key, g["name"]), "key": g["key"]}
     if known and known != g and not (g["key"] == "auctionplo" and {**known, "lots": 3} == g) and not (v < 21 and OLD.get(g["key"]) == g):  # so it was for a few hours: three cards were picked at once
         fail(f"game: these are not the rules of {g['key']}; a variant needs its own key")
     return g

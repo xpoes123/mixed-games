@@ -2,7 +2,7 @@
 
 `from poker.games import GAMES, ORDER, Stakes` and `from poker.engine import Hand, IllegalAction`
 
-- `ORDER` = `["td27", "lhe", "o8", "razz", "stud", "stud8", "nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "sobacc", "sojack", "sodraw", "sodrawbacc", "auction", "auctionplo", "crayfish", "tictac", "tesseract", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc", "pass49"]`. `GAMES[key]["name"]` is the display name.
+- `ORDER` = `["td27", "lhe", "o8", "razz", "stud", "stud8", "nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "sobacc", "sojack", "sodraw", "sodrawbacc", "auction", "auctionplo", "auctionbacc", "crayfish", "tictac", "tesseract", "drawmaha", "drawmaha49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc", "pass49"]`. `GAMES[key]["name"]` is the display name.
 - **What can be played is every recipe whose parts go together (docs/MIX.md): the games with a name, `READY`, and those that people put together, by their key, like `s5-9-draw-five`.** `games.game(key)` has the facts of any of them (seats, two boards, the draw ...);
   the sets `READY`, `SEATS`, `DOUBLE`, `ONCE`, `SPLITS` are the same facts for the named ones only, for tests and tools. Any other key raises `ValueError("game not ready")`. Everything below about limit, stud and draw games is the planned shape, coded but not tested.
 - `Stakes(small_bet=20, ante=4, bring_in=5, small_blind=5, big_blind=10)`. Whole chips.

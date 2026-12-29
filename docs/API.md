@@ -2,7 +2,7 @@
 
 What the browser sends and gets. Card, legal and hand shapes come from docs/ENGINE.md; everything needed for a UI is repeated here.
 Games open now: `nlhe` No Limit Hold'em, `pineapple` Crazy Pineapple, `plo` Pot Limit Omaha, `plo5` 5-Card Pot Limit Omaha, `plo6` 6-Card Pot Limit Omaha (exactly two from
-the hand and three from the board, as in `plo`), `sohe` Simultaneous Omaha Hold'em and with seven cards `sobacc` SOHE Omahabac, `sojack` SOHE Omahajack, `sodraw` SOHE Drawmaha and `sodrawbacc` SOHE Drawmabacc, `auction` Auction Hold'em, `auctionplo` Auction Omaha, `crayfish` Crayfish, `tictac` Tic Tac Tomaha, `tesseract` Tic Tac Tesseract, and six split pot games with five cards each: `drawmaha` Drawmaha, `drawmaha49` Drawmaha 49, `omahabac` Omahabac,
+the hand and three from the board, as in `plo`), `sohe` Simultaneous Omaha Hold'em and with seven cards `sobacc` SOHE Omahabac, `sojack` SOHE Omahajack, `sodraw` SOHE Drawmaha and `sodrawbacc` SOHE Drawmabacc, `auction` Auction Hold'em, `auctionplo` Auction Omaha, `auctionbacc` Auction Drawmabacc, `crayfish` Crayfish, `tictac` Tic Tac Tomaha, `tesseract` Tic Tac Tesseract, and six split pot games with five cards each: `drawmaha` Drawmaha, `drawmaha49` Drawmaha 49, `omahabac` Omahabac,
 `omahajack` Omahajack, `drawmabacc` Drawmabacc, `drawmajack` Drawmajack, and `tictacbacc` Tic Tac Drawmabacc, the same with a square. And `pass49` Omaha 49 Pass, with five cards that go round.
 The API does not change when the others arrive; `complete` is already in it.
 
@@ -221,7 +221,7 @@ the ones for Hold'em. Everybody sees `{"type": "split", "seat": 1}` in the log a
 `omaha`, `holdem` and then the other ones of that game, in this order. After the flop betting of `sodraw` and `sodrawbacc` there is a draw as in `drawmaha`, but `legal.draw` has `"from": 2`: the positions
 in `cards` start there, and an earlier one is `bad_cards`. The two always come first. No double board in these two.
 
-**The auction** in `auction` and `auctionplo` comes on the street `"preflop"`, before the betting. `hand.auction` is there for the whole hand and missing in other games and in a flip:
+**The auction** in `auction`, `auctionplo` and `auctionbacc` comes on the street `"preflop"`, before the betting. `hand.auction` is there for the whole hand and missing in other games and in a flip:
 `{"phase": "bids", "most": 200, "said": [1], "bids": null, "tied": false, "lots": [{"cards": [...], "seat": null}, ...], "deadline": 1798334260595}`.
 - `phase`: `null` while cards are dealt, `"bids"`, `"picks"`, `"look"` (all picks lie open), `"over"`. `most`: the highest bid. `said`: who has bid. `lots`: the open cards, players + 1 of them, each in a list `cards` of its own; `seat`: who took it.
   `lots` is `null` from `"over"` until `hand.done`: the picks are nobody's to know. `deadline` counts for `"bids"` and `"look"`; a pick has `timer`.
@@ -637,7 +637,7 @@ If your connection is slow, states in between are skipped. For animation and sou
 | `hand.kind` | `"flip"` for a flip, missing for every other hand. In `history` too |
 | `hand.roll` | only in a hand that ended with a roll, also in `history`: `{"seat": 0, "call": 40, "roll": 71, "picked": "fold"}`. Then `cards` of everybody who was still in are open, also of who folded by the roll or is `mucked`; `folded`, `shown` and `mucked` say what the hand itself did. Hands the showdown did not show are in `shown` too |
 | `run_twice` | `null`, or while it is asked `{"seats": [0, 2], "deadline": 1798334240595, "twice": [2], "yours": null}`: the seats asked, when no answer becomes no, the seats that said twice so far, and your own answer, `null`, `true` or `false`. `yours` is there only if you are asked. After a restart the deadline moves, at least 10 seconds from then |
-| `hand.auction` | only in `auction` and `auctionplo`, also in `history`: see The auction |
+| `hand.auction` | only in `auction`, `auctionplo` and `auctionbacc`, also in `history`: see The auction |
 | `hand.dice` | only in `crayfish`, also in `history`: see The dice in Crayfish |
 | `bid` | only for who is in the hand, while bids are open: see The auction |
 | `hand.boards` | only in a hand run twice, also in `history`: `[run 1, run 2]`, two lists of cards. Shared cards are in both; run 2 starts to grow when run 1 is complete. `hand.board` is run 1 |
