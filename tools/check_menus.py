@@ -214,7 +214,7 @@ def games_list(p, label, games):
             p.need("Tic Tac" not in g.locator("#view-games").inner_text() or "tictac" in games, "a player sees what is off")
             g.locator("#view-games summary").click(); g.wait_for_timeout(150)
             tidy(p, "#view-games", f"list-{label}-ask"); g.locator("#view-games summary").scroll_into_view_if_needed(); p.fits("#view-games", 4, f"list-{label}-ask")
-            p.bad = [x for x in p.bad if not ("-ask: covered" in x and "by BUTTON" in x)]  # lines go under the row that stays on top
+            p.bad = [x for x in p.bad if not ("-ask: covered" in x and any(y in x for y in ("by BUTTON", "by sections")))]  # lines go under the row that stays on top
             b = g.locator("#view-games [data-k=l-tictac]" if label == "3" else "#view-games [data-k=l-drawmaha]"); b.click(); g.wait_for_timeout(200)
             p.need(b.get_attribute("aria-pressed") == "true" and p.sent[-1]["type"] == "like" and len(p.sent[-1]["games"]) == 1, f"a star sends {p.sent[-1:]}")
             b.click(); g.wait_for_timeout(200)

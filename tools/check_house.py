@@ -543,7 +543,7 @@ def main():
                 if name.startswith("choose"):
                     b.g.wait_for_selector(".question:not([hidden])", timeout=8000)
                     if name.endswith(("-bank", "-debt")):
-                        b.g.click(".question .tile[data-id=blackjack]" + (" >> nth=1" if "baccarat" in name else ""))
+                        b.g.click(f".question .tile[data-id={'baccarat' if 'baccarat' in name else 'blackjack'}]")
                         if not b.g.inner_text(".question .ev").startswith("EV about 0"):
                             found_ev.append("no word about the bank's average gain")
                     if name.endswith("-wait") and b.g.locator("[aria-label='Be the bank'] button:disabled:has-text('in 2 orbits')").count() != 2:
