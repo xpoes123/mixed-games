@@ -121,13 +121,13 @@ def page(r: dict) -> str:
     def was(key, show=str): return lambda x: show(x["before"][key]) if x["before"] and x["before"].get(key) is not None else "new" if not x["before"] and r["before"] else ""
 
     counts, medians = (("Times", lambda x: x["count"]), ("Before", was("count"))), (("Median", lambda x: ms(x["median_ms"])), ("Slowest tenth", lambda x: ms(x["slowest_tenth_ms"])), ("Median before", was("median_ms", ms)))
-    turns, lost = r["turns"], r["lost_connection"]
+    turns, lost, most = r["turns"], r["lost_connection"], min(20, (len(r["used"]) + 1) // 2)
     return "".join(["<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width'><meta name=robots content=noindex><title>How the table is used</title>",
         f"<style>{CSS}</style><h1>How the table is used</h1><p>Evening of {e(r['evening'])}: {r['people']} people.",
         f" Before: {e(r['before'])}, {r['people_before']} people." if r["before"] else " No evening before it.", f" Fainter lines, marked (few), come from fewer than {FEW} people.</p>",
         table("Slowest steps", f"From the question to the answer. Turns: {turns['decided']} decided, {turns['decided_ahead']} decided ahead, {turns['ended_without_them']} ended without them.", "steps", ("Times", lambda x: x["times"]), *medians),
-        table("Most used", f"Pressed, by how many people. {r['unnamed_presses']} more presses were on buttons without a name in ux.js.", r["used"][:20], *counts),
-        table("Least used", "Of those that were pressed at all.", r["used"][20:][::-1][:15], *counts),
+        table("Most used", f"Pressed, by how many people. {r['unnamed_presses']} more presses were on buttons without a name in ux.js.", r["used"][:most], *counts),
+        table("Least used", "Of those that were pressed at all.", r["used"][most:][::-1][:15], *counts),
         f"<p>Never pressed: {e(', '.join(r['never']) or 'nothing')}. Never opened: {e(', '.join(r['never_opened']) or 'nothing')}.</p>",
         table("Opened and left", "Closed with nothing done. For players, ledger, chat, log and hands that is normal.", "places", ("Opened", lambda x: x["times"]), ("Left", lambda x: x["left"]), ("Left before", was("left")), ("Open for", lambda x: ms(x["median_ms"]))),
         table("Refused", "What the server said no to.", "refusals", *counts), table("Pressed in vain", "Switched off, or not a button.", "dead", *counts), table("Errors", f"In release {e(', '.join(r['releases']))}.", "errors", *counts),
