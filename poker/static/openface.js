@@ -83,6 +83,7 @@ function standing(m) {
     : [["", "Points to the stop loss:"], ...m.people.map((p, i, all) => [who(p), ` ${Math.max(0, m.stop + p.points)}${i < all.length - 1 ? "," : ""}`])];
   if (stood === (stood = JSON.stringify(L))) return;
   stops.classList.toggle("over", !!m.over);
+  stops.classList.toggle("long", m.over?.why === "stop" && L.flat().join("").length > 58); // on a phone the amounts say who that was
   stops.replaceChildren(...L.flatMap(([name, more]) => [el("span", { class: /^you$/i.test(name) ? "all" : "" }, name && el("b", {}, name), more), " "]));
   if (m.over && !first) text(live, `Match over. ${stops.textContent}`);
 }

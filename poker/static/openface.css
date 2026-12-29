@@ -20,6 +20,7 @@
 #openface .again { line-height: 17px; }
 #openface .again small { display: block; font-size: 12px; line-height: 14px; font-weight: 600; color: #0d0e10b0; }
 @media (orientation: landscape) and (max-height: 480px) { #openface .after { padding-bottom: 2px; } }
+@media (max-width: 480px) { #openface .stops.long span:first-child { display: none; } }
 @media (max-width: 400px) { #openface .after { gap: 6px; } #openface .after .btn { padding: 0 11px; } }
 @media (min-width: 900px) and (min-height: 600px) { #openface .stops { font-size: 15px; } }
 #openface .door { grid-row: 3; }
