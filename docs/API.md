@@ -43,7 +43,7 @@ run splits its half of the pot like this.
 ## Which screen to show
 `GET /api/t/{code}` answers `{"status", "title", "host", "watch"}` and nothing more, but `sides` at a table with side games, unless declined: `{"cents": false, "games": [<as in state.sides.asked>]}`. Show it to whoever asks for a seat, and send the `terms` of each as `sides` with the request: with the seat they are in. Without it they are asked at the table, and get no cards before. `host` is the host's display name. `watch`: people may watch at this table, so offer it. One exception: the browser of somebody who left with chips also gets `back`: `{"stack", "cents"}`, what
 they will sit down with (`cents`: counted in hundredths), or `stack` `null` while the hand they left in still runs. Then do not ask them for a buy-in.
-When the game is over there is `done` too: `{"at"}`, for a browser that had a seat also `ledger`, `paid`, `cents` and `you` (the `person` of its own lines), and for everybody who was here `next`, the code of the table that came after, if there is one.
+When the game is over there is `done` too: `{"at"}`, for a browser that had a seat also `ledger`, `payments`, `cents` and `you` (the `person` of its own lines), and for everybody who was here `next`, the code of the table that came after, if there is one.
 
 | status | meaning | show |
 |---|---|---|
@@ -530,10 +530,13 @@ is over goes on as usual. Error `invalid` before the first hand and at a practic
 are used up, also with the right one. `forbidden` at a practice table. 5, then 1 every 30 seconds. It takes a tenth of a second or more. The table is not told.
 **`unlock_pin`** `{"id": 31, "type": "unlock_pin", "person": "c96fe4c7b93eb33c"}`: clears a locked PIN, see `pin_locked`.
 
-**`finish`** (host) `{"id": 61, "type": "finish", "on": true}`: ends the game, after the hand that runs and once its end has been seen. Open requests, rebuys and a waiting flip are dropped, chips set aside for a side game go back. Then every other command gives `done`, but `paid`, `chat`, `move`, `move_answer`, `set_pin` and `unlock_pin`.
-`false` takes it back, also when it is over: the table is then paused, and the ticks are gone. `invalid` before the first start and at practice tables.
+**`finish`** (host) `{"id": 61, "type": "finish", "on": true}`: ends the game, after the hand that runs and once its end has been seen. Open requests, rebuys and a waiting flip are dropped, chips set aside for a side game go back. Then every other command gives `done`, but `paid`, `unpaid`, `chat`, `move`, `move_answer`, `set_pin` and `unlock_pin`.
+`false` takes it back, also when it is over: the table is then paused. Payments stay. `invalid` before the first start and at practice tables.
 
-**`paid`** `{"id": 62, "type": "paid", "payer": "Leo", "to": "Maya", "amount": 120, "paid": true}`: ticks a payment off, or takes the tick away. Only when the game is over, and only by who pays or gets it (`forbidden`). The names are those of the ledger, or `"the rake"`. Who pays whom is worked out by the page (`settle` in static/panel.js), which shows the ticks that fit.
+**`paid`** `{"id": 62, "type": "paid", "payer": "c96fe4c7b93eb33c", "to": "9c40d0b4f9c16bb9", "amount": 120, "seen": 0}`: writes down a payment that was made. `payer` and `to` are the `person` of two ledger lines (`"rake"` is one, once there is some). At any time, also when the game is over. Only the payer, the receiver, the host or the co-host (`forbidden`).
+`amount` up to 1,000,000,000. `seen`: how many payments from this payer to this receiver the page shows; if there are others by now, `payments_changed`, so that two people do not write down the same one. `payments_full`: there are 60. `invalid` at a practice table.
+**`unpaid`** `{"id": 63, "type": "unpaid", "payment": "5b0c..."}`: takes one back, by the same people. `payments_changed`: it is gone already.
+No line of the ledger changes. Who still pays whom is worked out by the page (`settle` in static/panel.js).
 
 If the host has been away 5 minutes and there is no co-host, the longest-seated connected player finds `start` and `pause` in
 `you.can`. They can pause and resume, not start a table that never started.
@@ -551,7 +554,7 @@ browser is `watching`, and connecting again brings them back. Name and PIN work 
 **`take_host`** `{"id": 48, "type": "take_host"}`: only in `you.can` of one person, once the host has not been here for 24 hours in a row: the co-host if they are connected, else the longest-seated connected player. They are host at once. The table log and the game log tell it.
 
 ### Watching
-Who watches uses the same socket and gets the same `state`, with `you` = `{"id", "name", "watching": true, "can": ["chat", "ask_seat", "move", "leave", "wait"], "asked": false, "wait": null, "back": null}` (`back` as in the answer to a stranger: what they left their seat with and will sit down with) with `ledger` (without `side`; `"mine": true` on a line of their own from before, which is the only place where that key stands), and without what is for players: no `rebuys`, `bankrolls`, `requests`,
+Who watches uses the same socket and gets the same `state`, with `you` = `{"id", "name", "watching": true, "can": ["chat", "ask_seat", "move", "leave", "wait"], "asked": false, "wait": null, "back": null}` (`back` as in the answer to a stranger: what they left their seat with and will sit down with) with `ledger` (without `side`; `"mine": true` on a line of their own from before, which is the only place where that key stands) and `payments`, and without what is for players: no `rebuys`, `bankrolls`, `requests`,
 `pin_locked` or `legal`, and no `yours` anywhere. All cards that are not open to the whole table are `{"down": true}`. They may send only what `can` lists: `chat`, `move` and `leave` as above, and
 **`wait`** `{"id": 57, "type": "wait", "do": "sit"}`, `"pass"` or `"off"`: on the wait list, see `you.wait`. `sit` and `pass` only while a seat is kept for them, else `seat_gone`.
 **`ask_seat`** `{"id": 45, "type": "ask_seat", "stack": 1000, "limit": 5000, "note": "one more hour"}`: the usual request for a seat, in the table's own unit, all three optional, and `sides`, the terms of `state.sides.asked` that the page has told them of. `you.asked` is `true` until it is answered. After a yes the next `state` on the
@@ -618,7 +621,7 @@ If your connection is slow, states in between are skipped. For animation and sou
 | `news` | `null`, or what the host changed last of what is on, `{"number", "person", "name", "was", "will", "next"}`: `was` and `will` have only the settings that differ, of `side`, `side_amount`, `squids`, `bounty_card`, `hot_streak`, `rake`, `rake_cap`, `bomb`, `double`, `house`, `straddle`, `flips` and `stakes`. `next`: it starts with the next hand. `number` grows with each; several changes for the same hand, or within 20 seconds, are one. In memory only |
 | `you.bought` | `null`, or how your last chips came: `{"number", "why", "asked", "amount"}`, `why` `"rebuy"`, `"match"` or `"top_up"`. `amount` may be less than `asked`, also 0. In memory only |
 | `last_round` | `null`, or `{"at", "hands", "over"}`: called at `at`, so many hands after the one that runs. `over`: it has been played, and `table.status` is `"paused"`; the page opens the ledger once. For everybody, also who watches |
-| `done` | `null`, or `{"at", "over", "next"}`: the host has ended the game (`finish`). `over` `false`: the last hand is still played, or its end shown. `true`: since `at` nothing moves any more, `table.status` is `"paused"`, and `you.can` lists what is left. `next`: there is a table after it. With a seat also `paid`: `[{"payer", "to", "amount"}]`, the payments ticked off |
+| `done` | `null`, or `{"at", "over", "next"}`: the host has ended the game (`finish`). `over` `false`: the last hand is still played, or its end shown. `true`: since `at` nothing moves any more, `table.status` is `"paused"`, and `you.can` lists what is left. `next`: there is a table after it. |
 | `you.put_out` | `null`, or the name of the host who sat you out. `null` again when you are back in or say `sit_out` yourself |
 | `you.move_request` | `null` or `{"request": "...", "until": 1798334260595}`: ask "Is this you on a new device?" |
 | `people` | in seat order. `picture`: null, the name of a drawn face, or the id of a photo to get by HTTP; an id never changes what it shows. `connected` turns false only after 5 seconds without any socket, so a phone that changes network does not flicker. `away`: `sitting_out`, and only because their time ran out. `left`: gone, seat held until the hand ends. `leaving`: only there if they said when they must go, in ms; it stays when that time is over. `leaving_hands`: the same in hands, those after the one that runs. 0: this is the last, -1: they have been played. Never both. `stack`: chips behind, bets already taken off. 0 means broke or all in: offer `rebuy` when no hand is running or they are not in it |
@@ -627,6 +630,7 @@ If your connection is slow, states in between are skipped. For animation and sou
 | `full` | no seat is free for somebody new: whoever the host lets in now goes on that list |
 | `you.wait` | only for who watches: `null`, or `{"place": 2, "until": null}`, their own place on it. `until`: a seat is kept for them until then, and they answer with `wait` |
 | `ledger` | everyone who ever sat, see below. The sum of `net` is always 0. `side`, only when there is some: the part of `bought_in` that paid for side games and rounds with a bank |
+| `payments` | who already paid whom, oldest first: `[{"id", "payer", "to", "amount", "by"}]`. `payer` and `to`: `person` of a ledger line as they are now. `by`: the name of who wrote it down, `null` for ticks of older versions. For everybody who is sent `ledger` |
 | `rebuys` | open and approved-but-waiting requests, oldest first: `{"person", "name", "amount", "at", "approved", "limit", "match", "outside"}`. `match`: `null`, or the person they want to match. `outside`: `null`, `"below"` or `"above"` the host's limits (in `requests` too). Host and co-host see all, a player only their own, so for them it is `[]` or one entry |
 | `menu` | `counts`: hands of each game that are over, flips not counted, rounds with a bank counted. `usual`: the entries of the menu, most played first, from 20 hands on; the order changes once per orbit at most. For everybody, also who watches |
 | `docket` | **host only**: `table.games` as it is from the next hand on |
@@ -752,6 +756,7 @@ There is no message for these, on purpose. Keep the choice in the page, and when
 | `last_game` | socket | see `docket` |
 | `side_stale` | socket | see `side_answer` |
 | `rebuy_open` `no_rebuy` `too_many_chips` `below_bought_in` `own_limit` `limit_in_play` `buy_full` `buy_range` `no_match` `rebuy_waits` `comes_back` | socket | see `rebuy`, `rebuy_answer` and `bankroll` |
+| `payments_changed` `payments_full` | socket | see `paid` |
 | `own_choice` `no_line` | socket | see `put_in`, `merge` |
 | `no_flip` `flip_nobody` `flip_open` `flip_too_big` `flip_short` `flip_wait` | socket | see the flip messages |
 | `watch_full` | socket | 10 people are watching, all of them connected |

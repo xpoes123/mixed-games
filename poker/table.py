@@ -16,7 +16,8 @@ from typing import Annotated, Any, Literal, get_args
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from poker.buying import BuyTable
-from poker.done import AFTER, WATCH_AFTER, DoneTable, Finish, Paid
+from poker.done import AFTER, WATCH_AFTER, DoneTable, Finish
+from poker.payments import Paid, PaymentsTable, Unpaid
 from poker.evening import EveningTable, LastRound, Leaving
 from poker.engine import CARDS, Hand, IllegalAction
 from poker.games import AUCTIONS, DICE, RANDOM, READY, Stakes, can_straddle, draw_game, game as game_of, name_of, playable
@@ -654,7 +655,8 @@ COMMANDS: dict[str, tuple[str, type[Msg]]] = {
     "lock": ("host", Lock),
     "last_round": ("host", LastRound),
     "finish": ("host", Finish),
-    "paid": ("member", Paid),
+    "paid": ("member", Paid),  # payer, receiver, host or co-host
+    "unpaid": ("member", Unpaid),
     "unlock_pin": ("host", Target),
     "take_host": ("heir", Empty),
 }
@@ -663,7 +665,7 @@ WATCH_COMMANDS: dict[str, type[Msg]] = {"chat": Chat, "ask_seat": AskSeat, "take
 
 
 # And what the host may besides while they have no seat: everything that is not a player's own.
-HOST_TOOLS = {k for k, (need, _) in COMMANDS.items() if need not in ("member", "heir")} | {"flip_cancel", "paid", "set_pin"}
+HOST_TOOLS = {k for k, (need, _) in COMMANDS.items() if need not in ("member", "heir")} | {"flip_cancel", "paid", "unpaid", "set_pin"}
 # All that whoever stands in for a host who has gone may do for them.
 STAND_IN = {"approve", "decline", "rebuy_answer", "bankroll_answer"}
 
@@ -782,7 +784,7 @@ class Clock:
     alone: float = 60  # after this long without the person, no more hands are dealt at a practice table
 
 
-class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTable, DoneTable, PeelTable, WaitTable):
+class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTable, DoneTable, PaymentsTable, PeelTable, WaitTable):
     no, MOST = Refused, MAX_CHIPS
 
     def __init__(self, clock: Clock):
@@ -791,6 +793,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
         self._buying()
         self._taste()
         self._done()
+        self._payments()
         self._waiting()
         self.clock = clock
         self.people: dict[str, Person] = {}
@@ -1888,6 +1891,8 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
         entry = {"line": kept, "into": m.into, "added": not isinstance(into, Person), **({"side": n} if (n := self.side_in.get(m.line)) else {})}
         if entry["added"]:  # to undo which of the two was the last
             entry["last"] = {k: into[k] for k in LAST if k in into}
+        for x in self.merged[:max(0, len(self.merged) + 1 - MAX_GONE)]:  # too long ago to be undone
+            self._payments_follow(x["line"]["person"], x["into"])
         self.merged = [*self.merged, entry][-MAX_GONE:]
         self._join_lines(line, m.into, now, by=p.id)
         self._say(now, f"{p.name} joined two ledger lines: {line['name']} and {name}")
@@ -2132,6 +2137,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
         self.merged = [{**x, "line": {**x["line"], "stack": x["line"]["stack"] * 100, "bought_in": x["line"]["bought_in"] * 100,
                                                     **({"back": x["line"]["back"] * 100} if "back" in x["line"] else {})},
                          **({"last": {**x["last"], "back": x["last"]["back"] * 100}} if "back" in x.get("last", {}) else {})} for x in self.merged]
+        self.payments = [{**x, "amount": x["amount"] * 100} for x in self.payments]
         for q in self.requests.values():
             q["stack"], q["limit"] = min(MAX_CHIPS, worth(q["stack"])), q["limit"] and min(MAX_CHIPS, q["limit"] * 100)
         self._line_to_cents(worth, MAX_CHIPS)
@@ -2248,6 +2254,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
         self.gone = [*self.gone, line]
         if len(self.gone) > MAX_GONE:
             a, b = self.gone[:2]
+            self._payments_fold({a["person"], b["person"]})
             self.gone = [{"person": "earlier", "name": "Earlier players", "token": None,
                           **{k: a[k] + b[k] for k in ("bought_in", "stack")}}, *self.gone[2:]]
             self.merged = [x for x in self.merged if x["into"] not in (a["person"], b["person"])]
@@ -2293,6 +2300,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
         """The line `old` goes on as `new`, for good."""
         self.merged = [{**x, "into": new, "added": False} if x["into"] == old else x for x in self.merged]
         self._likes_follow(old, new)
+        self._payments_follow(old, new)
         self.browsers = {**{k: v for k, v in self.browsers.items() if k != old}, new: sorted({*self.browsers.get(new, []), *self.browsers.get(old, [])})}
 
     def _undoable(self) -> list[dict]:
@@ -2342,6 +2350,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
             return False
         self.gone = [g for g in self.gone if g is not line]
         self._change_line(who, off - (line["stack"] - line["bought_in"]), 0)
+        self._payments_follow(line["person"], who)
         self._record_snapshot(now)  # the log goes on from the right lines
         name = self.people[who].name if who in self.people else here[who]["name"]
         self._say(now, f"The ledger counted a line of {name} twice. It is right again")
@@ -3670,8 +3679,6 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
             **self._book_view(me, now),
         }
         view["sweats"] = self._sweats_for(me)
-        if view["done"]:
-            view["done"]["paid"] = self._paid_view()
         if view["house"]:
             view["house"] = self._house_view(me)
         elif self.hand and self._in_hand(me):
@@ -3709,6 +3716,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
         lets_in = self._lets_in(me, now)
         return {
             "ledger": self._ledger(),
+            "payments": self._payments_view(),
             "rebuys": [{"person": p.id, "name": p.name, "amount": p.rebuy["amount"], "at": _ms(p.rebuy["at"]),
                         "approved": p.rebuy["approved"], "limit": p.rebuy.get("limit"),
                         "match": max((q for q in self.people.values() if q is not p and q.token), key=self._has).id if p.rebuy.get("match") and len(self.people) > 1 else None,
@@ -3821,7 +3829,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
               "choice", "draw", "even", "liked", "choosing", "chooser", "orbit", "kept", "picked",
               "act_seconds", "pick_seconds", "bank_seconds", "bank_hands", "bomb", "bomb_dice", "bombing", "double", "doubling", "practice", "bots", "asleep", "cents", "straddle",
               "bounty_card", "hot_streak", "named", "streak", "side", "side_amount", "squids", "said", "on", "rake", "rake_cap", "raked", "round", "aside", "side_in", "raises", "throws", "flips", "flip_hands",
-              "house", "house_wait", "hosted", "side_bets", "house_next", "house_last", "house_past", "merged", "browsers", "put_out", "quiet", "missed", "sweat", "sweats", "runs", "credit", "credits", "coming", "passing", "closing", "done", "leaving", "leaving_hands", "going", "went", "counts", "usual", "likes", "like_names",
+              "house", "house_wait", "hosted", "side_bets", "house_next", "house_last", "house_past", "merged", "browsers", "put_out", "quiet", "missed", "sweat", "sweats", "runs", "credit", "credits", "coming", "passing", "closing", "done", "payments", "leaving", "leaving_hands", "going", "went", "counts", "usual", "likes", "like_names",
               "buy_min", "buy_max", "match", "tops", "pay_to_see", "see", "seen", "pictures", "unpictured", "waitlist")
 
     def dump(self) -> tuple[dict, dict | None]:
@@ -3833,6 +3841,8 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
             state["choice"] = "off"
         if state["random"][1]:
             state["new_settings"] = {**self.new_settings, "choice": "off"}
+        if self.done:
+            state["done"] = {**self.done, "paid": self._old_ticks()}
         # New games go beside the list as well: an older version cannot deal them, and plays the others. Each step is what the version before it knows.
         # Before the first of them there were no games that people put together.
         own = {g for g in (*self.games, *(self.new_settings.get("games") or [])) if g not in READY}
@@ -3875,7 +3885,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
                  "bomb": 0, "bomb_dice": "off", "bombing": False, "double": False, "doubling": False, "practice": False, "bots": [], "asleep": False, "cents": False, "straddle": False,
                  "bounty_card": 0, "hot_streak": 0, "named": None, "streak": None, "side": "off", "side_amount": 0, "squids": 0, "said": {}, "on": {}, "rake": 0, "rake_cap": 0, "raked": 0, "round": None, "aside": {}, "side_in": {}, "raises": {}, "throws": True, "flips": True, "flip_hands": 0,
                  "house": False, "house_wait": 3, "hosted": {}, "side_bets": False, "house_next": None, "house_last": None, "house_past": [],
-                 "merged": [], "browsers": {}, "put_out": {}, "quiet": [], "missed": {}, "sweat": True, "sweats": {}, "runs": {}, "credit": 0, "coming": {}, "passing": None, "closing": None, "done": None, "leaving": {}, "leaving_hands": {}, "going": {}, "went": {}, "own_names": {}, "build": "host", "counts": t.counts, "usual": t.usual, "likes": t.likes, "like_names": t.like_names, "buy_min": 0, "buy_max": 0, "match": True, "tops": {},
+                 "merged": [], "browsers": {}, "put_out": {}, "quiet": [], "missed": {}, "sweat": True, "sweats": {}, "runs": {}, "credit": 0, "coming": {}, "passing": None, "closing": None, "done": None, "payments": [], "leaving": {}, "leaving_hands": {}, "going": {}, "went": {}, "own_names": {}, "build": "host", "counts": t.counts, "usual": t.usual, "likes": t.likes, "like_names": t.like_names, "buy_min": 0, "buy_max": 0, "match": True, "tops": {},
                  "pay_to_see": False, "see": None, "seen": dict(NOTHING_SEEN), "pictures": {}, "unpictured": [], "waitlist": [], "kicked": [],  # the host of a table from before turns pay to see on
                  # Until Dec 28 2026 every limit was one that the host had agreed to.
                  "credits": {p["id"]: p["limit"] for p in state["people"] if p.get("limit")}, **state}
@@ -3911,6 +3921,10 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
             t.game_index = t.games.index(now_on)
         t.people = {p["id"]: Person(**p) for p in state["people"]}
         t.own_names = {key: name for key, name in t.own_names.items() if key not in READY}
+        if t.done:
+            ticks, t.done = t.done.get("paid", []), {k: v for k, v in t.done.items() if k != "paid"}
+            if "payments" not in stored:  # by a version that only had ticks
+                t._load_ticks(ticks)
         t.pictures = {pid: face for pid, face in t.pictures.items() if face in get_args(Face)}
         for pid in t.people:
             t.people[pid].stack -= t.aside.get(pid, 0)
