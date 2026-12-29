@@ -47,7 +47,7 @@ button.tile[aria-pressed=true] .liked { fill: #9a6b00; }
 .question .caps { gap: 6px; }
 .caps span { font-size: 14px; line-height: 1.15; font-weight: 600; color: var(--muted); }
 .caps button { flex: 1 1 auto; height: 44px; min-width: 44px; padding: 0 6px; border-radius: 8px; background: var(--surface-2); font-weight: 650; }
-.question .caps input[type=text] { flex: 1 1 64px; }
+.question .caps input[type=text] { flex: 1 1 64px; padding-inline: 6px; } /* four figures beside three sizes on a small phone */
 .doit { display: flex; gap: 6px; }
 .doit button:not(.btn), .random { position: relative; min-width: 44px; height: 44px; padding: 0 11px; border-radius: 8px; background: var(--surface-2); font-size: 14px; font-weight: 650; white-space: nowrap; }
 .doit button:disabled:not(.deal) { opacity: .4; cursor: default; }

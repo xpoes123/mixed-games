@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 import check_table
+import check_watch
 from check_table import FLIPS, MEASURE, READY, SAME, SIZES, Browser, Sim, sync_playwright
 from poker.games import FAMILY
 
@@ -147,13 +148,64 @@ def check(pw, name, out, mode):
     return bad
 
 
+def let(pw, name, out):
+    """Somebody proposes one, and the host lets them flip without being in it: from their seat, with fewer chips than it takes, with none, as the co-host, and as a host who only watches."""
+    bad, was = [], check_table.NAMES
+    for who in ("host", "short", "broke", "cohost", "watching"):
+        check_table.NAMES = LONG
+        try: s = Sim(6, stacks=[2000, 1240, 800, 3150, 450, 2000], blinds=(10, 20))
+        finally: check_table.NAMES = was
+        t, me = s.t, s.ids[0]
+        p = Browser(pw, name, status="watching" if who == "watching" else "member"); g, ev = p.g, p.g.evaluate; p.sim = s
+        need = lambda ok, why: ok or bad.append(f"let {who}: {why}")  # noqa: B023
+        does = lambda i, type, **m: (p.catch_up(), t.command(s.ids[i], {"type": type, **m}, s.now), t.tick(s.now), p.push(), g.wait_for_timeout(250))  # noqa: B023
+        while t.hand: s.act("fold")
+        if who in ("short", "broke"): t.command(me, {"type": "set_stack", "person": me, "stack": 137 if who == "short" else 0}, s.now)
+        if who == "cohost": t.command(me, {"type": "cohost", "person": s.ids[1]}, s.now); t.command(me, {"type": "transfer", "person": s.ids[1]}, s.now); t.command(s.ids[1], {"type": "cohost", "person": me}, s.now)
+        if who == "watching":
+            t.command(me, {"type": "watch"}, s.now); s.ids[0] = s.seen_by = t.host; t.set_online(t.host, True, s.now); s.view = lambda: check_watch.view(s)  # noqa: B023
+            does_it = t.command; t.command = lambda i, m, now: (t.watch_command if i in t.watchers else does_it)(i, m, now)  # noqa: B023
+        shown = lambda: [x.replace("\n", "") for x in g.locator(".pills button:visible").evaluate_all("L=>L.map(e=>[...e.childNodes].filter(x=>x.nodeName!='KBD').map(x=>x.textContent).join(''))")]  # noqa: B023
+        msg = lambda: ev("document.querySelector('.msg.on')?.textContent||''").replace("\xa0", " ")  # noqa: B023
+        def ok(when, want):
+            v = s.view(); need(shown() == want, f"{when}: the buttons are {shown()}")  # noqa: B023
+            for x in ev(MEASURE, v) + ev(SAME, v): bad.append(f"let {who} {when}: {x}")  # noqa: B023
+            for x in ev("""()=>{const E=[],B=[...document.querySelectorAll('.pills button')].filter(e=>e.offsetWidth),m=document.querySelector('.msg.on span')?.getBoundingClientRect();for(const e of B){const r=e.getBoundingClientRect();
+              if(e.scrollWidth>e.clientWidth+1||e.scrollHeight>e.clientHeight+1)E.push('cut: '+e.textContent);if(r.left<0||r.right>innerWidth||r.bottom>innerHeight)E.push('off the screen: '+e.textContent);if(r.height<40)E.push('low: '+e.textContent);
+              for(const q of [...document.querySelectorAll('.seat:not(.empty) .plate,.stage>.card')].map(x=>x.getBoundingClientRect()).concat(m||[]))if(q.width&&Math.min(q.right,r.right)-Math.max(q.left,r.left)>2&&Math.min(q.bottom,r.bottom)-Math.max(q.top,r.top)>2)E.push(e.textContent+' covers something')}return E}"""): bad.append(f"let {who} {when}: {x}")  # noqa: B023
+            g.screenshot(path=f"{out}/{name}-let-{who}-{when}.png")  # noqa: B023
+        p.still(s.view()); g.wait_for_timeout(300)
+        def ask():
+            t.flip_hands = 0; does(5, "flip_start", amount=1000); s.now += 3; t.tick(s.now); p.push(); g.wait_for_timeout(500)  # noqa: B023
+        ask()
+        if who in ("host", "short", "cohost"): want = ["I'm in for 137, all I have" if who == "short" else "I'm in for 1,000", "Not this one", "Let them flip"]
+        else: want = ["Call it off", "Let them flip"]
+        need("or you" in msg(), "the question: " + msg()); ok("asked", want)
+        p.sent.clear()
+        if who == "short": b = g.locator(".letflip").bounding_box(); g.mouse.dblclick(b["x"] + b["width"] / 2, b["y"] + b["height"] / 2)  # what comes in its place is not pressed too
+        else: g.keyboard.press("3")
+        g.keyboard.press("3"); g.wait_for_timeout(300)  # and a second press
+        need([m["type"] for m in p.sent] == ["flip_ok"] and p.sent[0].get("out") is True and t.flip and t.flip["ok"] and s.ids[0] not in t._flip_in(), f"sent {p.sent}")
+        need(not {"Let them flip", "Not this one", "Call it off"} & set(shown()) and "one more" in msg() and (who == "watching" or not t.people[me].sitting_out), f"after it: {shown()} {msg()}"); g.screenshot(path=f"{out}/{name}-let-{who}-done.png")
+        for i in (1, 2): does(i, "flip_join", yes=True)
+        t.command(t.host, {"type": "flip_cancel"}, s.now); p.push(); g.wait_for_timeout(2600)
+        # Theirs, taken back as the button is pressed: a word on the table and no error.
+        ask(); need(shown() == want, f"a second one: {shown()}"); p.catch_up(); t.command(s.ids[5], {"type": "flip_cancel"}, s.now); p.sent.clear(); g.keyboard.press("3"); g.wait_for_timeout(400)
+        need(p.sent and p.sent[-1]["type"] == "flip_ok", "nothing sent"); p.push(); g.wait_for_timeout(400)
+        need("took the flip back" in msg() and "did not go through" not in msg() and "Let them flip" not in shown(), f"taken back: {msg()} {shown()}"); g.screenshot(path=f"{out}/{name}-let-{who}-back.png")
+        if want[0] == "Call it off":
+            g.wait_for_timeout(2600); ask(); g.keyboard.press("2"); g.wait_for_timeout(300); need(not t.flip and "The flip is off" in msg(), "key 2: " + msg())
+        bad += [f"let {who}: page error: {e}" for e in p.errs if "no_flip" not in e]; p.b.close()
+    return bad
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--out", default=str(Path.home() / "data/mixed-games/shots/flipstack")); ap.add_argument("--size", choices=FIVE); ap.add_argument("--mode", choices=("vote", "host", "cents", "bb"))
+    ap.add_argument("--out", default=str(Path.home() / "data/mixed-games/shots/flipstack")); ap.add_argument("--size", choices=FIVE); ap.add_argument("--mode", choices=("vote", "host", "cents", "bb", "let"))
     o = ap.parse_args(); Path(o.out).mkdir(parents=True, exist_ok=True); total = 0
     with sync_playwright() as pw:
         for name in [o.size] if o.size else FIVE:
-            for mode in [o.mode] if o.mode else ("vote", "host") if name != "390x664" else ("vote", "host", "cents", "bb"):
-                bad = check(pw, name, o.out, mode); total += len(bad)
+            for mode in [o.mode] if o.mode else ("vote", "host", "let") if name != "390x664" else ("vote", "host", "cents", "bb", "let"):
+                bad = let(pw, name, o.out) if mode == "let" else check(pw, name, o.out, mode); total += len(bad)
                 print(("FAIL " if bad else "ok   ") + f"{name} {mode}", *bad, sep="\n       " if bad else "", flush=True)
     print(f"{total} problems, pictures in {o.out}"); sys.exit(bool(total))
