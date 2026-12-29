@@ -649,9 +649,11 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   const less = (h, pots) => rakeShares(pots, h.done ? h.rake || 0 : h.kind == 'flip' || S.table.practice ? 0 : rakeOf(pots.reduce((a, b) => a + b, 0), S.table.rake || 0, S.table.rake_cap));
   function idleText(t) { potParts = 'text'; pot = 0; const l = document.createElement('small'); l.textContent = t; potEl.replaceChildren(l); potEl.classList.remove('off', 'many', 'parts'); }
   // How many cards they drew, until the hand ends. Not while the open card still waits for an answer.
-  const drew = (p, L) => { p.dw.classList.remove('best', 'own'); p.dw.textContent = !L?.length ? '' : L.some(Boolean) ? 'Drew ' + L.join(', ') : 'Stood pat'; if (!p.peek) p.el.classList.toggle('beside', !g.big && p.i == 3 && !!L?.length); /* below this plate are its cards */ };
+  /** The label of the top seat on a phone stands right of its plate, and past the dealer button if that is there. */
+  const aside = (p, on) => { on &&= !g.big && p.i == 3; p.el.classList.toggle('beside', on); p.el.classList.toggle('far', on && btnSeat == p.seat); };
+  const drew = (p, L) => { p.dw.classList.remove('best', 'own'); p.dw.textContent = !L?.length ? '' : L.some(Boolean) ? 'Drew ' + L.join(', ') : 'Stood pat'; if (!p.peek) aside(p, !!L?.length); /* below this plate are its cards */ };
   /** What somebody bid, at the foot of the plate: the name stays, for this is a game of who has what. */
-  const bidTag = (p, t) => { p.dw.classList.remove('best', 'own'); p.dw.textContent = t || ''; p.el.classList.toggle('beside', !g.big && p.i == 3); };
+  const bidTag = (p, t) => { p.dw.classList.remove('best', 'own'); p.dw.textContent = t || ''; aside(p, true); };
   function rest(p) { clearTimeout(p.tm); p.tm = 0; const t = p.word || p.name; p.nm.textContent = t; p.nm.classList.toggle('say', !!p.word); }
   function speak(p, t, stay) { rest(p); if (!g.big && t.length > 11) t = t.split(' ')[0]; /* a small plate; the chips say how much */ if (stay) p.word = t; p.nm.textContent = t; p.nm.classList.add('say'); if (!stay) p.tm = setTimeout(() => rest(p), 1700); }
   let msgBase = '', outcomeText = '', toldFlip = null; // the flip whose winner has been said
@@ -2013,7 +2015,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     away: c => retire(c, fade(c, 260)),
     bid(seat, n, word) { const p = P[seat]; p.stack -= n; money(p); p.i ? bidTag(p, word) : speak(p, word, true); if (n && !rush) slide(mkChips(n, ...g.seats[p.i]), g.px, potEl.at[1], 520); setPot([pot + n]); },
     give(p, card) { p.ce.push(card); const n = p.ce.length; p.ce.forEach((c, i) => { c.classList.toggle('fan', n > 2); c.classList.toggle('mine', !p.i); if (c.code) face(c, c.code); c.style.zIndex = p.i ? 25 : 30 + i; const w = p.i ? g.sw : g.hw; rush ? size(c, w) : widen(c, w); mv(c, ...spotOf(p, i).slice(0, 2), {r: spotOf(p, i)[2], s: spotOf(p, i)[3], ms: 460}); }); },
-    turnOver() { words() /* a flop may follow at once */; for (const p of P) if (!p.i) { p.word = ''; rest(p); } else { drew(p); p.el.classList.remove('beside'); p.ce.forEach(c => { if (c.code) blank(c); c.style.zIndex = ''; c.open = c.pub = false; }); if (p.ce.length) p.ce.forEach((c, i) => { const [x, y, r, s] = spot(p, i, p.ce.length); mv(c, x, y, {r, s, ms: 420}); }); } }});
+    turnOver() { words() /* a flop may follow at once */; for (const p of P) if (!p.i) { p.word = ''; rest(p); } else { drew(p); p.el.classList.remove('beside', 'far'); p.ce.forEach(c => { if (c.code) blank(c); c.style.zIndex = ''; c.open = c.pub = false; }); if (p.ce.length) p.ce.forEach((c, i) => { const [x, y, r, s] = spot(p, i, p.ce.length); mv(c, x, y, {r, s, ms: 420}); }); } }});
   house = mountRound({root, stage, P, geo: () => g, choose: $('.choose'), send, now: serverNow, idle() { draw(); idle(); }, fmt, live, buzz, note, mkCard, face, turnUp, upNow, put, mv, dealTo, mkChips, lean, slide, outside, pan, peel: {...peel, see: p => { $('.bends').hidden = true; peel.see(p); }},
     under() { msgBase = under(); if (!msg.t) baseNote(); }, redraw(s) { S = s; draw(); }});
   return {
