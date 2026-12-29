@@ -21,7 +21,7 @@ def neutral(states):
             s.pop(k, None)
         for k in ("most", "legal", "own", "funds"):
             s["house"].pop(k, None)
-        for k in ("yours", "house"):  # only who chooses is told how high the max bet may be
+        for k in ("yours", "house", "pressed"):  # only who chooses is told how high the max bet may be, and has what they pressed
             (s["choosing"] or {}).pop(k, None)
         out.append(s)
     return out

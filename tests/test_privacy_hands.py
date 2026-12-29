@@ -595,7 +595,7 @@ class Referee:
             assert me is None and set(m["you"]) == {"id", "name", "watching", "can", "asked", "back", "wait"}
             assert set(m) == ALLOWED_KEYS["state"] - PLAYERS_ONLY
             assert all(set(x) - {"mine"} == ALLOWED_KEYS["line"] for x in m["ledger"])  # nothing of a bankroll, not even what came from one
-            assert not any("yours" in (m[k] or {}) for k in ("flip", "run_twice", "choosing")) and not (m["house"] or {}).get("most") and not (m["house"] or {}).get("legal")
+            assert not any("yours" in (m[k] or {}) for k in ("flip", "run_twice", "choosing")) and "pressed" not in (m["choosing"] or {}) and not (m["house"] or {}).get("most") and not (m["house"] or {}).get("legal")
             assert not any("visible" in c for h in [m["hand"], *m["history"]] if h for p in h["players"] for c in p["cards"])
         assert set(m["you"].get("craps") or {}) <= {"left", "most", "offer"}
         if c := m["craps"]:
