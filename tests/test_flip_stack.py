@@ -427,3 +427,14 @@ def test_whole_evenings_of_them(seed):
         t.tick(now)
     assert flips
     check_fields(t.events)
+
+
+def test_auction_drawmabacc_worked_out_by_hand():
+    """Three all in for 81, 79 and 81. The parts are worked out from the rules on paper, not by any program:
+    4: 3 4 J K A. Omaha: threes and sixes. Draw: ace high. Baccarat with 4 J K: 4.
+    1: 4 8 J J K. Omaha: a flush with 8h Jh. Draw: a pair of jacks. Baccarat with 4 J K: 4.
+    2: 2 2 4 5 Q. Omaha: twos full of sixes. Draw: a pair of twos. Baccarat with 4 5 Q: 9.
+    Of the 237 seat 2 gets two thirds and seat 1 the draw. The 4 above that are between 4 and 2, and 2 is better in all three."""
+    hole = {4: "3c 4d Js Kd Ah", 1: "4c 8h Jc Jh Kc", 2: "2c 2d 4s 5h Qh"}
+    ring, paid = [4, 1, 2], {4: 81, 1: 79, 2: 81}
+    assert settle("auctionbacc", ring, paid, set(), {s: x.split() for s, x in hole.items()}, {None: "3h 6h 7h 6d 2s".split()}) == {(None, 0, 2): 158, (None, 0, 1): 79, (None, 1, 2): 4}

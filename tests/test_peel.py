@@ -308,3 +308,10 @@ def test_who_comes_back_in_the_middle_is_told_no_result(tmp_path, monkeypatch):
         ps[1].open()
         v = ps[1].states[n]
         assert v["peel"]["by"] == ps[0].id and v["peel"]["card"]["card"] and not v["hand"]["done"] and not v["hand"]["wins"] and len(v["hand"]["board"]) == 4
+
+
+def test_a_river_of_auction_drawmabacc_worked_out_by_hand():
+    """On paper, with the 3h as the river. Omaha: a flush with 9h Th, against nines and threes, and eights and threes. Draw: K Q 9 against K T 9 and queen high.
+    Baccarat with what Omaha leaves: 6 7 K is 3, 5 6 Q is 1, 4 5 6 is 5."""
+    holes = [x.split() for x in ("6s 7d 9h Th Kc", "5c 6h 9c Qc Kd", "4s 5s 6d 8s Qh")]
+    assert dict(rivers("auctionbacc", holes, "8h 2h 9d 3c".split()))["3h"] == ({0}, {1}, {2})
