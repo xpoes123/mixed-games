@@ -651,7 +651,7 @@ def main():
                     if (told := b.g.inner_text(".msg")).strip() != want:
                         found_ev.append(f"{told}, not {want}")
                 if name == "bacc-bets":
-                    for much, words in (("100", "0.95 to 1"), ("25", "wins 23"), ("1", "wins 1")):
+                    for much, words in (("1", "wins 1"), ("25", "wins 23"), ("100", "0.95 to 1")):
                         b.g.fill("[aria-label='Another amount']", much)
                         if words not in (told := b.g.inner_text(".wager .a.banker")):
                             found_ev.append(f"a bet of {much} on Banker: {told}, not {words}")

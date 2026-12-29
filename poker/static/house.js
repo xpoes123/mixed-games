@@ -356,7 +356,7 @@ export function mountRound(k) {
     play.hidden = !act;
     play.classList.remove("wait");
     if (betting) {
-      if (asked !== h.hand) { asked = h.hand; changing = more = false; extra = {}; own.value = ""; bet = Math.min(even(bet || 2 * big()), top(), Math.max(even(h.own ?? Infinity), even(big()) || 2)); /* beyond your chips only when you say so */ snd.turn(); k.buzz([12, 60, 12]); k.live("Place your bet"); }
+      if (asked !== h.hand) { asked = h.hand; changing = more = false; extra = {}; own.value = ""; bet = Math.min(even(bet) || even(2 * big()), top(), Math.max(even(h.own ?? Infinity), even(big()) || 2)); /* beyond your chips only when you say so */ snd.turn(); k.buzz([12, 60, 12]); k.live("Place your bet"); }
       else if (bet > top() && !own.value) bet = top();
       if (document.activeElement !== own) fill(); else fill(false);
     }

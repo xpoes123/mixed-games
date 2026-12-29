@@ -89,7 +89,7 @@ export const NEWS = [
     ], note: "All in Settings, Host." },
   ] },
 ];
-const HOLD = "poker.news", KEEP = 4; // in this browser: the newest entry that was seen. How many entries the list shows
+const HOLD = "poker.news", KEEP = 5; // in this browser: the newest entry that was seen. How many entries the list shows
 const newest = NEWS[0], asked = new Set();
 
 /** null: nothing kept here yet. "~" is after every id: nothing is told where it could not be remembered, nor to a test that did not ask. */
