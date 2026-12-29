@@ -1908,7 +1908,7 @@ def live(a):
                 state = s.view()
                 look = lambda: [x for x in p.g.evaluate(SAME, state) if not (s.t.hand and s.t.hand.waiting and 'stack' in x)] + p.g.evaluate(MEASURE, state)
                 found = look()
-                if found: p.g.wait_for_timeout(3000); p.g.wait_for_function("!document.querySelector('.telling')", timeout=60000); found = look()  # as above: six all in, on two boards with three parts, are many more lines
+                if found: p.g.wait_for_timeout(3000); [p.g.wait_for_timeout(500) for _ in range(80) if p.g.query_selector('.telling')]; found = look()  # as above: six all in, on two boards with three parts, are many more lines
                 bad += [f"step {step}: {x}" for x in found]
                 if found: p.g.screenshot(path=f"{out}/{name}-{game}-live-{step}-BAD.png")
         bad += ["page error: " + e for e in p.errs]

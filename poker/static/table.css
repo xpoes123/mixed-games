@@ -297,7 +297,7 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
     .tag{font-size:10px;line-height:14px;padding:0 4px;left:3px;top:-9px}.seat[data-slot="4"] .tag,.seat[data-slot="5"] .tag{right:3px}
     .drew{font-size:11px;line-height:14px;padding:0 4px}.net{font-size:13px;line-height:16px;padding:0 4px}.under{left:2px;gap:1px}.seat:is([data-slot="4"],[data-slot="5"]) .under{right:2px}.seat:is([data-slot="0"],[data-slot="3"]) .under{right:calc(100% + 5px)}
     .pips{right:4px;bottom:4px;gap:3px}.pips i{width:6px;height:6px}.seat:has(.pips i) .plate .n{max-width:52px}
-    .drew.own{line-height:12px;padding:1px 4px}&:has(.mark:is(.lines,.made-of)) .seat.far:not(.beside) .drew.own small{display:none}.seat:not(.beside) .drew.own{width:max-content;max-width:98px;white-space:normal}.seat.far:not(.beside) .drew.own{max-width:54px;padding:1px 2px}
+    .drew.own{line-height:12px;padding:1px 4px}&:has(.mark:is(.lines,.made-of)) .seat:is(.far,[data-slot="2"],[data-slot="4"]):not(.beside) .drew.own small{display:none}.seat:not(.beside) .drew.own{width:max-content;max-width:98px;white-space:normal}.seat.far:not(.beside) .drew.own{max-width:54px;padding:1px 2px}
     .felt:after{display:none}
     .msg{width:200px;margin-left:0;translate:-50% 0;font-size:15px;line-height:1.2}.msg.low{width:208px}
     .msg.low.up{font-size:13px;translate:-50% min(0px,calc(36px - 100%))} /* the question of a flip under a tall board: into the gap, not down behind your cards */

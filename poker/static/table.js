@@ -430,7 +430,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     }
     if (!marks[0].classList.contains('made-of')) return;
     if (rows2()) return put(marks[0], g.cx, g.marks[0][1] - (two ? 3 : 0));
-    const beneath = duo || two ? (potEl.at?.[1] ?? g.pot) + 11 : square ? g.board + (g.bh * square + g.gap * (square - 1)) / 2 + 5 : g.board + g.bw * .7 + 6;
+    const beneath = duo || two ? (potEl.at?.[1] ?? g.pot) + 11 : square ? g.board + (g.bh * square + g.gap * (square - 1)) / 2 + (square == 4 && potEl.classList.contains('many') ? 11 : 5) /* the last pot stands beside the last row */ : g.board + g.bw * .7 + 6;
     put(marks[0], g.cx, beneath + (marks[0].firstChild.offsetHeight || 15) / 2);
   }
   // Where the pot and the result are written. With fans or two boards on a phone the result goes low, between the plates.
@@ -643,7 +643,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
       still = true;
     }
     potEl.querySelectorAll('span').forEach((v, i) => roll(v, parts[i] || 0, still));
-    potEl.classList.toggle('off', !pot); if (fresh && g.big) square ? words() : (layParts(), cover()); side.follow();
+    potEl.classList.toggle('off', !pot); if (fresh) square && g.big ? words() : (layParts(), cover()); side.follow();
   }
   /** What was taken from the pot, quiet beside it. alone: the pot is paid, and this stands in its place until the next deal. */
   function rakeTag(h, alone) {
