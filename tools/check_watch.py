@@ -54,7 +54,7 @@ def look(pw, size, out):
         b.still(v, 120)
         g.screenshot(path=out / f"{size}-{what}.png")
         found = (g.evaluate(MEASURE, v) if measure else []) + g.evaluate(SAME, v)
-        if g.locator(".pills button:visible").all_inner_texts() != ["Ask for a seat", "Stop watching"]:
+        if g.locator(".pills button:visible").all_inner_texts() != ["Join the wait list" if v["full"] else "Ask for a seat", "Stop watching"]:
             found.append(f"buttons: {g.locator('.pills button:visible').all_inner_texts()}")
         if g.locator(".bar button:visible, .later button:visible, .choose button:visible, .card.mine, .spot:visible, #nav-ledger:visible").count():
             found.append("something is there for players only")
