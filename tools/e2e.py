@@ -511,7 +511,8 @@ async def rebuy(w: World) -> str:
         if broke := next((p for p in (a, b) if p.me()["stack"] == 0), None):
             break
         done = a.state["hand"]["hand"]
-        await a.until("the next hand", lambda s: s["hand"]["hand"] != done, 20)
+        for p in (a, b):  # both: for whoever still sees the last one, a hand is over at once
+            await p.until("the next hand", lambda s: s["hand"]["hand"] != done, 20)
     else:
         raise AssertionError("four all-ins and nobody is broke")
     # Below the table while the next hand waits, as a notice after that.
