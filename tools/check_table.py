@@ -2124,7 +2124,7 @@ def teams(args):
             lines = ev("()=>Object.fromEntries([...document.querySelectorAll('.seat[data-team]')].map(e=>[e.dataset.slot,e.dataset.team]))")
             me = state["you"]["seat"]; need(len({lines.get(str((a - me) % 6)) for a, b in pairs} - {None}) == n // 2 and all(lines.get(str((a - me) % 6)) == lines.get(str((b - me) % 6)) for a, b in pairs), f"{k}: the lines of the teams are {lines}")
             if not state["hand"]["done"] and (mate := next(x for x in state["hand"]["players"] if x["seat"] == next(y for y in state["hand"]["players"] if y["seat"] == me)["partner"])) and not mate["folded"] and state["hand"]["to_act"] is not None:
-                tag = text(f'.seat[data-slot="{(mate["seat"] - me) % 6}"] .tag'); need(tag == (("Partner decides" if p.w >= 900 else "Decides") if mate["decides"] else "Partner"), f"{k}: your partner has the tag {tag!r}")
+                tag = text(f'.seat[data-slot="{(mate["seat"] - me) % 6}"] .tag'); need(tag == (("Partner decides" if ev("!!document.querySelector('.ptable.large')") else "Decides") if mate["decides"] else "Partner"), f"{k}: your partner has the tag {tag!r}")
                 need(ev("document.querySelector('.bar').classList.contains('before')") == (not mate["decides"] and state["hand"]["to_act"] != me), f"{k}: buttons to choose early while the partner decides, or none")
                 need(not any("card" in c for c in mate["cards"]) and ev(f"document.querySelectorAll('.card.up').length") == 2 + len(state["hand"]["board"]), f"{k}: too many open cards")
         def fresh(version, **k):
@@ -2149,7 +2149,7 @@ def teams(args):
                     seen.add(key); p.still(state); g.wait_for_timeout(200); look(f"{'first' if first else 'second'}-{h['street']}{'-turn' if key[1] else ''}", state)
                     if key[1] and h["street"] in ("preflop", "flop"):
                         call = s.t.hand.legal()["call"]; need((text(".a.call span").replace("\u00a0", " ").endswith(" each")) == bool(call), "the call does not say each: " + text(".a.call span"))
-                        if p.w < 900: g.click(".a.raise"); g.wait_for_timeout(120)
+                        if not g.is_visible(".p:last-child"): g.click(".a.raise"); g.wait_for_timeout(120)
                         top = s.t.hand.legal()["raise"]["max"]; g.click(".p:last-child"); g.wait_for_timeout(80); look(f"sizing-{h['street']}", state) if first else None
                         need(text(".a.raise span").replace("\u00a0", " ").endswith(" each"), "the raise does not say each: " + text(".a.raise span"))
                         g.click(".a.raise"); g.wait_for_timeout(1500); need(p.sent[-1].get("amount") == top, f"Pot sends {p.sent[-1]}, not {top}"); look(f"raised-{h['street']}{'' if first else '-2'}", s.view()); continue
@@ -2166,7 +2166,7 @@ def teams(args):
         while s.t.hand and not s.t.hand.done and s.t.hand.waiting != "runs" and s.t.hand.to_act is not None:
             before, k = s.view(), s.t.hand.legal(); s.act(k["raise"]["kind"], amount=k["raise"]["max"]) if k["raise"] else s.passive()
         after = s.view(); p.still(before); ev("()=>{window.__ev=[];setInterval(()=>{const L=[...document.querySelectorAll('.seat[data-team]')].map(e=>[e.dataset.team,e.querySelector('.st').textContent]).filter(x=>x[1].startsWith('EV'));L.length&&__ev.push(L)},100)}")
-        p.push(); g.wait_for_function("__ev.length>3", timeout=9000); g.screenshot(path=f"{out}/{name}-teams{n}{'-cents' if cents else ''}-allin.png"); g.wait_for_timeout(16000)
+        p.push(); g.wait_for_function("()=>__ev.length>3", timeout=9000); g.screenshot(path=f"{out}/{name}-teams{n}{'-cents' if cents else ''}-allin.png"); g.wait_for_timeout(16000)
         got = ev("__ev"); need(bool(got), "no EV for an all in"); need(all(len({v for t2, v in L if t2 == t}) == 1 for L in got[2:-2] for t, _ in L), "partners have different EV"); look("allin-end", s.view())
         bad |= {"page error: " + e for e in p.errs}
         p.b.close()
