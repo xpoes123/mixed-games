@@ -2165,7 +2165,7 @@ def job(j):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--out", default=str(Path.home() / "data/mixed-games/shots/check-table")); ap.add_argument("--only"); ap.add_argument("--size", choices={**SIZES, **MORE}); ap.add_argument("--own", action="store_true", help="games that people put together: their ends and live hands"); ap.add_argument("--game", help="only the checks of this game"); ap.add_argument("--workers", type=int, default=max(6, (os.cpu_count() or 6) * 2 // 3))
+    ap.add_argument("--out", default=str(Path.home() / "data/mixed-games/shots/check-table")); ap.add_argument("--only"); ap.add_argument("--part", help="3/20: the third of twenty equal parts, together they are everything"); ap.add_argument("--size", choices={**SIZES, **MORE}); ap.add_argument("--own", action="store_true", help="games that people put together: their ends and live hands"); ap.add_argument("--game", help="only the checks of this game"); ap.add_argument("--workers", type=int, default=max(6, (os.cpu_count() or 6) * 2 // 3))
     o = ap.parse_args(); Path(o.out).mkdir(parents=True, exist_ok=True); start = time.time()
     [f.unlink() for f in Path(o.out).glob("*-BAD.png")]
     jobs = [(play, (n, o.out, game)) for n in ("iphone", "laptop", "desktop") for game in ("nlhe", "plo", Two("plo"), "tictac", "tesseract", "auction", "auctionplo", "crayfish")] * (o.only != "layout")
@@ -2189,6 +2189,7 @@ if __name__ == "__main__":
     if o.own: jobs += [(f, (n, o.out, w)) for f, W in ((runs, [g for g in OWN if g not in ONCE]), (boards, [Two(g) for g in OWN if game_of(g).double])) for w in W for n in ("low-phone", "wide") if not o.only or f.__name__ == o.only]
     if o.game: jobs = [j for j in jobs if any(g in str(j[1][2:]) for g in o.game.split(","))]
     if o.size: jobs = [j for j in jobs if j[1][0] == o.size]
+    if o.part: k, n = map(int, o.part.split("/")); jobs = jobs[k - 1::n]
     if not jobs: sys.exit("nothing to check at this size")
     total = 0
     with ProcessPoolExecutor(o.workers) as ex:
