@@ -484,6 +484,7 @@ who is not a member.
   Or in 1 to 99 hands: those they are dealt into, from the next one on. A round with a bank counts as one, a flip does not, as in the last round; sitting out does not count down. The seat says "8 hands left", in the last one "Last hand", then "Leaving". Minutes or hands, the later one holds.
   When the last round is over first, or with the same hand, all are asked to settle up and nobody a second question.
 - The first time a browser is dealt a game, one or two lines of its rules (`FIRST` in static/rules.js) stand where the notices stand, until a tap, their first action or the end of the hand; in an auction until all bids are in. Not for Hold'em, in a flip or while watching.
+  In a round with a bank it is what surprises people (`BANK_FIRST`: the tie at 0, 1 or 2, 3 to 2, every 17, the rest from the bankroll), from the start of betting until a tap, their own bet or no bet, or the cards; to the bank too, until the cards. The i opens that game's rules, first what differs from a casino.
 - Sitting out starts with the next hand and never folds the one you are in. It holds up no deal.
 - Everyone sees whose turn it is, never whether they have queued an action.
   The plate is clearly lighter than the others (the winner's is white) and never dimmed, and a white edge inside it runs out with the time. It is red in the last 8 seconds (or the last third of a shorter time) and gold in the time bank. No glow, no pulsing. Nothing else at a seat is louder.

@@ -51,7 +51,7 @@ export function laterRow(send, s, now, close) {
   return el("div", { class: "laterrow" }, el("p", {}, "Or say when, so your friends know"), el("div", {}, [15, 30, 60].map((n) => button(`${n} min`, say({ minutes: n }, `Your friends see it. You are asked in ${n} minutes.`)))), row);
 }
 
-/** The rules in one or two lines, the first time this browser is dealt a game. get(s) gives the lines while they are to be seen; done() when there was a tap or an action. */
+/** The rules in one or two lines, the first time this browser is dealt a game, or is in a round with a bank: there while bets are made, until your own. get(s) gives the lines while they are to be seen; done() when there was a tap or an action. */
 export function mountFirst() {
   let hand = "", game = "";
   const played = () => { try { return JSON.parse(localStorage.getItem(HOLD)) || []; } catch { return null; } }; // storage blocked: it could not be remembered, so it is not said
@@ -62,6 +62,13 @@ export function mountFirst() {
   return {
     done,
     get(s) {
+      const b = s.house, me = b?.players.find((p) => p.person === s.you.id);
+      if (b && (!game || hand === b.hand)) { // the bank bets nothing, so to them it stands until the cards come
+        const open = b.phase === "bets" && me && !me.said && !s.you.watching;
+        if (game && !open) done();
+        else if (!game && open && played() && !played().includes(b.game)) [hand, game] = [b.hand, b.game];
+        return game ? firstLines(game) : null;
+      }
       const h = s.hand;
       if (game && (h?.hand !== hand || h.done || h.auction && h.auction.phase !== "bids")) done(); // they have seen it played, or the bids that the lines are about
       if (!game && h && !h.done && (!h.auction || h.auction.phase === "bids") && h.kind !== "flip" && !s.you.watching && h.players.some((p) => p.person === s.you.id && !p.folded) && firstLines(h.game) && played() && !played().includes(h.game) && !h.log.some((e) => e.seat === s.you.seat && ["check", "call", "bet", "raise", "fold"].includes(e.type)))
