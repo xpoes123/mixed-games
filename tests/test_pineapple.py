@@ -280,7 +280,7 @@ def test_over_real_sockets_nobody_learns_what_was_picked(tmp_path, monkeypatch, 
     """Rules 1 and 2 with everything a table does around them, checked by a referee that knows the deck."""
     ref, rng, tally, stack = Referee(), random.Random(seed), Counter(), 1000 if "pineapple" in game else 300  # pot limit: all in sooner
     ref.watch(monkeypatch)
-    with site(tmp_path / "p.db", clock=Clock(turn=30, bank=30, between_hands=0.5, runout=0.05)) as s:
+    with site(tmp_path / "p.db", clock=Clock(turn=30, bank=30, between_hands=1.5, runout=0.05)) as s:
         players = table(s, 5, games=[game.split()[0]], double="double" in game, run_twice="ask", stack=stack)
         stranger = Player(s, "Zed")
 

@@ -1,4 +1,4 @@
-# The whole of tools/check_table.py on GitHub's machines, in 16 parts at the same time, which leaves 4 of GitHub's 20 places for tests.yml: push a commit to the branch `screens`. Like tests.yml it has no secrets and makes no release.
+# The whole of tools/check_table.py, and check_watch.py and check_back.py, on GitHub's machines, in 16 parts at the same time, which leaves 4 of GitHub's 20 places for tests.yml: push a commit to the branch `screens`. Like tests.yml it has no secrets and makes no release.
 name: Screens
 on:
   workflow_dispatch:
@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
         own: [""]
         include:
           - {part: 1, own: --own, of: 2}
@@ -34,6 +34,28 @@ jobs:
           python-version: "3.13"
       - run: |
           pip install --only-binary=:all: --no-deps -r deploy/constraints.txt && pip install playwright==1.59.0 && playwright install --with-deps --only-shell chromium
-      - run: python -u tools/check_table.py ${{ matrix.own }} --part ${{ matrix.part }}/${{ matrix.of || 14 }} --workers 3 --out out
+      - run: python -u tools/check_table.py ${{ matrix.own }} --part ${{ matrix.part }}/${{ matrix.of || 12 }} --workers 3 --out out
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+  # Who watches, and the ways back into a seat: check_table.py looks at neither.
+  others:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [check_watch, check_back]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: |
+          pip install --only-binary=:all: --no-deps -r deploy/constraints.txt && pip install playwright==1.59.0 && playwright install --with-deps --only-shell chromium
+      - run: python -u tools/${{ matrix.check }}.py --out out
         env:
           PYTHONPATH: ${{ github.workspace }}
