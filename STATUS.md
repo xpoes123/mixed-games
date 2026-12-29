@@ -4,7 +4,7 @@
 - Real tables run at poker.djiang.xyz. 27 games, mixes people build themselves, and a bank (blackjack, baccarat, craps; craps only once the host turns it on). The rest is in docs/SPEC.md.
 - Live since 29 Dec 08:25: Team PLO, Big O, Irish (all off in the usual list), craps, and a log of what people press (no cards, chat or amounts; `poker/uxlog.py`).
 - Open-face is a side game: challenge somebody at the table, or play it alone from the start page. It has its own tab.
-- Coming next (being merged): speed fixes from the session of 28 Dec (picking a game, waits), red or black, selling a look at a card.
+- Live since 29 Dec 10:25: speed fixes from the session of 28 Dec (picking a game, waits, one pause for all side payments), red or black, selling a look at a card (host setting "Pay to see cards").
 - Updates: `tools/release.sh`, push main and the tag, `deploy/deploy.sh` on the server (deploy/README.md). On a game night: deploy/GAMENIGHT.md.
 
 ## Next
