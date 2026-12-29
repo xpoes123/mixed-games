@@ -1363,6 +1363,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     if (key != sureKey) { sureKey = key; sureOf = {}; }
     return sureOf[part + run] ??= sure(part, H.game, hole, board, [...RANKS].flatMap(r => [...SUITS].map(x => r + x)).filter(c => !seen.has(c)));
   }
+  let intro = ''; // what this game is, in somebody's first hand of it: there until the flop or their first action (evening.js), in the place of the name of their hand
   /** Where your best line lies, until the hand is over: on two squares one in each, from the first line that is complete. Your own two cards with it, on two squares only when both take the same. */
   function ownLines(hole) {
     if (!square || !H || H.done || rEl.length) return;
@@ -1375,7 +1376,8 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   }
   // What you hold; after a fold, dimmed, what you would have by now.
   function hint() {
-    $('.made').classList.toggle('past', faded); marked([]);
+    const first = intro && H && !H.done && !faded; $('.made').classList.toggle('past', faded); $('.made').classList.toggle('first', !!first); marked([]);
+    if (first) return void ($('.made').textContent = intro);
     if (S.you.watching) return void ($('.made').textContent = 'You are watching');
     const m = me(), q = P[mateOf(H, S.you.seat)], known = q?.ce.length && q.ce.every(c => c.code && c.classList.contains('up')); // your own cards, and your partner's once they lie open
     const hole = [...m.ce, ...known ? q.ce : []].map(c => c.code).filter(Boolean), codesOf = L => L.filter(c => !c.out).map(c => c.code), all = [...bEl, ...rEl];
@@ -1666,7 +1668,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     clearTimeout(opens); opens = setTimeout(toColour, free() ? 360 : 0); // two taps are a check
   });
   /** One thing at a time: a hint waits until nothing else asks or tells you something. */
-  const nothingAsked = () => !msg.t && !msgBase && !P.some(p => !p.i && p.bet) /* your own chips lie where the words go: another hand will do */ && !document.querySelector('#notices .notice');
+  const nothingAsked = () => !intro && !msg.t && !msgBase && !P.some(p => !p.i && p.bet) /* your own chips lie where the words go: another hand will do */ && !document.querySelector('#notices .notice');
   function colourMarks() {
     colourBox.update(); const can = mayColour(); $('.flop').hidden = !can;
     if (!can && msg.t && msg.firstChild.textContent.endsWith('red or black flop')) { clearTimeout(msg.t); baseNote(); } // too late for it
@@ -2175,7 +2177,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
       const open = i => bEl.filter(c => (!c.run || c.run == i + 1) && c.classList.contains('up')).length; // after a fold nothing more is due
       return (H.boards || [H.board]).some((b, i) => open(i) < (H.done ? b.length : full(H.game))) || toThrow(H, thrown) ? H.players.filter(p => !p.folded && !P[p.seat].stack).map(p => p.person) : [];
     },
-    bent: m => { if ((S?.hand || S?.house)?.hand == m.hand) peel.bent(m.at); }, update, mute, holds: call.holds, see: toSee, sell: () => sellCard(), colours: toColour, unsee: () => seeBox.close() || sellBox.close() || colourBox.close(), busy: () => !!queue || house.busy() || ofc.busy(), key: e => ofc.key(e) || house.key(e), hurry, note,
+    bent: m => { if ((S?.hand || S?.house)?.hand == m.hand) peel.bent(m.at); }, update, mute, intro: t => { if (t == intro) return; intro = t; if (S && g) hint(); }, holds: call.holds, see: toSee, sell: () => sellCard(), colours: toColour, unsee: () => seeBox.close() || sellBox.close() || colourBox.close(), busy: () => !!queue || house.busy() || ofc.busy(), key: e => ofc.key(e) || house.key(e), hurry, note,
     destroy() { bye.abort(); shown?.disconnect(); call.end(); house.destroy(); ofc.destroy(); side.destroy(); stopLooking(); ro.disconnect(); clearTimeout(timer); clearInterval(tickT); clearInterval(askT); clearTimeout(auto?.t); clearTimeout(msg.t); P.forEach(p => clearTimeout(p.tm)); queue = null; endTurn(); root.replaceChildren(); root.classList.remove('ptable'); },
   };
 }

@@ -216,6 +216,7 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   .made{height:20px;margin-top:4px;padding:0 12px;text-align:center;font-size:14px;line-height:20px;font-weight:600;color:#ffffffd0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.made.past{opacity:.6}
   &.split .made span{display:inline-block}&.split:not(.large) .made{height:36px;line-height:18px;white-space:normal;text-wrap:balance} /* two or three hands to read: two lines on a phone, also while there is little to say */
   &.lots:not(.large) .made{height:42px;font-size:12px;line-height:14px} /* four or five hands on two boards: three lines */
+  .made.first,&.large.four .made.first{height:20px;overflow:visible;white-space:normal;text-wrap:balance;color:#fff;line-height:17px}&:not(.split,.large) .made.first{position:relative;top:-6px} /* two lines on a phone, clear of the buttons */
   #room:has(.notice) &.four.large .made{height:32px;margin-bottom:-12px;padding:0 290px;overflow:visible;position:relative;top:-8px;font-size:13px;line-height:16px;white-space:normal;text-wrap:balance} /* a notice stands on the left: two lines beside it */
   &.split:not(.large) .made.dense{font-size:12px;line-height:12px} /* more than fits */
 

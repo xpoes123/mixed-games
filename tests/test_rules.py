@@ -85,3 +85,14 @@ def test_when_the_lines_of_a_bank_are_there():
     out = subprocess.run(["node", "--input-type=module"], input=code, capture_output=True, text=True)
     assert out.returncode == 0, out.stderr[-600:]
     assert json.loads(out.stdout) == [[True, True, False, False], [True, False, False], [False], [False], [True, False]]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_every_game_says_what_it_is_in_one_line():
+    code = f"""const any = new Proxy(function () {{}}, {{ get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : any), set: () => true, apply: () => any, construct: () => any }});
+      for (const k of ["document", "window", "addEventListener", "matchMedia", "localStorage"]) globalThis[k] ??= any;
+      const m = await import({json.dumps((STATIC / "evening.js").as_uri())}); console.log(JSON.stringify({json.dumps(list(READY))}.map((g) => m.inShort(g)))); process.exit(0);"""
+    out = subprocess.run(["node", "--input-type=module", "-e", code], capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stderr[-600:]
+    for game, line in zip(READY, json.loads(out.stdout), strict=True):
+        assert 20 < len(line) <= 95 and line.endswith("."), (game, line)  # two lines on the smallest phone

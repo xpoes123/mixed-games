@@ -1,5 +1,5 @@
 """The end of an evening and the first hand of a game, on the real page at five sizes: the last round, leaving in half an hour, Leave
-near at hand, a pause as a guest sees it, and that the two lines of rules lie on no seat, card or button in any game.
+near at hand, a pause as a guest sees it, and that the line that says what a game is lies on no seat, card or button in any game.
   ~/code/games/games/venv/bin/python tools/check_evening.py [--only size]   Pictures in ~/data/mixed-games/shots/evening"""
 import argparse
 import re
@@ -13,8 +13,8 @@ SIZES.update({"360x560": (360, 560), "390x664": (390, 664), "740x360": (740, 360
 LOTS = ["auction", "auctionplo"]
 GAMES = ["pineapple", "plo", "plo5", "plo6", "sohe", "sobacc", "sojack", "sodraw", "sodrawbacc", "tictac", "tesseract", "drawmaha", "drawmaha49", "pass49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc"]
 BID = re.compile("^(Bid|No bid)")
-COVERED = """()=>{const out=[],lines=[...document.querySelectorAll('.notice.first p')],inView=e=>e.checkVisibility({opacityProperty:true});
-for(const l of lines){const a=l.getBoundingClientRect();if(l.scrollHeight>l.clientHeight+1)out.push('cut: '+l.textContent);
+COVERED = """()=>{const out=[],lines=[...document.querySelectorAll('.made.first')],inView=e=>e.checkVisibility({opacityProperty:true});
+for(const l of lines){const d=document.createRange();d.selectNodeContents(l);const a=d.getBoundingClientRect();if(!inView(l))out.push('hidden');if(a.height>38)out.push('three lines: '+l.textContent);if(a.left<4||a.right>innerWidth-4)out.push('cut: '+l.textContent);
 for(const e of document.querySelectorAll('.seat:not(.empty) .plate,.card,.bar button,.later button,.later label,#top button,.tag:not(:empty),.bar .size,.bar input,.pot span,.msg.on span,.dealer')){const b=e.getBoundingClientRect();
 if(inView(e)&&b.width&&a.left<b.right-1&&b.left<a.right-1&&a.top<b.bottom-1&&b.top<a.bottom-1)out.push(l.textContent.slice(0,20)+' on '+e.className+' '+e.textContent.slice(0,12))}}return out}"""
 
@@ -23,7 +23,7 @@ def check(pw, size):
     bad = []
     p = Browser(pw, size, mobile=int(size.split("x")[0]) < 900)
     p.g.set_default_timeout(8000)
-    g, first = p.g, p.g.locator(".notice.first")
+    g, first = p.g, p.g.locator(".made.first")
 
     def need(ok, what):
         ok or bad.append(what)
@@ -80,7 +80,10 @@ def check(pw, size):
             need(first.count() == 1, f"{game}: no first lines")
             need(not (over := g.evaluate(COVERED)), f"{game}: {over}")
             shot(f"first-{game}")
-            if GAMES.index(game) % 2: first.locator("p").first.click()
+            if GAMES.index(game) % 2:  # until the flop, for who has not acted
+                while p.sim.t.hand.view(None)["street"] == "preflop": p.sim.passive()
+                p.push()
+                g.wait_for_timeout(1500)
             else:
                 while p.sim.who() != p.sim.ids[0]: p.sim.passive()
                 p.push()

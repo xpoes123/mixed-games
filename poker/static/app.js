@@ -13,7 +13,7 @@ import { isHidden } from "./hide.js";
 import { askPicture, mountPictures } from "./picture.js";
 import { dealtIn, midway, wantsBet } from "./house.js";
 import { rulesOf, showRules } from "./rules.js";
-import { lastRound, lastWords, mountFirst, timeUp } from "./evening.js";
+import { inShort, lastRound, lastWords, mountFirst, timeUp } from "./evening.js";
 import { dayOf, isOver, overPage, ownNet } from "./over.js";
 import { mountNews } from "./news.js";
 import { askAlone, askMatch, matchNews, matchNotices, pageOf, termWords } from "./facedoor.js";
@@ -438,7 +438,7 @@ async function enter() {
   const send = (type, fields) => {
     if (type === "leave" && !fields?.after) r.leaving = true;
     const gone = r.leaving && type === "leave" && r.state?.you.watching && r.state.table.host === r.state.you.id; // the table keeps them as a watcher who is not there
-    if (type === "act" || type === "bid" || type === "ofc_set") r.first.done();
+    if (type === "act" || type === "bid" || type === "ofc_set") { r.first.done(); r.table.intro(""); }
     const answer = r.conn.send(type, fields);
     ux.sent(type, fields, answer);
     return answer.then((x) => { if (gone && room === r) ended({ why: "left" }); return x; }).catch((e) => { if (e.message !== "closed") r.leaving = false; throw e; });
@@ -723,7 +723,7 @@ function higher(s) {
 }
 const deepKey = () => `poker.deep:${code}`, deepSaid = () => { try { return Date.now() - (localStorage.getItem(deepKey()) || 0) < HOUR; } catch { return true; } }, sayDeep = () => { try { localStorage.setItem(deepKey(), Date.now()); } catch { /* storage blocked */ } };
 const pickName = ({ you: { pick: p }, table: t }) => (p.bomb === "dice" && t.bomb_dice !== "pay" ? "Dice bomb" : `${shortName(p.game, p.double)}${p.bomb === "dice" ? ", dice bomb" : p.bomb ? ", bomb" : ""}`);
-function noticesFor(s) {
+function noticesFor(s, lines) {
   const can = (c) => s.you.can.includes(c), out = [], { send } = room;
   const me = s.people.find((p) => p.id === s.you.id), host = s.people.find((p) => p.id === s.table.host);
   const add = (key, words, ...actions) => out.push({ key, words, actions: actions.filter(Boolean) });
@@ -825,7 +825,6 @@ function noticesFor(s) {
   const up = s.table.host === s.you.id && can("settings") && s.table.status === "playing" && !midway(s) && !s.flip && !s.choosing?.yours && !deepSaid() && higher(s);
   if (up) add("deep", `Stacks are deep. Raise the blinds to ${num(up.small_blind)}/${num(up.big_blind)}?`, ["Not now", () => { sayDeep(); drawNotices(room.told); }],
     ["Raise blinds", async (e) => { if (await run(send("settings", { stakes: { ...s.table.stakes, ...up } }), e.currentTarget)) { sayDeep(); drawNotices(room.told); } }, "white"]);
-  const lines = !s.ofc && room.first.get(s); // those rows say it themselves
   if (lines) out.push({ key: "first", words: lines.join(" "), lines, actions: [], tap: () => { room.first.done(); drawNotices(room.told); } });
   return out;
 }
@@ -833,7 +832,8 @@ function noticesFor(s) {
 setInterval(() => { if (room?.told?.requests?.length) { drawNotices(room.told); room.panel.update({ ...room.told, now: room.clock.now() }); } }, 30_000); // how long ago they asked
 function drawNotices(s) {
   const box = $("notices"), old = new Map([...box.children].map((n) => [n.id, n]));
-  const news = room.news.line(s), list = [...noticesFor(s), ...(news ? [news] : [])];
+  const news = room.news.line(s), first = s.ofc ? null : room.first.get(s), list = [...noticesFor(s, !s.hand && first), ...(news ? [news] : [])]; // the rows of open-face say it themselves
+  room.table.intro(first && s.hand ? inShort(s.hand.game) : ""); // beside your cards, whatever else is said up here
   const nodes = list.map((n) => {
     const shape = JSON.stringify([n.words, n.under, n.actions.map((a) => a[0])]), id = `n-${n.key}`, was = old.get(id);
     if (was?.shape === shape) return was;
