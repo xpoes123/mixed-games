@@ -4,7 +4,7 @@ import random
 
 import pytest
 
-from poker.games import READY
+from poker.games import SINGLES
 from poker.redblack import flop_colour, one_flop
 from poker.table import Clock, Table
 from test_flip_roll import flip, reload, send, view
@@ -213,7 +213,7 @@ def test_two_boards_count_the_first():
     assert seen == {True, False}
 
 
-@pytest.mark.parametrize("game", READY)
+@pytest.mark.parametrize("game", SINGLES)
 def test_only_where_the_flop_is_three_cards(game):
     t = table(3, games=[game])
     can = game not in ("tictac", "tictacbacc", "tesseract", "crayfish")
