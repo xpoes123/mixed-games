@@ -10,7 +10,7 @@ from poker.craps import FUND, NUMBERS, WAYS
 from poker.table import RESTART_GRACE, Table
 from test_flip_roll import send, view
 from test_gamelog import check_fields, replay
-from test_ledger import balanced, reload
+from test_ledger import back, balanced, reload
 from test_privacy_hands import Referee
 from test_server_helpers import site, table as server_table
 from test_table import NOW, code, host, make, person
@@ -442,3 +442,52 @@ def test_a_round_through_the_server_and_a_restart_in_the_middle(tmp_path):
             assert sum(x["net"] for x in p.state["ledger"]) == 0
         assert bank.do("craps_close", game=was[0]["game"], at_once=True)["ok"]
         assert not s.room(bank.code).table.off_balance()
+
+
+def left_with_a_bet(monkeypatch, *more):
+    """P1 is gone with 7 won on the 5 and 10 on the line at a point of 4."""
+    t = table()
+    bet(t, 1, "pass", 10)
+    bet(t, 1, "place", 5, 5)
+    bet(t, 2, "place", 5, 9)
+    dice(monkeypatch, (2, 2), (2, 3), *more)
+    roll(t)
+    roll(t)
+    send(t, person(t, 1), "leave")
+    return t
+
+
+def test_who_comes_back_has_their_bet_again(monkeypatch):
+    t = left_with_a_bet(monkeypatch, (1, 3))
+    p = back(t, 1, "P1", same=True)
+    assert g(t)["bets"][p.id] == {"pass": 10} and t.craps_net[p.id] == 7 and t._craps_held(p) == 10
+    roll(t)
+    assert net(t, 1) == 17 and p.bought_in - p.stack == -17
+    good(t)
+    replay(t.events)
+
+
+def test_lines_put_together_and_taken_apart_keep_what_craps_did(monkeypatch):
+    t = left_with_a_bet(monkeypatch, (1, 3))
+    old, q = t.gone[0]["person"], person(t, 2)
+    host(t, "merge", line=old, into=q.id)
+    assert g(t)["bets"][q.id] == {"pass": 10, "place": {"9": 5}} and t.craps_net[q.id] == 7
+    good(t)
+    roll(t)
+    host(t, "unmerge", line=old)
+    assert t.craps_net[old] == 7 and t.craps_net[q.id] == 10 and t._line_of(old)["bought_in"] == 993
+    good(t)
+    replay(t.events)
+
+
+def test_getting_up_to_watch_is_leaving(monkeypatch):
+    t = table()
+    bet(t, 1, "place", 10, 6)
+    send(t, person(t, 1), "watch")
+    assert not g(t)["bets"]
+    [w] = t.watchers
+    seen = t.state_for(w, NOW)
+    assert seen["craps"] and "craps" not in seen["you"] and not any(k.startswith("craps") for k in seen["you"]["can"])
+    assert code(t.watch_command, w, {"type": "craps_bet", "game": g(t)["id"], "roll": 0, "bet": "pass", "amount": 5}, NOW) in ("forbidden", "unknown_type")
+    send(t, person(t, 0), "watch")
+    assert g(t)["over"]["why"] == "left"
