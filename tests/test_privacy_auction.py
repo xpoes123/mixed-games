@@ -296,6 +296,8 @@ def test_over_real_sockets(tmp_path, monkeypatch):
                 wait_for(lambda: p.closed)
                 p.open()
                 stranger.http("GET", f"/api/t/{players[0].code}")
+            for r in st["rebuys"]:  # else nobody is dealt in once one of them has all the chips
+                players[0].send("rebuy_answer", person=r["person"], ok=True)
             for p in players:
                 if question := bots.asked(p.state):
                     reply = bots.reply(p.state, rng)
