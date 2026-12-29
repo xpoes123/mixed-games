@@ -436,7 +436,7 @@ def test_a_real_table_with_somebody_watching(tmp_path, monkeypatch, game):
     """Every byte a watcher gets over hands, a reconnect, a player who gets up in the middle, and a restart of the server."""
     ref, rng = Referee(), random.Random(1)
     ref.watch(monkeypatch)
-    clock = Clock(turn=30, bank=30, between_hands=.3, runout=.05, see=.3, saw=.3)
+    clock = Clock(turn=30, bank=30, between_hands=.3, runout=.05, see=.3, saw=.3, broke=.3, chips=.3, roll=.3)  # else the next hand waits longer than wait_for does
     with site(tmp_path / "p.db", clock=clock) as s:
         ps = table(s, 4, games=[game], run_twice="ask")
         w = watch(ps[0])
@@ -446,6 +446,9 @@ def test_a_real_table_with_somebody_watching(tmp_path, monkeypatch, game):
         def play(hands, players):
             ended = set()
             while len(ended) < hands:
+                for r in ps[0].state["rebuys"]:  # else one of them has all the chips some day, and there is no next hand
+                    if not r["approved"]:
+                        ps[0].send(type="rebuy_answer", person=r["person"], ok=True)
                 for p in players:
                     state = p.state
                     if state["hand"] and state["hand"]["done"]:
@@ -460,8 +463,9 @@ def test_a_real_table_with_somebody_watching(tmp_path, monkeypatch, game):
         w.open()
         assert w.state["you"]["watching"]
         def others_turn():
-            if bots.asked(ps[3].state):
-                ps[3].send(**bots.reply(ps[3].state, rng))
+            for p in ps:
+                if bots.asked(p.state) and (p is ps[3] or "legal" not in p.state):  # also "run it twice?", which nobody has a turn for
+                    p.send(**bots.reply(p.state, rng))
             return any("legal" in p.state for p in ps[:3])
         wait_for(others_turn)
         up = ps.pop()
