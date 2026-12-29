@@ -8,6 +8,10 @@ import { button, dialog, el, run } from "./panel.js";
 
 const HOST = "host", PLAYERS = "players";
 export const NEWS = [
+  { id: "2026-12-29n", date: "December 29", lines: [
+    "Stand-up: win the most in a hand to sit down. In a tie, all of you do",
+    "Stand-up and squid: a round is paid before a change or Off counts",
+  ] },
   { id: "2026-12-29k", date: "December 29", lines: [
     "Play with bots: pick how many, and poker or open-face",
   ] },
@@ -140,7 +144,7 @@ export const NEWS = [
     { title: "Ask the host for", for: PLAYERS, rows: [
       ["Bounty card", "win with it and everybody pays you", { ask: "Can we play with a bounty card?", on: (t) => t.bounty_card > 0 }],
       ["Hot streak", "win three in a row and get paid", { ask: "Can we play with hot streaks?", on: (t) => t.hot_streak > 0 }],
-      ["Squid or stand-up", "win over half of the main pot", { ask: "Can we play squid or stand-up?", on: (t) => t.side !== "off" }],
+      ["Squid or stand-up", "win a hand, or pay at the end", { ask: "Can we play squid or stand-up?", on: (t) => t.side !== "off" }],
       ["Random games", "a surprise game each time", { ask: "Can we play random games?", on: (t) => t.choice === "random" }],
       ["Last round", "so everybody knows when it ends", { ask: "Can we play a last round?" }],
     ] },
@@ -148,7 +152,7 @@ export const NEWS = [
       ["Credit line", "friends buy in again without asking you"],
       ["Bounty card", "extra chips for winning with one card"],
       ["Hot streak", "extra chips from the third win in a row"],
-      ["Squid, stand-up", "win over half of the main pot"],
+      ["Squid, stand-up", "win a hand, or pay at the end"],
       ["Random games", "for everybody, or only two-board bombs"],
       ["Bank again after", "3 orbits, or as you like", { off: (t) => !t.house }],
       ["Rake", "a percent of the pot, with a cap"],

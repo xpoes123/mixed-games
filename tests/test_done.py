@@ -114,6 +114,16 @@ def test_what_was_asked_for_is_dropped_and_what_was_set_aside_goes_back():
     assert not wrong and lines == seen(t)["ledger"]
 
 
+def test_what_waited_for_the_end_of_a_round_is_set_at_the_next_table():
+    t = make(4, side="stand", side_amount=20)
+    host(t, "start")
+    host(t, "settings", side="off")
+    host(t, "finish", on=True)
+    now = go(t, NOW)
+    t.tick(now)
+    assert t.over and not t.round and not t.new_settings and t.side == "off" and t.fresh("x", now).side == "off"
+
+
 def test_a_flip_that_waits_is_called_off():
     t = make(3)
     host(t, "start")

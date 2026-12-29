@@ -17,7 +17,7 @@ export function presetRows(words, use) {
     const was = words(t), will = words({ ...t, ...change });
     ask({ title: `${name}?`, body: data.presets[id].says, ok: `Use ${name}`, onOk: () => use(change), fields: [
       el("dl", { class: "changes" }, Object.keys(change).map((k) => el("div", {}, el("dt", {}, was[k][0]), el("dd", {}, el("s", {}, was[k][1]), " ", will[k][1])))),
-      ending && "side" in change && el("p", { class: "note" }, "The round ends, and everybody gets back what was set aside."),
+      ending && "side" in change && el("p", { class: "note" }, "The round that is on is paid first."),
       el("p", { class: "note" }, "Blinds, chips and time do not change.")].filter(Boolean) });
   }
   return {

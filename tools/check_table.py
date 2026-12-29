@@ -1803,7 +1803,7 @@ def sides(a):
         need("You win with the bounty card" in g.locator("#review").inner_text().replace("\u2060", ""), "the hand read again says nothing of the bounty"); shot("again"); g.keyboard.press("Escape"); g.wait_for_timeout(300)
         g.keyboard.press("w"); g.wait_for_timeout(300); g.click("dialog[open] summary:has-text('Squid')"); g.wait_for_timeout(200); shot("rules")
         need(("Squid, 10.50" if cents else "Squid, 100") in g.locator("dialog[open]").inner_text(), "the rules do not say what it costs"); need("more than half of the main pot to get it" in g.locator("dialog[open]").inner_text(), "the rules do not say when a hand is won"); g.keyboard.press("Escape"); g.wait_for_timeout(300)
-        # Nobody has more than half of the main pot, or somebody does, if possible without all of it: the line below the result says the first. "Scoops" is for who has everything.
+        # Nobody has more than half of the main pot (in stand-up: all who still stand won as much), or somebody does, if possible without all of it: the line below the result says the first. "Scoops" is for who has everything.
         for n, (game, kind, deep) in enumerate([("nlhe", "squid", False), ("plo", "stand", False), ("sohe", "squid", True), (Two("plo"), "stand", True), (Two("plo"), "squid", False), ("tictacbacc", "squid", True), ("drawmabacc", "stand", True), ("drawmabacc", "squid", True)][:3 if cents else None]):
             for won in (False, True)[:1 + n % 2]:
                 for seed in range(400):
@@ -1816,14 +1816,16 @@ def sides(a):
                         else: s.passive()
                     wins = s.t.history[-1]["wins"]
                     scoop = len({w["seat"] for w in wins}) == 1
-                    if s.t.next_at and wins[0]["hand"] and (s.t.history[-1]["winner"]["seat"] is not None) == won and not scoop: break
+                    if s.t.next_at and wins[0]["hand"] and ((w := s.t.history[-1]["winner"]) and (len(w["most"]) == 1 if kind == "stand" else w["seat"] is not None)) == won and not scoop: break
                 p.sim = s  # without the wait for a rebuy, which is told in the place of the result
-                at = 10_000 * (2 * n + won + 1); s.version = at; before = {**before, "version": at - 1}; s.t.next_at += 120; line = {"squid": "No majority, the squid stays", "stand": "No majority, nobody sits down"}[kind]; what = f"{'won' if won else 'shared'} {game} {kind}"
+                at = 10_000 * (2 * n + won + 1); s.version = at; before = {**before, "version": at - 1}; s.t.next_at += 120; line = {"squid": "No majority, the squid stays", "stand": "A tie, nobody sits down"}[kind]; says = not won and (kind == "squid" or n == 3)
+                if says and kind == "stand": s.t.round["people"] = {pid: int(s.t.people[pid].seat not in s.t.history[-1]["winner"]["most"]) for pid in s.t.round["people"]}  # as if only these had been standing
+                what = f"{'won' if won else 'shared'} {game} {kind}"
                 p.still(before); g.wait_for_timeout(200); p.catch_up(); p.give({**s.view(), "rebuy_wait": None}); result = lambda: ev("document.querySelector('.msg.on span')?.innerText||''")
                 try: g.wait_for_function("()=>document.querySelector('.seat.win')", timeout=25000)
                 except Exception: bad.append(what + ": the end never came")
                 g.wait_for_timeout(1500); told, v = result(), {**s.view(), "rebuy_wait": None}; found = [x for x in ev(MEASURE, v) if "result" not in x] + ev(SAME, v) + ev(UNDER); bad += [f"{what}: {x}" for x in found]; shot(what.replace(" ", "-"))
-                need((line in told) != won, f"{what}: the table says {told}")
+                need((line in told) == says, f"{what}: the table says {told}")
                 if any(w["half"] or w.get("run") for w in wins): need(("scoop" in told) == scoop, f"{what}: the result is {told}")
                 need(ev("!document.querySelector('.stake').classList.contains('off')") == (kind == "squid" and not won), f"{what}: the squid beside the pot")
                 p.still(v); g.wait_for_timeout(200); need(result() == told, f"{what}: a page that comes later says {result()}, not {told}")

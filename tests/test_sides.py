@@ -17,7 +17,7 @@ from test_bomb import settle, step
 from test_split_games import live_boards
 from test_engine import DRY, drawable, rig
 from test_engine_playouts import paid_from_log
-from test_table import NOW, add, all_in, all_pass, code, host, make, move, person
+from test_table import NOW, add, all_in, all_pass, by_host, code, host, make, move, person
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "tools"))
 from gamelog import replay  # noqa: E402
@@ -115,7 +115,7 @@ def test_the_7_2_bounty_is_gone(monkeypatch):
     lucky = t.people[t.dealt[ring(t)[0]]]
     while t.hand:
         move(t, "check" if t.hand.legal()["check"] else "call", NOW)
-    assert not t.history[-1]["pays"] and t.side_amount == 20 and lucky.stack == 1030
+    assert not t.history[-1]["pays"] and (t.side_amount, t.new_settings) == (10, {"side_amount": 20}) and lucky.stack == 1030  # the round is played to its end first
     host(t, "settings", bounty=50, hot_streak=5)
     assert t.hot_streak == 5 and "bounty" not in t.state_for(t.host, NOW)["table"] and all("bounty" not in e for e in t.events)
     host(t, "settings", bounty=50)
@@ -133,10 +133,11 @@ def test_stand_up():
     v = t.state_for(t.host, NOW)
     assert v["round"]["people"] == [{"person": person(t, i).id, "won": 0, "aside": 0} for i in range(4)]
     assert stacks(t) == [1000] * 4  # nothing is set aside
-    assert won(t, [0, 1]) == {0: 0, 1: 0, 2: 0, 3: 0}  # half is not enough
-    won(t, [0], [3])  # the side pot does not matter
-    assert won(t, [1]) == {0: 1, 1: 1, 2: 0, 3: 0}
-    assert won(t, [0]) == {0: 2, 1: 1, 2: 0, 3: 0} and stacks(t) == [1000] * 4
+    assert won(t, [0, 1, 2, 3]) == {0: 0, 1: 0, 2: 0, 3: 0}  # all won as much: somebody has to be the last one
+    won(t, [0, 1], [0])  # half of the main pot, and the side pot with it
+    assert won(t, [0, 1]) == {0: 2, 1: 1, 2: 0, 3: 0}  # two won as much: both sit down, or stay there
+    assert won(t, [2, 3]) == won(t, [2, 3, 0]) == {0: 2, 1: 1, 2: 0, 3: 0}  # only these two stand
+    assert won(t, [0]) == {0: 3, 1: 1, 2: 0, 3: 0} and stacks(t) == [1000] * 4
     assert won(t, [3]) is None
     assert stacks(t) == [1020, 1020, 940, 1020] and t.log[-1]["text"] == "P2 was the last one standing and pays 20 each"
     assert not t.aside
@@ -225,14 +226,21 @@ def played(hand, *kinds):
     return out
 
 
-SCOOP, NOBODY = (lambda seat: {"squid": ({seat: 1}, 1), "stand": ({seat: 1}, 1)}), {"squid": ({}, 2), "stand": ({}, 1)}
+def WON(squid, stand):
+    """Who won more than half of the main pot, and the seats that won the most chips. All three of three do not sit down."""
+    return {"squid": ({}, 2) if squid is None else ({squid: 1}, 1), "stand": (dict.fromkeys(stand, 1) if len(stand) < 3 else {}, 1)}
+
+
+SCOOP = lambda seat: WON(seat, [seat])
 SHOVE = ["3 raise 1000", "1 call", "2 call"]
 
 
 @pytest.mark.parametrize("holes, stacks, moves, want", [
     (["AsAh", "KsKh", "QsQh"], [1000] * 3, SHOVE, SCOOP(1)),
-    (["AsKh", "AhKs", "QsTh"], [1000] * 3, SHOVE, NOBODY),  # a tie
-    (["AsAh", "KsKh", "QsQh"], [400, 1000, 1000], ["3 raise 1000", "1 call", "2 call"], SCOOP(1)),  # the side pot is another's, and bigger
+    (["AsKh", "AhKs", "QsTh"], [1000] * 3, SHOVE, WON(None, [1, 2])),  # a tie
+    (["AsAh", "KsKh", "QsQh"], [400, 1000, 1000], ["3 raise 1000", "1 call", "2 call"], WON(1, [1, 2])),  # 1200 each: the side pot is another's
+    (["AsAh", "KsKh", "QsQh"], [300, 1000, 1000], ["3 raise 1000", "1 call", "2 call"], WON(1, [2])),  # 900, and 1400 in the side pot
+    (["AsAh", "KsKh", "QsQh"], [400, 700, 1000], ["3 raise 1000", "1 call", "2 call"], SCOOP(1)),  # 1200, 600 in the side pot, and 300 that nobody called
     (["QsQh", "AsAh", "KsKh"], [400, 1000, 1000], ["3 raise 1000", "1 call", "2 call"], SCOOP(2)),  # main and side
     (["AsAh", "KsKh", "QsQh"], [400, 1000, 1000], ["3 raise 1000", "1 call", "2 fold"], SCOOP(1)),  # 600 go back uncalled
     (["AsAh", "KsKh", "QsQh"], [1000] * 3, ["3 raise 40", "1 fold", "2 fold"], SCOOP(3)),
@@ -251,29 +259,29 @@ def pot(game, *wins, seats=(0, 1, 2)):
     return SimpleNamespace(game=game, rules=GAMES[game], seats=list(seats), wins=[{"pot": p[0] if p else 0, "half": h, "run": r, "seat": s, "amount": n} for h, r, s, n, *p in wins])
 
 
-@pytest.mark.parametrize("game, wins, want", [
-    ("drawmaha", [("omaha", 1, 0, 26), ("omaha", 2, 1, 25), ("draw", 1, 1, 25), ("draw", 2, 1, 25)], 1),  # three quarters
-    ("drawmaha", [("omaha", None, 0, 51), ("draw", None, 1, 50)], None),  # equal halves, and an odd chip
-    ("drawmaha", [("omaha", 1, 0, 26), ("draw", 1, 1, 25), ("omaha", 2, 1, 25), ("draw", 2, 0, 25)], None),
-    ("drawmaha", [("omaha", None, 0, 40), ("draw", None, 0, 20), ("draw", None, 2, 20)], 0),  # one part and half of the other
-    ("drawmabacc", [("omaha", None, 0, 34), ("draw", None, 1, 33), ("bacc", None, 2, 33)], None),
-    ("drawmabacc", [("omaha", None, 0, 34), ("draw", None, 1, 17), ("draw", None, 0, 16), ("bacc", None, 2, 33)], None),  # exactly half, 50 of 100
-    ("drawmabacc", [("omaha", None, 0, 18), ("omaha", None, 1, 17), ("draw", None, 0, 35), ("bacc", None, 2, 34)], None),  # and 53 of 104
-    ("drawmabacc", [("omaha", None, 0, 34), ("draw", None, 0, 33), ("bacc", None, 2, 33)], 0),
-    ("drawmajack", [("omaha", None, 0, 67), ("draw", None, 1, 33)], 0),  # all bust: that part is the first one's
-    ("drawmajack", [("omaha", None, 0, 34), ("omaha", None, 1, 33), ("draw", None, 2, 33)], None),
-    ("drawmajack", [("omaha", 1, 0, 34), ("draw", 1, 1, 17), ("omaha", 2, 1, 17), ("draw", 2, 1, 17), ("blackjack", 2, 0, 16)], None),  # bust on one board only
-    ("nlhe", [(None, 1, 1, 51), (None, 2, 0, 50)], None),
-    ("nlhe", [(None, 1, 1, 26), (None, 1, 2, 25), (None, 2, 1, 50)], 1),
-    ("nlhe", [(None, None, 1, 51), (None, None, 2, 50)], None),
-    ("nlhe", [(None, None, 1, 30), (None, None, 2, 900, 1)], 1),  # the side pot is bigger
-    ("nlhe", [(None, None, 1, 15), (None, None, 2, 15), (None, None, 2, 900, 1)], None),
-    ("drawmabacc", [("omaha", None, 0, 1), ("draw", None, 1, 1)], None),  # two chips, three parts
-    ("drawmabacc", [("omaha", None, 0, 1), ("draw", None, 0, 1)], 0),
+@pytest.mark.parametrize("game, wins, want, most", [
+    ("drawmaha", [("omaha", 1, 0, 26), ("omaha", 2, 1, 25), ("draw", 1, 1, 25), ("draw", 2, 1, 25)], 1, [1]),  # three quarters
+    ("drawmaha", [("omaha", None, 0, 51), ("draw", None, 1, 50)], None, [0, 1]),  # equal halves, and an odd chip
+    ("drawmaha", [("omaha", 1, 0, 26), ("draw", 1, 1, 25), ("omaha", 2, 1, 25), ("draw", 2, 0, 25)], None, [0, 1]),
+    ("drawmaha", [("omaha", None, 0, 40), ("draw", None, 0, 20), ("draw", None, 2, 20)], 0, [0]),  # one part and half of the other
+    ("drawmabacc", [("omaha", None, 0, 34), ("draw", None, 1, 33), ("bacc", None, 2, 33)], None, [0, 1, 2]),
+    ("drawmabacc", [("omaha", None, 0, 34), ("draw", None, 1, 17), ("draw", None, 0, 16), ("bacc", None, 2, 33)], None, [0]),  # exactly half, 50 of 100
+    ("drawmabacc", [("omaha", None, 0, 18), ("omaha", None, 1, 17), ("draw", None, 0, 35), ("bacc", None, 2, 34)], None, [0]),  # and 53 of 104
+    ("drawmabacc", [("omaha", None, 0, 34), ("draw", None, 0, 33), ("bacc", None, 2, 33)], 0, [0]),
+    ("drawmajack", [("omaha", None, 0, 67), ("draw", None, 1, 33)], 0, [0]),  # all bust: that part is the first one's
+    ("drawmajack", [("omaha", None, 0, 34), ("omaha", None, 1, 33), ("draw", None, 2, 33)], None, [0, 1, 2]),  # a third each
+    ("drawmajack", [("omaha", 1, 0, 34), ("draw", 1, 1, 17), ("omaha", 2, 1, 17), ("draw", 2, 1, 17), ("blackjack", 2, 0, 16)], None, [0, 1]),  # bust on one board only
+    ("nlhe", [(None, 1, 1, 51), (None, 2, 0, 50)], None, [0, 1]),
+    ("nlhe", [(None, 1, 1, 26), (None, 1, 2, 25), (None, 2, 1, 50)], 1, [1]),
+    ("nlhe", [(None, None, 1, 51), (None, None, 2, 50)], None, [1, 2]),
+    ("nlhe", [(None, None, 1, 30), (None, None, 2, 900, 1)], 1, [2]),  # the side pot is bigger
+    ("nlhe", [(None, None, 1, 15), (None, None, 2, 15), (None, None, 2, 900, 1)], None, [2]),
+    ("drawmabacc", [("omaha", None, 0, 1), ("draw", None, 1, 1)], None, []),  # two chips, three parts
+    ("drawmabacc", [("omaha", None, 0, 1), ("draw", None, 0, 1)], 0, [0]),
 ])
-def test_more_than_half_of_the_main_pot(game, wins, want):
+def test_more_than_half_of_the_main_pot_and_the_most_of_all(game, wins, want, most):
     h = pot(game, *wins)
-    assert mod.hand_winner(h) == want and played(h) == (NOBODY if want is None else SCOOP(want))
+    assert (mod.hand_winner(h), mod.most_chips(h)) == (want, most) and played(h) == WON(want, most)
 
 
 @pytest.mark.filterwarnings("ignore::UserWarning")
@@ -291,7 +299,9 @@ def test_both_runs_count():
                 h.act(h.to_act, r["kind"], r["max"]) if r else h.act(h.to_act, "call" if h.legal()["call"] else "check")
         first, second = ({w["seat"] for w in h.wins if w["run"] == n and not w["pot"]} for n in (1, 2))
         won = [s for s in first & second if 1 in (len(first), len(second))]  # one alone, and any share of the other
-        assert played(h) == (SCOOP(*won) if won else NOBODY)
+        got = {s: (s in first) / len(first) + (s in second) / len(second) for s in first | second}
+        most = [s for s in got if got[s] == max(got.values())]
+        assert played(h) == WON(won[0] if won else None, most)
         seen.add(bool(won))
         if len(seen) == 2 and seed > 20:
             return
@@ -433,16 +443,20 @@ def test_who_won_a_real_hand(game):
         folded = {p["seat"] for p in view["players"] if p["folded"]}
         paid = paid_from_log(view["log"], ring)
         paid[max(paid, key=paid.get)] = sorted(paid.values())[-2]
+        assert sum(paid.values()) == sum(w["amount"] for w in hand.wins)  # so what nobody called is nobody's win
         hole = {s: [c["card"] for c in next(p for p in hand.view(s)["players"] if p["seat"] == s)["cards"]] for s in ring}
         boards = live_boards(view)
         if len(folded) == 3:
-            want = next(s for s in ring if s not in folded)
+            most = [want := next(s for s in ring if s not in folded)]
         else:
-            main = Counter()
+            main, every = Counter(), Counter()
             for (_, n, s), x in settle(game, ring, {s: x * 5040 for s, x in paid.items()}, folded, hole, boards).items():
                 main[s] += x * (n == 0)
+                every[s] += x
             want = next((s for s, x in main.items() if 2 * x > main.total()), None)
-        assert mod.hand_winner(hand) == want, (seed, view["wins"])
+            most = sorted(s for s, x in every.items() if x == max(every.values()))
+        assert (mod.hand_winner(hand), mod.most_chips(hand)) == (want, most), (seed, view["wins"])
+        seen["most, not half"] += want is None and len(most) == 1
         seen["folded" if len(folded) == 3 else "nobody" if want is None else "won"] += 1
         seen["not all of it"] += want is not None and len({w["seat"] for w in hand.wins}) > 1
     enough(seen["won"], seen)
@@ -455,7 +469,7 @@ def test_the_page_is_told_who_won():
     assert t.state_for(t.host, NOW)["winner"] is None
     end_hand(t)
     v = t.state_for(t.host, NOW)
-    assert v["winner"] == v["history"][-1]["winner"] == {"seat": t.history[-1]["wins"][0]["seat"]} and "winner" not in v["hand"]
+    assert v["winner"] == v["history"][-1]["winner"] == {"seat": (seat := t.history[-1]["wins"][0]["seat"]), "most": [seat]} and "winner" not in v["hand"]
     del t.history[-1]["winner"]  # as an older version stored it
     t = Table.load(*stored(t), t.clock, NOW)
     v = t.state_for(t.host, NOW)
@@ -611,13 +625,91 @@ def test_settings():
     assert t.round["kind"] == "squid" and {k: t.view_for(p, NOW)["table"][k] for k in ("side", "side_amount")} == {"side": "squid", "side_amount": 10}
     host(t, "settings", side_amount=10, side="squid", squids=0, side_cap=3)  # as an older page may still send
     everybody_folds(t, but=-1)
-    assert t.round["amount"] == 10  # nothing new for it
-    host(t, "settings", side_amount=30)
-    assert t.round is None and not t.aside and t.log[-1]["text"] == "The squid round is over, nobody pays"
+    assert t.round["amount"] == 10 and not t.new_settings  # nothing new for it
     assert code(host, t, "settings", squids=25) == code(host, t, "settings", side_amount=mod.MAX_CHIPS) == "invalid"
-    host(t, "settings", side="stand")
+    check(t)
+
+
+# --- the host changes or ends the game while a round runs: it is paid out first ---
+
+def waiting(t):
+    return t.state_for(t.host, NOW)["next_settings"]
+
+
+@pytest.mark.parametrize("hand", [True, False])
+@pytest.mark.parametrize("side, change", [("stand", {"side": "off"}), ("stand", {"side_amount": 5}), ("stand", {"side": "squid"}),
+                                          ("squid", {"side": "off"}), ("squid", {"side_amount": 5}), ("squid", {"squids": 1}), ("squid", {"side": "stand"})])
+def test_a_change_waits_until_the_round_is_paid(side, change, hand):
+    t = table(3, side=side, side_amount=20, squids=3)
+    was = {k: getattr(t, k) for k in mod.ROUND_KEYS}
+    if not hand:
+        t.void_hand(NOW)
+    host(t, "settings", **change, straddle=True)
+    assert t.news["round"] and t.state_for(person(t, 1).id, NOW)["news"]["round"]
+    if hand:
+        t.void_hand(NOW)
+    assert t.straddle and waiting(t) == change and t.round and {k: getattr(t, k) for k in was} == was  # the rest does not wait
+    assert "next_settings" not in t.state_for(person(t, 1).id, NOW)
+    won(t, [0])
+    t = Table.load(*stored(t), t.clock, NOW)  # an update of the server in between
+    t._schedule(NOW)
+    assert waiting(t) == change and t.on and t.round["amount"] == 20
+    won(t, [1])
+    assert t.round is None and stacks(t) == [1020, 1020, 960]
+    t._between(NOW)
+    t._schedule(NOW)
+    assert not waiting(t) and {k: getattr(t, k) for k in change} == change and not t.on
     next_hand(t)
-    assert t.round["kind"] == "stand" and t.round["amount"] == 30
+    assert (t.round is None) if t.side == "off" else (t.round["kind"], t.round["amount"]) == (t.side, t.side_amount)
+    check(t)
+
+
+def test_the_host_can_change_it_back_and_nobody_is_asked_again():
+    t = table(4, side="stand", side_amount=20)
+    host(t, "settings", side="off")
+    host(t, "settings", side="stand")
+    t.void_hand(NOW)
+    assert not waiting(t) and t.on == {"side": "stand:20:0"}
+    host(t, "settings", side="off")  # and between two hands
+    assert waiting(t) == {"side": "off"}
+    host(t, "settings", side="stand")
+    assert not waiting(t) and t.on == {"side": "stand:20:0"} and not t._my_sides(person(t, 1))[0]["ask"]
+    for i in (0, 1, 2):
+        won(t, [i])
+    assert stacks(t) == [1020, 1020, 1020, 940]
+    next_hand(t)
+    assert t.round
+    check(t)
+
+
+def test_leaving_still_pays_and_what_waited_starts_when_that_ends_the_round():
+    t = table(3, side="stand", side_amount=20)
+    t.void_hand(NOW)
+    host(t, "settings", side="off")
+    won(t, [0])
+    go(t, 2, "kick")
+    assert t.round is None and stacks(t) == [1020, 1020] and (t.side, t.new_settings, t.on) == ("off", {}, {})
+    check(t)
+
+
+def test_a_change_that_waits_asks_only_about_the_new_game():
+    """Who comes in the middle gets cards without a yes to a game that no new round is played of, and the old round does not stop for a no to the new one."""
+    t = table(3, side="stand", side_amount=20)
+    t.void_hand(NOW)
+    by_host(t, "settings", side_amount=50)
+    asked = t.state_for(t.host, NOW)["sides"]
+    assert [(x["terms"], x.get("later")) for x in asked["asked"]] == [("stand:50:0", True)] and asked["on"] == ["stand"] and not asked["wait"]
+    t.command(person(t, 1).id, {"type": "side_answer", "terms": "stand:50:0", "ok": False}, NOW)
+    t.request(mod.digest("9"), parse(SeatRequest, {"name": "P9", "stack": 1000}), None, NOW)
+    by_host(t, "approve", request=list(t.requests)[-1])
+    assert len(t._ready()) == 4 and t.round and t.on == {"side": "stand:20:0"}
+    won(t, [0])
+    won(t, [1])
+    t._between(NOW)
+    t._schedule(NOW)
+    assert stacks(t) == [1020, 1020, 960, 1000] and t.side_amount == 50 and "later" not in t.state_for(t.host, NOW)["sides"]["asked"][0]
+    next_hand(t)
+    assert not t.round and not t.on
     check(t)
 
 

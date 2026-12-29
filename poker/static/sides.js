@@ -79,10 +79,10 @@ export function mountSides({stage, seats: P, potEl, calm, fmt, put, mv, slide, m
   const pop = el => { if (moving()) el.animate([{scale: 1}, {scale: 1.25}, {scale: 1}], {duration: 320, easing: 'ease-out'}); };
   function free(p, n) { if (moving()) slide(mkChips(n, ...place(p)), ...at().seats[p.i], 480); p.stack += n; money(p); }
 
-  /** Nobody won more than half of the main pot: what that means for the game, in a line below the result. */
+  /** Nobody won more than half of the main pot, or everybody still standing won the same: what that means for the game, in a line below the result. */
   function undecided() {
     const S = state(), h = hand(), kind = h?.done && h.kind != 'flip' && S.round?.kind;
-    return kind == 'squid' && S.squid?.why == 'tie' ? 'No majority, the squid stays' : kind == 'stand' && S.winner && S.winner.seat == null ? 'No majority, nobody sits down' : '';
+    return kind == 'squid' && S.squid?.why == 'tie' ? 'No majority, the squid stays' : kind == 'stand' && S.winner?.most?.length > 1 && S.winner.most.some(seat => S.round.people.some(x => !x.won && x.person == S.people.find(p => p.seat == seat)?.id)) ? 'A tie, nobody sits down' : '';
   }
   /** After the hand has been shown: who got the squid or sat down, and their chips back. It takes no time from an ordinary hand. */
   function won(was, now) {

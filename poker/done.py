@@ -53,6 +53,7 @@ class DoneTable:
             self._record(now, "flip_off", by=None)
         if self.round:
             self._end_round(now)
+            self._apply_settings(now)  # what waited for its end: the table after this one starts with it
         self._each("end", now, "done")
         for q in self.people.values():
             q.rebuy = None

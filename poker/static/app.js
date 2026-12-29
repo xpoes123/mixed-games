@@ -797,9 +797,9 @@ function noticesFor(s) {
   else if (s.table.status === "paused") paused();
   else if (s.table.status === "playing" && !s.table.practice && ready < 2 && !midway(s)) add("few", "Dealing needs 2 players with chips.", copy);
   for (const { terms, no, open } of s.sides_said || []) { // for the host: why a game they turned on is not played
-    const { game } = side(terms), off = go("settings", game === "card" ? { bounty_card: 0 } : game === "streak" ? { hot_streak: 0 } : { side: "off" });
-    if (no.length) add(`said-${terms}`, `${SIDE[game]} ${s.sides.on.includes(game) ? "stops" : "does not start"}: ${names(no)} ${no.length > 1 ? "are" : "is"} not in.`, ["Turn it off", off], ["Ask again", go("side_ask", { terms }), "white"]);
-    else if (open.length && !s.sides.on.includes(game)) add(`said-${terms}`, `${SIDE[game]} starts when ${names(open)} ${open.length > 1 ? "have" : "has"} said yes.`);
+    const { game, later } = side(terms), on = s.sides.on.includes(game) && !later, off = go("settings", game === "card" ? { bounty_card: 0 } : game === "streak" ? { hot_streak: 0 } : { side: "off" });
+    if (no.length) add(`said-${terms}`, `${SIDE[game]} ${on ? "stops" : "does not start"}: ${names(no)} ${no.length > 1 ? "are" : "is"} not in.`, ["Turn it off", off], ["Ask again", go("side_ask", { terms }), "white"]);
+    else if (open.length && !on) add(`said-${terms}`, `${SIDE[game]} starts when ${names(open)} ${open.length > 1 ? "have" : "has"} said yes.`);
   }
   sells(false); // not for them to pay: whatever asks something of them goes first
   if (soon) {

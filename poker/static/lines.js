@@ -7,6 +7,9 @@ export const coming = (s) => ({ ...s.table, ...s.next_settings });
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 /** Does one of these still wait for the next hand? */
 export const waits = (s, keys) => keys.some((k) => k in (s.next_settings || {}) && !same(s.next_settings[k], s.table[k]));
+/** And only for the end of the round of stand-up or squid that runs, which is paid out first. */
+export const SIDE_KEYS = ["side", "side_amount", "squids"];
+export const waitsRound = (s) => !!s.round && waits(s, SIDE_KEYS);
 /** Of `keys` those that are no longer as the page showed them first. Nothing else is sent, so two pages never undo each other. */
 export const changed = (before, after, keys) => Object.fromEntries(keys.filter((k) => !same(before[k], after[k])).map((k) => [k, after[k]]));
 

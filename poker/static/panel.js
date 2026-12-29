@@ -1305,7 +1305,7 @@ export function blindsRow(small, big) {
 /** The question before a side game starts, with all it can cost: a notice has no room for that. */
 export function askSide(send, now, terms) {
   const s = now(), x = s.sides.asked.find((g) => g.terms === terms), mine = s.you.sides.find((g) => g.terms === terms), reply = (ok) => send("side_answer", { terms, ok });
-  if (x && mine) ask({ title: `${SIDE[x.game]}: are you in?`, body: sideText(s, x, mine) + (s.sides.on.includes(x.game) ? " You get cards again once you have said." : " It starts once everybody is in."), ok: "In", onOk: () => reply(true), no: ["Not in", () => reply(false)] });
+  if (x && mine) ask({ title: `${SIDE[x.game]}: are you in?`, body: sideText(s, x, mine) + (x.later ? " It starts after this round, once everybody is in." : s.sides.on.includes(x.game) ? " You get cards again once you have said." : " It starts once everybody is in."), ok: "In", onOk: () => reply(true), no: ["Not in", () => reply(false)] });
 }
 const sideText = (s, x, mine) => sideWords(x, { players: s.people.filter((p) => !p.left && !p.sitting_out && p.stack).length, over: mine.over, limit: s.you.limit }).slice(SIDE[x.game].length + 2).replace(/^./, (c) => c.toUpperCase());
 
@@ -1315,10 +1315,10 @@ export function sideRow(send, now, terms) {
   const name = document.createTextNode(""), seg = el("div", { class: "seg", role: "group" }, radios.map(([r, , label]) => el("label", {}, r, el("span", {}, label)))), set = (mine) => {
     const s = now(), x = s.sides.asked.find((g) => g.terms === terms); if (!x) return;
     for (const [r, ok] of radios) r.checked = mine.answer === ok;
-    const on = s.sides.on.includes(x.game), round = ["squid", "stand"].includes(x.game);
+    const on = s.sides.on.includes(x.game) && !x.later, round = ["squid", "stand"].includes(x.game);
     name.data = SIDE[x.game]; seg.setAttribute("aria-label", SIDE[x.game]);
     text(about, `${sideText(s, x, mine)} ${
-      !on ? "It starts once everybody is in." : mine.answer === false ? `It stops for everybody after this ${round ? "round" : "hand"}.` : ""}`.trim());
+      x.later ? "It starts after this round, once everybody is in." : !on ? "It starts once everybody is in." : mine.answer === false ? `It stops for everybody after this ${round ? "round" : "hand"}.` : ""}`.trim());
   };
   return { node: el("div", { class: "extra" }, el("div", { class: "set about" }, el("b", {}, name, about)), seg), set };
 }
