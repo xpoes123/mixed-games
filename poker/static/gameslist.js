@@ -18,7 +18,7 @@ export const wanted = (s) => { const on = (s.docket || s.table.games).map(headOf
 export function gamesView(send, now) {
   const list = el("div", { class: "gl" }), was = {}; // family -> what was on in it, so that a second press brings back the same
   let by = "type", drawn = "";
-  const others = el("div"), fold = el("details", {}, el("summary", {}, "Not on tonight"), el("p", { class: "note" }, "Star one you like. The host sees how many do, never who."), others); // for players: what the host has not on is only here
+  const others = el("div"), fold = el("details", {}, el("summary", {}, "Not on tonight"), el("p", { class: "note" }, "Star one you like. The host sees how many, never who."), others); // for players: what the host has not on is only here
   const sorts = [["type", "By type"], ["count", "Most played"]].map(([id, label]) => el("button", { type: "button", onclick: () => { by = id; update(now()); } }, label));
   const nights = mountLists(send, now, () => { drawn = ""; update(now()); });
   const node = el("div", {}, nights.node, el("div", { class: "sections", role: "group", "aria-label": "Order" }, sorts), list);

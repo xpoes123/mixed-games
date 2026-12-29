@@ -20,7 +20,7 @@ export const names = (list) => and(list.map((p) => p.name));
 /** "5 a point, stop loss 100 points (500)": the same words wherever terms are read. */
 export const termWords = (t) => `${num(t.point)} a point, stop loss ${t.stop} points${t.point === 1 ? "" : ` (${num(t.stop * t.point)})`}${t.jokers ? ", two jokers" : ""}`;
 export const OVER = "The last hand is paid in full, so it can cost more than the stop loss, also past your own limit.";
-const REFUSED = { own_limit: "Your bankroll does not reach that far. Change your limit under your name in the ledger, or agree on less.", illegal: "That is not possible now.", stale: "That challenge is over." };
+const REFUSED = { own_limit: "That is past your own limit. Change it in the ledger, or agree on less.", illegal: "That is not possible now.", stale: "That challenge is over." };
 
 const WORST = 206; // as in poker/openface.py: the most points one hand can cost
 /** Fields for what a point is worth and the rest. value() gives null when something is wrong. */
@@ -60,7 +60,7 @@ export function answer(send, a, ok, btn) {
   return run(send("openface_answer", { ask: a.ask, ok }).catch((e) => { tab?.close(); throw e; }), btn, null, REFUSED);
 }
 /** The terms in full, and Accept. Closed without an answer, the notice still waits. */
-const askYes = (send, s, a) => ask({ title: `Open-face with ${a.by.name}?`, body: askedWords(a, s.you.id), fields: [el("p", { class: "note" }, `${OVER} It opens in a tab of its own, and the poker game goes on.`)], ok: "Accept", no: ["No thanks", () => send("openface_answer", { ask: a.ask, ok: false })],
+const askYes = (send, s, a) => ask({ title: `Open-face with ${a.by.name}?`, body: askedWords(a, s.you.id), fields: [el("p", { class: "note" }, `${OVER}`)], ok: "Accept", no: ["No thanks", () => send("openface_answer", { ask: a.ask, ok: false })],
   onOk: async () => {
     const tab = openMatch();
     try { await send("openface_answer", { ask: a.ask, ok: true }); }
@@ -98,7 +98,7 @@ export function matchDoor() {
   let shape = "";
   return { node, update(s) {
     const L = matches(s).filter((m) => !m.over), own_ = own(s), rows = L.map((m) => [m.match === own_?.match ? "Your match" : names(m.people), `${m.match === own_?.match ? `${names(m.people)}, ` : ""}${num(m.point)} a point`]);
-    if (own_?.open && !own_.match) rows.push(["Challenge somebody", "In a tab of its own. The poker game goes on"]);
+    if (own_?.open && !own_.match) rows.push(["Challenge somebody", "In a tab of its own"]);
     node.hidden = !rows.length;
     const next = JSON.stringify(rows);
     if (next === shape) return;
@@ -112,10 +112,10 @@ export function askAlone(create, name) {
   setCents(false);
   const who = el("input", { name: "name", required: true, maxlength: 20, autocomplete: "nickname", value: name }), pin = el("input", { ...PIN, required: true }), form = termsForm({ point: 1, stop: 100, jokers: false });
   form.point.addEventListener("input", () => { setCents(hasCents(form.point.value)); form.tell(); });
-  ask({ title: "Play open-face", body: "For 2 or 3, without a poker game. You get a link for your friends and let them in.", ok: "Open the table", onOk: async () => {
+  ask({ title: "Play open-face", body: "For 2 or 3 players, without a poker game.", ok: "Open the table", onOk: async () => {
     const only = form.value(), cents = hasCents(form.point.value);
     if (!only) throw wrong("Check the two numbers.");
     const big = Math.max(2, 2 * only.point);
     location.href = `/t/${(await create({ title: "Open-face", name: who.value.trim(), pin: pin.value, stack: 100 * big, stakes: { small_blind: big / 2, big_blind: big }, games: ["nlhe"], only, ...(cents && { cents }) })).code}`;
-  }, fields: [el("label", { class: "field" }, el("span", {}, "Your name"), who), ...form.nodes, el("label", { class: "field" }, el("span", {}, "6-digit PIN"), pin, el("small", {}, "Pick any 6 digits. With your name, they get your seat back on another device."))] });
+  }, fields: [el("label", { class: "field" }, el("span", {}, "Your name"), who), ...form.nodes, el("label", { class: "field" }, el("span", {}, "6-digit PIN"), pin, el("small", {}, "Your name and this PIN get your seat back on another device."))] });
 }

@@ -78,14 +78,14 @@ export function mountBuilder({ pick, ask = () => "", changed = () => {}, numbere
     if (!makes()) {
       rows.replaceChildren();
       const e = whole && !isMade() && one.find((x) => x.sizes.length && x.games.includes(now.on)), k = r && whole ? FACTS[orderOf(r).game]?.kin || `${sentenceOf(r)} ${potOf(r)}` : FACTS[now.on]?.kin;
-      const words = now.says || (now.on === RANDOM && !whole ? "Any of these games. It is drawn just before the deal." : e ? e.says : `${whole && isTwo(r) ? "Two boards, half the pot on each." : k}${whole && maybeShort(r, now.players, now.twice) ? " Discards can come back." : ""}`);
+      const words = now.says || (now.on === RANDOM && !whole ? "Drawn just before the deal." : e ? e.says : `${whole && isTwo(r) ? "Two boards, half the pot on each." : k}${whole && maybeShort(r, now.players, now.twice) ? " Discards can come back." : ""}`);
       told.replaceChildren(el("p", {}, e && !now.says ? [el("b", {}, (e.games[0] === now.on ? shortName : spokenName)(now.on)), el("span", {}, ` ${words}`)] : words), e && !now.says ? el("div", { class: `gm-sizes${e.what === "With" ? " words" : ""}`, role: "group", "aria-label": e.title }, e.sizes.map(([label, id]) => el("button", { type: "button", "data-t": id, "aria-pressed": String(id === now.on), title: gameName(id), onclick: () => put(recipeOf(id)) }, e.sizes.length > 4 && WITH[label] || String(label)))) : "");
       focus && (node.querySelector(`[data-t="${focus}"]`) || told.querySelector(`[data-t="${focus}"]`))?.focus();
       return;
     }
     const kept = whole && ownOf(r), named = !whole || orderOf(r).game in FACTS;
     told.replaceChildren(el("p", { class: "name" }, el("b", {}, whole ? nameOf(r) : shortName(now.on)), whole ? el("small", {}, isTeam(r) ? "4 or 6 players" : `2 to ${playersOf(r)} players`) : "", whole && !now.games.includes(order().game) && order().game in FACTS ? ask(order().game) : "", named ? "" : button(kept ? "Edit" : "Save", () => askName(r, () => { paint(); changed(); }), "link"), back),
-      el("p", { class: why ? "why" : "" }, why || (now.on === RANDOM ? "Any of the games of tonight. It is drawn just before the deal." : named ? `${FACTS[whole ? orderOf(r).game : now.on]?.kin || ""}${whole && isTwo(r) ? " Two boards, half the pot on each." : ""}` : `${sentenceOf(r)} ${potOf(r)}`) + (!why && whole && maybeShort(r, now.players, now.twice) ? " Discards can come back." : "")));
+      el("p", { class: why ? "why" : "" }, why || (now.on === RANDOM ? "Drawn just before the deal." : named ? `${FACTS[whole ? orderOf(r).game : now.on]?.kin || ""}${whole && isTwo(r) ? " Two boards, half the pot on each." : ""}` : `${sentenceOf(r)} ${potOf(r)}`) + (!why && whole && maybeShort(r, now.players, now.twice) ? " Discards can come back." : "")));
     if (focus) node.querySelector(`[data-t="${focus}"]`)?.focus();
   }
   return {
@@ -125,7 +125,7 @@ export function mountBuilder({ pick, ask = () => "", changed = () => {}, numbere
 }
 export function askName(r, done) {
   const own = ownOf(r), name = el("input", { type: "text", maxlength: 24, required: true, autocomplete: "off", value: own?.name || "" }), error = el("p", { class: "error", role: "alert" });
-  const form = el("form", {}, el("label", { class: "field" }, el("span", {}, "Name"), name), el("p", { class: "note" }, "It stays in this browser, beside the usual games."), error, el("button", { class: "btn white wide" }, "Save"), own ? button("Delete", () => { dropOwn(r); d.close(); done(); }, "btn wide redtext") : "");
+  const form = el("form", {}, el("label", { class: "field" }, el("span", {}, "Name"), name), el("p", { class: "note" }, "It stays in this browser."), error, el("button", { class: "btn white wide" }, "Save"), own ? button("Delete", () => { dropOwn(r); d.close(); done(); }, "btn wide redtext") : "");
   form.onsubmit = (e) => { e.preventDefault(); if (!name.value.trim()) return; if (!saveOwn(name.value, r)) { error.textContent = "This browser does not keep it."; return; } d.close(); done(); };
   const d = dialog(own ? "Your game" : "Name your game", form);
   name.focus();

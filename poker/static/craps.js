@@ -12,7 +12,7 @@ const PLACE = { 2: "11 to 2", 3: "11 to 4", 4: "9 to 5", 5: "7 to 5", 6: "7 to 6
 const ODDS = { 2: "6 to 1", 3: "3 to 1", 4: "2 to 1", 5: "3 to 2", 6: "6 to 5", 8: "6 to 5", 9: "3 to 2", 10: "2 to 1", 11: "3 to 1", 12: "6 to 1" };
 const COST = [["Pass line", "1 to 1", "5.38"], ["Odds, behind it", "true odds", "nothing"], ["6 or 8", PLACE[6], "1.52"], ["5 or 9", PLACE[5], "4.00"], ["3 or 11", PLACE[3], "6.25"], ["4 or 10", PLACE[4], "6.67"], ["2 or 12", PLACE[2], "7.14"]];
 const CHIPS = [1, 5, 25, 100, 500, 1000, 5000, 25000, 100000];
-const WORDS = { craps_full: "The bank cannot cover more on that.", illegal: "That bet is not possible now.", not_your_turn: "Somebody else has the dice.", own_limit: "Your own limit does not allow more. You can change it under your name in the ledger." };
+const WORDS = { craps_full: "The bank cannot cover more on that.", illegal: "That bet is not possible now.", not_your_turn: "Somebody else has the dice.", own_limit: "That is past your own limit. You can change it in the ledger." };
 
 let s = null, shown = null, busy = 0, chip = null, off = false, want = {}, note = "", noted = 0, mineBefore = false;
 
@@ -120,7 +120,7 @@ function draw() {
 }
 function helps(g, bet, idle, bankHere, dieMine) {
   if (bankHere) return g.closing ? "Closes after the next 7 that loses the line." : g.people.length ? `${g.people.map((p) => `${p.name} ${num(p.pass + p.odds + p.place.reduce((n, x) => n + x.amount, 0))}`).join(", ")}` : "Nobody has bet yet.";
-  if (idle) return "You are watching. Betting needs a seat at the poker table.";
+  if (idle) return "Betting needs a seat at the poker table.";
   if (g.closing && !bet) return "The bank closes after the next 7 that loses the line.";
   if (!bet) return g.point ? "A chip goes where you tap. A number wins when it comes before a 7." : "A chip goes where you tap. Pass line: 7 wins, any other number becomes the point.";
   if (!g.point) return bet.pass ? ("Pass line: 7 wins, any other number becomes the point.") : "Your numbers win when they come. A 7 takes them.";
@@ -175,12 +175,12 @@ function drawDoor() {
     size = offer.quick.includes(size) ? size : offer.usual;
     const lose = el("p", { class: "note" }), own = el("input", { type: "text", inputmode: keys(), autocomplete: "off", maxlength: 10, "aria-label": "Another max bet", placeholder: "Another amount" });
     const pick = (n) => { size = n; quick.forEach((b, i) => b.setAttribute("aria-pressed", String(offer.quick[i] === n && !own.value))); const ok = size > 0 && size <= offer.most; start.disabled = !ok;
-      text(lose, ok ? `You put up ${num(size * offer.times)} of your bankroll. More than that you cannot lose.` : size > 0 ? `At most ${num(offer.most)}.` : "Type a number of chips."); };
+      text(lose, ok ? `You put up ${num(size * offer.times)} of your bankroll. You cannot lose more.` : size > 0 ? `At most ${num(offer.most)}.` : "Type a number of chips."); };
     const quick = offer.quick.map((n) => button(num(n), () => { own.value = ""; pick(n); }));
     own.oninput = () => pick(own.value ? amount(own.value) : offer.usual);
     const start = button("Open as the bank", (e) => run(send("craps_open", { max_bet: size }), e.currentTarget, "", WORDS), "btn white wide");
-    parts.push(el("div", {}, el("h2", {}, "Be the bank"), el("p", { class: "note" }, "The others bet against you, from their bankroll. The poker game goes on beside it, and no stack is touched.")),
-      el("div", {}, el("h3", {}, "Max bet"), el("div", { class: "sizes" }, quick), own), lose, el("p", { class: "note" }, "On average the bank keeps 1.5 to 7 of every 100 bet, and nothing of the odds. One evening can go either way."), el("p", { class: "note" }, "You cannot leave open bets behind: close or leave in the middle of a round and they all go back, or let them play until a losing 7."), start);
+    parts.push(el("div", {}, el("h2", {}, "Be the bank"), el("p", { class: "note" }, "The others bet against you, from their bankroll.")),
+      el("div", {}, el("h3", {}, "Max bet"), el("div", { class: "sizes" }, quick), own), lose, el("p", { class: "note" }, "On average the bank keeps 1.5 to 7 of every 100 bet, and nothing of the odds."), el("p", { class: "note" }, "If you close or leave in the middle of a round, all open bets go back. Or let them play until a losing 7."), start);
     pick(size);
   }
   parts.push(tableLink("Back to the poker table"));
@@ -190,14 +190,14 @@ function drawDoor() {
 function showRules() {
   const li = (...L) => el("ul", { class: "crrules" }, L.map((x) => el("li", {}, x)));
   const d = dialog("Crapless craps", el("div", { class: "rules" },
-    el("h3", {}, "A round"), li("The first roll is the come-out. A 7 wins the pass line at once. Any other number, also 2, 3, 11 and 12, becomes the point.", "Then the point wins the line, and a 7 loses it. The dice then go to the next player.", "There is no don’t pass, and there are no other bets."),
+    el("h3", {}, "A round"), li("The first roll is the come-out. A 7 wins the pass line at once. Any other number, also 2, 3, 11 and 12, becomes the point.", "Then the point wins the line, and a 7 loses it. The dice then go to the next player.", "No don’t pass, and no other bets."),
     el("h3", {}, "What each bet pays, and costs you on average"),
     el("table", { class: "crprices" }, el("tr", {}, el("th", {}, "Bet"), el("th", {}, "Pays"), el("th", {}, "Of 100 you lose")), COST.map((r) => el("tr", {}, r.map((x) => el("td", {}, x))))),
-    li("These are the payouts of a casino. The longer you play, the surer you lose.", "Odds go behind a pass line bet once there is a point, up to 3 times that bet. They pay 6 to 1 on 2 and 12, 3 to 1 on 3 and 11, 2 to 1 on 4 and 10, 3 to 2 on 5 and 9, 6 to 5 on 6 and 8.",
-      "A number wins each time it comes and stays up, until a 7 takes it. Numbers count on every roll, the come-out too.", `Wins are rounded down to ${s?.table.cents ? "a whole cent" : "a whole chip"}. The rest stays with the bank. On 6 and 8 that is nothing for bets of 6, 12 or 18.`),
-    el("h3", {}, "Money"), li("Bets and wins go to and from your bankroll, never your stack. The ledger shows them as craps. What lies in bets counts toward your own limit.", "The bank puts up 50 times the max bet and cannot lose more. No bet is taken that this does not cover. If it runs low, bets on numbers go back.",
+    li("Odds go behind a pass line bet once there is a point, up to 3 times that bet. They pay 6 to 1 on 2 and 12, 3 to 1 on 3 and 11, 2 to 1 on 4 and 10, 3 to 2 on 5 and 9, 6 to 5 on 6 and 8.",
+      "A number wins each time it comes and stays up, until a 7 takes it. Numbers count on every roll, the come-out too.", `Wins are rounded down to ${s?.table.cents ? "a whole cent" : "a whole chip"}. On 6 and 8, bets of 6, 12 or 18 lose nothing.`),
+    el("h3", {}, "Money"), li("Bets and wins go to and from your bankroll, never your stack. What lies in bets counts toward your own limit.", "The bank puts up 50 times the max bet and cannot lose more. It takes no bet above that. If it runs low, bets on numbers go back.",
       "You can take back odds and numbers any time, a pass line bet only before there is a point."),
-    el("h3", {}, "The dice"), li("The server draws them at the moment of the roll, when no bet can be changed any more.", "Whoever has the dice has 25 seconds. Then they roll by themselves, and the next player has them.", "Leave the table, and your pass line bet with a point plays on. All else comes back. Lose the connection, and all bets stay.", "The bank can close at any time: every open bet goes back."),
+    el("h3", {}, "The dice"), li("They are drawn at the roll, when no bet can be changed any more.", "You have 25 seconds to roll. Then they roll by themselves, and the next player has them.", "Leave the table, and your pass line bet with a point plays on. All else comes back. Lose the connection, and all bets stay.", "The bank can close at any time: every open bet goes back."),
     matchMedia("(hover: hover)").matches ? el("p", { class: "note" }, "Keys: R rolls, W opens these rules.") : ""));
   d.scrollTop = 0; // the button at its end has the focus
 }
