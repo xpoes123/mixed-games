@@ -167,7 +167,7 @@ none -> pending -> member, or declined. Host sees name and requested stack, may 
 - Names are unique per table, with lookalike letters treated as equal, so nobody can pose as someone already seated.
   A name uses one script, and no invisible or rare look-alike letters.
 - Declined twice blocks that cookie at that table. The host can lock the table to new requests.
-- The host may name a co-host, who can approve and decline new people, answer other players' rebuys (never their own, never more than was asked), and nothing else. Only the host can hand an existing seat to a new device. Nobody is ever approved automatically.
+- The host may name a co-host, who can approve and decline new people, answer other players' rebuys (never their own, never more than was asked), and nothing else. Only the host can hand an existing seat to a new device. Nobody new is ever approved automatically; for who had a seat tonight see A seat again.
 - What is new is told once in each browser, from `static/news.js`, which is written by hand for every update. While the table waits the list comes by itself, in a running game a line at the notices when you
   have nothing to decide. Your turn closes the list, and it is told again later. A small update tells one line that goes by itself after 15 seconds, and nobody who is here for the first time; a big one tells everybody.
   Only the host reads what only the host can set; the others can ask for it with one press, which writes a line in the chat. It stays in the settings as "What's new". The server knows nothing of it.
@@ -185,8 +185,11 @@ none -> pending -> member, or declined. Host sees name and requested stack, may 
 - **The host without a seat.** Whoever is host stays host until they press "Make host" for somebody else, a player or somebody who watches: not by leaving the seat, closing the page, running out of time or chips, or a restart. Who gives up the seat to watch keeps
   all the host's tools, and sees what a watcher sees plus what the tools need (requests, rebuys, the ledger, next settings); never a card. Who leaves the table altogether is kept as a watcher who is not there, does not count against the 10 and keeps their name.
   They are host again at once in the same browser, or by name and PIN. While such a host is gone (at once after "Leave", after 5 minutes without a connection) the co-host, or else whoever has sat here longest and is connected, may answer who asks for a seat or
-  chips, and nothing more: no settings, pause, chips or removing, and they are not shown as host. It ends when the host is back. The table still closes when nobody has a seat, also while the host watches.
+  chips, and nothing more: no settings, pause, chips or removing, and they are not shown as host. It ends when the host is back. While the host watches the table stays, also when nobody has a seat; when they leave too it closes.
 - "Leave" and "Leave the seat and watch" in the middle of a hand count when it is over: they play it, everybody sees how it ended, then the seat opens up. Until then it says "Last hand" at the seat, and "Stay" takes it back. "Leave now and fold" is there for who must go.
+- **A seat again without asking.** Who had a seat, got up by themselves (to leave or to watch) and comes back in the same browser within 12 hours has the seat with one press, if one is free: their old one, or the first. The host let them in once, so this is no new yes: they come
+  with exactly the chips they left with, or with none if they left with none, on the same line of the ledger, and with the credit line the host had given them. It works at a locked table too. Asked as always: another browser (also after a move by link), other chips,
+  who was removed, declined or told by the host to buy in new, and after the 12 hours. The door says it only to that browser (`seat`).
 - Host away 5 minutes with no co-host: play continues, the longest-seated player may pause and resume, requests wait. This is for a host who has a seat.
 
 ### Watching
@@ -201,7 +204,7 @@ none -> pending -> member, or declined. Host sees name and requested stack, may 
 - Host setting `watch`, on for every table, also for those from before there was one. Off: nobody can ask to, and who is watching is sent away, between hands like every setting.
 - A locked table takes no new requests to watch either: a lock means nobody new. Who is inside already may still change between seat and watching, with the host's yes for a seat.
 - A name is taken for as long as its watcher is connected; nobody can pose as one of them.
-- Reload, a restart and an update keep them watching. They do not keep a table alive: it closes when the last player leaves, and an idle one expires as if they were not there. No watching at practice tables.
+- Reload, a restart and an update keep them watching. Only the host keeps a table alive by watching: else it closes when the last player leaves, and an idle one expires as if they were not there. No watching at practice tables.
 - Playing in one browser and watching in another, or a watcher telling a player things, gives nothing: all a watcher is sent is on every player's page at the same moment. That is why the host need not worry whom they let watch, and why rule 21
   must never get an exception. The host who watches is none: they get what the tools need, not a card. Whatever is ever shown to some players only does not go into `public_view`.
 

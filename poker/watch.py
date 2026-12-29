@@ -48,7 +48,7 @@ class WatchTable:
                 view["done"]["paid"] = self._paid_view()
         else:  # what every player sees in the rows of the ledger, but not what came from a bankroll
             view["ledger"] = self._watch_ledger(w, [{k: v for k, v in line.items() if k != "side"} for line in self._ledger()])
-        return {**view, "you": {"id": w.id, "name": w.name, "watching": True, "can": [*(kind for kind in WATCH_COMMANDS if not self.over or kind in WATCH_AFTER), *own],
+        return {**view, "you": {"id": w.id, "name": w.name, "watching": True, "can": [*(kind for kind in WATCH_COMMANDS if (not self.over or kind in WATCH_AFTER) and (kind != "take_seat" or self._may_return(w.token, now))), *own],
                                                  "asked": self._request_of(w.token) is not None,
                                                  "back": self._own_back(w.token)}}  # what they will sit down with, if they left with chips
 
@@ -123,7 +123,7 @@ class WatchTable:
 
     def _do_watch(self, p, m, now: float) -> None:
         """A player gives up the seat and goes on watching. They were let in once, so nobody is asked again."""
-        host = p.id == self.host and self._others(p)
+        host = p.id == self.host
         try:
             if not host:  # who always may
                 self._watch_room(now)
@@ -133,6 +133,7 @@ class WatchTable:
             raise
         if m and m.after and self._plays(p):
             return self._go_later(p, "watch", now)
+        self._went(p, now)
         w = (self._host_gets_up if host else self._add_watcher_of)(p, p.id in self.online, now)
         self._say(now, f"{p.name} left the seat and is watching" + (", still the host" if host else ""))
         self._record(now, "leave", person=p.id)
@@ -157,6 +158,9 @@ class WatchTable:
                 raise
             self._schedule(now)
 
+    def _watcher_take_seat(self, w: Watcher, m, now: float) -> None:
+        self.take_seat(w.token, m.sides, now)
+
     def _watcher_move(self, w: Watcher, m, now: float) -> dict:
         return self._move_link(w, m, now)
 
@@ -164,6 +168,8 @@ class WatchTable:
         if w.id == self.host:
             self._watcher_online(w, False, now)
             self.host_left = True
+            if self.closed:
+                self.close(now, "empty")
             return self._say(now, f"{w.name} left and is still the host")
         self._say(now, f"{w.name} stopped watching")
         self._end_watching(w, now, "left")
@@ -245,7 +251,7 @@ class WatchTable:
 
     def _others(self, p) -> bool:
         """Does somebody go on sitting here without them? If not, the table closes when they get up."""
-        return any(q.token and q is not p and q.id not in self.bots for q in self.people.values())
+        return self.host in self.watchers and not self.host_left or any(q.token and q is not p and q.id not in self.bots for q in self.people.values())
 
     def _watch_room(self, now: float) -> None:
         if not self._may_watch():

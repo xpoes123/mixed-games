@@ -255,11 +255,11 @@ def test_nobody_is_needed_or_waited_for():
     assert code(host, t, "throw", person=w.id, item="rose") == "no_person"
 
 
-def test_a_watcher_can_send_four_things():
+def test_a_watcher_can_send_four_things_and_a_fifth_after_a_seat():
     t = make(3)
     w = let_in(t, 9)
     host(t, "start")
-    assert set(WATCH_COMMANDS) == {"chat", "ask_seat", "move", "leave"} == set(t.watch_view(w.id, NOW)["you"]["can"])
+    assert set(WATCH_COMMANDS) - {"take_seat"} == {"chat", "ask_seat", "move", "leave"} == set(t.watch_view(w.id, NOW)["you"]["can"])
     before = json.dumps(t.dump(), sort_keys=True)
     messages = {**host_messages(t.host), "act": {"turn_id": t.turn_id, "action": "fold"}, "throw": {"person": t.host, "item": "rose"}, "flip_start": {"amount": 5}}
     for kind in set(COMMANDS) - set(WATCH_COMMANDS):
@@ -422,8 +422,8 @@ def test_only_watchers_left_closes_the_table():
     let_in(t, 9)
     t.command(person(t, 1).id, {"type": "watch"}, NOW)
     assert not t.closed
-    t.command(t.host, {"type": "watch"}, NOW)
-    assert t.closed
+    t.command(t.host, {"type": "leave"}, NOW)
+    assert t.closed  # who is not the host does not keep it: test_seat_again.py
 
 
 def test_kept_over_a_restart_and_an_old_table_has_none():

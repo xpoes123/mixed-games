@@ -100,7 +100,7 @@ def test_make_host_works_on_who_watches():
     assert t.host == w.id and "settings" in t.state_for(w.id, NOW)["you"]["can"] and "settings" not in t.view_for(old, NOW)["you"]["can"]
     assert code(t.command, old, {"type": "pause"}, NOW) == "forbidden"
     say(t, t.watchers[w.id], "transfer", person=old)
-    assert t.host == old and set(t.watch_view(w.id, NOW)["you"]["can"]) == set(WATCH_COMMANDS)
+    assert t.host == old and set(t.watch_view(w.id, NOW)["you"]["can"]) == set(WATCH_COMMANDS) - {"take_seat"}
 
 
 def test_an_older_version_finds_a_host_with_a_seat():
@@ -293,9 +293,9 @@ def test_a_second_press_does_not_end_the_watching():
 
 def test_the_last_who_leaves_closes_the_table():
     t = make(2)
-    up(t)
+    up(t, "leave")
     seat(t, person(t, 1), "leave")
-    assert t.closed
+    assert t.closed  # while the host watches it stays: test_seat_again.py
 
 
 # --- over the wire ---

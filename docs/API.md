@@ -530,9 +530,13 @@ are used up, also with the right one. `forbidden` at a practice table. 5, then 1
 If the host has been away 5 minutes and there is no co-host, the longest-seated connected player finds `start` and `pause` in
 `you.can`. They can pause and resume, not start a table that never started.
 
+### A seat again
+`POST /api/t/{code}/seat` `{"sides": ["squid:20:0"]}` (`sides` optional, as with `request`), while `GET /api/t/{code}` says `"seat": true`: who got up by themselves within 12 hours, in the same browser. They have the seat at once; the answer is that of `GET`, now `member`.
+Who watches sends **`take_seat`** `{"id": 46, "type": "take_seat", "sides": []}` while it is in `you.can`. Errors `forbidden` (it is not so, or not any more: ask with `request`), `name_taken` (somebody has their name).
+
 ### The host without a seat
 After `watch` or `leave` the host is still the host, with a new id in `table.host` that is one of `watchers`, not of `people`. Their state is that of somebody who watches, with the host's commands in `you.can` besides, and with `ledger`, `rebuys`, `bankrolls`,
-`requests`, `phones`, `next_settings` and the other keys for the host; no `legal`, no `bid`, no cards of their own. Their `ask_seat` seats them at once. After `leave` the socket stays open, so close it: by the server's word they are gone, `status` for that
+`requests`, `phones`, `next_settings` and the other keys for the host; no `legal`, no `bid`, no cards of their own. The table stays while they watch, also when nobody has a seat. Their `ask_seat` seats them at once. After `leave` the socket stays open, so close it: by the server's word they are gone, `status` for that
 browser is `watching`, and connecting again brings them back. Name and PIN work too (`/pin`). While they are gone, the co-host or the longest-seated connected player finds `approve`, `decline`, `rebuy_answer` and `bankroll_answer` in `you.can` and is sent
 `requests` and the open `rebuys` and `bankrolls`; nothing else of the host's. `host` in the answer to a stranger is then their name.
 

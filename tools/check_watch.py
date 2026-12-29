@@ -1,5 +1,5 @@
 """Pictures of and checks for the page of somebody who watches, on the real page (see check_table.py for how).
-  ~/code/games/games/venv/bin/python tools/check_watch.py [--out DIR] [--size NAME] [--only table|beside|host]
+  ~/code/games/games/venv/bin/python tools/check_watch.py [--out DIR] [--size NAME] [--only table|beside|host|back]
 The same measures as for a player: nothing on top of what must be read, and on screen exactly what the state says. The state is the one a watcher gets."""
 import argparse
 import json
@@ -263,17 +263,56 @@ def host(pw, size, out):
     return bad
 
 
+def back(pw, size, out):
+    """The first page for who waits, and for who left and may sit down again; and the button of who watches after a seat."""
+    bad = []
+    asks = [{"terms": "squid:30:8", "game": "squid", "amount": 30, "squids": 8, "most": 240}, {"terms": "card:15:0", "game": "card", "amount": 15, "squids": 0, "most": 75}, {"terms": "streak:20:0", "game": "streak", "amount": 20, "squids": 0, "most": None}]
+    sides, stack = {"cents": False, "games": asks}, {"stack": 1840, "cents": False}
+    for what, more in (("waiting", {"status": "pending", "sides": sides, "back": stack}), ("again", {"status": "none", "seat": True, "sides": sides, "back": stack}), ("again-plain", {"status": "none", "seat": True, "back": stack})):
+        b = Browser(pw, size, seated=False, status=more.pop("status"), more=more)
+        b.g.wait_for_timeout(400)
+        b.g.screenshot(path=out / f"{size}-back-{what}.png")
+        first, box = b.g.locator("#say-do button").first, b.g.locator("#s-say").bounding_box()
+        if what != "waiting" and (first.inner_text() != "Take your seat again" or first.bounding_box()["y"] + first.bounding_box()["height"] > b.h):
+            bad.append(f"{size} back {what}: the button is {first.inner_text()} or out of sight")
+        if box["height"] > b.h or b.g.evaluate("document.documentElement.scrollWidth>innerWidth"):
+            bad.append(f"{size} back {what}: longer than the screen")
+        if "sides" in more:
+            row = b.g.locator(".sidelines summary").first
+            row.click()
+            if not b.g.locator(".sidelines details[open] p:visible").count() or row.bounding_box()["height"] < 44:
+                bad.append(f"{size} back {what}: a side game does not open")
+            b.g.screenshot(path=out / f"{size}-back-{what}-open.png")
+        bad += [f"{size} back: {x}" for x in b.errs]
+        b.b.close()
+    b = Zero(pw, size)
+    s, g = Sim(n=4), b.g
+    s.t.command(s.t.host, {"type": "transfer", "person": s.ids[1]}, s.now)
+    b.play(s)
+    s.t.command(s.ids[0], {"type": "watch"}, s.now)
+    b.push()
+    g.wait_for_timeout(700)
+    g.screenshot(path=out / f"{size}-back-watching.png")
+    g.locator(".seatme", has_text="Take your seat again").click()
+    g.wait_for_timeout(500)
+    if not b.me().id in s.t.people:
+        bad.append(f"{size} back: the button did not seat them: {b.sent[-1:]}")
+    bad += [f"{size} back: {x}" for x in b.errs]
+    b.b.close()
+    return bad
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--out", type=Path, default=Path("/tmp/check-watch"))
     p.add_argument("--size", choices=SIZES)
-    p.add_argument("--only", choices=["table", "beside", "host"])
+    p.add_argument("--only", choices=["table", "beside", "host", "back"])
     a = p.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
     bad = []
     with sync_playwright() as pw:
         for size in [a.size] if a.size else SIZES:
-            found = [x for name, part in (("table", look), ("beside", beside), ("host", host)) if a.only in (None, name) for x in part(pw, size, a.out)]
+            found = [x for name, part in (("table", look), ("beside", beside), ("host", host), ("back", back)) if a.only in (None, name) for x in part(pw, size, a.out)]
             print(f"{size}: {len(found)} problems", flush=True)
             bad += found
     print("\n".join(dict.fromkeys(bad)))

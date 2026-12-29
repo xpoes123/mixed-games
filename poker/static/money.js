@@ -64,6 +64,9 @@ export function sideWords(x, { players = 0, over = 0, limit = null, c = cents } 
   return `${SIDE[x.game]}: ${what}. ${lose} from your stack first, then your bankroll${over ? `. That can be ${n(over)} over your limit` : x.game === "streak" && limit ? ", also past your limit" : ""}.`;
 }
 
+/** The same in a row: its name and price, and all of it when it is opened. */
+export const sideLine = (x, c) => ({ name: SIDE[x.game], cost: `${num(x.amount, c)} ${{ squid: "a squid", stand: "to each", card: "from each", streak: "and more" }[x.game]}`, words: sideWords(x, { c }) });
+
 /** What came from the bankroll of `person` in the hand or round that has just ended: for side games, or lost to or as a bank beyond their stack. */
 export const fromBankroll = (s, person) => (s.house ? s.house.phase === "done" ? [s.house.players.find((p) => p.person === person)?.bankroll || 0] : []
   : s.hand?.done ? (s.pays || []).flatMap((p) => (p.bankroll || []).filter((x) => x.person === person).map((x) => x.amount)) : []).reduce((a, b) => a + b, 0);

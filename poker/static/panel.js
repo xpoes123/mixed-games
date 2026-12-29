@@ -10,7 +10,7 @@ import { askFor, blocked, mayBuild, mountBuilder } from "./builder.js";
 import { keyOf, ownOf, recipeOf } from "./mix.js";
 import { gameOf, titleOf } from "./recipes.js";
 import { TYPES } from "./games.js";
-import { amount, keys, line, num, setCents, signed, whole, SIDE, sideWords } from "./money.js";
+import { amount, keys, line, num, setCents, signed, whole, SIDE, sideLine, sideWords } from "./money.js";
 import { dealtIn, midway, wantsBet } from "./house.js";
 import { rulesOf, showRules } from "./rules.js";
 import { laterRow } from "./evening.js";
@@ -435,6 +435,16 @@ export function askPick(send, now) {
 }
 export const canPick = (s) => dealersChoice(s.table) && s.you.can.includes("pick_game") && !s.choosing?.yours && (s.table.games.length > 1 || mayBuild(s) || s.table.bomb > 0 || s.table.double && s.table.games.some(twice));
 
+/** The side games one is in with a seat: a line each, with what it costs. */
+export const sideRows = (list, c) => el("div", { class: "sidelines" }, list.map((x) => sideLine(x, c)).map((x) => el("details", {}, el("summary", {}, el("span", {}, x.name), el("span", { class: "num" }, x.cost)), el("p", {}, x.words))));
+
+/** Who had a seat tonight and got up by themselves: nobody is asked. */
+export function takeSeat(send, now) {
+  const { back } = now().you, told = now().sides?.asked || [], go = () => send("take_seat", told.length ? { sides: told.map((x) => x.terms) } : {});
+  if (!told.length) return run(go());
+  ask({ title: "Take your seat again", ok: "Sit down", body: `${back?.stack ? `You come back with ${num(back.stack)}. ` : ""}With a seat you are in:`, fields: [sideRows(told)], onOk: go });
+}
+
 /** From the page of somebody who watches: the normal request, for the host to say yes to. */
 export function askSeat(send, now) {
   const s = now(), { back } = s.you, stack = el("input", { ...CHIPS, required: false, placeholder: "Table's usual buy-in" }), limit = el("input", { ...CHIPS, required: false, placeholder: "No limit set" }), note = el("input", { type: "text", maxlength: 140, autocomplete: "off" });
@@ -451,7 +461,7 @@ export function askSeat(send, now) {
     },
   });
 }
-export const canWatch = (s) => s.table.watch && s.you.can.includes("watch") && s.people.filter((p) => !p.left).length > 1;
+export const canWatch = (s) => s.table.watch && s.you.can.includes("watch") && (s.table.host === s.you.id || s.watchers.some((w) => w.id === s.table.host && w.connected) || s.people.filter((p) => !p.left).length > 1);
 
 let gotUp = -Infinity;
 /** This page has just begun to watch: what was on goes, and a second press that was meant for it does nothing. */
@@ -465,12 +475,12 @@ export function askLeave(send, state) {
   const hosts = state.table.host === state.you.id, quit = (fields) => send("leave", fields).catch((e) => { if (e.message !== "closed") throw e; });
   if (state.you.watching) {
     if (performance.now() - gotUp < 1500) return;
-    const d = ask({ title: hosts ? "Leave the table?" : "Stop watching?", ok: hosts ? "Leave" : "Stop watching", body: hosts ? STILL(state) : "To come back, the host has to let you in again.", onOk: () => quit() });
+    const d = ask({ title: hosts ? "Leave the table?" : "Stop watching?", ok: hosts ? "Leave" : "Stop watching", body: hosts && !state.people.some((p) => !p.left) ? "Nobody has a seat, so the table closes for good." : hosts ? STILL(state) : "To come back, the host has to let you in again.", onOk: () => quit() });
     d.querySelector(".pair .btn").focus(); // Cancel: Enter is easily pressed once too often
     return;
   }
   if (state.table.practice) return leavePractice(send); // nothing to lose there
-  const me = myself(state), alone = state.people.filter((p) => !p.left).length < 2;
+  const me = myself(state), kept = state.watchers.some((w) => w.id === state.table.host && w.connected), alone = !kept && state.people.filter((p) => !p.left).length < 2; // while the host watches the table stays
   const live = dealtIn(state), hand = state.hand ? "hand" : "round";
   const place = state.round?.people.find((x) => x.person === me.id), aside = place?.aside;
   // Before a win the whole cost of the round is paid: see _leave_round in poker/table.py.
