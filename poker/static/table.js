@@ -20,7 +20,7 @@ import {mountOuts} from './outs.js';
 import {mountPeel, RATIO} from './peel.js';
 import {byDice, byNumber as cutPots, countOf, nets, paid, partsWon, rakeOf, rakeShares, tooFew} from './ending.js';
 import {gameOf, keyOf as gameKey, recipe, splitOf} from './recipes.js';
-import {partsHtml, partsOf, partsText} from './parts.js';
+import {FIVE, partsHtml, partsOf, partsText} from './parts.js';
 import {FOUR, LINES, LINES4} from './review-worker.js';
 
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -121,7 +121,7 @@ const PASS = {'first pass': 3, 'second pass': 2, 'third pass': 1}, AHEAD = {pref
 const noCards = street => street == 'draw' || street in PICK || street in PASS, choosing = h => !!h && (noCards(h.street) || auctioning(h));
 /* Split pots, in two to five equal parts, named as in wins[].half. draw: the best five you hold. points: what those add up to, and few: the fewest win. bacc and blackjack: what the three cards are worth that
    the best Omaha hand leaves over. Cards speak: if several pairs make that Omaha hand, the best of these counts. value: below 0 is bust. splitOf in recipes.js says which game has which. */
-const PART = {omaha: 'Omaha', draw: 'Draw', bacc: 'Bacc', blackjack: 'Blackjack', holdem: 'Hold\'em', points: 'Points', few: 'Low'}, FIVE = ['draw', 'points', 'few']; // FIVE: parts for the five you hold, whatever the board. Every game with one has a draw or passes. On two boards they are told once
+const PART = {omaha: 'Omaha', draw: 'Draw', bacc: 'Bacc', blackjack: 'Blackjack', holdem: 'Hold\'em', points: 'Points', few: 'Low'}; // FIVE (parts.js): parts for the five you hold, whatever the board. Every game with one has a draw or passes. On two boards they are told once
 /** What a game is made of, for call.js: the difference to the one before is found in this. */
 const factsOf = h => { const x = G(h.game); return {cards: h.players[0]?.cards.length || 0, board: squared(h.game), parts: x.split || [x.omaha ? 'omaha' : 'holdem'],
   acts: [x.cut && 'split', x.discard && 'discard', x.pass && 'pass', x.draw && 'draw', h.auction && 'bid', h.dice && 'dice'].filter(Boolean)}; };
@@ -331,7 +331,11 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   function print() {
     printName(); want(); inform();
   }
-  const madeOf = () => !H || S.house || H.by_dice ? null : partsOf(H.game, {double: double(H), dice: !!H.dice});
+  const madeOf = () => {
+    const p = !H || S.house || H.by_dice ? null : partsOf(H.game, {double: double(H), dice: !!H.dice});
+    if (p && !g?.big && squared(H.game)) p.acts = p.acts.filter(x => !/boards?$/.test(x)); // on a phone the cards need that line, and two squares are plain to see
+    return p;
+  };
   let printed = '';
   function printName() {
     const h = H || S.house, t = h?.by_dice && h.by_dice.kind != 'pay' ? 'Dice bomb' + (h.double ? ' ×2' : '') : h ? shortName(h.game, h.double) : undrawn(S.table) ? shortName('random') : shortName(S.table.game, comesDouble(S.table, S.table.game)); const say = madeOf(), key = [t, !!g?.big, say && partsText(say)].join('|'); if (key == printed) return; printed = key;
@@ -511,7 +515,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     return i % 3 == 0 ? [x + (g.big ? i ? 88 : 94 : 52), y + (g.big && i ? 18 : 0)] : !g.big ? [x + d * (low || g.h > 520 ? 27 : 24), y + (P[i].dw.offsetWidth > 57 ? 41 : 33)] /* below a long word at the foot of the plate */ : low ? [x + d * 28, y + 47] : [x + d * 88, y + 18];
   };
   // The square needs other places than a row of five.
-  function shape() { const s = squared(H?.game), d = !!s && double(H), more = s ? Math.max(0, G(H.game).cards - 5) : 0, say = H && madeOf(), told = !say ? 0 : [...say.pot, ...say.acts].join(' + ').length > 27 ? 2 : 1; if (s == square && d == duo && more == wide && told == tells) return; tells = told; square = s; duo = d; wide = more; root.classList.toggle('square', !!s); root.classList.toggle('cut', s == 4 || d); root.classList.toggle('duo', d); layout(); }
+  function shape() { const s = squared(H?.game), d = !!s && double(H), more = s ? Math.max(0, G(H.game).cards - 5) : 0, say = H && madeOf(), told = say ? Math.ceil([...say.pot, ...say.acts].join(' + ').length / 28) : 0; if (s == square && d == duo && more == wide && told == tells) return; tells = told; square = s; duo = d; wide = more; root.classList.toggle('square', !!s); root.classList.toggle('cut', s == 4 || d); root.classList.toggle('duo', d); layout(); }
   const pan = p => g.seats[p.i][0] / g.w;
   function layout() {
     g = geo(); document.documentElement.style.setProperty('--low', innerHeight - stage.getBoundingClientRect().bottom + 'px'); // where a notice ends (app.css)

@@ -203,7 +203,7 @@ export function result(f, you = true) {
       const how = own[0].hand ? ` with ${using(own[0])}` : "";
       if (own.some((w) => others.some((o) => o.pot === w.pot && o.half === w.half && o.run === w.run))) return `Split${how}`;
       const halves = new Set(own.map((w) => w.half)).size, boards = new Set(own.map((w) => w.run)).size > 1;
-      if (!others.length && (halves > 1 || boards)) return `Won ${halves > 2 ? `all ${halves > 3 ? "four" : "three"} parts` : halves > 1 ? "both halves" : "both boards"}`;
+      if (!others.length && (halves > 1 || boards)) return `Won ${halves > 2 ? `all ${["three", "four", "five"][halves - 3]} parts` : halves > 1 ? "both halves" : "both boards"}`;
       if (others.length && (halves > 1 || boards || own[0].half || own[0].run)) {
         const parts = f.wins.some((w) => w.half) ? f.parts : f.wins.some((w) => w.run) ? [1, 2] : null, n = parts && countOf(partsWon(f.wins, f.me, parts, f.pots));
         if (n) return `Won ${n} of ${parts.length}${own.length < 2 ? how : ""}`;
