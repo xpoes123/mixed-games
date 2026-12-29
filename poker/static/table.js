@@ -1145,7 +1145,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     const [seat, n] = [...won].sort((a, b) => (b[0] == S.you.seat) - (a[0] == S.you.seat) || b[1] - a[1])[0], you = seat == S.you.seat, L = partsWon(h.wins, seat, partNames(h), h.pots), count = countOf(L);
     return `${you ? 'You' : nameOf(seat)} ${won.size == 1 ? you ? 'scoop' : 'scoops' : (you ? 'win' : 'wins') + (count && !L.every(x => x == 1) ? ` ${count} of ${L.length}` : '')}: ${fmt(n)}`;
   }
-  const others = n => n == 1 ? ', 1 other wins too' : `, ${n} others win too`;
+  const others = n => n == 1 ? ', 1 other too' : `, ${n} others too`;
   // Who won what on one board. n: which of the two runs.
   function outcome(h, wins, board, n, pot = '') {
     const won = new Map(); wins.forEach(w => won.set(w.seat, (won.get(w.seat) || 0) + w.amount));

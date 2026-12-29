@@ -195,6 +195,7 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   .pot.off{visibility:hidden}
   .pot.beside.many{display:grid;grid-template-rows:auto auto;grid-auto-flow:column;justify-content:center;gap:0 16px;font-size:18px;line-height:22px}.pot.beside.many small{margin:0;line-height:18px}
   .pot.beside.many:has(small:nth-of-type(3)){font-size:16px;gap:0 10px} /* clear of the cards of the right seat */
+  .pot.beside.many:has(small:nth-of-type(5)){font-size:14px;gap:0 6px} .pot.beside.many:has(small:nth-of-type(5)) small{font-size:12px}
   .msg{z-index:26;width:320px;margin:-12px 0 0 -160px;text-align:center;font-weight:700;font-size:16px;opacity:0;transition:opacity .2s;text-wrap:balance}
   .msg.on{opacity:1}.msg b{display:block;font-size:1.12em;font-weight:750}
   .msg small{display:block;font-size:.82em;font-weight:500;opacity:.75}
