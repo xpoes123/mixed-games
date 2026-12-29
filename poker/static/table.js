@@ -1603,7 +1603,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     waits.forEach(w => { w.anim?.cancel(); if (clock?.p != w.p) w.p.el.classList.remove('act'); });
     waits = (S.passing?.waiting || []).filter(t => t.seat != S.you.seat || !t.deadline).map(t => {
       const p = P[t.seat], end = Math.max(t.deadline || 0, serverNow() < t.deadline ? 0 : t.bank_deadline || 0), left = Math.max(0, end - serverNow()); p.el.classList.add('act');
-      return {p, anim: end && p.ring.animate([{'--t': Math.min(1, left / TURN)}, {'--t': 0}], {duration: Math.max(1, left), fill: 'forwards'})};
+      return {p, anim: end ? p.ring.animate([{'--t': Math.min(1, left / TURN)}, {'--t': 0}], {duration: Math.max(1, left), fill: 'forwards'}) : null};
     });
   }
   function ring() {

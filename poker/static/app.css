@@ -296,7 +296,7 @@ nav [aria-expanded=true] { color: #fff; background: var(--surface); }
 .paying .sum input { width: 100%; font-size: 16px; }
 .paying .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 /* on somebody who has folded: show them your cards. A line and the heading lie between it and the things, and then it asks */
-.offer { width: 192px; min-height: 44px; padding: 0 10px; border-radius: 8px; background: var(--surface-2); font-size: 14px; line-height: 1.2; font-weight: 650; overflow-wrap: anywhere; }
+.offer, .wish button { width: 192px; min-height: 44px; padding: 0 10px; border-radius: 8px; background: var(--surface-2); font-size: 14px; line-height: 1.2; font-weight: 650; overflow-wrap: anywhere; }
 .offer:disabled { opacity: .45; }
 /* on somebody who is all in: good luck, with its ring round the clover while the next emote has to wait */
 .wish[hidden] { display: none; }
@@ -316,6 +316,7 @@ nav [aria-expanded=true] { color: #fff; background: var(--surface); }
   .aim > div:has(> .upper:not([hidden]) ~ p:not([hidden])) > .upper { align-self: start; }
   .aim > div:has(> .upper:not([hidden]) ~ p:not([hidden])) > .stack { align-self: end; }
   .upper:not([hidden]) ~ p { margin-top: 0; padding-top: 0; border: 0; }
+  .wish { padding: 0 !important; } .wish button { padding: 0 6px; gap: 4px; line-height: 1.2; } .wish svg { width: 20px; height: 20px; }
   .asks { width: 264px; }
 }
 .asks p { padding: 4px 4px 14px; color: var(--text); white-space: normal; }

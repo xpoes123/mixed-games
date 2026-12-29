@@ -58,14 +58,15 @@ def check(pw, size, out):
     need(ev("document.querySelectorAll('.wish.cooling').length") == 1, "the wait is not shown at the seat"); g.keyboard.press("Enter"); g.wait_for_timeout(100); need(not emotes(), "sent although it has to wait")
     g.keyboard.press("Escape"); p.waits = {}; g.wait_for_timeout(4200)
 
-    # things thrown switched off: a tap has no other meaning, and sends it
-    ev("import('/static/looks.js').then(m=>m.setLook('throws',false))"); g.wait_for_timeout(100); p.sent.clear(); spot(who); g.wait_for_timeout(200)
-    need(emotes() == [{"emote": "luck", "person": s.ids[who]}] and not g.is_visible(".aim"), f"the tap alone sends {emotes()}"); ev("import('/static/looks.js').then(m=>m.setLook('throws',true))"); g.wait_for_timeout(2600)
+    # things thrown switched off: beside the flip it is still first there. Where no flip can be asked for the tap has no other meaning, and sends it
+    ev("import('/static/looks.js').then(m=>m.setLook('throws',false))"); g.wait_for_timeout(100); spot(who); g.wait_for_timeout(100); need(luck.is_visible() and not g.is_visible(".things"), "no good luck beside the flip"); shot("flip"); g.keyboard.press("Escape")
+    v = s.view(); v["you"]["can"].remove("flip_start"); p.still(v); g.wait_for_timeout(100); p.sent.clear(); spot(who); g.wait_for_timeout(200)
+    need(emotes() == [{"emote": "luck", "person": s.ids[who]}] and not g.is_visible(".aim"), f"the tap alone sends {emotes()}"); ev("import('/static/looks.js').then(m=>m.setLook('throws',true))"); p.push(); g.wait_for_timeout(2600)
 
     # the last call and the run-out: the server has finished the hand, the page has not. First until the river is up, then last again
-    while not s.t.hand.done and s.t.hand.to_act is not None: s.passive()
-    while not s.t.hand.done: s.now = max(s.now, s.t.deadline or 0); s.t.tick(s.now)
-    p.push(); seen = []
+    while s.t.hand and s.t.hand.to_act is not None: s.passive(); p.push(); g.wait_for_timeout(300)
+    while s.t.hand and not s.t.hand.done: s.now = max(s.now, s.t.deadline or 0); s.t.tick(s.now); p.push()
+    seen = []
     for _ in range(60):
         g.wait_for_timeout(200); g.keyboard.press("q"); seen.append((ev(ORDER)[0] == "Good luck", ev("document.querySelectorAll('.seat.win').length") > 0)); g.keyboard.press("Escape")
         if len(seen) == 12: spot(who); g.wait_for_timeout(100); shot("runout"); p.sent.clear(); g.keyboard.press("Enter"); need(not seen[-1][0] or len(emotes()) == 1, "nothing is sent in the run-out")
@@ -75,7 +76,7 @@ def check(pw, size, out):
     g.wait_for_timeout(2500)
 
     # hidden, switched off and reduced motion
-    s, who, _ = shove(); s.version = 5000; p.sim = s; p.still(s.view()); s.t.throws = False; p.push(); g.wait_for_timeout(200); spot(who); g.wait_for_timeout(100); need(not g.is_visible(".aim"), "off for the table, and still there"); s.t.throws = True; p.push()
+    s, who, _ = shove(); s.version = 5000; p.sim = s; p.still(s.view()); s.t.throws = False; p.push(); g.wait_for_timeout(200); spot(who); g.wait_for_timeout(100); need(not luck.is_visible(), "off for the table, and still there"); g.keyboard.press("Escape"); s.t.throws = True; p.push()
     p.emote(who, "luck", s.ids[0]); g.wait_for_timeout(200); need(ev("document.querySelectorAll('.mood').length") == 2, "it does not come"); ev("import('/static/looks.js').then(m=>m.setLook('talk',false))"); g.wait_for_timeout(200); need(not ev("document.querySelectorAll('.mood').length"), "switched off, and still there")
     ev("import('/static/looks.js').then(m=>m.setLook('talk',true))"); g.emulate_media(reduced_motion="reduce"); g.wait_for_timeout(100); p.emote(0, "luck", s.ids[who]); g.wait_for_timeout(500)
     need(ev("document.querySelector('.wished svg')?.getAnimations()[0]?.effect.getKeyframes().every(k=>!k.transform)"), "reduced motion moves the clover"); c = ev(CLOVER); need(c and not c["hit"], f"reduced motion: {c}"); shot("calm"); g.emulate_media(reduced_motion="no-preference"); g.wait_for_timeout(2600)

@@ -49,7 +49,7 @@ const LANDED = {
   clover: `${at(60, 41, 1.08, DRAWN.clover, "stand")}${[[18, 26], [102, 24], [24, 60], [98, 60]].map(([x, y], i) => `<path data-m="wink" data-i="${i}" d="M${x} ${y - 8}q1.500 6.500 8 8-6.500 1.500-8 8-1.500-6.500-8-8 6.500-1.500 8-8z" fill="#f3d36b"/>`).join("")}`,
   heart: `${at(60, 41, 1.1, DRAWN.heart, "beat")}${[[18, 50, .32], [102, 46, .36], [30, 24, .24], [92, 20, .24]].map(([x, y, k], i) => at(x, y, k, `<path d="${HEART}" fill="#f0788a"/>`, "rise", `data-i="${i}"`)).join("")}`,
 };
-const NAMES = { tomato: "Tomato", egg: "Egg", pie: "Pie", fish: "Fish", beer: "Beer", rose: "Rose", clover: "Good luck", heart: "Heart" };
+const NAMES = { tomato: "Tomato", egg: "Egg", pie: "Pie", fish: "Fish", beer: "Beer", rose: "Rose", clover: "Clover", heart: "Heart" };
 const SPIN = { tomato: 400, egg: 540, pie: -14, fish: 640, beer: 20, rose: 360, clover: 360, heart: 12 }; // degrees on the way
 
 /* ---------- how the parts move. The times are ms after landing ---------- */
@@ -111,7 +111,7 @@ export function mountThrows(root, table, { send, busy, react, flip, allIn = () =
   const btn = (cls, onclick, ...kids) => el("button", { type: "button", class: cls, onmousedown: still, onclick }, ...kids);
   const showTo = el("span"), offer = btn("offer upper", () => question(true), showTo, el("kbd", {}, "\u21e7C"));
   const wish = (person) => { open(null); if (!left("emote")) run(send("emote", { emote: "luck", person }).catch((e) => { if (e.message !== "slow_down") throw e; }), null, null, { illegal: "Emotes are off at this table." }); };
-  const luckTo = el("span"), luck = btn("offer", () => { if (!left("emote")) wish(aim); }, luckTo, el("kbd", {}, "\u21b5")), luckBox = el("div", { class: "wish upper", hidden: true }, luck);
+  const luckTo = el("span"), luck = btn("", () => { if (!left("emote")) wish(aim); }, luckTo, el("kbd", {}, "\u21b5")), luckBox = el("div", { class: "wish upper", hidden: true }, luck);
   luck.insertAdjacentHTML("afterbegin", `<svg viewBox="-22 -22 44 44" aria-hidden="true">${CLOVER}</svg>`); cools("emote", luckBox);
   const at = el("p", {}, "Throw at ", title), things = el("div", { class: "things" }, pick);
   cools("throw", things);
