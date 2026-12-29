@@ -82,7 +82,11 @@ export function told(game) {
 }
 /** The one or two lines that make a game different from what somebody knows, for the first time they are dealt it. Hold'em needs none. Short ones: on a small phone they stand beside a seat. */
 const FIRST = { auction: [2, 3], auctionplo: [2, 3], auctionbacc: [2, 3], crayfish: [2, 4], pineapple: [2, 5], plo: [2, 3], plo5: [2, 3], plo6: [2, 3], sohe: [1], sobacc: [2, 3], sojack: [2, 3], sodraw: [2, 3], sodrawbacc: [2, 3], tictac: [2, 3], tesseract: [2, 3], drawmaha: [5, 7], drawmaha49: [5, 7], pass49: [1, 6], omahabac: [2, 4], omahajack: [2, 4], drawmabacc: [5, 8], drawmajack: [5, 8], tictacbacc: [5, 8] };
+/** The same in a round with a bank: what surprises people. */
+const SHORT = "Who loses more than their chips pays the rest from the bankroll.";
+const BANK_FIRST = { blackjack: ["Blackjack pays 3 to 2. The bank stands on every 17.", SHORT], baccarat: ["A tie at 0, 1 or 2 wins for Player. Any other tie gives bets on Player and Banker back.", SHORT] };
 export function firstLines(game) {
+  if (BANK_FIRST[game]) return BANK_FIRST[game];
   const own = !FACTS[game] && recipeOf(game);
   return own ? [sentenceOf(own).split(". ")[0].replace(/\.?$/, "."), potOf(own)] : FIRST[game]?.map((i) => told(game)[i]);
 }
@@ -90,15 +94,15 @@ export function firstLines(game) {
 const ENOUGH = "Every bet is paid in full. Who loses more than their chips, the bank or a player, pays the rest from their bankroll: it counts as bought in.";
 /** What the button may deal instead, as the bank: house.js. */
 const ASIDE = "Side bets, if the bank allows them: only with a bet, each up to a fifth of the max bet. They are paid at the end of the round, and even too.";
-const BANK = {
-  "blackjack": ["The player with the button is the bank, for one round, and sets the max bet.", "Everybody else bets up to that within 20 seconds, or not. Bets are even amounts.", ENOUGH,
-    "Get closer to 21 than the bank, without going over. Aces count 1 or 11, pictures 10.", "Double: twice the bet for one more card, on any first two cards.", "Split: two cards of the same worth become two hands, once. 21 after a split is no blackjack.",
-    "The bank looks for a blackjack first. It stands on 17 and more, also with an ace as 11.", "Equal totals: the bet comes back. No insurance.",
-    "Pays 1 to 1, and 3 to 2 for an ace and a ten on the first two cards.", "About even: with perfect play the bank keeps 0.06 % of your bet, playing by feel about 1 %.", "Book makes the best move by these rules, from your cards and the bank's open one."],
-  "baccarat": ["The player with the button is the bank, for one round, and sets the max bet.", "Bet up to that, once, on the player's hand, the banker's hand or a tie. You play no cards yourself.", ENOUGH, "Aces count 1, tens and pictures 0. Only the last digit of the total counts. 9 is the best.",
-    "Both hands get two cards. With 8 or 9 on either side, that is all.", "Otherwise the player draws a third card on 0 to 5, and the banker by the usual fixed rules.",
-    "On a tie, bets on player and banker come back. But a tie at 0, 1 or 2 wins for the player: this makes up for the banker drawing last.",
-    "Player and banker pay 1 to 1. A tie pays 9 to 1, or 11 to 1 when both sides have three cards.", "Even: no bet gains or loses more than 0.05 % on average."],
+const BANK = { // first what differs from a casino, or surprises, then how it is played
+  "blackjack": ["Blackjack pays 3 to 2: an ace and a ten on the first two cards. Every other win pays 1 to 1.", "The bank stands on every 17, also with an ace as 11. It looks for a blackjack first.", "Two packs, shuffled fresh for every round.",
+    "Double: twice the bet for one more card, on any first two cards, also after a split.", "Split: two cards of the same worth become two hands, once. Split aces are played on like any hand. 21 after a split is no blackjack.", "No insurance and no surrender. Equal totals: the bet comes back.", ENOUGH,
+    "The bank sets the max bet.", "Everybody else bets up to that within 20 seconds, or not. Bets are even amounts.", "Get closer to 21 than the bank, without going over. Aces count 1 or 11, pictures 10.",
+    "About even: with perfect play the bank keeps 0.06 % of your bet, playing by feel about 1 %.", "Book makes the best move by these rules, from your cards and the bank's open one."],
+  "baccarat": ["A tie at 0, 1 or 2 wins for Player: bets on Player are paid, and bets on Banker lose. This makes up for the banker drawing last.", "On any other tie, bets on Player and Banker come back.", "Player and Banker both pay 1 to 1. Nothing is kept from a win on Banker.",
+    "A bet on the tie wins on every tie. It pays 9 to 1, or 11 to 1 when both sides have three cards.", "One pack, shuffled fresh for every round.", ENOUGH,
+    "The bank sets the max bet.", "Bet up to that, once, on the player's hand, the banker's hand or a tie. You play no cards yourself.", "Aces count 1, tens and pictures 0. Only the last digit of the total counts. 9 is the best.",
+    "Both hands get two cards. With 8 or 9 on either side, that is all.", "Otherwise the player draws a third card on 0 to 5, and the banker by the usual fixed rules.", "Even: no bet gains or loses more than 0.05 % on average."],
 };
 /** And with side bets on at this table. */
 const SIDE_BETS = {
@@ -195,7 +199,7 @@ export function showRules({ open, games, banks = [], table = {}, bomb, straddle,
     list.draw({ games, banks, on: id });
     others.open = !id || !deal && !!FACTS[id]?.ex; // two presses to any rule
     const text = id && !own && item("All the rules", lines(id), !FACTS[id]?.ex);
-    box.replaceChildren(...(own ? made(own) : id ? [el("p", { class: "kin" }, FACTS[id].kin), ...shown(id), text] : []), ...(games.length + banks.length > 1 || !id ? [others] : []), ...more());
+    box.replaceChildren(...(own ? made(own) : id ? [el("p", { class: "kin" }, BANK[id] ? "One round against the bank: the player with the button." : FACTS[id].kin), ...shown(id), text] : []), ...(games.length + banks.length > 1 || !id ? [others] : []), ...more());
     if (id && deal) go.hidden = !can(id);
     if (id) go.textContent = `Deal ${own ? nameOf(own) : shortName(id)}`;
     d.scrollTop = 0;

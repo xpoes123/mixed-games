@@ -12,12 +12,15 @@ export const NEWS = [
     { title: "", rows: [
       ["Picking a game", "every game by name, and Build a game for your own mix"],
       ["Auction Drawmabacc", "bid for your fifth card", { rules: ["auctionbacc"] }],
-      ["Baccarat", "the biggest bet on a side peels its cards", { off: (t) => !t.house }],
       ["The felt", "says what the pot is split into"],
       ["The original chips", "are back, and moving tables move once they are on"],
       ["Flips", "after one, players wait an orbit, the host does not"],
       ["Bigger than the pot?", "the first bet like that after pot limit asks"],
       ["Ledger", "a total, what is on the table, and watchers see it too"],
+    ] },
+    { title: "", rows: [
+      ["Blackjack and baccarat", "the rules when you first play, and under the i", { rules: ["blackjack", "baccarat"], off: (t) => !t.house }],
+      ["Baccarat", "the biggest bet on a side peels its cards", { off: (t) => !t.house }],
     ] },
     { title: "New for hosts", for: HOST, rows: [
       ["You stay the host", "also while you only watch, until you hand it on"],

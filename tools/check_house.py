@@ -1,5 +1,5 @@
 """Pictures of and checks for a round of blackjack or baccarat with a player as the bank, on the real page (see check_table.py for how).
-  ~/code/games/games/venv/bin/python tools/check_house.py [--out DIR] [--size NAME] [--only live, or one of scenes()]
+  ~/code/games/games/venv/bin/python tools/check_house.py [--out DIR] [--size NAME] [--only live, first, or one of scenes()]
 Every table is rigged, so the pictures are the same each time. Nothing may lie off the screen or on top of what must be read."""
 import argparse
 import time
@@ -515,6 +515,60 @@ def live(pw, size, out):
     return bad
 
 
+def firsts(pw, size, out):
+    """The first round with a bank in this browser: the lines that surprise people until one's own bet, or for the bank until the cards; the i, which opens this game's rules; and why a low tie pays."""
+    bad = []
+    for game, bank, asked in ((g, k, q) for g in ("blackjack", "baccarat") for k in (3, 0) for q in (False, True)):
+        b = Browser(pw, size)
+        g, first = b.g, b.g.locator(".notice.first")
+        name = f"first-{game}{'-bank' if not bank else ''}{'-asked' if asked else ''}-{size}"
+        s = b.sim = House(game, 6, bank, deck="Kh Kc 2h 2c 8d 8c" if game == "baccarat" else None).open()
+        for seat, n, spot in ((4, 40, "player"), (5, 100, "banker"), (1, 0, None)):
+            s.bet(seat, n, spot if game == "baccarat" else None)
+        if asked:
+            _asked(s)
+        b.still(s.view(0))
+        g.wait_for_timeout(600)
+        need = lambda ok, what: ok or bad.append(f"{name}: {what}")
+        need(asked or first.count() == 1 and first.is_visible(), "no first lines")  # they wait while something else is asked
+        g.screenshot(path=out / f"{name}.png")
+        bad += [f"{name}: {x}" for x in g.evaluate(CHECK) + b.errs]
+        cut = first.count() and first.evaluate("e => [...e.querySelectorAll('p')].some((p) => p.scrollHeight > p.clientHeight + 2 && getComputedStyle(p).display !== 'inline')")
+        need(not cut, "the lines are cut off")
+        if not asked:
+            i = g.locator(".stage > .info.at:not([hidden]), #game-i").locator("visible=true")
+            need(i.count() == 1, f"{i.count()} times an i")
+            if i.count():
+                i.first.click()
+                g.wait_for_timeout(400)
+                need(g.inner_text("dialog[open] h2").lower() == game, "the i opens other rules")
+                need(g.locator("dialog[open] li").first.inner_text().startswith("Blackjack pays 3 to 2" if game == "blackjack" else "A tie at 0, 1 or 2 wins"), "what surprises is not first in the rules")
+                g.screenshot(path=out / f"{name}-rules.png")
+                g.keyboard.press("Escape")
+                g.wait_for_timeout(300)
+            if bank:
+                s.bet(0, 20, "player" if game == "baccarat" else None)
+                b.push()
+                g.wait_for_timeout(400)
+                need(not first.count(), "the lines stay after the bet")
+            s.bet(2, 0)
+            if not bank:
+                s.bet(3, 0)
+            b.push()
+            g.wait_for_timeout(500)
+            need(not first.count(), "the lines stay when the cards come")
+            if game == "baccarat":
+                try:
+                    g.wait_for_function("()=>/Tie at 0: Player wins/.test(document.querySelector('.msg.on')?.textContent)", timeout=12000)
+                except Exception:
+                    bad.append(f"{name}: a low tie does not say why it pays")
+                g.wait_for_timeout(300)
+                g.screenshot(path=out / f"{name}-tie.png")
+                bad += [f"{name} tie: {x}" for x in g.evaluate(CHECK)]
+        b.b.close()
+    return bad
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", type=Path, default=Path("/tmp/house"))
@@ -528,7 +582,11 @@ def main():
             for x in live(pw, size, a.out):
                 bad += 1
                 print(x)
-        for size in () if a.only == "live" else a.size.split(",") if a.size else SIZES:
+        for size in (a.size.split(",") if a.size else SIZES) if a.only in (None, "first") else ():
+            for x in firsts(pw, size, a.out):
+                bad += 1
+                print(x)
+        for size in () if a.only in ("live", "first") else a.size.split(",") if a.size else SIZES:
             b = Browser(pw, size)
             for name, make in scenes():
                 if a.only not in (None, "scenes", name) and not (a.only == "debt" and "-debt" in name and not name.endswith("-asked")) and not (a.only == "asked" and name.endswith("-asked")) and not (a.only == "side" and name.startswith("side-") and not name.endswith("-asked")):

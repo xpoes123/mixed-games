@@ -261,7 +261,7 @@ export function mountRound(k) {
   const low = () => { const n = h.won === "tie" ? points(h.sides.player.map((c) => c.card)) : 9; return n <= LOW_TIE ? [n] : null; };
   function outcome() {
     if (h.phase !== "done") return "";
-    const me = mine(), bank = h.players.find((p) => p.seat === h.bank), won = h.won && (h.won === "tie" ? low() ? `Tie at ${low()[0]}, so player wins too. ` : "Tie. " : `${spotName(h.won)} wins. `) || "";
+    const me = mine(), bank = h.players.find((p) => p.seat === h.bank), won = h.won && (h.won === "tie" ? low() ? `Tie at ${low()[0]}: Player wins. ` : "Tie. " : `${spotName(h.won)} wins. `) || "";
     if (h.players.every((p) => !p.bet)) return "Nobody bet";
     if (me && me !== bank && me.bet) return won + (me.side.some((x) => x.net > 0) ? `${me.net > 0 ? `You win ${k.fmt(me.net)}` : me.net < 0 ? `You lose ${k.fmt(-me.net)}` : "You are even"} with the side bets` : me.net > 0 ? `You win ${k.fmt(me.net)}` : me.net < 0 ? `You lose ${k.fmt(-me.net)}` : "Your bet comes back");
     return `${won}${me === bank ? "You" : "The bank"} ${bank.net > 0 ? `win${me === bank ? "" : "s"} ${k.fmt(bank.net)}` : bank.net < 0 ? `lose${me === bank ? "" : "s"} ${k.fmt(-bank.net)}` : `break${me === bank ? "" : "s"} even`}`;
