@@ -64,6 +64,7 @@ Safari, Firefox, a real phone, sound (listen to it), and how motion feels.
 - `check_table.py --only bounties`: the bounty card beside the game's name on every size and shape of board, the mark on your own card, the streak at the seats, and both payments.
 - Run `tools/check_overbet.py`: from pot limit to no limit: exactly the pot, one chip more, all in, a double-click, keys, another amount, the clock, and the call, at five sizes.
 - `check_turn.py`: whose turn it is, at every seat, in the last seconds, in the time bank, away, on three tables, when several are waited for, and played at the speed of bots.
+- `check_menus.py --only short`: the games that stand first and "All games", in the question, your next game and a flip, by hand and with keys.
 - `check_streak.py`: the flame of a hot streak at every seat, alone and beside squid or stand-up, what is said when it begins, pays and ends, also with a pot others share, and without motion.
 - `check_table.py --only sides`: the side games. A hand in which nobody won more than half of the main pot says so in a quiet line below the result, on no card, plate or mark; "scoops" stands only where one player won every pot, part and board.
 - Run `tools/check_history.py`: the hand history after 1,000 hands, at five sizes and on a processor four times slower: every number beside a filter worked out a second time, filters together,

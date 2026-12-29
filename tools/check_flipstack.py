@@ -52,7 +52,7 @@ def check(pw, name, out, mode):
     # The game: what comes without a choice first, Omaha opens into its numbers of cards, and it goes back by itself.
     if many:
         on, grid = "document.querySelector('dialog[open] .game b').textContent", "[...document.querySelectorAll('dialog[open] .tile b')].map(e=>e.textContent)"
-        g.keyboard.press("Shift+F"); g.wait_for_timeout(400); need(ev(on) == "Hold'em", "the game at first: " + ev(on)); g.click("dialog[open] .game"); g.wait_for_timeout(100); fits("games"); shot("g-games")
+        g.keyboard.press("Shift+F"); g.wait_for_timeout(400); need(ev(on) == "Hold'em", "the game at first: " + ev(on)); g.click("dialog[open] .game"); g.wait_for_timeout(100); fits("games"); shot("g-games"); g.click("dialog[open] .allgames"); fits("all-games")
         L = ev(grid); need(L[0] == "Hold'em" and len(L) == len({FAMILY.get(x, x) for x in READY}) and ev("document.querySelector('dialog[open] .tile[aria-pressed=true]').querySelector('b').textContent") == "Hold'em", f"the games: {L}")
         g.locator("dialog[open] .tile[data-id=plo5],dialog[open] .tile[data-id=plo6],dialog[open] .tile[data-id=plo]").first.click(); g.click("dialog[open] .game"); g.click("dialog[open] [data-t=plo6]"); g.wait_for_timeout(100); fits("cards"); shot("g-cards"); g.get_by_role("button", name="Take this game").click(); g.wait_for_timeout(100)
         need(ev(on) == "PLO6" and g.is_visible("dialog[open] .flips"), "after a number of cards: " + ev(on)); g.keyboard.press("Escape"); g.wait_for_timeout(200)

@@ -15,7 +15,7 @@ const CONTROLS = {
   "add@later": "add-chips", "mine@later": "take-back", "later": "sit-out", "sit@pills": "sit-out", "seatme": "take-seat", "only@pills": "give-up-seat", "unwatch": "give-up-seat",
   "join@pills": "flip-or-seat", "pass@pills": "flip-or-seat", "unflip": "take-back", "dr": "draw-choice", "dn": "draw-choice", "keep@pills": "draw-choice", "swap@pills": "draw-choice",
   "once@pills": "run-twice", "twice@pills": "run-twice", "peelit": "peel", "show@pills": "show-cards", "rabbit@pills": "rabbit", "again@pills": "flip-again", "tosee": "pay-to-see", "paying": "pay-to-see",
-  "question": "in-pick", "mix-tabs": "builder", "mix-rows": "builder", "own@grid": "builder", "random@grid": "random-game", "tile": "game-tile", "gm-sizes": "card-count", "bombs": "bomb-or-boards", "caps": "max-bet",
+  "question": "in-pick", "mix-tabs": "builder", "mix-rows": "builder", "own@grid": "builder", "random@grid": "random-game", "tile": "game-tile", "allgames": "all-games", "gm-sizes": "card-count", "bombs": "bomb-or-boards", "caps": "max-bet",
   "throws": "throw", "moods": "emote", "talkbar": "chat-bar", "mypic": "my-picture",
   "card": "card", "seat": "seat", "chips": "chips", "pot": "pot", "dealer": "dealer-button"
 };

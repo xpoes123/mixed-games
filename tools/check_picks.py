@@ -118,6 +118,12 @@ def bankroll(pw, size, out):
 GROUPS = {"Cards": ["k-holdem", "holdem", "pineapple", "irish", "k-both", "sohe4", "sohe5", "k-omaha", "omaha4", "omaha6", "omaha5"], "Pot": ["five", "bacc", "jack", "most", "fewest", "low"], "Board": ["row", "nine", "two", "sixteen", "dice", "row"], "Extra": ["pass", "auction", "draw", "no", "pass", "draw", "team"]}
 
 
+def whole(p, where=".question"):
+    """The games that are not played much here too."""
+    b = p.g.locator(f"{where} .allgames")
+    if b.is_visible(): b.click()
+
+
 def toggle(p, t, where=".question"):
     """Press a toggle, on a phone in its tab."""
     more = p.g.locator(f"{where} .own")
@@ -132,6 +138,7 @@ def make(p, id, where=".question"):
     r = p.g.evaluate("id=>import('/static/recipes.js').then(m=>m.recipeOf(id))", id)
     back = p.g.locator(f"{where} .told").get_by_role("button", name="All games")
     if back.is_visible(): back.click()
+    whole(p, where)
     p.g.locator(f"{where} .tile[data-id=nlhe]").click()
     own = p.g.locator(f"{where} .own")
     if own.is_visible(): own.click()  # before that the toggles are still those of the last game
@@ -152,6 +159,7 @@ def cards(pw, size, out):
             s.version = p.version
             p.still(s.view())
             g.wait_for_selector(".question:not([hidden]) .deal", timeout=15000)
+            whole(p)
             return s
         named = lambda: g.locator(".question .tile[data-id] b").evaluate_all("L=>L.map(b=>b.textContent)")
         name, two = lambda: g.locator(".question .tile[aria-pressed=true] b").text_content(), lambda: g.locator(".question [data-t=two], .question .bombs button:has-text('Double board')").first.get_attribute("aria-pressed") == "true"  # one of the toggles, and before they are there a button

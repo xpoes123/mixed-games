@@ -556,8 +556,11 @@ who is not a member.
 
 ### The menus of games
 - `static/games.js` holds what a game looks like (cards, steps, board, parts of the pot, a sentence, an example) and draws the pictures in the rules. `tests/test_menu_facts.py` compares it with `poker/games.py` and `poker/hands.py`; a game without an entry fails.
-- Wherever a game is picked (the question to the button, your next game, a flip) it is the same picker, `static/builder.js`. All games of tonight are in sight at once, four in a row, kind by kind:
-  one pot, split pot, draw, board, your own, the bank, then Random. Only words, no pictures: those are in the rules. The places are fixed: nothing moves for being played or starred, so a finger finds them again. With more than fit it scrolls down, never sideways.
+- Wherever a game is picked (the question to the button, your next game, a flip) it is the same picker, `static/builder.js`. The games of tonight are in sight at once, four in a row, kind by kind:
+  one pot, split pot, draw, board, your own, the bank, then Random. Only words, no pictures: those are in the rules. The order is fixed, and nothing moves while it is open. With more than fit it scrolls down, never sideways.
+- With more than 14 entries on (a family is one) the picker shows 14 first (`static/shortlist.js`): games you saved, those you starred, then what this table has played most, and until it has played 20 hands a list to start with. The game that is chosen already is always there too.
+  The others come in place of one line under them, "All games", which names them, so a new game is found there before anybody has played it. They come behind those that stand there, which stay. It is shut again the next time. Key 0. With 14 or fewer there is no such line.
+  It is settled when the picker opens, from what the page knows anyway: your stars stay yours. Nothing is switched off, and what comes at random is drawn from all games as before.
   A family is one button that opens on the one you dealt last from it; which one, and what will be dealt, stands in the line under the games, which keeps its height. Deal, Bomb and Double board never move.
   "Build a game", the last button, puts what the chosen game is made of in place of the games: cards, pot, board, extras; "All games" goes back. Every press makes another game. On a phone these are four tabs that say what is chosen, with room four rows.
 - What goes together is asked of `static/recipes.js`, never decided in the picker. A toggle that does not go with the rest is dim, and says why when it is pressed. Other cards take along what goes with them.

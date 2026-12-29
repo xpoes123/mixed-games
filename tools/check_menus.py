@@ -1,5 +1,5 @@
 """The menus of games on the real page, with 3, 8, 17 and all games: the question to the button, your next game, a flip, the list of games for a player, the host and a watcher, and the rules of a game.
-  ~/code/games/games/venv/bin/python tools/check_menus.py [--out DIR] [--size WxH] [--only ask|ahead|flip|list|own|stars|plain|rules]
+  ~/code/games/games/venv/bin/python tools/check_menus.py [--out DIR] [--size WxH] [--only ask|short|ahead|flip|list|own|stars|plain|rules]
 Get 0 problems, then LOOK at the pictures."""
 import argparse
 import json
@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_table import OUTSIDE, Sim  # noqa: E402
-from check_picks import FIVE, GROUPS, Page, toggle  # noqa: E402
+from check_picks import FIVE, GROUPS, Page, toggle, whole  # noqa: E402
 from poker.games import FAMILY, READY  # noqa: E402
 from poker.table import Clock, digest  # noqa: E402,F401
 from playwright.sync_api import sync_playwright  # noqa: E402
@@ -27,7 +27,7 @@ def table(p, games, n=3, choice="hand", counts=None, likes=None, **sides):
     s = p.sim = Sim(n, now=p.last[1] / 1000 + 100 if p.last[1] else 1_000_000.0, sides={"games": games, "choice": choice, "bomb": 10, "double": True, "house": True, **sides})
     s.version = p.v = getattr(p, "v", 0) + 1000
     t = s.t
-    t.counts = {g: k for g, k in (counts or TOP).items() if g in games}
+    t.counts = {g: k for g, k in (TOP if counts is None else counts).items() if g in games}
     t.usual = {"games": sorted({FAMILY.get(g, g) for g in t.counts}, key=lambda e: -sum(k for g, k in t.counts.items() if FAMILY.get(g, g) == e)), "at": sum(t.counts.values())}
     t.likes = {s.ids[i]: L for i, L in (likes or {}).items()}
     return s
@@ -42,6 +42,7 @@ def ask(p, label, games):
     p.still(s.view())
     g.wait_for_selector(".question:not([hidden]) .deal", timeout=15000)
     g.wait_for_timeout(100)
+    whole(p)
     tidy(p, ".question", f"ask-{label}")
     p.fits(".question", 6, f"ask-{label}")
     box = lambda: g.evaluate("(()=>{const q=document.querySelector('.question').getBoundingClientRect(),d=document.querySelector('.question .deal').getBoundingClientRect();return[q.top,q.bottom,d.top].map(Math.round)})()")
@@ -91,6 +92,52 @@ def ask(p, label, games):
         p.need(len(p.sent) == was + 1 and p.sent[-1]["type"] == "choose_game", f"2 and Enter send {p.sent[was:]}")
 
 
+def short(p, label, games):
+    """With more than 14 on: 14 first, the others in place of one line, and nothing moves. Which: what is starred, what is played, what is chosen already."""
+    g = p.g
+    ids = lambda where: g.locator(f"{where} .tile[data-id]").evaluate_all("L=>L.map(b=>b.dataset.id)")
+    spots = lambda where, n: g.locator(f"{where} .tile").evaluate_all("L=>L.map(b=>[b.dataset.id||b.className,Math.round(b.getBoundingClientRect().x),Math.round(b.getBoundingClientRect().y)].join())")[:n]
+    heads, banks, row = {FAMILY.get(x, x) for x in games}, {"blackjack", "baccarat"}, ".question .allgames"
+    many = len(heads) > 14
+    def ask(n=4, stars=(), **more):
+        g.evaluate("L=>localStorage.setItem('poker.stars',JSON.stringify(L))", list(stars))
+        s = table(p, games, n=n, **more); p.still(s.view())
+        g.wait_for_selector(".question:not([hidden]) .deal", timeout=15000); g.wait_for_timeout(150)
+        return s
+    for how in ("press", "0", "Enter"):
+        s = ask(counts={})
+        tidy(p, ".question", f"short-{label}"); p.fits(".question", 6, f"short-{label}")
+        L = [x for x in ids(".question") if x not in banks]
+        if not many:
+            p.need(not g.locator(row).count() and {FAMILY.get(x, x) for x in L} == heads, f"short-{label}: {L}"); break
+        p.need(len(L) == 15 and L[0] == "nlhe" and g.locator(".question .tile[data-id=nlhe]").get_attribute("aria-pressed") == "true", f"short-{label}: a new table shows {L}")
+        names = g.locator(f"{row} small").inner_text().replace("\u00a0", " ")
+        p.need(all(x in names for x in ("Team PLO", "Big O", "Irish")), f"short-{label}: the line does not name the new games: {names}")
+        n = g.locator(".question .tile").count(); was = spots(".question", n); sent = len(p.sent)
+        if how == "press": g.click(row)
+        elif how == "0": g.keyboard.press("0")
+        else: g.locator(row).focus(); g.keyboard.press("Enter")
+        g.wait_for_timeout(100)
+        now = {FAMILY.get(x, x) for x in ids(".question") if x not in banks}
+        p.need(now == heads and not g.locator(row).count() and len(p.sent) == sent, f"short-{label} {how}: not all games are there, or something was dealt: {heads - now} {p.sent[sent:]}")
+        p.need(spots(".question", n) == was, f"short-{label} {how}: the tiles move")
+        if how == "Enter": p.need(g.evaluate("!!document.activeElement.closest('.others')"), "the keys are not on the first of the others")
+        tidy(p, ".question", f"short-{label}-open"); p.fits(".question", 6, f"short-{label}-open")
+        g.click(".question .tile[data-id=bigo]"); g.keyboard.press("Enter"); g.wait_for_timeout(200)
+        p.need(p.sent[-1].get("game") == "bigo", f"short-{label}: a game from the others is not dealt: {p.sent[-1]}")
+    if many:
+        ask(counts={"omahajack": 30, "bigo": 9, "nlhe": 2}, stars=["irish"])
+        L = ids(".question"); p.need({"omahajack", "bigo", "irish", "nlhe"} <= set(L) and len([x for x in L if x not in banks]) == 14, f"short-{label}: played and starred: {L}"); p.shot(f"short-{label}-played")
+    g.evaluate("localStorage.removeItem('poker.stars')")
+    for key, where, name in (("n", "dialog[open]", "ahead"), ("Shift+F", "dialog[open]", "flip")):
+        s = table(p, games, n=4); s.t.choosing = None; p.still({**s.view(), "choosing": None}); g.keyboard.press(key); g.wait_for_selector(where)
+        if name == "flip": g.click("dialog[open] .game")
+        p.need(bool(g.locator(f"{where} .allgames").count()) == many, f"short-{name}-{label}: the line is {'not ' * many}there")
+        tidy(p, where, f"short-{name}-{label}"); p.fits(where, 4, f"short-{name}-{label}")
+        whole(p, where); p.need({FAMILY.get(x, x) for x in ids(where)} >= heads, f"short-{name}-{label}: not all games"); p.fits(where, 4, f"short-{name}-{label}-open")
+        g.keyboard.press("Escape"); g.keyboard.press("Escape"); g.wait_for_timeout(200)
+
+
 def mixes(p, box, first):
     """All toggles: nothing moves, a dim one says why, five parts of the pot fit, and an own game gets a name and stands beside the usual ones."""
     g, name = p.g, lambda: g.locator(".question .told .name b").inner_text()
@@ -138,6 +185,7 @@ def ahead(p, label, games):
     g.keyboard.press("n")
     g.wait_for_selector("dialog[open] .ahead")
     p.fits("dialog[open]", 4, f"ahead-{label}-none")
+    whole(p, "dialog[open]")
     g.locator("dialog[open] [data-id=plo]").first.click()
     g.wait_for_timeout(600)
     toggle(p, "omaha5", "dialog[open]") if "plo5" in games else None
@@ -157,6 +205,7 @@ def flip(p, label, games):
     g.wait_for_selector("dialog[open].flip, dialog[open] .flip, .flip[open]")
     p.fits("dialog[open]", 3, f"flip-{label}")
     g.click("dialog[open] .game")
+    whole(p, "dialog[open]")
     tidy(p, "dialog[open]", f"flip-{label}")
     p.fits("dialog[open]", 4, f"flip-{label}-games")
     g.locator("dialog[open] [data-id=drawmaha]").first.click()
@@ -235,6 +284,7 @@ def plain(p, label, games):
     s.t.build = "off"
     p.still(s.view())
     g.wait_for_selector(".question:not([hidden]) .deal", timeout=15000)
+    whole(p)
     p.need(not g.locator(".question [data-t^=tab-], .question [data-t=k-omaha], .question .dim").locator("visible=true").count(), "there are toggles")
     box = lambda: g.evaluate("(()=>{const q=document.querySelector('.question').getBoundingClientRect();return[q.top,q.bottom].map(Math.round)})()")
     first = box()
@@ -260,10 +310,11 @@ def stars(p, label, games):
         g.evaluate("L=>localStorage.setItem('poker.stars',JSON.stringify(L))", L)
         s = table(p, games); p.still(s.view())
         g.wait_for_selector(".question:not([hidden]) .deal", timeout=15000); g.wait_for_timeout(200)
+        whole(p)
         first = g.locator(".question .tile[data-id]").evaluate_all("L=>L.map(b=>b.dataset.id)")
         order = order or first
         heads = [FAMILY.get(x, x) for x in first]
-        p.need(first == order and len(set(heads)) == len(heads) and g.locator(".question .tile .liked").count() == len(L), f"stars-{name}: {first}")
+        p.need(set(first) == set(order) and len(set(heads)) == len(heads) and g.locator(".question .tile .liked").count() == len(L), f"stars-{name}: {first}")
         p.fits(".question", 4, f"stars-{name}"); tidy(p, ".question", f"stars-{name}")
     g.locator(".question").get_by_role("button", name="Rules").click()
     b = g.locator("dialog[open] .star"); was = b.get_attribute("aria-pressed"); b.click()
@@ -328,7 +379,7 @@ def main():
     bad = []
     with sync_playwright() as pw:
         for size in [a.size] if a.size else [f"{w}x{h}" for w, h in FIVE]:
-            for name, what in {"ask": ask, "ahead": ahead, "flip": flip, "list": games_list, "own": own, "stars": stars, "plain": plain, "rules": rules}.items():
+            for name, what in {"ask": ask, "short": short, "ahead": ahead, "flip": flip, "list": games_list, "own": own, "stars": stars, "plain": plain, "rules": rules}.items():
                 if a.only and name != a.only: continue
                 for label, games in LISTS.items():
                     if a.games and label != a.games or name == "rules" and label != "all": continue

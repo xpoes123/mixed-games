@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from poker.games import READY, game
+from poker.games import FAMILY, READY, game
 
 STATIC = Path(__file__).parent.parent / "poker/static"
 
@@ -67,3 +67,15 @@ def test_the_ready_lists_hold_games_that_exist_and_can_be_dealt_to_who_is_here()
     assert two["Favourites"] == ["tictac"] and two["Ours"] == ["plo", "nlhe"]  # one star alone is no favourite of the table
     assert all(game(g).seats >= 6 for games in six.values() for g in games)
     assert got["name"] == ["Omaha night", "Ours", ""] and got["stars"] == ["tictac"]
+
+
+def test_what_stands_first_where_a_game_is_picked():
+    """14 entries: your own, what you starred, what is played most, and for a new table a list to start with. What is chosen already is always one of them."""
+    heads = list(dict.fromkeys(FAMILY.get(g, g) for g in READY))
+    got = node(f"""const S=await import({json.dumps(str(STATIC / "shortlist.js"))}),H={json.dumps(heads)},s=(L,x)=>[...S.shortOf(L,x)];
+      out({{fresh:s(H,{{}}),on:s(H,{{on:'nlhe'}}),few:s(H.slice(0,14),{{usual:['x']}}),played:s(H,{{on:'plo',usual:['omahajack','gone','bigo'],stars:['irish'],own:['o5-draw']}}),mix:s([...H,'o5-draw'],{{own:['o5-draw']}}),stars:s(H,{{stars:H}})}})""")
+    assert len(heads) > 15 and len(got["fresh"]) == 14 and set(got["fresh"]) <= set(heads)
+    assert got["on"] == [*got["fresh"], "nlhe"] and "nlhe" not in got["fresh"]
+    assert got["few"] == heads[:14]
+    assert got["played"] == ["irish", "omahajack", "bigo", *got["fresh"][:11]] and "plo" in got["played"]
+    assert got["mix"][0] == "o5-draw" and len(got["mix"]) == 14 and got["stars"] == heads[:14]

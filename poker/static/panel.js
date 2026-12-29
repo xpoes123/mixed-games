@@ -258,7 +258,7 @@ export function flipGame(s) {
 function flipGames(d, now, moved) {
   const form = d.querySelector("form");
   const list = mountBuilder({ pick: (o, r, how) => pick(o.game, how) }), random = button("Random", () => pick(RANDOM, "whole"));
-  random.title = "Any of these games, drawn when the flip is dealt";
+  random.title = "Any game that is on tonight, drawn when the flip is dealt";
   const take = button("Take this game", () => show(false), "btn white wide");
   const view = el("div", { class: "games", hidden: true }, random, list.node, list.told, take);
   let picked = null; // until then it is what comes without a choice
@@ -270,7 +270,7 @@ function flipGames(d, now, moved) {
     how ? show(false) : draw();
   }
   function draw() {
-    list.draw({ flat: true, games: now().table.games, on: on(), players: ready(now()) });
+    list.draw({ flat: true, games: now().table.games, usual: now().menu?.usual, on: on(), players: ready(now()) });
     random.setAttribute("aria-pressed", String(on() === RANDOM));
     tell();
   }
@@ -423,8 +423,8 @@ export function askPick(send, now) {
   const choice = (label, on, change, title) => el("button", { type: "button", "aria-pressed": String(on), onclick: set(change), title }, label);
   function draw() {
     const words = onPhones(now());
-    row.replaceChildren(choice("Ask me", !pick, null), ...(t.games.length > 1 ? [choice("Random", pick?.game === RANDOM, { game: RANDOM }, "Any of these games, drawn just before the deal")] : []));
-    list.draw({ games: t.games, on: mix ? keyOf(mix) : soon ? put.game : pick?.game, two: !mix && !!(soon ? put : pick)?.double, build, players: ready(now()), option: t.double, twice: t.run_twice !== "off" });
+    row.replaceChildren(choice("Ask me", !pick, null), ...(t.games.length > 1 ? [choice("Random", pick?.game === RANDOM, { game: RANDOM }, "Any game that is on tonight, drawn just before the deal")] : []));
+    list.draw({ games: t.games, usual: now().menu?.usual, on: mix ? keyOf(mix) : soon ? put.game : pick?.game, two: !mix && !!(soon ? put : pick)?.double, build, players: ready(now()), option: t.double, twice: t.run_twice !== "off" });
     list.told.hidden = !pick && !mix && !soon;
     what.replaceChildren(...(mix ? [el("p", { class: "why" }, `${blocked(mix, here())}. ${pick ? `Your next game is still ${shortName(pick.game, pick.double)}.` : "You are asked when you get the button."}`)] : pick?.bomb && t.bomb_dice !== "off" ? [el("p", {}, bombSays(t, pick.bomb))] : pick || soon ? [] : [el("p", {}, `You are asked when you get the button.${t.house ? ` Then you can also be the bank for blackjack or baccarat${t.ofc === "on" ? ", or pick open-face" : ""}.` : t.ofc === "on" ? " Then you can also pick open-face." : ""}`)]));
     const boards = t.double && pick && (pick.game === RANDOM || !list.making);

@@ -82,7 +82,7 @@ export function mountChoose(table, { send, now, done = () => {} }) {
   function draw(fresh = true) {
     const c = state.choosing, h = house(), o = open3(), own = bank() || face(), small = onPhones(state);
     const two = double && canDouble(), chance = game === RANDOM, build = mayBuild(state), boards = c.double && (chance || !list.making && !own); // with the builder two boards are one of its toggles
-    list.draw({ games: c.games, banks: [...(h?.games || []), ...(o ? ["ofc"] : [])], corner: { ...(h && corner(h)), ...(o && !o.fits && { ofc: { text: "2 or 3 players", title: "Open-face is for 2 or 3 players", off: true } }) }, random: c.games.length > 1, says: bomb && !own && state.table.bomb_dice !== "off" ? bombSays(state.table, bomb) : "", on: game, two, build, players: ready(state), option: c.double, twice: state.table.run_twice !== "off" });
+    list.draw({ games: c.games, usual: state.menu?.usual, banks: [...(h?.games || []), ...(o ? ["ofc"] : [])], corner: { ...(h && corner(h)), ...(o && !o.fits && { ofc: { text: "2 or 3 players", title: "Open-face is for 2 or 3 players", off: true } }) }, random: c.games.length > 1, says: bomb && !own && state.table.bomb_dice !== "off" ? bombSays(state.table, bomb) : "", on: game, two, build, players: ready(state), option: c.double, twice: state.table.run_twice !== "off" });
     list.node.classList.toggle("chance", chance);
     every.parentNode.classList.toggle("off", own);
     every.disabled = own;
@@ -199,7 +199,7 @@ export function mountChoose(table, { send, now, done = () => {} }) {
       if (root.hidden) return false;
       const c = state.choosing, k = e.key.toLowerCase();
       if (e.target === other && k !== "enter") return false;
-      if (k === "enter" && (e.target === document.body || root.contains(e.target))) deal.click();
+      if (k === "enter" && e.target.dataset?.t !== "all" && (e.target === document.body || root.contains(e.target))) deal.click();
       else if (!c.house?.wait && c.house?.games["jk".indexOf(k)]) pick(c.house.games["jk".indexOf(k)]);
       else if (k === "o" && c.ofc) { if (c.ofc.fits) pick("ofc"); }
       else if (k === "x" && face()) { jokers = !jokers; draw(); }
