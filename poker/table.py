@@ -392,6 +392,13 @@ class ChooseGame(Msg):
     name: MixName | None = None  # for a game they put together
 
 
+class PressGame(Msg):
+    game: GameOrRandom | None = None  # None: nothing that could be dealt
+    bomb: bool | Literal["dice"] = False
+    double: bool = False
+    name: MixName | None = None
+
+
 class HouseOpen(Msg):
     game: Literal[tuple(HOUSE_GAMES)]
     max_bet: Stack  # for each player
@@ -649,6 +656,7 @@ COMMANDS: dict[str, tuple[str, type[Msg]]] = {
     "peel_turn": ("member", PeelHand),
     "runs": ("member", Runs),
     "choose_game": ("member", ChooseGame),
+    "press_game": ("member", PressGame),
     "pick_game": ("member", PickGame),
     "house_open": ("member", HouseOpen),
     "house_bet": ("member", HouseBet),
@@ -1419,12 +1427,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         raise Refused("stale")  # from a page of before, when the others were asked
 
     def _do_choose_game(self, p: Person, m: ChooseGame, now: float) -> None:
-        if not self.choosing:
-            raise Refused("stale")
-        if p.id != self.choosing["person"]:
-            raise Refused("forbidden")
-        if m.game != RANDOM and m.game not in self._choices() and not self._builds(p, m.game) or m.bomb and not self._bomb_kind(m.bomb) or m.double and not self._can_double(m.game):
-            raise Refused("illegal")
+        self._may_choose(p, m)
         p.pick = self._as_pick(m) if m.always or m.game == RANDOM else None
         if m.game == RANDOM:  # from here on as if picked ahead: nobody knows it before it is drawn
             self.choosing, self.kept = None, p.id
@@ -1432,6 +1435,29 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         self.game_index = self._put_on(m.game, m.name)
         self.bombing, self.doubling = m.bomb, m.double
         self._chosen(now, "player")
+
+    def _may_choose(self, p: Person, m: ChooseGame | PressGame) -> None:
+        if not self.choosing:
+            raise Refused("stale")
+        if p.id != self.choosing["person"]:
+            raise Refused("forbidden")
+        if m.game and m.game != RANDOM and m.game not in self._choices() and not self._builds(p, m.game) or m.bomb and not self._bomb_kind(m.bomb) or m.double and not self._can_double(m.game):
+            raise Refused("illegal")
+
+    def _do_press_game(self, p: Person, m: PressGame, now: float) -> None:
+        """What is pressed in the menu, not yet dealt. SECRET until then. It counts when the time runs out."""
+        self._may_choose(p, m)
+        self.choosing = {**self.choosing, "pressed": m.model_dump() if m.game else None}
+
+    def _choice_ends(self, now: float, by: str) -> None:
+        """Out of time, or gone: what they had pressed, else the last game."""
+        pressed = self.choosing.get("pressed")
+        try:
+            if pressed:
+                return self._do_choose_game(self.people[self.choosing["person"]], ChooseGame(**pressed), now)
+        except Refused:
+            pass  # it can't be dealt any more: the host has changed something, or somebody came
+        self._chosen(now, by)
 
     def _do_pick_game(self, p: Person, m: PickGame, now: float) -> None:
         if not self._dealers_choice or m.game and m.game not in (*self.games, RANDOM) and not self._builds(p, m.game) or m.bomb and not (self._bomb_kind(m.bomb) and m.game) or m.double and not self._can_double(m.game):
@@ -3779,7 +3805,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         while (due := self._flip_due()) is not None and now >= due:
             self._flip_step(now)
         if (due := self._choice_due()) is not None and now >= due:
-            self._chosen(now, "clock" if due else "away")
+            self._choice_ends(now, "clock" if due else "away")
         if (due := self._draw_at()) is not None and now >= due:
             self._ask_choice(now, dealing=True)
         self._line_step(now)
@@ -4023,6 +4049,8 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
             view["run_twice"]["yours"] = self.asked[me.id]
         if self.choosing:
             view["choosing"]["yours"] = self.choosing["person"] == me.id
+            if self.choosing["person"] == me.id:
+                view["choosing"]["pressed"] = self.choosing.get("pressed")
             if view["choosing"]["yours"]:
                 view["choosing"]["house"] = self._house_offer()  # how far it goes tells their limit
             if view["choosing"]["yours"] and self._phones():
