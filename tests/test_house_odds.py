@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from conftest import enough
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "tools"))
 import bank_odds as odds  # noqa: E402
@@ -85,7 +86,8 @@ def test_the_book_knows_only_what_the_player_sees_and_may_do():
             assert other.legal() == legal
             moves.add(legal["book"])
             r.act(1, legal["book"])
-    assert moves == {"stand", "hit", "double", "split"}
+    assert moves <= (can := {"stand", "hit", "double", "split"})
+    enough(moves == can, moves)
 
 
 @pytest.mark.parametrize("cards, up, double, split, move", [

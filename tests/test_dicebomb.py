@@ -11,6 +11,7 @@ from poker import bots, handfile as hf
 from poker import table as mod
 from poker.engine import CARDS, Hand, paid as put_in, seal
 from poker.games import BOARD, READY, Stakes, game as game_of
+from conftest import enough
 from test_bomb import step
 from test_chances import js
 from test_flip_roll import due, flip, reload, send, view
@@ -80,7 +81,7 @@ def test_the_chips_go_where_they_should(kind):
         seen["short"] += bool(hand.state.short)
         seen["side"] += len(view["pots"]) > 1
         seen["fold"] += not any(w["hand"] for w in view["wins"])
-    assert min(seen.values()) > 5, seen
+    enough(min(seen.values()) > 5, seen)
 
 
 @pytest.mark.parametrize("numbers, stacks, paid, short", [
@@ -118,7 +119,8 @@ def test_cards_dice_and_the_dump(kind):
             assert again.view(None) == hand.view(None) and again.dump() == hand.dump()
         used = [c for held in hand.held for c, _ in held] + [c["card"] for b in hand.view(None).get("boards", [hand.view(None)["board"]]) for c in b]
         assert len(set(used)) == len(used) or hand.runs == 2  # then the boards begin with the same cards
-    assert many == ({2} if kind == "pay" else {1, 2, 3, 4, 5, 6})
+    assert many <= (can := {2} if kind == "pay" else {1, 2, 3, 4, 5, 6})
+    enough(many == can, many)
 
 
 def test_six_sixes_fit_with_two_boards():

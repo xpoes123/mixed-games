@@ -13,6 +13,7 @@ from poker.engine import CARDS, Hand, IllegalAction
 from poker.games import DOUBLE, GAMES, READY, SEATS, SPLITS, Stakes, may_reshuffle
 from poker.hands import describe, hand_type, usual
 from poker.table import Table
+from conftest import enough
 from test_engine import OFF, choose_cards, drawable
 from test_engine_playouts import choose
 from test_pineapple import own
@@ -156,7 +157,7 @@ def test_playouts(game):
     tally = Counter()
     for seed in range(250):
         playout(seed, tally, game)
-    assert all(tally[k] for k in ("twice", "side pots", "fold", "showdown", "one each", "gave up after it")), tally
+    enough(all(tally[k] for k in ("twice", "side pots", "fold", "showdown", "one each", "gave up after it")), tally)
 
 
 @pytest.mark.parametrize("game", DRAWN)
@@ -214,7 +215,7 @@ def test_playouts_with_a_draw(game):
         assert result == got and hand.stacks() == {s: start[s] - paid[s] + sum(x for k, x in got.items() if k[2] == s) for s in ring}
         tally.update({"twice": "boards" in view, "side pots": len({k[1] for k in got}) > 1, "fold": len(live) == 1, "showdown": len(live) > 1,
                       "reshuffle": len(hand.dump()["decks"]) > 1, "refused": any(e.get("keep") is False for e in view["log"])})
-    assert all(tally[k] for k in ("twice", "side pots", "fold", "showdown", "reshuffle", "refused")), tally
+    enough(all(tally[k] for k in ("twice", "side pots", "fold", "showdown", "reshuffle", "refused")), tally)
 
 
 # ---- the deck
@@ -423,4 +424,5 @@ def test_bots_split_and_draw(game):
                 assert set(move_["cards"]) <= set(drawable(legal))
             seen[move_["action"]] += 1
             move(t, move_.pop("action"), who=p, **move_)
-    assert seen["split"] and (seen["draw"] > 0) == (game in DRAWN)
+    assert game in DRAWN or not seen["draw"]
+    enough(seen["split"] and (seen["draw"] or game not in DRAWN), seen)

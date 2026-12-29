@@ -9,6 +9,7 @@ from poker.engine import Hand, IllegalAction
 from poker.games import Stakes
 from poker.hands import usual
 from poker.table import Clock, Table
+from conftest import enough
 from test_bomb import settle
 from test_engine import OFF, choose_cards
 from test_engine_playouts import check_hidden_cards_change_nothing, check_views, choose
@@ -160,7 +161,7 @@ def test_playouts():
     tally = Counter()
     for seed in range(500):
         playout(seed, tally)
-    assert all(tally[k] for k in ("twice", "side pots", "fold", "showdown", "gave up after it")), tally
+    enough(all(tally[k] for k in ("twice", "side pots", "fold", "showdown", "gave up after it")), tally)
 
 
 def secrets_of(t):

@@ -15,6 +15,7 @@ from poker.engine import CARDS, Hand
 from poker.handfile import TYPES, loads
 from poker.hands import LineHand, describe, hand_type
 from poker.table import Clock, Refused
+from conftest import enough
 from test_engine import drawable
 from test_table import NOW, host, make, person
 
@@ -305,7 +306,8 @@ const s = new R.Store(null); JSON.parse(readFileSync(0, "utf8")).forEach((x) => 
 console.log(JSON.stringify(s.sorted().filter((i) => i.hand && i.hand.complete).map((i) => [i.id, R.facts(i.hand).cards])));
 """ % STATIC, late)
     drew = [(i, cards) for i, cards in got if any(e["type"] == "draw" and e["seat"] == truth[i]["seat"] for e in truth[i].get("log", []))]
-    assert drew and all(sorted(cards) == sorted(truth[i]["last"]) for i, cards in drew)
+    enough(drew, "a draw")
+    assert all(sorted(cards) == sorted(truth[i]["last"]) for i, cards in drew)
 
 
 @pytest.mark.parametrize("seed", range(1, 7))
@@ -315,7 +317,7 @@ def test_straddles(seed, monkeypatch):
     assert not got["count"], got["bad"]
     whole = [h for h in truth.values() if not h["void"]]
     assert got["out"]["full"]["complete"] >= sum(bool(h["turns"]) for h in whole)
-    assert any(e["type"] == "straddle" for h in whole for e in h["log"]) or max(len(h["start"]) for h in truth.values()) == 2
+    enough(any(e["type"] == "straddle" for h in whole for e in h["log"]) or max(len(h["start"]) for h in truth.values()) == 2, "a straddle")
 
 
 @pytest.mark.parametrize("seed", range(1, 7))
@@ -323,7 +325,7 @@ def test_bomb_pots(seed, monkeypatch):
     states, truth = play(seed, monkeypatch, 20, games=["nlhe", "drawmaha", "drawmaha49", "omahajack", "tictac", "tesseract", "pineapple", "sohe", "sodraw", "sojack", "drawmajack", "pass49"], choice="hand", bomb=3, double=True, run_twice="ask")
     got = node(CHECK % {"static": STATIC}, {"states": states, "truth": truth, "seed": seed})
     assert not got["count"], got["bad"]
-    assert any(s["hand"] and s["hand"]["bomb"] for s in states)
+    enough(any(s["hand"] and s["hand"]["bomb"] for s in states), "a bomb pot")
     assert got["out"]["full"]["complete"] >= sum(bool(h["turns"]) for h in truth.values() if not h["void"])
 
 

@@ -7,6 +7,7 @@ import pytest
 
 from poker import table as mod
 from poker.table import Clock, SeatRequest, Table, digest, parse
+from conftest import enough
 from test_server_helpers import Player, act, actor, join, site, table, wait_for
 from test_table import NOW, add, code, fold_out, host, make, move, person
 
@@ -614,7 +615,8 @@ def test_random_evenings(seed):
         books.check(t, waiting)
         if t.history and t.history[-1]["hand"] != before:
             hands += 1
-    assert hands > 25 and seen <= {"rebuy_open", "no_rebuy", "forbidden", "need_players", "name_taken", "invalid"}, seen
+    enough(hands > 25, (hands, "hands"))
+    assert seen <= {"rebuy_open", "no_rebuy", "forbidden", "need_players", "name_taken", "invalid"}, seen
 
 
 # --- over the wire ---

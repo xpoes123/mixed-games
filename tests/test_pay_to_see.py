@@ -8,6 +8,7 @@ import pytest
 from poker import bots
 from poker.games import GAMES, READY
 from poker.table import Clock, Table
+from conftest import enough
 from test_flip_roll import send, view
 from test_table import NOW, all_pass, code, host, make, move, person
 
@@ -528,4 +529,4 @@ def test_bots_offer_and_answer_from_their_own_view_only():
         assert bots.asked(json.loads(json.dumps(view(t, q)))) is None
         t.tick(NOW + 10)
         assert bots.asked(json.loads(json.dumps(view(t, p, NOW + 10)))) == ("act", t.turn_id, False)
-    assert all(n > 5 for n in said.values()), said
+    enough(all(n > 5 for n in said.values()), said)

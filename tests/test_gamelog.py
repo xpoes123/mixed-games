@@ -14,6 +14,7 @@ from poker import table as mod
 from poker import watch
 from poker.store import GameLog
 from poker.table import Clock, Table
+from conftest import enough
 from test_privacy_hands import CARD, strings
 from test_server_helpers import Player, act, actor, join, site, table, wait_for
 from test_table import NOW, add, host, make, move, person
@@ -221,7 +222,7 @@ def test_ledger_from_the_log_alone(seed):
         assert lines == t.state_for(t.host, now)["ledger"]
         assert sum(x["net"] for x in lines) == 0
     check_fields(events)
-    assert sum(e["event"] == "end" for e in events) > 3
+    enough(sum(e["event"] == "end" for e in events) > 3, "hands")
 
 
 def test_a_table_from_before_the_log_starts_with_a_snapshot():

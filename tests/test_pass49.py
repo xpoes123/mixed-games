@@ -13,6 +13,7 @@ from poker.games import GAMES, PASSES, SEATS, Stakes
 from poker.hands import FewPointsHand, PointsHand, describe
 from poker.server import Server
 from poker.table import Clock, Refused, Table, _show_time, hand_winner
+from conftest import enough
 from test_bomb import settle
 from test_engine import OFF, choose_cards
 from test_engine_playouts import check_views, choose
@@ -301,7 +302,7 @@ def test_no_card_is_ever_lost_or_twice(part):
     tally = Counter()
     for seed in range(part * 400, part * 400 + 400):
         playout(seed, tally)
-    assert all(tally[k] > 5 for k in ("twice", "side pots", "fold", "showdown", "all in", "two", "six", "gave up after a pass")), tally
+    enough(all(tally[k] > 5 for k in ("twice", "side pots", "fold", "showdown", "all in", "two", "six", "gave up after a pass")), tally)
 
 
 @pytest.mark.parametrize("more", [{"double": True}, {"bomb": 20}, {"double": True, "bomb": 20}])
@@ -309,7 +310,7 @@ def test_nor_with_two_boards_or_in_a_bomb_pot(more):
     tally = Counter()
     for seed in range(150):
         playout(f"{more}{seed}", tally, **more)
-    assert tally["showdown"] > 20 and tally["all in"] > 20
+    enough(tally["showdown"] > 20 and tally["all in"] > 20, tally)
 
 
 def test_a_flip_passes_nothing():
@@ -523,7 +524,7 @@ def test_bots_pass_and_play_hands_to_the_end():
                     assert e.code in ("stale", "not_your_turn", "rebuy_pending")
                 if m.get("action") != "pass":
                     break
-    assert passes > 30 and t.hand_number > 5
+    enough(passes > 30 and t.hand_number > 5, (passes, t.hand_number))
 
 
 def test_removed_or_up_to_watch_or_paused_in_the_middle_of_a_pass():

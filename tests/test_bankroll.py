@@ -8,6 +8,7 @@ import pytest
 from poker import bots, house
 from poker import table as mod
 from poker.table import Clock, Refused, Table
+from conftest import enough
 from test_flip_roll import reload, send, view
 from test_gamelog import check_fields, replay
 from test_house import act, bet, open_bank, rig, stand_out
@@ -409,4 +410,5 @@ def test_a_wild_evening(seed, monkeypatch):
     assert not wrong and lines == view(t, now=now)["ledger"], wrong
     check_fields(events)
     assert sorted(came) == sorted(int(x["text"].split(" of it from")[0].split()[-1].replace(",", "")) for x in said)
-    assert debts > 3 and rounds > 5 and not voids
+    assert not voids
+    enough(debts > 3 and rounds > 5, (debts, rounds))

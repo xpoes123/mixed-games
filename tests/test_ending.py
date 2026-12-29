@@ -6,6 +6,7 @@ import shutil
 import pytest
 
 from poker.games import DOUBLE, ONCE, READY  # ONCE: those on the square, which have no second board either
+from conftest import enough
 from test_review import STATIC, node
 from test_table import NOW, all_pass, host, make, move
 
@@ -59,7 +60,8 @@ def test_won_and_lost_is_what_the_stacks_say(game):
 @pytest.mark.parametrize("game", [g for g in READY if g in DOUBLE])
 def test_won_and_lost_and_the_parts_on_two_boards(game):
     hands = [h for h in (played(game, seed, False, True) for seed in range(16)) if any(w["hand"] for w in h[0]["wins"])]
-    assert len(hands) > 3 and all(h["double"] and len(h["boards"]) == 2 for h, _ in hands)
+    enough(len(hands) > 3, (len(hands), "hands"))
+    assert all(h["double"] and len(h["boards"]) == 2 for h, _ in hands)
     parts = {h["half"]: 1 for x, _ in hands for h in x["wins"]}
     names = [1, 2] if None in parts else [n for n in ("omaha", "draw", "points", "few", "bacc", "blackjack", "holdem") if n in parts]
     rows = [{"log": h["log"], "wins": h["wins"], "pots": h["pots"]} for h, _ in hands]

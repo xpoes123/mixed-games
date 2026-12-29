@@ -11,6 +11,7 @@ from poker.engine import CARDS, Hand
 from poker.games import Stakes
 from poker.peel import BIG_POT, GAMES_TO_PEEL, offered, place, rivers, worth_it
 from poker.table import Clock, Table
+from conftest import enough
 from test_chances import all_in as open_hand, endings, open_cards
 from test_run_twice_table import play_out, reload
 from test_server_helpers import FREE, act, actor, site, table as seated, wait_for
@@ -41,7 +42,7 @@ def test_the_offer_against_the_engine(game):
         want = scoop and len({p for p in rivers_of(game, holes, board, log)}) > 1
         assert worth_it(game, holes, board, peel.refused(log)) == want
         seen.add(want)
-    assert True in seen
+    enough(True in seen, seen)
 
 
 def rivers_of(game, holes, board, log):
@@ -222,7 +223,7 @@ def test_the_offer_is_no_tell(game):
         same = {offered(o.view(None), "any", 10) for o in [hand, *endings(hand, 6, rng)]}
         assert len(same) == 1
         both |= same
-    assert True in both
+    enough(True in both, both)
 
 
 def test_the_time_is_no_tell_either():

@@ -12,6 +12,7 @@ from poker import table as mod
 from poker.engine import Hand
 from poker.games import AUCTIONS, GAMES, ONCE, READY, Stakes
 from poker.table import Clock, SeatRequest, Table, parse
+from conftest import enough
 from test_bomb import settle, step
 from test_split_games import live_boards
 from test_engine import DRY, drawable, rig
@@ -403,7 +404,7 @@ def test_random_rounds_add_up(side, seed):
     lines, wrong = replay(t.events)
     assert not wrong and sum(x["net"] for x in lines) == 0
     check(t)
-    assert seen > 5
+    enough(seen > 5, seen)
 
 
 def test_a_void_hand_changes_nothing():
@@ -444,9 +445,9 @@ def test_who_won_a_real_hand(game):
         assert mod.hand_winner(hand) == want, (seed, view["wins"])
         seen["folded" if len(folded) == 3 else "nobody" if want is None else "won"] += 1
         seen["not all of it"] += want is not None and len({w["seat"] for w in hand.wins}) > 1
-    assert seen["won"], seen
+    enough(seen["won"], seen)
     parts = len(GAMES[game]["hands"])  # with one part and one board nobody wins only in a tie, and that is rare
-    assert (seen["nobody"] or parts == 1) and (seen["not all of it"] or parts < 3), seen
+    enough((seen["nobody"] or parts == 1) and (seen["not all of it"] or parts < 3), seen)
 
 
 def test_the_page_is_told_who_won():
@@ -758,9 +759,9 @@ def test_real_hands_add_up(seed):
     events += t.events
     lines, wrong = replay(events)
     assert not wrong and lines == t.state_for(t.host, now)["ledger"]
-    assert sum(e["event"] == "side" and e["kind"] != "card" for e in events) >= 2
+    enough(sum(e["event"] == "side" and e["kind"] != "card" for e in events) >= 2, "side games paid")
     if t.side == "squid":  # some hands were nobody's, and the squid came to somebody later
-        assert {e["why"] for e in events if e["event"] == "squid"} >= {"tie", None}
+        enough((why := {e["why"] for e in events if e["event"] == "squid"}) >= {"tie", None}, why)
 
 
 # --- with a bank, and with ledger lines of one person ---

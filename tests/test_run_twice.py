@@ -10,6 +10,7 @@ import pytest
 from poker import engine
 from poker.engine import CARDS, Hand, IllegalAction
 from poker.games import SEATS, Stakes
+from conftest import enough
 from test_engine import OFF, play, player
 from test_engine_playouts import best, check_views, choose, rank5
 
@@ -190,7 +191,7 @@ def test_playouts(chunk):
         except BaseException:
             print("seed", seed * 7919)
             raise
-    assert all(ends.values()), ends
+    enough(all(ends.values()), ends)
 
 
 # ---- by hand

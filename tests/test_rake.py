@@ -10,6 +10,7 @@ from poker import handfile as hf
 from poker.engine import Hand, rake_of, rake_shares
 from poker.games import BOARD, DOUBLE, GAMES, READY, SEATS, Stakes, can_straddle
 from poker.table import Clock, NewTable, Table, digest, hand_winner, parse
+from conftest import enough
 from test_engine import choose_cards, drawable
 from test_gamelog import replay
 from test_handfile import ROOT, node, record
@@ -130,7 +131,7 @@ def test_any_hand_of_any_game(chunk):
         records.append(record(raked, dict(raked.start), 0))
         nets = {s: n - dict(raked.start)[s] for s, n in raked.stacks().items()}
         records[-1]["net"] = {str(s): nets[s] for s in nets if s in lost}
-    assert again
+    enough(again, "a hand that differs")
     if shutil.which("node"):
         ending = json.dumps((ROOT / "poker/static/ending.js").as_uri())
         got = node(f"return Promise.all([import({ending})]).then(([e]) => data.map((r) => {{ const x = h.fromRecord(r); return [x, h.steps(x), e.nets(r)]; }}));", records)

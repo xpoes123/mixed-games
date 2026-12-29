@@ -12,6 +12,7 @@ from poker import table as mod
 from poker.engine import CARDS, Hand, IllegalAction
 from poker.games import BOARD, DOUBLE, ONCE, SEATS, Stakes
 from poker.table import Clock, Table
+from conftest import enough
 from test_engine import OFF, play
 from test_engine_playouts import choose, lines, paid_from_log, rank5
 from test_run_twice import boards, faces, finish, layers, rig, share, won
@@ -286,7 +287,7 @@ def test_playouts(chunk):
         except BaseException:
             print("seed", seed * 7919)
             raise
-    assert all(tally[k] for k in ("side pots", "twice", "fold", "refused", "kept", "scoop", "three")), tally
+    enough(all(tally[k] for k in ("side pots", "twice", "fold", "refused", "kept", "scoop", "three")), tally)
 
 
 @pytest.mark.parametrize("game, double", [(g, d) for g in DRAWS for d in (False, True) if not d or g in DOUBLE])

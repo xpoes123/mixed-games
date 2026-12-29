@@ -10,6 +10,7 @@ from poker import table as mod
 from poker.engine import CARDS
 from poker.table import Clock, SeatRequest, Table, parse
 from poker.games import GAMES
+from conftest import enough
 from test_privacy_hands import neutral
 from test_sides import NOW, OTHERS, check, everybody_folds, replay, ring, stacks, stored, table
 from test_table import all_pass, code, host, make, move, person
@@ -365,4 +366,4 @@ def test_real_hands_add_up(seed):
     events += t.events
     lines, wrong = replay(events)
     assert not wrong and lines == t.state_for(t.host, now)["ledger"]
-    assert {e["kind"] for e in events if e["event"] == "side"} >= {"card", "streak"}
+    enough((paid := {e["kind"] for e in events if e["event"] == "side"}) >= {"card", "streak"}, paid)

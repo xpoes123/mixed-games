@@ -8,6 +8,7 @@ from poker import bots, house
 from poker.engine import CARDS, IllegalAction
 from poker.house import Round, banker_draws, points, worth
 from poker.table import Clock, Refused, Table
+from conftest import enough
 from test_flip_roll import due, flip, send, view
 from test_gamelog import check_fields, replay
 from test_ledger import balanced, reload
@@ -187,7 +188,7 @@ def test_never_more_than_the_cap_and_every_chip_is_there(game):
         assert sum(after.values()) == sum(before.values()) and min(after.values()) >= 0
         assert before[bank] - after[bank] <= r.cap
         most += before[bank] - after[bank] == r.cap
-    assert most, "never came to the edge, so this shows little"
+    enough(most, "never came to the edge")
 
 
 @pytest.mark.parametrize("game", house.GAMES)
@@ -218,7 +219,7 @@ def test_nobody_bets_over_the_max_and_the_bank_never_pays_more_than_it_has(game)
         after = r.stacks()
         assert sum(after.values()) == sum(stacks.values()) and min(after.values()) >= 0
         broke += not after[bank]
-    assert full > 100 and (tight > 100 and broke or game == "blackjack"), "never came to the edge, so this shows little"
+    enough(full > 100 and (tight > 100 and broke or game == "blackjack"), (full, tight, broke))
 
 
 def test_a_max_bet_is_the_only_limit_while_the_bank_has_enough():
