@@ -26,7 +26,7 @@ from poker.engine import CARDS, Hand, IllegalAction
 from poker.games import AUCTIONS, DICE, RANDOM, READY, Stakes, can_straddle, draw_game, game as game_of, name_of, playable, since_teams
 from poker.hands import halves, hand_type
 from poker.house import GAMES as HOUSE_GAMES, HouseTable, Round, cover as house_cover, WAITS
-from poker.ofc import Deal, OfcOpen, OfcSet, OfcTable, OfcWhen
+from poker.ofc import MAX_PLAYERS as FACE_PLAYERS, Deal, OfcOpen, OfcSet, OfcTable, OfcWhen
 from poker.openface import FaceAnswer, FaceAsk, FaceCancel, FaceLeave, FaceSet, FaceTable, FaceTerms
 from poker.menu import Build, Docket, Like, MenuTable, Name as MixName
 from poker.taste import TasteTable
@@ -274,6 +274,14 @@ class NewTable(Msg):
 
 class NewPractice(Msg):
     name: Name = "Guest"
+    game: Literal["poker", "openface"] = "poker"
+    bots: Annotated[int, Field(ge=1, le=5)] | None = None  # None: as many as is usual, pages from before do not say
+
+    @model_validator(mode="after")
+    def _seats(self):
+        if self.game == "openface" and (self.bots or 0) >= FACE_PLAYERS:
+            raise ValueError
+        return self
 
 
 class SeatRequest(Msg):
@@ -1034,7 +1042,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         t._say_rake(now) if t.rake else None
         if bots:
             for seat, name in enumerate(bots, 1):
-                t.bots.append(t._seat(digest(secrets.token_hex(32)), name, seat, m.stack, None).id)
+                t.bots.append(t._seat(digest(secrets.token_hex(32)), name, seat, 0 if t.only else m.stack, None).id)
             t.online = set(t.bots)
         return t
 
@@ -2611,6 +2619,9 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
             self.deadline = now  # nobody bends it any more: it turns over
         if person_id == self.host:
             self._host_here(here, now)
+            if here and self.practice and self.only and not self.openface_game:
+                self._face_practice(now)
+                return True
             if here and self.practice and (self.asleep or self.status == "waiting"):
                 self.asleep = False
                 self._do_start(self.people[person_id], Empty(), now)

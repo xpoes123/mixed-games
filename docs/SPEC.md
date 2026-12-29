@@ -59,7 +59,7 @@ hand.dump() -> dict ; Hand.load(d) -> Hand     # JSON-safe, SECRET, resumes exac
 ## API: the same for all 8 games
 HTTP
 - `POST /api/tables` `{title, name, stack, stakes, games, rotate_every}` creates a table, caller is host, returns `{code}`
-- `POST /api/practice` `{name?}` makes a table with three bots, see Practice, returns `{code}`
+- `POST /api/practice` `{name?, game?, bots?}` makes a table with one to five bots, see Practice, returns `{code}`
 - `GET /api/t/{code}` returns `{status: "none"|"pending"|"declined"|"member"|"watching", title, host, watch}`, `sides` at a table with side games (privacy rule 3), and nothing else. `watch`: may people watch here
 - `POST /api/t/{code}/request` `{name, stack?}` asks for a seat, `{name, watch: true}` to watch, `{name, back: true}` for the seat they already have
 - `GET /`, `GET /t/{code}`, `/static/*`. The table page is identical whether or not the code exists.
@@ -587,11 +587,14 @@ Crapless craps on a page of its own, for the people at the table. It is off at e
 - Tests: `tests/test_craps.py`, the page: `tools/check_craps.py`.
 
 ## Practice
-One person against three bots, to try the table. Everything works as at a real table, and the bots run inside the server.
+One person against bots, to try the table. Everything works as at a real table, and the bots run inside the server.
+- "Play with bots" asks for poker or open-face, and how many: 1 to 5 at poker, 3 at first, 1 or 2 at open-face, 1 at first. The browser remembers what was played last, so a second press starts it. The server checks the number; a page from before, which sends only a name, gets three bots at poker.
+- Open-face is a table with nothing but matches (docs/OFC.md), the same page as with friends: 1 a point, stop loss 100 points, no jokers. The first match begins when the person connects. Bots take every challenge, with any terms, so "Other terms" after a match tries jokers or another stop loss.
+  When the person leaves the match or does not answer, it is over: bots do not play on by themselves.
 - Nobody else gets in, and no bot can be host or co-host. All games, dealer's choice every hand, bomb pots of 5 big blinds, 5/10, 1,000 chips; the person may change it all.
-- It starts when the person first connects, and they choose the first game.
+- Poker starts when the person first connects, and they choose the first game. Games that need more or fewer players are not offered, as everywhere. In open-face at the poker table the bots beyond two sit the hand out.
 - Bots play like friends at a home game, each with a character that goes with the name: one who calls to see it, a solid one, one who splashes, one who rarely raises and then has it, one who knows split pots and plays to scoop.
-  Three of them sit at a table. After a big loss some play looser for a few hands. Their numbers were set beside those of the people on the site (docs/BOTS.md), so they are loose: most see the flop.
+  After a big loss some play looser for a few hands. Their numbers were set beside those of the people on the site (docs/BOTS.md), so they are loose: most see the flop.
   They judge every game, new recipes too, by dealing the rest of it to themselves, about 5 ms a decision and at most a fixed number of tries, so they never hold up the server.
   They answer as people do, half of the time in 2 seconds, never under 0.8, longer when cards are chosen, new cards have come or a call is big, never twice the same, and three times faster once the person is out of the hand. They rebuy by themselves.
 - A bot that fails checks, or folds if it must. The server's log gets the kind of error, no more.

@@ -3,7 +3,7 @@ import { mountBeside, tableLink } from "./beside.js";
 import { OVER, answer, askJoin, askMatch, askedWords, matchOf, matches, mayAsk, names, takeBack, termWords } from "./facedoor.js";
 import { num, signed } from "./money.js";
 import { mountOfc } from "./ofc.js";
-import { ask, askEnd, button, copyLink, el, keyed, redrawSettle, run, showSettle, text } from "./panel.js";
+import { ask, askEnd, button, copyLink, el, keyed, leavePractice, redrawSettle, run, showSettle, text } from "./panel.js";
 import { showRules } from "./rules.js";
 import { snd } from "./sound.js";
 
@@ -22,6 +22,7 @@ const { body, send, clock } = mountBeside(root, { title: "Open-face", rules, onS
 const live = el("p", { class: "live", "aria-live": "polite" }), asks = el("div", { class: "calls" }), stops = el("p", { class: "stops" }), felt = el("div", { class: "ptable" }), foot = el("div", { class: "after" }), door = el("div", { class: "door" });
 body.append(live, asks, el("div", { class: "play" }, stops, felt, foot), door);
 const play = body.querySelector(".play"), back = root.querySelector("header a");
+back.addEventListener("click", (e) => { if (s?.table.practice) { e.preventDefault(); leavePractice(send); } });
 const ofc = mountOfc({ root: felt, now: clock.now, fmt: num, stands: signed, live: (t) => text(live, t), buzz, redraw: draw, idle: draw, outWords: "Leave after this hand",
   send: (_, x) => send("openface_set", { match: shown().match, ...x }), sitOut: () => leave(shown()) });
 
@@ -47,7 +48,8 @@ function onState(state) {
   if (state.done?.over) return void location.replace(`/t/${code}`); // the results are there
   s = state;
   redrawSettle();
-  if (s.table.only) root.classList.add("alone");
+  if (s.table.practice) { back.href = "/"; text(back, "Leave"); back.setAttribute("aria-label", "Leave the bots"); }
+  else if (s.table.only) root.classList.add("alone");
   const m = shown();
   if (m?.hand) { ofc.take(asTable(m), first); play.hidden = false; ofc.play(first, false); }
   first = false;
@@ -139,7 +141,8 @@ function doors(joining) {
     if (only) kids.push(el("p", { class: "note" }, `${termWords(only)}.`), button("Other terms", () => askMatch(send, s, here.filter((p) => picked.has(p.id)).slice(0, 2), only), "btn wide"));
   } else if (!o?.sent && !L.length && !s.you.watching) kids.push(el("p", {}, only ? "Nobody else is here yet. Send the link to one or two friends." : "Nobody at the table can play now."));
   for (const m of L) kids.push(el("div", { class: "pair" }, button(`Watch ${names(m.people)}`, () => { looking = m.match; first = true; onState(s); }), o?.open && !o.sent && m.people.length + m.joining.length < 3 && button("Ask to join", (e) => askJoin(send, m, e.currentTarget))));
-  if (only) {
+  if (s.table.practice) kids.push(button("Leave", () => leavePractice(send), "btn wide"));
+  else if (only) {
     kids.push(host && button("Copy the link for your friends", () => copyLink(code), `btn wide${here.length ? "" : " white"}`), button("Results and who pays whom", () => showSettle(() => s, send), "btn wide"));
     if (can("finish")) kids.push(button("End the game", () => askEnd(send, s), "btn wide"));
     else if (can("leave")) kids.push(button("Leave", () => ask({ title: "Leave the table?", body: "Your line in the ledger is kept.", ok: "Leave", onOk: () => send("leave") }), "btn wide"));

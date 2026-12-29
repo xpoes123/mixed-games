@@ -74,6 +74,9 @@ HOLD_SECONDS = 240  # an update that takes longer has gone wrong: the tables go 
 RELEASE = hashlib.sha256(b"".join(f.name.encode() + f.read_bytes() for f in sorted(STATIC.rglob("*")) if f.is_file())).hexdigest()[:12]
 PRACTICE = {"title": "Practice", "stack": 1000, "pin": "000000", "games": READY, "choice": "hand", "bomb": 5, "double": True, "house": True, "ofc": "on",
             "stakes": {"small_blind": 5, "big_blind": 10}}  # the PIN is asked for by NewTable, and then not used
+PRACTICE_FACE = {"title": "Open-face", "stack": 200, "pin": "000000", "games": ["nlhe"], "stakes": {"small_blind": 1, "big_blind": 2},
+                 "only": {"point": 1, "stop": 100, "jokers": False}}  # as "Play open-face" on the first page has it
+BOTS = {"poker": 3, "openface": 1}  # when the page does not say
 
 
 @dataclass(frozen=True)
@@ -587,8 +590,8 @@ class Server:
         if len(rooms) - len(mine) - len(idle) >= self.config.max_practice:
             raise Refused("busy")
         code = secrets.token_urlsafe(12)
-        names = self.rng.sample([n for n in bots.NAMES if not same_name(n, m.name)], 3)
-        room = Room(digest(code), Table.create(parse(NewTable, {**PRACTICE, "name": m.name}), None, token, self.config.clock, now, names), now, self.config.cool)
+        names = self.rng.sample([n for n in bots.NAMES if not same_name(n, m.name)], m.bots or BOTS[m.game])
+        room = Room(digest(code), Table.create(parse(NewTable, {**(PRACTICE if m.game == "poker" else PRACTICE_FACE), "name": m.name}), None, token, self.config.clock, now, names), now, self.config.cool)
         self.rooms[room.key] = room  # nothing was awaited since the count, so two at once cannot both be the last one
         for old in mine + idle[:max(0, len(idle) + 1 - self.config.max_practice)]:
             async with old.turn():

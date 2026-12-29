@@ -1,4 +1,4 @@
-"""Practice tables: one person and three bots, over real sockets."""
+"""Practice tables: one person and up to five bots, over real sockets."""
 import ast
 import asyncio
 import json
@@ -14,7 +14,7 @@ import pytest
 from poker import bots
 from poker import server as srv
 from poker.teams import hand_class
-from poker.games import READY
+from poker.games import READY, game as game_of
 from poker.table import Clock, NewTable, Table, digest, parse
 from test_privacy_hands import Referee
 from test_server_helpers import FREE, Player, site, wait_for
@@ -24,9 +24,9 @@ QUICK = Clock(between_hands=.05, ask=5, runout=.02, throw=.05, choose=5, flip=2,
 HUMAN = random.Random(1)
 
 
-def practice(s, name=None, cookie=None):
+def practice(s, name=None, cookie=None, **more):
     p = Player(s, name or "Guest", cookie)
-    r = p.http("POST", "/api/practice", {"name": name} if name else {})
+    r = p.http("POST", "/api/practice", {**({"name": name} if name else {}), **more})
     if r.status_code == 200:
         p.code = r.json()["code"]
         assert set(r.json()) == {"code"}
@@ -352,3 +352,120 @@ def test_no_bot_is_woken_after_the_stop(tmp_path):
         s.server._wake_bots(room, time.time())
         assert not room.bots
         s.server.stopping = False
+
+
+# ---- how many bots, and open-face
+
+def match_of(p):
+    o = p.state["you"]["openface"]
+    return next((m for m in (p.state["openface"] or {"matches": []})["matches"] if m["match"] == o["match"]), None)
+
+
+def last_match(p):
+    return p.state["openface"]["matches"][-1]
+
+
+def test_how_many_bots(tmp_path):
+    with site(tmp_path / "p.db", bot_pace=.1) as s:
+        for body in ({"bots": 0}, {"bots": 6}, {"bots": -1}, {"bots": "2"}, {"bots": 2.0}, {"bots": True}, {"bots": [2]}, {"game": "openface", "bots": 3}, {"game": "openface", "bots": 0},
+                     {"game": "nlhe"}, {"game": None}, {"seats": 3}, {"only": {"point": 1}}, {"stack": 5}):
+            assert practice(s, "Maya", **body).error == (400, "invalid"), body
+        assert not s.server._practice()
+        for n in range(1, 6):
+            p = practice(s, "Ada", bots=n)
+            people = p.state["people"]
+            assert [x.get("bot") for x in people] == [None] + [True] * n and len({x["name"] for x in people}) == n + 1
+            assert p.state["table"]["status"] == "playing" and "only" not in p.state["table"] and p.state["choosing"]["yours"]
+            q = p.state["choosing"]
+            assert all(game_of(g).takes(n + 1) for g in q["games"]) and len(q["games"]) >= 10
+            assert q["ofc"]["fits"]  # with more than two bots the others sit that hand out
+        assert [len(practice(s, **body).state["people"]) for body in ({}, {"name": "Maya"}, {"bots": None}, {"game": "openface"})] == [4, 4, 4, 2]
+
+
+@pytest.mark.parametrize("n", [1, 5])
+def test_heads_up_and_a_full_table_play(tmp_path, n):
+    with site(tmp_path / "p.db", clock=QUICK, bot_pace=.004) as s:
+        p = practice(s, bots=n)
+        t, seen = s.room(p.code).table, {}
+        def done():
+            if (h := p.state["hand"]) and h.get("kind") != "flip":
+                seen.setdefault(h["hand"], h)
+            return t.hand_number >= 25
+        play(p, done, 120)
+        assert sum(x["net"] for x in p.state["ledger"]) == 0 and all(game_of(h["game"]).takes(len(h["players"])) for h in seen.values())
+        assert any(len(h["players"]) == n + 1 for h in seen.values())
+        for h in seen.values() if n == 1 else ():
+            blinds = [e for e in h["log"] if e["type"] == "blind"]
+            if len(h["players"]) == 2 and blinds:
+                assert min(blinds, key=lambda e: e["amount"])["seat"] == h["button"], "the button has the small blind"
+        assert n == 5 or len({h["button"] for h in seen.values()}) == 2
+
+
+@pytest.mark.parametrize("n", [1, 2])
+def test_open_face_against_bots(tmp_path, monkeypatch, n):
+    """Straight into a match, whole hands, jokers, Fantasyland, the stop loss, and again. The bots see what their seat is sent."""
+    ref, sent, heads, real = Referee(), spy(monkeypatch), [], bots.asked
+    ref.watch(monkeypatch)
+    def asked(state):
+        out = real(state)
+        if out and any(x["id"] == state["you"]["id"] and x.get("bot") for x in state["people"]):
+            heads.append(json.dumps(state))
+        return out
+    monkeypatch.setattr(srv.bots, "asked", asked)
+    with site(tmp_path / "p.db", clock=QUICK, bot_pace=.004) as s:
+        p = practice(s, "Maya", game="openface", bots=n)
+        room, stranger = s.room(p.code), Player(s, "Zed")
+        assert p.state["table"]["only"] == {"point": 1, "stop": 100, "jokers": False} and p.state["table"]["practice"]
+        m = match_of(p)
+        assert m["number"] == 1 and m["running"] and len(m["people"]) == n + 1
+        assert stranger.ask(p.code).json() == {"error": "closed"} and stranger.status(p.code).json()["status"] == "none"
+        assert all(p.send(kind)["error"] == "forbidden" for kind in ("start", "rebuy", "sit_in"))
+        play(p, lambda: last_match(p)["number"] >= 3, 90)
+        others = [x["person"] for x in m["people"] if x["person"] != p.id]
+        p.do("openface_leave", match=m["match"], on=True)
+        play(p, lambda: last_match(p)["over"], 60)
+        assert last_match(p)["over"] == {"why": "left", "by": p.id}  # with two bots as well: they do not play on
+        p.do("openface_ask", to=others, terms={"point": 2, "stop": 10, "jokers": True})
+        wait_for(lambda: match_of(p) and match_of(p)["match"] != m["match"])
+        room.table.openface_game["matches"][-1]["fantasy"] = {others[0]: 15, p.id: 14}  # in the next hand
+        assert match_of(p)["jokers"] and match_of(p)["stop"] == 10
+        play(p, lambda: last_match(p)["over"], 120)
+        over = last_match(p)
+        assert over["over"]["why"] == "stop" and min(x["net"] for x in over["people"]) <= -20
+        assert sum(x["net"] for x in p.state["ledger"]) == 0 == sum(x["net"] for x in over["people"]) and not p.state["hand"]
+        assert not room.logging and not room.table.events
+        ask = p.send("openface_ask", to=others[:1], terms={"point": 1, "stop": 100, "jokers": False})
+        assert "ok" in ask
+        if sent_now := p.state["you"]["openface"]["sent"]:  # taken back: a bot is not offended
+            p.send("openface_cancel", ask=sent_now["ask"])
+        assert not p.state["you"]["openface"]["wait"]
+    assert {raw["type"] for raw, _ in sent} == {"openface_set", "openface_answer"} and not {why for _, why in sent} - {None}
+    for m in map(json.loads, heads):
+        ref.check_frame(json.dumps(m), m["you"]["seat"])
+
+
+def test_open_face_waits_for_the_first_connection_and_survives_a_restart(tmp_path):
+    with site(tmp_path / "p.db", clock=QUICK, bot_pace=.01) as s:
+        p = Player(s, "Guest")
+        p.code = p.http("POST", "/api/practice", {"game": "openface", "bots": 2}).json()["code"]
+        assert not s.room(p.code).table.openface_game
+        p.open()
+        play(p, lambda: match_of(p)["number"] >= 2)
+        was = match_of(p)
+    with site(tmp_path / "p.db", clock=QUICK, bot_pace=.01) as s:
+        p.site = s
+        p.open()
+        assert match_of(p)["match"] == was["match"]
+        play(p, lambda: last_match(p)["number"] >= was["number"] + 1)
+
+
+def test_open_face_is_over_when_the_person_is_away(tmp_path):
+    with site(tmp_path / "p.db", clock=Clock(**{**vars(QUICK), "match": .1}), away_after=.02, bot_pace=.01, practice_seconds=1) as s:
+        p = practice(s, game="openface", bots=2)
+        t = s.room(p.code).table
+        p.close()
+        wait_for(lambda: t.openface_game["matches"][-1]["over"], 60)
+        assert t.openface_game["matches"][-1]["over"]["why"] == "away" and not t.openface_now
+        time.sleep(1.1)
+        asyncio.run_coroutine_threadsafe(s.server.sweep(), s.uvicorn.servers[0].get_loop()).result(5)
+        assert p.status().status_code == 404 and not s.server.rooms

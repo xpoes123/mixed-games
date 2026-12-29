@@ -74,7 +74,7 @@ Several hands in a row for two or three, beside the poker game and on a page of 
 - Connection lost: the clock goes on, nothing else happens. Leaving the table, being removed or only watching from now on: the hand that runs is set by the bots' rule and is paid, then they are out.
 - The host ends the game or switches matches off: a hand that runs is played to its end, else the match is over at once. The table is closed, or something goes wrong in a match: the hand that runs counts for nothing, earlier ones stay paid.
 - Restart: everything goes on, with the same deck and at least the usual time after a restart. Rollback to a version without matches: they are forgotten, finished hands stay in the ledger, what was held is free. A table with nothing but matches is an ordinary one there, everybody with an empty stack.
-- Everybody at the table may look on, and sees what a watcher of a hand of open-face sees. Bots do not play.
+- Everybody at the table may look on, and sees what a watcher of a hand of open-face sees. Bots play only at a practice table for open-face (Practice in docs/SPEC.md), from what their seat is sent.
 - A table with nothing but matches is a table like any other: same link, approval by the host, cookies, ledger, 30 days of results. There is no limit but the stop loss unless somebody sets one.
 
 ## Privacy

@@ -1,6 +1,6 @@
 // Which screen to show, the socket, the top bar, the notices above the table, and the shell's keys.
 import { crapsNews } from "./crapsdoor.js";
-import { connect, createTable, practice, post, status } from "./net.js";
+import { connect, createTable, post, status } from "./net.js";
 import { mountChoose } from "./choose.js";
 import { tellStars } from "./likes.js";
 import { entries } from "./families.js";
@@ -22,6 +22,7 @@ import { makeClock, makeSync } from "./sync.js";
 import { snd } from "./sound.js";
 import { presetPick } from "./presets.js";
 import { forget, keep, known, lastName, recall } from "./mine.js";
+import { askBots } from "./withbots.js";
 import { askAdd, boughtWords, limitsForm, mayAdd, usualRebuy } from "./buyin.js";
 import { notifyTurn, turnSeen, unpack } from "./prefs.js";
 import { newsWords, paidLine } from "./extras.js";
@@ -292,21 +293,8 @@ submit("create", async (f) => {
     stakes: { small_blind: small, big_blind: big }, ...(cents && { cents }) });
   location.href = `/t/${made.code}`;
 });
-/** One tap, no form: a table of your own with bots. */
-async function playBots() {
-  const btn = $("bots"), error = $("bots-error");
-  btn.disabled = true;
-  error.textContent = "";
-  try {
-    location.href = `/t/${(await practice($("create").elements.name.value.trim())).code}`;
-  } catch (e) {
-    error.textContent = { invalid: NAME, busy: "All the practice tables are taken. Try again in a few minutes.", slow_down: "That was a lot of tables. Try again in a few minutes." }[e.message] || why(e);
-    btn.disabled = false;
-  }
-}
-$("bots").onclick = playBots;
+$("bots").onclick = () => askBots($("create").elements.name.value.trim());
 $("ofc").onclick = () => askAlone(createTable, $("create").elements.name.value.trim() || lastName());
-addEventListener("pageshow", () => { $("bots").disabled = false; }); // back from the table
 submit("ask", async (f) => {
   if (toWatch) { await post(code, "request", { name: f.name, watch: true, ...(f.note && { note: f.note }) }); return void await asked("watch", f.name); }
   // Nobody here is told whether the table has cents, so the amounts go as what they are and the server brings them into the table's unit.

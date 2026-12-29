@@ -117,7 +117,7 @@ class FaceTable:
 
     @property
     def _face_open(self) -> bool:
-        return bool(self.openface or self.only) and not self.practice
+        return bool(self.only or self.openface and not self.practice)  # with bots only where there is nothing else
 
     def _shut(self, kind: str) -> bool:
         return bool(self.only) and kind not in ONLY
@@ -175,7 +175,7 @@ class FaceTable:
                 raise self.no("illegal")
         else:
             to, terms = m.to, m.terms.model_dump()
-            if len(set(to)) != len(to) or p.id in to or any(not self._here(q) or q in self.bots for q in to):
+            if len(set(to)) != len(to) or p.id in to or any(not self._here(q) for q in to):
                 raise self.no("invalid")
             if any(self._face_of(q, g) for q in to):
                 raise self.no("face_taken")
@@ -197,7 +197,7 @@ class FaceTable:
 
     def _face_refused(self, g: dict, a: dict, until: float) -> None:
         g["asks"].remove(a)
-        g["no"].update({f"{a['by']}>{q}": until for q in a["to"] if q not in a["yes"]})
+        g["no"].update({f"{a['by']}>{q}": until for q in a["to"] if q not in a["yes"] and q not in self.bots})
 
     def _face_ask_of(self, g: dict, ask: str) -> dict:
         a = next((a for a in g["asks"] if a["id"] == ask), None)
@@ -250,6 +250,12 @@ class FaceTable:
         self._record(now, "openface_start", match=m["id"], who=people, **a["terms"])
         self._say(now, f"{' and '.join(m['names'].values()) if len(people) == 2 else ', '.join(m['names'].values())} play open-face beside the game, ¤ a point", a["terms"]["point"])
         self._face_deal(m, now)
+
+    def _face_practice(self, now: float) -> None:
+        """The person at a practice table is there: the first match begins, without asking."""
+        g = self._face()
+        self._face_begins(g, {"by": self.host, "to": list(self.bots), "terms": self.only}, now)
+        self._face_keep(g)
 
     def _face_joins(self, g: dict, a: dict, now: float) -> None:
         m, p = self._face_match(g, a["match"]), self.people[a["by"]]
@@ -344,8 +350,8 @@ class FaceTable:
                 self._face_out(m, pid, "left", now)
 
     def _face_out(self, m: dict, pid: str, why: str, now: float) -> None:
-        """They stop, between two hands. The others play on if there are two of them, or somebody is about to join."""
-        if len(m["people"]) + len(m["joining"]) <= 2:
+        """They stop, between two hands. The others play on if there are two of them, or somebody is about to join. Bots do not play on by themselves."""
+        if self.practice or len(m["people"]) + len(m["joining"]) <= 2:
             return self._face_over(m, why, pid, now)
         if pid in m["joining"]:
             m["joining"].remove(pid)
