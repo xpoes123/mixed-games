@@ -63,7 +63,7 @@ def test_won_and_lost_and_the_parts_on_two_boards(game):
     enough(len(hands) > 3, (len(hands), "hands"))
     assert all(h["double"] and len(h["boards"]) == 2 for h, _ in hands)
     parts = {h["half"]: 1 for x, _ in hands for h in x["wins"]}
-    names = [1, 2] if None in parts else [n for n in ("omaha", "draw", "points", "few", "bacc", "blackjack", "holdem") if n in parts]
+    names = [1, 2] if None in parts else [n for n in ("high", "low", "omaha", "draw", "points", "few", "bacc", "blackjack", "holdem") if n in parts]
     rows = [{"log": h["log"], "wins": h["wins"], "pots": h["pots"]} for h, _ in hands]
     got = node(f"""import {{ nets, partsWon }} from "{STATIC}/ending.js"; import {{ readFileSync }} from "node:fs";
     console.log(JSON.stringify(JSON.parse(readFileSync(0, "utf8")).map((h) => [nets(h), [0, 1, 2, 3].map((s) => partsWon(h.wins, s, {json.dumps(names)}))])))""", rows)
