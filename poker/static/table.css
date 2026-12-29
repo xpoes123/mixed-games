@@ -36,6 +36,7 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   .stage>.mark.made-of span{display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;gap:0 .35em;width:max-content;max-width:184px;margin:0;font-size:13px;line-height:15px;letter-spacing:.02em;text-transform:none;white-space:nowrap;writing-mode:horizontal-tb;-webkit-text-stroke-width:4px}
   .made-of em{font-style:normal;display:flex;flex-wrap:wrap;justify-content:center;gap:0 .35em}.made-of small{color:inherit;display:flex;flex-wrap:wrap;justify-content:center;gap:0 .35em;font-size:12px;font-weight:600}.made-of i{font-style:normal}&:not(.large) .made-of i{display:none}&:not(.large) .made-of :is(em,small){display:contents}&:not(.large) .made-of small b{font-size:12px;font-weight:600}
   &:not(.large,.square) .stage>.mark.made-of span{max-width:206px}
+  &:not(.large) .stage>.mark.made-of.above span{max-width:none;flex-wrap:nowrap}
   @media (min-width:700px){&:not(.large) .stage>.mark.made-of span{max-width:260px;font-size:17px;line-height:20px}&:not(.large) .made-of small b{font-size:15px}} /* a tablet held upright */
   .made-of b{position:relative;font-weight:inherit;white-space:nowrap;pointer-events:auto;cursor:pointer}.made-of b:after{content:"";position:absolute;inset:-6px -4px}
   .made-of em b+b:before{content:"+ ";font-weight:600}.made-of small b+b:before{content:"· "}&:not(.large) .made-of small b:first-child{margin-left:.5em} /* a sum: not one of them, and not one after the other */

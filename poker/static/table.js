@@ -332,14 +332,19 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
       if (fresh) wanted.animate([{opacity: 0}, {opacity: 1}], {duration: calm ? 0 : 500});
     }
     wanted.title = wantedWords(); wanted.setAttribute('aria-label', wanted.title);
-    layParts(); const by = square && g.big ? marks[1] : marks[0], [x, y] = by == marks[1] ? by.at : g.marks[0] /* the squid lies between the left name and the pot there */; put(wanted, x, only || !g.big && marks[0].classList.contains('made-of') ? y : y + by.firstChild.offsetHeight / 2 + (g.big ? 17 : 13));
+    layParts(); const by = square && g.big ? marks[1] : marks[0], [x, y] = by == marks[1] ? by.at : g.marks[0] /* the squid lies between the left name and the pot there */; put(wanted, x, only || !g.big && marks[0].classList.contains('made-of') && !rows2() ? y : y + by.firstChild.offsetHeight / 2 + (g.big ? 17 : 13));
   }
   function print() {
-    printName(); want(); inform();
+    printName(); want(); cover();
   }
+  /** Two rows of cards on a phone: below them is your own bet, so the words stand where the name does in other games. */
+  const rows2 = () => !g?.big && !!H && double(H) && !squared(H.game);
+  const oneLine = p => rows2() || !g?.big && !squared(H.game) && p.pot.length == 4; // a second line would lie under your bet
   const madeOf = () => {
     const p = !H || S.house || H.by_dice ? null : partsOf(H.game, {double: double(H), dice: !!H.dice});
-    if (p && !g?.big && squared(H.game)) p.acts = p.acts.filter(x => !/boards?$/.test(x)); // on a phone the cards need that line, and two squares are plain to see
+    if (p && (squared(H.game) || !g?.big && double(H))) p.acts = p.acts.filter(x => !/boards?$/.test(x)); // the cards and the bets need that line, and two boards are plain to see
+    if (p && rows2()) { p.acts = []; p.pot = p.pot.map(x => x.replace(' points', '')); } // one line. The rules say the rest
+    if (p && oneLine(p)) p.pot = p.pot.map(x => x.replace(' hand', ''));
     return p;
   };
   let printed = '';
@@ -347,7 +352,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     const h = H || S.house, t = h?.by_dice && h.by_dice.kind != 'pay' ? 'Dice bomb' + (h.double ? ' ×2' : '') : h ? shortName(h.game, h.double) : undrawn(S.table) ? shortName('random') : shortName(S.table.game, comesDouble(S.table, S.table.game)); const say = madeOf(), key = [t, !!g?.big, say && partsText(say)].join('|'); if (key == printed) return; printed = key;
     for (const m of marks) {
       // The page has the name at the top, and a wide table on the left: where it would stand once more, the felt says what the pot is split into.
-      const parts = say && (!g?.big || m == marks[1]); m.classList.toggle('made-of', !!parts); if (parts) { m.firstChild.outerHTML = partsHtml(say); m.classList.remove('lines', 'long', 'vast', 'word'); m.style.setProperty('--fit', 1); continue; } if (m.firstChild.firstElementChild) m.firstChild.replaceChildren();
+      const parts = say && (!g?.big || m == marks[1]); m.classList.toggle('made-of', !!parts); m.classList.toggle('above', !!parts && oneLine(say)); if (parts) { m.firstChild.outerHTML = partsHtml(say); m.classList.remove('lines', 'long', 'vast', 'word'); m.style.setProperty('--fit', 1); continue; } if (m.firstChild.firstElementChild) m.firstChild.replaceChildren();
       m.firstChild.textContent = g?.big || /^SOHE \w{8}/.test(t) ? t.replace(' ×', '\u00a0×') : t /* the sign stays with the last word */; m.classList.toggle('lines', /^SOHE \w{8}/.test(t) || !squared((h || S.table).game) && t.length > 14 && t.includes(' ')); m.classList.toggle('long', t.length > 11); m.classList.toggle('vast', t.length > 16); m.classList.toggle('word', t.split(' ').some(x => x.length > 9)); m.style.setProperty('--fit', Math.min(1, 16 / t.length)) /* 24 letters at most: what people call their own games */; }
     layParts(); info.setAttribute('aria-label', 'Rules of this game' + (say ? '. ' + partsText(say) : ''));
   }
@@ -407,7 +412,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   function bpos(c) {
     if (square) { const [x, y] = (square == 4 ? FOUR : SQUARE)[c.k], m = (square - 1) / 2, at = duo ? (c.run == 2 ? 1 : -1) * (g.bw * 1.5 + g.gap + g.mid / 2) : 0; return [g.cx + at + (x - m) * (g.bw + g.gap), g.board + (y - m) * (g.bh + g.gap), 0, 1]; }
     if (!two) return [bx(c.k), g.board - (c.high ? 9 : 0), 0, 1];
-    const all = g.big && double(H), z = all ? .7 : g.big ? .8 : .74, y = g.board - (all ? g.bw * .19 : g.big ? 0 : g.bw * .37 + (tells && tells * 13)); // all: with bets round them, so words, bets and the roll need their places below
+    const all = g.big && double(H), z = all ? .7 : g.big ? .8 : .74, y = g.board - (all ? g.bw * .19 : g.big ? 0 : g.bw * .37); // all: with bets round them, so words, bets and the roll need their places below
     return [g.cx + (c.k - 2) * (g.bw * z + 5), y + [0, -1, 1][c.run] * (g.bw * .7 * z + 2), 0, z];
   }
   const holding = () => Math.max(2, ...(H?.players || []).map(p => p.cards.length));
@@ -416,8 +421,9 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   /** On a phone what the pot is split into stands under the board, or under the pot when that is there: the one place that no bet takes. */
   function layParts() {
     if (!g) return;
-    if (g.big) { const m = marks[1]; if (g.marks[1] && m.classList.contains('made-of')) put(m, g.marks[1][0], Math.max(g.marks[1][1], g.bets[4][1] + (square ? 22 : 26) + m.firstChild.offsetHeight / 2)); return; } // below what the seat above it bets
+    if (g.big) { const m = marks[1]; if (g.marks[1] && m.classList.contains('made-of')) { const half = m.firstChild.offsetWidth / 2, from = duo ? g.cx + g.mid / 2 + g.bw * 3 + g.gap * 2 : g.cx + g.bw * 2; put(m, Math.max(from + 8 + half, Math.min(g.marks[1][0], g.seats[5][0] - 46 - half)), Math.max(g.marks[1][1], g.bets[4][1] + (square ? 22 : 26) + m.firstChild.offsetHeight / 2)); } return; } // between the board and the cards of the seat on the right, below what the seat above it bets
     if (!marks[0].classList.contains('made-of')) return;
+    if (rows2()) return put(marks[0], g.cx, g.marks[0][1] - (two ? 3 : 0));
     const beneath = duo || two ? (potEl.at?.[1] ?? g.pot) + 11 : square ? g.board + (g.bh * square + g.gap * (square - 1)) / 2 + 5 : g.board + g.bw * .7 + 6;
     put(marks[0], g.cx, beneath + (marks[0].firstChild.offsetHeight || 15) / 2);
   }
@@ -437,7 +443,8 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     const none = square && potParts == 'text'; stage.classList.toggle('bare', none); // nobody plays: the words stand where the square was
     // Beside a square on a big screen, too, the pot stands under the name. Each of the two may have more than one line.
     const kids = [...potEl.children], tall = kids.length && Math.max(...kids.map(e => e.offsetTop + e.offsetHeight)) - Math.min(...kids.map(e => e.offsetTop)), beneath = square && g.big ? g.marks[0][1] + (marks[0].firstChild.offsetHeight + tall) / 2 + 12 : 0;
-    put(potEl, none ? g.cx : side ? g.marks[1][0] : g.px, none ? g.board : side ? (marks[1].at?.[1] ?? g.marks[1][1]) + marks[1].firstChild.offsetHeight / 2 + 30 : Math.max(top, beneath));
+    const left = side && marks[1].classList.contains('made-of'), extra = left && !wanted.classList.contains('off'); // under the name: on the right the words reach down to a bet
+    put(potEl, none ? g.cx : left ? g.marks[0][0] + (extra ? 20 : 0) : side ? g.marks[1][0] : g.px, none ? g.board : left ? g.marks[0][1] + marks[0].firstChild.offsetHeight / 2 + (extra ? 52 : 30) : side ? (marks[1].at?.[1] ?? g.marks[1][1]) + marks[1].firstChild.offsetHeight / 2 + 30 : Math.max(top, beneath));
     layParts();
     const near = duo && !g.big && !P.some(p => p.bet) && (msg.hint == 'news' || msg.hint && !choosing(H)); msg.classList.toggle('near', !!near || !g.big && !!H?.done && (square == 4 || duo)); // then it may be three lines, in the place of the parts
     if (msg.hint == 'dice' && !(square && g.big)) put(msg, g.cx, g.board); // no board yet, and bets all round it
@@ -521,7 +528,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     return i % 3 == 0 ? [x + (g.big ? i ? 88 : 94 : 52), y + (g.big && i ? 18 : 0)] : !g.big ? [x + d * (low || g.h > 520 ? 27 : 24), y + (P[i].dw.offsetWidth > 57 ? 41 : 33)] /* below a long word at the foot of the plate */ : low ? [x + d * 28, y + 47] : [x + d * 88, y + 18];
   };
   // The square needs other places than a row of five.
-  function shape() { const s = squared(H?.game), d = !!s && double(H), more = s ? Math.max(0, G(H.game).cards - 5) : 0, say = H && madeOf(), told = say ? Math.ceil([...say.pot, ...say.acts].join(' + ').length / 28) : 0; if (s == square && d == duo && more == wide && told == tells) return; tells = told; square = s; duo = d; wide = more; root.classList.toggle('square', !!s); root.classList.toggle('cut', s == 4 || d); root.classList.toggle('duo', d); layout(); }
+  function shape() { const s = squared(H?.game), d = !!s && double(H), more = s ? Math.max(0, G(H.game).cards - 5) : 0, say = H && madeOf(), told = say && !rows2() ? Math.ceil([...say.pot, ...say.acts].join(' + ').length / 28) : 0; if (s == square && d == duo && more == wide && told == tells) return; tells = told; square = s; duo = d; wide = more; root.classList.toggle('square', !!s); root.classList.toggle('cut', s == 4 || d); root.classList.toggle('duo', d); layout(); }
   const pan = p => g.seats[p.i][0] / g.w;
   function layout() {
     g = geo(); document.documentElement.style.setProperty('--low', innerHeight - stage.getBoundingClientRect().bottom + 'px'); // where a notice ends (app.css)
@@ -996,6 +1003,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
       c.open = true; c.style.zIndex = 25; turnUp(c); mv(c, at[0], at[1], {r: at[2], s: at[3], ms: 380, ease: SNAP});
     });
     if (p.i == 3) words();
+    cover();
   }
   // Somebody shows you their cards, and nobody else. No EV is worked out from them, and they turn face down again when the hand ends, unless they are shown.
   function peek(p, L, still, folded) {
@@ -1010,7 +1018,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     folded ? past(p) : p.ce.forEach(c => c.classList.remove('past')); cover();
   }
   /** Six or seven open cards beside the board reach over the words on the felt: half a word says less than none. */
-  const cover = () => { marks.forEach((m, k) => m.classList.toggle('covered', P.some(p => p.peek && p.ce.length > 5 && (g.big ? p.i == (k ? 5 : 1) && /made-of|lines/.test(m.className) : p.i % 4 == 1 && m.classList.contains('made-of'))))); inform(); };
+  const cover = () => { marks.forEach((m, k) => m.classList.toggle('covered', P.some(p => (p.peek ? p.ce.length > 5 : p.i && p.ce[0]?.open && p.ce.length > (g.big ? 5 : 3)) && (g.big ? p.i == (k ? 5 : 1) && /made-of|lines/.test(m.className) : p.i % 4 == 1 && m.classList.contains('made-of'))))); inform(); };
   function unpeek(p) { if (!p.peek) return; p.peek = false; p.ce.forEach(c => c.classList.remove('past')); p.el.classList.remove('beside', 'far'); cover(); }
   const past = p => p.ce.forEach(c => c.classList.add('past')); // folded, but still for you to see
   function peekWord(p, L) {

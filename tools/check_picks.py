@@ -132,6 +132,8 @@ def make(p, id, where=".question"):
     back = p.g.locator(f"{where} .told").get_by_role("button", name="All games")
     if back.is_visible(): back.click()
     p.g.locator(f"{where} .tile[data-id=nlhe]").click()
+    own = p.g.locator(f"{where} .own")
+    if own.is_visible(): own.click()  # before that the toggles are still those of the last game
     for t in [f"k-{'omaha' if r['cards'].startswith('omaha') else 'both' if r['cards'].startswith('sohe') else 'holdem'}", r["cards"], r["board"], *(x for x in r["parts"] if x not in ("omaha", "holdem")), *r["steps"]]:
         b = p.g.locator(f"{where} .mix-rows [data-t={t}]")
         if not b.count() or b.get_attribute("aria-pressed") != "true": toggle(p, t, where)
@@ -162,7 +164,7 @@ def cards(pw, size, out):
         if label == "one":
             toggle(p, "omaha4")
             p.need(g.locator(".question .deal").is_disabled() and "Not on tonight" in g.locator(".question .deal").inner_text(), "a game that is off can be dealt")
-            p.need(g.locator(".question .told .link").inner_text() == "Put it on", "the host cannot put it on")
+            p.need(g.locator(".question .told .link").first.inner_text() == "Put it on", "the host cannot put it on")
             p.shot("cards-off")
             toggle(p, "omaha6")
             p.need(deal() == "plo6", "PLO6 alone")
