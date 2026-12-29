@@ -22,5 +22,5 @@ What real tables use, and what we took from it. December 2026.
 ## Rails, December 28 at night
 - A dark rail on a dark cloth, in a dark room, looked like a shadow. So leather and wood are padded now: lighter along the middle, in the rail's own light colour, with a dark seam at the cloth.
 - During a roll the cloth gets a dark cover and the rail loses a third of its light. Before, the whole table was at 42 %, and the room shone through it.
-- Shapes the size of letters (Arcade, Night sky) keep to the edge: `calm` in `poker/static/looks.js`.
+- Shapes the size of letters (Arcade, Night sky) keep to the edge: `hollow` in `poker/static/looks.js`.
 - Every part has one press back to the original, in both families.

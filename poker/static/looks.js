@@ -26,8 +26,8 @@ const ring=(w,h,i,c,t,a='')=>`<rect x="${f(i)}" y="${f(i)}" width="${f(w-2*i)}" 
 const field=(w,h,i,c)=>`<rect x="${f(i)}" y="${f(i)}" width="${f(w-2*i)}" height="${f(h-2*i)}" rx="${f(Math.min(w,h)/2-i)}" fill="${c}"/>`;
 // where the line runs: outside of the bets, and further out where words stand beside a square of cards
 let tight=false;const edge=(w,h,k=tight?.05:.1)=>Math.min(w,h)*k;
-// a drawing that goes on behind the words is weaker there. calm: next to nothing of it is left, for shapes and stars the size of letters
-const calm=(w,h,c,o)=>field(w,h,Math.min(w,h)*(tight?.07:.14),c+Math.round(o*255).toString(16).padStart(2,'0'));
+// a drawing that goes on behind the words is weaker there. hollow: next to nothing of it is left, for shapes and stars the size of letters
+const hollow=(w,h,c,o)=>field(w,h,Math.min(w,h)*(tight?.07:.14),c+Math.round(o*255).toString(16).padStart(2,'0'));
 const quiet=(w,h,c,o)=>`<rect x="${f(w*.08)}" y="${f(h*.08)}" width="${f(w*.84)}" height="${f(h*.84)}" rx="${f(Math.min(w,h)*.42)}" fill="${c}" fill-opacity="${o}"/>`;
 const net=(w,h,s,c,o)=>{const u=s?44:26;return tile(w,h,u,u,`<path d="M0 0L${u} ${u}M${u} 0L0 ${u}" stroke="${c}" stroke-opacity="${o}" stroke-width="${s?1.8:.8}" fill="none"/><circle cx="${u/2}" cy="${u/2}" r="${s?3:1.7}" fill="${c}" fill-opacity="${o*1.6}"/><path d="M0 0" />`)};
 const all=[
@@ -53,12 +53,12 @@ const all=[
    +q(.36,`fill="#1c2b4d" fill-opacity=".34" stroke="${cr}" stroke-opacity=".16" stroke-width="1.5"`)
    +ring(w,h,a+b/2,'#1c2b4d',f(b))+ring(w,h,a+b/2,cr,f(b*.36),`stroke-opacity=".5" stroke-dasharray="${f(b*.36)} ${f(b*.5)}"`)+ring(w,h,a,cr,s?4:2,'stroke-opacity=".8"')+ring(w,h,a+b,cr,s?4:2,'stroke-opacity=".8"')}},
 {id:'sky',name:'Night sky',own:['#141a3f','#232c61'],fun:true,svg(w,h,s){const R=dice(5),m=Math.min(w,h),z=m/330*(s?1.9:1);let g='';for(let i=0;i<(s?26:Math.min(190,w*h/1500));i++)g+=`<circle cx="${f(R()*w)}" cy="${f(R()*h)}" r="${f((s?1.6:.5)+R()*1.1)}" fill="#fff" opacity="${f(.25+R()*.6)}"/>`;
-  g+=calm(w,h,'#141a3f',.6);
+  g+=hollow(w,h,'#141a3f',.6);
   // the four suits as constellations
   const S=[[[0,-30],[22,-4],[16,14],[0,6],[-16,14],[-22,-4],[0,-30],[0,6],[0,30]],[[0,28],[-26,-2],[-20,-22],[0,-10],[20,-22],[26,-2],[0,28]],[[0,-30],[20,0],[0,30],[-20,0],[0,-30]],[[0,30],[0,2],[-22,8],[-20,-10],[-8,-10],[-10,-28],[10,-28],[8,-10],[20,-10],[22,8],[0,2]]];
   S.forEach((L,i)=>{const[x,y]=Object.values(fun.corners(w,h,s))[i];g+=`<g transform="translate(${f(x)} ${f(y)}) rotate(${[-14,12,10,-10][i]}) scale(${f(z*.8)})"><path d="M${L.map(p=>p.join(' ')).join('L')}" fill="none" stroke="#b9c6ff" stroke-opacity=".5" stroke-width="1"/>${L.map((p,n)=>`<circle cx="${p[0]}" cy="${p[1]}" r="${n%3?1.9:2.8}" fill="#fff"/>`).join('')}</g>`});return g}},
 {id:'arcade',name:'Arcade',own:['#17122b','#261d45'],fun:true,svg:(w,h,s)=>{const c=['#ff4fa3','#33d6e0','#ffd23f','#8f6bff'],L=(d,k,t=5)=>`<path d="${d}" fill="none" stroke="${c[k]}" stroke-width="${t}" stroke-linecap="round" stroke-linejoin="round"/>`;
-  return tile(w,h,150,150,'<g opacity=".72">'+L('M12 30q9-16 18 0t18 0t18 0',0)+L('M104 16l22 8-18 16z',1,4)+L('M20 84l10 14 10-14 10 14 10-14',2)+`<circle cx="92" cy="72" r="11" fill="none" stroke="${c[3]}" stroke-width="5"/>`+L('M120 82q16 8 0 17t0 18',0)+L('M66 124h16M74 116v16',1)+L('M22 126a12 12 0 0 1 24 0',3)+L('M106 134l20 5',2)+`<circle cx="60" cy="56" r="3.500" fill="${c[2]}"/><circle cx="134" cy="56" r="3.500" fill="${c[0]}"/><circle cx="6" cy="62" r="3.500" fill="${c[1]}"/><circle cx="96" cy="108" r="3.500" fill="${c[2]}"/></g>`)+calm(w,h,'#17122b',.93)}},
+  return tile(w,h,150,150,'<g opacity=".72">'+L('M12 30q9-16 18 0t18 0t18 0',0)+L('M104 16l22 8-18 16z',1,4)+L('M20 84l10 14 10-14 10 14 10-14',2)+`<circle cx="92" cy="72" r="11" fill="none" stroke="${c[3]}" stroke-width="5"/>`+L('M120 82q16 8 0 17t0 18',0)+L('M66 124h16M74 116v16',1)+L('M22 126a12 12 0 0 1 24 0',3)+L('M106 134l20 5',2)+`<circle cx="60" cy="56" r="3.500" fill="${c[2]}"/><circle cx="134" cy="56" r="3.500" fill="${c[0]}"/><circle cx="6" cy="62" r="3.500" fill="${c[1]}"/><circle cx="96" cy="108" r="3.500" fill="${c[2]}"/></g>`)+hollow(w,h,'#17122b',.93)}},
 ];
 return[...all,...merry(fun.CLOTHS)].map(c=>({...c,draw:(w,h,s,close)=>{tight=close;return c.svg(w,h,s,close)}}))})();
 
