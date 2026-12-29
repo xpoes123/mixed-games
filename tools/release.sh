@@ -20,7 +20,7 @@ out=${SUITE_OUT:-$HOME/data/mixed-games/suite}
 "$python" tools/suite.py --workers "${TEST_WORKERS:-8}" --out "$out" || { echo "Tests failed. No release."; exit 1; }
 [[ -z $(git status --porcelain) && $(git rev-parse HEAD) == "$commit" ]] || { echo "The files changed during the tests."; exit 1; }
 flaky=$("$python" -c 'import json, sys; [print(f"Flaky, passed when tried again: {k}: {v}") for k, v in json.load(open(sys.argv[1]))["flaky"].items()]' "$out/result.json")
-where=$("$python" -c 'import json, sys; t = json.load(open(sys.argv[1]))["tests"]; print(f"{t[\"all\"]} tests in pytest: {t[\"here\"]} here, {t[\"second machine\"]} on the second machine. All of them, not a part")' "$out/result.json")
+where=$("$python" -c 'import json, sys; t = json.load(open(sys.argv[1]))["tests"]; print(t["all"], "tests in pytest, all there are:", t["here"], "here,", t["second machine"], "on the second machine")' "$out/result.json")
 tag=release-$(date -u +%Y%m%d-%H%M%S)
 git tag -a "$tag" -m "Tests passed: pytest, end to end in browsers, restarts in the middle of hands" -m "$where" ${flaky:+-m "$flaky"}
 [[ -z $flaky ]] || echo "$flaky"

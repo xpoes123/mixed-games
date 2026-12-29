@@ -32,7 +32,8 @@ ROOT = Path(__file__).resolve().parent.parent
 BROWSERS, SPARE = 2600, 2000  # MB, measured: four browser steps at the same time, and what the machine keeps
 FIRST = ["tests/test_modules.py", "tests/test_seed.py", "tests/test_engine.py", "tests/test_table.py"]
 THERE, THERE_PYTHON = "data/mixed-games-test/suite", "data/mixed-games-test/venv/bin/python"
-SPEED = .8  # of a worker there, next to one here
+SPEED = .7  # of a worker there, next to one here. If it is more, it takes over some of what is left here
+WORTH = 25  # seconds of work left for each worker here: less is not worth starting pytest there once more
 PYTEST = ["--dist", "loadgroup", "--no-loadscope-reorder"]
 _config = Path.home() / ".ssh/config"
 SSH = ["ssh", "-F", str(_config) if _config.exists() else "none", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-o", "ServerAliveInterval=5"]  # -F: not the machine's own settings, which ssh refuses to read inside a sandbox, where nobody is root
@@ -54,6 +55,7 @@ class Far:
 
     def __init__(self, name: str):
         self.name, self.folder, self.workers, self.lines = name, f"{THERE}/run-{os.getpid()}-{int(time.time())}", 0, []
+        self.took = 0
 
     def _do(self, *command, **more) -> subprocess.CompletedProcess:
         return subprocess.run(command, check=True, capture_output=True, text=True, timeout=120, **more)
@@ -68,17 +70,30 @@ class Far:
         except (subprocess.SubprocessError, OSError, ValueError) as e:
             say(f"without the second machine: {type(e).__name__} {(getattr(e, 'stderr', None) or '')[-300:]}")
 
-    def run(self, shares: str) -> None:
+    def run(self, shares: str) -> bool:
+        """The second of two parts. Whether it got to its end."""
+        return self._part("2/2", shares)
+
+    def take(self, names: list[str]) -> bool:
+        try:
+            self._do(*SSH, self.name, f"cat > {self.folder}/only.txt", input="\n".join(names))
+        except (subprocess.SubprocessError, OSError):
+            return False
+        return self._part("1/1", "1", "only.txt")
+
+    def _part(self, *what: str) -> bool:
         start = time.monotonic()
-        with subprocess.Popen([*SSH, self.name, f"{THERE_PYTHON} {self.folder}/tools/part.py run 2/2 {shares} {self.workers}"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as p:
+        with subprocess.Popen([*SSH, self.name, f"{THERE_PYTHON} {self.folder}/tools/part.py run {what[0]} {what[1]} {self.workers} {' '.join(what[2:])}"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as p:
             for line in p.stdout:
                 try:
                     self.lines.append(json.loads(line))
                 except ValueError:  # the connection broke in the middle of one
                     pass
             code = p.wait()
-        self.took = round(time.monotonic() - start)
-        say(f"second machine: {'ok' if not code else f'exit code {code}'} after {self.took} s")
+        took = round(time.monotonic() - start)
+        self.took += took
+        say(f"second machine: {'ok' if not code else f'exit code {code}'} after {took} s")
+        return code in (0, 1)
 
     def clean(self) -> None:
         subprocess.run([*SSH, self.name, f"rm -rf {self.folder}"], capture_output=True, timeout=60)
@@ -99,9 +114,10 @@ class Suite:
         for old in self.out.glob("*.jsonl"):
             old.unlink()
         room = (available() - BROWSERS - SPARE) // PER_WORKER
-        self.workers = max(2, min(a.workers, room))
+        idle = round(os.cpu_count() - os.getloadavg()[0]) - 3  # the browser steps need three, and some of them have a clock that runs
+        self.workers = min(a.workers, max(2, room), max(4, idle))
         if self.workers < a.workers:
-            say(f"{self.workers} workers, not {a.workers}: only {available()} MB of memory are free")
+            say(f"{self.workers} workers, not {a.workers}: {available()} MB of memory are free, and {idle + 3} of {os.cpu_count()} threads")
         self.failed: dict[str, str] = {}  # name -> why
         self.flaky: dict[str, str] = {}
         self.took: dict[str, float] = {}
@@ -151,9 +167,10 @@ class Suite:
         args, far = ["-n", str(self.workers), *PYTEST], self.far if self.far and self.far.workers else None
         if far:
             shares = f"{self.workers},{far.workers * SPEED:.1f}"
-            other = threading.Thread(target=far.run, args=(shares,))
+            (taken := self.out / "taken.txt").unlink(missing_ok=True)
+            other = threading.Thread(target=lambda: far.run(shares) and self.take_over(far, taken))
             other.start()
-            here, code = self.results("pytest", *args, POKER_SHARD="1/2", POKER_SHARES=shares)
+            here, code = self.results("pytest", *args, POKER_SHARD="1/2", POKER_SHARES=shares, POKER_TAKEN=str(taken))
             other.join()
             self.took["second machine"] = far.took
         else:
@@ -164,7 +181,7 @@ class Suite:
         every, done = set().union(*lists), {x["test"] for x in here + there if "test" in x}
         if not every or any(x != every for x in lists):
             return [*bad, {"test": "pytest", "seed": None, "why": "it did not find the same tests everywhere"}]
-        self.counts = {"here": len({x["test"] for x in here if "test" in x}), "second machine": len({x["test"] for x in there if "test" in x})}
+        self.counts = {"here": len({x["test"] for x in here if "test" in x}), "second machine": len({x["test"] for x in there if "test" in x} - {x["test"] for x in here if "test" in x})}
         if far and (left := sorted(every - done)):
             say(f"{len(left)} tests have no result from there and run here")
             names = self.out / "left.txt"
@@ -178,6 +195,26 @@ class Suite:
         with open(self.out / "pytest.jsonl", "a") as f:  # one report of everything, for `slow` and whoever looks
             f.writelines(json.dumps({**x, "seconds": round(x["seconds"] * SPEED, 2)}) + "\n" for x in there if "test" in x)
         return bad
+
+    def take_over(self, far: Far, taken: Path) -> None:
+        """The second machine has done its part. How fast each is depends on what else runs there, so it takes from the end of what is left here, as often as that is worth it."""
+        while True:
+            lines = [json.loads(x) for x in (self.out / "pytest.jsonl").read_text().split("\n")[:-1]]
+            gone = {x["test"] for x in lines if "test" in x} | (set(taken.read_text().split("\n")) if taken.exists() else set())
+            left = [(name, n) for x in lines if "order" in x for name, n in x["order"] if name not in gone]
+            if (work := sum(n for _, n in left)) < WORTH * self.workers:
+                return
+            names, much = [], 0
+            for name, n in reversed(left):
+                if much + n > work * far.workers / (far.workers + self.workers):
+                    break
+                names.append(name)
+                much += n
+            with open(taken, "a") as f:
+                f.write("".join(x + "\n" for x in names))
+            say(f"second machine: takes over {len(names)} of the {len(left)} tests that are left")
+            if not names or not far.take(names):
+                return
 
     def steps(self, name: str, *steps) -> dict[str, list[str]]:
         report = self.out / f"{name}.jsonl"

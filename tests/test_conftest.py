@@ -134,7 +134,7 @@ def whole(tmp_path, monkeypatch, there, here=("a", "b"), every=("a", "b", "c", "
         if name == "left":
             asked.extend((tmp_path / "out/left.txt").read_text().split())
             return [{"all": asked}, *(left if left is not None else [line(x) for x in asked])], 0
-        assert there is None or (env["POKER_SHARD"], env["POKER_SHARES"]) == ("1/2", "2,2.4")
+        assert there is None or (env["POKER_SHARD"], env["POKER_SHARES"]) == ("1/2", f"2,{4 * suite.SPEED:.1f}")
         return [{"all": [*every]}, *map(line, here)], 0
     monkeypatch.setattr(s, "results", results)
     return [(x["test"], x["why"]) for x in s.whole()], asked
@@ -157,6 +157,32 @@ def test_whatever_the_second_machine_does_every_test_has_a_result(tmp_path, monk
     assert go({"all": ["a", "b", "c"]}, line("c"))[0] == [("pytest", "it did not find the same tests everywhere")]  # not the same files
     assert whole(tmp_path, monkeypatch, None, here="abcd")[0] == [] and whole(tmp_path, monkeypatch, None, here="abc")[0] == [("d", "has no result")]
     assert whole(tmp_path, monkeypatch, None, here="", every="")[0]
+
+
+def test_what_the_second_machine_takes_over_is_left_out_here_and_needs_a_result(tmp_path, monkeypatch):
+    (tmp_path / "test_it.py").write_text(PLAIN)
+    names = [f"test_it.py::test_it[{n}]" for n in (3, 4)]
+    (tmp_path / "taken").write_text("\n".join(names) + "\n")
+    (tmp_path / "only").write_text("\n".join(names) + "\n")
+    ran = []
+    for more in ({"POKER_TAKEN": "taken"}, {"POKER_ONLY": "only"}):
+        name = tmp_path / [*more][0]
+        run(tmp_path, POKER_REPORT=str(name), POKER_SHARD="1/1", **{k: str(tmp_path / v) for k, v in more.items()})
+        lines = [json.loads(x) for x in name.read_text().splitlines()]
+        ran.append({x["test"] for x in lines if "test" in x})
+        assert len(next(x["all"] for x in lines if "all" in x)) == 42
+    assert len(ran[0]) == 40 and not ran[0] & set(names) and ran[1] == set(names)
+
+    # What is taken: from the end of what is left, once each, and nothing when little is left.
+    monkeypatch.setenv("PLAYWRIGHT", "none")
+    s = suite.Suite(type("", (), {"out": str(tmp_path / "out"), "workers": 2, "alone": True}))
+    s.workers, took = 2, []
+    there = type("", (), {"workers": 2, "take": lambda self, names: took.append(names) or len(took) < 5})()
+    (s.out / "pytest.jsonl").write_text("".join(json.dumps(x) + "\n" for x in ({"all": []}, {"order": [[f"t{n}", 10] for n in range(21)]}, line("t0"))))
+    s.take_over(there, tmp_path / "taken2")
+    assert took == [[f"t{n}" for n in range(20, 10, -1)], [f"t{n}" for n in range(10, 5, -1)], ["t5", "t4"]]
+    s.take_over(there, tmp_path / "taken2")
+    assert len(took) == 3
 
 
 def test_the_packages_here_are_those_of_the_server():

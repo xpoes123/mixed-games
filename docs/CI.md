@@ -20,6 +20,7 @@ makes a Python with exactly the packages of the server. Browser steps and restar
 - A failure there is a failure. It is tried again at home, by the same rules as any other.
 - A test that was skipped, as for want of node or gcc, has failed.
 - It stops by itself within seconds when the run at home is gone.
+- The parts are made for how fast each machine usually is. If the second one is done first, it takes over the last ones of what is left at home.
 - The tag says how many tests ran where. `--alone` leaves the machine out.
 
 `tools/suite.py slow FOLDER` writes `tests/slow.txt` anew from a run. The longest go first and the two parts are made from it, so do that when a run has a long tail.
@@ -30,7 +31,7 @@ makes a Python with exactly the packages of the server. Browser steps and restar
 - `tests/quick_lookup.py` finds the best five cards by number in PokerKit's own table. `POKERKIT=slow` runs everything without it.
 
 ## Memory
-A pytest worker needs up to 0.4 GB, four browser steps together up to 2.6 GB. `suite.py` takes fewer workers when less is free at the start. It cannot know what starts later, so nothing else that is big may.
+A pytest worker needs up to 0.4 GB, four browser steps together up to 2.6 GB. `suite.py` takes fewer workers when less is free at the start, or when other work keeps the processor busy: then browser steps would be late, and look like a fault. It cannot know what starts later, so nothing else that is big may.
 
 ## What may be tried again
 - **Too few events.** A test of random play says with `enough(...)` (tests/conftest.py) what must have come up to show anything. If the cards gave too little, the test is played again from the start with

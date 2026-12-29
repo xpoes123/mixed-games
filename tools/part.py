@@ -1,7 +1,7 @@
 """One part of pytest on a second machine. tools/suite.py copies the files there and calls this, first `ready` and then `run`. Python alone, nothing to install.
 
   part.py ready                    makes the packages ready, exactly those of deploy/constraints.txt. Says {"workers": N}, or {"no": why}
-  part.py run 2/2 8,4.8 WORKERS    runs that part. Each line it says is one of the report of tests/conftest.py, what pytest says goes to the other output
+  part.py run 2/2 8,4.8 WORKERS    runs that part, or with the name of a file as well only the tests in it. Each line it says is one of the report of tests/conftest.py, what pytest says goes to the other output
 
 The other machine has work of its own: nothing starts while a game is on its TV or its memory is short, and what runs is killed when that changes, or when whoever called is gone.
 Then it ends with 75, and suite.py runs at home what has no result.
@@ -76,7 +76,7 @@ def ready() -> dict:
     return {"workers": workers}
 
 
-def run(shard: str, shares: str, workers: str) -> int:
+def run(shard: str, shares: str, workers: str, only: str = "") -> int:
     lock = open(PLACE / "lock", "w")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -84,7 +84,8 @@ def run(shard: str, shares: str, workers: str) -> int:
         print("another run is on there", file=sys.stderr)
         return GIVEN_UP
     report = ROOT / "report.jsonl"
-    env = {**os.environ, **MEMORY, "PYTHONPATH": str(ROOT), "POKER_REPORT": str(report), "POKER_SHARD": shard, "POKER_SHARES": shares}
+    report.unlink(missing_ok=True)
+    env = {**os.environ, **MEMORY, "PYTHONPATH": str(ROOT), "POKER_REPORT": str(report), "POKER_SHARD": shard, "POKER_SHARES": shares, **({"POKER_ONLY": str(ROOT / only)} if only else {})}
     tests = subprocess.Popen(["nice", "-n", "10", python(), "-m", "pytest", "-q", "-n", workers, "--dist", "loadgroup", "--no-loadscope-reorder"], cwd=ROOT, env=env,
                              stdin=subprocess.DEVNULL, stdout=sys.stderr, start_new_session=True)
     said, why = 0, None

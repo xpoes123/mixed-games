@@ -54,6 +54,8 @@ def pytest_runtest_makereport(item, call):
 
 @pytest.hookimpl(tryfirst=True)
 def pytest_runtest_protocol(item, nextitem):
+    if (file := os.environ.get("POKER_TAKEN")) and Path(file).exists() and name_of(item) in Path(file).read_text().splitlines():
+        return True  # the second machine has taken it over in the meantime. Without a result from there it runs again: tools/suite.py asks for one of every test
     item.ihook.pytest_runtest_logstart(nodeid=item.nodeid, location=item.location)
     for n in range(1, TRIES + 1):
         reports = runtestprotocol(item, nextitem=nextitem, log=False)
@@ -100,9 +102,10 @@ def pytest_collection_modifyitems(config, items):
     """With several workers: the longest tests first, so that none of them is still running when all others are done.
     Tests that share an expensive fixture of their file go to one worker, together. slow.txt only sets the order: what is missing there comes last.
     POKER_SHARD=2/6 leaves the second of six parts that take about as long as each other, for six machines. POKER_SHARES=8,4.5: the first of two can do that much more.
-    The report names first all that there is, whatever the part, so that tools/suite.py can see that nothing was forgotten."""
+    POKER_ONLY=file: of that part only the tests it names. The report names first all that there is, whatever the part, so that tools/suite.py can see that nothing was forgotten."""
     shard = os.environ.get("POKER_SHARD")
-    if (file := os.environ.get("POKER_REPORT")) and os.environ.get("PYTEST_XDIST_WORKER", "gw0") == "gw0":
+    file = os.environ.get("PYTEST_XDIST_WORKER", "gw0") == "gw0" and os.environ.get("POKER_REPORT")
+    if file:
         with open(file, "a") as f:
             f.write(json.dumps({"all": [name_of(item) for item in items]}) + "\n")
     if not hasattr(config, "workerinput") and not shard:
@@ -128,3 +131,9 @@ def pytest_collection_modifyitems(config, items):
             place[unit] = n = min(range(parts), key=lambda n: ends[n] + took[unit] / shares[n])
             ends[n] += took[unit] / shares[n]
         items[:] = [item for item in items if place[unit_of[item]] == part - 1]
+        if only := os.environ.get("POKER_ONLY"):
+            names = set(Path(only).read_text().splitlines())
+            items[:] = [item for item in items if name_of(item) in names]
+        if file:
+            with open(file, "a") as f:
+                f.write(json.dumps({"order": [[name_of(item), took[unit_of[item]]] for item in items]}) + "\n")
