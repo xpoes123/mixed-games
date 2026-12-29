@@ -46,6 +46,9 @@ def check(pw, size):
             while s.t.hand: s.act("fold")
             s.t._begin(s.now, [s.t.people[i] for i in s.ids], "nlhe", 0, double=True)
         p.push(); p.g.wait_for_timeout(2600)
+        for _ in range(80):  # until the cards are dealt, which takes a slow machine longer
+            if p.g.evaluate("()=>!document.querySelector('.tosee.flop').hidden"): break
+            p.g.wait_for_timeout(100)
         return s
 
     def pick(s, i, colour):

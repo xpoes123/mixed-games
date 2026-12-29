@@ -161,6 +161,32 @@ def test_what_is_held_cannot_be_a_rebuy_too():
     balanced(t)
 
 
+def test_a_match_a_card_and_a_colour_stand_on_one_limit():
+    """What one of them binds the others cannot have, whichever comes first."""
+    def begin():
+        t = make(3, red_black=True, red_black_amount=10)
+        host(t, "start")
+        p, q = person(t, 0), person(t, 1)
+        send(t, q, "sell", NOW, hand=t.hand_id, card=None, amount=5)
+        return t, p, q, lambda: send(t, p, "sell_pay", NOW, hand=t.hand_id, person=q.id, n=1), lambda: send(t, p, "red_black", NOW, hand=t.hand_id, colour="red")
+
+    t, p, q, buy, pick = begin()
+    p.limit = p.bought_in + 504
+    match(t)
+    assert t._surely(p) == 4 and code(buy) == "own_limit" and code(pick) == "illegal" and view(t, p)["sells"][0]["pay"] is False
+    p.limit += 1
+    buy()
+    assert t._surely(p) == 0 and code(pick) == "illegal"
+    t, p, q, buy, pick = begin()
+    p.limit = p.bought_in + 514
+    buy(), pick()
+    assert t._purse(p) == 499 and code(ask, t) == "own_limit"
+    p.limit += 1
+    ask(t)
+    assert t._surely(p) == 0
+    balanced(t)
+
+
 def test_the_host_can_turn_it_off_and_practice_has_none():
     t = make(3)
     match(t)
