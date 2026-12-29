@@ -8,7 +8,7 @@ import pytest
 
 from poker import handfile as hf
 from poker.engine import Hand, rake_of, rake_shares
-from poker.games import BOARD, DOUBLE, GAMES, READY, SEATS, Stakes, can_straddle
+from poker.games import BOARD, DOUBLE, GAMES, SEATS, SINGLES as READY, Stakes, can_straddle  # teams with a rake: test_teams_files.py
 from poker.table import Clock, NewTable, Table, digest, hand_winner, parse
 from conftest import enough
 from test_engine import choose_cards, drawable
