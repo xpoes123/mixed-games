@@ -48,7 +48,7 @@ def test_it_is_drawn_before_the_deck_and_from_all_cards(monkeypatch):
     for _ in range(400):
         t.hand = None
         t._begin(NOW, t._ready(), "nlhe", 0)
-        assert t.view_for(t.host, NOW)["hand"]["bounty_card"] == t.named == seen[-1]
+        assert t.state_for(t.host, NOW)["hand"]["bounty_card"] == t.named == seen[-1]
     assert all(L == CARDS for L in asked) and len(asked) == len(seen) == 401 and len(set(CARDS)) == 52
     assert len(set(seen)) == 52 or len(set(seen)) > 45  # 400 draws leave out one card in 2,400
 
@@ -243,7 +243,7 @@ def win(t, *who, pots=None, game="plo"):
 def test_the_third_pays_and_each_after_it_more():
     t = table(4, hot_streak=10)
     assert [win(t, 1) for _ in range(5)] == [[], [], [10], [20], [30]]
-    assert t.view_for(t.host, NOW)["streak"] == {"person": person(t, 1).id, "won": 5, "next": 40}
+    assert t.state_for(t.host, NOW)["streak"] == {"person": person(t, 1).id, "won": 5, "next": 40}
     assert stacks(t)[1] == 1000 + 3 * 60 and sum(stacks(t)) == 4000
     assert win(t, 2) == [] and t.streak == {"person": person(t, 2).id, "won": 1}
 
@@ -272,7 +272,7 @@ def test_leaving_ends_it_and_a_restart_does_not():
     again = Table.load(state, hand, t.clock, NOW)
     assert again.streak == t.streak and win(again, 1) == [10]
     t.command(person(t, 1).id, {"type": "leave"}, NOW)
-    assert t.streak is None and t.view_for(t.host, NOW)["streak"] is None
+    assert t.streak is None and t.state_for(t.host, NOW)["streak"] is None
 
 
 def test_leaving_in_the_middle_of_the_hand():
@@ -294,7 +294,7 @@ def test_settings_cents_and_old_tables():
     host(t, "settings", cents=True, stakes={"small_blind": 50, "big_blind": 100})
     assert (t.bounty_card, t.hot_streak) == (500, 700)
     host(t, "start")
-    view = t.view_for(t.host, NOW)
+    view = t.state_for(t.host, NOW)
     assert view["table"]["bounty_card"] == 500 and view["table"]["hot_streak"] == 700 and view["hand"]["bounty_card"] in CARDS
     t.streak = {"person": t.host, "won": 2}
     host(t, "settings", hot_streak=0, bounty_card=0)
@@ -302,7 +302,7 @@ def test_settings_cents_and_old_tables():
     everybody_folds(t, but=-1)
     assert t.streak is None
     t.tick(t.next_at)
-    assert t.named is None and "bounty_card" not in t.view_for(t.host, NOW)["hand"]
+    assert t.named is None and "bounty_card" not in t.state_for(t.host, NOW)["hand"]
     state, hand = stored(t)
     for k in ("bounty_card", "hot_streak", "named", "streak"):
         del state[k]
@@ -358,11 +358,11 @@ def test_real_hands_add_up(seed):
                 n = len(next(s for s in t.own[p.id]["players"] if s["seat"] == p.seat)["cards"])
                 t.command(p.id, {"type": "show", "cards": list(range(n))}, now)
             if not t.hand and p.token and p.stack < 200:
-                t.command(t.host, {"type": "set_stack", "person": p.id, "stack": 700}, now)
+                host(t, "set_stack", now, person=p.id, stack=700)
         now += 3
         t.tick(now)
-        assert sum(x["net"] for x in t.view_for(t.host, now)["ledger"]) == 0 and all(p.stack >= 0 for p in t.people.values())
+        assert sum(x["net"] for x in t.state_for(t.host, now)["ledger"]) == 0 and all(p.stack >= 0 for p in t.people.values())
     events += t.events
     lines, wrong = replay(events)
-    assert not wrong and lines == t.view_for(t.host, now)["ledger"]
+    assert not wrong and lines == t.state_for(t.host, now)["ledger"]
     assert {e["kind"] for e in events if e["event"] == "side"} >= {"card", "streak"}
