@@ -11,7 +11,7 @@ export const NEWS = [
   { id: "2026-12-29h", date: "December 29", lines: [
     "Fewer games to look through: what this table plays most is first",
     "The rest is under All games. A star keeps a game up front",
-    "Hot streak: a hand you get nothing of ends it, a split pot too",
+    "Hot streak: win no chips in a hand you are dealt, and it is over",
   ], host: [
     "All the games you have on are still on, and still drawn at random",
   ] },
