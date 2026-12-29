@@ -18,6 +18,11 @@ const short = (text, games) => {
   const [name, ...more] = text.replace(DRAWN, "").split(", "), id = games.find((g) => gameName(g) === name), as = id && name.length > 20 ? shortName(id) : name;
   return more.length ? [as, more.includes("double board") && "two boards", more.includes("bomb pot") && "bomb", more.includes("dice bomb") && "dice bomb"].filter(Boolean).join(", ") : `Random game: ${as}`;
 };
+/** "Leo chose Tic Tac Bacc ×2": with the names on the felt, so that it stays above your own cards on a phone. */
+const brief = (text, games) => {
+  const m = text.match(/^(.*? chose )(.*?)(, double board)?(, bomb pot)?$/), id = m && games.find((g) => gameName(g) === m[2]);
+  return id ? `${m[1]}${shortName(id, !!m[3])}${m[4] || ""}` : text;
+};
 const REEL = [50, 55, 60, 70, 80, 95, 115, 140, 165]; // a random game: how long each name stands before the one that was drawn. All of it fits in DRAW of poker/table.py
 /** "+0.1 to 0.9", or "0" when it is nothing, or a gain or a loss by where the bets are. show: a number as text. */
 const range = (a, b, show) => { const [x, y] = [a, b].map(show); return a < 0 || +y === 0 ? "0" : +x === 0 ? `0 to +${y}` : x === y ? `+${x}` : `+${x} to ${y}`; };
@@ -140,7 +145,7 @@ export function mountChoose(table, { send, now, done = () => {} }) {
       if (was && news && (news.at !== old?.at || news.text !== old?.text)) {
         const drawn = DRAWN.test(news.text), again = !drawn && was.hand && !was.hand.double && news.text.endsWith(` ${gameName(was.hand.game)}`), // the one that was just played: nothing to tell
           runs = drawn && next.table.games.length > 1 && !calm.matches && !document.hidden && now() - news.at < 3000;
-        said = again ? null : { text: drawn ? short(news.text, next.table.games) : written(news), till: performance.now() + (runs ? 3400 : 2600), drawn };
+        said = again ? null : { text: drawn ? short(news.text, next.table.games) : brief(written(news), next.table.games), till: performance.now() + (runs ? 3400 : 2600), drawn };
         stop();
         if (runs && said) spin(next.table.games, said.text);
       }
