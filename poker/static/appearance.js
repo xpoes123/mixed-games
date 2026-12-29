@@ -63,8 +63,8 @@ export function appearance(el) {
     SETS.forEach((s, i) => { if ((sets[i].hidden = !!s.fun !== fun)) return; sets[i].setAttribute("aria-pressed", String(isSet(s))); if (!sets[i].firstChild.firstChild) tiny(sets[i].firstChild, s.look); });
     moves.checked = cfg.moving === true;
     said.replaceChildren(...(calm.matches ? ["Nothing moves here: this device is set to reduce motion."]
-      : !cfg.moving ? ["Best on a fast computer. Turn it off if the game feels slow. Only for this device."]
-      : canMove(cfg.cloth) ? ["On. This table moves now, and with every deal."]
+      : !cfg.moving ? ["For a fast computer. Only on this device."]
+      : canMove(cfg.cloth) ? ["On."]
       : ["On, but this table stands still. Pick one with ", mark(), fun ? "." : " under Fun."]));
     undo.hidden = !was;
     heads.forEach((h) => h.setAttribute("aria-pressed", String(h.textContent === group)));

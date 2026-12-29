@@ -25,7 +25,7 @@ function runsRow(send, now) {
   } }), label]);
   const row = {
     node: el("div", {}, el("div", { class: "seg", role: "group", "aria-label": "Run it twice" }, radios.map(([r, label]) => el("label", {}, r, el("span", {}, label)))),
-      el("p", { class: "note" }, "When players are all in. Twice needs everybody, so one \u201Conce\u201D decides it.")),
+      el("p", { class: "note" }, "When players are all in. Twice needs everybody.")),
     update(s) { for (const [r] of radios) r.checked = r.value === (s.you.runs || "ask"); },
   };
   return row;
@@ -37,7 +37,7 @@ function betsPage() {
   const menus = Object.keys(BETS).map((k) => [k, [0, 1, 2, 3].map((i) => { const m = menu(BETS[k]); m.node.setAttribute("aria-label", `Button ${i + 1}`); m.node.onchange = () => change(k, i, m.value); return m; })]);
   const names = { pre: "First raise", post: "After that" }, back = button("Usual sizes", () => setLook("bets", null), "btn wide");
   return {
-    node: el("div", {}, menus.map(([k, four]) => el("fieldset", { class: "bets" }, el("legend", {}, names[k]), el("div", { class: "two" }, four.map((m) => m.node)))), el("p", { class: "note" }, "All in, or Pot in pot limit, always stands last. A size that is not possible is left out."), back),
+    node: el("div", {}, menus.map(([k, four]) => el("fieldset", { class: "bets" }, el("legend", {}, names[k]), el("div", { class: "two" }, four.map((m) => m.node)))), el("p", { class: "note" }, "All in, or Pot in pot limit, always stands last."), back),
     says: () => (goodBets(cfg.bets) ? "Your own" : "Usual"),
     paint() { for (const [k, four] of menus) four.forEach((m, i) => { m.value = now()[k][i]; }); back.hidden = !cfg.bets; },
   };
@@ -74,9 +74,9 @@ export function settingsView(send, now, go, keysOpen) {
     return { on, tidy() { if (inner) inner.hidden = !on.checked; }, node: el("div", { class: "extra" }, el("label", { class: "set" }, el("b", {}, label, el("small", {}, about)), on), inner || "") };
   };
   const usualCost = () => (amount(big.value) || 10) * 2;
-  const cardRow = extra("Bounty card", "Whoever wins with the card named before the hand is paid by each player.", named), streakRow = extra("Hot streak", "Each player pays for the third win in a row, twice as much for the fourth, and so on.", streak);
-  const colourRow = extra("Red or black", "Before the flop, players may tap the empty board and bet on the colour of most of it.", colour, "For a pick");
-  const flipRow = extra("Flips", "All in without looking, for those who want to. A player's flip needs a majority, and an orbit since the last.");
+  const cardRow = extra("Bounty card", "Win with the card named before the hand: each player pays you.", named), streakRow = extra("Hot streak", "Each player pays for the third win in a row, twice as much for the fourth, and so on.", streak);
+  const colourRow = extra("Red or black", "Before the flop, players may bet on the colour of most of it.", colour, "For a pick");
+  const flipRow = extra("Flips", "All in without looking. A player's flip needs a majority, and an orbit since the last.");
   const sides = [["off", "Off"], ["stand", "Stand-up"], ["squid", "Squid"]].map(([id, label]) => [el("input", { type: "radio", name: "set-side", value: id }), label]);
   const side = () => sides.find(([r]) => r.checked)?.[0].value || "off", costField = field("", cost);
   for (const [r] of sides) r.onchange = () => { if (side() !== "off" && !cost.value) { cost.value = num(usualCost()); still(); } };
@@ -113,12 +113,12 @@ export function settingsView(send, now, go, keysOpen) {
     bomb: ["Bomb pots", ["bomb"], []],
     blinds: ["Blinds", ["stakes"], [usual.node, noCents, el("div", { class: "two" }, field("Small blind", small), field("Big blind", big)), newCents]],
     time: ["Timers", ["act_seconds", "pick_seconds", "bank_seconds", "bank_hands"], [field("Time to act", act.node), field("Time to pick the game", picking.node, "With dealer\u2019s choice."), el("div", { class: "two" }, bankField, refillField)]],
-    credit: ["Credit line", ["credit"], [field("Credit line", credit, "Up to this many chips in all, the first buy-in included, players buy in again without asking you. Somebody's own limit comes first."), link("Only for one player: under Players", () => go("players"))], true],
-    rake: ["Rake", ["rake", "rake_cap"], [el("div", { class: "two" }, field("Rake", rake.node), rakeField), el("p", { class: "note" }, "A part of each pot that nobody at the table gets. No flop, no rake. Everybody sees it.")]],
-    extras: ["Extras", ["side", "side_amount", "squids", "bounty_card", "hot_streak", "red_black", "red_black_amount", "flips"], [el("p", { class: "note" }, "What costs chips outside the pot starts only when everybody has said yes. They are asked when you save."), el("div", { class: "extra" }, el("div", { class: "set" }, el("b", {}, "Squid or stand-up", el("small", {}, "Everybody has to win a pot, or pay."))),
+    credit: ["Credit line", ["credit"], [field("Credit line", credit, "Up to this many chips in all, players buy in again without asking you. Their own limit comes first."), link("Only for one player: under Players", () => go("players"))], true],
+    rake: ["Rake", ["rake", "rake_cap"], [el("div", { class: "two" }, field("Rake", rake.node), rakeField), el("p", { class: "note" }, "A part of each pot that nobody at the table gets. No flop, no rake.")]],
+    extras: ["Extras", ["side", "side_amount", "squids", "bounty_card", "hot_streak", "red_black", "red_black_amount", "flips"], [el("p", { class: "note" }, "A game that costs everybody chips starts only when all have said yes. They are asked when you save."), el("div", { class: "extra" }, el("div", { class: "set" }, el("b", {}, "Squid or stand-up", el("small", {}, "Everybody has to win a pot, or pay."))),
       el("div", { class: "seg", role: "group", "aria-label": "Squid or stand-up" }, sides.map(([r, label]) => el("label", {}, r, el("span", {}, label)))), costField, totalField, top), cardRow.node, streakRow.node, colourRow.node, flipRow.node, link("Bomb pots, double boards and the bank", () => { home(); const d = hostLines.querySelector("details"); d.open = true; deal.scrollIntoView({ block: "center" }); line.bomb.node.focus({ preventScroll: true }); })]],
     buyin: ["Buy-in", ["buy_min", "buy_max", "match"], buys.nodes],
-    ofc: ["What a point is worth", ["ofc_point"], [field("A point is worth", point, "Left empty it goes with the stakes. The button may take another value for its hand.")], true],
+    ofc: ["What a point is worth", ["ofc_point"], [field("A point is worth", point, "Empty: it goes with the stakes. The button may take another value for its hand.")], true],
     name: ["Table name", ["title"], [field("Table name", title)], true],
   };
   const parts = Object.fromEntries(Object.entries(PAGES).map(([id, [, , nodes]]) => [id, el("div", { hidden: true }, nodes)]));
@@ -248,9 +248,9 @@ export function settingsView(send, now, go, keysOpen) {
     pick.node.onchange = async () => { if (await run(send("settings", { [key]: pick.value }), pick.node)) said(); update(now()); };
     return { key, label, node: el("label", { class: "set" }, el("b", {}, label, small), pick.node), values, set(v, more) { pick.value = v; text(small, more); } };
   });
-  modes[0].node.title = "Beside the bomb pots: everybody's die says how many big blinds they put in, how many cards they get, or both.";
-  modes[1].node.title = "When everybody is all in, a player may bend the last card up slowly for the table. Only if it can still win somebody everything. Big pots: 60 big blinds or more. In baccarat with a bank: whoever bet the most on a side turns its cards, in every round.";
-  switches.see.node.title = "When two are left, whoever decides can tap a card of the other and offer money to see it. They may say no.";
+  modes[0].node.title = "Bomb pots where everybody's die says how many big blinds they put in, how many cards they get, or both.";
+  modes[1].node.title = "When all are in, a player bends the last card up slowly, if it can still win somebody everything. Big pots: 60 big blinds or more. In baccarat the biggest bet on a side turns its cards.";
+  switches.see.node.title = "When two are left, one can offer chips to see a card. The other may say no.";
   /** What every setting that a preset can change is called, and what it is set to. */
   const titles = (t) => {
     const w = says(t, Object.keys(GAMES).length, shortName), one = (id) => [PAGES[id][0], w[id]];
@@ -278,9 +278,9 @@ export function settingsView(send, now, go, keysOpen) {
   const ahead = row("Your next game", () => askPick(send, now)), runsLine = row("Run it twice", () => open("runs")), runs = runsRow(send, now);
   const topUp = topUpPage(send, now, () => home()), topLine = row("Top up by itself", () => open("topup"));
   const under = flick("Straddle when I can", async (on, input) => { await run(send("straddle", { on }), input); update(now()); });
-  under.node.title = "Twice the big blind when you are left of it. You act last before the flop.";
+  under.node.title = "Twice the big blind when you are left of it, and you act last before the flop.";
   const bends = flick("Always peel the river", (on) => setLook("peel", on ? "always" : "ask"));
-  bends.node.title = "When everybody is all in and the last card can still win it for somebody, you bend it up slowly for the table.";
+  bends.node.title = "When all are in, you bend the last card up slowly for the table.";
   const sit = flick("Sit out from the next hand", async (on, input) => { await run(send(on ? "sit_out" : "sit_in"), input); update(now()); });
   const look = row("Appearance", () => open("look")), unit = flick("Amounts in big blinds", (on) => setLook("unit", on ? "bb" : "chips"));
   const talk = flick("Messages and emotes at the seats", (on) => setLook("talk", on)), things = flick("Things people throw", (on) => setLook("throws", on)), sound = flick("Sound", (on) => setLook("mute", !on)), moods = flick("Emote sounds", (on) => setLook("moods", on));
@@ -292,7 +292,7 @@ export function settingsView(send, now, go, keysOpen) {
   const usage = flick("Share how I use the page", (on) => setLook("usage", on));
   const keysRow = row("Keys", () => keysOpen(), "keysrow"), move = row("Move to another device", () => askMove(send, now)), pin = row("", () => askPin(send, now())), whatsNew = row("What\u2019s new", () => showNews(now(), send)), leave = row("", () => askLeave(send, now()), "red");
   const playing = [el("h3", {}, "Playing"), block(ahead, runsLine, bends, under, topLine, sit)];
-  const yours = el("div", {}, stand, heir, playing, el("h3", {}, "What you see and hear"), block(look, unit, betsLine, odds, left, talk, things, keysRow), el("h3", {}, "Sound and notices"), block(sound, volume, moods, tells), el("h3", {}, "Your seat"), block(myPic, move, pin, whatsNew, leave), el("h3", {}, "Making this better"), block(usage));
+  const yours = el("div", {}, stand, heir, playing, el("h3", {}, "What you see and hear"), block(look, unit, betsLine, odds, left, talk, things, keysRow), el("h3", {}, "Sound and notices"), block(sound, volume, moods, tells), el("h3", {}, "Your seat"), block(myPic, move, pin, whatsNew, leave), el("h3", {}, "Privacy"), block(usage));
   const looks = appearance(el);
   const lookNode = el("div", { id: "set-look" }, looks.node), OWN = { look: ["Appearance", lookNode], runs: ["Run it twice", runs.node], topup: ["Top up by itself", topUp.node], bets: ["Bet buttons", bets.node] };
 
@@ -349,8 +349,8 @@ export function settingsView(send, now, go, keysOpen) {
     unit.set(cfg.unit === "bb"); talk.set(cfg.talk); things.set(cfg.throws); sound.set(!cfg.mute); bends.set(cfg.peel === "always");
     vol.value = cfg.vol; volume.hidden = cfg.mute; moods.set(cfg.moods); moods.node.hidden = cfg.mute || !cfg.talk;
     betsLine.set(bets.says()); bets.paint(); oddsPick.value = cfg.odds; left.set(cfg.left); left.node.hidden = innerWidth >= 900;
-    tells.set(cfg.notify, "Only when this page is not in sight. It says no more than that."); tells.node.hidden = !canNotify();
-    usage.set(cfg.usage, "Presses, times, errors and the kind of screen are kept for 60 days, never cards, chat, names or amounts.");
+    tells.set(cfg.notify, "Only when this page is not in sight."); tells.node.hidden = !canNotify();
+    usage.set(cfg.usage, "Presses, times, errors and kind of screen, for 60 days. Never cards, chat, names or amounts.");
     if (page === "look") looks.paint();
   }
   function update(s) {
@@ -393,7 +393,7 @@ export function settingsView(send, now, go, keysOpen) {
     helper.hidden = role !== "cohost";
     if (role === "cohost") {
       const asks = (s.requests || []).filter((r) => !r.replaces).length, wants = openRebuys(s).length + openBankrolls(s).length;
-      text(helps, `You can let people in${can("flip_start") ? ", give them chips they ask for, and start flips" : " and give them chips they ask for"}. The host sets the games, the blinds and the rest.`);
+      text(helps, `You can let people in${can("flip_start") ? ", give them chips they ask for, and start flips" : " and give them chips they ask for"}.`);
       flipOn.hidden = !can("flip_start") || !!s.flip || !!s.flip_next;
       seats.set(asks ? String(asks) : "Nobody");
       chips.set(wants ? String(wants) : "Nobody");
@@ -410,8 +410,8 @@ export function settingsView(send, now, go, keysOpen) {
     const words = says(t, Object.keys(GAMES).length, shortName), LATER = "Starts with the next hand";
     for (const [id, [, keys]] of Object.entries(PAGES)) line[id].set(words[id], waits(s, id === "who" ? keys.filter((k) => !line[k] && !switches[k]) : keys) ? LATER : "");
     const two = t.games.filter(doubles), one = t.games.filter((g) => !doubles(g)).map((g) => shortName(g)), dealer = dealersChoice(t);
-    const about = { double: dealer ? "The button may ask for it. Half the pot on each" : `Half the pot on each${one.length ? `. Not in ${one.join(" or ")}` : ""}`, house: "The button may be the bank", jokers: "Each is the card that is best for its row", openface: "In a tab of its own, from the bankroll. The poker game goes on", side_bets: "On pairs and the like. They cost more than the game itself", twice: "Asks when players are all in",
-      roll: "Anybody facing a bet on the river may open everybody's hand and let a number decide. Nobody is asked.", watch: "You approve each of them. They see only what is open to the whole table." };
+    const about = { double: dealer ? "The button may ask for it. Half the pot on each" : `Half the pot on each${one.length ? `. Not in ${one.join(" or ")}` : ""}`, house: "The button may be the bank", jokers: "Each is the best card for its row", openface: "From the bankroll, in a tab of its own", side_bets: "On pairs and the like", twice: "Asks when players are all in",
+      roll: "Who faces a bet on the river may open everybody's hand and let a number decide. Nobody is asked.", watch: "You approve each of them. They see only open cards." };
     for (const [id, x] of Object.entries(switches)) x.set(t[x.key] === x.on, waits(s, [x.key]) ? LATER : about[id]);
     for (const m of modes) { if (!(m.node.hidden = !(m.key in t))) m.set(t[m.key], waits(s, [m.key]) ? LATER : m.key === "ofc" ? t.ofc === "on" && !dealer ? "Only with dealer\u2019s choice" : "For 2 or 3 players" : ""); }
     kinds.update(t, !!s.round);

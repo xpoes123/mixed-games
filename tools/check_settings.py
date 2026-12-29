@@ -40,14 +40,14 @@ def random_games(pw, size, out):
     how("Random").click()
     drawn = form.get_by_label("What is drawn")
     p.need(every.input_value() == "1" and drawn.input_value() == "game" and not bomb.is_visible() and every.is_visible() and not how("Once around").is_visible(), "random does not start with one hand and only the game")
-    p.need("Nobody picks. For every hand" in form.inner_text(), "no word about random")
-    likes, alike = "Mostly what you play, now and then something else.", form.get_by_label("All games equally often")
+    p.need("A random game every hand" in form.inner_text(), "no word about random")
+    likes, alike = "Those you play most come most.", form.get_by_label("All games equally often")
     p.need(likes in form.inner_text() and not alike.is_checked(), "random does not say what comes most")
     alike.check()
     p.need(likes not in form.inner_text(), "all equally often, and it still says mostly what you play")
     how("Random").scroll_into_view_if_needed()
     p.shot("random")
-    for kind, words in (("bombs", "Always as a bomb pot."), ("double_bombs", "with two boards, so only"), ("all", "1 time in 5")):
+    for kind, words in (("bombs", "Always a bomb pot."), ("double_bombs", "with two boards, so only"), ("all", "1 in 5 is a bomb pot")):
         drawn.select_option(kind)
         p.need(words in form.inner_text() and bomb.is_visible() and bomb.input_value() == "5", f"{kind}: no words, or no size for the bombs")
         p.need(not (cut := g.evaluate(CUT, "#panel")), f"{kind}: cut off: {cut}")
@@ -144,7 +144,7 @@ def new_table(pw, size, out):
         if name(x).count(): name(x).first.click()
     name("Random").click()
     name("Random").scroll_into_view_if_needed()
-    p.need("Nobody picks. For every hand" in g.locator("#create").inner_text(), "no word about random")
+    p.need("A random game every hand" in g.locator("#create").inner_text(), "no word about random")
     p.need(not (cut := g.evaluate(CUT, "#create")), f"cut off: {cut}")
     p.shot("new")
     for k, v in (("title", "Friday"), ("name", "Maya"), ("pin", "135790")):
@@ -329,7 +329,7 @@ def roles(pw, size, out):
     g.wait_for_timeout(200)
     # Co-host: only what the server lets them do.
     role(other, me)
-    p.need(tabs() == ["You", "Host"] and seen("Start a flip") and lines() == ["Asking for a seat", "Asking for chips"] and not seen("Pause after this hand") and "The host sets" in text(), f"the co-host's part is {lines()}")
+    p.need(tabs() == ["You", "Host"] and seen("Start a flip") and lines() == ["Asking for a seat", "Asking for chips"] and not seen("Pause after this hand") and "You can let people in" in text(), f"the co-host's part is {lines()}")
     view("cohost")
     tab("You")
     p.need(lines() == MINE, f"You of the co-host is {lines()}")
