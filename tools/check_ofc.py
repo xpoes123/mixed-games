@@ -295,6 +295,7 @@ def foul(pw, size, out):
             g.locator(".hand3 .card").nth(labels.index(code)).click(position={"x": 10, "y": 20})
         g.locator(f".mine3 [data-row='{row}'] .slot3:not(:has(.card))").first.click()
         g.wait_for_timeout(230)
+    g.wait_for_function("()=>![...document.querySelectorAll('.card')].some(e => e.getAnimations().some(a => a.playState == 'running'))")  # on a slow machine they still fly
     if "foul" not in g.inner_text(".say3") or "foul" not in g.text_content(".set3"):
         bad.append(f"{size} foul: a sure foul is not said")
     if not g.locator(".mine3 .row3.wrong").count():
