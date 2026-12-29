@@ -2155,7 +2155,7 @@ def teams(args):
                         g.click(".a.raise"); g.wait_for_timeout(1500); need(p.sent[-1].get("amount") == top, f"Pot sends {p.sent[-1]}, not {top}"); look(f"raised-{h['street']}{'' if first else '-2'}", s.view()); continue
                 k = s.t.hand.legal()
                 s.act(k["raise"]["kind"], amount=k["raise"]["min"]) if h["street"] in ("turn",) and k["raise"] and not any(x["bet"] for x in h["players"]) else s.passive()
-            state = s.view(); p.push(); g.wait_for_timeout(9000); look("showdown" if first else "end", s.view()); need(" and " in text(".msg"), "the end does not name both: " + text(".msg"))
+            state = s.view(); p.push(); g.wait_for_timeout(9000); look("showdown" if first else "end", s.view()); need(" and " in text(".msg") or len({w["seat"] for w in s.view()["hand"]["wins"]}) > 2 and "Split pot" in text(".msg"), "the end does not name both: " + text(".msg"))
         # Everybody else folds.
         s = fresh(5000)
         while s.t.hand:

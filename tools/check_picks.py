@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_table  # noqa: E402
 from check_table import OUTSIDE, Browser, Sim  # noqa: E402
 from poker.games import DOUBLE, FAMILY, GAMES, READY  # noqa: E402
+from poker.games import game as game_of  # noqa: E402
 from playwright.sync_api import sync_playwright  # noqa: E402
 
 FIVE = [(360, 560), (390, 664), (740, 360), (820, 1100), (1366, 768)]
@@ -145,8 +146,8 @@ def cards(pw, size, out):
     for label, games in (("all", list(READY)), ("few", ["nlhe", "plo", "plo5"]), ("one", ["nlhe", "plo6"]), ("only", ["plo", "plo5", "plo6"])):
         p = Page(pw, size, out, mobile)
         g = p.g
-        def ask():
-            s = p.sim = Sim(3, now=p.last[1] / 1000 + 100 if p.last[1] else 1_000_000.0, sides={"games": games, "choice": "hand", "bomb": 10, "double": label == "all"})
+        def ask(n=3):
+            s = p.sim = Sim(n, now=p.last[1] / 1000 + 100 if p.last[1] else 1_000_000.0, sides={"games": games, "choice": "hand", "bomb": 10, "double": label == "all"})
             p.version = getattr(p, "version", 0) + 1000
             s.version = p.version
             p.still(s.view())
@@ -157,7 +158,7 @@ def cards(pw, size, out):
         deal = lambda: (g.click(".question .deal"), g.wait_for_timeout(200), p.sent[-1].get("game"))[-1]
         s = ask()
         want = {"all": ["Hold'em", "Crazy Pineapple", "PLO"], "few": ["Hold'em", "PLO"], "one": ["Hold'em", "PLO6"], "only": ["PLO"]}[label]
-        p.need(named()[:len(want)] == want and len(named()) == len({FAMILY.get(x, x) for x in games}), f"{label}: the games are {named()}")
+        p.need(named()[:len(want)] == want and len(named()) == len({FAMILY.get(x, x) for x in games if game_of(x).takes(3)}), f"{label}: the games are {named()}")
         p.fits(".choose", 3, f"cards-{label}-start")
         if label != "only": g.locator(".question .tile", has_text=want[-1]).click()
         p.need(name() == want[-1], f"{label}: {name()}")
@@ -191,7 +192,7 @@ def cards(pw, size, out):
         p.need(p.sent[-1]["type"] == "choose_game" and p.sent[-1]["game"] == "plo5", f"{label}: Enter sends {p.sent[-1]}")
         if label == "all":  # every game from its toggles, with two boards for those that can and with a bomb
             for id in READY:
-                ask()
+                ask(3 if game_of(id).takes(3) else 4)
                 make(p, id)
                 if id not in DOUBLE:
                     p.need(deal() == id, f"{id} sends {p.sent[-1]}")
