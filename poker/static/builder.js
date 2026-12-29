@@ -75,7 +75,7 @@ export function mountBuilder({ pick, ask = () => "", changed = () => {}, numbere
     if (of !== heads.join()) { of = heads.join(); first = shortOf(heads, { on: at, own: ownGames().map((x) => keyOf(x.recipe)), stars: stars() || [], usual: now.usual }); }
     if (heads.includes(at) && !first.has(at)) more = true; // chosen somewhere else, in the rules or with the toggles
     const others = all.filter((x) => x.head && !first.has(x.head));
-    const kinds = PLACES.map(([id, label]) => [label, all.filter((x) => !others.includes(x)).filter((x) => x.kind === id)]).map(([label, L]) => [L.some((x) => x.id === "ofc") ? (L.length > 1 ? "Bank and open-face" : "Open-face") : label, L]).filter(([, L]) => L.length);
+    const kinds = PLACES.map(([id, label]) => [label, all.filter((x) => !others.includes(x)).filter((x) => x.kind === id)]).map(([label, L]) => [L.some((x) => x.id === "ofc") ? (L.length > 1 ? "Other" : "Open-face") : label, L]).filter(([, L]) => L.length);
     tiles = [...kinds.flatMap(([, L]) => L), ...(more ? others : [])];
     const tile = (x) => { const i = tiles.indexOf(x), c = now.corner?.[x.id], name = x.name || spokenName(x.id); return el("button", { type: "button", class: `tile${name.length > 19 ? " long" : ""}`, "data-t": `q-${x.id}`, "data-id": x.id, title: c?.title || x.name || gameName(x.id), disabled: !!c?.off, "aria-pressed": String(x.id === key), onclick: () => choose(x) },
       el("b", {}, name), starred(x.id) ? pic(STAR) : "", c ? el("small", {}, c.text) : "", numbered && !c?.off && (x.kind === "bank" ? el("kbd", {}, x.id === "ofc" ? "O" : "JK"[now.banks.indexOf(x.id)]) : i < 9 ? el("kbd", {}, String(i + 1)) : "") || ""); };

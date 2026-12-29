@@ -321,6 +321,19 @@ def ofc_set(state: dict, rng: random.Random, tries: int = 14) -> dict:
     return {"type": "ofc_set", "hand": h["hand"], "round": mine["round"], **dict(zip(("front", "middle", "back"), rows))}
 
 
+def _match(state: dict) -> dict | None:
+    """The open-face match this seat plays in, when it is asked for cards there."""
+    own = state["you"].get("openface")
+    m = own and next((m for m in (state.get("openface") or {"matches": []})["matches"] if m["match"] == own["match"]), None)
+    return m if m and m["running"] and (m["hand"].get("mine") or {}).get("now") else None
+
+
+def openface_set(state: dict, rng: random.Random, tries: int = 14) -> dict:
+    m = _match(state)
+    seat = next(p["seat"] for p in m["hand"]["players"] if p["person"] == state["you"]["id"])  # counted in the match, not at the table
+    return {**ofc_set({"ofc": m["hand"], "you": {"seat": seat}}, rng, tries), "type": "openface_set", "match": m["match"]}
+
+
 def asked(state: dict) -> tuple | None:
     """What this seat has to answer now, and a mark that changes with every new question."""
     hand, you = state["hand"], state["you"]
@@ -340,6 +353,12 @@ def asked(state: dict) -> tuple | None:
         return ("house_bet", h["hand"]) if h["most"] and not said else None
     if (h := state.get("ofc")) and h["mine"] and h["mine"]["now"]:
         return "ofc_set", h["hand"], h["mine"]["round"]
+    if (own := you.get("openface")) and own["asks"]:
+        return "openface_answer", own["asks"][0]["ask"]
+    if m := _match(state):
+        return "openface_set", m["hand"]["hand"], m["hand"]["mine"]["round"]
+    if state["table"].get("only"):
+        return None  # no chips and no poker there
     if (q := state["run_twice"]) and q.get("yours", 0) is None:
         return "run_twice", state["turn_id"]
     if (q := state["flip"]) and you["id"] in q["eligible"] and q["yours"] is None:
@@ -396,6 +415,10 @@ def reply(state: dict, rng: random.Random) -> dict:
         return {"type": what, **turn, "action": house_act(state)}
     if what == "ofc_set":
         return ofc_set(state, rng)
+    if what == "openface_set":
+        return openface_set(state, rng)
+    if what == "openface_answer":
+        return {"type": what, "ask": state["you"]["openface"]["asks"][0]["ask"], "ok": True}
     if what == "peel_turn":
         return {"type": what, "hand": state["house"]["hand"], "turn": state["house"]["turn"]}
     if what == "sweat":
@@ -432,6 +455,8 @@ def delay(state: dict, rng: random.Random) -> float:
     """Seconds a person would take. Only what everybody can see changes it, so it says nothing about the cards.
     Three times faster when no person is left in the hand."""
     hand, legal = state["hand"], state.get("legal")
+    if state["table"].get("only") and state["you"]["openface"]["asks"]:
+        return rng.uniform(.5, 1)  # it always says yes
     if hand is None and (q := state.get("peel")):
         return max(0, q["from"] - state["now"]) / 1000 + rng.uniform(.8, 1.8)  # once the page has dealt the card. No bot keeps the table waiting for a card
     wait = min(7, max(.8, exp(rng.gauss(log(1.9), .55))))  # as people here: half of their answers in 2 seconds, one in ten takes over 4
@@ -452,7 +477,7 @@ def delay(state: dict, rng: random.Random) -> float:
         inside = {p["person"] for p in hand["players"] if not p["folded"]}
         watching = not any(p["id"] in inside for p in people)
     else:
-        watching = all(p["sitting_out"] or not p["stack"] for p in people)
+        watching = not state["table"].get("only") and all(p["sitting_out"] or not p["stack"] for p in people)
     if watching:
         wait /= 3
     opening = hand and hand["bomb"] and hand["street"] in ("flop", "corners") and hand["log"][-1]["type"] == "street"

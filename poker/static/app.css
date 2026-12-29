@@ -91,7 +91,7 @@ legend { padding: 0 0 5px; }
 .seg :disabled + span { opacity: .4; cursor: default; }
 .flips { grid-auto-flow: row; grid-template-columns: repeat(4, 1fr); }
 .flips.long { grid-template-columns: 1fr 1fr; }
-dialog .flips :not(:checked) + span { background: var(--surface-2); color: #d5d8dd; }
+dialog :is(.flips, .botpick) :not(:checked) + span { background: var(--surface-2); color: #d5d8dd; }
 dialog.flip:has(> .game) h2 { margin-right: 176px; }
 .flip > .game { position: absolute; top: 10px; right: 20px; display: flex; align-items: center; height: 44px; max-width: 170px; padding: 0 12px; border-radius: 8px; background: var(--surface-2); font-size: 14px; white-space: nowrap; }
 .flip > .game::after { content: ""; width: 7px; height: 7px; margin: -4px 1px 0 10px; border: solid currentColor; border-width: 0 2px 2px 0; rotate: 45deg; }
@@ -163,7 +163,6 @@ dialog.news[open] { display: flex; flex-direction: column; overflow: hidden; } /
 #gate section > .note { margin-top: 18px; }
 .start { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .start > div { display: flex; gap: 8px; }
-#bots-error:empty { display: none; }
 .doors { display: grid; gap: 10px; }
 #s-door .doors { margin-top: 24px; }
 #mine:not([hidden]) + .start { margin-top: 30px; }

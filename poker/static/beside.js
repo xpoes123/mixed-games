@@ -28,7 +28,7 @@ export function mountBeside(root, { title, rules, onState, onOnline, refused }) 
     onState(s) { setCents(s.table.cents); tellTurn(s); onState(s); },
     onClosed(x) {
       back.classList.remove("turn");
-      body.replaceChildren(el("div", { class: "door" }, el("p", {}, x.why === "tabs" ? "This table is open in too many windows. Close one and load this page again." : x.why === "gone" ? "This table is closed." : refused), tableLink("Go to the table")));
+      body.replaceChildren(el("div", { class: "door" }, el("p", {}, x.why === "tabs" ? "This table is open in too many windows. Close one and load this page again." : x.why === "gone" ? "This table is closed." : refused), x.why === "gone" ? el("a", { class: "btn wide link", href: "/" }, "New table") : tableLink("Go to the table")));
     } });
   addEventListener("keydown", (e) => {
     if (e.key.toLowerCase() === "w" && !(e.ctrlKey || e.metaKey || e.altKey || e.repeat || document.querySelector("dialog[open]") || e.target.matches?.("input"))) rules();

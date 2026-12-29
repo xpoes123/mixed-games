@@ -13,7 +13,7 @@ export const matches = (s) => s.openface?.matches || [];
 /** The match somebody plays in, or is about to join. */
 export const matchOf = (s, id = s.you.id) => matches(s).find((m) => !m.over && [...m.people, ...m.joining].some((p) => p.person === id));
 /** May I challenge this person now? */
-export const mayAsk = (s, p) => !!own(s)?.open && !own(s).sent && !own(s).match && p.id !== s.you.id && !p.left && !p.bot && p.connected && !matchOf(s, p.id) && !own(s).wait.some((x) => x.person === p.id);
+export const mayAsk = (s, p) => !!own(s)?.open && !own(s).sent && !own(s).match && p.id !== s.you.id && !p.left && (!p.bot || !!s.table.only) && p.connected && !matchOf(s, p.id) && !own(s).wait.some((x) => x.person === p.id);
 
 const and = (l) => (l.length > 1 ? `${l.slice(0, -1).join(", ")} and ${l.at(-1)}` : l[0] || "");
 export const names = (list) => and(list.map((p) => p.name));

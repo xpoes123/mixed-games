@@ -21,8 +21,8 @@ export const status = (code) => http(base(code));
 export const presets = () => http("/api/presets");
 export const createTable = (body) => http("/api/tables", { method: "POST", body: JSON.stringify(body) });
 /** what: request, pin or move */
-/** A table of your own with bots: {code}. */
-export const practice = (name) => http("/api/practice", { method: "POST", body: JSON.stringify(name ? { name } : {}) });
+/** A table of your own with bots: {code}. body: {name, game, bots} */
+export const practice = (body) => http("/api/practice", { method: "POST", body: JSON.stringify(body) });
 export const post = (code, what, body) => http(`${base(code)}/${what}`, { method: "POST", body: JSON.stringify(body) });
 
 const QUIET = 5; // seconds between pings once the first quick ones are done

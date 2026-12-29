@@ -86,8 +86,8 @@
 .hand3:is(.rest, .was) { align-content: center; }
 .hand3.rest { --w: calc(var(--fw) * .72); }
 .hand3.rest .card:not(.picked, .held) { rotate: -7deg; top: 0; }
-.hand3.rest > div { position: relative; }
-.hand3.rest > div::after { content: "Goes away"; position: absolute; left: 50%; bottom: -3px; translate: -50% 0; padding: 0 7px; border-radius: 5px; background: #0d0e10; color: #fff; box-shadow: 0 0 0 1px #ffffff26; font-size: 12px; line-height: 18px; font-weight: 650; white-space: nowrap; pointer-events: none; z-index: 5; }
+.hand3.rest > div { position: relative; top: -8px; } /* its suit above the words */
+.hand3.rest > div::after { content: "Goes away"; position: absolute; left: 50%; bottom: -11px; translate: -50% 0; padding: 0 7px; border-radius: 5px; background: #0d0e10; color: #fff; box-shadow: 0 0 0 1px #ffffff26; font-size: 12px; line-height: 18px; font-weight: 650; white-space: nowrap; pointer-events: none; z-index: 5; }
 .hand3.rest > div:has(.slot3 + .slot3)::after { content: "Go away"; }
 .ofc.set .hand3.rest { justify-items: end; padding-right: calc(50% + 112px); } .big3.ofc.set .hand3.rest { padding-right: calc(50% + 146px); }
 .wide3.ofc.set:not(.big3) .hand3.rest { justify-items: start; padding: 0 0 0 calc(50% + 112px); }

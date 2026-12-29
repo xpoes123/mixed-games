@@ -12,7 +12,7 @@ with sync_playwright() as p:
     else: b=p.firefox.launch(executable_path=str(sorted((H/".cache/ms-playwright").glob("firefox-*"))[-1]/"firefox/firefox"))
     g=b.new_context(viewport={"width":390,"height":664},device_scale_factor=2,has_touch=True).new_page(); g.set_default_timeout(6000); errs=[]
     g.on("pageerror",lambda e:errs.append(str(e)[:200])); g.on("console",lambda m:m.type=="error" and "stylesheet" not in m.text and errs.append(m.text[:200]))
-    g.goto(url); g.get_by_role("button",name="Play with bots").click(); q=g.locator("section.question:visible"); q.wait_for(); q.locator(".tile").nth(1).click(); g.get_by_role("button",name="Deal").first.click(); n=0
+    g.goto(url); g.get_by_role("button",name="Play with bots").click(); g.get_by_role("button",name="Play",exact=True).click(); q=g.locator("section.question:visible"); q.wait_for(); q.locator(".tile").nth(1).click(); g.get_by_role("button",name="Deal").first.click(); n=0
     def snap(t):
         global n; n+=1; g.wait_for_timeout(500); g.screenshot(path=O/f"{eng}-{n}.png"); print("  ok",t)
     def step(t,f):

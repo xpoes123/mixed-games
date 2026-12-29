@@ -86,8 +86,10 @@ The same for everybody, from `poker/presets.py`. `settings` is in the words of t
 Nothing about presets is stored or sent at a table: the host's page sends what a preset changes with `settings`.
 
 ### `POST /api/practice`
-`{"name": "Maya"}` or `{}` (then "Guest") -> `{"code": "..."}` and the cookie, as for a new table. The caller is host in seat 0, without a PIN, with three bots that run in the
+`{"name": "Maya", "game": "poker", "bots": 3}` -> `{"code": "..."}` and the cookie, as for a new table. All three may be left out: then "Guest", `poker`, and 3 bots. `bots` is 1 to 5, with `game` `openface` 1 or 2 (1 when left out); anything else is `invalid`.
+The caller is host in seat 0, without a PIN, with bots that run in the
 server. It starts when the caller first connects, however long that takes: the first state has `choosing.yours`, with `pick_seconds` from then. All games, dealer's choice every hand, bomb pots of 5 big blinds, 5/10, 1,000 chips each, run twice and rolls on.
+- With `openface` it is a table with `table.only` (`{"point": 1, "stop": 100, "jokers": false}`), nobody has chips there, and its page is `/t/{code}/openface`. The first state has a match that runs. Bots answer `openface_ask` with yes, whatever the terms, set their cards, and never leave. A match is over (`left`, `away`) as soon as the person is out of it, also with two bots.
 - `state.table.practice` is `true`, and `people[].bot` is `true` for the bots. Both fields are absent at other tables and for people.
 - Nobody else gets in: `request` always answers `closed`, also after `lock` with `false`. So offer no link. `transfer` and `cohost` to a bot give `invalid`. All else works as at any table;
   a kicked bot does not come back.
