@@ -44,6 +44,20 @@ CHECK = """() => {
   if (own && box(own).width < low) bad.push('your cards are ' + box(own).width.toFixed(0) + ' wide');
   if (small && box(small).width < 24) bad.push('their cards are ' + box(small).width.toFixed(0) + ' wide');
   hand.forEach((c, i) => { const n = hand[i + 1], w = n && box(n).left > box(c).left ? box(n).left - box(c).left : box(c).width; if (w < 25) bad.push('a card to set shows only ' + w.toFixed(0)); });
+  // no tag lies over a rank, a suit, what a joker was, or another word, and each can be read
+  const pen = document.createElement('canvas').getContext('2d'), zoom = e => e.currentCSSZoom ?? 1, tags = all('.row3 > p, header em');
+  const word = (r, css, t, z) => { pen.font = `${css.fontWeight} ${css.fontSize} ${css.fontFamily}`; const m = pen.measureText(t), base = r.top + r.height / 2 + z * (m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2; return { left: r.left, right: r.right, top: base - z * m.actualBoundingBoxAscent, bottom: base + z * m.actualBoundingBoxDescent }; };
+  const marks = all('.slot3 > .card').flatMap(c => { const r = box(c), s = c.dataset.stands, css = getComputedStyle(c, '::after'), L = [...c.querySelectorAll('.f path')].map(e => [c.code + ' suit', box(e)]);
+    for (const e of c.querySelectorAll('.r')) L.push([c.code + ' rank', word(box(e), getComputedStyle(e), e.textContent, zoom(e))]);
+    if (s) { const h = parseFloat(css.height) * zoom(c); L.push([c.code + ' as ' + s, word({ left: r.left, right: r.right, top: r.bottom - h, height: h }, css, s, zoom(c))]); }
+    return L; });
+  const over = (p, q) => Math.min(p.right, q.right) - Math.max(p.left, q.left) > .5 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > .5;
+  for (const t of tags) {
+    const r = box(t), size = parseFloat(getComputedStyle(t).fontSize) * zoom(t), least = root.classList.contains('big3') ? 13 : 11;
+    if (size < least - .01) bad.push(`a tag of ${size.toFixed(1)} px, ${least} is the least: ` + name(t));
+    for (const [what, q] of marks) if (over(r, q)) bad.push(`${name(t)} covers ${what} by ${(Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top)).toFixed(1)}`);
+    for (const e of [...tags, ...all('header b, header span, .sums3 b, .sums3 span')]) if (e !== t && over(r, box(e))) bad.push(`${name(t)} covers ${name(e)}`);
+  }
   if (document.documentElement.scrollWidth > W) bad.push('the page is wider than the screen');
   return [...new Set(bad)];
 }"""
