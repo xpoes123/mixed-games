@@ -63,6 +63,15 @@ const RULES = {
     "One part for blackjack, with the three cards your Omaha hand does not use.", ...JACK, REUSE("5 players or more"), POT],
 };
 // SOHE with seven cards has the draw and the parts of the game that its five are a hand of.
+/** Open-face Chinese: ofc.js. */
+const OPEN = ["For two or three. You build three rows: three cards in front, five in the middle, five in the back. Back must beat middle, middle must beat front, or your hand is fouled.",
+  "First you get five cards and set them all. Then four times three cards: you set two and throw one away, face down. A card that is set stays.",
+  "Each row you win brings a point from that player, and all three bring three more. A fouled hand loses all three, and its royalties.",
+  "Royalties in front: sixes 1, sevens 2, up to aces 9. Three twos 10, up to three aces 22.", "Royalties in the middle: three of a kind 2, straight 4, flush 8, full house 12, four of a kind 20, straight flush 30, royal flush 50.",
+  "Royalties in the back: straight 2, flush 4, full house 6, four of a kind 10, straight flush 15, royal flush 25.", "Of the royalties of two players the difference is paid, whoever wins the rows.",
+  "Fantasyland: queens or better in front, without a foul, and in your next open-face hand you get all your cards at once and set them hidden. 14 cards with queens, 15 with kings, 16 with aces, 17 with three of a kind.",
+  "You stay there, with 14 cards, with three of a kind in front or four of a kind or better in the back.", "Jokers, if they are in: two of them. Each is the card that is best for its row without a foul, but none that the row has already. No five of a kind.",
+  "Out of time: your cards are set for you, without a foul if there is a way.", "What you lose beyond your chips comes from your bankroll: it counts as bought in. No rake and no side games in it."];
 const PARTS = {
   "draw": ["One part for the best five in hand, without the board and the two for Hold'em."],
   "bacc": ["One part for baccarat, with the three of the five that your Omaha hand does not use.", ...BACC],
@@ -73,6 +82,7 @@ const fiveOf = (id) => { const r = recipeOf(id), five = r?.cards === "sohe5" && 
 /** What is told of a game with a name. */
 export function told(game) {
   if (RULES[game]) return RULES[game];
+  if (game === "ofc") return OPEN;
   const five = FACTS[game] && fiveOf(game);
   if (!five) return null;
   const parts = splitOf(five).slice(1), draws = parts.includes("draw");
@@ -87,6 +97,7 @@ const FIRST = { auction: [2, 3], auctionplo: [2, 3], auctionbacc: [2, 3], crayfi
 const SHORT = "Who loses more than their chips pays the rest from the bankroll.";
 const BANK_FIRST = { blackjack: ["Blackjack pays 3 to 2. The bank stands on every 17.", SHORT], baccarat: ["Banker wins pay 95 for 100. A tie gives your bet back.", SHORT] };
 export function firstLines(game) {
+  if (game === "ofc") return ["Tap a card, then a row. Back must beat middle, and middle must beat front, or your hand is fouled."];
   if (BANK_FIRST[game]) return BANK_FIRST[game];
   const own = !FACTS[game] && recipeOf(game);
   return own ? [sentenceOf(own).split(". ")[0].replace(/\.?$/, "."), potOf(own)] : FIRST[game]?.map((i) => told(game)[i]);
@@ -171,7 +182,7 @@ function made(r) {
 /** What showRules needs of a state: the games on the list and what else is on at this table. */
 export const rulesOf = (s) => {
   const t = s.table, drawn = t.choice === "random";
-  return { games: t.games, banks: t.house ? Object.keys(BANK) : [], bomb: (drawn ? t.draw !== "game" : t.bomb > 0) || s.hand?.bomb, straddle: t.straddle, table: { ...t, bomb_dice: s.hand?.by_dice?.kind || t.bomb_dice, double: (drawn ? ["all", "double_bombs"].includes(t.draw) : t.double) || s.hand?.double } };
+  return { games: t.games, banks: [...(t.house ? Object.keys(BANK) : []), ...(t.ofc !== "off" || s.ofc ? ["ofc"] : [])], bomb: (drawn ? t.draw !== "game" : t.bomb > 0) || s.hand?.bomb, straddle: t.straddle, table: { ...t, bomb_dice: s.hand?.by_dice?.kind || t.bomb_dice, double: (drawn ? ["all", "double_bombs"].includes(t.draw) : t.double) || s.hand?.double } };
 };
 
 let shownRules = 0;
@@ -195,7 +206,7 @@ export function showRules({ open, games, banks = [], table = {}, bomb, straddle,
     if (id && !lines(id) && !own) return page(null); // no game that can be explained here
     now = id;
     title.textContent = own ? nameOf(own) : id ? gameName(id) : "Rules";
-    head.replaceChildren(title, id && !BANK[id] ? starButton(id) : "");
+    head.replaceChildren(title, id && !BANK[id] && id !== "ofc" ? starButton(id) : "");
     list.draw({ games, banks, on: id });
     others.open = !id || !deal && !!FACTS[id]?.ex; // two presses to any rule
     const text = id && !own && item("All the rules", lines(id), !FACTS[id]?.ex);

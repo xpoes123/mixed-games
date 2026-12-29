@@ -1,6 +1,6 @@
 """End-to-end check in real browsers against a server it starts itself.
 
-  ~/code/games/games/venv/bin/python tools/e2e.py            all steps, four at a time, about three minutes
+  ~/code/games/games/venv/bin/python tools/e2e.py            all steps, four at a time, about four minutes
   ~/code/games/games/venv/bin/python tools/e2e.py join pin   only these
   options: --headed, --port N (else a free one), --keep (leave the server running until Enter)
 
@@ -72,9 +72,15 @@ class Leaks:
                 for p in h["players"]:
                     if p["person"] == m["you"]["id"]:
                         owner.update({c["salt"]: (h["hand"], p["seat"]) for c in p["cards"] if "salt" in c})
-        out = []
+        out, away = [], {}  # away: salt -> who threw it away in open-face, which nobody else may ever learn
+        for _, m in self.messages:
+            away.update({c["salt"]: m["you"]["id"] for c in ((m.get("ofc") or {}).get("mine") or {}).get("dead", []) if "salt" in c})
         for who, m in self.messages:
             me, public, seen = m["you"]["id"], set(), []
+            for o in (m.get("ofc"), *m.get("ofc_past", [])):  # the rows lie open, and your own cards are yours
+                for x in (*(o["players"] if o else ()), (o or {}).get("mine") or {}):
+                    self._walk(x, own := [])
+                    public |= set(own)
             for x in (m, *m["history"]):  # board cards that never came, shown on request
                 public |= {c["salt"] for c in (x.get("rabbit") or {"cards": []})["cards"]}
             hands = [(h, h.get("shown") or {}, True) for h in m["history"]] + ([(m["hand"], m["shown"], False)] if m["hand"] else [])
@@ -96,6 +102,8 @@ class Leaks:
                     elif any(c != {"down": True} and c not in opened for c in p["cards"]):
                         out.append(f"{who} was sent a face for seat {p['seat']}'s hidden cards")
             self._walk(m, seen)
+            if any(away.get(salt, me) != me for salt in seen):
+                out.append(f"{who} was sent a card that somebody threw away in open-face")
             for salt in seen:
                 if salt not in public:
                     whose = owner.get(salt)
@@ -137,6 +145,12 @@ def test_the_leak_check() -> None:
         leaks = Leaks()
         leaks.messages = [("a", bad), ("b", theirs)]
         assert bool(leaks.problems()) == bool(expected), f"the leak check itself is broken: {leaks.problems()}"
+    def rows(me, mine, there):  # open-face: p1 threw "bb" away
+        return {"you": {"id": me}, "history": [], "shown": {}, "hand": None, "ofc": {"players": [{"rows": [there]}], "mine": mine}}
+    for there, expected in (([{"card": "2h", "salt": "aa"}], 0), (face, 1)):
+        leaks = Leaks()
+        leaks.messages = [("a", rows("p0", None, there)), ("b", rows("p1", {"dead": face}, []))]
+        assert bool(leaks.problems()) == bool(expected), f"the leak check of open-face is broken: {leaks.problems()}"
 
 
 # --- people ---------------------------------------------------------------------------------------
@@ -176,6 +190,8 @@ class Player:
             if r.url.endswith("/api/presets"): got = {}  # the same for everybody, says nothing of a table
             if "/move" in r.url: got.pop("prefs", None)  # their own settings, to who has the link
             extra = set(got) - {"status", "title", "host", "watch", "code", "error", "back", "seat", "sides"} | set(got.get("back") or {}) - {"stack", "cents"}
+            if got.get("status") == "declined":  # why, and for how long: only to who was declined or removed
+                extra = extra - {"refused"} | set(got.get("refused") or {}) - {"why", "left"}
         except Exception:
             return  # the page moved on before the body was read
         if extra:
@@ -272,7 +288,7 @@ class Player:
                 x, y = box["x"] + box["width"] * .3, box["y"] + box["height"] * .45
                 await (self.page.touchscreen.tap(x, y) if self.view is PHONE else self.page.mouse.click(x, y))
                 await asyncio.sleep(.35)
-            await expect(self.page.locator(".pills .dr span")).to_have_text({"discard": "Throw it away", "split": "Split them", "pass": f"Pass {n}"}[pick["do"]] if pick else "Draw 2" if n == 2 else "Draw 1 face up")
+            await expect(self.page.locator(".pills .dr span")).to_have_text({"discard": "Throw it away", "split": "Split them", "pass": re.compile(rf"^Pass {n} to \S")}[pick["do"]] if pick else "Draw 2" if n == 2 else "Draw 1 face up")
             await self.page.locator(".pills .dr").click()
         else:
             await self.page.locator(".pills .swap").click()
@@ -807,7 +823,65 @@ async def open_panel(p: Player, tab: str) -> None:
         await you.click()
 
 
-STEPS = {f.__name__: f for f in (join, play, reload, pin, move, rebuy, leave, headsup, roll, alone, watching)} | {f"split{i}": split for i in range(SPLITS)}
+async def openface(w: World) -> str:
+    """A hand of open-face for three with few chips and dear points: set card by card, one page is loaded anew in the middle, and who cannot cover it pays from the bankroll."""
+    import random
+    sys.path[:0] = [str(ROOT)]
+    sys.path += [str(p) for p in ROOT.glob(".venv/lib/python3*/site-packages")]  # the bots choose the rows, and need the server's packages
+    from poker import bots
+    people = await w.table("Ann", "Ben", "Cleo", stack=100, ofc="only", ofc_point=50, start=False)
+    await w.notice(people[0], "players are ready", "Start")
+    await asyncio.gather(*(p.until("open-face", lambda s: s["ofc"]) for p in people))
+    first, sets, reloaded, end = people[0].state["ofc"]["hand"], 0, False, time.monotonic() + 80
+    while people[0].state["ofc"]["phase"] == "play":
+        assert time.monotonic() < end, "the hand does not end"
+        p = next((p for p in people if (p.state["ofc"].get("mine") or {}).get("now")), None)
+        if not p:
+            await asyncio.sleep(.05)
+            continue
+        mine = p.state["ofc"]["mine"]
+        if mine["round"] == 3 and not reloaded:
+            reloaded, before = True, (mine, p.state["ofc"]["players"])
+            p.state = None
+            await p.page.reload()
+            await p.until("the hand after loading anew", lambda s: s["ofc"])
+            assert (p.state["ofc"]["mine"], p.state["ofc"]["players"]) == before, "after loading anew it is not the same hand"
+        await expect(p.page.locator(".hand3 .card")).to_have_count(len(mine["cards"]), timeout=10_000)
+        await asyncio.sleep(.6)
+        want = bots.ofc_set(p.state, random.Random(), 3)
+        for row, name in enumerate(("front", "middle", "back")):
+            for k in want[name]:
+                there = await p.page.locator(".hand3 .card").evaluate_all("L => L.map(e => e.code)")
+                await p.page.locator(".hand3 .card").nth(there.index(mine["cards"][k]["card"])).click()
+                await p.page.locator(f".mine3 [data-row='{row}']").click(position={"x": 8, "y": 8})
+                await asyncio.sleep(.25)
+        await p.page.locator(".set3").click()
+        await p.until("the cards to count", lambda s: not ((s["ofc"] or {}).get("mine") or {}).get("now") or s["ofc"]["mine"]["round"] != mine["round"], 5)
+        sets += 1
+    await asyncio.gather(*(p.until("the end", lambda s: s["ofc"] and s["ofc"]["phase"] == "done") for p in people))
+    over, lines = people[0].state["ofc"], people[0].state["ledger"]
+    assert over["hand"] == first and sets == 15 and reloaded, f"{sets} times set"
+    assert sum(x["net"] for x in lines) == 0 == sum(p["result"]["net"] for p in over["players"]), "the ledger does not add up"
+    assert not any(p["result"]["missing"] for p in over["players"]) and all(p["stack"] >= 0 for p in over["players"]), "somebody without a limit did not pay in full"
+    debts = [p["result"]["bankroll"] for p in over["players"] if p["result"]["bankroll"]]
+    for p in people:
+        mine = next(x for x in over["players"] if x["person"] == p.state["you"]["id"])
+        if mine["result"]["bankroll"]:
+            await expect(p.page.locator(".ofc .say3")).to_contain_text("from your bankroll", timeout=10_000)
+        if not mine["stack"]:  # also who lost exactly what they had
+            below, notice = p.page.locator(".pills .buy"), p.page.locator(".notice").filter(has_text="You are out of chips.")
+            await expect(below.or_(notice).first).to_be_visible(timeout=10_000)
+            await p.page.wait_for_timeout(500)
+            await (below if await below.is_visible() else notice.get_by_role("button", name=re.compile("^Rebuy"))).click()
+            if p is not people[0]:
+                await w.notice(people[0], f"{p.name} asks for", "Approve")
+    for p in people:
+        await p.until("a hand of all three after that", lambda s: s["ofc"] and s["ofc"]["hand"] != first and len(s["ofc"]["players"]) == 3, 80)
+        assert sum(x["net"] for x in p.state["ledger"]) == 0, "the ledger does not add up after the rebuy"
+    return f"a hand set by three, one loaded anew, {len(debts)} paid from the bankroll and bought in again"
+
+
+STEPS = {f.__name__: f for f in (join, play, reload, pin, move, rebuy, leave, headsup, roll, alone, watching, openface)} | {f"split{i}": split for i in range(SPLITS)}
 
 
 # --- running --------------------------------------------------------------------------------------
@@ -823,7 +897,7 @@ def project_python() -> str:
 async def run_step(browser, base: str, name: str, serial: int, report: str | None = None) -> bool:
     w, start, note = World(browser, base, name, serial), time.monotonic(), ""
     try:
-        note = await asyncio.wait_for(STEPS[name](w), 160 if name.startswith("split") else 110)
+        note = await asyncio.wait_for(STEPS[name](w), 160 if name.startswith(("split", "openface")) else 110)
         failed = []
     except Exception as e:
         where = next((f"line {f.lineno}" for f in reversed(traceback.extract_tb(e.__traceback__)) if f.filename == __file__), "")

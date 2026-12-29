@@ -15,8 +15,8 @@ const MADE = { pair: "Pair", twin: "Perfect pair", flush: "Flush", straight: "St
 const aside = (p) => p.side.reduce((n, x) => n + x.amount, 0);
 const LOW_TIE = 2; // without h.fee: up to here a tie wins for the player's side
 /** Is a hand being played, or a round with a bank? Are you in it? Does it wait for your bet, or your bid in an auction? For everything beside the table. */
-export const midway = (s) => (s.hand ? !s.hand.done : !!s.house && s.house.phase !== "done");
-export const dealtIn = (s) => midway(s) && (s.hand || s.house).players.some((p) => p.person === s.you.id && !p.folded);
+export const midway = (s) => (s.hand ? !s.hand.done : !!(s.house || s.ofc) && (s.house || s.ofc).phase !== "done"); // s.ofc: a hand of open-face
+export const dealtIn = (s) => midway(s) && (s.hand || s.house || s.ofc).players.some((p) => p.person === s.you.id && !p.folded);
 export const wantsBet = (s) => !!s.bid && s.bid.yours == null || s.house?.phase === "bets" && !!s.house.most && !s.house.players.find((p) => p.seat === s.you.seat)?.said;
 const EARLY = 350; // a press this soon was meant for what was there before
 

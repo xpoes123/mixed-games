@@ -50,12 +50,15 @@ export function mountChoose(table, { send, now, done = () => {} }) {
   const ev = el("small", { class: "ev", role: "status", title: "On average, if all bet the max" }); // what being the bank is worth on average: no gift
   const worst = el("small", { class: "worst", role: "status" }); // only for who is to be the bank
   const cost = el("div", { class: "cost" }, worst, ev); // beside the button that takes the bank
-  const deal = button("Deal", () => remember(game) || bank() ? run(send("house_open", { game, max_bet: fit(), sides: sides.checked }), deal, "", { forbidden: "Somebody else is choosing now.", illegal: "That cannot be dealt now. Pick another max bet or game.", bank_wait: "You were the bank a short while ago. Pick another game." }) : run(send("choose_game", { game, ...(bomb && { bomb }), ...(double && canDouble() && { double }), ...(every.checked && { always: true }), ...called(game) }), deal, "", { forbidden: "Somebody else is choosing now.", illegal: "That mode cannot be dealt now. Pick another." }), "btn deal");
+  // Or one hand of open-face, see ofc.js: `game` is "ofc" then, and what a point is worth and the jokers are picked with it.
+  const open3 = () => state?.choosing?.ofc, face = () => game === "ofc" && !!open3()?.fits, points = el("div", { class: "caps", role: "group", "aria-label": "What a point is worth" });
+  let point = 0, jokers = false;
+  const deal = button("Deal", () => face() ? run(send("ofc_open", { point, jokers }), deal, "", { forbidden: "Somebody else is choosing now.", illegal: "That cannot be dealt now. Pick another point value.", too_many_players: "Open-face is for 2 or 3 players." }) : remember(game) || bank() ? run(send("house_open", { game, max_bet: fit(), sides: sides.checked }), deal, "", { forbidden: "Somebody else is choosing now.", illegal: "That cannot be dealt now. Pick another max bet or game.", bank_wait: "You were the bank a short while ago. Pick another game." }) : run(send("choose_game", { game, ...(bomb && { bomb }), ...(double && canDouble() && { double }), ...(every.checked && { always: true }), ...called(game) }), deal, "", { forbidden: "Somebody else is choosing now.", illegal: "That mode cannot be dealt now. Pick another." }), "btn deal");
   const title = el("span", {}, "Pick the game"), note = el("small", { role: "status" }); // on a phone it stands in the place of the title, so nothing moves
   const list = mountBuilder({ pick: (o) => { double = o.double; pick(o.game); }, numbered: true, changed: () => draw(), ask: askFor(send, () => state) });
   let page = null; // the rules, open over the question
-  const rules = button("Rules", () => { page = showRules({ open: game === RANDOM ? state.table.game : list.recipe ? keyOf(list.recipe) : game, ...rulesOf(state), games: state.choosing.games, banks: house()?.games, left: () => secsOf(state.choosing),
-    deal: (id) => { if (id !== game) { double = false; pick(id); } deal.click(); }, can: (id) => state.choosing?.yours && !house()?.games.includes(id) && (!recipeOf(id) || !blocked(recipeOf(id), here())) }); }, "link");
+  const rules = button("Rules", () => { page = showRules({ open: game === RANDOM ? state.table.game : list.recipe ? keyOf(list.recipe) : game, ...rulesOf(state), games: state.choosing.games, banks: [...(house()?.games || []), ...(open3() ? ["ofc"] : [])], left: () => secsOf(state.choosing),
+    deal: (id) => { if (id !== game) { double = false; pick(id); } deal.click(); }, can: (id) => state.choosing?.yours && !house()?.games.includes(id) && (id !== "ofc" || open3()?.fits) && (!recipeOf(id) || !blocked(recipeOf(id), here())) }); }, "link");
   root.append(el("p", {}, el("b", {}, el("i", {}, "Your button. "), title), note, el("label", { class: "check", title: "Deal this whenever you get the button. The game's name at the top changes it." }, every, "Every time"), rules, left),
     list.node, el("div", { class: "gm-side" }, list.told, what, el("div", { class: "doit" }, bombs, cost, deal)));
 
@@ -77,13 +80,13 @@ export function mountChoose(table, { send, now, done = () => {} }) {
   const here = () => ({ ...state.choosing, build: mayBuild(state) });
   const flip = (label, key, on, press) => el("button", { type: "button", "aria-pressed": String(on), onclick: press }, label, el("kbd", {}, key));
   function draw(fresh = true) {
-    const c = state.choosing, h = house(), own = bank(), small = onPhones(state);
+    const c = state.choosing, h = house(), o = open3(), own = bank() || face(), small = onPhones(state);
     const two = double && canDouble(), chance = game === RANDOM, build = mayBuild(state), boards = c.double && (chance || !list.making && !own); // with the builder two boards are one of its toggles
-    list.draw({ games: c.games, banks: h?.games || [], corner: h ? corner(h) : {}, random: c.games.length > 1, says: bomb && !own && state.table.bomb_dice !== "off" ? bombSays(state.table, bomb) : "", on: game, two, build, players: ready(state), option: c.double, twice: state.table.run_twice !== "off" });
+    list.draw({ games: c.games, banks: [...(h?.games || []), ...(o ? ["ofc"] : [])], corner: { ...(h && corner(h)), ...(o && !o.fits && { ofc: { text: "2 or 3 players", title: "Open-face is for 2 or 3 players", off: true } }) }, random: c.games.length > 1, says: bomb && !own && state.table.bomb_dice !== "off" ? bombSays(state.table, bomb) : "", on: game, two, build, players: ready(state), option: c.double, twice: state.table.run_twice !== "off" });
     list.node.classList.toggle("chance", chance);
     every.parentNode.classList.toggle("off", own);
     every.disabled = own;
-    allow.hidden = !own || !h.sides?.[game]; // none where the bank could not stand behind them
+    allow.hidden = !bank() || !h.sides?.[game]; // none where the bank could not stand behind them
     if (allow.hidden) sides.checked = false;
     bombs.hidden = !c.bomb && !boards;
     bombs.classList.toggle("none", own);
@@ -92,25 +95,29 @@ export function mountChoose(table, { send, now, done = () => {} }) {
     note.textContent = !own && crowded(game, two) ? small : "";
     note.hidden = !note.textContent;
     title.textContent = list.making ? "Build a game" : "Pick the game";
-    list.told.hidden = own && !list.making; // the max bet stands in its place
-    cost.hidden = !own;
+    list.told.hidden = bank() && !list.making; // the max bet stands in its place
+    cost.hidden = !bank();
     if (!own) what.replaceChildren();
+    else if (face()) {
+      points.replaceChildren(el("span", {}, "A point"), ...o.quick.map((n) => el("button", { type: "button", "aria-pressed": String(n === point), onclick: () => { point = n; draw(); } }, num(n))), flip("Jokers", "X", jokers, () => { jokers = !jokers; draw(); }));
+      what.replaceChildren(points);
+    }
     else if (fresh) {
       other.inputMode = keys();
       caps.replaceChildren(el("span", {}, "Max bet"), ...h.quick.map((n) => el("button", { type: "button", "aria-pressed": String(n === most), onclick: () => { most = n; other.value = ""; draw(); } }, num(n))), other);
       caps.append(allow);
       what.replaceChildren(caps);
     } else for (const b of caps.querySelectorAll("button")) b.setAttribute("aria-pressed", "false");
-    const max = fit(), top = own && high();
-    ev.hidden = !own || !h.edge || !(max >= h.min && max <= top);
+    const max = fit(), top = bank() && high();
+    ev.hidden = !bank() || !h.edge || !(max >= h.min && max <= top);
     if (!ev.hidden) ev.textContent = `EV about ${range(...h.edge[game], (n) => num(Math.round(n * max * h.others / 100)))} of ${num(max * h.others)}`;
     const stop = own || chance ? "" : list.recipe ? blocked(list.recipe, here(), ready(state)) : "";
-    deal.disabled = own ? !(max >= h.min && max <= top) : !!stop;
-    const tie = own && !deal.disabled && game === "baccarat" ? tieMax(max) : max;
-    const lose = own && !deal.disabled ? Math.max(max * h.worst[game], game === "baccarat" ? tie * h.tie_worst : 0) + atSide(max) : 0, more = Math.max(0, lose - (state.people.find((p) => p.id === state.you.id)?.stack || 0));
+    deal.disabled = face() ? false : own ? !(max >= h.min && max <= top) : !!stop;
+    const tie = bank() && !deal.disabled && game === "baccarat" ? tieMax(max) : max;
+    const lose = bank() && !deal.disabled ? Math.max(max * h.worst[game], game === "baccarat" ? tie * h.tie_worst : 0) + atSide(max) : 0, more = Math.max(0, lose - (state.people.find((p) => p.id === state.you.id)?.stack || 0));
     worst.hidden = !lose;
     worst.replaceChildren(`At worst you lose ${num(lose)}${more ? ", " : "."}`, more ? el("i", { class: "bk" }, `${num(more)} from your bankroll`) : "");
-    deal.replaceChildren(!own ? (stop || "Deal") : max > top ? state.you.limit ? `Your limit allows up to ${num(top)}` : `Up to ${num(top)}` : max < h.min ? `At least ${num(h.min)}` : `Be the bank, max bet ${num(max)}${tie < max ? `, ${tie ? `tie ${num(tie)}` : "no tie"}` : ""}`, el("kbd", {}, "\u21b5"));
+    deal.replaceChildren(!bank() ? (stop || "Deal") : max > top ? state.you.limit ? `Your limit allows up to ${num(top)}` : `Up to ${num(top)}` : max < h.min ? `At least ${num(h.min)}` : `Be the bank, max bet ${num(max)}${tie < max ? `, ${tie ? `tie ${num(tie)}` : "no tie"}` : ""}`, el("kbd", {}, "\u21b5"));
   }
   const secsOf = (c) => (c?.deadline ? Math.max(0, Math.ceil((c.deadline - now()) / 1000)) : null); // null: no limit
   const which = (c) => `${c.seat} ${c.deadline}`; // tells one question from the next
@@ -164,7 +171,7 @@ export function mountChoose(table, { send, now, done = () => {} }) {
       }
       veil();
       // Dealing clears the felt, so what was chosen is written again after it.
-      if (said && !reel && !next.house && performance.now() < said.till && (was.choosing || said.drawn || was.hand?.hand !== next.hand?.hand)) table.note?.(said.text, said.till - performance.now());
+      if (said && !reel && !next.house && !next.ofc && performance.now() < said.till && (was.choosing || said.drawn || was.hand?.hand !== next.hand?.hand)) table.note?.(said.text, said.till - performance.now());
       if (said && next.house && !was?.house) { said = null; table.note?.("", 0); } // the round has its own words there
       if (!c) {
         if (asked) table.highlight?.();
@@ -179,8 +186,8 @@ export function mountChoose(table, { send, now, done = () => {} }) {
         const p = c.yours && was?.you.pick_next && was.you.pick;
         atOnce = !!p;
         if (p) { if (c.games.includes(p.game) || p.game === RANDOM) game = p.game; bomb = p.bomb; double = p.double; every.checked = p.always; } // it starts from what they had
-        most = c.house?.usual || 0; other.value = ""; }
-      if (root.hidden && !c.games.includes(game) && game !== RANDOM && !bank()) game = mine(c.games[0]);
+        most = c.house?.usual || 0; other.value = ""; point = c.ofc?.point || 0; jokers = !!c.ofc?.jokers; }
+      if (root.hidden && !c.games.includes(game) && game !== RANDOM && !bank() && !face()) game = mine(c.games[0]);
       if (!c.yours) root.hidden = true;
       if (!root.hidden) draw(document.activeElement !== other);
       ticker ||= setInterval(tick, 200);
@@ -193,9 +200,11 @@ export function mountChoose(table, { send, now, done = () => {} }) {
       if (e.target === other && k !== "enter") return false;
       if (k === "enter" && (e.target === document.body || root.contains(e.target))) deal.click();
       else if (!c.house?.wait && c.house?.games["jk".indexOf(k)]) pick(c.house.games["jk".indexOf(k)]);
+      else if (k === "o" && c.ofc) { if (c.ofc.fits) pick("ofc"); }
+      else if (k === "x" && face()) { jokers = !jokers; draw(); }
       else if (k === "r" && c.games.length > 1) pick(RANDOM);
-      else if (k === "b" && c.bomb && !bank()) { bomb = nextBomb(state.table, bomb); draw(); }
-      else if (k === "d" && !bank()) { if (game !== RANDOM && mayBuild(state)) list.toggle("two", "two"); else if (canDouble()) { double = !double; draw(); } }
+      else if (k === "b" && c.bomb && !bank() && !face()) { bomb = nextBomb(state.table, bomb); draw(); }
+      else if (k === "d" && !bank() && !face()) { if (game !== RANDOM && mayBuild(state)) list.toggle("two", "two"); else if (canDouble()) { double = !double; draw(); } }
       else return list.key(k) || (k === "arrowright" || k === "arrowleft") && list.step(k === "arrowright" ? 1 : -1);
       return true;
     },

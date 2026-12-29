@@ -629,7 +629,7 @@ class HouseTable:
 
     def _house_begin(self, now: float, players: list, plan: dict) -> None:
         bank = next(p for p in players if p.seat == self.button)
-        self.own, self.own_until, self.hunt, self.owed_card, self.rolled, self.house_last, self.quiet = {}, None, [], None, None, None, []
+        self.own, self.own_until, self.hunt, self.owed_card, self.rolled, self.house_last, self.ofc_last, self.quiet = {}, None, [], None, None, None, None, []
         self.hunt_dice = []
         self.dealt = {p.seat: p.id for p in players}
         self.names = {p.seat: p.name for p in players}
