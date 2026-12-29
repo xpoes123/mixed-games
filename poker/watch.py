@@ -47,6 +47,7 @@ class WatchTable:
                 view["done"]["paid"] = self._paid_view()
         return {**view, "you": {"id": w.id, "name": w.name, "watching": True, "can": [*(kind for kind in WATCH_COMMANDS if not self.over or kind in WATCH_AFTER), *own],
                                                  "asked": self._request_of(w.token) is not None,
+                                                 "wait": self._my_wait(w.token),
                                                  "back": self._own_back(w.token)}}  # what they will sit down with, if they left with chips
 
     def watch_command(self, watcher_id: str, raw: dict, now: float) -> dict:
@@ -77,9 +78,9 @@ class WatchTable:
         return self.watch_on and not self.practice
 
     def _name_for(self, name: str, token: str, now: float) -> None:
-        """Nobody takes the name of somebody who watches. One who is not connected gives way: usually it is the same person in another browser."""
+        """Nobody takes the name of somebody who watches or waits. One who is not connected gives way: usually it is the same person in another browser."""
         same = [w for w in self.watchers.values() if w.token != token and _same(w.name, name)]
-        if any(w.id in self.online or w.id == self.host for w in same):
+        if any(x["token"] != token and _same(x["name"], name) for x in self.waitlist) or any(w.id in self.online or w.id == self.host for w in same):
             raise _no("name_taken")
         for w in same:
             self._end_watching(w, now, "replaced")
@@ -141,7 +142,9 @@ class WatchTable:
         from poker.table import Approve, Refused
         self._ask(w.token, w.name, m.stack, m.limit, m.note, w.pin, now)
         if w.id == self.host:
-            rid = self._request_of(w.token)["id"]
+            if not (r := self._request_of(w.token)):
+                return  # in line already
+            rid = r["id"]
             try:
                 self._do_approve(w, Approve(request=rid), now)
             except Refused:
@@ -167,9 +170,11 @@ class WatchTable:
         self.online.discard(w.id)
 
     def _end_watching(self, w: Watcher, now: float, why: str, by: str | None = None) -> None:
-        """What they asked for goes with them."""
+        """What they asked for goes with them. A place in line they keep if it is not their doing: then they wait on the page they asked from."""
         self._drop_watcher(w)
         self.requests = {k: r for k, r in self.requests.items() if r["token"] != w.token}
+        if why not in ("off", "replaced"):
+            self._off_line(self._wait_of(w.token), why, now, by=by)
         self._record(now, "watch_end", person=w.id, why=why, by=by)
 
     def _kick_watcher(self, p, w: Watcher, now: float) -> None:
@@ -209,6 +214,7 @@ class WatchTable:
                     raise _no("already_member")
                 self._drop_watcher(other)
         self.requests = {k: r if r["token"] != w.token else {**r, "token": token} for k, r in self.requests.items() if r["token"] != token}
+        self._line_moves(w.token, token)
         self.declined.pop(token, None)
         self._watcher_moves(w, token, now, "link")
         return True
@@ -293,6 +299,7 @@ class WatchTable:
         if (other := self.watcher(token)) and other is not w:
             self._drop_watcher(other)
         self.requests = {k: r for k, r in self.requests.items() if r["token"] not in (token, w.token)}
+        self._line_moves(w.token, token)
         self.declined.pop(token, None)
         self._watcher_moves(w, token, now, "pin")
         self.host_tries = [0, 0.0]
