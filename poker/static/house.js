@@ -131,8 +131,8 @@ export function mountRound(k) {
       const at = betAt(p.seat);
       if (still || !c.at || Math.hypot(c.at[0] - at[0], c.at[1] - at[1]) > .5) still ? k.put(c, ...at) : k.mv(c, ...at, { ms: 300 });
       const on = c.querySelector(".on") || c.appendChild(el("small", { class: "on" }));
-      const spot = h.sides ? [spotName(p.spot)] : [], rest = extras(p); // in baccarat there is room for one line once the cards are out, and what you won is said in the middle
-      on.replaceChildren(...(!decided || !h.sides ? [...spot, ...rest] : p === mine() || !rest.length ? spot : rest).map((words) => el("span", { class: /\+/.test(words) && decided ? "won" : "" }, words)));
+      const spot = h.sides ? [spotName(p.spot)] : [], rest = extras(p); // in baccarat there is room for one line once the cards are out, and what you won is said in the middle, where nothing is said while a card is being peeled
+      on.replaceChildren(...(!decided || !h.sides ? [...spot, ...rest] : p === mine() && !S.peel || !rest.length ? spot : rest).map((words) => el("span", { class: /\+/.test(words) && decided ? "won" : "" }, words)));
     }
   }
   /** By the bet: what lies at the side, and once it is decided what it has won. Your own is said in whole words too: decide. */

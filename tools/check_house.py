@@ -53,7 +53,7 @@ class House(Sim):
     def __init__(self, game="blackjack", n=6, bank=3, max_bet=None, deck=None, cents=False, stack=2000, games=("nlhe", "plo"), double=False, stacks=None):
         super().__init__(n, stacks=stacks or [stack] * n, cents=cents)
         t = self.t
-        t.command(t.host, {"type": "settings", "choice": "hand", "house": True, "side_bets": True, "games": list(games), "bomb": 5, "double": double, "title": "Friday"}, self.now)
+        t.command(t.host, {"type": "settings", "choice": "hand", "house": True, "side_bets": True, "peel": "off", "games": list(games), "bomb": 5, "double": double, "title": "Friday"}, self.now)
         self.game, self.max_bet, self.deck = game, max_bet, deck
         for _ in range(60):
             self.now += 1
