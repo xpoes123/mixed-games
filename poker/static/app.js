@@ -596,6 +596,8 @@ function drawTop(s) {
   dot("ledger", chips);
   dot("chat", room.panel.unread());
   document.title = (wants + chips ? `(${wants + chips}) ` : s.legal || s.house?.legal ? "Your turn: " : wantsBet(s) ? s.bid ? "Your bid: " : "Place your bet: " : s.choosing?.yours ? "Pick the game: " : "") + t.title;
+  const due = s.legal || s.house?.legal || wantsBet(s) || s.choosing?.yours, tab = document.querySelector("link[rel=icon]"), face = `/static/icon${due ? "-turn" : ""}.svg`;
+  if (tab.getAttribute("href") !== face) tab.href = face;
 }
 
 $("panel").addEventListener("panel", () => {
