@@ -748,7 +748,7 @@ function noticesFor(s) {
     add(`t${r.person}`, bankrollAsk(r), ["Decline", reply(false), "", "no"], ["Approve", reply(true), "white", "yes"]);
   }
 
-  // Money first, what can wait (the next game, the blinds) after it.
+  // Money first, what can wait (the blinds) after it. But whoever picks the next game does that first: all wait for them, and an offer may stand all hand.
   const sells = (now) => { for (const x of s.sells || []) {
     if (now !== (x.pay || x.person === s.you.id)) continue;
     const id = `sell${x.person}${x.n}`, { name = "" } = s.people.find((p) => p.id === x.person) || {}, [first] = name.split(" "), who = s.people.filter((p) => p.name.split(" ")[0] === first).length > 1 ? name : first;
@@ -756,7 +756,8 @@ function noticesFor(s) {
     else add(id, `${who} sells a look`, x.pay && [`Pay ${num(x.amount)}`, (e) => run(send("sell_pay", { hand: s.hand.hand, person: x.person, n: x.n }), e.currentTarget), "white", "pay"]);
     out.at(-1).name = x.person === s.you.id ? "You" : who; out.at(-1).under = `${x.card === null ? "A random" : "One"} card, ${x.person === s.you.id ? `for ${num(x.amount)}` : "shown to all"}`;
   } };
-  sells(true);
+  const soon = picksSoon(s);
+  if (!soon) sells(true);
 
   const mine = (s.rebuys || []).find((r) => r.person === s.you.id);
   const inHand = dealtIn(s);
@@ -793,10 +794,11 @@ function noticesFor(s) {
     else if (open.length && !s.sides.on.includes(game)) add(`said-${terms}`, `${SIDE[game]} starts when ${names(open)} ${open.length > 1 ? "have" : "has"} said yes.`);
   }
   sells(false); // not for them to pay: whatever asks something of them goes first
-  if (picksSoon(s)) {
+  if (soon) {
     const { game, games, double } = s.table, same = s.hand && games.includes(game) && { game, double: !!(double && s.hand.double) };
     add("soon", "You pick next", same && ["Same again", go("pick_game", same)], games.length > 1 && ["Random", go("pick_game", { game: "random" })]);
     out.at(-1).tap = () => askPick(send, () => room.state);
+    sells(true);
   }
   const up = s.table.host === s.you.id && can("settings") && s.table.status === "playing" && !midway(s) && !s.flip && !s.choosing?.yours && !deepSaid() && higher(s);
   if (up) add("deep", `Stacks are deep. Raise the blinds to ${num(up.small_blind)}/${num(up.big_blind)}?`, ["Not now", () => { sayDeep(); drawNotices(room.told); }],

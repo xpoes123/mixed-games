@@ -139,9 +139,11 @@ def both(p, need, shot):
     while t._actor().id != me: s.passive()
     s.act("fold"); p.push(); p.g.wait_for_timeout(2500); need("You pick next" in p.g.evaluate(NOTE), f"after folding: {p.g.evaluate(NOTE)!r}")
     q = next(x for x in t.people.values() if x.id != me); t.command(q.id, {"type": "sell", "hand": t.hand_id, "card": None, "amount": 5}, s.now); p.push(); p.g.wait_for_timeout(700)
-    said = p.g.evaluate(NOTE); need("sells a look" in said and "Pay 5" in said, f"the look for sale does not go first: {said!r}"); shot("both-money")
+    said = p.g.evaluate(NOTE); need("You pick next" in said, f"a look for sale covers the pick: {said!r}"); shot("both-pick")
+    n = len(p.sent); p.g.keyboard.press("Shift+Y"); p.g.wait_for_timeout(400); need(not p.sent[n:], f"Shift Y pays for what is not on the screen: {p.sent[n:]}")
+    t.command(me, {"type": "pick_game", "game": t.games[0], "bomb": False, "double": False}, s.now); p.push(); p.g.wait_for_timeout(700)
+    said = p.g.evaluate(NOTE); need("sells a look" in said and "Pay 5" in said, f"once picked, the look for sale is not there: {said!r}"); shot("both-money")
     n = len(p.sent); p.g.keyboard.press("Shift+Y"); p.g.wait_for_timeout(600); need([m["type"] for m in p.sent[n:]] == ["sell_pay"], f"Shift Y sent {p.sent[n:]}")
-    t.command(q.id, {"type": "sell_off"}, s.now) if t._sells() else None; p.push(); p.g.wait_for_timeout(700); need("You pick next" in p.g.evaluate(NOTE), f"after it: {p.g.evaluate(NOTE)!r}"); shot("both-after")
 
 
 def paid(p, need, shot):
