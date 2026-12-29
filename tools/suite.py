@@ -32,7 +32,7 @@ ROOT = Path(__file__).resolve().parent.parent
 BROWSERS, SPARE = 2600, 2000  # MB, measured: four browser steps at the same time, and what the machine keeps
 FIRST = ["tests/test_modules.py", "tests/test_seed.py", "tests/test_engine.py", "tests/test_table.py"]
 THERE, THERE_PYTHON = "data/mixed-games-test/suite", "data/mixed-games-test/venv/bin/python"
-SPEED = .6  # of a worker there, next to one here
+SPEED = .8  # of a worker there, next to one here
 PYTEST = ["--dist", "loadgroup", "--no-loadscope-reorder"]
 _config = Path.home() / ".ssh/config"
 SSH = ["ssh", "-F", str(_config) if _config.exists() else "none", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-o", "ServerAliveInterval=5"]  # -F: not the machine's own settings, which ssh refuses to read inside a sandbox, where nobody is root
