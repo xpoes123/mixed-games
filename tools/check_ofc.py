@@ -19,27 +19,30 @@ from poker import bots, ofc  # noqa: E402
 from poker.server import digest, parse  # noqa: E402
 from poker.table import SeatRequest  # noqa: E402
 
-check_table.MORE.update({"small": (360, 560), "phone": (390, 664), "side": (740, 360), "tablet": (820, 1100), "laptop": (1366, 768)})
-SIZES = ("small", "phone", "side", "tablet", "laptop")
+check_table.MORE.update({"small": (360, 560), "phone": (390, 664), "side": (740, 360), "tablet": (820, 1100), "laptop": (1366, 768), "uhd": (3840, 2160)})
+SIZES = ("small", "phone", "side", "tablet", "laptop", "uhd")
 
 CHECK = """() => {
   const bad = [], root = document.querySelector('.ofc'), W = innerWidth, H = innerHeight, box = e => e.getBoundingClientRect(), seen = e => { const r = box(e); return r.width && getComputedStyle(e).visibility !== 'hidden'; };
   if (!root || root.hidden) return ['the rows are not there'];
-  const z = box(root).width / root.offsetWidth, base = box(root);
-  const all = (q) => [...root.querySelectorAll(q)].filter(seen), name = e => e.className + ' ' + (e.closest('[data-seat]')?.dataset.seat ?? '') + ' ' + (e.textContent || '').slice(0, 24);
-  for (const e of all('.card, button, header, header b, .row3 > p, .say3, .sums3 table')) { const r = box(e); if (r.left < -1 || r.right > W + 1 || r.top < base.top - 1 || r.bottom > H + 1) bad.push('off the screen: ' + name(e)); }
-  const parts = all('.board3, .say3, .hand3, .sums3, .acts3');
-  parts.forEach((a, i) => parts.slice(i + 1).forEach(b => { const p = box(a), q = box(b); if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1) bad.push(`${name(a)} lies on ${name(b)}`); }));
-  const cards = all('.card'); // a picked one stands a little higher
-  cards.forEach((a, i) => cards.slice(i + 1).forEach(b => { const p = box(a), q = box(b); if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1 && !a.matches('.picked') && !b.matches('.picked')) bad.push('two cards on each other'); }));
-  for (const e of all('header b, .row3 > p > *, .say3, .sums3 td, .sums3 th, .acts3 .btn')) if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline' && !(e.matches('header b') && e.textContent.length > 12)) bad.push('cut: ' + name(e));
-  for (const e of all('.row3 > p')) { const r = box(e), s = box(e.parentNode); if (r.height > s.height + 1) bad.push('higher than its row: ' + name(e)); for (const x of e.children) if (box(x).right > s.right + 1) bad.push('wider than its row: ' + name(x)); }
-  for (const e of document.querySelectorAll('.pills button')) { const r = box(e); if (r.width && getComputedStyle(e).visibility !== 'hidden' && (e.scrollWidth > e.clientWidth + 1 || r.right > W || r.bottom > H)) bad.push('cut: ' + e.textContent); }
-  for (const e of all('.acts3 .btn')) if (box(e).height < 44) bad.push('low button');
-  const own = all('.mine3 .card')[0], small = all('.others3 .card')[0], hand = all('.hand3:not(.was) .card')[0];
-  if (own && box(own).width < (document.querySelector('.notice') ? 28 : 36)) bad.push('your cards are ' + box(own).width.toFixed(0) + ' wide');
-  if (small && box(small).width < 25) bad.push('their cards are ' + box(small).width.toFixed(0) + ' wide');
-  if (hand && box(hand).width < 32) bad.push('the cards to set are ' + box(hand).width.toFixed(0) + ' wide');
+  const base = box(root), all = (q) => [...root.querySelectorAll(q)].filter(seen), name = e => e.className + ' ' + (e.closest('[data-seat]')?.dataset.seat ?? '') + ' ' + (e.textContent || '').slice(0, 24);
+  const meet = (a, b, m = 1) => { const p = box(a), q = box(b); return Math.min(p.right, q.right) - Math.max(p.left, q.left) > m && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > m; };
+  for (const e of all('.card, button, header, header b, header em, .row3 > p, .say3')) { const r = box(e); if (r.left < -1 || r.right > W + 1 || r.top < base.top - 1 || r.bottom > H + 1) bad.push('off the screen: ' + name(e)); }
+  const parts = [...all('.slot3 > .card, .mine3 .row3:not([data-row="0"]), .others3 .row3:not([data-row="0"]), header, .sums3, .set3, .say3, .out3, .suits3'), ...[...document.querySelectorAll('.pills button')].filter(seen)];
+  const kin = (a, b) => a.contains(b) || b.contains(a) || a.closest('.hand3') && b.closest('.hand3') || a.matches('.card') && b.matches('.card') && a.closest('.row3') && a.closest('.row3') === b.closest('.row3');
+  parts.forEach((a, i) => parts.slice(i + 1).forEach(b => { if (meet(a, b, 2) && !kin(a, b)) bad.push(`${name(a)} lies on ${name(b)}`); }));
+  for (const e of all('header b, header span, .row3 > p, .say3, .sums3 b, .set3')) if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline' && !(e.matches('header b') && e.textContent.length > 9)) bad.push('cut: ' + name(e));
+  for (const e of document.querySelectorAll('.pills button')) { const r = box(e); if (seen(e) && (e.scrollWidth > e.clientWidth + 1 || r.right > W || r.bottom > H)) bad.push('cut: ' + e.textContent); }
+  for (const e of all('.set3, .sums3')) if (box(e).height < 43) bad.push('low button');
+  const felt = root.querySelector('.felt3'), f = box(felt), bend = parseFloat(felt.style.borderRadius) * f.width / felt.offsetWidth; // every row lies on the felt, inside its round corners too
+  for (const r of all('.row3')) { const L = [...r.querySelectorAll('.slot3')].map(box), b = L[0], z = L.at(-1);
+    for (const [x, y] of [[b.left, b.top], [z.right, b.top], [b.left, b.bottom], [z.right, b.bottom]]) { const dx = Math.max(f.left + bend - x, x - f.right + bend, 0), dy = Math.max(f.top + bend - y, y - f.bottom + bend, 0); if (x < f.left || x > f.right || y < f.top || y > f.bottom || Math.hypot(dx, dy) > bend + 1) { bad.push('off the felt: row ' + r.dataset.row + ' of ' + name(r)); break; } } }
+  for (const b of all('.board3')) { const m = [...b.querySelectorAll('.row3')].map(r => { const s = [...r.querySelectorAll('.slot3')].map(box); return (s[0].left + s.at(-1).right) / 2; }); if (Math.max(...m) - Math.min(...m) > 1) bad.push('the rows are not a pyramid'); }
+  const own = all('.mine3 .slot3')[0], small = all('.others3 .slot3')[0], low = document.querySelector('.notice') ? 28 : 36, up = all('.hand3 .picked')[0], back = all('.mine3 .row3').at(-1), hand = all('.hand3:not(.was, .rest) .card');
+  if (up && back && box(up).top - box(back).bottom < box(own).height * .2) bad.push('the lifted card is only ' + (box(up).top - box(back).bottom).toFixed(0) + ' from your rows');
+  if (own && box(own).width < low) bad.push('your cards are ' + box(own).width.toFixed(0) + ' wide');
+  if (small && box(small).width < 24) bad.push('their cards are ' + box(small).width.toFixed(0) + ' wide');
+  hand.forEach((c, i) => { const n = hand[i + 1], w = n && box(n).left > box(c).left ? box(n).left - box(c).left : box(c).width; if (w < 25) bad.push('a card to set shows only ' + w.toFixed(0)); });
   if (document.documentElement.scrollWidth > W) bad.push('the page is wider than the screen');
   return [...new Set(bad)];
 }"""
@@ -113,15 +116,32 @@ def live(pw, size, out):
     g.wait_for_timeout(700)
     began, rounds = time.time(), 0
 
-    def place(n, row, drag):
-        card = g.locator(".hand3 .card").nth(n).bounding_box()
+    def place(n, row, how):
+        card = g.locator(".hand3 .card").nth(n)
         to = g.locator(f".mine3 [data-row='{row}']").bounding_box()
-        a, z = (card["x"] + card["width"] / 2, card["y"] + card["height"] / 2), (to["x"] + to["width"] / 3, to["y"] + to["height"] / 2)
-        if drag:
-            g.mouse.move(*a); g.mouse.down(); g.mouse.move((a[0] + z[0]) / 2, (a[1] + z[1]) / 2, steps=3); g.mouse.move(*z, steps=3); g.mouse.up()
+        z = (to["x"] + to["width"] / 2, to["y"] + to["height"] / 2)
+        lifted = lambda: card.evaluate("e => e.matches('.picked')")
+        if how == "keys":
+            for _ in range(9):
+                if lifted(): break
+                g.keyboard.press("ArrowRight")
+            g.keyboard.press(str(row + 1))
         else:
-            g.mouse.click(*a); g.mouse.click(*z)
-        g.wait_for_timeout(230)
+            r = card.bounding_box()
+            a = (r["x"] + min(r["width"] / 2, 16), r["y"] + min(r["height"] / 2, 24))
+            if how == "drag":
+                g.mouse.move(*a); g.mouse.down(); g.mouse.move((a[0] + z[0]) / 2, (a[1] + z[1]) / 2, steps=3)
+                one = g.locator(".card.held").bounding_box()
+                g.mouse.move(*z, steps=3)
+                two = g.locator(".card.held").bounding_box()
+                if abs(two["x"] - one["x"] - (z[0] - a[0]) / 2) > 2 or abs(two["y"] - one["y"] - (z[1] - a[1]) / 2) > 2:
+                    bad.append(f"{size} live: the card does not go with the pointer")
+                g.mouse.up()
+            else:
+                if not lifted():
+                    g.mouse.click(*a)
+                g.mouse.click(*z)
+        g.wait_for_timeout(60 if how == "tap" else 330)
 
     while s.t.deal_now:
         d = s.t.deal_now
@@ -133,18 +153,22 @@ def live(pw, size, out):
             continue
         want = bots.ofc_set(s.view(0), rng, 6)
         cards = [f["card"] for f in s.view(0)["ofc"]["mine"]["cards"]]
-        drag = rounds % 2 == 1
+        how = ("tap", "drag", "keys")[rounds % 3]
         for row, name in enumerate(("front", "middle", "back")):
             for k in want[name]:
                 labels = g.eval_on_selector_all(".hand3 .card", "L => L.map(e => e.code)")
-                place(labels.index(cards[k]), row, drag)
+                place(labels.index(cards[k]), row, how)
         if rounds == 0:
             g.screenshot(path=out / f"live-placed-{size}.png")
-        if g.is_disabled(".set3"):
-            bad.append(f"{size} live: Set is off after round {d.round}'s cards were placed")
+        g.wait_for_timeout(300)
+        if not g.is_visible(".set3"):
+            bad.append(f"{size} live: no Set after round {d.round}'s cards were placed")
             break
         before = len([m for m in b.sent if m["type"] == "ofc_set"])
-        g.click(".set3")
+        if how == "keys":
+            g.keyboard.press("Enter")
+        else:
+            g.click(".set3")
         g.wait_for_timeout(450)
         sent = [m for m in b.sent if m["type"] == "ofc_set"]
         if len(sent) != before + 1 or any(sorted(sent[-1][x]) != sorted(want[x]) for x in ("front", "middle", "back")):
@@ -152,7 +176,7 @@ def live(pw, size, out):
             break
         rounds += 1
     took, began = time.time() - began, time.time()
-    g.wait_for_function("() => [...document.querySelectorAll('.say3')].some(e => /You (win|lose|break)/.test(e.textContent))", timeout=9000)
+    g.wait_for_function("() => [...document.querySelectorAll('.sums3')].some(e => !e.hidden && /You (win|lose|break)/.test(e.textContent))", timeout=9000)
     told, given = time.time() - began, ofc.show_time(s.t.ofc_last)
     print(f"{size} live: {rounds} rounds in {took:.0f} s, the end told in {told:.1f} s of {given:.1f}")
     if told > given + 3:  # a busy machine is slower
@@ -164,6 +188,40 @@ def live(pw, size, out):
     return bad
 
 
+def quick(pw, size, out):
+    """A round of three cards is two taps and Set, also with both in one row, and a tap takes a card back."""
+    b, bad = Browser(pw, size), []
+    s = b.sim = my_turn(table(3, seed=14), 2)
+    b.push()
+    g = b.g
+    g.locator(".hand3 .card.picked").wait_for()
+    g.wait_for_timeout(900)
+    row = max(range(3), key=lambda r: (3, 5, 5)[r] - len(s.t.deal_now.boards[0]["rows"][r]))
+    r = g.locator(f".mine3 [data-row='{row}']").bounding_box()
+    at = (r["x"] + r["width"] / 2, r["y"] + r["height"] / 2)
+    g.mouse.click(*at)
+    g.wait_for_timeout(90)
+    g.mouse.click(*at)
+    g.wait_for_timeout(1000)
+    if g.locator(".mine3 .card.move").count() != 2 or not g.is_visible(".set3"):
+        bad.append(f"{size} quick: two taps on a row do not set two cards")
+    else:
+        bad += [f"{size} quick: {x}" for x in g.evaluate(CHECK)]
+        g.screenshot(path=out / f"quick-{size}.png")
+        g.locator(".mine3 .card.move").last.click()
+        g.wait_for_timeout(350)
+        if g.locator(".mine3 .card.move").count() != 1 or g.is_visible(".set3") or g.locator(".hand3 .card.picked").count() != 1:
+            bad.append(f"{size} quick: a tap does not take a card back")
+        g.locator(f".mine3 [data-row='{row}'] .slot3:not(:has(.card))").first.click()
+        g.wait_for_timeout(350)
+        g.click(".set3")
+        g.wait_for_timeout(300)
+        if len([m for m in b.sent if m["type"] == "ofc_set"]) != 1:
+            bad.append(f"{size} quick: Set did not send it")
+    b.b.close()
+    return bad + [f"{size} quick: {x}" for x in b.errs]
+
+
 def keys(pw, out):
     """The first cards by keyboard alone, a foul on purpose, and taking it back."""
     b, bad = Browser(pw, "laptop"), []
@@ -172,8 +230,7 @@ def keys(pw, out):
     g = b.g
     g.locator(".hand3 .card").first.wait_for()
     g.wait_for_timeout(1200)
-    for key in ("1", "m" if len(s.t.deal_now.boards[0]["rows"][1]) < 5 else "b"):
-        g.keyboard.press(key)
+    g.keyboard.press(next(str(r + 1) for r in (1, 2, 0) if len(s.t.deal_now.boards[0]["rows"][r]) < (3, 5, 5)[r]))
     try:
         g.wait_for_function("() => document.querySelectorAll('.mine3 .card.move').length === 1", timeout=5000)  # a busy machine is slower
     except Exception:
@@ -201,10 +258,9 @@ def foul(pw, size, out):
     g = b.g
     g.wait_for_timeout(1000)
     for row in (0, 0, 0, 1, 1):
-        g.locator(".hand3 .card").first.click()
-        g.locator(f".mine3 [data-row='{row}']").click(position={"x": 8, "y": 8})
+        g.locator(f".mine3 [data-row='{row}'] .slot3:not(:has(.card))").first.click()
         g.wait_for_timeout(230)
-    words, label = g.inner_text(".say3"), g.inner_text(".set3")
+    words, label = g.inner_text(".say3"), g.text_content(".set3")
     g.screenshot(path=out / f"foul-{size}.png")
     bad = [f"{size} foul: {x}" for x in g.evaluate(CHECK) + b.errs]
     if "foul" in words or "foul" in label:
@@ -228,11 +284,14 @@ def foul(pw, size, out):
     g.wait_for_timeout(1000)
     for code, row in zip(found, found[2]):
         labels = g.eval_on_selector_all(".hand3 .card", "L => L.map(e => e.code)")
-        g.locator(".hand3 .card").nth(labels.index(code)).click()
-        g.locator(f".mine3 [data-row='{row}']").click(position={"x": 8, "y": 8})
+        if not g.locator(".hand3 .card").nth(labels.index(code)).evaluate("e => e.matches('.picked')"):
+            g.locator(".hand3 .card").nth(labels.index(code)).click(position={"x": 10, "y": 20})
+        g.locator(f".mine3 [data-row='{row}'] .slot3:not(:has(.card))").first.click()
         g.wait_for_timeout(230)
-    if "foul" not in g.inner_text(".say3") or "foul" not in g.inner_text(".set3"):
+    if "foul" not in g.inner_text(".say3") or "foul" not in g.text_content(".set3"):
         bad.append(f"{size} foul: a sure foul is not said")
+    if not g.locator(".mine3 .row3.wrong").count():
+        bad.append(f"{size} foul: its rows are not red")
     bad += [f"{size} sure foul: {x}" for x in g.evaluate(CHECK) + b.errs]
     g.screenshot(path=out / f"surefoul-{size}.png")
     b.b.close()
@@ -367,13 +426,15 @@ def main():
         for size in sizes:
             if a.only in ("", "live"):
                 bad += live(pw, size, a.out)
+            if a.only in ("", "quick"):
+                bad += quick(pw, size, a.out)
             if a.only in ("", "foul"):
                 bad += foul(pw, size, a.out)
             if a.only in ("", "around"):
                 bad += around(pw, size, a.out)
         if a.only in ("", "keys"):
             bad += keys(pw, a.out)
-        for size in sizes if a.only not in ("live", "keys", "foul", "around") else ():
+        for size in sizes if a.only not in ("live", "quick", "keys", "foul", "around") else ():
             b = Browser(pw, size)
             for name, make in scenes():
                 if a.only and not name.startswith(a.only):

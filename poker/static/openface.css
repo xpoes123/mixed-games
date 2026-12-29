@@ -13,8 +13,6 @@
 #openface .after { grid-row: 3; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 16px; padding: 6px 10px 10px; }
 #openface .after p { margin: 0; font-size: 14px; line-height: 19px; }
 #openface .after .btn { min-height: 44px; }
-#openface .play:has(.after:not([hidden])) .acts3 { display: none; }
-#openface .play:has(.after:not([hidden])) .tray3 { padding-bottom: 0; }
 @media (orientation: landscape) and (max-height: 480px) {
   #openface .after { flex-wrap: nowrap; padding: 2px 10px 6px; }
   #openface .after p { min-width: 0; }

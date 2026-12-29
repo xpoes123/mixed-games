@@ -759,7 +759,7 @@ function noticesFor(s) {
     if (no.length) add(`said-${terms}`, `${SIDE[game]} ${s.sides.on.includes(game) ? "stops" : "does not start"}: ${names(no)} ${no.length > 1 ? "are" : "is"} not in.`, ["Turn it off", off], ["Ask again", go("side_ask", { terms }), "white"]);
     else if (open.length && !s.sides.on.includes(game)) add(`said-${terms}`, `${SIDE[game]} starts when ${names(open)} ${open.length > 1 ? "have" : "has"} said yes.`);
   }
-  const lines = room.first.get(s);
+  const lines = !s.ofc && room.first.get(s); // those rows say it themselves
   if (lines) out.push({ key: "first", words: lines.join(" "), lines, actions: [], tap: () => { room.first.done(); drawNotices(room.told); } });
   return out;
 }

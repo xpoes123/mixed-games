@@ -89,8 +89,8 @@ async def set_one(p, page) -> None:
     for row, name in enumerate(("front", "middle", "back")):
         for k in want[name]:
             there = await page.locator(".hand3 .card").evaluate_all("L => L.map(e => e.code)")
-            await page.locator(".hand3 .card").nth(there.index(have["cards"][k]["card"])).click()
-            await page.locator(f".mine3 [data-row='{row}']").click(position={"x": 8, "y": 8})
+            await page.locator(".hand3 .card").nth(there.index(have["cards"][k]["card"])).click(position={"x": 10, "y": 18})
+            await page.locator(f".mine3 [data-row='{row}'] .slot3:not(:has(.card))").first.click()
             await asyncio.sleep(.22)
     await page.locator(".set3").click()
     await p.until("the cards to count", lambda s: not (x := mine(p)) or not x["hand"]["mine"] or not x["hand"]["mine"]["now"] or x["hand"]["mine"]["round"] != have["round"], 8)

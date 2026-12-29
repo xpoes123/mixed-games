@@ -854,8 +854,8 @@ async def openface(w: World) -> str:
         for row, name in enumerate(("front", "middle", "back")):
             for k in want[name]:
                 there = await p.page.locator(".hand3 .card").evaluate_all("L => L.map(e => e.code)")
-                await p.page.locator(".hand3 .card").nth(there.index(mine["cards"][k]["card"])).click()
-                await p.page.locator(f".mine3 [data-row='{row}']").click(position={"x": 8, "y": 8})
+                await p.page.locator(".hand3 .card").nth(there.index(mine["cards"][k]["card"])).click(position={"x": 10, "y": 18})
+                await p.page.locator(f".mine3 [data-row='{row}'] .slot3:not(:has(.card))").first.click()
                 await asyncio.sleep(.25)
         await p.page.locator(".set3").click()
         await p.until("the cards to count", lambda s: not ((s["ofc"] or {}).get("mine") or {}).get("now") or s["ofc"]["mine"]["round"] != mine["round"], 5)
@@ -869,7 +869,7 @@ async def openface(w: World) -> str:
     for p in people:
         mine = next(x for x in over["players"] if x["person"] == p.state["you"]["id"])
         if mine["result"]["bankroll"]:
-            await expect(p.page.locator(".ofc .say3")).to_contain_text("from your bankroll", timeout=10_000)
+            await expect(p.page.locator(".ofc .sums3")).to_contain_text("from your bankroll", timeout=10_000)
         if not mine["stack"]:  # also who lost exactly what they had
             below, notice = p.page.locator(".pills .buy"), p.page.locator(".notice").filter(has_text="You are out of chips.")
             await expect(below.or_(notice).first).to_be_visible(timeout=10_000)
