@@ -205,7 +205,7 @@ def test_a_draw_ends_the_offer_and_what_was_shown(draw):
     p = next(x for x in t.people.values() if x is not q)
     sell(t, q), pay(t, p, q)
     now = NOW + SELL_WAIT
-    sell(t, q, card=1, now=now)
+    sell(t, q, card=view(t, q)["you"]["sell"]["cards"][0], now=now)  # not the one that was sold
     n = t.seen["sold"]
     move(t, "draw", now, cards=draw)
     if draw:
