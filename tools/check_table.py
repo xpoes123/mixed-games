@@ -369,6 +369,18 @@ def layout(a):
                         bad |= {f"{label}{' twice' * (v > 5)}, {cards} cards, {unit}: {x}" for x in found}
                         if v % 6 == 1 and unit == "chips" and label in shots or found and unit == "chips":
                             p.g.screenshot(path=f"{out}/{name}{'-panel' if panel else ''}{'-cents' if cents else ''}-{f'tesseract-{cards}' if square == 'tesseract' else f'square-{cards}' if square else cards}-{label.replace(' ', '-')}{'-twice' * (v > 5)}{'-BAD' if found else ''}.png")
+                if square or cards != 4 or unit == "bb" or cents: continue
+                s = Sim(game=game, stacks=[88000] * 6)
+                [s.passive() for _ in range(6)]
+                for many in (3, 4, 5):  # chance seldom makes this: many side pots, and the upper seats bet
+                    state = s.view()
+                    state["version"] = p.version = p.version + 1
+                    state["hand"]["pots"] = [{**state["hand"]["pots"][0], "amount": x} for x in [1800, 2000, 1240, 1100, 900][:many]]
+                    for x in state["hand"]["players"]: x["bet"] = 1100 if x["seat"] in (2, 4) else 0
+                    p.still(state)
+                    found = p.g.evaluate(MEASURE, state)
+                    bad |= {f"{many} pots and bets: {x}" for x in found}
+                    if many == 5 or found: p.g.screenshot(path=f"{out}/{name}{'-panel' if panel else ''}-{many}-pots.png")
             errs = p.errs
             p.b.close()
             bad |= {"page error: " + e for e in errs}
@@ -537,7 +549,7 @@ def runs(a):
         p.still(before); p.sim = s; p.catch_up(); s.t.deadline = s.now + 10; p.push(); g.wait_for_timeout(4500); v = s.view()
         right(want, 1.01, "question"); match(v, "question")
         need(g.is_visible(".once") and g.is_visible(".twice") and not g.is_visible(".a.fold"), "the question has no buttons")
-        need(re.match(r"Run it twice\? \d$", ev(text)), "no countdown: " + ev(text)); g.screenshot(path=f"{out}/{name}-{game}-ask.png")
+        need(re.match(r"Run it twice\? \d" + (r" \d from \S+, .+ to \S+$" if game == "pass49" else "$"), ev(text)), "no countdown: " + ev(text)); g.screenshot(path=f"{out}/{name}-{game}-ask.png")
         g.keyboard.press("2"); g.wait_for_timeout(150)
         need(p.sent and p.sent[-1].get("type") == "run_twice" and p.sent[-1].get("yes") is True and p.sent[-1].get("turn_id"), f"key 2 does not say yes: {p.sent[-1:]}")
         need(not g.is_visible(".twice") and ev(text).startswith("Waiting: run it twice?"), "the answer does not put the question away")
@@ -597,7 +609,9 @@ def boards(a):
         bad += ["page error: " + e for e in p.errs]; p.b.close(); p = Browser(pw, name); g, ev = p.g, p.g.evaluate  # another table, another clock
         s = p.sim = Sim(3, game, stacks=[2000] * 3)
         while s.t.hand and not s.t.hand.done: before = s.view(); s.passive()
-        p.still(before); g.wait_for_timeout(300); s.now += 1; p.push()
+        p.still(before); g.wait_for_timeout(300); s.now += 1
+        ev("()=>{const L=window.saidAt=[],m=document.querySelector('.msg'),f=()=>{const t=m.matches('.on')?m.textContent:'';if(!L.length||L.at(-1)[0]!=t)L.push([t,performance.now()])};f();new MutationObserver(f).observe(m,{childList:true,subtree:true,characterData:true,attributes:true})}")
+        p.push()
         names = {"high": "High", "low": "Low", "omaha": "Omaha", "holdem": "Hold'em", "draw": "Draw", "bacc": "Bacc", "blackjack": "Blackjack"}
         kinds = parts_of(game)
         own = {k: x for k, x in {"draw": "Draw", "points": titled(game, "points"), "few": "Low", "bacc": "Bacc", "blackjack": "Blackjack"}.items() if alone(game, k)}  # needs no board: said once, last
@@ -605,8 +619,10 @@ def boards(a):
         heard, quiet = [], time.monotonic() + 9
         while time.monotonic() < quiet:
             if (text := ev(said)) and text not in heard and ": " in text:
-                heard.append(text); quiet = time.monotonic() + 4; g.wait_for_timeout(700); need(ev(said) == text, f"{text}: gone after 0.7 s"); g.screenshot(path=f"{out}/{name}-{game}-told-{len(heard)}.png"); bad += [f"{text}: {x}" for x in ev(OVER_ROW) if x != "nothing in the middle" or "bust" not in text and len(heard) <= len(want)]
+                heard.append(text); quiet = time.monotonic() + 4; g.wait_for_timeout(700); g.screenshot(path=f"{out}/{name}-{game}-told-{len(heard)}.png"); bad += [f"{text}: {x}" for x in ev(OVER_ROW) if x != "nothing in the middle" or "bust" not in text and len(heard) <= len(want)]
             g.wait_for_timeout(50)
+        times = ev("window.saidAt")  # by the clock of the page: a slow machine reads a line here when it is nearly over
+        for (text, at), (_, end) in zip(times, times[1:]): need(text not in heard or end - at > 700, f"{text}: gone after {(end - at) / 1000:.1f} s")
         need(len(heard) == len(want) + 1 and all(map(str.startswith, heard, want)) and re.match(r"\w.* (wins?|scoops?)( [\d½¼¾]+ of \d)?: [\d,.]+$", heard[-1]), f"told {heard}")
         g.wait_for_timeout(700); check("paid", s.view())
         bad += ["page error: " + e for e in p.errs]; p.b.close()

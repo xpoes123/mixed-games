@@ -232,7 +232,7 @@ export function settingsView(send, now, go, keysOpen) {
     return { ...f, key, on, label };
   };
   const switches = {
-    double: flip("double", "Double board"), house: flip("house", "Blackjack and baccarat"), side_bets: flip("side_bets", "The bank may allow side bets"), twice: flip("run_twice", "Run it twice", "ask", "off"), straddle: flip("straddle", "Straddles"),
+    double: flip("double", "Double board"), house: flip("house", "Blackjack and baccarat"), openface: flip("openface", "Challenges to open-face beside the game"), side_bets: flip("side_bets", "The bank may allow side bets"), twice: flip("run_twice", "Run it twice", "ask", "off"), straddle: flip("straddle", "Straddles"),
     roll: flip("roll", "Roll for the last call", "ask", "off"), throws: flip("throws", "Emotes, pictures, throwing things"), sweat: flip("sweat", "Show cards to who has folded"), see: flip("pay_to_see", "Pay to see cards"), jokers: flip("ofc_jokers", "Two jokers in open-face"),
     watch: flip("watch", "Let people watch", true, false, () => now().watchers.length > 0 && ask({ title: "Send away who is watching?", ok: "Send away", danger: true,
       body: `${now().watchers.map((w) => w.name).join(", ")} would have to go.`, onOk: async () => { await send("settings", { watch: false }); said(); } })),
@@ -261,7 +261,7 @@ export function settingsView(send, now, go, keysOpen) {
     chipsHead, block(line.buyin, line.credit, line.rake),
     deal, block(modes[2], line.who, line.bomb, modes[0], switches.double, switches.straddle),
     bankHead, block(switches.house, modes[3], switches.side_bets),
-    el("h3", {}, "Open-face"), block(modes[4], line.ofc, switches.jokers),
+    el("h3", {}, "Open-face"), block(modes[4], line.ofc, switches.jokers, switches.openface),
     el("h3", {}, "All in and showdown"), block(switches.twice, modes[1], switches.roll, switches.sweat, switches.see),
     el("h3", {}, "Table and people"), block(line.name, line.time, lock, switches.watch, switches.throws))));
   // A co-host lets people in and answers for chips; the flips are theirs too. Nothing else is shown to them.
@@ -403,7 +403,7 @@ export function settingsView(send, now, go, keysOpen) {
     const words = says(t, Object.keys(GAMES).length, shortName), LATER = "Starts with the next hand";
     for (const [id, [, keys]] of Object.entries(PAGES)) line[id].set(words[id], waits(s, id === "who" ? keys.filter((k) => !line[k] && !switches[k]) : keys) ? LATER : "");
     const two = t.games.filter(doubles), one = t.games.filter((g) => !doubles(g)).map((g) => shortName(g)), dealer = dealersChoice(t);
-    const about = { double: dealer ? "The button may ask for it. Half the pot on each" : `Half the pot on each${one.length ? `. Not in ${one.join(" or ")}` : ""}`, house: "The button may be the bank", jokers: "Each is the card that is best for its row", side_bets: "On pairs and the like. They cost more than the game itself", twice: "Asks when players are all in",
+    const about = { double: dealer ? "The button may ask for it. Half the pot on each" : `Half the pot on each${one.length ? `. Not in ${one.join(" or ")}` : ""}`, house: "The button may be the bank", jokers: "Each is the card that is best for its row", openface: "In a tab of its own, from the bankroll. The poker game goes on", side_bets: "On pairs and the like. They cost more than the game itself", twice: "Asks when players are all in",
       roll: "Anybody facing a bet on the river may open everybody's hand and let a number decide. Nobody is asked.", watch: "You approve each of them. They see only what is open to the whole table." };
     for (const [id, x] of Object.entries(switches)) x.set(t[x.key] === x.on, waits(s, [x.key]) ? LATER : about[id]);
     for (const m of modes) { if (!(m.node.hidden = !(m.key in t))) m.set(t[m.key], waits(s, [m.key]) ? LATER : m.key === "ofc" ? t.ofc === "on" && !dealer ? "Only with dealer\u2019s choice" : "For 2 or 3 players" : ""); }

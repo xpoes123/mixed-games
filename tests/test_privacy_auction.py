@@ -8,6 +8,7 @@ import time
 import pytest
 
 from poker import bots
+from poker import table as table_mod
 from poker.table import Clock, Table
 from test_gamelog import cards_in
 from test_privacy_hands import Referee
@@ -207,6 +208,66 @@ def test_an_older_version_can_load_the_table():
         assert "auctionplo" not in state["games"] + (state["new_settings"].get("games") or [])
 
 
+def refuses(ref, m):
+    """A state from when the picks are turned over and there is still betting: the referee takes none of the others' picks in it, nor the one left over, in any way."""
+    hid, turn, seat = m["hand"]["hand"], m["hand"]["turn"], m["you"].get("seat")
+    m = json.loads(json.dumps(m)) | {"history": []}
+    ref.check_frame(json.dumps(m), seat)
+    hidden = ref.lots[hid][0] - ref.held[hid][turn].get(seat, set()) - ref.board[hid][turn]
+    assert len(hidden) >= len(m["hand"]["players"]) - (seat is not None)
+    faces = {card: {"card": card, "deck": 0, "i": ref.order[hid].index(card), "salt": salt} for salt, card in ref.secret[hid].items() if card in hidden}
+    for card, face in faces.items():
+        for text in (card, face["salt"]):
+            with pytest.raises(AssertionError, match="not theirs to see"):
+                ref.check_frame(json.dumps(m | {"log": [{"at": 1, "text": text}]}), seat)
+        for s in m["hand"]["players"]:  # at the seat, and with the state saying that it is all in and shown
+            if card in ref.held[hid][turn][s["seat"]]:
+                for more in ({}, {"to_act": None}):
+                    players = [x | {"shown": True, "cards": [face, *x["cards"][1:]]} if x is s else x for x in m["hand"]["players"]]
+                    with pytest.raises(AssertionError):
+                        ref.check_frame(json.dumps(m | {"hand": m["hand"] | more | {"players": players}}), seat)
+
+
+@pytest.mark.parametrize("game", ["auction", "auctionplo", "auctionbacc"])
+def test_the_referee_knows_from_when_a_roll_has_opened_a_hand(game, monkeypatch):
+    """What lies open at the end of a hand was still secret before. And it sees a server that turns the hands up too soon."""
+    ref = Referee()
+    ref.watch(monkeypatch)
+    t = start(game, roll="ask")
+    for s in list(t.dealt):
+        bid(t, s, 5)
+    now = pick_all(t, NOW)
+    t.tick(now := t.deadline)
+    views = []
+
+    def look():
+        views.extend(json.loads(json.dumps({"type": "state"} | v)) for v in everything(t, now).values())
+    look()
+    while not t.hand.last_call:
+        legal = t.hand.legal()
+        if t.hand.street == len(t.hand.rules["streets"]) - 1 and legal["check"] and legal.get("raise"):
+            move(t, "bet", now, amount=legal["raise"]["min"])
+        elif legal.get("draw"):
+            move(t, "draw", now, cards=[])
+        else:
+            move(t, "check" if legal["check"] else "call", now)
+        look()
+    hid, real = t.hand_id, table_mod.Hand._cards_for
+    with monkeypatch.context() as m:  # a real leak: every hand lies open to everybody, and nothing says so
+        m.setattr(table_mod.Hand, "_cards_for", lambda hand, i, viewer, show=False: real(hand, i, viewer, True))
+        for v in everything(t, now).values():
+            with pytest.raises(AssertionError):
+                ref.check_frame(json.dumps({"type": "state"} | v), v["you"]["seat"])
+    p = t._actor()
+    t.command(p.id, {"type": "roll_offer", "hand": hid, "turn_id": t.turn_id, "call": 50}, now)
+    assert ref.shown[hid].keys() == set(t.dealt) and len(views) >= 12
+    for v in views:
+        refuses(ref, v)
+    for v in everything(t, now).values():  # and now they are open
+        ref.check_frame(json.dumps({"type": "state"} | v), v["you"]["seat"])
+        assert all(v["history"][-1]["shown"].get(str(s)) or next(x for x in v["history"][-1]["players"] if x["seat"] == s)["shown"] for s in t.dealt)
+
+
 def test_over_real_sockets(tmp_path, monkeypatch):
     """A watcher, a stranger and somebody who keeps losing the connection. Every frame past the referee."""
     ref, rng = Referee(), random.Random(3)
@@ -235,6 +296,8 @@ def test_over_real_sockets(tmp_path, monkeypatch):
                 wait_for(lambda: p.closed)
                 p.open()
                 stranger.http("GET", f"/api/t/{players[0].code}")
+            for r in st["rebuys"]:  # else nobody is dealt in once one of them has all the chips
+                players[0].send("rebuy_answer", person=r["person"], ok=True)
             for p in players:
                 if question := bots.asked(p.state):
                     reply = bots.reply(p.state, rng)
@@ -254,16 +317,14 @@ def test_over_real_sockets(tmp_path, monkeypatch):
                 n += 1
     assert n > 200 and not any('"card"' in x for x in stranger.got)
     # The referee can fail: a pick of somebody else, in a state from after they were turned over; and somebody else's bid.
-    for m in [m for m in players[1].states if m["hand"] and not m["hand"]["done"]]:
-        a, hid = m["hand"].get("auction"), m["hand"]["hand"]
-        if a and a["phase"] == "over":
-            mine = ref.held[hid][m["hand"]["turn"]][m["you"]["seat"]]
-            for card in ref.lots[hid][0] - mine - ref.board[hid][m["hand"]["turn"]]:
-                with pytest.raises(AssertionError):
-                    ref.check_frame(json.dumps(m | {"history": [], "log": [{"at": 1, "text": card}]}), m["you"]["seat"])
-            break
-    else:
-        raise AssertionError("no hand after the auction")
+    # In every hand, also where a roll, money or an all-in opens them later: while there is still betting nobody has seen them again.
+    hands = {}
+    for m in players[1].states:
+        if m["hand"] and "auction" in m["hand"] and m["hand"]["auction"]["phase"] == "over" and m["hand"]["to_act"] is not None and not m["shown"] and not m["sweats"]:
+            hands.setdefault(m["hand"]["hand"], m)
+    assert hands, "no hand after the auction"
+    for m in hands.values():
+        refuses(ref, m)
     m = next(m for m in players[1].states if "bid" in m and not m["hand"]["auction"]["said"])
     with pytest.raises(AssertionError):
         ref.check_frame(json.dumps(m | {"bid": {**m["bid"], "yours": 1}}), m["you"]["seat"])

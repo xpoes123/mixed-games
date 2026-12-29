@@ -134,7 +134,7 @@ The person keeps seat, chips, cards and role. The old device is signed out at on
 Routes 1 and 2 work in the middle of a hand. On a browser that already has a seat at this table both give `already_member`.
 
 ### Pages
-`GET /`, `GET /t/{code}` (the same page for every code, real or not), `/static/*`.
+`GET /`, `GET /t/{code}` (the same page for every code, real or not), `GET /t/{code}/openface` (likewise, see Open-face matches), `/static/*`.
 CSP is `default-src 'self'`: no inline script or style, no `style="..."` attributes in HTML, no outside fonts or images, no `data:`
 images. Setting `element.style.x` from a script is allowed.
 
@@ -367,6 +367,28 @@ All five in round 1, two of three later, 13 in Fantasyland. Errors: `stale`, `fo
 `state.fantasyland`: `[{"person", "cards"}]`, who has it in their next hand of open-face. `state.ofc_past`: the last 10 hands, `{"hand", "at", "point", "jokers", "button", "pairs", "players": [{"seat", "person", "name", "fantasy", "result"}], "steps": [{"seat", "round", "rows": [cards]}]}`.
 
 
+### Games beside the table
+Each has a page of its own, `/t/{code}/{name}`, the same for every code, on the same socket and state. `you.held` is what you have bound in all of them, for you alone: it counts as bought in for `you.limit` and `you.credit`, and is free again or on your ledger line when the game says so. For the server see `poker/beside.py`.
+
+### Open-face matches
+On `/t/{code}/openface`, two or three people, several hands. Rules and money: Matches in docs/OFC.md. Settings `openface` (`true` or `false`), also for a new table. Nothing here waits for a hand at the table.
+- **`openface_ask`** `{"id": 60, "type": "openface_ask", "to": ["c96fe4c7b93eb33c"], "terms": {"point": 5, "stop": 100, "jokers": false}}`: challenge one or two people. `stop`: the stop loss in points, 10 to 1000. To join a match that runs, `match` in place of both: `{"id": 61, "type": "openface_ask", "match": "5b0c9f7e21d4a836"}`; both players have to agree.
+  Errors: `face_busy` (you play or have asked already), `face_taken` (one of them plays), `face_wait` (one of them said no), `own_limit`, `invalid`, `stale`, `illegal` (switched off, full, or a point worth too much).
+- **`openface_answer`** `{"id": 62, "type": "openface_answer", "ask": "8a0c9f7e21d4a836", "ok": true}`: the match begins, or they join from the next hand, with the last yes. One no ends it. Errors: `stale`, `face_busy`, `own_limit`, `illegal`.
+- **`openface_cancel`** `{"id": 63, "type": "openface_cancel", "ask": "8a0c9f7e21d4a836"}`: take your own back. Errors: `stale`.
+- **`openface_set`** `{"id": 64, "type": "openface_set", "match": "5b0c9f7e21d4a836", "hand": "8066b58c309b3501", "round": 1, "front": [0], "middle": [1, 4], "back": [2, 3]}`: as `ofc_set`, in your match. Errors: `stale`, `not_your_turn`, `illegal`.
+- **`openface_leave`** `{"id": 65, "type": "openface_leave", "match": "5b0c9f7e21d4a836", "on": true}`: leave after this hand, between two hands at once. `false` takes it back. Errors: `stale`.
+
+`state.openface`: `null` or `{"matches": [...]}`, the same for everybody at the table and who watches it, but `hand.mine`. One that is over stays for half an hour, or until its players begin another. Each:
+`{"match", "point", "stop", "jokers", "number": hands so far, "hand", "running": is it being played, "people", "joining": [{"person", "name"}], "waiting": [{"person", "deadline"}], "next": when the next hand is dealt or null, "over": {"why", "by": person or null} or null}`
+- `hand` is as `state.ofc`, without `stack`. `people`: `[{"person", "name", "points", "net": chips, "fantasy": cards in their next hand or 0, "leaving"}]`, `points` and `net` for the match so far.
+- `why`: `stop`, `left`, `away` (did not set a card in a whole hand), `done` (the game was ended), `off` (switched off), `closed`, `fault`.
+
+`you.openface`, for you alone, `null` when it is switched off: `{"open": can a match begin, "match": the one you play in or join, "turn", "asks": what you are asked, "sent": what you asked or null, "wait": [{"person", "until"}] whom you may not ask yet, "left": what your own limit leaves or null, "usual": {"point", "stop", "jokers"}, "worst": the most points a hand can cost against one and against two}`.
+An ask: `{"ask", "by": {"person", "name"}, "to": [the same], "yes": [person], "point", "stop", "jokers", "match": to join, or null, "until"}`. That somebody's limit was too small is told to them alone.
+
+**A table with nothing but matches.** `POST /api/tables` with `"only": {"point": 5, "stop": 100, "jokers": false}`, the usual terms there. `state.table.only` and the `only` of `GET /api/t/{code}` have them, else they are not there. Nobody has a stack, no hand is dealt, and commands for the poker game are `illegal`. The host may `finish` though it never started.
+
 **`runs`** `{"id": 43, "type": "runs", "always": "once"}`: your answer to "Run it twice?" from now on: `ask`, `once` or `twice`. At any time; while it is asked, it answers too. The table keeps it, so it counts while you are disconnected. `illegal` when the host has `run_twice` off and nothing is being asked.
 `you.runs` is your own, `null` if you never said it at this table; nobody else is told before it is used.
 
@@ -596,9 +618,9 @@ If your connection is slow, states in between are skipped. For animation and sou
            "stakes": {"small_bet": 20, "ante": 4, "bring_in": 5, "small_blind": 5, "big_blind": 10},
            "games": ["nlhe"], "rotate_every": 6, "run_twice": "ask", "roll": "ask", "peel": "big", "choice": "off", "draw": "game", "even": false, "drawn": null,
            "act_seconds": 30, "pick_seconds": 30, "bank_seconds": 60, "bank_hands": 20, "bomb": 0, "bomb_dice": "off", "double": false, "straddle": false,
-           "house": false, "ofc": "off", "ofc_point": 5, "ofc_jokers": false, "house_wait": 3, "side_bets": false, "bounty_card": 0, "hot_streak": 0, "side": "off", "side_amount": 0, "squids": 0, "rake": 0, "rake_cap": 0, "throws": true, "sweat": true, "build": "host", "pay_to_see": true, "watch": true, "flips": true, "credit": 0, "names": {}, "buy_min": 0, "buy_max": 0, "match": true, "game": "nlhe", "next_game": "nlhe", "hands_left": 6},
- "you": {"id": "9c40d0b4f9c16bb9", "seat": 0, "sitting_out": false, "has_pin": true, "limit": null, "credit": null, "pick": null, "pick_next": false, "straddle": false, "runs": null, "going": null, "likes": null, "bounty_card": null, "top_up": null, "bought": null, "flip_wait": null, "put_out": null,
-         "can": ["act", "roll_offer", "roll_answer", "run_twice", "peel", "peel_turn", "runs", "choose_game", "house_open", "house_bet", "house_act", "ofc_open", "ofc_set", "like", "flip_join", "flip_start", "flip_cancel", "sit_out", "sit_in", "leave", "watch", "show", "rabbit", "chat", "throw", "emote", "picture", "sweat", "move", "move_answer", "set_pin", "rebuy", "rebuy_cancel", "side_answer", "bankroll", "approve", "decline",
+           "house": false, "ofc": "off", "ofc_point": 5, "ofc_jokers": false, "openface": true, "house_wait": 3, "side_bets": false, "bounty_card": 0, "hot_streak": 0, "side": "off", "side_amount": 0, "squids": 0, "rake": 0, "rake_cap": 0, "throws": true, "sweat": true, "build": "host", "pay_to_see": true, "watch": true, "flips": true, "credit": 0, "names": {}, "buy_min": 0, "buy_max": 0, "match": true, "game": "nlhe", "next_game": "nlhe", "hands_left": 6},
+ "you": {"id": "9c40d0b4f9c16bb9", "seat": 0, "sitting_out": false, "has_pin": true, "limit": null, "credit": null, "pick": null, "pick_next": false, "straddle": false, "runs": null, "going": null, "likes": null, "bounty_card": null, "top_up": null, "bought": null, "flip_wait": null, "put_out": null, "held": 0, "openface": {"open": true, "match": null, "turn": false, "asks": [], "sent": null, "wait": [], "left": null, "usual": {"point": 5, "stop": 100, "jokers": false}, "worst": [103, 206]},
+         "can": ["act", "roll_offer", "roll_answer", "run_twice", "peel", "peel_turn", "runs", "choose_game", "house_open", "house_bet", "house_act", "ofc_open", "ofc_set", "openface_ask", "openface_answer", "openface_cancel", "openface_set", "openface_leave", "like", "flip_join", "flip_start", "flip_cancel", "sit_out", "sit_in", "leave", "watch", "show", "rabbit", "chat", "throw", "emote", "picture", "sweat", "move", "move_answer", "set_pin", "rebuy", "rebuy_cancel", "side_answer", "bankroll", "approve", "decline",
                  "rebuy_answer", "bankroll_answer", "start", "pause", "put_out", "put_in", "kick", "set_stack", "merge", "unmerge", "settings", "docket", "side_ask", "transfer", "cohost", "lock", "unlock_pin"],
          "sides": [], "move_request": null},
  "people": [{"id": "9c40d0b4f9c16bb9", "name": "Maya", "seat": 0, "stack": 1000, "picture": null, "sitting_out": false, "away": false, "connected": true, "left": false, "bank": 60},
@@ -609,7 +631,7 @@ If your connection is slow, states in between are skipped. For animation and sou
             {"person": "c96fe4c7b93eb33c", "name": "Leo", "bought_in": 1000, "stack": 1000, "net": 0, "left": false},
             {"person": "8316f8df63c0b658", "name": "Priya", "bought_in": 1000, "stack": 1000, "net": 0, "left": false}],
  "rebuys": [], "bankrolls": [], "news": null, "rebuy_wait": null, "payments": [], "pays": [], "round": null, "streak": null, "squid": null, "winner": null, "last_round": null, "done": null, "sides": {"asked": [], "on": [], "wait": []}, "sides_said": [],
- "house": null, "house_past": [], "ofc": null, "ofc_past": [], "fantasyland": [],
+ "house": null, "house_past": [], "ofc": null, "ofc_past": [], "fantasyland": [], "openface": null,
  "hand": {"hand": "8066b58c309b3501", "game": "nlhe", "name": "No Limit Hold'em", "bomb": null, "button": 0, "turn": 0, "to_act": 0,
           "done": false, "street": "preflop", "pot": 15, "board": [], "pots": [], "wins": [],
           "players": [
@@ -653,7 +675,7 @@ If your connection is slow, states in between are skipped. For animation and sou
 | `waitlist` | who waits for a seat, in their order: `[{"id", "name", "asked"}]`. `asked`: a seat is kept for them right now. Everybody sees it |
 | `full` | no seat is free for somebody new: whoever the host lets in now goes on that list |
 | `you.wait` | only for who watches: `null`, or `{"place": 2, "until": null}`, their own place on it. `until`: a seat is kept for them until then, and they answer with `wait` |
-| `ledger` | everyone who ever sat, see below. The sum of `net` is always 0. `side`, only when there is some: the part of `bought_in` that paid for side games and rounds with a bank |
+| `ledger` | everyone who ever sat, see below. The sum of `net` is always 0. `side`, only when there is some: the part of `bought_in` that paid for side games and rounds with a bank. `beside`, only when there is some: `{"openface": -20}`, what of `net` came from which game beside the table; it is in `bought_in`, as chips taken away (won) or brought (lost), and not sent to who watches |
 | `payments` | who already paid whom, oldest first: `[{"id", "payer", "to", "amount", "by"}]`. `payer` and `to`: `person` of a ledger line as they are now. `by`: the name of who wrote it down, `null` for ticks of older versions. For everybody who is sent `ledger` |
 | `rebuys` | open and approved-but-waiting requests, oldest first: `{"person", "name", "amount", "at", "approved", "limit", "match", "outside"}`. `match`: `null`, or the person they want to match. `outside`: `null`, `"below"` or `"above"` the host's limits (in `requests` too). Host and co-host see all, a player only their own, so for them it is `[]` or one entry |
 | `menu` | `counts`: hands of each game that are over, flips not counted, rounds with a bank counted. `usual`: the entries of the menu, most played first, from 20 hands on; the order changes once per orbit at most. For everybody, also who watches |
@@ -782,6 +804,7 @@ There is no message for these, on purpose. Keep the choice in the page, and when
 | `rebuy_open` `no_rebuy` `too_many_chips` `below_bought_in` `own_limit` `limit_in_play` `buy_full` `buy_range` `no_match` `rebuy_waits` `comes_back` | socket | see `rebuy`, `rebuy_answer` and `bankroll` |
 | `payments_changed` `payments_full` | socket | see `paid` |
 | `own_choice` `no_line` | socket | see `put_in`, `merge` |
+| `face_busy` `face_taken` `face_wait` | socket | see Open-face matches |
 | `no_flip` `flip_nobody` `flip_open` `flip_too_big` `flip_short` `flip_wait` | socket | see the flip messages |
 | `watch_full` | socket | 10 people are watching, all of them connected |
 | `no_wait` `seat_gone` | socket, 409 | not on the wait list any more; no seat is kept for you right now |

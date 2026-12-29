@@ -544,7 +544,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     if (H?.done && square && g.big && i == 5) return [g.seats[5][0] - 62, g.seats[5][1] + 47]; // the words about who won what come close to that plate
     if (H?.done && i % 3 && (!g.big || i % 4 == 1)) { const [x, y] = g.seats[i], over = duo && !g.big && (i == 2 || i == 4); return [x + Math.sign(g.cx - x) * (g.big ? 84 : over ? 64 : 46), over ? y - 26 : y]; } // what is written under the plate needs the room
     const n = holding(); if (!i && !g.big && !$('.later .mine').hidden) return [g.cx + 53, g.seats[0][1] + (n > 2 ? 9 : 0)]; // the words about your chips are there
-    if (!i && n > 2) return [(g.hx < g.cx ? g.cx + 12 : g.cx) + g.hw * (spread(n) / 2 * (n - (me()?.cut ? .1 : 1)) + .5) + 24, g.seats[0][1]];
+    if (!i && n > 2) return [Math.min(g.big ? Infinity : 2 * g.cx - 16, (g.hx < g.cx ? g.cx + 12 : g.cx) + g.hw * (spread(n) / 2 * (n - (me()?.cut ? .1 : 1)) + .5) + 24), g.seats[0][1]];
     const [x, y] = g.seats[i], d = Math.sign(g.cx - x), low = i == 1 || i == 5;
     if (auction?.on() && !g.big && i % 3 && !low) return [x + d * 50, y - 21]; // the open cards lie below these two
     return i % 3 == 0 ? [x + (g.big ? i ? 88 : 94 : 52), y + (g.big && i ? 18 : 0)] : !g.big ? [x + d * (low || g.h > 520 ? 27 : 24), y + (P[i].dw.offsetWidth > 57 ? 41 : 33)] /* below a long word at the foot of the plate */ : low ? [x + d * 28, y + 47] : [x + d * 88, y + 18];
@@ -678,7 +678,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   function rest(p) { clearTimeout(p.tm); p.tm = 0; const t = p.word || p.name; p.nm.textContent = t; p.nm.classList.toggle('say', !!p.word); }
   function speak(p, t, stay) { rest(p); if (!g.big && t.length > 11) t = t.split(' ')[0]; /* a small plate; the chips say how much */ if (stay) p.word = t; p.nm.textContent = t; p.nm.classList.add('say'); if (!stay) p.tm = setTimeout(() => rest(p), 1700); }
   let msgBase = '', outcomeText = '', toldFlip = null; // the flip whose winner has been said
-  function note(t, ms = 1300) { if (ofc?.on()) ofc.say(t, ms); msg.hint = false; msg.firstChild.textContent = t; msg.classList.add('on'); clearTimeout(msg.t); msg.t = setTimeout(baseNote, ms); }
+  function note(t, ms = 1300) { if (ofc?.on()) ofc.say(t, ms); msg.hint = false; msg.pass = ''; msg.firstChild.textContent = t; msg.classList.add('on'); clearTimeout(msg.t); msg.t = setTimeout(baseNote, ms); }
   function baseNote() { clearTimeout(msg.t); msg.t = 0; msg.classList.remove('tight'); if (msg.hint == 'dice') { msg.hint = false; if (!msgBase) return msg.classList.remove('on'); words(); } if (msgBase) { const [t, more] = msgBase.split('\n'); msg.firstChild.textContent = t; if (more) { const e = document.createElement('small'); e.textContent = more; msg.firstChild.append(' ', e); lift(); } } msg.classList.toggle('on', !!msgBase); }
   /** With the quiet line there may be three: they go up on a phone as far as they lie on your cards. */
   function lift() { msg.style.setProperty('--lift', 0); msg.style.setProperty('--lift', deep()); }
@@ -953,7 +953,8 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
       }
       if (!mine) return; if (!rush) sound(() => snd.flip()); hint(); grab(me());
       const t = `You passed ${suited(mine.gave)} to ${nameOf(mine.to)}`, from = L.find(e => e.to == S.you.seat), got = `${from.count} from ${nameOf(from.seat)}`; if (rush) return;
-      note(got, 1800); live(`${got}. ${t}`); setTimeout(() => { if (!bye.signal.aborted && msg.firstChild.textContent == got) note(t, 3000); }, 1700);
+      const both = `${got}, ${suited(mine.gave)} to ${nameOf(mine.to)}`;
+      note(got, 1800); msg.pass = both; live(`${got}. ${t}`); setTimeout(() => { if (!bye.signal.aborted && msg.firstChild.textContent == got) { note(t, 3000); msg.pass = both; } }, 1700);
     }, 320]);
   }
   /** One entry of Drawmaha's draw: cards go, new ones come, or one card face up that is kept or swapped. */
@@ -1269,7 +1270,8 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     return Math.max(90, 2 * half - 12);
   }
   function tellThere() {
-    const w = lined(mid.r) ? duo ? g.side : g.seats[5][0] - g.cx - 78 - g.half - g.bw * 1.2 - 30 : g.big && holding() > 4 ? Math.min(600, g.seats[5][0] - g.seats[1][0] - 220) : g.aside && me()?.ce.length ? 2 * (g.cx - Math.max(...me().ce.map((c, i) => spotOf(me(), i)[0])) - g.hw * .62 - 8) : 0; /* five cards of yours and more leave room for two lines, and those beside the square for short ones */ msgRoom(); put(msg, ...tellAt());
+    const beside = g.aside && me()?.ce.length ? 2 * (tellAt()[0] - Math.max(...me().ce.map((c, i) => spotOf(me(), i)[0])) - g.hw * .62 - 8) : 0; // your cards lie left of the square
+    const w = lined(mid.r) ? duo ? g.side : g.seats[5][0] - g.cx - 78 - g.half - g.bw * 1.2 - 30 : g.big && holding() > 4 ? Math.min(600, g.seats[5][0] - g.seats[1][0] - 220, beside || 600) : beside; /* five cards of yours and more leave room for two lines, and those beside the square for short ones */ msgRoom(); put(msg, ...tellAt());
     if (g.big) { msg.style.width = w ? w + 'px' : ''; msg.style.marginLeft = w ? -w / 2 + 'px' : ''; }
   }
   // Another width, the same picture: so that a small card is sharp once it is big.
@@ -1531,7 +1533,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     if (S.see) { return seeWords(S, sold(), fmt, x => calls(S, x)); /* the bar on their plate counts */ }
     if (S.flip) { return `${flipWords()} ${flipCount()}${secs(S.flip.deadline)}`; } // at once, together with the buttons. Who won before it is seen at the seats
     if (S.rebuy_wait && serverNow() >= S.rebuy_wait.from) return `${S.rebuy_wait.people.includes(S.you.id) ? 'You are' : S.rebuy_wait.people.length > 1 ? 'Some players are' : nameOf(S.people.find(x => x.id == S.rebuy_wait.people[0]).seat) + ' is'} out of chips${secs(S.next_hand_at) ? '. ' + secs(S.next_hand_at) : ''}`; // no number without a countdown
-    return S.run_twice ? (answering() ? saidTwice() + 'Run it twice? ' : 'Waiting: run it twice? ') + secs(S.run_twice.deadline) : '';
+    return S.run_twice ? (answering() ? saidTwice() + 'Run it twice? ' : 'Waiting: run it twice? ') + secs(S.run_twice.deadline) + (msg.under ? '\n' + msg.under : '') : '';
   }
   // What the others want so far. Nobody said once, or it would not be asked any more.
   function saidTwice() { const L = (S.run_twice.twice || []).filter(s => s != S.you.seat); return L.length ? `${L.length > 1 ? L.length : nameOf(L[0])} said twice. ` : ''; }
@@ -1557,7 +1559,8 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   }
   const askT = setInterval(() => {
     if (!S || queue) return; if (S.peel) peelIt();
-    msg.classList.toggle('see', !!S.see); if (S.see || S.run_twice || S.flip || S.rebuy_wait || auctioning(H)) { msgBase = under(); if (!msg.t || S.see) baseNote(); }
+    msg.classList.toggle('see', !!S.see); const cut = S.run_twice && msg.t && msg.pass; msg.under = S.run_twice ? cut || msg.under : ''; // the question comes at once, and who passed what stands small below it
+    if (S.see || S.run_twice || S.flip || S.rebuy_wait || auctioning(H)) { msgBase = under(); if (!msg.t || S.see || cut) baseNote(); }
   }, 200);
   /* Drawmaha's draw: tap the cards that go, then draw. One card may come face up: everybody sees it, and you keep it or swap it for one face down */
   const picking = () => !!(turn?.legal.draw || turn?.legal.pick), deciding = () => !!turn?.legal.draw_keep;

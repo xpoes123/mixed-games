@@ -8,6 +8,13 @@ import { button, dialog, el, run } from "./panel.js";
 
 const HOST = "host", PLAYERS = "players";
 export const NEWS = [
+  { id: "2026-12-29d", date: "December 29", lines: [
+    "Tap a seat, Challenge to open-face: a match in a tab of its own",
+    "You two agree on what a point is worth, and on a stop loss",
+    "On a new board, and without a poker game from the first page",
+  ], host: [
+    "Challenges can be switched off under Settings, Host, Open-face",
+  ] },
   { id: "2026-12-29c", date: "December 29", lines: [
     "Baccarat: normal casino rules, 5% commission on Banker",
     "Passing games: see who passes to you, too",

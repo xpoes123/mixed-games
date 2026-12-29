@@ -56,10 +56,31 @@ same hand without one. Royalties and Fantasyland count. What each was is shown o
 - Out of time, or gone: the cards are set by the bots' rule (`poker/ofcplay.py`), which never fouls when there is still a way not to. The hand of somebody who has left is played to its end and counts.
 - No rake, no side games, no hand files; `state.ofc_past` has the last 10 hands, to go through step by step on the page (Ledger).
 
+### How it looks (static/ofc.js)
+- One table, the felt and rail picked for poker. Everybody's rows lie on it as a pyramid, 3 over 5 over 5, yours large, with your hand on the table's edge below them. A table with corners that round has room for two others side by side on a phone, so there the oval is squarer.
+- One card is always lifted, so a tap on a row sets it: three cards are two taps and Set. A tap on a card set this round takes it back, but not in its first 0.9 seconds, when a second tap on the same row is meant. With all set and the one left over lifted, a tap on a set card makes them change places.
+- Set appears only when it can be pressed, where the hand was. The card left over says "Goes away".
+- The end is told from the back row to the front one, as `PACE` says. The table of points opens with a tap on the result.
+
+## Matches
+The usual way to play open-face here. At the poker table itself (host setting `ofc`) it is off in a new table and in all three presets, and the host may switch it on.
+Several hands in a row for two or three, beside the poker game and on a page of their own: `poker/openface.py`, host setting `openface` (on in Home game and Everything, off in Simple; a table from before has it where it had flips on).
+- Who challenges says what a point is worth (at first half a big blind) and the stop loss in points (at first 100). Everybody sees both before the yes, and neither changes in the match. A challenge lapses after 2 minutes, as a no. After a no the same person cannot ask them again for 5 minutes, after taking it back for one. One open challenge per person.
+- The match is over for all, also with three, after the hand in which somebody is down by the stop loss or more. That hand is paid in full: 95 down, loses 30, pays 125. The most one hand can cost is 103 points against one other player and 206 against two (three rows, all three of them, 22 + 50 + 25 royalties), and a point can only be worth so much that the stop loss and that hand stay below the most chips there can be.
+- Money comes from the bankroll, never from the stack. The stop loss has to fit into the own limit and is held from the challenge or the yes on, together with what was won since: so it cannot also be a rebuy. What the last hand costs beyond it goes on the ledger line even past the limit; the page says so before the yes. A limit that is too small is told to that person alone: for the others it is a challenge without an answer.
+- A third player asks to join, both players agree, and they play from the next hand on.
+- The next hand comes by itself. "Leave after this hand" ends it for that person. Fantasyland stays in the match, between hands of it; who leaves while owed one loses it, and so does everybody when the match is over: no extra hand.
+- The poker game and the match have their own clocks and do not wait for each other. 60 seconds to set cards, 30 more in Fantasyland, 10 for who let the clock do it the last time. Who sets nothing in a whole hand is out.
+- Connection lost: the clock goes on, nothing else happens. Leaving the table, being removed or only watching from now on: the hand that runs is set by the bots' rule and is paid, then they are out.
+- The host ends the game or switches matches off: a hand that runs is played to its end, else the match is over at once. The table is closed, or something goes wrong in a match: the hand that runs counts for nothing, earlier ones stay paid.
+- Restart: everything goes on, with the same deck and at least the usual time after a restart. Rollback to a version without matches: they are forgotten, finished hands stay in the ledger, what was held is free. A table with nothing but matches is an ordinary one there, everybody with an empty stack.
+- Everybody at the table may look on, and sees what a watcher of a hand of open-face sees. Bots do not play.
+- A table with nothing but matches is a table like any other: same link, approval by the host, cookies, ledger, 30 days of results. There is no limit but the stop loss unless somebody sets one.
+
 ## Privacy
 - The cards somebody has to set, what they threw away, and all of Fantasyland until the end are in that person's state only, and never in an error or a log. When it is over, the first two are in nobody's.
 - That somebody in Fantasyland has set their cards changes nothing for the others, so they are sent nothing. It shows only once the others are done, by who is waited for. The game log says that such a hand was dealt, not when it was set.
 - The deck is sealed as in every game: `seals` before the first card, 52 or 54 of them, and the page checks every card it is shown. A thrown away card stays sealed.
 
 ## Checks
-`tests/test_ofc.py` (rules, payments, table; `tests/ofc_simple.py` is a second scorer that tries every card for a joker), `tests/test_privacy_ofc.py`, `tools/check_ofc.py` (pictures, five sizes).
+`tests/test_ofc.py` (rules, payments, table; `tests/ofc_simple.py` is a second scorer that tries every card for a joker), `tests/test_privacy_ofc.py`, `tools/check_ofc.py` (pictures, five sizes). For matches `tests/test_openface.py`, `tests/test_privacy_openface.py` and `tools/check_openface.py`.
