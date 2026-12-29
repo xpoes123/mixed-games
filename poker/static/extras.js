@@ -13,7 +13,7 @@ export function extras(t, n = 6) {
   const all = Math.max(3, n), most = (x) => ` Most you can lose: ${num(x)} a round.`;
   return [
     t.side === "squid" && { key: "side", game: "squid", paid: true, name: "Squid", price: `${num(t.side_amount)} each`, says: `Win a pot to get a squid. Who has none at the end pays for each.${most(t.side_amount * (t.squids || all + AUTO))}` },
-    t.side === "stand" && { key: "side", game: "stand", paid: true, name: "Stand-up", price: `${num(t.side_amount)} each`, says: `Win the most chips in a hand to sit down. The last one standing pays everybody.${most(t.side_amount * (all - 1))}` },
+    t.side === "stand" && { key: "side", game: "stand", paid: true, name: "Stand-up", price: `${num(t.side_amount)} each`, says: `Win the biggest share of the main pot to sit down. The last one standing pays everybody.${most(t.side_amount * (all - 1))}` },
     t.bounty_card && { key: "bounty_card", game: "card", paid: true, name: "Bounty card", price: `${num(t.bounty_card)} each`, says: `Win with the card named before the hand, and each player pays you. Most you can lose: ${num(t.bounty_card)} a hand.` },
     t.hot_streak && { key: "hot_streak", game: "streak", paid: true, name: "Hot streak", price: `${num(t.hot_streak)} each`, says: "From each player for the third win in a row. Twice as much for the fourth, and so on, without a limit." },
     t.red_black && { key: "red_black", name: "Red or black", price: `${num(t.red_black_amount || onePick(t))} a pick`, says: "Before the flop, tap the empty board and bet on the colour of most of it." },

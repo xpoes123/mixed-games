@@ -3241,7 +3241,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
             old.pop("seals", None)  # too big to keep for every old hand
             old.pop("log", None)
         each = {"each": max(e["amount"] for e in view["log"] if e["type"] == "ante")} if view.get("kind") == "flip" else {}
-        self.history = [*self.history, {**view, "shown": shown, "rabbit": None, "pays": [], "squid": None, "winner": None if hand.flip or game_of(hand.game).team else {"seat": hand_winner(hand), "most": most_chips(hand)}, **each}][-MAX_HISTORY:]
+        self.history = [*self.history, {**view, "shown": shown, "rabbit": None, "pays": [], "squid": None, "winner": None if hand.flip or game_of(hand.game).team else {"seat": hand_winner(hand), "most": most_of_main(hand)}, **each}][-MAX_HISTORY:]
         self._see_pay(now)
         self._colour_pay(hand, now)
         self.hands_in_game += not hand.flip and not self._dealers_choice  # a flip is on top of the rotation
@@ -3364,7 +3364,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         if self.round["kind"] == "squid":
             return self._give_squid(hand, now)
         people = self.round["people"]
-        won = [pid for seat in most_chips(hand) if (pid := self.dealt[seat]) in people]
+        won = [pid for seat in most_of_main(hand) if (pid := self.dealt[seat]) in people]
         if won and all(n or pid in won for pid, n in people.items()) and sum(not people[pid] for pid in won) > 1:
             return  # a tie of all who still stand: somebody has to be the last one
         for pid in won:
@@ -3899,7 +3899,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
             "pays": last.get("pays", []) if last else [],
             # Who got the squid of the last hand.
             "squid": last.get("squid") if last else None,
-            # `seat`: who won more than half of the main pot, as squid counts it. `most`: who won the most chips, as stand-up does.
+            # `seat`: who won more than half of the main pot, as squid counts it. `most`: who has the biggest share of it, as stand-up does.
             "winner": last.get("winner") if last else None,
             "round": self.round and self._round_view(),
             # From the stacks after each hand, which everybody has seen. `next`: what each other player pays if they win the next hand too.
@@ -4360,18 +4360,14 @@ def _chips_in(log: list[dict]) -> dict[int, int]:
 
 def hand_winner(hand: Hand) -> int | None:
     """The seat that won the hand: more than half of the main pot, over all its parts, boards and runs together. Exactly half is nobody's,
-    side pots do not count, and when everybody else folds the last one has it all. For the hot streak and squid; stand-up asks most_chips."""
+    side pots do not count, and when everybody else folds the last one has it all. For the hot streak and squid; stand-up asks most_of_main."""
     return next((seat for seat, share in _pot_shares(hand, 0).items() if share > Fraction(1, 2)), None)
 
 
-def most_chips(hand: Hand) -> list[int]:
-    """The seat that won the most of all pots together, side pots too, or all that won as much. For stand-up. A bet that nobody called is in no pot."""
-    got: dict[int, Fraction] = {}
-    for pot in {w["pot"] for w in hand.wins}:
-        chips = sum(w["amount"] for w in hand.wins if w["pot"] == pot)
-        for seat, share in _pot_shares(hand, pot).items():
-            got[seat] = got.get(seat, 0) + share * chips
-    return sorted(seat for seat, chips in got.items() if chips == max(got.values()))
+def most_of_main(hand: Hand) -> list[int]:
+    """The seat with the biggest share of the main pot, or all that have as much. For stand-up."""
+    got = _pot_shares(hand, 0)
+    return sorted(seat for seat, share in got.items() if share == max(got.values()))
 
 
 def _pot_shares(hand: Hand, pot: int) -> dict[int, Fraction]:

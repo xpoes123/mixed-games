@@ -134,10 +134,9 @@ def test_stand_up():
     assert v["round"]["people"] == [{"person": person(t, i).id, "won": 0, "aside": 0} for i in range(4)]
     assert stacks(t) == [1000] * 4  # nothing is set aside
     assert won(t, [0, 1, 2, 3]) == {0: 0, 1: 0, 2: 0, 3: 0}  # all won as much: somebody has to be the last one
-    won(t, [0, 1], [0])  # half of the main pot, and the side pot with it
-    assert won(t, [0, 1]) == {0: 2, 1: 1, 2: 0, 3: 0}  # two won as much: both sit down, or stay there
-    assert won(t, [2, 3]) == won(t, [2, 3, 0]) == {0: 2, 1: 1, 2: 0, 3: 0}  # only these two stand
-    assert won(t, [0]) == {0: 3, 1: 1, 2: 0, 3: 0} and stacks(t) == [1000] * 4
+    assert won(t, [0, 1], [0]) == {0: 1, 1: 1, 2: 0, 3: 0}  # two won as much of the main pot: both sit down, whoever has the side pot
+    assert won(t, [2, 3]) == won(t, [2, 3, 0]) == {0: 1, 1: 1, 2: 0, 3: 0}  # only these two stand
+    assert won(t, [0]) == {0: 2, 1: 1, 2: 0, 3: 0} and stacks(t) == [1000] * 4
     assert won(t, [3]) is None
     assert stacks(t) == [1020, 1020, 940, 1020] and t.log[-1]["text"] == "P2 was the last one standing and pays 20 each"
     assert not t.aside
@@ -227,7 +226,7 @@ def played(hand, *kinds):
 
 
 def WON(squid, stand):
-    """Who won more than half of the main pot, and the seats that won the most chips. All three of three do not sit down."""
+    """Who won more than half of the main pot, and the seats with the biggest share of it. All three of three do not sit down."""
     return {"squid": ({}, 2) if squid is None else ({squid: 1}, 1), "stand": (dict.fromkeys(stand, 1) if len(stand) < 3 else {}, 1)}
 
 
@@ -238,8 +237,8 @@ SHOVE = ["3 raise 1000", "1 call", "2 call"]
 @pytest.mark.parametrize("holes, stacks, moves, want", [
     (["AsAh", "KsKh", "QsQh"], [1000] * 3, SHOVE, SCOOP(1)),
     (["AsKh", "AhKs", "QsTh"], [1000] * 3, SHOVE, WON(None, [1, 2])),  # a tie
-    (["AsAh", "KsKh", "QsQh"], [400, 1000, 1000], ["3 raise 1000", "1 call", "2 call"], WON(1, [1, 2])),  # 1200 each: the side pot is another's
-    (["AsAh", "KsKh", "QsQh"], [300, 1000, 1000], ["3 raise 1000", "1 call", "2 call"], WON(1, [2])),  # 900, and 1400 in the side pot
+    (["AsAh", "KsKh", "QsQh"], [400, 1000, 1000], ["3 raise 1000", "1 call", "2 call"], WON(1, [1])),  # the side pot is another's
+    (["AsAh", "KsKh", "QsQh"], [300, 1000, 1000], ["3 raise 1000", "1 call", "2 call"], WON(1, [1])),  # 900, and 1400 in the side pot
     (["AsAh", "KsKh", "QsQh"], [400, 700, 1000], ["3 raise 1000", "1 call", "2 call"], SCOOP(1)),  # 1200, 600 in the side pot, and 300 that nobody called
     (["QsQh", "AsAh", "KsKh"], [400, 1000, 1000], ["3 raise 1000", "1 call", "2 call"], SCOOP(2)),  # main and side
     (["AsAh", "KsKh", "QsQh"], [400, 1000, 1000], ["3 raise 1000", "1 call", "2 fold"], SCOOP(1)),  # 600 go back uncalled
@@ -274,14 +273,14 @@ def pot(game, *wins, seats=(0, 1, 2)):
     ("nlhe", [(None, 1, 1, 51), (None, 2, 0, 50)], None, [0, 1]),
     ("nlhe", [(None, 1, 1, 26), (None, 1, 2, 25), (None, 2, 1, 50)], 1, [1]),
     ("nlhe", [(None, None, 1, 51), (None, None, 2, 50)], None, [1, 2]),
-    ("nlhe", [(None, None, 1, 30), (None, None, 2, 900, 1)], 1, [2]),  # the side pot is bigger
-    ("nlhe", [(None, None, 1, 15), (None, None, 2, 15), (None, None, 2, 900, 1)], None, [2]),
+    ("nlhe", [(None, None, 1, 30), (None, None, 2, 900, 1)], 1, [1]),  # the side pot is bigger
+    ("nlhe", [(None, None, 1, 15), (None, None, 2, 15), (None, None, 2, 900, 1)], None, [1, 2]),
     ("drawmabacc", [("omaha", None, 0, 1), ("draw", None, 1, 1)], None, []),  # two chips, three parts
     ("drawmabacc", [("omaha", None, 0, 1), ("draw", None, 0, 1)], 0, [0]),
 ])
-def test_more_than_half_of_the_main_pot_and_the_most_of_all(game, wins, want, most):
+def test_more_than_half_of_the_main_pot_and_the_most_of_it(game, wins, want, most):
     h = pot(game, *wins)
-    assert (mod.hand_winner(h), mod.most_chips(h)) == (want, most) and played(h) == WON(want, most)
+    assert (mod.hand_winner(h), mod.most_of_main(h)) == (want, most) and played(h) == WON(want, most)
 
 
 @pytest.mark.filterwarnings("ignore::UserWarning")
@@ -449,13 +448,12 @@ def test_who_won_a_real_hand(game):
         if len(folded) == 3:
             most = [want := next(s for s in ring if s not in folded)]
         else:
-            main, every = Counter(), Counter()
+            main = Counter()
             for (_, n, s), x in settle(game, ring, {s: x * 5040 for s, x in paid.items()}, folded, hole, boards).items():
                 main[s] += x * (n == 0)
-                every[s] += x
             want = next((s for s, x in main.items() if 2 * x > main.total()), None)
-            most = sorted(s for s, x in every.items() if x == max(every.values()))
-        assert (mod.hand_winner(hand), mod.most_chips(hand)) == (want, most), (seed, view["wins"])
+            most = sorted(s for s, x in main.items() if x == max(main.values()))
+        assert (mod.hand_winner(hand), mod.most_of_main(hand)) == (want, most), (seed, view["wins"])
         seen["most, not half"] += want is None and len(most) == 1
         seen["folded" if len(folded) == 3 else "nobody" if want is None else "won"] += 1
         seen["not all of it"] += want is not None and len({w["seat"] for w in hand.wins}) > 1

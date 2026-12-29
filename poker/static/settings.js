@@ -192,7 +192,7 @@ export function settingsView(send, now, go, keysOpen) {
     setCents(more || table);
     const each = amount(cost.value), n = here(), auto = side() !== "squid" || !total.value, most = each * (!auto ? total.value : side() === "squid" ? n + AUTO : n - 1), me = now().you, over = me.limit ? (now().ledger.find((x) => x.person === me.id)?.bought_in || 0) + most - me.limit : 0;
     const playing = now().round, kept = !playing ? "" : waitsRound(now()) ? `This is for after the round. Until then it is ${playing.kind === "squid" ? "Squid" : "Stand-up"}, ${num(playing.amount)}.` : "A change here waits until this round is paid.";
-    text(top, [side() === "off" ? "" : `${side() === "squid" ? "Win more than half of the main pot to get the squid" : "Win the most chips in a hand to sit down"}.` + (!(each > 0) ? "" : ` At most ${num(most)} each${auto ? ` with ${n} players` : ""}, from the stack first, then the bankroll.${over > 0 ? ` For you that can be ${num(over)} over your own limit.` : ""}`), kept].filter(Boolean).join(" ")); top.hidden = !top.textContent;
+    text(top, [side() === "off" ? "" : `${side() === "squid" ? "Win more than half of the main pot to get the squid" : "Win the biggest share of the main pot to sit down"}.` + (!(each > 0) ? "" : ` At most ${num(most)} each${auto ? ` with ${n} players` : ""}, from the stack first, then the bankroll.${over > 0 ? ` For you that can be ${num(over)} over your own limit.` : ""}`), kept].filter(Boolean).join(" ")); top.hidden = !top.textContent;
     setCents(table);
     text(costField.firstChild, side() === "squid" ? "Per squid, from everybody without one" : "To each player, from the last one standing");
     games.tidy(); everyField.hidden = games.games.length < 2 || dealersChoice(games);
