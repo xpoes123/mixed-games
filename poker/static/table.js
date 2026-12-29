@@ -272,7 +272,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   const stopLooking = onLook(k => {
     if (k == 'face' || k == 'deck') root.querySelectorAll('.card').forEach(c => c.code && face(c, c.code));
     if (k == 'pat' || k == 'back') rebacks();
-    if (k == 'cloth' || k == 'felt' || k == 'rail' || k == 'moving') recloth();
+    if (k == 'cloth' || k == 'felt' || k == 'rail' || k == 'moving') { if (k == 'moving' || k == 'cloth') wake = true; recloth(); wake &&= moving(); }
     if (k == 'chips') { knob(); root.querySelectorAll('.chips').forEach(e => e.a && fill(e, e.n)); }
     if (k == 'unit') units();
     if (k == 'bets' && turn && L().raise && !bidding()) { sizing(); setVal(val); }
@@ -281,14 +281,20 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   });
   const lefty = () => root.classList.toggle('lefty', cfg.left && innerWidth < 900); // only where thumbs press
   const knob = () => { $('.knob').innerHTML = `<svg viewBox="-18 -18 36 36">${chipTop(KS[5], 18, 12)}</svg>`; };
-  let clothKey = '';
+  let clothKey = '', wake = false, shown = null; // wake: somebody has just chosen a table that moves, or turned moving on: it shows so at once
   function recloth() {
     const f = $('.felt'), c = $('.cloth'), w = f.offsetWidth, h = f.offsetHeight, close = !!square && !g.big, key = [cfg.cloth, cfg.felt, cfg.rail, w, h, close, moving()].join();
     if (!w || key == clothKey) return; clothKey = key;
+    if (moving() && [...f.querySelectorAll('.life>div,.cloth>div')].some(e => e.getAnimations().length)) wake = true; // another size: it goes on moving
     const o = clothOf(w, h, cfg.cloth, false, cfg.felt, close); c.classList.toggle('own', o.own); c.innerHTML = o.svg; $('.rail').innerHTML = railOf(w, h);
     const clear = () => root.querySelectorAll('.life,.rest').forEach(e => e.remove());
     stir = null; clear(); const e = document.createElement('div'); e.className = 'rest'; if (e.innerHTML = stillOf(w, h)) c.after(e);
-    if (moving()) import('./moves.js').then(m => { if (clothKey == key) { clear(); stir = m.lay(f, cfg.cloth, w, h); } }, () => { /* without the file it stays still */ });
+    if (moving()) import('./moves.js').then(m => { if (clothKey == key) { clear(); stir = m.lay(f, cfg.cloth, w, h); if (wake) { wake = false; stir(); again(); } } }, () => { /* without the file it stays still */ });
+  }
+  /** On a phone the settings cover most of the table: it stirs once more when they close. */
+  function again() {
+    const panel = document.querySelector('#panel.open'); shown?.disconnect(); if (!panel) return;
+    shown = new MutationObserver(() => { if (!panel.classList.contains('open')) { shown.disconnect(); stir?.(); } }); shown.observe(panel, {attributeFilter: ['class']});
   }
   let stir = null; // moves what lives at the edge, once with every deal. Only with Moving tables on
   root.querySelectorAll('dialog').forEach(d => d.onclick = e => { if (e.target == d) d.close(); });
@@ -1974,6 +1980,6 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     // For choose.js: a place over the action buttons, which are away while anything is in it, and the seat that decides with its time running.
     choose: $('.choose'), highlight,
     bent: m => { if (S?.hand?.hand == m.hand) peel.bent(m.at); }, update, mute, holds: call.holds, see: toSee, unsee: () => seeBox.close(), busy: () => !!queue || house.busy(), key: e => house.key(e), hurry, note,
-    destroy() { bye.abort(); call.end(); house.destroy(); side.destroy(); stopLooking(); ro.disconnect(); clearTimeout(timer); clearInterval(tickT); clearInterval(askT); clearTimeout(auto?.t); clearTimeout(msg.t); P.forEach(p => clearTimeout(p.tm)); queue = null; endTurn(); root.replaceChildren(); root.classList.remove('ptable'); },
+    destroy() { bye.abort(); shown?.disconnect(); call.end(); house.destroy(); side.destroy(); stopLooking(); ro.disconnect(); clearTimeout(timer); clearInterval(tickT); clearInterval(askT); clearTimeout(auto?.t); clearTimeout(msg.t); P.forEach(p => clearTimeout(p.tm)); queue = null; endTurn(); root.replaceChildren(); root.classList.remove('ptable'); },
   };
 }

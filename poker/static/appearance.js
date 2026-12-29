@@ -1,5 +1,5 @@
 // The page Appearance: Classic or Fun, the whole sets of it, then one part of the table at a time. Everything here is kept in this browser; nothing is sent.
-import { CHOICES, FACES, FUN, PARTS, SETS, backOf, calm, canMove, cfg, clothOf, isFun, isSet, onLook, railOf, setLook, setLooks, stillOf, surprise, swatch } from "./looks.js";
+import { CHOICES, FACES, FUN, ORIGINAL, PARTS, SETS, backOf, calm, canMove, cfg, clothOf, isFun, isSet, onLook, railOf, setLook, setLooks, stillOf, surprise, swatch } from "./looks.js";
 import { KS, chipTop } from "./table.js";
 
 const GROUPS = {
@@ -31,10 +31,10 @@ export function appearance(el) {
   const moves = el("input", { type: "checkbox", onchange: () => setLook("moving", moves.checked) }), said = el("small", {});
   const motion = el("label", { class: "check motion" }, moves, el("span", {}, "Moving tables ", mark(), said));
 
-  const rows = {}, boxes = {};
+  const rows = {}, boxes = {}, home = {}; // home: one press back to the original of a part, whatever table you are at
   for (const [name, parts] of Object.entries(GROUPS)) {
     boxes[name] = el("div", { class: "lookgroup", role: "group", "aria-label": name });
-    for (const [k, label] of parts) { rows[k] = el("div"); boxes[name].append(el("fieldset", { class: `pick ${k}` }, el("legend", {}, label), rows[k])); }
+    for (const [k, label] of parts) { rows[k] = el("div"); home[k] = press({ class: "link", "aria-label": `${label}: back to the original`, onclick: () => setLook(k, ORIGINAL[k]) }, "Back to original"); boxes[name].append(el("fieldset", { class: `pick ${k}` }, el("legend", {}, label, home[k]), rows[k])); }
   }
   let group = "Table";
   const heads = Object.keys(GROUPS).map((name) => press({ onclick: () => { group = name; paint(); } }, name));
@@ -42,8 +42,9 @@ export function appearance(el) {
   function draw(k) {
     const row = rows[k], words = k === "deck";
     row.parentNode.hidden = !CHOICES[k].length;
-    const list = CHOICES[k].filter(([v]) => (v !== "orig" || swatch(k, v)) && (!FUN[k] || isFun(k, v) === fun)); // no Original for a design without colours of its own
-    const chosen = list.some(([v]) => v === cfg[k]) ? cfg[k] : !FUN[k] && list[0]?.[0]; // the one you have can be of the other family
+    const list = CHOICES[k].filter(([v]) => (v !== "orig" || swatch(k, v)) && (!FUN[k] || k === "chips" || isFun(k, v) === fun || v === ORIGINAL[k] || v === cfg[k])); // no Original for a design without colours of its own. The first design and the one you have are in both families, chips always all
+    const chosen = list.some(([v]) => v === cfg[k]) ? cfg[k] : list[0]?.[0];
+    home[k].hidden = cfg[k] === ORIGINAL[k];
     if (row.children.length !== list.length || [...row.children].some((b, i) => b.value !== list[i][0]))
       row.replaceChildren(...list.map(([v, name]) => press({ value: v, onclick: () => setLook(k, v), ...(!words && { title: name, "aria-label": name }) }, words && name)));
     for (const b of row.children) {
@@ -53,15 +54,18 @@ export function appearance(el) {
       if (k === "face") b.replaceChildren(FACES.find((f) => f.id === b.value).draw("Kh", cfg.deck));
       if (k === "cloth") { const o = clothOf(314, 200, b.value, true); b.innerHTML = o.svg; b.style.background = o.felt; if (canMove(b.value)) b.append(mark()); }
       if (k === "rail") b.innerHTML = railOf(72, 34, b.value, 13);
-      if (k === "chips") b.innerHTML = chip(b.value, 5) + chip(b.value, 100);
+      if (k === "chips") b.innerHTML = chip(b.value, 5) + chip(b.value, 100) + (b.value === ORIGINAL.chips ? "<small>Original</small>" : "");
     }
   }
   function paint() {
     fun ??= isFun("cloth", cfg.cloth);
     families.forEach((b, i) => b.setAttribute("aria-pressed", String(!!i === fun)));
     SETS.forEach((s, i) => { if ((sets[i].hidden = !!s.fun !== fun)) return; sets[i].setAttribute("aria-pressed", String(isSet(s))); if (!sets[i].firstChild.firstChild) tiny(sets[i].firstChild, s.look); });
-    motion.hidden = !fun; moves.checked = cfg.moving === true;
-    said.textContent = cfg.moving === true && calm.matches ? "Nothing moves: your device asks for less motion." : "Best on a fast computer. Turn it off if the game feels slow.";
+    moves.checked = cfg.moving === true;
+    said.replaceChildren(...(calm.matches ? ["Nothing moves here: this device is set to reduce motion."]
+      : !cfg.moving ? ["Best on a fast computer. Turn it off if the game feels slow. Only for this device."]
+      : canMove(cfg.cloth) ? ["On. This table moves now, and with every deal."]
+      : ["On, but this table stands still. Pick one with ", mark(), fun ? "." : " under Fun."]));
     undo.hidden = !was;
     heads.forEach((h) => h.setAttribute("aria-pressed", String(h.textContent === group)));
     for (const name in boxes) boxes[name].hidden = name !== group;

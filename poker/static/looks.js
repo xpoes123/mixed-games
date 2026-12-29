@@ -26,11 +26,12 @@ const ring=(w,h,i,c,t,a='')=>`<rect x="${f(i)}" y="${f(i)}" width="${f(w-2*i)}" 
 const field=(w,h,i,c)=>`<rect x="${f(i)}" y="${f(i)}" width="${f(w-2*i)}" height="${f(h-2*i)}" rx="${f(Math.min(w,h)/2-i)}" fill="${c}"/>`;
 // where the line runs: outside of the bets, and further out where words stand beside a square of cards
 let tight=false;const edge=(w,h,k=tight?.05:.1)=>Math.min(w,h)*k;
-// a drawing that goes on behind the words is weaker there
+// a drawing that goes on behind the words is weaker there. calm: next to nothing of it is left, for shapes and stars the size of letters
+const calm=(w,h,c,o)=>field(w,h,Math.min(w,h)*(tight?.07:.14),c+Math.round(o*255).toString(16).padStart(2,'0'));
 const quiet=(w,h,c,o)=>`<rect x="${f(w*.08)}" y="${f(h*.08)}" width="${f(w*.84)}" height="${f(h*.84)}" rx="${f(Math.min(w,h)*.42)}" fill="${c}" fill-opacity="${o}"/>`;
 const net=(w,h,s,c,o)=>{const u=s?44:26;return tile(w,h,u,u,`<path d="M0 0L${u} ${u}M${u} 0L0 ${u}" stroke="${c}" stroke-opacity="${o}" stroke-width="${s?1.8:.8}" fill="none"/><circle cx="${u/2}" cy="${u/2}" r="${s?3:1.7}" fill="${c}" fill-opacity="${o*1.6}"/><path d="M0 0" />`)};
 const all=[
-{id:'classic',name:'Classic',svg:()=>''},
+{id:'classic',name:'Original',svg:()=>''},
 {id:'racetrack',name:'Racetrack',svg(w,h,s){const t=edge(w,h),R=dice(7);let g=ring(w,h,t/2,'#5a371f',f(t));for(let k=0;k<(s?4:11);k++)g+=ring(w,h,t*(.06+.88*R()),R()<.65?'#371d0e':'#8d5c36',f((s?1.6:.6)+R()*1.2),`stroke-opacity="${f(.25+R()*.3)}"`);return g+ring(w,h,t,'#1a0e07',s?4:2.4)+ring(w,h,t+(s?4:2),'#d8b36a',s?2.5:1.1,'stroke-opacity=".8"')}},
 {id:'club',name:'Club',own:['#16181b','#1b1d21','#121316'],svg(w,h,s){const i=edge(w,h),c='#c9a24e';return net(w,h,s,c,.34)+field(w,h,i,'#121316')+ring(w,h,i,c,s?4:2)+ring(w,h,i+(s?8:5),c,s?1.6:.8,'stroke-opacity=".8"')}},
 {id:'twotone',name:'Two tone',own:['#7a1a26','#821d2a','#4f0f18'],svg(w,h,s){const i=edge(w,h);return field(w,h,i,'#4f0f18')+ring(w,h,i,'#ecd9b0',s?4:2,'stroke-opacity=".85"')}},
@@ -46,28 +47,29 @@ const all=[
     const x=(.15+.7*R())*A;g+=`<path d="M0 ${f(i*t)}H${f(A)}M${f(x)} ${f(i*t)}v${f(t)}" stroke="#0e0806" stroke-opacity=".75" stroke-width="${s?2.5:1.4}"/>`}
   return up?`<g transform="translate(${f(w)} 0) rotate(90)">${g}</g>`:g}},
 {id:'deco',name:'Deco',own:['#121315','#22242a'],svg(w,h,s){const u=s?56:46,c='#d9b25f',arcs=[1,.76,.52,.28],fan=(x,y)=>arcs.map(a=>`<path d="M${f(x-u/2*a)} ${y}a${f(u/2*a)} ${f(u/2*a)} 0 0 1 ${f(u*a)} 0"/>`).join('');
-  return tile(w,h,u,u/2*2,`<g fill="none" stroke="${c}" stroke-opacity=".2" stroke-width="${s?2.6:1.1}">${fan(u/2,u/2)}${fan(0,u)}${fan(u,u)}</g>`)+quiet(w,h,'#121315',.6)+ring(w,h,s?14:12,c,s?5:2.5,'stroke-opacity=".8"')+ring(w,h,s?24:18,c,s?2:1,'stroke-opacity=".6"')}},
+  return tile(w,h,u,u/2*2,`<g fill="none" stroke="${c}" stroke-opacity=".2" stroke-width="${s?2.6:1.1}">${fan(u/2,u/2)}${fan(0,u)}${fan(u,u)}</g>`)+quiet(w,h,'#121315',.8)+ring(w,h,s?14:12,c,s?5:2.5,'stroke-opacity=".8"')+ring(w,h,s?24:18,c,s?2:1,'stroke-opacity=".6"')}},
 {id:'rug',name:'Rug',own:['#6e1c20','#872a2b'],svg(w,h,s){const m=Math.min(w,h),a=m*.035,b=m*(s?.13:.1),cr='#ecd9b0',x=w/2,y=h/2,q=(k,o)=>`<path d="M${f(x-w*k)} ${f(y)}Q${f(x-w*k*.35)} ${f(y-h*k*.35)} ${f(x)} ${f(y-h*k)}Q${f(x+w*k*.35)} ${f(y-h*k*.35)} ${f(x+w*k)} ${f(y)}Q${f(x+w*k*.35)} ${f(y+h*k*.35)} ${f(x)} ${f(y+h*k)}Q${f(x-w*k*.35)} ${f(y+h*k*.35)} ${f(x-w*k)} ${f(y)}z" ${o}/>`;
-  return tile(w,h,38,38,`<path d="M19 9l5 10-5 10-5-10z" fill="${cr}" opacity=".13"/><path d="M0-5l3 5-3 5-3-5zM38-5l3 5-3 5-3-5zM0 33l3 5-3 5-3-5zM38 33l3 5-3 5-3-5z" fill="#1c2b4d" opacity=".55"/>`)
-   +q(.36,`fill="#1c2b4d" fill-opacity=".5" stroke="${cr}" stroke-opacity=".3" stroke-width="1.5"`)+q(.29,`fill="none" stroke="${cr}" stroke-opacity=".2" stroke-width="1.2"`)
+  return tile(w,h,38,38,`<path d="M19 9l5 10-5 10-5-10z" fill="${cr}" opacity=".09"/><path d="M0-5l3 5-3 5-3-5zM38-5l3 5-3 5-3-5zM0 33l3 5-3 5-3-5zM38 33l3 5-3 5-3-5z" fill="#1c2b4d" opacity=".55"/>`)
+   +q(.36,`fill="#1c2b4d" fill-opacity=".34" stroke="${cr}" stroke-opacity=".16" stroke-width="1.5"`)
    +ring(w,h,a+b/2,'#1c2b4d',f(b))+ring(w,h,a+b/2,cr,f(b*.36),`stroke-opacity=".5" stroke-dasharray="${f(b*.36)} ${f(b*.5)}"`)+ring(w,h,a,cr,s?4:2,'stroke-opacity=".8"')+ring(w,h,a+b,cr,s?4:2,'stroke-opacity=".8"')}},
 {id:'sky',name:'Night sky',own:['#141a3f','#232c61'],fun:true,svg(w,h,s){const R=dice(5),m=Math.min(w,h),z=m/330*(s?1.9:1);let g='';for(let i=0;i<(s?26:Math.min(190,w*h/1500));i++)g+=`<circle cx="${f(R()*w)}" cy="${f(R()*h)}" r="${f((s?1.6:.5)+R()*1.1)}" fill="#fff" opacity="${f(.25+R()*.6)}"/>`;
+  g+=calm(w,h,'#141a3f',.6);
   // the four suits as constellations
   const S=[[[0,-30],[22,-4],[16,14],[0,6],[-16,14],[-22,-4],[0,-30],[0,6],[0,30]],[[0,28],[-26,-2],[-20,-22],[0,-10],[20,-22],[26,-2],[0,28]],[[0,-30],[20,0],[0,30],[-20,0],[0,-30]],[[0,30],[0,2],[-22,8],[-20,-10],[-8,-10],[-10,-28],[10,-28],[8,-10],[20,-10],[22,8],[0,2]]];
   S.forEach((L,i)=>{const[x,y]=Object.values(fun.corners(w,h,s))[i];g+=`<g transform="translate(${f(x)} ${f(y)}) rotate(${[-14,12,10,-10][i]}) scale(${f(z*.8)})"><path d="M${L.map(p=>p.join(' ')).join('L')}" fill="none" stroke="#b9c6ff" stroke-opacity=".5" stroke-width="1"/>${L.map((p,n)=>`<circle cx="${p[0]}" cy="${p[1]}" r="${n%3?1.9:2.8}" fill="#fff"/>`).join('')}</g>`});return g}},
 {id:'arcade',name:'Arcade',own:['#17122b','#261d45'],fun:true,svg:(w,h,s)=>{const c=['#ff4fa3','#33d6e0','#ffd23f','#8f6bff'],L=(d,k,t=5)=>`<path d="${d}" fill="none" stroke="${c[k]}" stroke-width="${t}" stroke-linecap="round" stroke-linejoin="round"/>`;
-  return tile(w,h,150,150,'<g opacity=".72">'+L('M12 30q9-16 18 0t18 0t18 0',0)+L('M104 16l22 8-18 16z',1,4)+L('M20 84l10 14 10-14 10 14 10-14',2)+`<circle cx="92" cy="72" r="11" fill="none" stroke="${c[3]}" stroke-width="5"/>`+L('M120 82q16 8 0 17t0 18',0)+L('M66 124h16M74 116v16',1)+L('M22 126a12 12 0 0 1 24 0',3)+L('M106 134l20 5',2)+`<circle cx="60" cy="56" r="3.500" fill="${c[2]}"/><circle cx="134" cy="56" r="3.500" fill="${c[0]}"/><circle cx="6" cy="62" r="3.500" fill="${c[1]}"/><circle cx="96" cy="108" r="3.500" fill="${c[2]}"/></g>`)+quiet(w,h,'#17122b',.72)}},
+  return tile(w,h,150,150,'<g opacity=".72">'+L('M12 30q9-16 18 0t18 0t18 0',0)+L('M104 16l22 8-18 16z',1,4)+L('M20 84l10 14 10-14 10 14 10-14',2)+`<circle cx="92" cy="72" r="11" fill="none" stroke="${c[3]}" stroke-width="5"/>`+L('M120 82q16 8 0 17t0 18',0)+L('M66 124h16M74 116v16',1)+L('M22 126a12 12 0 0 1 24 0',3)+L('M106 134l20 5',2)+`<circle cx="60" cy="56" r="3.500" fill="${c[2]}"/><circle cx="134" cy="56" r="3.500" fill="${c[0]}"/><circle cx="6" cy="62" r="3.500" fill="${c[1]}"/><circle cx="96" cy="108" r="3.500" fill="${c[2]}"/></g>`)+calm(w,h,'#17122b',.93)}},
 ];
 return[...all,...merry(fun.CLOTHS)].map(c=>({...c,draw:(w,h,s,close)=>{tight=close;return c.svg(w,h,s,close)}}))})();
 
 /* ---------- the rail, the room, the plates ---------- */
-const RAILS=[{id:'black',name:'Black leather',c:'#17181b',e:'#35383e'},{id:'brown',name:'Brown leather',c:'#3d2519',e:'#5d3d2c'},{id:'tan',name:'Tan leather',c:'#7d5433',e:'#a37850'},{id:'wine',name:'Wine leather',c:'#4a121b',e:'#6f2430'},{id:'walnut',name:'Walnut',c:'#55331d',e:'#7a5030',wood:1},...merry(fun.RAILS)];
+const RAILS=[{id:'black',name:'Original, black leather',c:'#202329',e:'#5a5f69'},{id:'brown',name:'Brown leather',c:'#4a2c1d',e:'#855a40'},{id:'tan',name:'Tan leather',c:'#7d5433',e:'#a37850'},{id:'wine',name:'Wine leather',c:'#4d101b',e:'#97404f'},{id:'walnut',name:'Walnut',c:'#5d3920',e:'#94643f',wood:1},...merry(fun.RAILS)];
 const ROOMS=[['black','Black','#0b0c0e'],['grey','Grey','#1c1e22'],['navy','Navy','#0c1424'],['brown','Brown','#1a120d'],['teal','Deep green','#07201f'],['plum','Plum','#190f20']];
 const PLATES=[['black','Black','#141518'],['grey','Grey','#2b2e34'],['navy','Navy','#14203a'],['brown','Brown','#2c1c13'],['wine','Wine','#35121a']];
-/** The rail around a felt of w by h, T wide, as a drawing that starts T outside of it. */
+/** The rail around a felt of w by h, T wide, as a drawing that starts T outside of it. Leather and wood are padded: lighter along the middle, with a dark seam at the cloth, so a dark rail is an edge on a dark cloth too. */
 export function railOf(w, h, id = cfg.rail, T = 15) {
   const r = RAILS.find(x => x.id == id), W = w + 2 * T, H = h + 2 * T, g = (i, c, t, o = 1) => `<rect x="${i}" y="${i}" width="${W - 2 * i}" height="${H - 2 * i}" rx="${Math.min(W, H) / 2 - i}" fill="none" stroke="${c}" stroke-width="${t}" stroke-opacity="${o}"/>`;
-  return `<svg viewBox="0 0 ${W} ${H}" aria-hidden="true">${g(T / 2, r.c, T)}${r.wood ? [[.2, '#2c180b', .8, .5], [.36, '#8f6038', .6, .5], [.47, '#2c180b', 1.2, .4], [.63, '#2c180b', .6, .55], [.78, '#8f6038', .7, .45]].map(([k, c, t, o]) => g(T * k, c, t * T / 15, o)).join('') : ''}${r.draw?.((k, c, t, a = '') => `<rect x="${T * k}" y="${T * k}" width="${W - 2 * T * k}" height="${H - 2 * T * k}" rx="${Math.min(W, H) / 2 - T * k}" fill="none" stroke="${c}" stroke-width="${t}" ${a}/>`, T, W, H) || ''}${g(.5, r.e, 1)}</svg>`;
+  return `<svg viewBox="0 0 ${W} ${H}" aria-hidden="true">${g(T / 2, r.c, T)}${r.wood ? [[.2, '#2c180b', .8, .5], [.36, '#8f6038', .6, .5], [.47, '#2c180b', 1.2, .4], [.63, '#2c180b', .6, .55], [.78, '#8f6038', .7, .45]].map(([k, c, t, o]) => g(T * k, c, t * T / 15, o)).join('') : ''}${r.draw ? '' : [.82, .62, .42, .22].map(t => g(T * .44, r.e, T * t, .13)).join('') + g(T * .96, '#000', T * .1, .6)}${r.draw?.((k, c, t, a = '') => `<rect x="${T * k}" y="${T * k}" width="${W - 2 * T * k}" height="${H - 2 * T * k}" rx="${Math.min(W, H) / 2 - T * k}" fill="none" stroke="${c}" stroke-width="${t}" ${a}/>`, T, W, H) || ''}${g(.5, r.e, 1)}</svg>`;
 }
 
 /* ---------- the settings, kept in this browser ---------- */
@@ -85,7 +87,7 @@ export const isFun = (k, v) => !!FUN[k]?.some(x => x.id == v && x.fun);
 export const CHOICES = {
   cloth: pairs(CLOTHS), felt: [['orig', 'Original'], ['green', 'Green'], ['ink', 'Blue'], ['wine', 'Wine'], ['plum', 'Purple'], ['slate', 'Slate']],
   pat: pairs(BACKS), back: [['orig', 'Original'], ['red', 'Red'], ['ink', 'Blue'], ['moss', 'Green'], ['plum', 'Purple'], ['gold', 'Gold'], ['night', 'Black']],
-  rail: pairs(RAILS), room: ROOMS.map(r => r.slice(0, 2)), chips: [['lodge', 'Sweep'], ['clay', 'Clay'], ['block', 'Blocks'], ['plain', 'Plain'], ...fun.CHIPS], plate: PLATES.map(r => r.slice(0, 2)),
+  rail: pairs(RAILS), room: ROOMS.map(r => r.slice(0, 2)), chips: [['lodge', 'Original'], ['clay', 'Clay'], ['block', 'Blocks'], ['plain', 'Plain'], ...fun.CHIPS], plate: PLATES.map(r => r.slice(0, 2)),
   face: [], deck: [['4', 'Four'], ['2', 'Two']], unit: [['chips', 'Chips'], ['bb', 'Big blinds']],
 };
 // designs that are gone, and the nearest that is there
@@ -132,14 +134,16 @@ export const SETS = [
   joke('ice', 'Frozen lake', 'ice', 'orig', 'snow', 'navy', 'jumper', 'orig', 'modern', 'button', 'navy'),
   joke('cats', 'Cats', 'cats', 'orig', 'cushion', 'plum', 'cat', 'orig', 'modern', 'button', 'black'),
   joke('crop', 'Crop circles', 'crop', 'orig', 'fence', 'black', 'abduct', 'orig', 'modern', 'plain', 'black'),
-  joke('sky', 'Night sky', 'sky', 'orig', 'black', 'navy', 'sun', 'orig', 'modern', 'plain', 'navy'),
-  joke('arcade', 'Arcade', 'arcade', 'orig', 'black', 'plum', 'pixel', 'orig', 'solid', 'block', 'black'),
+  joke('sky', 'Night sky', 'sky', 'orig', 'orbit', 'navy', 'sun', 'orig', 'modern', 'plain', 'navy'),
+  joke('arcade', 'Arcade', 'arcade', 'orig', 'neon', 'plum', 'pixel', 'orig', 'solid', 'block', 'black'),
 ];
 /** Several parts at once. Returns what was there before. */
 export function setLooks(look) {
   const was = Object.fromEntries(PARTS.map(k => [k, cfg[k]])), changed = Object.keys(look).filter(k => cfg[k] != look[k]);
   Object.assign(cfg, look); keep(); for (const k of changed) tell(k); return was;
 }
+/** What everybody starts with, part by part: the way back from any other choice. */
+export const ORIGINAL = {...SETS[0].look, deck: '4'};
 export const isSet = s => PARTS.every(k => cfg[k] == s.look[k]);
 /** Any table with any cards, out of one family. The faces stay: they are for reading. */
 export function surprise(merry) {
