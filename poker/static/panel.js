@@ -10,7 +10,7 @@ import { askFor, blocked, mayBuild, mountBuilder } from "./builder.js";
 import { keyOf, ownOf, recipeOf } from "./mix.js";
 import { gameOf, titleOf } from "./recipes.js";
 import { TYPES } from "./games.js";
-import { amount, keys, line, num, setCents, signed, whole, SIDE, sideWords, ledgerSum } from "./money.js";
+import { amount, keys, line, num, setCents, signed, whole, SIDE, sideLine, sideWords, ledgerSum } from "./money.js";
 import { dealtIn, midway, wantsBet } from "./house.js";
 import { rulesOf, showRules } from "./rules.js";
 import { laterRow } from "./evening.js";
@@ -69,7 +69,7 @@ export const WHY = {
   pin_locked: "Too many wrong tries. The PIN is locked for an hour, or until the host unlocks it.",
   own_choice: "They sat out themselves. Only they can come back.",
   name_taken: "Someone at the table already has that name.", seat_taken: "That seat is taken.",
-  table_full: "All 6 seats are taken.", watch_full: "10 people are watching already.", need_players: "Starting needs 2 players with chips.",
+  table_full: "All 6 seats are taken.", line_full: "10 people are waiting already.", no_wait: "Not on the wait list any more.", seat_gone: "That seat is not kept any more.", watch_full: "10 people are watching already.", need_players: "Starting needs 2 players with chips.",
   slow_down: "Too many tries. Wait a few seconds.", unknown_type: "This table cannot do that yet.",
   done: "The game is over.", closed: "This table is not taking requests right now.", declined: "The host said no. Try again in 5 minutes.",
   buy_full: "Your stack is as large as it may be bought here.", buy_range: "That is outside your own limits for this table.", no_match: "Nobody has more than you now.",
@@ -438,12 +438,30 @@ export function askPick(send, now) {
 }
 export const canPick = (s) => dealersChoice(s.table) && s.you.can.includes("pick_game") && !s.choosing?.yours && (s.table.games.length > 1 || mayBuild(s) || s.table.bomb > 0 || s.table.double && s.table.games.some(twice));
 
+/** The side games one is in with a seat: a line each, with what it costs. */
+export const sideRows = (list, c) => el("div", { class: "sidelines" }, list.map((x) => sideLine(x, c)).map((x) => el("details", {}, el("summary", {}, el("span", {}, x.name), el("span", { class: "num" }, x.cost)), el("p", {}, x.words))));
+
+/** Who had a seat tonight and got up by themselves: nobody is asked. */
+export function takeSeat(send, now) {
+  const { back } = now().you, told = now().sides?.asked || [], go = () => send("take_seat", told.length ? { sides: told.map((x) => x.terms) } : {});
+  if (!told.length) return run(go());
+  const full = now().full;
+  ask({ title: full ? "Join the wait list" : "Take your seat again", ok: full ? "Join" : "Sit down", body: `${full ? "You are asked when a seat is free. " : ""}${back?.stack ? `You come back with ${num(back.stack)}. ` : ""}With a seat you are in:`, fields: [sideRows(told)], onOk: go });
+}
+
+export const nth = (n) => n + (["", "st", "nd", "rd"][n] || "th"); // up to 10 wait
+/** Pressed on "2nd in line". */
+export function askLine(send, wait) {
+  const d = ask({ title: `${nth(wait.place)} in line`, ok: "Get off the list", no: ["Stay in line", async () => true], body: "When a seat is free you hear it, and have 45 seconds to sit down.", onOk: () => send("wait", { do: "off" }) });
+  d.id = "in-line"; // app.js closes it when a seat is there
+  d.querySelector(".pair .btn").focus();
+}
 /** From the page of somebody who watches: the normal request, for the host to say yes to. */
 export function askSeat(send, now) {
   const s = now(), { back } = s.you, stack = el("input", { ...CHIPS, required: false, placeholder: "Table's usual buy-in" }), limit = el("input", { ...CHIPS, required: false, placeholder: "No limit set" }), note = el("input", { type: "text", maxlength: 140, autocomplete: "off" });
   const told = s.sides?.asked || [], hosts = s.table.host === s.you.id;
   ask({
-    title: hosts ? "Take a seat" : "Ask for a seat", ok: hosts ? "Sit down" : "Ask", body: (s.people.length > 5 ? `All 6 seats are taken now.${hosts ? "" : " The host can let you in when one is free."}` : hosts ? "You are the host, so nobody is asked." : "The host has to say yes. Until then you go on watching.")
+    title: s.full ? "Join the wait list" : hosts ? "Take a seat" : "Ask for a seat", ok: s.full ? "Join" : hosts ? "Sit down" : "Ask", body: (s.full ? `No seat is free. ${hosts ? "You" : "The host says yes once, then you"} wait in line, go on watching, and are asked when a seat is yours.` : hosts ? "You are the host, so nobody is asked." : "The host has to say yes. Until then you go on watching.")
       + (!back ? "" : back.stack ? ` You come back with ${num(back.stack)}, what you left with.` : " You come back with what you have left when the hand ends.") + (told.length ? ` With a seat you are in: ${told.map((x) => sideWords(x)).join(" ")}` : ""),
     fields: [!back && field("Buy-in", stack, "Leave it empty for the usual amount."), field("Your limit", limit, "The most chips you will bring in all, the buy-in included. You can change it later."), !hosts && field("Note to the host", note)].filter(Boolean),
     onOk: async () => {
@@ -454,7 +472,7 @@ export function askSeat(send, now) {
     },
   });
 }
-export const canWatch = (s) => s.table.watch && s.you.can.includes("watch") && s.people.filter((p) => !p.left).length > 1;
+export const canWatch = (s) => s.table.watch && s.you.can.includes("watch") && (s.table.host === s.you.id || s.watchers.some((w) => w.id === s.table.host && w.connected) || s.people.filter((p) => !p.left).length > 1);
 
 let gotUp = -Infinity;
 /** This page has just begun to watch: what was on goes, and a second press that was meant for it does nothing. */
@@ -468,12 +486,12 @@ export function askLeave(send, state) {
   const hosts = state.table.host === state.you.id, quit = (fields) => send("leave", fields).catch((e) => { if (e.message !== "closed") throw e; });
   if (state.you.watching) {
     if (performance.now() - gotUp < 1500) return;
-    const d = ask({ title: hosts ? "Leave the table?" : "Stop watching?", ok: hosts ? "Leave" : "Stop watching", body: hosts ? STILL(state) : "To come back, the host has to let you in again.", onOk: () => quit() });
+    const d = ask({ title: hosts ? "Leave the table?" : "Stop watching?", ok: hosts ? "Leave" : "Stop watching", body: hosts && !state.people.some((p) => !p.left) ? "Nobody has a seat, so the table closes for good." : hosts ? STILL(state) : "To come back, the host has to let you in again.", onOk: () => quit() });
     d.querySelector(".pair .btn").focus(); // Cancel: Enter is easily pressed once too often
     return;
   }
   if (state.table.practice) return leavePractice(send); // nothing to lose there
-  const me = myself(state), alone = state.people.filter((p) => !p.left).length < 2;
+  const me = myself(state), kept = state.watchers.some((w) => w.id === state.table.host && w.connected), alone = !kept && state.people.filter((p) => !p.left).length < 2; // while the host watches the table stays
   const live = dealtIn(state), hand = state.hand ? "hand" : "round";
   const place = state.round?.people.find((x) => x.person === me.id), aside = place?.aside;
   // Before a win the whole cost of the round is paid: see _leave_round in poker/table.py.
@@ -712,12 +730,13 @@ function playersView(send, code, now, log) {
   const quick = quickRow(send, code, now), friends = button("New table with friends", () => leavePractice(send), "btn wide");
   const note = el("p", { class: "note" }, "Friends open the link and ask for a seat. Nobody sits down until the host approves.");
   const eyes = el("h3"), watchers = el("div", { class: "rows" });
-  const node = el("div", {}, quick.node, head, waiting, count, people, eyes, watchers, note, friends);
+  const lineHead = el("h3"), line = el("div", { class: "rows" });
+  const node = el("div", {}, quick.node, head, waiting, count, people, lineHead, line, eyes, watchers, note, friends);
 
   function request(first) {
     const name = el("b"), about = el("p", { class: "note" }), info = el("p", { class: "note" });
     const chips = el("input", { ...CHIPS, value: num(first.stack || 0) }), seat = el("select"), top = el("input", { ...CHIPS, required: false, placeholder: now().table.credit ? num(now().table.credit) : "None", value: first.limit && !now().table.credit ? num(first.limit) : "" }), offered = top.value;
-    const before = el("p", { class: "note result" }), same = el("select", { onchange: () => sums() }), sameField = field("Ledger", same);
+    const seatField = field("Seat", seat), before = el("p", { class: "note result" }), same = el("select", { onchange: () => sums() }), sameField = field("Ledger", same);
     chips.oninput = () => sums();
     const rename = el("input", { type: "text", maxlength: 20, autocomplete: "off", value: first.name });
     const renameField = field("Name at the table", rename);
@@ -735,7 +754,7 @@ function playersView(send, code, now, log) {
     }, "btn white");
     const no = button("Decline", (e) => run(send("decline", { request: r.id }), e.currentTarget));
     const give = button("", () => askGiveSeat(send, r, now().people.find((p) => p.id === r.same_name_as)), "btn wide");
-    const form = el("div", {}, el("div", { class: "two" }, field("Chips", chips), field("Credit line", top)), sameField, before, field("Seat", seat));
+    const form = el("div", {}, el("div", { class: "two" }, field("Chips", chips), field("Credit line", top)), sameField, before, seatField);
     const pair = el("div", { class: "pair" }, no, yes);
     const anew = button("", (e) => run(send("buy_in", { ...(same.value ? { line: same.value } : { request: r.id }), free: !!held() }), e.currentTarget), "sub");
     before.after(anew);
@@ -774,6 +793,8 @@ function playersView(send, code, now, log) {
         if (twin) text(give, `Give ${twin.name}'s seat back`);
         renameField.hidden = !twin || !!r.replaces;
         yes.hidden = !!r.replaces;
+        seatField.hidden = s.full;
+        text(yes, s.full && !r.watch ? "Put in line" : "Approve");
         form.hidden = yes.hidden || r.watch;
         const near = r.back ? [] : s.ledger.filter((x) => r.near?.includes(x.person)), key = JSON.stringify(near.map((x) => [x.person, x.name]));
         if (key !== lines) {
@@ -877,9 +898,28 @@ function playersView(send, code, now, log) {
       lead.hidden = !s.you.can.includes("transfer") || w.id === s.table.host;
     } };
   }
+  /** Somebody on the wait list. */
+  function inLine(first) {
+    let x = first;
+    const name = el("b"), tags = el("small"), up = button("To the front", (e) => run(send("wait_first", { request: x.id }), e.currentTarget), "btn small");
+    const out = button("Remove", () => ask({ title: `Take ${x.name} off the wait list?`, ok: "Remove", danger: true, body: "They can ask again after 5 minutes.", onOk: () => send("wait_off", { request: x.id }) }), "btn small");
+    return { node: el("div", { class: "person" }, el("div", { class: "line" }, el("div", { class: "who" }, name, tags), up, out)), set(next) {
+      x = next;
+      const s = now(), at = s.waitlist.indexOf(x), tools = s.you.can.includes("wait_first");
+      text(name, `${at + 1}. ${x.name}`);
+      text(tags, [s.you.wait?.place === at + 1 && "You", x.asked && "Being asked now"].filter(Boolean).join(", "));
+      up.hidden = !tools || !at;
+      out.hidden = !tools;
+      up.setAttribute("aria-label", `Move ${x.name} to the front of the wait list`);
+      out.setAttribute("aria-label", `Take ${x.name} off the wait list`);
+    } };
+  }
   return {
     node,
     update(s) {
+      text(lineHead, `Waiting: ${s.waitlist.length}`);
+      lineHead.hidden = !s.waitlist.length;
+      keyed(line, s.waitlist, (x) => x.id, inLine);
       text(eyes, `${s.watchers.length} watching`);
       eyes.hidden = !s.watchers.length;
       keyed(watchers, s.watchers, (w) => w.id, watcher);

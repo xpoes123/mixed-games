@@ -173,7 +173,14 @@ dialog.news[open] { display: flex; flex-direction: column; overflow: hidden; } /
 .door.white::after { border-color: #0d0e10; }
 #say-title:focus { outline: 0; }
 #say-do { display: grid; gap: 8px; margin-top: 22px !important; }
-#say-do:empty { display: none; }
+#say-do:empty, #say-more:empty { display: none; }
+#say-more .note { margin: 14px 0 6px; }
+.sidelines { border-top: 1px solid #ffffff14; }
+.sidelines details { border-bottom: 1px solid #ffffff14; }
+.sidelines summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; font-weight: 600; cursor: pointer; list-style: none; }
+.sidelines summary::-webkit-details-marker { display: none; }
+.sidelines summary .num { color: var(--muted); font-weight: 500; }
+.sidelines p { margin: 0 0 12px; font-size: 14px; color: var(--muted); }
 #show { display: none; }
 @media (min-width: 900px) {
   #gate { display: grid; grid-template-columns: minmax(420px, 38%) 1fr; }

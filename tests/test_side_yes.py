@@ -232,7 +232,7 @@ def test_nobody_pays_who_has_not_said_yes_to_these_numbers(seed):
         try:
             if roll < .01 and len(people) > 3:
                 t.command(p.id, {"type": "leave"}, now)
-            elif roll < .02 and len(people) < 6:
+            elif roll < .02 and len(t.people) < 6:
                 new += 1
                 terms = list(t._asks().values())
                 t.request(digest(str(new)), parse(SeatRequest, {"name": f"P{new}", "sides": rng.choice([[], terms, terms])}), None, now)

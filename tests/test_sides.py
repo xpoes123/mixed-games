@@ -373,7 +373,7 @@ def test_random_rounds_add_up(side, seed):
             without, t.hand = r and r["people"].get(p.id) == 0, None
             t.command(p.id, {"type": "leave"}, NOW) if p.id == t.host or roll < .06 else host(t, "kick", person=p.id)
             assert not t.round or t.aside.get(p.id, 0) == (most if without else 0)
-        elif roll < .2 and len(people) < 6:
+        elif roll < .2 and len(t.people) < 6:
             back = add(t, new, **({"line": rng.choice(t.gone)["person"]} if t.gone and rng.random() < .5 else {}))
             assert back
             new += 1

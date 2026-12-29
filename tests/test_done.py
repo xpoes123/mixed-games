@@ -87,7 +87,7 @@ def test_nothing_moves_after_it():
     for kind in COMMANDS.keys() - AFTER:
         for i in range(3):
             assert code(say, t, i, kind, now) in ("done", "forbidden"), kind
-        assert code(host, t, kind, now) == "done"
+        assert code(host, t, kind, now) == ("forbidden" if kind == "take_host" else "done")  # that one is never the host's
         assert kind not in seen(t)["you"]["can"]
     for m in ({"type": "settings", "title": "X"}, {"type": "set_stack", "person": b, "stack": 5}, {"type": "leave"}, {"type": "start"}, {"type": "kick", "person": b}):
         assert code(t.command, a, m, now) == "done"

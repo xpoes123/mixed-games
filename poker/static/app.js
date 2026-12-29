@@ -15,7 +15,7 @@ import { rulesOf, showRules } from "./rules.js";
 import { lastRound, lastWords, mountFirst, timeUp } from "./evening.js";
 import { dayOf, isOver, overPage, ownNet } from "./over.js";
 import { mountNews } from "./news.js";
-import { AUTO, amount, hasCents, num, setCents, signed, SIDE, sideWords } from "./money.js";
+import { AUTO, amount, hasCents, num, setCents, signed, SIDE } from "./money.js";
 import { makeClock, makeSync } from "./sync.js";
 import { snd } from "./sound.js";
 import { presetPick } from "./presets.js";
@@ -23,7 +23,7 @@ import { forget, keep, known, lastName, recall } from "./mine.js";
 import { askAdd, boughtWords, limitsForm, mayAdd, usualRebuy } from "./buyin.js";
 import { notifyTurn, turnSeen, unpack } from "./prefs.js";
 import { newsWords, paidLine } from "./extras.js";
-import { askEnd, askFlip, askBankroll, askGiveSeat, askLeave, nowWatching, askMove, askPick, bankrollAsk, canPick, comesDouble, copyLink, dealersChoice, dialog, el, gameName, gamesForm, blindsRow, hush, icon, mountPanel, MOST, NAME, openBankrolls, openRebuys, run, toast, undrawn,
+import { askEnd, askFlip, sideRows, askBankroll, askGiveSeat, askLeave, nowWatching, askMove, askPick, bankrollAsk, canPick, comesDouble, copyLink, nth, dealersChoice, dialog, el, gameName, gamesForm, blindsRow, hush, icon, mountPanel, MOST, NAME, openBankrolls, openRebuys, run, toast, undrawn,
   askSide, beyond, rebuyBelow, nameGames, rebuyMore, shortName, showSettle, leftToBuy, why } from "./panel.js";
 
 const $ = (id) => document.getElementById(id);
@@ -78,12 +78,20 @@ function tell(title, words, ...buttons) {
   const same = !$("s-say").hidden && !$("gate").hidden && $("say-title").textContent === title;
   $("say-title").textContent = title;
   $("say-text").textContent = words;
-  $("say-do").replaceChildren(...buttons.map(([label, onclick], i) => el("button", { type: "button", class: i ? "btn wide" : "btn white wide", onclick }, label)));
+  $("say-more").replaceChildren();
+  $("say-do").replaceChildren(...buttons.map(([label, onclick, cls], i) => el("button", { type: "button", class: cls || (i ? "btn wide" : "btn white wide"), onclick }, label)));
   if (!same) { screen("say"); $("say-title").focus(); }
 }
 const NEW = ["New table", () => { location.href = "/"; }];
 let toWatch = false; // what the form asks for: a seat, or only to watch
 function askFor(watch = false) { toWatch = watch; screen("ask"); }
+const againSeat = () => [info.seat === "line" ? "Join the wait list" : "Take your seat again", async (e) => {
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  try { await post(code, "seat", info.sides ? { sides: info.sides.games.map((x) => x.terms) } : {}); } catch (x) { toast(why(x)); }
+  btn.disabled = false;
+  refresh();
+}];
 const ASK = ["Ask for a seat", () => refresh(true)]; // what they come back with may have changed since
 const BACK = ["Get your seat back", () => screen("pin")];
 const AGAIN = 5 * 60_000; // KICK_WAIT and DECLINE_WAIT in table.py
@@ -105,20 +113,41 @@ function refused(title, words) {
 function waiting() {
   const { asked, name } = recall(code), { host } = info;
   const what = asked && name && { seat: `${name} wants a seat`, watch: `${name} wants to watch`, back: `${name} wants their seat back` }[asked];
-  tell(`Asking ${host}`, `${what ? `${host} sees that ${what}.` : `${host} has to let you in.`} Keep this page open, it goes on by itself.${info.back && asked !== "watch" ? ` ${comesWith()}` : ""}${asked === "back" ? " If the old device is still on, it can say no for 30 seconds. You sit down between hands." : ""}${asked === "watch" || asked === "back" ? "" : toldSides().map((x) => ` ${x}`).join("")}`);
+  const more = [info.back && asked !== "watch" && comesWith(), asked === "back" && "If the old device is still on, it can say no for 30 seconds. You sit down between hands."].filter(Boolean).join(" ");
+  tell(`Asking ${host}`, `${what ? `${host} sees that ${what}.` : `${host} has been told.`} Tell them to open Players. This page goes on by itself.`);
+  $("say-more").replaceChildren(...[more && el("p", {}, more), ...(["watch", "back"].includes(asked) ? [] : seatSides())].filter(Boolean));
+}
+
+let wasInLine = false, keptFor = 0; // on the wait list without watching. keptFor: milliseconds left at the last look
+function inLine({ place, left }) {
+  const title = left ? "Your seat is ready" : `${nth(place)} in line`;
+  const words = left ? `It is kept for you for ${Math.ceil(left / 1000)} more seconds.` : `You are asked when a seat is free. Keep this page open: it makes a sound then.`;
+  const say = (what) => async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    if (what === "off") wasInLine = false; // they know
+    try { await post(code, "wait", { do: what }); } catch (x) { toast(why(x)); }
+    btn.disabled = false;
+    if (what === "pass") toast("You keep your place in line.");
+    refresh();
+  };
+  if ($("say-title").textContent === title && !$("s-say").hidden) $("say-text").textContent = words; // the buttons stay under the finger
+  else tell(title, words, ...(left ? [["Sit down", say("sit")], ["Pass", say("pass")]] : [["Get off the list", say("off"), "btn wide"]]));
+  if (left > keptFor) { snd.turn(); notifyTurn("Your seat is ready"); } // asked just now, or once more
+  keptFor = left || 0;
 }
 
 const comesWith = () => { setCents(info.back.cents); return info.back.stack ? `You come back with ${num(info.back.stack)}, what you left with.` : "You come back with what you have left when the hand ends."; };
 /** The side games that somebody is in with a seat. */
 const and = (l) => (l.length > 1 ? `${l.slice(0, -1).join(", ")} and ${l.at(-1)}` : l[0] || "");
-const toldSides = () => (info.sides ? ["With a seat you are in:", ...info.sides.games.map((x) => sideWords(x, { c: info.sides.cents }))] : []);
+const seatSides = () => (info.sides ? [el("p", { class: "note" }, "With a seat you are in:"), sideRows(info.sides.games, info.sides.cents)] : []);
 /** Who left with chips is not asked how many they want. */
 function sameStack() {
   const field = $("ask").elements.stack.closest(".field"), line = $("ask-back");
   field.hidden = !!info.back;
   line.hidden = !info.back;
   if (info.back) { $("ask").elements.stack.value = ""; line.textContent = comesWith(); }
-  $("ask-sides").replaceChildren(...toldSides().map((x) => el("p", {}, x)));
+  $("ask-sides").replaceChildren(...seatSides());
   $("ask-sides").hidden = toWatch || !info.sides;
 }
 
@@ -140,15 +169,18 @@ async function refresh(again) {
   if (s.done?.ledger) return results();
   if (s.done) return tell("The game is over", `${s.host} ended it. The results are there for those who played.`, ...(s.done.next ? [NEXT] : []), NEW);
   const was = recall(code);
+  const left = wasInLine && !s.wait && s.status === "none";
+  wasInLine = !!s.wait;
+  if (left) return tell("You are off the wait list", "You did not answer when a seat was free, or you were taken off in another tab.", ["Ask again", () => askFor()], NEW);
   if (s.status === "pending") {
-    waiting();
-    document.title = `Waiting: ${s.title}`;
+    s.wait ? inLine(s.wait) : waiting();
+    document.title = `${s.wait?.left ? "Your seat" : "Waiting"}: ${s.title}`;
     poll = setTimeout(refresh, 2000 + Math.random() * 1000);
   } else if (s.status === "declined") {
     if (was.asked) keep(code, { asked: null, until: Date.now() + AGAIN }); // just now
     refused("Not this time", again === true ? `It is too early, or ${s.host} does not want you to ask again.` : `${s.host} said no.`);
   } else if (again === true) askFor();
-  else if (was.left) leftPage(was);
+  else if (was.left || s.seat) leftPage(was);
   else screen("door");
 }
 
@@ -167,7 +199,9 @@ async function toNext() {
 }
 const NEXT = ["Go to the new table", toNext];
 
-const leftPage = ({ left, name }) => tell(name ? `Welcome back, ${name}` : "Welcome back", info.back ? `${comesWith()} ${left}` : left, ASK, ...(info.watch ? [["Watch", () => askFor(true)]] : []), NEW);
+const leftPage = ({ left, name }) => { tell(name ? `Welcome back, ${name}` : "Welcome back", [info.back && comesWith(), !info.seat && left, info.seat === "line" ? "No seat is free right now. Join the list and you are asked when one is." : info.seat && "Nobody has to let you in."].filter(Boolean).join(" "), info.seat ? againSeat() : ASK, ...(info.watch ? [["Watch", () => askFor(true)]] : []), NEW);
+  if (info.seat && info.sides) $("say-more").replaceChildren(...seatSides());
+};
 
 const HOSTS = ["Go back", () => refresh()]; // no asking: the server knows this browser
 function ended(why) {
@@ -190,7 +224,9 @@ function ended(why) {
     if (why.why === "gone") return tell("You left the table", words, NEW);
     const line = row ? "Your line in the ledger is kept, and goes on if you come back in this browser." : "";
     keep(code, { left: line || "You left the table." });
-    return tell("You left the table", `${words} ${line}${hosts && why.why === "left" ? " You are still the host." : ""}`.trim(), hosts && why.why === "left" ? HOSTS : ASK, NEW);
+    const asked = state?.sides?.asked || []; // the server says no if it cannot be, and then the first page asks
+    if (me) info = { ...info, seat: state.waitlist?.length ? "line" : "free", sides: asked.length ? { cents: state.table.cents, games: asked } : undefined };
+    return tell("You left the table", `${words} ${line}${hosts && why.why === "left" ? " You are still the host." : ""}`.trim(), hosts && why.why === "left" ? HOSTS : me ? againSeat() : ASK, NEW);
   }
   if (why.why === "gone") return tell("The table is closed", "Everyone has left, or nobody played for 2 days.", NEW);
   if (why.status === "declined") {
@@ -373,8 +409,9 @@ async function enter() {
   $("gate").hidden = true;
   $("room").hidden = false;
   document.title = info.title;
+  const came = recall(code).asked === "seat";
   keep(code, { seated: true, asked: null, left: null, until: 0 });
-  const r = room = { state: null, leaving: false, parts: [], away: 0, later: 0, told: null, kept: [], first: mountFirst() };
+  const r = room = { came, state: null, leaving: false, parts: [], away: 0, later: 0, told: null, kept: [], first: mountFirst() };
   const send = (type, fields) => {
     if (type === "leave" && !fields?.after) r.leaving = true;
     const gone = r.leaving && type === "leave" && r.state?.you.watching && r.state.table.host === r.state.you.id; // the table keeps them as a watcher who is not there
@@ -450,6 +487,17 @@ addEventListener("stars", () => {
   if (room.told) room.panel.update(room.told);
 });
 
+/** From the wait list: a seat is kept for them. It is said at once, whatever the table still shows. */
+function hearSeat(state) {
+  const { wait, watching } = state.you, was = room.state?.you.wait;
+  if (was && !wait && watching) toast("You are off the wait list.");
+  if (!wait?.until || wait.until === was?.until) return;
+  document.getElementById("in-line")?.close();
+  snd.turn();
+  notifyTurn("Your seat is ready");
+  if (!$("review").hidden || room.panel.tab) toast("Your seat is ready.");
+}
+
 function onState(state) {
   // The server runs another version than this page. Load it, but not in the middle of a hand. The seat is in the cookie.
   release ??= state.release;
@@ -461,6 +509,8 @@ function onState(state) {
   if (room.state?.you.watching && !state.you.watching) toast("You have a seat.");
   const mine = state.you.name || state.people.find((p) => p.id === state.you.id)?.name;
   if (mine && !room.state) keep(code, { name: mine });
+  if (state.you.wait && !room.state && room.came) toast("No seat is free yet. You are in line, and can watch until then.");
+  hearSeat(state);
   room.state = state;
   setCents(state.table.cents);
   nameGames(state);
@@ -600,8 +650,8 @@ function drawTop(s) {
   dot("players", wants);
   dot("ledger", chips);
   dot("chat", room.panel.unread());
-  document.title = (wants + chips ? `(${wants + chips}) ` : s.legal || s.house?.legal ? "Your turn: " : wantsBet(s) ? s.bid ? "Your bid: " : "Place your bet: " : s.choosing?.yours ? "Pick the game: " : "") + t.title;
-  const due = s.legal || s.house?.legal || wantsBet(s) || s.choosing?.yours, tab = document.querySelector("link[rel=icon]"), face = `/static/icon${due ? "-turn" : ""}.svg`;
+  document.title = (wants + chips ? `(${wants + chips}) ` : s.legal || s.house?.legal ? "Your turn: " : wantsBet(s) ? s.bid ? "Your bid: " : "Place your bet: " : s.choosing?.yours ? "Pick the game: " : s.you.wait?.until ? "Your seat: " : "") + t.title;
+  const due = s.legal || s.house?.legal || wantsBet(s) || s.choosing?.yours || s.you.wait?.until, tab = document.querySelector("link[rel=icon]"), face = `/static/icon${due ? "-turn" : ""}.svg`;
   if (tab.getAttribute("href") !== face) tab.href = face;
 }
 
@@ -654,7 +704,7 @@ function noticesFor(s) {
     else if (r.wants_back && !r.back?.with) add(`r${r.id}`, `${r.name} wants a seat back but has none. ${more}`, no, ["Look", () => room.panel.open("players"), "white"]);
     else if (twin) add(`r${r.id}`, `${r.name} wants to come in. ${twin.name} is already seated.`, no,
       can("kick") ? [`It is ${twin.name}`, () => askGiveSeat(send, r, twin), "white", "yes"] : ["Look", () => room.panel.open("players"), "white"]);
-    else if (s.people.length > 5) add(`r${r.id}`, `${who} wants a seat. All 6 are taken.`, no);
+    else if (s.full) add(`r${r.id}`, `${who} wants to wait in line, with ${num(r.stack)}${line}. ${more}`, no, approve);
     else add(`r${r.id}`, r.back?.with ? `${who} is back with ${r.back.waits ? "what they have left when the hand ends" : `${num(r.stack)}, what they left with`}${line}. ${more}` : `${who} wants a seat with ${num(r.stack)}${line}. ${more}`, no, approve);
   }
   for (const r of openRebuys(s))
@@ -758,7 +808,7 @@ const KEYS = [
   ["Your action", [["F", "Fold"], ["C", "Check or call"], ["R", "Bet or raise, rabbit hunt after a hand"], ["Y", "Call any, before your turn"], ["Shift P", "Pay the other to see a card, when two are left"], ["1 to 5", "Bet sizes"], ["\u2190 \u2192", "Change the size"], ["Enter", "Type an exact size"], ["O", "Outs, when everybody is all in"], ["O ", "Roll for it, on the last call"], ["Z", "Peel the river. Hold it down to bend the card"], ["1 2", "Answer when the table asks"], ["Swipe", "Flick your cards up to fold"], ["Tap", "Double-tap the felt to check"]]],
   ["Table", [["P", "Players"], ["L", "Ledger"], ["T", "Chat"], ["Q", "Emotes, then a digit"], ["Shift T", "Throw something, then 1 to 8. \u2190 \u2192 change who"], ["Shift C", "Show your cards to somebody who folded, then Enter. After a hand: to everybody, or only those picked with 1 to 7"], ["A", "Games"], ["S", "Settings"], ["E", "Table log"], ["V", "Appearance"], ["H", "Hand history"], ["I", "Copy the link"], ["W", "Rules of the games"], ["Esc", "Close"], ["?", "This list"]]],
   ["Dealer's choice", [["N", "Pick your game ahead of time"], ["1 to 5", "Pick the game, again for more cards"], ["/", "Find a game"], ["R", "A random game"], ["← →", "Number of cards"], ["B", "Bomb or no bomb"], ["D", "Two boards"], ["J K", "Be the bank: blackjack or baccarat"], ["Enter", "Deal"]]],
-  ["You", [["Shift O", "Sit out, or back in"], ["Shift B", "Add chips"], ["Shift F", "Start or propose a flip"], ["Shift M", "Move to another device"], ["Shift X", "Leave"]]],
+  ["You", [["1 2", "Sit down or pass, when you waited and a seat is free"], ["Shift O", "Sit out, or back in"], ["Shift B", "Add chips"], ["Shift F", "Start or propose a flip"], ["Shift M", "Move to another device"], ["Shift X", "Leave"]]],
   ["Hand history", [["\u2191 \u2193", "Hand above or below"], ["\u2190 \u2192", "Step by step"], ["F", "Filters"]]],
   ["Look and sound", [["M", "Sound on or off"], ["G B X", "Felt, card back, card style"], ["Shift G", "Felt colour"], ["D", "Two or four suit colours"], ["U", "Chips or big blinds"]]],
   ["Host", [["Shift A", "Approve the first request"], ["Shift D", "Decline it"], ["Shift S", "Start, pause or resume"]]],

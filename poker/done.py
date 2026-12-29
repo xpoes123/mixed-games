@@ -67,7 +67,7 @@ class DoneTable:
             self._end_round(now)
         for q in self.people.values():
             q.rebuy = None
-        self.raises, self.requests, self.leaving, self.leaving_hands, self.closing, self.streak = {}, {}, {}, {}, None, None
+        self.raises, self.requests, self.waitlist, self.leaving, self.leaving_hands, self.closing, self.streak = {}, {}, [], {}, {}, None, None
         self.status = "paused"  # an older version finds a table that waits for its host
         self.done = {**self.done, "at": now, "over": True}
         self._say(now, "Game over")
