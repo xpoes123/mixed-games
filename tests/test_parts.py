@@ -43,6 +43,6 @@ def test_the_words():
     tictac, plain, both, bacc, nothing = said([["tictac", two], ["nlhe", {}], ["nlhe", two], ["tictacbacc", two], ["no-such-game", {}]])
     assert tictac[:3] == [["Omaha"], ["Two boards"], "The pot goes to Omaha only. Two boards"] and "Omaha only" in tictac[3]
     assert plain is None and nothing is None and both[2] == "The pot goes to Hold'em only. Two boards"
-    assert bacc[:2] == [["Omaha", "Draw 1/3", "Bacc"], ["Others each 1/6 a board"]] and "only" not in bacc[3]
+    assert bacc[:2] == [["Omaha", "Draw 1/3", "Bacc"], ["Others 1/6 a board"]] and "only" not in bacc[3]
     pass49, one = said([["pass49", two], ["tictacbacc", {}]])
     assert pass49[0][1:] == ["Most points 1/3", "Fewest points 1/3"] and pass49[1][0] == "Omaha 1/6 a board" and one[:2] == [["Omaha", "Draw hand", "Bacc"], []]

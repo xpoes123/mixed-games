@@ -10,7 +10,7 @@ const HOST = "host", PLAYERS = "players";
 export const NEWS = [
   { id: "2026-12-28c", date: "December 28", short: "One more game, and the table says what you play for.", parts: [
     { title: "", rows: [
-      ["Picking a game", "every game by name in one grid, and Build a game for your own mix"],
+      ["Picking a game", "every game by name, and Build a game for your own mix"],
       ["Auction Drawmabacc", "bid for your fifth card", { rules: ["auctionbacc"] }],
       ["Baccarat", "the biggest bet on a side peels its cards", { off: (t) => !t.house }],
       ["The felt", "says what the pot is split into"],
