@@ -1,6 +1,6 @@
 // Open-face matches beside the game (poker/openface.py): the challenge, its answer, and the ways to the match. For the poker table, the first page and the match's own page, openface.js.
 import { amount, hasCents, num, setCents } from "./money.js";
-import { CHIPS, PIN, ask, button, el, run } from "./panel.js";
+import { CHIPS, PIN, ask, el, run } from "./panel.js";
 
 const code = () => location.pathname.split("/")[2];
 export const pageOf = () => `/t/${code()}/openface`;
@@ -59,6 +59,13 @@ export function answer(send, a, ok, btn) {
   const tab = ok && !a.match && !HERE() ? openMatch() : null;
   return run(send("openface_answer", { ask: a.ask, ok }).catch((e) => { tab?.close(); throw e; }), btn, null, REFUSED);
 }
+/** The terms in full, and Accept. Closed without an answer, the notice still waits. */
+const askYes = (send, s, a) => ask({ title: `Open-face with ${a.by.name}?`, body: askedWords(a, s.you.id), fields: [el("p", { class: "note" }, `${OVER} It opens in a tab of its own, and the poker game goes on.`)], ok: "Accept", no: ["No thanks", () => send("openface_answer", { ask: a.ask, ok: false })],
+  onOk: async () => {
+    const tab = openMatch();
+    try { await send("openface_answer", { ask: a.ask, ok: true }); }
+    catch (e) { tab?.close(); throw REFUSED[e.message] ? wrong(REFUSED[e.message]) : e; }
+  } });
 export const takeBack = (send, a, btn) => run(send("openface_cancel", { ask: a.ask }), btn, null, REFUSED);
 export const askJoin = (send, m, btn) => run(send("openface_ask", { match: m.match }), btn, null, REFUSED);
 
@@ -69,7 +76,10 @@ export function matchNotices(send, s, add) {
   const m = matchOf(s);
   if (o.turn) add("face", "Your turn at open-face.", ["Go there", () => openMatch(), "white"]);
   else if (m && opened !== m.match) add("face", "Your open-face match is on.", ["Open it", () => { opened = m.match; openMatch(); }, "white"]);
-  for (const a of o.asks) add(`face-${a.ask}`, `${askedWords(a, s.you.id)}${a.match ? "" : ` ${OVER}`}`, ["No thanks", (e) => answer(send, a, false, e.currentTarget), "", "no"], ["Accept", (e) => { if (!a.match) opened = ""; answer(send, a, true, e.currentTarget); }, "white", "yes"]);
+  for (const a of o.asks) {
+    if (a.match) add(`face-${a.ask}`, askedWords(a, s.you.id), ["No thanks", (e) => answer(send, a, false, e.currentTarget), "", "no"], ["Accept", (e) => answer(send, a, true, e.currentTarget), "white", "yes"]);
+    else add(`face-${a.ask}`, `${a.by.name} challenges you to open-face.`, ["No thanks", (e) => answer(send, a, false, e.currentTarget), "", "no"], ["Look", () => askYes(send, s, a), "white"]); // the terms do not fit into a notice on a phone
+  }
   if (o.sent) add("face-sent", o.sent.match ? "You asked to join the open-face match." : `You challenged ${names(o.sent.to)} to open-face.`, ["Take it back", (e) => takeBack(send, o.sent, e.currentTarget)]);
 }
 let opened = ""; // the match whose page was opened from here
@@ -82,17 +92,18 @@ export function matchNews(was, s) {
   return m ? (before.match ? "You are in from the next hand." : `${names(before.to)} accepted.`) : o.wait.some((x) => before.to.some((p) => p.person === x.person) && x.until - s.now > 61_000) ? before.to.length > 1 ? "Not everybody wants to play open-face now." : `${names(before.to)} does not want to play open-face now.` : "";
 }
 
-/** The lines in the Games tab: a match of one's own, those of others, or nothing. */
-export function matchDoor(send) {
+/** The lines in the Games tab: a match of one's own, those of others, and the way to a new one. */
+export function matchDoor() {
   const list = el("div", { class: "block" }), node = el("div", {}, el("h3", {}, "Open-face beside the game"), list);
   let shape = "";
   return { node, update(s) {
-    const L = matches(s).filter((m) => !m.over), next = JSON.stringify([L.map((m) => [m.match, m.people.map((p) => p.name), m.point]), own(s)?.match]);
-    node.hidden = !L.length;
+    const L = matches(s).filter((m) => !m.over), own_ = own(s), rows = L.map((m) => [m.match === own_?.match ? "Your match" : names(m.people), `${m.match === own_?.match ? `${names(m.people)}, ` : ""}${num(m.point)} a point`]);
+    if (own_?.open && !own_.match) rows.push(["Challenge somebody", "In a tab of its own. The poker game goes on"]);
+    node.hidden = !rows.length;
+    const next = JSON.stringify(rows);
     if (next === shape) return;
     shape = next;
-    list.replaceChildren(...L.map((m) => button("", () => openMatch(), "set go")));
-    L.forEach((m, i) => list.children[i].append(el("b", {}, m.match === own(s)?.match ? "Your match" : names(m.people), el("small", {}, `${m.match === own(s)?.match ? `${names(m.people)}, ` : ""}${num(m.point)} a point`))));
+    list.replaceChildren(...rows.map(([title, more]) => el("button", { type: "button", class: "set go", onclick: () => openMatch() }, el("b", {}, title, el("small", {}, more)))));
   } };
 }
 

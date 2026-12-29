@@ -57,6 +57,7 @@ same hand without one. Royalties and Fantasyland count. What each was is shown o
 - No rake, no side games, no hand files; `state.ofc_past` has the last 10 hands, to go through step by step on the page (Ledger).
 
 ## Matches
+The usual way to play open-face here. At the poker table itself (host setting `ofc`) it is off in a new table and in all three presets, and the host may switch it on.
 Several hands in a row for two or three, beside the poker game and on a page of their own: `poker/openface.py`, host setting `openface` (on in Home game and Everything, off in Simple; a table from before has it where it had flips on).
 - Who challenges says what a point is worth (at first half a big blind) and the stop loss in points (at first 100). Everybody sees both before the yes, and neither changes in the match. A challenge lapses after 2 minutes, as a no. After a no the same person cannot ask them again for 5 minutes, after taking it back for one. One open challenge per person.
 - The match is over for all, also with three, after the hand in which somebody is down by the stop loss or more. That hand is paid in full: 95 down, loses 30, pays 125. The most one hand can cost is 103 points against one other player and 206 against two (three rows, all three of them, 22 + 50 + 25 royalties), and a point can only be worth so much that the stop loss and that hand stay below the most chips there can be.

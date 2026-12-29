@@ -1,7 +1,7 @@
 """Matches of open-face beside the game, in real browsers against a server it starts itself: a challenge at a table, a third player, the end by the stop loss, and a table with nothing else.
 Pictures of every moment on five sizes, and nothing over anything else on any of them.
 
-    ~/code/games/games/venv/bin/python tools/check_openface.py [--out DIR] [--port N, else a free one] [table] [alone]
+    ~/code/games/games/venv/bin/python tools/check_openface.py [--out DIR] [--port N, else a free one] [table] [three] [alone]
 """
 import argparse
 import asyncio
@@ -29,13 +29,29 @@ AROUND = """() => {
   const bad = [], W = innerWidth, H = innerHeight, box = e => e.getBoundingClientRect(), seen = e => { const r = box(e); return r.width > 1 && r.height > 1 && getComputedStyle(e).visibility !== 'hidden'; };
   const root = document.querySelector('#openface'), what = e => `${e.tagName} ${e.className} "${(e.textContent || '').slice(0, 30)}"`, all = q => [...root.querySelectorAll(q)].filter(seen);
   for (const e of all('header a, header h1, .btn, .stops, .after, .calls section, .door > *')) { const r = box(e); if (r.left < -1 || r.right > W + 1 || r.top < -1 || r.bottom > H + 1 && !e.closest('.door')) bad.push('off the screen: ' + what(e)); if (e.matches('.btn, h1, a') && e.scrollWidth > e.clientWidth + 1) bad.push('cut: ' + what(e)); }
-  const parts = all('header, .stops, .calls, .after, .door, .ofc');
+  const parts = [root.querySelector(':scope > header'), ...all('.stops, .calls, .after, .door, .ofc')];
   parts.forEach((a, i) => parts.slice(i + 1).forEach(b => { const p = box(a), q = box(b); if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1) bad.push('over each other: ' + what(a) + ' / ' + what(b)); }));
   for (const e of all('.btn')) if (box(e).height < 43) bad.push('low button: ' + what(e));
   if (document.documentElement.scrollWidth > W) bad.push('wider than the screen');
   return [...new Set(bad)];
 }"""
 found: list[str] = []
+
+
+class Server:
+    env: dict
+    log: str
+
+    def start(self) -> None:
+        with open(self.log, "a") as log:
+            self.running = subprocess.Popen([str(ROOT / ".venv/bin/python"), "-m", "poker.server"], cwd=ROOT, env=self.env, stdout=log, stderr=log)
+
+    def stop(self) -> None:
+        self.running.terminate()
+        self.running.wait(15)
+
+
+SERVER = Server()
 
 
 async def look(p, page, name: str, out: Path) -> None:
@@ -45,6 +61,8 @@ async def look(p, page, name: str, out: Path) -> None:
         await page.wait_for_timeout(350)
         await page.screenshot(path=out / f"{name}-{size}.png")
         rows = await page.evaluate(ROWS) if await page.locator("#openface .ofc:visible").count() else []
+        if await page.locator("#openface .after:visible").count():  # after the end there is nothing to press in the rows, and what comes next needs the room
+            rows = [x for x in rows if not re.fullmatch("your cards are 3[0-5] wide", x)]
         found.extend(f"{name} {size}: {x}" for x in [*rows, *(await page.evaluate(AROUND) if await page.locator("#openface").count() else [])])
     await page.set_viewport_size(p.view)
 
@@ -54,11 +72,18 @@ def mine(p) -> dict | None:
     return o and next((m for m in (p.state["openface"] or {"matches": []})["matches"] if m["match"] == o["match"]), None)
 
 
+LOSES: set[str] = set()  # who sets their best cards in front, so that they foul
+
+
 async def set_one(p, page) -> None:
     from poker import bots
     m = mine(p)
     have, me = m["hand"]["mine"], next(x for x in m["hand"]["players"] if x["person"] == p.state["you"]["id"])
     want = bots.ofc_set({"ofc": m["hand"], "you": {**p.state["you"], "seat": me["seat"]}, "people": p.state["people"]}, random.Random(), 3)
+    if p.name in LOSES:
+        places = sorted((k for n in ("front", "middle", "back") for k in want[n]), key=lambda k: "23456789TJQKAX".index(have["cards"][k]["card"][0]), reverse=True)
+        room = [n - len(r) for n, r in zip((3, 5, 5), me["rows"])]
+        want = {n: [places.pop(0) for _ in range(min(room[i], len(places)))] for i, n in enumerate(("front", "middle", "back"))}
     await expect(page.locator(".hand3 .card")).to_have_count(len(have["cards"]), timeout=10_000)
     await asyncio.sleep(.5)
     for row, name in enumerate(("front", "middle", "back")):
@@ -71,8 +96,8 @@ async def set_one(p, page) -> None:
     await p.until("the cards to count", lambda s: not (x := mine(p)) or not x["hand"]["mine"] or not x["hand"]["mine"]["now"] or x["hand"]["mine"]["round"] != have["round"], 8)
 
 
-async def hand(pages: dict, shots=None) -> None:
-    """One hand to its end. pages: {player: their page of the match}. shots: {round: name} to take pictures of the first one's page."""
+async def hand(pages: dict, shots=None, then=None) -> None:
+    """One hand to its end. pages: {player: their page of the match}. shots: {round: name} to take pictures of the first one's page. then: {round: what else to do before the first one sets}."""
     first, end = next(iter(pages)), time.monotonic() + 240
     number, shots = mine(first)["number"], dict(shots or {})
     while (m := mine(first)) and m["number"] == number and m["running"]:
@@ -83,6 +108,9 @@ async def hand(pages: dict, shots=None) -> None:
             continue
         if p is first and (name := shots.pop(mine(p)["hand"]["mine"]["round"], None)):
             await shots_of(first, pages[first], name)
+        if p is first and (do := (then or {}).pop(mine(p)["hand"]["mine"]["round"], None)):
+            await do()
+            continue
         await set_one(p, pages[p])
 
 
@@ -115,11 +143,16 @@ async def challenge(a, b, stop: int, shots: bool):
     row = b.page.locator(".notice", has_text="challenges you")
     await expect(row).to_be_visible(timeout=10_000)
     await asyncio.sleep(.45)
+    await row.get_by_role("button", name="Look").click()
+    await expect(b.page.locator("dialog[open]")).to_contain_text("a point, stop loss")
+    if shots:
+        await look(b, b.page, "terms", OUT)
     async with b.ctx.expect_page() as opened:
-        await row.get_by_role("button", name="Accept").click()
+        await b.page.locator("dialog[open]").get_by_role("button", name="Accept").click()
     theirs = await opened.value
+    await asyncio.sleep(.6)  # the notice ignores presses for its first 0.4 s
     async with a.ctx.expect_page() as opened:
-        await a.page.locator(".notice", has_text="match is on").get_by_role("button", name="Open it").click(delay=30)
+        await a.page.locator(".notice", has_text=re.compile("open-face match is on|Your turn at open-face")).get_by_role("button", name=re.compile("Open it|Go there")).click()
     return await opened.value, theirs
 
 
@@ -128,17 +161,46 @@ def listen(p, page) -> None:
     page.on("console", lambda m: m.type == "error" and p._console(m))
 
 
+async def poker(people, on: asyncio.Event) -> None:
+    """The game at the table goes on by itself: whoever is to act there calls."""
+    while True:
+        await on.wait()
+        for p in people:
+            try:
+                await p.act()
+            except Exception:  # the page is being loaded, or the server is away
+                pass
+        await asyncio.sleep(.3)
+
+
 async def table(w: World) -> str:
-    people = await w.table("Ann", "Ben", "Cleo", views=(DESKTOP, DESKTOP, DESKTOP), start=False)
-    a, b, c = people
+    a, b, c = people = [await w.person(n) for n in ("Ann", "Ben", "Cleo")]
+    w.code = (await a.api("/tables", {"title": "Test", "name": "Ann", "stack": 1000, "pin": "135790", "games": ["nlhe"], "stakes": {"small_blind": 5, "big_blind": 10}}))["code"]
+    await a.page.goto(f"/t/{w.code}")
+    await a.until("the first state", lambda s: True)
+    for p in (b, c):  # Ben will bring in 1,100 at most, so exactly a stop loss of 20 points at 5 is left
+        await p.api(f"/t/{w.code}/request", {"name": p.name, "stack": 1000, "pin": "246802", **({"limit": 1100} if p is b else {})})
+        await a.until("the request", lambda s: s["requests"])
+        await w.approve(a, p.name)
+        await p.page.goto(f"/t/{w.code}")
+        await p.until("the first state", lambda s: True)
+    await w.notice(a, "players are ready", "Start")
+    await asyncio.gather(*(p.until("cards", lambda s: s["hand"]) for p in people))
     pa, pb = await challenge(a, b, 20, True)
     for p, page in ((a, pa), (b, pb)):
         listen(p, page)
     await asyncio.gather(*(p.until("the first hand", lambda s, p=p: mine(p)) for p in (a, b)))
     held = a.state["you"]["held"]
     assert held == 20 * 5, f"{held} held"
-    await a.page.screenshot(path=OUT / "table-meanwhile.png")
-    # the third one asks to join from the Games tab's page
+    LOSES.add("Ben")
+    await look(a, a.page, "table-meanwhile", OUT)
+    await a.page.keyboard.press("a")
+    await expect(a.page.locator("#panel")).to_contain_text("Your match")
+    await look(a, a.page, "games-tab", OUT)
+    await a.page.keyboard.press("Escape")
+    first_poker, on = a.state["hand"]["hand"], asyncio.Event()
+    on.set()
+    game = asyncio.create_task(poker(people, on))
     pc = await c.ctx.new_page()
     listen(c, pc)
     await pc.goto(f"/t/{w.code}/openface")
@@ -147,49 +209,125 @@ async def table(w: World) -> str:
     await pc.get_by_role("button", name="Watch Ann and Ben").click()
     await expect(pc.locator(".ofc")).to_be_visible()
     await look(c, pc, "watching", OUT)
-    await pc.reload()
-    await pc.get_by_role("button", name="Ask to join").click()
-    for p, page in ((a, pa), (b, pb)):
-        await page.locator(".calls section", has_text="wants to join").get_by_role("button", name="Accept").click()
-    await c.until("a place", lambda s: s["you"]["openface"]["match"])
-    pages = {a: pa, b: pb, c: pc}
-    await hand({a: pa, b: pb}, {1: "first", 3: "third"})
+
+    async def again() -> None:
+        """Loaded anew in the middle: the same hand, the same cards."""
+        was = mine(a)["hand"]
+        await pa.reload()
+        await expect(pa.locator(".hand3 .card")).to_have_count(3, timeout=10_000)
+        shown = await pa.locator(".mine3 .card").count()
+        assert shown == sum(len(r) for x in was["players"] if x["person"] == a.state["you"]["id"] for r in x["rows"]), "not all cards are back"
+
+    async def restart() -> None:
+        was = mine(a)["hand"]
+        on.clear()
+        await asyncio.sleep(.5)
+        SERVER.stop()
+        await pa.wait_for_timeout(2500)
+        await pa.screenshot(path=OUT / "server-away.png")
+        for p in people:
+            p.state = None
+        SERVER.start()
+        await asyncio.gather(*(p.until("the server again", lambda s: s["people"], 30) for p in people))
+        now = mine(a)["hand"]
+        assert (now["hand"], now["mine"]["cards"], now["players"]) == (was["hand"], was["mine"]["cards"], was["players"]), "another hand after the restart"
+        await expect(pa.locator("#offline")).to_be_hidden(timeout=15_000)
+        on.set()
+
+    pages = {a: pa, b: pb}
+    await hand(pages, {1: "first", 3: "third"}, {2: again, 4: restart})
     even(a)
-    await pa.wait_for_timeout(5500)
-    if not mine(a) or mine(a)["over"]:
-        await look(a, pa, "over", OUT)
-        await expect(pa.locator(".after")).to_contain_text("The match is over")
-        await pa.get_by_role("button", name="Play again").click()
-        await pb.locator(".calls section").get_by_role("button", name="Accept").click()
-        await a.until("the next match", lambda s: mine(a))
-        pages = {a: pa, b: pb}
-    else:
-        await look(a, pa, "between", OUT)
-    n = 0
+    n = 1
     while mine(a):
         await a.until("a hand", lambda s: not mine(a) or mine(a)["running"], 30)
-        if not mine(a):
-            break
-        await hand(pages, {3: "three"} if n == 0 else None)
-        n += 1
-        even(a)
+        if mine(a):
+            if n == 1:
+                await look(a, pa, "second", OUT)
+            await hand(pages)
+            n += 1
         assert n < 25, "nobody reaches the stop loss"
-        if n >= 6:
-            await pa.locator(".out3").click()
-    await pa.wait_for_timeout(6000)
+    await pa.wait_for_timeout(6500)
+    over = a.state["openface"]["matches"][-1]
+    lost = -min(x["net"] for x in over["people"])
+    line = next(x for x in b.state["ledger"] if x["name"] == "Ben")
+    assert over["over"]["why"] == "stop" and lost >= 100, f"{over['over']}, lost {lost}"
+    assert line["bought_in"] == 1000 + lost and line["beside"] == {"openface": -lost}, f"{line} after losing {lost}"
+    even(a)
+    assert not a.state["you"]["held"] and not b.state["you"]["held"], "still held"
+    await look(a, pa, "over", OUT)
+    await look(b, pb, "over-lost", OUT)
     await expect(pa.locator(".after")).to_contain_text("The match is over")
-    await look(a, pa, "end", OUT)
-    assert not a.state["you"]["held"], "still held"
-    # the poker table: the ledger says what of it was open-face, and the poker turn shows in the match page
+    assert a.state["hand"]["hand"] != first_poker, "the poker game stood still"
+    # with three: Cleo is asked together with Ann, on the page of the match, and one of three reaches the stop loss for all
+    LOSES.clear()
+    await pa.get_by_role("button", name="Play again").click()
+    past = pb.locator(".calls section").get_by_role("button", name="Accept")  # his limit is used up, and only he is told
+    if lost > 0:
+        await past.click()
+        await expect(pb.locator("#toast")).to_contain_text("Your bankroll does not reach that far", timeout=5000)
+        await pb.screenshot(path=OUT / "too-small.png")
+        assert "limit" not in await pa.locator("#openface").inner_text()
+        await pb.locator(".calls section").get_by_role("button", name="No thanks").click()
+    await a.until("no challenge", lambda s: not s["you"]["openface"]["sent"])
+    await pc.reload()
+    await pc.get_by_label("Ben").uncheck()
+    await pc.get_by_role("button", name="Play with Ann", exact=True).click()
+    d = pc.locator("dialog[open]")
+    await d.get_by_role("button", name="Challenge").click()
+    await pa.locator(".calls section").get_by_role("button", name="Accept").click()
+    await a.until("a match with Cleo", lambda s: mine(a))
+    pages = {a: pa, c: pc}
+    await hand(pages)
+    await pa.locator(".after").get_by_role("button", name="Leave the match").click()
+    await a.until("the end", lambda s: not mine(a))
+    await pa.wait_for_timeout(6000)
+    await look(a, pa, "left", OUT)
+    game.cancel()
+    # the ledger says what of it was open-face, and a turn at poker shows on the page of the match
     await a.page.bring_to_front()
     await a.page.keyboard.press("l")
     await expect(a.page.locator("#panel")).to_contain_text("at open-face beside the game")
-    await a.page.screenshot(path=OUT / "ledger.png")
-    await w.notice(a, "players are ready", "Start")
-    turn = await asyncio.gather(*(x.until("cards", lambda s: s["hand"]) for x in people)) and next(x for x in people if x.state["legal"])
-    await expect(pages.get(turn, pc).locator("header a")).to_have_text("Your turn", timeout=10_000)
-    await pages.get(turn, pc).screenshot(path=OUT / "poker-turn.png")
-    return f"{n} hands after the first"
+    await look(a, a.page, "ledger", OUT)
+    await a.page.keyboard.press("Escape")
+    even(a)
+    pages[b] = pb
+    end = time.monotonic() + 40
+    while not (turn := next((x for x in people if x.state.get("legal")), None)):
+        assert time.monotonic() < end, "nobody has a turn at the table"
+        await asyncio.sleep(.1)
+    await expect(pages[turn].locator("header a")).to_have_text("Your turn", timeout=10_000)
+    await look(turn, pages[turn], "poker-turn", OUT)
+    return f"{n} hands, {lost} lost with a stop loss of 100"
+
+
+async def three(w: World) -> str:
+    """Three from the start, one hand to its end, on five sizes."""
+    a, b, c = people = await w.table("Ann", "Ben", "Cleo", views=(DESKTOP, DESKTOP, DESKTOP), start=False)
+    pages = {}
+    for p in people:
+        pages[p] = await p.ctx.new_page()
+        listen(p, pages[p])
+        await pages[p].goto(f"/t/{w.code}/openface")
+    await a.until("everybody", lambda s: all(x["connected"] for x in s["people"]))
+    await pages[a].get_by_role("button", name="Play with Ben and Cleo").click()
+    d = pages[a].locator("dialog[open]")
+    await d.get_by_label("Stop loss in points").fill("10")
+    await d.get_by_label("Two jokers").check()
+    await d.get_by_role("button", name="Challenge").click()
+    for p in (b, c):
+        await pages[p].locator(".calls section").get_by_role("button", name="Accept").click()
+    await a.until("the first hand", lambda s: mine(a))
+    n = 0
+    while mine(a):
+        await a.until("a hand", lambda s: not mine(a) or mine(a)["running"], 30)
+        if mine(a):
+            await hand(pages, {1: "three-first", 4: "three-fourth"} if not n else None)
+            n += 1
+            even(a)
+            if n == 1:
+                await pages[a].wait_for_timeout(5500)
+                await look(a, pages[a], "three-end", OUT)
+    return f"{n} hands with three"
 
 
 async def alone(w: World) -> str:
@@ -217,8 +355,6 @@ async def alone(w: World) -> str:
     await b.page.get_by_role("button", name="Take a seat").click()
     await b.page.locator("#ask").get_by_label("Your name", exact=True).fill("Ben")
     await look(b, b.page, "ask-in", OUT)
-    pin = b.page.locator("#ask").get_by_label("6-digit PIN")
-    await pin.fill("246802")
     await b.page.get_by_role("button", name="Ask for a seat").click()
     await a.page.locator(".calls section", has_text="Ben wants to come in").get_by_role("button", name="Let in").click()
     await b.page.wait_for_url("**/openface")
@@ -246,40 +382,39 @@ async def alone(w: World) -> str:
 async def main(a) -> int:
     base, failed = f"http://127.0.0.1:{a.port}", 0
     with tempfile.TemporaryDirectory(dir=OUT) as folder:
-        env = {**os.environ, "POKER_INSECURE_COOKIES": "1", "POKER_ORIGIN": base, "POKER_PORT": str(a.port), "POKER_DB": f"{folder}/poker.db"}
-        with open(f"{folder}/log", "w") as log:
-            server = subprocess.Popen([str(ROOT / ".venv/bin/python"), "-m", "poker.server"], cwd=ROOT, env=env, stdout=log, stderr=log)
+        SERVER.env = {**os.environ, "POKER_INSECURE_COOKIES": "1", "POKER_ORIGIN": base, "POKER_PORT": str(a.port), "POKER_DB": f"{folder}/poker.db"}
+        SERVER.log = f"{folder}/log"
+        SERVER.start()
         try:
             await asyncio.sleep(2)
             async with async_playwright() as pw:
                 browser = await pw.chromium.launch()
                 try:
-                    for i, step in enumerate(a.steps or ["table", "alone"]):
+                    for i, step in enumerate(a.steps or ["table", "three", "alone"]):
                         w = World(browser, base, step, i)
                         try:
-                            print(step, "ok:", await {"table": table, "alone": alone}[step](w))
+                            print(step, "ok:", await {"table": table, "three": three, "alone": alone}[step](w))
                         except Exception:
                             failed += 1
                             print(step, "FAILED", e2e.clean("".join(x for x in traceback.format_exc().splitlines(True) if "site-packages" not in x))[-1500:])
                             for p in w.players:
                                 for k, page in enumerate(p.ctx.pages):
                                     await page.screenshot(path=OUT / f"failed-{step}-{p.name}-{k}.png")
-                        found.extend(x for p in w.players for x in p.problems)
+                        found.extend(x for p in w.players for x in p.problems if "ERR_CONNECTION_REFUSED" not in x)  # the restart
                         found.extend(w.leaks.problems())
                         for p in w.players:
                             await p.ctx.close()
                 finally:
                     await browser.close()
         finally:
-            server.terminate()
-            server.wait(10)
+            SERVER.stop()
     print(*sorted(set(found)), f"{len(set(found))} problems", sep="\n")
     return int(bool(failed or found))
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("steps", nargs="*", metavar="table|alone")
+    ap.add_argument("steps", nargs="*", metavar="table|three|alone")
     ap.add_argument("--out", default=str(Path.home() / "data/mixed-games/shots/ofc/side"))
     ap.add_argument("--port", type=int, default=free_port())
     args = ap.parse_args()

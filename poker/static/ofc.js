@@ -330,7 +330,7 @@ export function mountOfc(k) {
   function layout() {
     if (!h || root.hidden) return;
     const W = root.clientWidth, H = root.clientHeight, wide = W > H * 1.2, n = h.players.length - 1, big = W >= 900 || W >= 700 && H >= 700, m = mine(), count = m && !m.round && m.cards.length ? m.cards.length : 5;
-    const lab = wide ? (big ? 130 : 68) : W > 600 ? 130 : 82, gut = big || W > 600 ? 38 : 27, foot = big ? 60 : 54, top = big ? 30 : 22, talk = big ? 26 : 20, gap = big ? 6 : 3, v = {};
+    const lab = wide ? (big ? 130 : 68) : W > 600 ? 130 : 82, gut = big || W > 600 ? 38 : 27, foot = !tray.lastChild.offsetHeight ? 0 : big ? 60 : 54, /* the page of a match takes the buttons away at the end */ top = big ? 30 : 22, talk = big ? 26 : 20, gap = big ? 6 : 3, v = {};
     if (wide) {
       const sh = (H - 12 - (n - 1) * 8) / n - top - 4;
       v.tray = Math.max(big ? 290 : count > 5 ? 200 : 172, Math.min(W * .2, 400));
@@ -350,7 +350,9 @@ export function mountOfc(k) {
       v.ow = Math.min((W - 12 - lab) / 5 - gap, ((H - low - up - top - 14) / 3 - gap) / 1.4, 122);
       v.trayH = lines * (v.tw * 1.4 + 4);
     }
+    const turned = wide !== root.classList.contains("wide3");
     root.classList.toggle("wide3", wide);
+    if (turned && h.phase === "done") summary(); // the phone was turned: the points stand the other way round
     root.classList.toggle("big3", big);
     root.classList.toggle("one3", n === 1);
     for (const [name, x] of Object.entries({ sw: v.sw, ow: v.ow, tw: v.tw, gap, gut, lab, foot, tray: v.tray || 0, trayh: v.trayH || 0 })) root.style.setProperty(`--${name}`, `${Math.floor(x * 10) / 10}px`);

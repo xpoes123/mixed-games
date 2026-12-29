@@ -47,7 +47,6 @@ function onState(state) {
   if (state.done?.over) return void location.replace(`/t/${code}`); // the results are there
   s = state;
   if (s.table.only) root.classList.add("alone");
-  back.hidden = !!s.table.only;
   const m = shown();
   if (m?.hand) { ofc.take(asTable(m), first); play.hidden = false; ofc.play(first, false); }
   first = false;

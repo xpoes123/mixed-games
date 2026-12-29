@@ -5,11 +5,11 @@ import { gamesView } from "./gameslist.js";
 import { askPick, button, canPick, el, keyed, sideRow } from "./panel.js";
 
 export function gamesTab(send, now, settings) {
-  const pick = button("Pick your game", () => askPick(send, now), "btn wide"), more = el("div", { class: "block" }), games = gamesView(send, now), match = matchDoor(send);
+  const pick = button("Pick your game", () => askPick(send, now), "btn wide"), more = el("div", { class: "block" }), games = gamesView(send, now), match = matchDoor();
   const extra = el("div", {}, el("h3", {}, "Extras"), more), change = button("Change the extras", settings, "btn wide"), ask = el("p", { class: "note" }, "Something you miss? Ask the host.");
   const about = () => { const name = document.createTextNode(""), says = el("small"), price = el("span"); return { node: el("div", { class: "set about" }, el("b", {}, name, says), price), set(x) { name.data = x.name; says.textContent = x.says; price.textContent = x.price; } }; };
   return {
-    node: el("div", {}, pick, extra, change, el("h3", {}, "Games"), games.node, ask, match.node),
+    node: el("div", {}, pick, match.node, extra, change, el("h3", {}, "Games"), games.node, ask),
     update(s) {
       const mine = (x) => s.you.sides?.find((y) => y.terms === x.key), asked = (s.you.sides || []).map((y) => ({ key: y.terms, game: y.terms.split(":")[0] })); // also what only starts with the next hand
       const on = [...asked, ...extras(s.table, s.people.filter((p) => !p.left).length).filter((x) => !asked.some((y) => y.game === x.game))], host = s.you.can.includes("settings");
