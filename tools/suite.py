@@ -33,7 +33,8 @@ FIRST = ["tests/test_modules.py", "tests/test_seed.py", "tests/test_engine.py", 
 THERE, THERE_PYTHON = "data/mixed-games-test/suite", "data/mixed-games-test/venv/bin/python"
 SPEED = .6  # of a worker there, next to one here
 PYTEST = ["--dist", "loadgroup", "--no-loadscope-reorder"]
-SSH = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-o", "ServerAliveInterval=5"]
+_config = Path.home() / ".ssh/config"
+SSH = ["ssh", "-F", str(_config) if _config.exists() else "none", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-o", "ServerAliveInterval=5"]  # -F: not the machine's own settings, which ssh refuses to read inside a sandbox, where nobody is root
 WAITED = re.compile(r"^(AssertionError: (timed out waiting|too slow|(\w+: )?waited [\d.]+ s for |Locator expected )|TimeoutError\b)")
 MOST_FLAKY = 2
 

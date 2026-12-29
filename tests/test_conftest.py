@@ -53,7 +53,9 @@ def test_too_few_is_played_again_and_a_fault_is_not(tmp_path):
         assert "played again with other cards, 2 x: test_it.py::test_comes_the_third_time" in said and "4 x: test_it.py::test_never_comes: " in said, said
         draws = (tmp_path / "seen").read_text().split()
         assert len(draws) == len(set(draws)) == 3 and (tmp_path / "fault").read_text() == "x"  # other cards each time, and one try for a fault
-        report = {x["test"].split("::")[1]: x for x in map(json.loads, (tmp_path / "report").read_text().splitlines())}
+        lines = [json.loads(x) for x in (tmp_path / "report").read_text().splitlines()]
+        report = {x["test"].split("::")[1]: x for x in lines if "test" in x}
+        assert [sorted(x["all"]) for x in lines if "all" in x] == [sorted(f"test_it.py::{name}" for name in report)]  # all that there is, said once
         assert {k: (x["ok"], x["again"]) for k, x in report.items()} == {"test_comes_the_third_time": (True, 2), "test_never_comes": (False, 4), "test_a_fault_counts_at_once": (False, 0)}
         assert all(x["seed"] is not None for x in report.values()) and not any(suite.waited_too_long(x["why"]) for x in report.values() if not x["ok"])
 
@@ -78,3 +80,84 @@ def test_the_real_decks_know_no_seed():
     code = "import random; random.seed(1); from poker.engine import _new_deck; from poker.house import _new_deck as h; from poker.ofc import new_deck as o; print(_new_deck(), h(1)); print('open-face', o(True)['cards'])"
     decks = [subprocess.run([sys.executable, "-c", code], cwd=ROOT, env={**os.environ, "POKER_SEED": "1", "PYTHONHASHSEED": "1"}, capture_output=True, text=True, check=True).stdout for _ in range(3)]
     assert len(set(decks)) == 3 == len({x.split("open-face")[1] for x in decks})
+
+
+PLAIN = """
+import pytest
+@pytest.mark.parametrize("n", range(40))
+def test_it(n):
+    pass
+
+def test_left_out():
+    pytest.skip("no node here")
+
+@pytest.mark.skipif(True, reason="no gcc here")
+def test_left_out_before():
+    pass
+"""
+
+
+def test_two_unequal_parts_are_everything_and_skipped_is_not_passed(tmp_path):
+    (tmp_path / "test_it.py").write_text(PLAIN)
+    ran = []
+    for part in ("1/2", "2/2"):
+        file = tmp_path / part[0]
+        run(tmp_path, POKER_REPORT=str(file), POKER_SHARD=part, POKER_SHARES="3,1")
+        lines = [json.loads(x) for x in file.read_text().splitlines()]
+        [every] = [x["all"] for x in lines if "all" in x]
+        assert len(every) == 42 == len(set(every))
+        ran.append([x["test"] for x in lines if "test" in x])
+        for x in lines:
+            if "left_out" in x.get("test", ""):
+                assert not x["ok"] and x["why"].startswith("skipped: ") and not suite.waited_too_long(x["why"])
+    assert sorted(ran[0] + ran[1]) == sorted(every) and 9 <= len(ran[1]) <= 12
+
+
+class There:
+    """Stands for the second machine. `lines`: what it said before it ended."""
+    workers, took = 4, 1
+
+    def __init__(self, *lines):
+        self.says, self.lines = lines, []
+
+    def run(self, shares):
+        self.lines += self.says
+
+
+def whole(tmp_path, monkeypatch, there, here=("a", "b"), every=("a", "b", "c", "d"), left=None):
+    """What a run says is wrong. Returns that, and which tests were run here in the end because nothing came from there."""
+    monkeypatch.setenv("PLAYWRIGHT", "none")
+    s, asked = suite.Suite(type("", (), {"out": str(tmp_path / "out"), "workers": 2, "alone": True})), []
+    s.far = there
+
+    def results(name, *args, **env):
+        if name == "left":
+            asked.extend((tmp_path / "out/left.txt").read_text().split())
+            return [{"all": asked}, *(left if left is not None else [line(x) for x in asked])], 0
+        assert there is None or (env["POKER_SHARD"], env["POKER_SHARES"]) == ("1/2", "2,2.4")
+        return [{"all": [*every]}, *map(line, here)], 0
+    monkeypatch.setattr(s, "results", results)
+    return [(x["test"], x["why"]) for x in s.whole()], asked
+
+
+def line(name, ok=True, why="assert 1 == 2"):
+    return {"test": name, "ok": ok, "seconds": 1, "seed": 1, **({} if ok else {"why": why})}
+
+
+def test_whatever_the_second_machine_does_every_test_has_a_result(tmp_path, monkeypatch):
+    every = {"all": ["a", "b", "c", "d"]}
+    go = lambda *there, **more: whole(tmp_path, monkeypatch, There(*there), **more)
+    assert go(every, line("c"), line("d")) == ([], [])
+    assert go(every, line("c")) == ([], ["d"])  # a game began on its TV
+    assert go() == ([], ["c", "d"])  # it never answered
+    assert go(every, line("c", False), line("d")) == ([("c", "assert 1 == 2")], [])  # a failure there is a failure
+    assert go(every, line("c", False)) == ([("c", "assert 1 == 2")], ["d"])  # also when it did not get to the end
+    assert go(every, line("c"), left=[line("d", False)])[0] == [("d", "assert 1 == 2")]
+    assert go(every, line("c"), left=[])[0] == [("d", "has no result")]
+    assert go({"all": ["a", "b", "c"]}, line("c"))[0] == [("pytest", "it did not find the same tests everywhere")]  # not the same files
+    assert whole(tmp_path, monkeypatch, None, here="abcd")[0] == [] and whole(tmp_path, monkeypatch, None, here="abc")[0] == [("d", "has no result")]
+    assert whole(tmp_path, monkeypatch, None, here="", every="")[0]
+
+
+def test_the_packages_here_are_those_of_the_server():
+    assert suite.differ() == []

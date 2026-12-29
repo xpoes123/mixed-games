@@ -114,6 +114,8 @@ def pytest_collection_modifyitems(config, items):
     if not hasattr(config, "workerinput") and not shard:
         return
     seconds = {name: float(n) for n, name in (line.split(" ", 1) for line in SLOW.read_text().splitlines())}
+    for name, n in list(seconds.items()):  # a case that is new takes about as long as the longest of its test
+        seconds[name.split("[")[0]] = max(n, seconds.get(name.split("[")[0], 0))
     took, unit_of = {}, {}
     for item in items:
         shared = sorted({x for x in item.fixturenames if x in ("played", "played_js", "menu")})
@@ -121,7 +123,7 @@ def pytest_collection_modifyitems(config, items):
         if shared:
             item.add_marker(pytest.mark.xdist_group(unit))
         unit_of[item] = unit
-        took[unit] = took.get(unit, 0) + seconds.get(item.nodeid, .05)
+        took[unit] = took.get(unit, 0) + seconds.get(item.nodeid, seconds.get(item.nodeid.split("[")[0], .05))
     items.sort(key=lambda item: -took[unit_of[item]])
     if shard:
         part, parts = map(int, shard.split("/"))
