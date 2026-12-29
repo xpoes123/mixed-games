@@ -119,6 +119,14 @@ class Referee:
             return hand
 
         monkeypatch.setattr(table_mod.TeamHand, "new", classmethod(spy_teams))
+        again = table_mod.TeamHand.load.__func__
+
+        def spy_load(cls, d):  # the server starts again
+            hand = again(cls, d)
+            self.whole[hand.id] = hand
+            return hand
+
+        monkeypatch.setattr(table_mod.TeamHand, "load", classmethod(spy_load))
         stand_in = table_mod.TeamHand.stand_in
         monkeypatch.setattr(table_mod.TeamHand, "stand_in", lambda hand, seat: (stand_in(hand, seat), self.look(hand))[0])
 
