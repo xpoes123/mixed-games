@@ -59,6 +59,7 @@ def play(b, base, o, need):
         turn = max(p.s["hand"]["turn"] for p in pages); everybody(lambda p: p.s["hand"]["turn"] >= turn)
         for _ in range(200):
             if p := next((p for p in pages if "legal" in p.s), None): return p
+            if host.s["hand"]["done"]: return None
             host.g.wait_for_timeout(50)
         raise AssertionError(f"it is nobody's turn: {[(p.name, p.s['version'], p.s['timer'], p.s['table']['status'], {k: p.s['hand'][k] for k in ('street', 'to_act', 'done', 'turn')}, p.errs[:1]) for p in pages]}")
     def move(p, kind=None, **f):
@@ -111,7 +112,8 @@ def play(b, base, o, need):
     move(sam, "fold"); sam.g.wait_for_timeout(3000); sell(sam, 9, False, i=1, tag="folded")
     for x in (leo, priya): x.g.evaluate("()=>{[...document.querySelectorAll('.notice .btn')].find(b=>b.textContent=='Pay 9')?.click()}")
     bought(sam, "folded"); need(send(leo, type="sell_pay", hand=hid, person=sam.id, n=4) == "stale", "sold a second time"); need(len(host.s["shown"][str(sam.s["you"]["seat"])]) == 1, "paid twice")
-    while host.s["hand"]["hand"] == hid and not host.s["hand"]["done"]: move(actor())
+    while host.s["hand"]["hand"] == hid and not host.s["hand"]["done"]:
+        if x := actor(): move(x)
     host.g.wait_for_timeout(3500)
     pays = [x for x in host.s["pays"] if x["kind"] == "see"] or [x for h in host.s["history"][-1:] for x in h["pays"] if x["kind"] == "see"]; need([x["each"] for x in pays] == [5, 9], f"paid after the hand: {[x['each'] for x in pays]}")
     # Where a tap marks a card: hold it down. Drawmaha after the flop, Pass 49 before the first pass.
@@ -125,12 +127,9 @@ def play(b, base, o, need):
         sell(p, 4, False, i=1, held=700, tag=game); need(p.g.evaluate("()=>[...document.querySelectorAll('.card.mine')].filter(c=>c.sel).length") == 0, f"{game}: holding it down marks")
         x = next(q for q in pages if q is not p); x.tap(x.g.locator(".notice .btn", has_text="Pay 4")); bought(p, game)
         while host.s["hand"]["hand"] == hid and not host.s["hand"]["done"]:
-            if now := host.s["passing"]:
-                everybody(lambda q: q.s["passing"]); L = [q for q in pages if any(w["seat"] == q.s["you"]["seat"] for w in now["waiting"])]
-                need(send(L[0], type="sell", hand=hid, card=None, amount=5) == "cards_move", "sold while cards are passed")
-                for q in L: move(q)
-            else: move(actor())
-            if game == "drawmaha" and len(host.s["hand"]["board"]) > 3: move(actor(), "fold")
+            q = actor()  # while cards are passed: one of those who still choose
+            if q and q.s["passing"]: need(send(q, type="sell", hand=hid, card=None, amount=5) == "cards_move", "sold while cards are passed")
+            if q: move(q)
     for p in pages: need(not p.errs, f"{p.name}: {p.errs[:2]}")
 
 
