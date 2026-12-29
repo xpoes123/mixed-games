@@ -4,6 +4,7 @@ import random
 
 import pytest
 
+import pokerkit
 import quick_lookup
 from pokerkit import Card
 from poker import hands
@@ -18,17 +19,19 @@ def as_before():
 
 
 def types():
-    return {hands.hand_type(name) for g in READY for name in GAMES[g]["hands"]}
+    """Those of our games, and of PokerKit's the ones that differ in how the five are picked or which are good."""
+    return {hands.hand_type(name) for g in READY for name in GAMES[g]["hands"]} | {getattr(pokerkit, name) for name in (
+        "StandardHighHand", "StandardLowHand", "OmahaHoldemHand", "OmahaEightOrBetterLowHand", "EightOrBetterLowHand", "RegularLowHand", "GreekHoldemHand", "ShortDeckHoldemHand", "BadugiHand")}
 
 
 def test_every_hand_type_picks_the_same_five_cards():
     deck, rng = [r + s for r in hands.RANKS for s in "cdhs"], random.Random(1)
-    deals = [rng.sample(deck, 25) for _ in range(12)] + [[r + s for r in ranks for s in "cdhs"][:25] for ranks in ("AKQJT98", "2345678")]
+    deals = [rng.sample(deck, 25) for _ in range(14)] + [[r + s for r in ranks for s in "cdhs"][:25] for ranks in ("AKQJT98", "2345678")]
 
     def answers():
         out = []
         for t, d in itertools.product(sorted(types(), key=lambda t: t.__name__), deals):
-            for hole, board in ((2, 5), (4, 5), (5, 5), (4, 9), (4, 16), (6, 5)):
+            for hole, board in ((2, 3), (2, 5), (4, 0), (4, 4), (4, 5), (5, 5), (4, 9), (4, 16), (6, 5)):
                 got = []
                 for i in (0, 1):  # two players with one board
                     try:
@@ -42,7 +45,7 @@ def test_every_hand_type_picks_the_same_five_cards():
     quick_lookup.remove()
     slow = answers()
     quick_lookup.install()
-    assert answers() == slow == answers() and sum(len(x) == 7 for x in slow) > 500
+    assert answers() == slow == answers() and sum(len(x) == 7 for x in slow) > 1200
 
 
 def test_every_five_cards_by_rank_and_suit():
