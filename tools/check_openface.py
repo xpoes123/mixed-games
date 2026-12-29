@@ -64,8 +64,6 @@ async def look(p, page, name: str, out: Path) -> None:
         await page.wait_for_timeout(350)
         await page.screenshot(path=out / f"{name}-{size}.png")
         rows = await page.evaluate(ROWS) if await page.locator("#openface .ofc:visible").count() else []
-        if await page.locator("#openface .after:visible").count():  # after the end there is nothing to press in the rows, and what comes next needs the room
-            rows = [x for x in rows if not re.fullmatch("your cards are 3[0-5] wide", x)]
         found.extend(f"{name} {size}: {x}" for x in [*rows, *(await page.evaluate(AROUND) if await page.locator("#openface").count() else [])])
     await page.set_viewport_size(p.view)
 
@@ -515,7 +513,8 @@ async def rows(browser, only: str = "") -> str:
                         await page.wait_for_selector(".sums3:visible")
                     await still("the end")
                 if moment in ("first", "turn-0", "turn-5", "end", "set"):
-                    found.extend(f"{name}-{moment} {size}: {x}" for x in [*await page.evaluate(ROWS), *await page.evaluate(AROUND)])
+                    small = "your cards are 3[45] wide" if size == "side" and "land" in name else "-"  # a phone on its side with two lines of cards to set
+                    found.extend(f"{name}-{moment} {size}: {x}" for x in [*await page.evaluate(ROWS), *await page.evaluate(AROUND)] if not re.fullmatch(small, x))
                     await page.screenshot(path=OUT / f"{name}-{moment}-{size}.png")
                     seen += 1
                     tags += await page.locator(".row3 > p:not(:empty)").count()
