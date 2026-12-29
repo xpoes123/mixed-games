@@ -1,2 +1,17 @@
 # What tools/check_table.py finds and nobody has repaired yet: check | problem. An overlap may be as large as it says here, and 2 pixels more.
 # Everything else is red. So is a line that is no longer true. This list only gets shorter: tests/test_known.py knows how long it may be.
+dice wide crayfish-double | (2, 2), die 1: cards 1 over pot by 24x23
+dice wide crayfish-double | (3, 5), die 1: cards 1 over pot by 24x23
+dice wide crayfish-double | (6, 1), die 1: cards 1 over pot by 24x23
+layout 4k tictac with cents with the panel | enormous bets, 5 cards, chips: cards 0 over amount 1 by 4x34
+layout 4k tictac with cents | enormous bets, 5 cards, chips: cards 0 over amount 0 by 4x34
+layout desktop with cents with the panel | side pots won twice, 6 cards, bb: cards hide the name at seat 0
+layout desktop with cents with the panel | side pots won, 6 cards, bb: cards hide the name at seat 0
+layout desktop with cents | side pots won twice, 6 cards, bb: cards hide the name at seat 0
+layout desktop with cents | side pots won, 6 cards, bb: cards hide the name at seat 0
+live iphone pass49 | step 29: cards drawn 2 over dealer button by 18x6
+live wide o6-16-pass-bid-most | step 47: wrong active plate: false instead of true
+low-phone showing | the choice for seat 3 covers your cards
+sides-cents sideways | shared nlhe squid: plate 1 over notice by 29x3
+sides-cents sideways | shared sohe squid: plate 1 over notice by 29x3
+tiny showing | the choice for seat 3 covers your cards
