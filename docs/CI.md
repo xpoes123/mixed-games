@@ -31,7 +31,7 @@ makes a Python with exactly the packages of the server. Browser steps and restar
 - `tests/quick_lookup.py` finds the best five cards by number in PokerKit's own table. `POKERKIT=slow` runs everything without it.
 
 ## Memory
-A pytest worker needs up to 0.4 GB, four browser steps together up to 2.6 GB. `suite.py` takes fewer workers when less is free at the start, or when other work keeps the processor busy: then browser steps would be late, and look like a fault. It cannot know what starts later, so nothing else that is big may.
+A pytest worker needs 0.25 GB, some for a moment 0.4 GB, four browser steps together up to 2.6 GB. `suite.py` takes fewer workers when less is free at the start, or when other work keeps the processor busy: then browser steps would be late, and look like a fault. It cannot know what starts later, so nothing else that is big may.
 
 ## What may be tried again
 - **Too few events.** A test of random play says with `enough(...)` (tests/conftest.py) what must have come up to show anything. If the cards gave too little, the test is played again from the start with

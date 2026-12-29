@@ -22,7 +22,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PLACE = Path.home() / "data/mixed-games-test/suite"
-MOST, PER_WORKER, KEEP = 12, 300, 4000  # MB: what a worker needs at its peak, and what the machine keeps
+MOST, PER_WORKER, KEEP = 12, 250, 4000  # MB: what a worker needs on average when all are at work, and what the machine keeps
 MEMORY = {"MALLOC_MMAP_THRESHOLD_": "32768", "MALLOC_TRIM_THRESHOLD_": "1000000"}  # a state is a text of 60 KB: given back when it is gone. Without this a worker grows from test to test, to three times as much
 LISTS = [ROOT / "deploy/constraints.txt", ROOT / "deploy/test-constraints.txt"]
 GIVEN_UP = 75

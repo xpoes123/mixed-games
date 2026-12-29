@@ -115,7 +115,7 @@ class Suite:
             old.unlink()
         room = (available() - BROWSERS - SPARE) // PER_WORKER
         idle = round(os.cpu_count() - os.getloadavg()[0]) - 3  # the browser steps need three, and some of them have a clock that runs
-        self.workers = min(a.workers, max(2, room), max(4, idle))
+        self.workers = min(a.workers, max(2, room), max(5, idle))
         if self.workers < a.workers:
             say(f"{self.workers} workers, not {a.workers}: {available()} MB of memory are free, and {idle + 3} of {os.cpu_count()} threads")
         self.failed: dict[str, str] = {}  # name -> why
