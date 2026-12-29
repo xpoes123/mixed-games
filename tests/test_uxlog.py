@@ -290,6 +290,19 @@ def test_places_turns_picks_and_answers():
     assert all(checked(e) for e in got) and not re.search("1250|777|raise|plo", json.dumps(got))
 
 
+def test_no_price_card_or_colour_of_a_sale_or_a_pick():
+    """What a press in the box for red or black is called tells nothing either: it has no name there."""
+    got = js("""go(); events(); const ok = Promise.resolve({});
+      ux.sent("sell", { hand: "h1", card: 2, amount: 1250 }, ok); ux.sent("sell_pay", { hand: "h1", person: "c96f", n: 7 }, ok); ux.sent("sell_off", {}, ok);
+      ux.sent("sell", { hand: "h1", card: 3, amount: 1250 }, Promise.reject(new Error("too_soon"))); ux.sent("sell", {}, Promise.reject(new Error("cards_move")));
+      const no = Promise.reject(new Error("illegal")); no.catch(() => {}); ux.sent("red_black", { hand: "h1", colour: "red" }, ok); ux.sent("red_black", { hand: "h1", colour: "black" }, no);
+      for (const colour of ["red", "black"]) tap([node("i", "", "", { textContent: "Red" }), node("button", "", `btn ${colour}`, { textContent: colour }), node("div", "", "two"), node("section", "", "aim colours")]);
+      tap([node("button", "", "btn white", { textContent: "Sell for 1,250" }), node("form"), node("section", "", "aim paying")]);
+      await rest(); console.log(JSON.stringify(events()));""")
+    assert sorted(got) == [["did", "sell", "", 1], ["did", "sell_off", "", 1], ["did", "sell_pay", "", 1], ["no", "sell", "cards_move", 1], ["no", "sell", "too_soon", 1], ["press", "other", "", 2], ["press", "pay-to-see", "", 1]]
+    assert all(checked(e) for e in got) and not re.search("1250|c96f|h1|colour|red|black", json.dumps(got))
+
+
 def test_errors_speed_and_a_lost_connection():
     got = js("""go(); const e = new TypeError("Cannot read properties of undefined (reading 'Ann') at https://poker.example/t/SECRETCODE 1250"); e.stack = "x\\n at f (https://poker.example/static/table.js:12:5)";
       ux.bad(e); ux.bad(e); fire("error", { error: null, message: "x", filename: "https://poker.example/static/app.js", lineno: 7 });

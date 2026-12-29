@@ -367,3 +367,34 @@ def test_real_hands_add_up(seed):
     lines, wrong = replay(events)
     assert not wrong and lines == t._ledger()
     enough((paid := {e["kind"] for e in events if e["event"] == "side"}) >= {"card", "streak"}, paid)
+
+
+def test_no_chip_stands_for_two_things(monkeypatch):
+    """A match, a bet at craps, a look, a colour and the bounty card, by somebody who loses their whole stack in the same hand. All of it is paid, and what the match and craps
+    hold stays theirs. Only the bounty may go past the limit, as everybody said yes to."""
+    t = cards(monkeypatch, "Kh", holes=["AsAh", "KsKh", "QsQh"], red_black=True, red_black_amount=10, craps=True, openface=True)
+    seats = ring(t)
+    p, lucky, q = (t.people[t.dealt[s]] for s in seats)
+    t.online = set(t.people)
+    def tell(x, kind, **fields):
+        t.command(x.id, {"type": kind, **fields}, NOW)
+    p.limit = p.bought_in + 535
+    tell(p, "openface_ask", to=[q.id], terms={"point": 5, "stop": 100, "jokers": False})
+    tell(q, "openface_answer", ask=t.openface_game["asks"][-1]["id"], ok=True)
+    tell(q, "craps_open", max_bet=20)
+    tell(p, "craps_bet", game=t.craps_game["id"], roll=t.craps_game["roll"], bet="pass", number=None, amount=20)
+    tell(q, "sell", hand=t.hand_id, card=None, amount=5)
+    tell(p, "sell_pay", hand=t.hand_id, person=q.id, n=1)
+    tell(p, "red_black", hand=t.hand_id, colour="red")  # the flop is black
+    tell(lucky, "red_black", hand=t.hand_id, colour="black")
+    assert t._surely(p) == t._purse(p) == 0 and t._held(p) == 520
+    before = p.bought_in
+    while t.hand:
+        legal = t.hand.legal()
+        if legal["raise"]:
+            move(t, legal["raise"]["kind"], NOW, amount=legal["raise"]["max"])
+        else:
+            move(t, "check" if legal["check"] else "call", NOW)
+    assert [x["kind"] for x in t.history[-1]["pays"]] == ["see", "colour", "card"]
+    assert p.stack == 0 and p.bought_in == before + 5 + 10 + 50 and t._held(p) == 520 and p.bought_in + t._held(p) - p.limit == 50
+    assert sum(x.stack - x.bought_in for x in t.people.values()) == 0
