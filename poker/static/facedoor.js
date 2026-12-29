@@ -22,14 +22,15 @@ export const termWords = (t) => `${num(t.point)} a point, stop loss ${t.stop} po
 export const OVER = "The last hand is paid in full, so it can cost more than the stop loss, also past your own limit.";
 const REFUSED = { own_limit: "Your bankroll does not reach that far. Change your limit under your name in the ledger, or agree on less.", illegal: "That is not possible now.", stale: "That challenge is over." };
 
+const WORST = 206; // as in poker/openface.py: the most points one hand can cost
 /** Fields for what a point is worth and the rest. value() gives null when something is wrong. */
 export function termsForm(t) {
   const point = el("input", { ...CHIPS, value: num(t.point) }), stop = el("input", { type: "text", inputmode: "numeric", autocomplete: "off", maxlength: 4, required: true, value: String(t.stop) }), jokers = el("input", { type: "checkbox", checked: t.jokers }), says = el("p", { class: "note" });
   const value = () => {
     const n = amount(point.value), s = /^\d+$/.test(stop.value.trim()) ? +stop.value : 0;
-    return n > 0 && s >= 10 && s <= 1000 ? { point: n, stop: s, jokers: jokers.checked } : null;
+    return n > 0 && s >= 10 && s <= 1000 && (s + WORST) * n <= 1e7 ? { point: n, stop: s, jokers: jokers.checked } : null;
   };
-  const tell = () => { const v = value(); says.textContent = v ? `Whoever is ${num(v.stop * v.point)} down ends the match. ${OVER}` : "The stop loss is 10 to 1,000 points."; };
+  const tell = () => { const v = value(); says.textContent = v ? `Whoever is ${num(v.stop * v.point)} down ends the match. ${OVER}` : amount(point.value) * 216 > 1e7 ? "That is too much for a point." : "The stop loss is 10 to 1,000 points."; };
   for (const i of [point, stop]) i.addEventListener("input", tell);
   tell();
   return { point, tell, value, nodes: [
