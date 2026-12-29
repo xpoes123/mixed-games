@@ -353,6 +353,7 @@ who is not a member.
   - Exactly that many. Nobody can pass on what they are just being given. Who is all in passes too. If only one is left nothing is passed.
   - The pass comes first, then the next board card. So it is in Anaconda, where cards are passed as soon as the betting is over and everybody bets on what they got, and in the passing games with shared cards.
   - Everybody chooses at the same time, each with their own time and time bank, and the cards go together when the last one has chosen. Until then the others see that you are ready, and no more. No message, counter or order says which cards.
+  - When a fold since the last pass changes who gets your cards, you are told once, when the next pass begins: "Leo folded, you pass to Priya".
   - Taking it back (the passes, the discards of Pineapple and Irish, the split in SOHE): a tap on your own cards, while somebody else still has to choose and only in the time you had anyway. The cards are marked as they were and the
     button is there again. The others see that you are still choosing, as before you had, and nothing else; the game log has that it happened, not the cards. Your clock goes on as if you had not chosen, the time bank too. Nobody chosen for by the
     clock can take that back, nor the last one to choose. If your time then runs out, what you had chosen first counts.

@@ -1582,6 +1582,18 @@ def passes(a):
         p.push(); g.wait_for_timeout(1500)
         while s.t.hand: s.t.tick(s.now) if not s.t.passing else [s.passive() for _ in s.t.hand.to_pass]; p.push(); g.wait_for_timeout(1500)
         told_all(g); settled("all in over", False)
+        # who got mine folds before the next pass: said once, and the button has the new name
+        n = s.version; s = p.sim = Sim(game="pass49"); s.version = n + 100; me = s.ids[0]; far(1); to_pass(0); old = s.t.people[s.t.dealt[s.t.hand.next_to(0)]]
+        while s.t.passing: s.passive()
+        p.push(); g.wait_for_timeout(2500)
+        while street() == "flop":
+            if s.who() == old.id and not s.t.hand.legal()["raise"]: s.passive()
+            elif s.who() == old.id: s.act("fold")
+            else: s.act("bet", amount=60) if s.t.hand.legal()["raise"] and s.t.hand.legal()["raise"]["kind"] == "bet" else s.passive()
+            p.push(); g.wait_for_timeout(150)
+        g.wait_for_timeout(1500); text = ev("document.querySelector('.msg').textContent"); to = s.t.people[s.t.dealt[s.t.hand.next_to(0)]].name
+        need(old.name != to and text == f"{old.name} folded, you pass to {to}", f"{old.name} folded, {to} gets them, and told is {text!r}"); settled("another one gets them"); g.wait_for_timeout(3500)
+        need("Pick 2" in ev("document.querySelector('.msg').textContent"), "after it the question"); p.push(); g.wait_for_timeout(300); need("folded" not in ev("document.querySelector('.msg').textContent"), "said twice")
         # the two marks at every seat, with the longest name, and one that says both
         for when, n, places, gone in (("from the long name", 6, 1, 0), ("swap with the top", 6, 3, 0), ("from the top", 6, 2, 1), ("from the top right", 6, 2, 0), ("heads up", 2, 1, 0)):
             v = s.version; s = p.sim = Sim(n, "pass49"); s.version = v + 100; far(places)

@@ -1557,6 +1557,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     $('.sell').hidden = $('.nosell').hidden = !sells; if (sells) $('.sell span').textContent = `Show, +${fmt(S.see.amount)}`;
     seeBox.update(); sellBox.update(); seeMarks();
     colourMarks();
+    newTaker();
     if (mayBackUp() && !msg.t) try { if (!localStorage.getItem('poker-back')) { localStorage.setItem('poker-back', 1); note('Tap your cards to choose again', 3000); } } catch { /* then without */ }
     if (S.you.sell && !S.you.sell.no && (faded || !turn && !markable() /* there a tap marks */) && !queue && nothingAsked()) try { if (!localStorage.getItem('poker-show')) { localStorage.setItem('poker-show', 1); note('Tap your card to show it to everybody', 4500); } } catch { /* then without */ }
     const open = !queue && answering(); $('.once').hidden = $('.twice').hidden = !open;
@@ -1582,6 +1583,13 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     if (!G(H?.game).pass) return; const n = S.passing && !queue && H.kind != 'flip' && PASS[H.street], L = H.players.filter(p => !p.folded).map(p => p.seat).sort((a, b) => a - b), me = S.you.seat;
     const on = n && L.length > 1 && H.players.some(p => p.seat == me && p.person == S.you.id && !p.folded), to = on && passesTo(me, L, H.places), from = on && passesFrom(me, L, H.places);
     for (const p of P) { const t = !on ? '' : p.seat == to ? `${to == from ? 'Swap' : 'Gets'} ${n}` : p.seat == from ? `Passes you ${n}` : ''; if (t) drew(p, [n], t); else if (/^(Gets|Swap|Passes you) /.test(p.dw.textContent)) drew(p); }
+  }
+  /** With this pass your cards go to somebody else than with the one before, because somebody has folded: said once, when it begins, and only here. */
+  let taker = '';
+  function newTaker() {
+    if (queue || !S.passing || !PASS[H?.street] || !markable() || taker == H.hand + H.street) return; taker = H.hand + H.street;
+    const was = H.log.findLast(e => e.type == 'pass' && e.seat == S.you.seat)?.to, to = passTask().to, gone = H.players.find(p => p.seat == was)?.folded ? was : H.log.findLast(e => e.type == 'fold')?.seat;
+    if (was == null || was == to || gone == null) return; const t = `${nameOf(gone)} folded, you pass to ${nameOf(to)}`; note(t, 3500); live(t);
   }
   let hinted = false;
   /** Marked before your turn to draw: said now, it goes by itself when it is your turn. "up" or "down": how one card is dealt. Only this page knows, and other marks take it back. */
