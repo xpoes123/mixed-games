@@ -1,14 +1,17 @@
 """Time to act and the time bank."""
 import asyncio
 import json
+import random
+import time
 
 import pytest
 
-from poker import table as mod
+from poker import bots, table as mod
 from poker.table import Table
 from test_choice import choose
 from test_flip_roll import due, facing_a_bet, flip, offer, reload, send, view
 from test_gamelog import check_fields
+from test_server_helpers import Player, site, wait_for
 from test_sync import Net, newest, say
 from test_table import NOW, add, code, fold_out, host, make, move, person
 
@@ -23,11 +26,12 @@ def timer(t, now=NOW):
 
 def test_defaults_and_limits():
     t = make(2)
-    names = ("act_seconds", "bank_seconds", "bank_hands")
-    assert [view(t)["table"][k] for k in names] == [30, 60, 20] and banks(t) == {0: 60, 1: 60}
+    names = ("act_seconds", "bank_seconds", "bank_hands", "pick_seconds")
+    assert [view(t)["table"][k] for k in names] == [30, 60, 20, 30] and banks(t) == {0: 60, 1: 60}
     for key, good, bad in ((names[0], (5, 600, None), (4, 601, 0, 30.0, "30", True)),
-                           (names[1], (0, 5, 300), (1, 4, 301, -1, 5.5, False, "60")),
-                           (names[2], (2, 200), (1, 201, 0, 2.5, True))):
+                           (names[1], (0, 1, 5, 600), (601, -1, 5.5, False, "60")),
+                           (names[2], (2, 200), (1, 201, 0, 2.5, True)),
+                           (names[3], (10, 45, 300, None), (9, 301, 0, 30.0, "30", True))):
         for x in good:
             host(t, "settings", **{key: x})
             assert view(t)["table"][key] == x and view(make(2, **{key: x}))["table"][key] == x
@@ -35,7 +39,7 @@ def test_defaults_and_limits():
             assert code(host, t, "settings", **{key: x}) == code(make, 2, **{key: x}) == "invalid", (key, x)
     host(t, "settings", act_seconds=None)
     host(t, "settings", title="Other", bank_seconds=None)
-    assert view(t)["table"]["act_seconds"] is None and view(t)["table"]["bank_seconds"] == 300
+    assert view(t)["table"]["act_seconds"] is view(t)["table"]["pick_seconds"] is None and view(t)["table"]["bank_seconds"] == 600
     check_fields(t.events)
 
 
@@ -152,9 +156,9 @@ def test_a_restart_fills_nothing():
     t = reload(t, NOW + 500)
     assert banks(t)[p.seat] == 30 and timer(t)["deadline"] == mod._ms(NOW + 510)
     state, hand = json.loads(json.dumps(t.dump()))
-    for k in ("act_seconds", "bank_seconds", "bank_hands"):
+    for k in ("act_seconds", "bank_seconds", "bank_hands", "pick_seconds"):
         del state[k]
-    assert [view(Table.load(state, hand, t.clock, NOW))["table"][k] for k in ("act_seconds", "bank_seconds", "bank_hands")] == [30, 60, 20]
+    assert [view(Table.load(state, hand, t.clock, NOW))["table"][k] for k in ("act_seconds", "bank_seconds", "bank_hands", "pick_seconds")] == [30, 60, 20, 30]
 
 
 def test_leaving_and_coming_back_fills_nothing():
@@ -223,13 +227,94 @@ def test_without_a_limit_a_roll_is_possible_at_any_time():
 def test_other_clocks_keep_their_own_times():
     t = make(3, games=["nlhe", "plo"], choice="hand", act_seconds=600, bank_seconds=300)
     host(t, "start")
-    assert t.choosing["deadline"] == NOW + 20
+    assert t.choosing["deadline"] == NOW + 30
     choose(t, "nlhe")
     due(t)
     fold_out(t)
     host(t, "flip_start", amount=5)
     due(t)
     assert t.flip["deadline"] == NOW + 15
+
+
+# --- to pick the game ---
+
+def picking(**over):
+    t = make(3, games=["nlhe", "plo"], choice="hand", **over)
+    host(t, "start")
+    return t
+
+
+def test_the_time_to_pick_is_the_hosts_and_a_running_choice_keeps_its_own():
+    t = picking(pick_seconds=45)
+    assert view(t)["choosing"]["deadline"] == mod._ms(NOW + 45)
+    choose(t, "plo")
+    due(t)
+    fold_out(t)
+    assert t.choosing["deadline"] == NOW + 45
+    host(t, "settings", pick_seconds=10)
+    assert t.choosing["deadline"] == NOW + 45 and view(t)["table"]["pick_seconds"] == 10
+    due(t, NOW + 44)
+    assert t.choosing
+    due(t, NOW + 45)
+    assert t.hand and t.events[-1] and [e["by"] for e in t.events if e["event"] == "choice"] == ["player", "clock"]
+    fold_out(t, NOW + 45)
+    assert t.choosing["deadline"] == NOW + 55
+
+
+def test_to_pick_without_a_limit():
+    t = picking(pick_seconds=None)
+    p = t.people[t.choosing["person"]]
+    assert view(t)["choosing"]["deadline"] is None and t._choice_due() is None
+    due(t, NOW + 99999)
+    t = reload(t, NOW + 99999)
+    assert t.choosing == {"person": p.id, "deadline": None} and not t.hand
+    host(t, "settings", NOW + 99999, pick_seconds=20)
+    assert t.choosing["deadline"] is None
+    choose(t, "plo", NOW + 99999)
+    due(t, NOW + 99999)
+    assert t.hand.game == "plo"
+    check_fields(t.events)
+
+
+@pytest.mark.parametrize("how", ["offline", "sit_out", "leave"])
+def test_without_a_limit_who_is_not_there_does_not_hold_up_the_pick(how):
+    t = picking(pick_seconds=None)
+    p = t.people[t.choosing["person"]]
+    if how == "offline":
+        t.set_online(p.id, False, NOW + 100)
+        due(t, NOW + 100)
+        assert t.hand and t.hand.game == "nlhe" and [e["by"] for e in t.events if e["event"] == "choice"] == ["away"]
+    else:
+        send(t, p, how, NOW + 100)
+        assert t.choosing["person"] != p.id and t.choosing["deadline"] is None
+        due(t, NOW + 99999)
+        choose(t, "plo", NOW + 99999)
+        due(t, NOW + 99999)
+        assert t.hand.game == "plo"
+
+
+def test_a_bot_is_asked_again_after_a_pause_without_a_limit(tmp_path):
+    """The question reads the same as before, and was never answered."""
+    with site(tmp_path / "p.db", clock=mod.Clock(between_hands=.05), bot_pace=.2) as s:
+        p = Player(s, "Maya")
+        p.code = p.http("POST", "/api/practice", {}).json()["code"]
+        p.open()
+        p.do("settings", pick_seconds=None, games=["nlhe", "plo"])
+        t, rng = s.room(p.code).table, random.Random(1)
+
+        def to_a_bot():
+            if bots.asked(p.state):
+                m = bots.reply(p.state, rng)
+                p.send(m.pop("type"), **m)
+            return t.choosing and t.choosing["person"] in t.bots
+        wait_for(to_a_bot, 40)
+        number, who = t.hand_number, t.choosing["person"]
+        p.do("pause")
+        assert not t.choosing
+        time.sleep(1.6)  # longer than any bot thinks
+        p.do("start")
+        assert t.choosing == {"person": who, "deadline": None}
+        wait_for(lambda: t.hand_number > number, 8)
 
 
 def test_the_server_starts_the_clock_when_the_connection_is_lost(tmp_path, monkeypatch):

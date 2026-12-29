@@ -23,7 +23,7 @@ export function says(t, all, name) {
     who: { off: many ? `In order, every ${HANDS(t.rotate_every)}` : "In order", random: many ? `Random, every ${HANDS(t.rotate_every)}` : "Random", hand: "The button, every hand", orbit: "The button, once around" }[t.choice],
     bomb: t.bomb ? `${num(Math.round(t.bomb * t.stakes.big_blind))} each` : "Off",
     blinds: `${num(t.stakes.small_blind)}/${num(t.stakes.big_blind)}`,
-    time: t.act_seconds === null ? "No limit" : `${secs(t.act_seconds)}, ${t.bank_seconds ? `bank ${secs(t.bank_seconds)}` : "no bank"}`,
+    time: (t.act_seconds === null ? "No limit" : `${secs(t.act_seconds)}, ${t.bank_seconds ? `bank ${secs(t.bank_seconds)}` : "no bank"}`) + (["hand", "orbit"].includes(t.choice) ? `, pick ${t.pick_seconds === null ? "no limit" : secs(t.pick_seconds)}` : ""),
     credit: chips(t.credit),
     rake: t.rake ? rakeLine(t) : "Off",
     extras: short(extras(t).filter((x) => EXTRA.includes(x.key))) || "None",
