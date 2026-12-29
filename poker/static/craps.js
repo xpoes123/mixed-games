@@ -1,12 +1,11 @@
 // The craps page of a table: /t/CODE/craps. The rules and the money are poker/craps.py. This page draws `state.craps`, and what `state.you.craps` says is possible.
+import { mountBeside, tableLink } from "./beside.js";
 import { mountDie } from "./die.js";
 import { midway } from "./house.js";
 import { calm } from "./looks.js";
-import { amount, keys, num, setCents, signed } from "./money.js";
-import { connect } from "./net.js";
+import { amount, keys, num, signed } from "./money.js";
 import { button, dialog, el, run, text } from "./panel.js";
 import { snd } from "./sound.js";
-import { makeClock } from "./sync.js";
 import { art } from "./table.js";
 
 const NUMBERS = [2, 3, 4, 5, 6, 8, 9, 10, 11, 12];
@@ -16,13 +15,10 @@ const COST = [["Pass line", "1 to 1", "5.38"], ["Odds, behind it", "true odds", 
 const CHIPS = [1, 5, 25, 100, 500, 1000, 5000, 25000, 100000];
 const WORDS = { craps_full: "The bank cannot cover more on that.", illegal: "That bet is not possible now.", not_your_turn: "Somebody else has the dice.", own_limit: "Your own limit does not allow more. You can change it under your name in the ledger." };
 
-const code = location.pathname.split("/")[2], root = document.getElementById("craps"), clock = makeClock();
-let s = null, shown = null, busy = 0, chip = null, off = false, want = {}, note = "", noted = 0, turn = false, mineBefore = false;
+let s = null, shown = null, busy = 0, chip = null, off = false, want = {}, note = "", noted = 0, mineBefore = false;
 
 // ---------- what always stays ----------
-const back = el("a", { href: `/t/${code}` }, "Poker table"), rules = el("button", { type: "button", class: "icon", "aria-label": "Rules", title: "Rules (W)", onclick: () => showRules() }, el("i", {}, "i"));
-const body = el("div", { class: "body" });
-root.append(el("header", {}, back, el("h1", {}, "Crapless craps"), el("div", {}, rules)), body);
+const { body, send, clock } = mountBeside(document.getElementById("craps"), { title: "Crapless craps", rules: showRules, onState, onOnline: (on) => { off = !on; draw(); }, refused: "Craps is for people at the table." });
 
 function spot(kind, n) {
   const title = el("b", {}, n || (kind === "pass" ? "Pass line" : "Odds")), price = el("small"), has = el("span", { class: "has" }), node = el("button", { type: "button", class: "spot", onclick: () => tap(kind, n) }, title, price, has);
@@ -32,17 +28,14 @@ const numbers = NUMBERS.map((n) => spot("place", n)), pass = spot("pass"), odds 
 const bank = el("p", { class: "bank" }), stage = el("div", { class: "stage ptable" }), said = el("p", { class: "said", "aria-live": "polite" }), help = el("p", { class: "help", role: "status" }), purse = el("p", { class: "purse" }), rail = el("div", { class: "rail", role: "group", "aria-label": "Chip to bet with" }), go = el("div", { class: "go" });
 stage.append(said);
 const board = el("div", { class: "cr" }, el("div", { class: "cloth" }, bank, stage, el("div", { class: "numbers" }, numbers.map((x) => x.node)), el("div", { class: "low" }, pass.node, odds.node)), help, el("div", { class: "chips" }, purse, rail), go);
-const door = el("div", { class: "crdoor" });
+const door = el("div", { class: "door" });
 const dice = mountDie({ stage, get calm() { return calm.matches; }, rushing: () => false, put: (e, x, y, r) => { e.style.transform = `translate(${x}px,${y}px) rotate(${r}deg)`; } });
 
 // ---------- state ----------
-const conn = connect(code, { clock, onState, onOnline: (on) => { off = !on; draw(); }, onClosed: (x) => closed(x) });
-const send = (type, fields) => conn.send(type, fields);
 const me = () => s.craps?.people.find((p) => p.person === s.you.id), isBank = () => s.craps?.bank === s.you.id;
 const mine = (kind, n) => { const p = me(); return !p ? 0 : kind === "place" ? p.place.find((x) => x.number === n)?.amount || 0 : p[kind]; };
 
 function onState(next) {
-  setCents(next.table.cents);
   const before = s?.craps?.last?.roll, last = next.craps?.last, same = s?.craps?.game === next.craps?.game;
   s = next;
   if (!same) want = {};
@@ -55,24 +48,12 @@ function onState(next) {
     busy = setTimeout(() => { busy = 0; shown = null; draw(); }, 950);
     if (isBank() || last.people.some((p) => p.person === s.you.id)) setTimeout(() => snd.knock(0.4, 0.8), 850);
   } else if (last && last.roll !== before) want = {};
-  tellTurn();
   if (!busy) draw();
 }
 
 function throwDice([a, b]) {
   const w = stage.clientWidth, big = stage.clientHeight > 120, y = big ? 44 : 20, gap = big ? 38 : 25;
   dice.together(() => [[[w / 2 - gap, y], [w / 2 + w * 0.42, y - 12], a], [[w / 2 + gap, y], [w / 2 + w * 0.5, y + 14], b]])[0][0]();
-}
-
-/** The poker hand does not wait for who is here. */
-function tellTurn() {
-  const now = !!(s.legal || s.house?.legal || s.choosing?.yours);
-  if (now && !turn) snd.turn?.();
-  turn = now;
-  back.classList.toggle("turn", now);
-  text(back, now ? "Your turn" : "Poker table");
-  back.setAttribute("aria-label", now ? "Your turn at the poker table. Go there" : "Back to the poker table");
-  document.title = now ? "Your turn at poker" : "Crapless craps";
 }
 
 // ---------- bets ----------
@@ -148,7 +129,7 @@ function helps(g, bet, idle, bankHere, dieMine) {
 function drawRail(g, idle) {
   rail.parentNode.hidden = idle;
   if (idle) return;
-  const { held, left } = s.you.craps;
+  const held = s.you.held, { left } = s.you.craps;
   text(purse, `${left === null ? "" : `You have ${num(left)} left to bet, `}${left === null ? "In bets: " : ""}${num(held)}${left === null ? "" : " in bets"}`);
   const list = CHIPS.filter((n) => n <= g.max_bet).slice(num(g.max_bet).length > 5 ? -3 : -4), shape = list.join();
   if (chip === null || chip && !list.includes(chip)) chip = list.findLast((n) => n <= s.table.stakes.big_blind) || list[0];
@@ -201,16 +182,9 @@ function drawDoor() {
       el("div", {}, el("h3", {}, "Max bet"), el("div", { class: "sizes" }, quick), own), lose, el("p", { class: "note" }, "On average the bank keeps 1.5 to 7 of every 100 bet, and nothing of the odds. One evening can go either way."), el("p", { class: "note" }, "You cannot leave open bets behind: close or leave in the middle of a round and they all go back, or let them play until a losing 7."), start);
     pick(size);
   }
-  parts.push(el("a", { class: "btn wide link", href: `/t/${code}` }, "Back to the poker table"));
+  parts.push(tableLink("Back to the poker table"));
   door.replaceChildren(...parts);
 }
-function closed(x) {
-  back.classList.remove("turn");
-  door.shape = null;
-  door.replaceChildren(el("p", {}, x.why === "tabs" ? "This table is open in too many windows. Close one and load this page again." : x.why === "gone" ? "This table is closed." : "Craps is for people at the table."), el("a", { class: "btn wide link", href: `/t/${code}` }, "Go to the table"));
-  body.replaceChildren(door);
-}
-
 // ---------- the rules ----------
 function showRules() {
   const li = (...L) => el("ul", { class: "crrules" }, L.map((x) => el("li", {}, x)));
@@ -228,7 +202,6 @@ function showRules() {
 }
 addEventListener("keydown", (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || document.querySelector("dialog[open]") || e.target.matches?.("input")) return;
-  if (e.key === "w" || e.key === "W") showRules();
   if ((e.key === "r" || e.key === "R") && go.querySelector(".white:not(:disabled)")) roll();
 });
 addEventListener("resize", () => { if (s?.craps?.last && !busy) { dice.clear(); const w = stage.clientWidth; if (w) { shown = null; draw(); } } });

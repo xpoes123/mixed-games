@@ -65,7 +65,7 @@ class DoneTable:
             self._record(now, "flip_off", by=None)
         if self.round:
             self._end_round(now)
-        self._craps_end(now, "done")
+        self._each("end", now, "done")
         for q in self.people.values():
             q.rebuy = None
         self.raises, self.requests, self.waitlist, self.leaving, self.leaving_hands, self.closing, self.streak = {}, {}, [], {}, {}, None, None

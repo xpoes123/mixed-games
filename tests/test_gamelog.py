@@ -26,13 +26,13 @@ from gamelog import read, replay  # noqa: E402
 SETTINGS = {"build", "title", "stakes", "games", "names", "rotate_every", "run_twice", "roll", "peel", "choice", "draw", "even", "act_seconds", "pick_seconds", "bank_seconds", "bank_hands", "bomb", "bomb_dice", "double", "straddle", "house", "house_wait", "side_bets", "bounty_card", "hot_streak", "side", "side_amount", "squids", "rake", "rake_cap", "throws", "sweat", "pay_to_see", "watch", "credit", "flips", "craps", "buy_min", "buy_max", "match"}
 FIELDS = {
     "create": SETTINGS | {"starting_stack", "cents"}, "snapshot": SETTINGS | {"host", "people", "gone", "cents", "raked"}, "settings": SETTINGS | {"names", "by"},
-    "settings_now": SETTINGS, "restored": {"number", "aside", "raked", "craps"}, "close": {"why"},
+    "settings_now": SETTINGS, "restored": {"number", "aside", "raked", "beside"}, "close": {"why"},
     "request": {"request", "name", "stack", "limit", "watch"}, "decline": {"request", "by"},
     "wait": {"request", "name", "stack", "by"}, "wait_ask": {"request"}, "wait_pass": {"request"}, "wait_first": {"request", "by"}, "wait_end": {"request", "why", "by"},
     "join": {"person", "name", "seat", "stack", "bought_in", "limit", "by", "resumes"}, "leave": {"person"}, "kick": {"person", "by"},
     "out": {"person", "name", "stack", "bought_in"}, "sit_out": {"person"}, "sit_in": {"person"},
     "put_out": {"person", "by"}, "put_in": {"person", "by"}, "merge": {"person", "into", "by"},
-    "unmerge": {"person", "name", "bought_in", "stack", "into", "into_bought_in", "into_stack", "side", "craps", "by"},
+    "unmerge": {"person", "name", "bought_in", "stack", "into", "into_bought_in", "into_stack", "side", "beside", "by"},
     "timeout": {"person", "connected"}, "device": {"person", "via"}, "device_approve": {"person", "by"},
     "device_answer": {"person", "mine"}, "host": {"person", "by"}, "cohost": {"person", "by"}, "lock": {"locked", "by"}, "last_round": {"on", "by"}, "finish": {"on", "by"}, "leaving": {"person", "minutes", "hands"},
     "unlock_pin": {"person", "by"}, "set_pin": {"person"}, "start": {"by"}, "pause": {"by"},

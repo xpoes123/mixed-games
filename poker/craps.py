@@ -5,16 +5,13 @@ It pays what a casino pays (`LINE`, `PLACE`, `ODDS`), so on average the bank kee
 A win is rounded down to a whole chip, or a hundredth at a table with cents. The rest stays with the bank, as in a casino.
 Every bet on the table counts on every roll, the come-out too. A line bet that is decided comes back; a number stays up when it wins, until a 7 or until it is taken down.
 
-Money. No stack is ever touched: a result changes `Person.bought_in`, so it is on the same ledger line, and `craps_net` remembers how much of the line that is.
-What lies in bets is held (`_craps_held`): it counts as brought in wherever somebody's own limit is asked. It has not moved, so a version of the server that knows nothing of
-craps gives every open bet back by not mentioning it.
+Money comes from the bankroll, see beside.py. What lies in bets is held.
 The bank puts up FUND times the max bet when it opens, and that is held too. This sum, what is left of it, is open to all, and it alone says which bets can be covered
 (`need`). So nobody can read the bank's own limit off a refusal: whoever sets the limit too low for a max bet is told so when they open, and nobody else hears of it.
 
 The dice are drawn when they are thrown and not before: there is nothing to keep secret, to seal or to leak. The throw, the results and the next bets are one step, stored before anybody is told.
 """
 import copy
-import logging
 import secrets
 from fractions import Fraction
 from typing import Annotated, Literal
@@ -134,7 +131,6 @@ class CrapsTable:
         #  "shooter", "seat": where they were thrown last, "fresh": not thrown since they were passed on, "slow": who let the clock throw, "from": not thrown before, "deadline": thrown by itself, None while there is no bet,
         #  "closing": over after the next seven-out, "last": the last throw as everybody saw it, "over": None, or {"why", "net"}: closed, kept so that the page can show how it ended}
         self.craps_game: dict | None = None
-        self.craps_net: dict[str, int] = {}  # person or ledger line -> what craps has done to it so far. Sums to zero
 
     @property
     def craps_now(self) -> dict | None:
@@ -151,27 +147,6 @@ class CrapsTable:
         g = self.craps_now
         return 0 if not g else g["fund"] if g["bank"] == p.id else total(g["bets"].get(p.id, {}))
 
-    def _craps_purse(self, p) -> float:
-        """How much more they can put on the table, or up as the bank. SECRET, as it tells their limit. What they asked to buy is not here either."""
-        return max(0, self._bankroll_left(p) - self._promised(p) - (p.rebuy["amount"] if p.rebuy else 0))
-
-    def _craps_line(self, pid: str) -> str:
-        return pid if pid in self.people or any(g["person"] == pid for g in self.gone) else "earlier"
-
-    def _craps_pay(self, pid: str, net: int) -> None:
-        if net:
-            line = self._craps_line(pid)
-            self._change_line(line, -net, 0)
-            self.craps_net = {**self.craps_net, line: self.craps_net.get(line, 0) + net}
-
-    def _craps_purses(self) -> None:
-        """A round of blackjack or baccarat keeps how much each can lose, and that has just changed."""
-        r = self.round_now
-        if r and r.purses:
-            for p in self.people.values():
-                if p.limit and self._in_hand(p):
-                    r.purses[p.seat] = self._can_pay(p)
-
     # ---- commands
 
     def _craps_game_of(self, m) -> dict:
@@ -182,7 +157,7 @@ class CrapsTable:
 
     def _craps_most(self, p) -> int:
         """The highest max bet they can stand behind."""
-        return int(min(MOST // FUND, self._craps_purse(p) // FUND))
+        return int(min(MOST // FUND, self._purse(p) // FUND))
 
     def _do_craps_open(self, p, m: CrapsOpen, now: float) -> None:
         if not self.craps_on or p.id in self.bots:
@@ -194,7 +169,7 @@ class CrapsTable:
         put = m.max_bet * FUND
         self.craps_game = {"id": secrets.token_hex(8), "bank": p.id, "max_bet": m.max_bet, "put": put, "fund": put, "point": None, "bets": {}, "roll": 0, "shooter": None, "seat": p.seat, "fresh": True,
                            "slow": [], "from": now, "deadline": None, "closing": False, "last": None, "over": None}
-        self._craps_purses()
+        self._beside_purses()
         self._record(now, "craps_open", person=p.id, max_bet=m.max_bet, fund=put)
         self._say(now, f"{p.name} opened a craps table. Max bet ¤", m.max_bet)
 
@@ -222,7 +197,7 @@ class CrapsTable:
         else:
             where.pop(key, None)
         if m.amount > had:
-            if m.amount - had > self._craps_purse(p):
+            if m.amount - had > self._purse(p):
                 raise self.no("own_limit")
             if need(g["bets"], g["point"]) > g["fund"]:
                 raise self.no("craps_full")
@@ -235,7 +210,7 @@ class CrapsTable:
         g["slow"] = [x for x in g["slow"] if x != p.id]
         self._craps_next(g, now)
         self.craps_game = g
-        self._craps_purses()
+        self._beside_purses()
         self._record(now, "craps_bet", person=p.id, bet=m.bet, number=m.number, amount=m.amount)
 
     def _do_craps_roll(self, p, m: CrapsRoll, now: float) -> None:
@@ -285,11 +260,9 @@ class CrapsTable:
         back = need(g["bets"], g["point"]) > g["fund"]
         if back:  # the bank has paid so much that it could not pay all numbers again. The line bets it always can
             g["bets"] = {pid: rest for pid, b in g["bets"].items() if (rest := {k: v for k, v in b.items() if k != "place"})}
-        for pid, net in nets.items():
-            self._craps_pay(pid, net)
-        self._craps_pay(g["bank"], bank)
-        names = {pid: self._craps_name(pid) for pid in results}
-        g["last"] = {"roll": g["roll"], "dice": list(dice), "was": point, "point": g["point"], "out": out, "shooter": shooter and self._craps_name(shooter), "bank": bank, "back": back,
+        self._beside_pay("craps", {**nets, g["bank"]: nets.get(g["bank"], 0) + bank})
+        names = {pid: self._beside_name(pid) for pid in results}
+        g["last"] = {"roll": g["roll"], "dice": list(dice), "was": point, "point": g["point"], "out": out, "shooter": shooter and self._beside_name(shooter), "bank": bank, "back": back,
                      "people": [{"person": pid, "name": names[pid], "net": nets[pid], "won": [{"bet": k, "net": n} for k, n in won.items()]} for pid, won in results.items()]}
         g["roll"] += 1
         g["from"] = now + (TALK if len(g["bets"]) > 1 or len(results) > 1 else SHOWN)
@@ -302,7 +275,7 @@ class CrapsTable:
             g["seat"] = self.people[shooter].seat
         self._craps_next(g, now)
         self.craps_game = g
-        self._craps_purses()
+        self._beside_purses()
         self._record(now, "craps_roll", dice=list(dice), was=point, point=g["point"], shooter=shooter, by=by, bank=g["bank"], bank_net=bank, back=back,
                      players=[{"person": pid, "net": n} for pid, n in nets.items()])
         if g["closing"] and (out or not g["bets"]):
@@ -310,27 +283,17 @@ class CrapsTable:
         elif not g["bets"] and g["fund"] < g["max_bet"]:
             self._craps_end(now, "broke")
 
-    def _craps_name(self, pid: str) -> str:
-        line = self._craps_line(pid)
-        return self.people[line].name if line in self.people else next((x["name"] for x in self.gone if x["person"] == line), "Earlier players")
-
     def _craps_due(self) -> float | None:
         g = self.craps_now
         return g and g["deadline"]
 
     def _craps_step(self, now: float) -> None:
-        """From `tick`. A fault in here must not reach the poker hand, which would be called off for it: then this table is closed instead, and open bets go back."""
-        if (due := self._craps_due()) is None or now < due:
-            return
-        before = self.craps_game, self.craps_net, self.gone, {p.id: p.bought_in for p in self.people.values()}
-        try:
-            self._craps_throw(now, "clock")
-        except Exception as e:
-            logging.getLogger("poker").error("craps failed: %s", type(e).__name__)
-            self.craps_game, self.craps_net, self.gone, had = before
-            for p in self.people.values():
-                p.bought_in = had[p.id]
-            self._craps_end(now, "fault")
+        self._craps_throw(now, "clock")
+
+    def _craps_wake(self, until: float) -> None:
+        g = self.craps_now
+        if g and g["deadline"]:
+            self.craps_game = {**g, "deadline": max(g["deadline"], until)}
 
     # ---- people who go, and the end
 
@@ -353,11 +316,6 @@ class CrapsTable:
         self._record(now, "craps_left", person=p.id, stays=total(g["bets"].get(p.id, {})))
 
     def _craps_follow(self, old: str, new: str) -> None:
-        """A line of the ledger goes on as another."""
-        if old == new:
-            return
-        if net := self.craps_net.get(old):
-            self.craps_net = {**{k: n for k, n in self.craps_net.items() if k != old}, new: self.craps_net.get(new, 0) + net}
         g = self.craps_now
         if g and old in g["bets"]:
             g = copy.deepcopy(g)
@@ -373,9 +331,9 @@ class CrapsTable:
             return
         net, back = g["fund"] - g["put"], {pid: total(b) for pid, b in g["bets"].items()}
         self.craps_game = {**g, "bets": {}, "shooter": None, "deadline": None, "point": None, "over": {"why": why, "net": net, "back": sum(back.values())}}
-        self._craps_purses()
+        self._beside_purses()
         self._record(now, "craps_end", bank=g["bank"], why=why, net=net, back=[{"person": pid, "amount": n} for pid, n in back.items()])
-        self._say(now, f"The craps table is closed. The bank, {self._craps_name(g['bank'])}, " + ("wins ¤" if net > 0 else "loses ¤" if net else "breaks even"), *([abs(net)] if net else []))
+        self._say(now, f"The craps table is closed. The bank, {self._beside_name(g['bank'])}, " + ("wins ¤" if net > 0 else "loses ¤" if net else "breaks even"), *([abs(net)] if net else []))
 
     # ---- what people see
 
@@ -386,24 +344,24 @@ class CrapsTable:
             return None
         b = g["bets"]
         return {
-            "game": g["id"], "bank": g["bank"], "bank_name": self._craps_name(g["bank"]), "max_bet": g["max_bet"], "fund": g["fund"], "put": g["put"], "point": g["point"], "roll": g["roll"],
+            "game": g["id"], "bank": g["bank"], "bank_name": self._beside_name(g["bank"]), "max_bet": g["max_bet"], "fund": g["fund"], "put": g["put"], "point": g["point"], "roll": g["roll"],
             "shooter": g["shooter"], "from": _ms(g["from"]), "deadline": g["deadline"] and _ms(g["deadline"]), "closing": g["closing"], "last": g["last"], "over": g["over"],
-            "people": [{"person": pid, "name": self._craps_name(pid), "pass": x.get("pass", 0), "odds": x.get("odds", 0), "place": [{"number": int(k), "amount": n} for k, n in sorted(x.get("place", {}).items(), key=lambda i: int(i[0]))]}
+            "people": [{"person": pid, "name": self._beside_name(pid), "pass": x.get("pass", 0), "odds": x.get("odds", 0), "place": [{"number": int(k), "amount": n} for k, n in sorted(x.get("place", {}).items(), key=lambda i: int(i[0]))]}
                        for pid, x in b.items()],
         }
 
     def _craps_own(self, p) -> dict | None:
-        """For them alone, because it goes by their own limit. `held`: what lies in bets or stands behind the bank. `left`: how much more their limit lets them bet, None without one. `most`: how high each bet of theirs may be now. `offer`: what they could open with."""
+        """For them alone, because it goes by their own limit. `left`: how much more their limit lets them bet, None without one. `most`: how high each bet of theirs may be now. `offer`: what they could open with."""
         if not self.craps_on:
             return None
-        g, purse, held = self.craps_now, self._craps_purse(p), self._craps_held(p)
+        g, purse = self.craps_now, self._purse(p)
         left = purse if p.limit else None
         if not g:
             big, top = self.stakes["big_blind"], self._craps_most(p)
             quick = [n for n in (big, 2 * big, 5 * big, 10 * big) if n <= top]
-            return {"held": 0, "left": left, "most": None, "offer": top and {"most": top, "quick": quick or [top], "usual": quick[min(1, len(quick) - 1)] if quick else top, "times": FUND} or None}
+            return {"left": left, "most": None, "offer": top and {"most": top, "quick": quick or [top], "usual": quick[min(1, len(quick) - 1)] if quick else top, "times": FUND} or None}
         if g["bank"] == p.id:
-            return {"held": held, "left": left, "most": None, "offer": None}
+            return {"left": left, "most": None, "offer": None}
         mine, point = g["bets"].get(p.id, {}), g["point"]
         free = g["fund"] - need(g["bets"], point)
         line, spare = on_line(g["bets"], point), purse
@@ -417,4 +375,4 @@ class CrapsTable:
         if point and mine.get("pass"):
             had, (a, d) = mine.get("odds", 0), ODDS[point]
             odds = up(had, MOST_ODDS * mine["pass"], ((free + pays(ODDS[point], had) + 1) * d - 1) // a)
-        return {"held": held, "left": left, "offer": None, "most": {"pass": None if point else up(mine.get("pass", 0), g["max_bet"], mine.get("pass", 0) + free), "odds": odds, "place": place}}
+        return {"left": left, "offer": None, "most": {"pass": None if point else up(mine.get("pass", 0), g["max_bet"], mine.get("pass", 0) + free), "odds": odds, "place": place}}

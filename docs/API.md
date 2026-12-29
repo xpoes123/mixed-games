@@ -418,6 +418,9 @@ Only while `legal.see` is there. Errors: `stale`, `not_your_turn`, `illegal` (no
 **`move_answer`** `{"id": 14, "type": "move_answer", "request": "a1b2c3d4e5f60718", "mine": false}`: answers `you.move_request`,
 "Is this you on a new device?". `false` cancels the host's approval. `true`, or no answer by `until`, lets it stand.
 
+### Games beside the table
+Each has a page of its own, `/t/{code}/{name}`, the same for every code, on the same socket and state. `you.held` is what you have bound in all of them, for you alone: it counts as bought in for `you.limit` and `you.credit`, and is free again or on your ledger line when the game says so. For the server see `poker/beside.py`.
+
 ### Craps
 Beside the poker game, on a page of its own (`/t/{code}/craps`, the same socket and state). Rules and money: Craps in SPEC.md. Nothing here waits for a hand.
 - **`craps_open`** `{"id": 60, "type": "craps_open", "max_bet": 20}`: be the bank. `you.craps.offer` says what is possible: `{"most", "quick": [10, 20], "usual": 20, "times": 50}`, or `null`. `times` times the max bet is put up. Errors: `craps_open` (there is a bank), `own_limit`, `illegal` (switched off).
@@ -429,7 +432,7 @@ Beside the poker game, on a page of its own (`/t/{code}/craps`, the same socket 
 `state.craps`, the same for everybody, `null` when there was none or it is switched off: `{"game", "bank": person, "bank_name", "max_bet", "fund": what the bank has left of "put", "put", "point": null or a number, "roll": which roll comes next, "shooter": person or null, "from", "deadline": then the dice roll by themselves, null without bets,
 "closing", "last", "over", "people": [{"person", "name", "pass", "odds", "place": [{"number", "amount"}]}]}`. `last`, the last roll: `{"roll", "dice": [3, 4], "was": the point before, "point": and after, "out": a seven-out, "shooter": name, "bank": net, "back": bets on numbers went back because the bank ran low, "people": [{"person", "name", "net", "won": [{"bet", "net"}]}]}`.
 `over`, once it is closed: `{"why": "bank", "left", "off", "done", "closed", "broke" or "fault", "net": the bank's, "back": how much was open}`.
-`you.craps`: `{"held": what lies in your bets or stands behind you as the bank, "left": how much more your own limit lets you bet, `null` without one, "most", "offer"}`, for you alone, as it goes by your own limit. `held` counts as bought in for `you.limit` and `you.credit`.
+`you.craps`: `{"left": how much more your own limit lets you bet, `null` without one, "most", "offer"}`, for you alone, as it goes by your own limit.
 
 ### Time
 - The bank starts only when `act_seconds` are over, by itself, and only the seconds really used come off. A bank never grows above `bank_seconds`.
@@ -583,7 +586,7 @@ If your connection is slow, states in between are skipped. For animation and sou
            "games": ["nlhe"], "rotate_every": 6, "run_twice": "ask", "roll": "ask", "peel": "big", "choice": "off", "draw": "game", "even": false, "drawn": null,
            "act_seconds": 30, "pick_seconds": 30, "bank_seconds": 60, "bank_hands": 20, "bomb": 0, "bomb_dice": "off", "double": false, "straddle": false,
            "house": false, "house_wait": 3, "side_bets": false, "bounty_card": 0, "hot_streak": 0, "side": "off", "side_amount": 0, "squids": 0, "rake": 0, "rake_cap": 0, "throws": true, "sweat": true, "build": "host", "pay_to_see": true, "watch": true, "flips": true, "craps": true, "credit": 0, "names": {}, "buy_min": 0, "buy_max": 0, "match": true, "game": "nlhe", "next_game": "nlhe", "hands_left": 6},
- "you": {"id": "9c40d0b4f9c16bb9", "seat": 0, "sitting_out": false, "has_pin": true, "limit": null, "credit": null, "pick": null, "pick_next": false, "straddle": false, "runs": null, "going": null, "likes": null, "bounty_card": null, "top_up": null, "bought": null, "flip_wait": null, "put_out": null, "craps": {"held": 0, "left": null, "most": null, "offer": {"most": 200000, "quick": [10, 20, 50, 100], "usual": 20, "times": 50}},
+ "you": {"id": "9c40d0b4f9c16bb9", "seat": 0, "sitting_out": false, "has_pin": true, "limit": null, "credit": null, "pick": null, "pick_next": false, "straddle": false, "runs": null, "going": null, "likes": null, "bounty_card": null, "top_up": null, "bought": null, "flip_wait": null, "put_out": null, "held": 0, "craps": {"left": null, "most": null, "offer": {"most": 200000, "quick": [10, 20, 50, 100], "usual": 20, "times": 50}},
          "can": ["act", "roll_offer", "roll_answer", "run_twice", "peel", "peel_turn", "runs", "choose_game", "house_open", "house_bet", "house_act", "craps_open", "craps_bet", "craps_roll", "craps_close", "like", "flip_join", "flip_start", "flip_cancel", "sit_out", "sit_in", "leave", "watch", "show", "rabbit", "chat", "throw", "emote", "picture", "sweat", "move", "move_answer", "set_pin", "rebuy", "rebuy_cancel", "side_answer", "bankroll", "approve", "decline",
                  "rebuy_answer", "bankroll_answer", "start", "pause", "put_out", "put_in", "kick", "set_stack", "merge", "unmerge", "settings", "docket", "side_ask", "transfer", "cohost", "lock", "unlock_pin"],
          "sides": [], "move_request": null},
@@ -734,7 +737,7 @@ Host settings, also in `POST /api/tables`. Play chips that nobody at the table g
   co-host is told that it is the same browser. A browser the seat was moved away from (link, PIN) counts as theirs too.
 - Another browser gets a new line; names prove nothing. The host can `merge` it. Into a seated person: as above, `bought_in` goes up by what the old line bought in less what it left with, `stack` stays what is in front of them.
   Two lines that both left: `bought_in` and `stack` are added. `net` is the sum either way. `merged` (**host only**) lists what can be undone: `{"line", "name", "bought_in", "stack", "into"}`.
-- `craps`, only when not 0: what of `net` came from the craps table. It is in `bought_in`, as chips taken away (won) or brought (lost). Not sent to who watches.
+- `beside`, only when there is any: `{"craps": -20}`, what of `net` came from which game beside the table. It is in `bought_in`, as chips taken away (won) or brought (lost). Not sent to who watches.
 - After 100 people have left, the oldest are added together as `person: "earlier"`, "Earlier players".
 - Tables from before the ledger start with `bought_in` equal to the stack at that moment.
 

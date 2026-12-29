@@ -47,7 +47,7 @@ class WatchTable:
             if view["done"]:
                 view["done"]["paid"] = self._paid_view()
         else:  # what every player sees in the rows of the ledger, but not what came from a bankroll
-            view["ledger"] = self._watch_ledger(w, [{k: v for k, v in line.items() if k not in ("side", "craps")} for line in self._ledger()])
+            view["ledger"] = self._watch_ledger(w, [{k: v for k, v in line.items() if k not in ("side", "beside")} for line in self._ledger()])
         return {**view, "you": {"id": w.id, "name": w.name, "watching": True, "can": [*(kind for kind in WATCH_COMMANDS if (not self.over or kind in WATCH_AFTER) and (kind != "take_seat" or self._may_return(w.token, now))), *own],
                                                  "asked": self._request_of(w.token) is not None,
                                                  "wait": self._my_wait(w.token),

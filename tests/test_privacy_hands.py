@@ -430,7 +430,7 @@ class Referee:
             assert all(set(x) - {"mine"} == ALLOWED_KEYS["line"] for x in m["ledger"])  # nothing of a bankroll, not even what came from one
             assert not any("yours" in (m[k] or {}) for k in ("flip", "run_twice", "choosing")) and not (m["house"] or {}).get("most") and not (m["house"] or {}).get("legal")
             assert not any("visible" in c for h in [m["hand"], *m["history"]] if h for p in h["players"] for c in p["cards"])
-        assert set(m["you"].get("craps") or {}) <= {"held", "left", "most", "offer"}
+        assert set(m["you"].get("craps") or {}) <= {"left", "most", "offer"}
         if c := m["craps"]:
             assert set(c) == ALLOWED_KEYS["craps"] and all(set(x) == ALLOWED_KEYS["craps_person"] for x in c["people"]) and set(c["last"] or ALLOWED_KEYS["craps_last"]) == ALLOWED_KEYS["craps_last"] and set(c["over"] or {"why", "net", "back"}) == {"why", "net", "back"}
             assert not c["last"] or c["last"]["roll"] == c["roll"] - 1
@@ -458,7 +458,7 @@ class Referee:
         assert ("sides_said" in m) == (m["you"]["id"] == m["table"]["host"]) and all(set(x) == {"terms", "no", "open"} for x in m.get("sides_said", []))
         assert all(x is None or set(x) == {"seat", "person", "stake", "got", "held", "why"} for x in [m["squid"], *(h["squid"] for h in m["history"])])
         assert all(set(p) - {"bot", "leaving", "leaving_hands"} == ALLOWED_KEYS["person"] - {"leaving", "leaving_hands"} for p in m["people"])
-        assert all(set(x) - {"side", "mine", "craps"} == ALLOWED_KEYS["line"] and ("mine" not in x or m["you"].get("watching")) for x in m.get("ledger", [])) and sum(x["net"] for x in m.get("ledger", [])) == 0
+        assert all(set(x) - {"side", "mine", "beside"} == ALLOWED_KEYS["line"] and ("mine" not in x or m["you"].get("watching")) for x in m.get("ledger", [])) and sum(x["net"] for x in m.get("ledger", [])) == 0
         assert all(set(r) == ALLOWED_KEYS["rebuy"] for r in m.get("rebuys", []))
         assert all(set(r) == ALLOWED_KEYS["bankroll"] for r in m.get("bankrolls", []))
         self.check_auction(m)

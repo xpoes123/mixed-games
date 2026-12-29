@@ -37,7 +37,7 @@ def replay(events):
     people, gone, wrong, hand, last = {}, [], [], None, 0
     raked = 0
     side = {}  # person -> how much of what they brought paid for side games and the bank
-    dice = {}  # person -> what craps has done to their line
+    beside = {}  # game -> person -> what it has done to their line
     bets, point = None, None  # the craps table that is open
     aside = {}  # person -> chips set aside for a side game. Not in their stack; a line in `gone` has them in it
 
@@ -48,9 +48,17 @@ def replay(events):
     def line_of(who):
         return people.get(who) or next(g for g in gone if g["person"] == who)
 
+    def pay(game, players):
+        check(sum(x["net"] for x in players) == 0, f"chips appeared or vanished in {game}")
+        nets = beside.setdefault(game, {})
+        for x in players:
+            line_of(x["person"])["bought_in"] -= x["net"]
+            nets[x["person"]] = nets.get(x["person"], 0) + x["net"]
+
     def follow(old, new):
-        if old in dice:
-            dice[new] = dice.get(new, 0) + dice.pop(old)
+        for nets in beside.values():
+            if old in nets:
+                nets[new] = nets.get(new, 0) + nets.pop(old)
         if bets and old in bets:
             mine, theirs = bets.pop(old), bets.get(new, {})
             place = {k: mine.get("place", {}).get(k, 0) + theirs.get("place", {}).get(k, 0) for k in {**mine.get("place", {}), **theirs.get("place", {})}}
@@ -109,8 +117,8 @@ def replay(events):
             into.update(bought_in=e["into_bought_in"], stack=e["into_stack"])
             if e.get("side"):
                 side[e["person"]], side[e["into"]] = e["side"], side.get(e["into"], 0) - e["side"]
-            if e.get("craps"):
-                dice[e["person"]], dice[e["into"]] = e["craps"], dice.get(e["into"], 0) - e["craps"]
+            for x, n in e.get("beside", {}).items():
+                beside[x][e["person"]], beside[x][e["into"]] = n, beside[x].get(e["into"], 0) - n
             gone.append({k: e[k] for k in ("person", "name", "stack", "bought_in")})
         elif kind == "craps_open":
             bets, point = {}, None
@@ -129,7 +137,6 @@ def replay(events):
             if not bets:
                 point = None
         elif kind == "craps_roll":
-            check(sum(x["net"] for x in e["players"]) + e["bank_net"] == 0, "chips appeared or vanished at craps")
             if bets is not None:  # the same throw, worked out again
                 check(point == e["was"], "another point than before")
                 results, bets, point, _ = craps.throw(bets, point, tuple(e["dice"]))
@@ -138,9 +145,7 @@ def replay(events):
                     bets = {who: rest for who, b in bets.items() if (rest := {k: n for k, n in b.items() if k != "place"})}
                 if not bets:
                     point = None
-            for x in [*e["players"], {"person": e["bank"], "net": e["bank_net"]}]:
-                line_of(x["person"])["bought_in"] -= x["net"]
-                dice[x["person"]] = dice.get(x["person"], 0) + x["net"]
+            pay("craps", [*e["players"], {"person": e["bank"], "net": e["bank_net"]}])
         elif kind == "craps_end":
             check(bets is None or {x["person"]: x["amount"] for x in e["back"]} == {who: craps.total(b) for who, b in bets.items()}, "other bets came back than were open at craps")
             bets = None
@@ -199,7 +204,7 @@ def replay(events):
             hand = None
         elif kind == "restored":
             check(raked == e.get("raked", raked), "another rake than before the restart")
-            if not e.get("craps"):  # an older version has given back what was open
+            if "craps" not in e.get("beside", []):  # an older version has given back what was open
                 bets = None
             raked = e.get("raked", 0)  # an older version knows of none and has lost count
             # A version from before chips were set aside says nothing of them: it has given them back.
@@ -230,7 +235,7 @@ def replay(events):
     for p in people.values():
         p["stack"] += aside.get(p["person"], 0)
     return [{"person": p["person"], "name": p["name"], "bought_in": p["bought_in"], "stack": p["stack"],
-             "net": p["stack"] - p["bought_in"], "left": p["left"], **({"side": n} if (n := min(side.get(p["person"], 0), p["bought_in"])) > 0 else {}), **({"craps": n} if (n := dice.get(p["person"])) else {})} for p in lines] + ([{"person": "rake", "name": "Rake", "bought_in": 0, "stack": raked, "net": raked, "left": True}] if raked else []), wrong
+             "net": p["stack"] - p["bought_in"], "left": p["left"], **({"side": n} if (n := min(side.get(p["person"], 0), p["bought_in"])) > 0 else {}), **({"beside": n} if (n := {x: nets[p["person"]] for x, nets in beside.items() if nets.get(p["person"])}) else {})} for p in lines] + ([{"person": "rake", "name": "Rake", "bought_in": 0, "stack": raked, "net": raked, "left": True}] if raked else []), wrong
 
 
 def amount(n, cents, plus=False):

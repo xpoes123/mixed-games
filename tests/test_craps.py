@@ -46,12 +46,12 @@ def roll(t, now=None):
 
 
 def net(t, i):
-    return next(x for x in view(t)["ledger"] if x["person"] == person(t, i).id).get("craps", 0)
+    return next(x for x in view(t)["ledger"] if x["person"] == person(t, i).id).get("beside", {}).get("craps", 0)
 
 
 def good(t):
     balanced(t)
-    assert sum(t.craps_net.values()) == 0
+    assert sum(t.beside_net.get("craps", {}).values()) == 0
     if c := t.craps_now:
         assert craps.need(c["bets"], c["point"]) <= c["fund"], "the bank owes more than it put up"
 
@@ -226,12 +226,12 @@ def test_a_limit_counts_what_lies_in_bets_and_the_other_way_round():
     p.limit = 1030
     bet(t, 1, "pass", 20)
     assert [view(t, person(t, i))["you"]["craps"]["left"] for i in (0, 1, 2)] == [None, 10, None]
-    assert view(t, p)["you"]["craps"]["held"] == 20 and view(t, p)["you"]["craps"]["most"]["place"]["6"] == 10
+    assert view(t, p)["you"]["held"] == 20 and view(t, p)["you"]["craps"]["most"]["place"]["6"] == 10
     assert code(bet, t, 1, "place", 11, 6) == "own_limit"
     assert t._past_limit(p, 11) and not t._past_limit(p, 10) and t._can_pay(p) == p.stack + 10
     assert code(send, t, p, "bankroll", limit=1019) != "ok" and p.limit == 1030
     p.rebuy = {"amount": 8, "at": NOW}
-    assert t._craps_purse(p) == 2
+    assert t._purse(p) == 2
     p.rebuy = None
     q = person(t, 2)
     send(t, person(t, 0), "craps_close", game=g(t)["id"], at_once=True)
@@ -286,7 +286,7 @@ def test_who_leaves_gets_back_what_could_be_taken_down(monkeypatch, how):
     good(t)
     roll(t)
     [gone] = t.gone
-    assert gone["bought_in"] == 990 and t.craps_net[gone["person"]] == 10
+    assert gone["bought_in"] == 990 and t.beside_net.get("craps", {})[gone["person"]] == 10
     replay(t.events)
 
 
@@ -318,7 +318,7 @@ def test_every_open_bet_goes_back_when_it_ends(monkeypatch, why):
         t._end_game(NOW)
     else:
         t.close(NOW, "host")
-    assert not t.craps_now and g(t)["over"] == {"why": why, "net": 0, "back": 30} and not any(t.craps_net.values())
+    assert not t.craps_now and g(t)["over"] == {"why": why, "net": 0, "back": 30} and not any(t.beside_net.get("craps", {}).values())
     good(t)
     replay(t.events)
 
@@ -341,8 +341,8 @@ def test_a_fault_closes_it_and_leaves_the_hand_alone(monkeypatch):
     bet(t, 1, "pass", 10)
     monkeypatch.setattr(craps, "need", lambda *a: 1 / 0)
     due = g(t)["deadline"]
-    t._craps_step(due)
-    assert g(t)["over"]["why"] == "fault" and t.hand is hand and not any(t.craps_net.values())
+    t._beside_step(due)
+    assert g(t)["over"]["why"] == "fault" and t.hand is hand and not any(t.beside_net.get("craps", {}).values())
     balanced(t)
 
 
@@ -358,7 +358,7 @@ def test_a_restart_keeps_every_bet(monkeypatch):
     was = json.loads(json.dumps(g(t)))
     later = was["deadline"] + 500
     old = Table.load(*json.loads(json.dumps(t.dump())), t.clock, later)
-    assert old.craps_game == {**was, "deadline": later + RESTART_GRACE} and old.craps_net == t.craps_net
+    assert old.craps_game == {**was, "deadline": later + RESTART_GRACE} and old.beside_net == t.beside_net
     balanced(old)
 
 
@@ -369,7 +369,7 @@ def test_an_older_version_gives_open_bets_back(monkeypatch):
     roll(t)
     bet(t, 1, "pass", 20)
     roll(t)
-    old = reload(t, forget=("craps", "craps_game", "craps_net"))
+    old = reload(t, forget=("craps", "craps_game", "beside_net"))
     p = old.people[person(t, 1).id]
     assert p.bought_in == 990 and old.craps_game is None and old._craps_held(p) == 0 and old.craps is False
     balanced(old)
@@ -379,11 +379,11 @@ def test_what_is_on_its_way_to_the_disk_never_changes(monkeypatch):
     t = table()
     bet(t, 1, "pass", 10)
     kept = t.dump()[0]
-    text = json.dumps([kept["craps_game"], kept["craps_net"]])
+    text = json.dumps([kept["craps_game"], kept["beside_net"]])
     dice(monkeypatch, (2, 2))
     bet(t, 2, "place", 5, 5)
     roll(t)
-    assert json.dumps([kept["craps_game"], kept["craps_net"]]) == text
+    assert json.dumps([kept["craps_game"], kept["beside_net"]]) == text
 
 
 def test_a_line_that_goes_on_takes_its_bets_along(monkeypatch):
@@ -392,11 +392,11 @@ def test_a_line_that_goes_on_takes_its_bets_along(monkeypatch):
     bet(t, 1, "pass", 10)
     bet(t, 1, "place", 5, 6)
     bet(t, 2, "place", 7, 6)
-    t.craps_net = {a: 5, b: -5}
-    t._craps_follow(a, b)
-    assert g(t)["bets"] == {b: {"pass": 10, "place": {"6": 12}}} and t.craps_net == {b: 0}
-    t._craps_follow(b, b)
-    assert t.craps_net == {b: 0}
+    t.beside_net = {"craps": {a: 5, b: -5}}
+    t._beside_follow(a, b)
+    assert g(t)["bets"] == {b: {"pass": 10, "place": {"6": 12}}} and t.beside_net.get("craps", {}) == {b: 0}
+    t._beside_follow(b, b)
+    assert t.beside_net.get("craps", {}) == {b: 0}
 
 
 def test_no_craps_for_bots_and_no_cents_after_it():
@@ -427,7 +427,7 @@ def test_a_round_through_the_server_and_a_restart_in_the_middle(tmp_path):
             p.wait(lambda m: m["craps"]["last"])
         was = [{**p.state["craps"], "deadline": 0, "from": 0} for p in players]
         assert was[0] == was[1] == was[2]
-        held = [p.state["you"]["craps"]["held"] for p in players]
+        held = [p.state["you"]["held"] for p in players]
         for p in players:
             for text in p.got:
                 if text.startswith("{") and '"type"' in text[:200] and json.loads(text).get("type") == "state":
@@ -438,7 +438,7 @@ def test_a_round_through_the_server_and_a_restart_in_the_middle(tmp_path):
             p.site = s
             p.open()
             now = p.state["craps"]
-            assert {**now, "deadline": 0, "from": 0} == before and p.state["you"]["craps"]["held"] == n
+            assert {**now, "deadline": 0, "from": 0} == before and p.state["you"]["held"] == n
             assert sum(x["net"] for x in p.state["ledger"]) == 0
         assert bank.do("craps_close", game=was[0]["game"], at_once=True)["ok"]
         assert not s.room(bank.code).table.off_balance()
@@ -460,7 +460,7 @@ def left_with_a_bet(monkeypatch, *more):
 def test_who_comes_back_has_their_bet_again(monkeypatch):
     t = left_with_a_bet(monkeypatch, (1, 3))
     p = back(t, 1, "P1", same=True)
-    assert g(t)["bets"][p.id] == {"pass": 10} and t.craps_net[p.id] == 7 and t._craps_held(p) == 10
+    assert g(t)["bets"][p.id] == {"pass": 10} and t.beside_net.get("craps", {})[p.id] == 7 and t._craps_held(p) == 10
     roll(t)
     assert net(t, 1) == 17 and p.bought_in - p.stack == -17
     good(t)
@@ -471,11 +471,11 @@ def test_lines_put_together_and_taken_apart_keep_what_craps_did(monkeypatch):
     t = left_with_a_bet(monkeypatch, (1, 3))
     old, q = t.gone[0]["person"], person(t, 2)
     host(t, "merge", line=old, into=q.id)
-    assert g(t)["bets"][q.id] == {"pass": 10, "place": {"9": 5}} and t.craps_net[q.id] == 7
+    assert g(t)["bets"][q.id] == {"pass": 10, "place": {"9": 5}} and t.beside_net.get("craps", {})[q.id] == 7
     good(t)
     roll(t)
     host(t, "unmerge", line=old)
-    assert t.craps_net[old] == 7 and t.craps_net[q.id] == 10 and t._line_of(old)["bought_in"] == 993
+    assert t.beside_net.get("craps", {})[old] == 7 and t.beside_net.get("craps", {})[q.id] == 10 and t._line_of(old)["bought_in"] == 993
     good(t)
     replay(t.events)
 

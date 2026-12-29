@@ -21,7 +21,7 @@ const name=e=>(e.className||e.tagName)+' "'+(e.textContent||'').trim().slice(0,3
 if(document.documentElement.scrollWidth>W+1)E.push('wider than the page');
 const scope=document.querySelector('dialog[open]')||document.querySelector('#craps');
 for(const e of scope.querySelectorAll('button,a,input')){if(!vis(e))continue;const r=box(e);if(r.height<43.5||r.width<43.5)if(!e.matches('header a.turn'))E.push('small to hit: '+name(e)+' '+Math.round(r.width)+'x'+Math.round(r.height));
- if(!e.closest('dialog,.crdoor')&&(r.top<-1||r.left<-1||r.right>W+1||r.bottom>H+1))E.push('outside: '+name(e))}
+ if(!e.closest('dialog,.door')&&(r.top<-1||r.left<-1||r.right>W+1||r.bottom>H+1))E.push('outside: '+name(e))}
 const L=[...scope.querySelectorAll('header a,header h1,header button,.bank,.said,.spot,.help,.purse,.rail button,.go button,.go p')].filter(e=>vis(e)&&e.textContent.trim());
 for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++)if(!L[i].contains(L[j])&&!L[j].contains(L[i])&&hit(box(L[i]),box(L[j])))E.push('on each other: '+name(L[i])+' and '+name(L[j]));
 for(const e of scope.querySelectorAll('.spot b,.spot small,.has,.btn,.rail button,.bank,.help,.said')){if(!vis(e)||!e.textContent)continue;if(e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).display!='inline')E.push('cut off: '+name(e));const f=parseFloat(getComputedStyle(e).fontSize);if(f<11.5)E.push('small words: '+name(e)+' '+f)}
@@ -131,8 +131,8 @@ def play(pw, size, out):
     bank, a, b = d.page(0), d.page(1), d.page(2)
     d.look(out, "1-door")
     tap(bank, ".sizes .btn", has_text="20")
-    d.need("1,000 of your bankroll" in bank.locator(".crdoor").inner_text(), "what the bank can lose is not said")
-    tap(bank, ".crdoor .btn.white")
+    d.need("1,000 of your bankroll" in bank.locator(".door").inner_text(), "what the bank can lose is not said")
+    tap(bank, ".door .btn.white")
     g = t.craps_now
     d.need(g and g["max_bet"] == 20, "the bank did not open")
     d.look(out, "2-open")
