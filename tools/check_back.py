@@ -95,8 +95,8 @@ def walk(p, size, d):
         again.click(); leo.locator(".seatme").wait_for(state="hidden"); seated(leo); need(not host.locator(".notice", has_text="is back with").count(), "the host was asked about somebody who watched")
         # removed
         host.keyboard.press("Escape"); host.locator("#nav-players:visible, #nav-table:visible").first.click(); r = host.locator("#panel .person", has_text="Leo"); r.locator("button.small").click(); r.get_by_role("button", name=re.compile("^Remove")).click(); press(host, "Remove")
-        says(leo, "You were removed"); snap(leo, "removed"); need("Ask again in" in leo.inner_text("#say-do"), "no countdown"); leo.goto(base + "/"); leo.wait_for_timeout(500); need(not leo.locator("#mine").is_visible(), "a way back to a seat that is gone")
-        leo.evaluate("localStorage.clear()"); leo.goto(url); press(leo, "Ask again"); leo.get_by_text("It is too early").wait_for(); snap(leo, "too-early")
+        says(leo, "You were removed"); snap(leo, "removed"); need("You can ask again in" in leo.inner_text("#say-text") and leo.get_by_role("button", name="Ask again").is_disabled(), "no countdown"); leo.goto(base + "/"); leo.wait_for_timeout(500); need(not leo.locator("#mine").is_visible(), "a way back to a seat that is gone")
+        leo.evaluate("localStorage.clear()"); leo.goto(url); says(leo, "You were removed"); need("You can ask again in" in leo.inner_text("#say-text") and leo.get_by_role("button", name="Ask again").is_disabled(), "they could ask at once"); snap(leo, "too-early")
         kept = host.evaluate("JSON.stringify(localStorage)"); need("135790" not in kept, "a PIN is kept in the browser")
         log.seek(0); words = log.read(); need(not words.strip(), "the server logged: " + re.sub(r"/t/\S+", "/t/...", words)[-300:])
     except Exception as e:

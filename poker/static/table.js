@@ -1742,7 +1742,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   let turn = null, val = 0, ghost = null, t0 = 0, sent = '', auto = null, legalAt = null, wasTitle = '';
   let pre = null, seen = null, pressed = 0, told = '';
   const keyOf = s => s.legal && s.hand ? s.turn_id : '';
-  const L = () => turn.legal, purse = (h, m) => m.partner == null ? m : {...m, stack: Math.min(m.stack, h.players.find(x => x.seat == m.partner).stack)}, mine = () => purse(H, H.players.find(x => x.seat == S.you.seat)); // a team can bet twice what its shorter partner has
+  const L = () => turn.legal, purse = (h, m) => m?.partner == null /* who watches or was not dealt in has none */ ? m : {...m, stack: Math.min(m.stack, h.players.find(x => x.seat == m.partner).stack)}, mine = () => purse(H, H.players.find(x => x.seat == S.you.seat)); // a team can bet twice what its shorter partner has
   const each = () => G(S.hand?.game).team ? '\u00a0each' : '';
   const lim = () => L().raise, whole = () => { const m = mine(); return m.bet + m.stack; };
   const cur = h => Math.max(0, ...h.players.map(p => p.bet));
