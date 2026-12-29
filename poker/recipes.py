@@ -76,7 +76,7 @@ def _mix(r: Recipe) -> str:
                                   "" if r.limit == CARDS[r.cards]["limit"] else LIMIT[r.limit]["key"])))
 
 
-NOW_NAMED = {"o5-draw-bid-five-bacc": "auctionbacc"}  # games that people put together before they had a name of their own: in stored tables and hand files
+NOW_NAMED = MIX["was_own"]  # games that people put together before they had a name of their own: in stored tables and hand files
 _NAMED = {mix: name for name, mix in MIX["named"].items()}
 
 

@@ -237,7 +237,7 @@ SAME = r"""S=>{const E=[],root=document.querySelector('#table'),q=s=>[...root.qu
   const code=e=>(e.querySelector('.r')??e.querySelector('.f text')).textContent.replace('10','T')+(e.querySelector('.f').style.color.match(/--(.)/)||[])[1],lost=new Set([...(h?.dice?.thrown||[]),...(h?.done&&S.rabbit?.dice||[])].map(d=>d.n-1)),up=q('.card.up').map(code).sort(),want=[...[...(h?.boards?[...h.boards[0],...h.boards[1].filter(c=>!h.boards[0].some(d=>d.card==c.card))]:h?.board||[]),...(h?.done&&S.rabbit?.cards||[])].filter((c,i,L)=>!lost.has(L.length>5?i%5:i)),...(h?.players||[]).flatMap(p=>h.done&&p.seat!=S.you.seat/* you still see all of yours */&&S.shown[p.seat]||S.sweats?.find(x=>x.cards&&x.from==p.person)?.cards||(live&&S.shown[p.seat]&&(p.folded?p.seat!==S.you.seat:p.cards.some(c=>c.down))?S.shown[p.seat]:p.cards))].filter(c=>c.card);
   ok('cards face up',up,want.map(c=>c.card).sort());ok('cards that are out',q('.card.out:not(.up)').length,lost.has(5)?lost.size*(h.boards?2:1)-(h.boards?2:1):lost.size*(h?.boards?2:1));ok('cards face down',q('.card:not(.up,.out)').length,(h?.players||[]).reduce((n,p)=>n+(S.sweats?.some(x=>x.cards&&x.from==p.person)?0:h.done&&S.shown[p.seat]?0:p.cards.filter(c=>c.down).length&&p.cards.length-(live&&S.shown[p.seat]?.length||p.cards.filter(c=>!c.down).length)),0));
   ok('bets',q('.chips:not(.ghost) .amt').map(e=>e.textContent).sort(),live?h.players.filter(p=>p.bet).map(p=>fmt(p.bet)).sort():[]);
-  const G={nlhe:"Hold'em",pineapple:'Crazy Pineapple',plo:'PLO',plo5:'PLO5',plo6:'PLO6',sohe:'SOHE',sobacc:'SOHE Omahabac',sojack:'SOHE Omahajack',sodraw:'SOHE Drawmaha',sodrawbacc:'SOHE Drawmabacc',auctionplo:'Auction PLO',auctionbacc:'Auction Bacc',tictac:'Tic Tac',tesseract:'Tesseract',tictacbacc:'Tic Tac Draw Bacc',drawmaha49:'Drawmaha 49',pass49:'Pass 49',teamplo:'Team PLO',bigo:'Big O',irish:'Irish'},id=(h||S.table).game;{const n=q('.mark.made-of:not([hidden])').length;if(n>1)E.push('what the pot is split into stands there twice')}q('.mark:not([hidden],.made-of)').forEach(e=>ok('name on the felt',e.textContent.replace('\u00a0',' '),(h?.by_dice&&h.by_dice.kind!='pay'?'Dice bomb':S.table.names[id]||G[id]||id[0].toUpperCase()+id.slice(1))+((h?h.double:S.table.double)&&!/-(2x|9x2)/.test(id)?' ×2':'')));
+  const G={nlhe:"Hold'em",pineapple:'Crazy Pineapple',plo:'PLO',plo5:'PLO5',plo6:'PLO6',sohe:'SOHE',sobacc:'SOHE Omahabac',sojack:'SOHE Omahajack',sodraw:'SOHE Drawmaha',sodrawbacc:'SOHE Drawmabacc',auctionplo:'Auction PLO',auctionbacc:'Auction Bacc',tictac:'Tic Tac',tesseract:'Tesseract',tictacbacc:'Tic Tac Draw Bacc',drawmaha49:'Drawmaha 49',pass49:'Pass 49',teamplo:'Team PLO',plo8:'Omaha Hi-Lo',bigo:'Big O',irish:'Irish'},id=(h||S.table).game;{const n=q('.mark.made-of:not([hidden])').length;if(n>1)E.push('what the pot is split into stands there twice')}q('.mark:not([hidden],.made-of)').forEach(e=>ok('name on the felt',e.textContent.replace('\u00a0',' '),(h?.by_dice&&h.by_dice.kind!='pay'?'Dice bomb':S.table.names[id]||G[id]||id[0].toUpperCase()+id.slice(1))+((h?h.double:S.table.double)&&!/-(2x|9x2)/.test(id)?' ×2':'')));
   if(S.legal)ok('call button',root.querySelector('.a.call span').textContent.replace(/^(Call|All in) /,'').replace('\u00a0',' '),S.legal.call?fmt(S.legal.call)+(h.players.some(p=>'partner' in p)?' each':''):'Check');return E}"""
 
 MEASURE = r"""S=>{const root=document.querySelector('#table'),q=(s,e=root)=>[...e.querySelectorAll(s)],Z=+getComputedStyle(document.documentElement).getPropertyValue('--zoom')||1,R=e=>e.getBoundingClientRect(),B=[];
@@ -839,7 +839,7 @@ def notices(a):
     return f"notices {name}{' with the panel' if panel else ''}", sorted(bad)
 
 
-PARTS = {"drawmaha": ["omaha", "draw"], "drawmaha49": ["omaha", "points"], "omahabac": ["omaha", "bacc"], "omahajack": ["omaha", "blackjack"], "drawmabacc": ["omaha", "draw", "bacc"], "auctionbacc": ["omaha", "draw", "bacc"], "drawmajack": ["omaha", "draw", "blackjack"], "tictacbacc": ["omaha", "draw", "bacc"], "pass49": ["omaha", "points", "few"], "bigo": ["high", "low"]}
+PARTS = {"drawmaha": ["omaha", "draw"], "drawmaha49": ["omaha", "points"], "omahabac": ["omaha", "bacc"], "omahajack": ["omaha", "blackjack"], "drawmabacc": ["omaha", "draw", "bacc"], "auctionbacc": ["omaha", "draw", "bacc"], "drawmajack": ["omaha", "draw", "blackjack"], "tictacbacc": ["omaha", "draw", "bacc"], "pass49": ["omaha", "points", "few"], "plo8": ["high", "low"], "bigo": ["high", "low"]}
 APART = {g: dict(zip(halves(kinds), kinds)) for g in SPLITS for kinds in [[hand_type(k) for k in GAMES[g]["hands"]]]}  # split in two hands
 PARTS |= {game: list(kinds) for game, kinds in APART.items()}
 parts_of = lambda game: PARTS.get(game) or (list(game_of(game[:]).recipe.halves) if game in OWN and len(game_of(game[:]).recipe.parts) > 1 else [])
@@ -2249,32 +2249,32 @@ def teams(args):
 
 
 def lows(args):
-    """Big O with everybody in: an end with a low hand and one without. Both are said, and the split of the pot can be read."""
-    name, out = args
+    """Omaha Hi-Lo or Big O with everybody in: an end with a low hand and one without. Both are said, and the split of the pot can be read."""
+    name, out, game = args
     bad = set()
     with sync_playwright() as pw:
         p = Browser(pw, name); g, ev = p.g, p.g.evaluate
         for n, low in enumerate((True, False)):
-            s = p.sim = Sim(6, game="bigo", now=1_000_000.0 + n * 10000); s.version = n * 1000
+            s = p.sim = Sim(6, game=game, now=1_000_000.0 + n * 10000); s.version = n * 1000
             while True:
                 while not s.t.hand: s.next()
                 while s.t.hand: before = s.view(); s.passive()
                 if any(w["half"] == "low" for w in s.view()["hand"]["wins"]) == low: break
             k = "low" if low else "no-low"
-            p.still(before); g.wait_for_timeout(300); bad.update(f"{k}, river: {x}" for x in ev(SAME, before) + ev(MEASURE, before)); g.screenshot(path=f"{out}/{name}-bigo-{k}-river.png")
+            p.still(before); g.wait_for_timeout(300); bad.update(f"{k}, river: {x}" for x in ev(SAME, before) + ev(MEASURE, before)); g.screenshot(path=f"{out}/{name}-{game}-{k}-river.png")
             v = s.view(); p.give({**v, "next_hand_at": int(s.now * 1000) + 120000}); told = []
             for _ in range(240):
                 t = ev("document.querySelector('.msg.on')?.textContent||''")
-                if t and t not in told: told.append(t); g.wait_for_timeout(750); g.screenshot(path=f"{out}/{name}-bigo-{k}-{len(told)}.png")
+                if t and t not in told: told.append(t); g.wait_for_timeout(750); g.screenshot(path=f"{out}/{name}-{game}-{k}-{len(told)}.png")
                 if name not in ("portrait", "wide") and ev("[...document.querySelectorAll('.ptable:not(.large) .telling .made-of')].some(e=>+getComputedStyle(e).opacity>0&&!e.getAnimations().length)"): bad.add(f"{k}: the words on the cloth show behind the result")
                 if len(told) > 1 and not ev("!!document.querySelector('.telling')") and ev("!!document.querySelector('.seat.win')"): break
                 g.wait_for_timeout(100)
-            g.wait_for_timeout(4000); bad.update(f"{k}, end: {x}" for x in ev(SAME, v) + ev(MEASURE, v)); g.screenshot(path=f"{out}/{name}-bigo-{k}-end.png")
+            g.wait_for_timeout(4000); bad.update(f"{k}, end: {x}" for x in ev(SAME, v) + ev(MEASURE, v)); g.screenshot(path=f"{out}/{name}-{game}-{k}-end.png")
             words = [t for t in told if "low" in t.lower()]
             if not words or any("nobody" in t for t in words) == low: bad.add(f"{k}: told {told}")
         bad |= {"page error: " + e for e in p.errs}
         p.b.close()
-    return f"{name} lows", sorted(bad)
+    return f"{name} lows {game}", sorted(bad)
 
 
 def showing(args):
@@ -2410,10 +2410,10 @@ if __name__ == "__main__":
     jobs = [j for j in jobs if o.only != "ends"] + [(ends, (n, o.out, w)) for n in ("small-phone", "iphone", "laptop", "tablet", "phone-sideways") for w in ("nlhe", "plo6", "tictac", "tesseract", "auction", "auctionplo", "crayfish", *PARTS, Two("plo"), Two("crayfish"), Two("sohe"), Two("drawmaha49"), Two("pass49"), Two("tictac"), Two("tictacbacc"))] * (o.only in (None, "ends"))
     jobs = [j for j in jobs if o.only != "passes"] + [(passes, (n, o.out, "pass49")) for n in ("iphone", "phone-app", "laptop", *MORE)] * (o.only in (None, "passes"))
     jobs = [j for j in jobs if o.only != "teams"] + [(teams, (z, o.out, n, c)) for z in ("low-phone", "iphone", "sideways", "portrait", "wide") for n, c in ((6, False), (4, False), (6, True))] * (o.only in (None, "teams"))
-    jobs = [j for j in jobs if o.only != "lows"] + [(lows, (z, o.out)) for z in ("low-phone", "iphone", "sideways", "portrait", "wide")] * (o.only in (None, "lows"))
+    jobs = [j for j in jobs if o.only != "lows"] + [(lows, (z, o.out, w)) for z in ("low-phone", "iphone", "sideways", "portrait", "wide") for w in ("plo8", "bigo")] * (o.only in (None, "lows"))
     jobs = [j for j in jobs if o.only != "sees"] + [(sees, (n, o.out, w)) for n in ("low-phone", "iphone", "phone-app", "sideways", "portrait", "laptop", "wide") for w in ("nlhe", "plo6", "sohe")] * (o.only in (None, "sees"))
     jobs = [j for j in jobs if o.only != "dice"] + [(dice, (n, o.out, w)) for n in ("low-phone", "iphone", "sideways", "portrait", "wide") for w in ("crayfish", Two("crayfish"))] * (o.only in (None, "dice"))
-    if o.own: jobs = [(f, (n, o.out, g)) for g in (*OWN, "plo", "sodrawbacc", "tictacbacc", "bigo", "irish") for f, sizes in ((ends, ("low-phone", "iphone", "sideways", "portrait", "wide")), (live, ("low-phone", "wide"))) for n in sizes if not o.only or f.__name__ == o.only]
+    if o.own: jobs = [(f, (n, o.out, g)) for g in (*OWN, "plo", "sodrawbacc", "tictacbacc", "plo8", "bigo", "irish") for f, sizes in ((ends, ("low-phone", "iphone", "sideways", "portrait", "wide")), (live, ("low-phone", "wide"))) for n in sizes if not o.only or f.__name__ == o.only]
     if o.own: jobs += [(f, (n, o.out, w)) for f, W in ((runs, [g for g in OWN if g not in ONCE]), (boards, [Two(g) for g in OWN if game_of(g).double])) for w in W for n in ("low-phone", "wide") if not o.only or f.__name__ == o.only]
     if o.game: jobs = [j for j in jobs if any(g in str(j[1][2:]) for g in o.game.split(","))]
     if o.size: jobs = [j for j in jobs if j[1][0] == o.size]

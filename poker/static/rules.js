@@ -13,6 +13,7 @@ const PASSING = "Everybody passes the same number of seats over. It changes ever
 const DRAW = ["The draw goes in turn from the left of the button: throw away as many as you like and get new ones.",
   "If you draw one card you may take it face up. Keep it, or turn it down for a last one face down."];
 const REUSE = (n) => `With ${n} the deck can run out. Then folded cards and discards are shuffled back in.`;
+const HILO = ["High and low can use different cards of yours.", "Of two lows the highest card counts first: 7-5-4-3-2 beats 8-4-3-2-A.", "Straights and flushes do not hurt a low: 5-4-3-2-A is the best.", "If nobody has a low the best hand wins it all."];
 const BUST = "If everybody is bust, the best Omaha hand wins this part too.";
 const AUCTION = ["The cards to pick from lie open in the middle, one more than there are players.", "Everybody bids in secret, at the same time: nothing, or up to ten big blinds. All bids stay in the pot.",
   "The highest bid picks first, then the next. Equal bids are drawn by lot. The card left over is out of the hand.", "All picks stay open for five seconds. Then they turn over.", "Who is all in with a bid still picks, and plays for all bids."];
@@ -30,7 +31,8 @@ const RULES = {
   plo5: [],
   plo6: [],
   irish: ["Everybody throws two cards away at the same time, face down."],
-  bigo: ["High and low can use different cards of yours.", "Of two lows the highest card counts first: 7-5-4-3-2 beats 8-4-3-2-A.", "Straights and flushes do not hurt a low: 5-4-3-2-A is the best.", "If nobody has a low the best hand wins it all."],
+  plo8: HILO,
+  bigo: HILO,
   teamplo: ["Four or six have to play. The player across from you is your partner.", "The team's hand is exactly two of its four cards and three from the board.", "You do not see your partner's cards before the showdown.",
     "One of you bets before the flop and on the turn, the other on flop and river.", "Both put in the same: a bet of 20 is 20 from each of you. A fold folds both.", "A team can bet twice what its shorter partner has. The rest of the other's chips is not in the hand.",
     "Each of you gets half of what the team wins. No chip is ever left over between partners.", "Both of a team post the blind. The team of the button acts last after the flop.", "If the one who decides leaves or runs out of time, the partner decides for the rest of the hand.",
@@ -71,7 +73,8 @@ export function told(game) {
 /** The one or two lines that make a game different from what somebody knows, for the first time they are dealt it. Hold'em needs none. Short ones: on a small phone they stand beside a seat. */
 const TWO = "Your hand is exactly two of your own cards and three from the board.", BOARD2 = "Best five of your two cards and the board win.";
 const BIDS = ["Cards lie open in the middle, one more than there are players.", "Everybody bids in secret, at the same time, to pick first."], HALVES = "Half the pot goes to the best Omaha hand.", THIRDS = "The pot is split in three.";
-const FIRST = { teamplo: ["The player across from you is your partner.", "One of you bets before the flop and on the turn, the other on flop and river."], bigo: ["Half the pot goes to the best hand, half to the best low.", "A low is five different cards, none above an eight. Aces are low."],
+const LOWS = ["Half the pot goes to the best hand, half to the best low.", "A low is five different cards, none above an eight. Aces are low."];
+const FIRST = { teamplo: ["The player across from you is your partner.", "One of you bets before the flop and on the turn, the other on flop and river."], plo8: LOWS, bigo: LOWS,
   irish: ["After the flop bet you throw two cards away, face down.", BOARD2], pineapple: ["After the flop bet you throw one card away, face down.", BOARD2], auction: BIDS, auctionplo: BIDS, auctionbacc: BIDS,
   crayfish: ["Each die takes out the board card with its number, from the left. 6: none.", TWO], plo: [TWO, POT], plo5: [TWO, POT], plo6: [TWO, POT], sohe: ["After the first bet you split: two cards for Hold'em, four for Omaha."],
   tictac: [TWO, "The three are one line: a row, a column or a diagonal."], tesseract: [TWO, "The three lie side by side: across, down or diagonally."],

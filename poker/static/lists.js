@@ -1,6 +1,7 @@
 // A whole night's games with one press, for the host: ready lists, what people here like, and lists of one's own, which stay in this browser. A list changes the games and nothing else.
 import { factsFor, ownOf, playersOf, recipeOf } from "./mix.js";
 import { button, dialog, el, run } from "./panel.js";
+import { nowNamed } from "./recipes.js";
 
 const READY = [["Hold'em only", ["nlhe"]], ["Omaha night", ["plo", "plo5", "plo6"]], ["Split pots", ["drawmaha", "drawmaha49", "drawmabacc", "sohe"]], ["Crazy", ["tictac", "tesseract", "crayfish", "auction", "auctionplo"]]];
 const KEEP = "poker.lists", MOST = 10, LONGEST = 24, LIKED = 8;
@@ -9,7 +10,7 @@ const same = (a, b) => a.length === b.length && a.every((g) => b.includes(g));
 function saved() {
   try {
     return JSON.parse(localStorage.getItem(KEEP) || "[]").flatMap((x) => {
-      const games = Array.isArray(x?.games) ? [...new Set(x.games.filter((g) => typeof g === "string" && recipeOf(g)))] : [];
+      const games = Array.isArray(x?.games) ? [...new Set(x.games.filter((g) => typeof g === "string").map(nowNamed).filter(recipeOf))] : [];
       return typeof x?.name === "string" && games.length ? [{ name: x.name.slice(0, LONGEST), games, names: Object.fromEntries(games.filter((g) => typeof x.names?.[g] === "string").map((g) => [g, x.names[g].slice(0, LONGEST)])), own: true }] : [];
     }).slice(0, MOST);
   } catch { return []; }

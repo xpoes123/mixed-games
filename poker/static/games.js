@@ -45,6 +45,7 @@ const WORDS = {
   plo5: { kin: "Five cards. You must use two of them, and three from the board.", ex: { you: FIVE, board: BOARD, use: [FLUSH] } },
   plo6: { kin: "Six cards. You must use two of them, and three from the board.", ex: { you: `${FIVE} Qh`, board: BOARD, use: [FLUSH] } },
   teamplo: { kin: "You and the player across are a team. Two cards each make one Omaha hand.", ex: { you: "As 7d", mate: "Js 4h", board: BOARD, use: [FLUSH] } },
+  plo8: { kin: "Omaha with four cards. The best hand and the best low each win half.", ex: { you: "As Js 7d 4h", board: BOARD, use: [FLUSH, ["As 4h", "8s 2d 3s", "8-4-3-2-A"]] } },
   bigo: { kin: "Omaha with five cards. The best hand and the best low each win half.", ex: { you: FIVE, board: BOARD, use: [FLUSH, ["As 4h", "8s 2d 3s", "8-4-3-2-A"]] } },
   irish: { kin: "Four cards. After the flop you throw two away and go on as in Hold'em.", ex: { you: "As Js", out: "7d 7c", board: BOARD, use: [FLUSH] } },
   auction: { kin: "Hold'em, but you get one card and bid for the pick of the others.", ex: { you: "As Js", board: BOARD, use: [FLUSH] } },

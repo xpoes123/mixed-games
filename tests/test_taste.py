@@ -37,7 +37,7 @@ def evening(games, weights, n=20_000):
 def test_four_in_five_are_liked_and_the_others_share_the_fifth():
     n, seen = 20_000, evening(list(READY), {"nlhe": 9, "plo5": 4, "drawmaha": 1, "tictac": 1})
     others = [k for g, k in seen.items() if g not in ("nlhe", "plo", "drawmaha", "tictac")]
-    assert abs(sum(others) / n - TAIL) < .015 and len(others) == 15
+    assert abs(sum(others) / n - TAIL) < .015 and len(others) == 16
     assert max(others) < 1.35 * min(others)
     assert seen["nlhe"] > seen["plo"] > seen["drawmaha"] > 2 * max(others)
 

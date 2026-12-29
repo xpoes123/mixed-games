@@ -62,7 +62,7 @@ export const MIX = /* data */ {
     {"if": {"steps": ["team"], "parts": ["most", "fewest"]}, "why": "A team plays for one hand."}
   ],
   "named": {
-    "nlhe": "h2", "pineapple": "h3", "plo": "o4", "plo5": "o5", "plo6": "o6", "teamplo": "o4-team", "bigo": "o5-low", "irish": "h4", "sohe": "s4",
+    "nlhe": "h2", "pineapple": "h3", "plo": "o4", "plo5": "o5", "plo6": "o6", "teamplo": "o4-team", "plo8": "o4-low", "bigo": "o5-low", "irish": "h4", "sohe": "s4",
     "sobacc": "s5-bacc", "sojack": "s5-jack", "sodraw": "s5-draw-five", "sodrawbacc": "s5-draw-five-bacc",
     "auction": "h2-bid", "auctionplo": "o4-bid", "auctionbacc": "o5-draw-bid-five-bacc", "crayfish": "o4-dice", "tictac": "o4-9", "tesseract": "o4-16",
     "drawmaha": "o5-draw-five", "drawmaha49": "o5-draw-most", "omahabac": "o5-bacc", "omahajack": "o5-jack",
@@ -70,12 +70,13 @@ export const MIX = /* data */ {
   },
   "names": {
     "nlhe": "No Limit Hold'em", "pineapple": "Crazy Pineapple", "plo": "Pot Limit Omaha", "plo5": "5-Card Pot Limit Omaha",
-    "plo6": "6-Card Pot Limit Omaha", "teamplo": "Team Pot Limit Omaha", "bigo": "Big O", "irish": "Irish", "sohe": "Simultaneous Omaha Hold'em", "sobacc": "SOHE Omahabac", "sojack": "SOHE Omahajack",
+    "plo6": "6-Card Pot Limit Omaha", "teamplo": "Team Pot Limit Omaha", "plo8": "Omaha Hi-Lo", "bigo": "Big O", "irish": "Irish", "sohe": "Simultaneous Omaha Hold'em", "sobacc": "SOHE Omahabac", "sojack": "SOHE Omahajack",
     "sodraw": "SOHE Drawmaha", "sodrawbacc": "SOHE Drawmabacc", "auction": "Auction Hold'em", "auctionplo": "Auction Omaha", "auctionbacc": "Auction Drawmabacc",
     "crayfish": "Crayfish", "tictac": "Tic Tac Tomaha", "tesseract": "Tic Tac Tesseract", "drawmaha": "Drawmaha",
     "drawmaha49": "Drawmaha 49", "omahabac": "Omahabac", "omahajack": "Omahajack", "drawmabacc": "Drawmabacc",
     "drawmajack": "Drawmajack", "tictacbacc": "Tic Tac Drawmabacc", "pass49": "Omaha 49 Pass"
-  }
+  },
+  "was_own": {"o5-draw-bid-five-bacc": "auctionbacc", "o4-low": "plo8"}
 } /* end */;
 
 const { cards: CARDS, board: BOARDS, steps: STEPS, parts: PARTS, limit: LIMIT } = MIX, idOf = (table, key) => Object.keys(table).find((id) => key && table[id].key === key);
@@ -88,6 +89,8 @@ const mix = (r) => [CARDS[r.cards].key, BOARDS[r.board].key, ...r.steps.map((s) 
 const NAMED = new Map(Object.entries(MIX.named).map(([name, key]) => [key, name]));
 /** Its one key: that of a game with a name if it is one, else its parts, like "o5-9-draw-five". */
 export const keyOf = (r) => NAMED.get(mix(r)) || mix(r);
+/** The name of today of a game that people put together before it had one: its old key is still in this browser's storage and in hand files. */
+export const nowNamed = (key) => (Object.hasOwn(MIX.was_own, key) ? MIX.was_own[key] : key);
 /** The recipe of a key, null if it is none or its parts do not go together. A named game's parts are not a key: there is one key for each recipe. */
 export function recipeOf(key) {
   if (typeof key !== "string" || key.length > 40) return null;
@@ -130,7 +133,7 @@ const halvesOf = (r) => r.parts.map((p) => (p === "omaha" && r.parts.includes("l
  *  split: the equal parts of the pot, as in wins[].half, null when there is one. cut: how many cards everybody picks for Hold'em. side: cards to a side of the square, 0 for a row. full: cards of a whole board. */
 export function gameOf(key) {
   if (typeof key !== "string") return null;
-  key = key.replace(/(_flip|_double)+$/, "");
+  key = nowNamed(key.replace(/(_flip|_double)+$/, ""));
   if (!facts.has(key)) {
     const r = recipeOf(key), b = r && BOARDS[r.board], has = (x) => r.steps.includes(x);
     if (facts.size > 500) facts.clear();

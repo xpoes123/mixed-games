@@ -2,7 +2,7 @@
 
 What the browser sends and gets. Card, legal and hand shapes come from docs/ENGINE.md; everything needed for a UI is repeated here.
 Games open now: `nlhe` No Limit Hold'em, `pineapple` Crazy Pineapple, `plo` Pot Limit Omaha, `plo5` 5-Card Pot Limit Omaha, `plo6` 6-Card Pot Limit Omaha (exactly two from
-the hand and three from the board, as in `plo`), `sohe` Simultaneous Omaha Hold'em and with seven cards `sobacc` SOHE Omahabac, `sojack` SOHE Omahajack, `sodraw` SOHE Drawmaha and `sodrawbacc` SOHE Drawmabacc, `auction` Auction Hold'em, `auctionplo` Auction Omaha, `auctionbacc` Auction Drawmabacc, `crayfish` Crayfish, `tictac` Tic Tac Tomaha, `tesseract` Tic Tac Tesseract, and six split pot games with five cards each: `drawmaha` Drawmaha, `drawmaha49` Drawmaha 49, `omahabac` Omahabac,
+the hand and three from the board, as in `plo`), `sohe` Simultaneous Omaha Hold'em and with seven cards `sobacc` SOHE Omahabac, `sojack` SOHE Omahajack, `sodraw` SOHE Drawmaha and `sodrawbacc` SOHE Drawmabacc, `auction` Auction Hold'em, `auctionplo` Auction Omaha, `auctionbacc` Auction Drawmabacc, `crayfish` Crayfish, `tictac` Tic Tac Tomaha, `tesseract` Tic Tac Tesseract, `plo8` Omaha Hi-Lo and `bigo` Big O, and six split pot games with five cards each: `drawmaha` Drawmaha, `drawmaha49` Drawmaha 49, `omahabac` Omahabac,
 `omahajack` Omahajack, `drawmabacc` Drawmabacc, `drawmajack` Drawmajack, and `tictacbacc` Tic Tac Drawmabacc, the same with a square. And `pass49` Omaha 49 Pass, with five cards that go round.
 The API does not change when the others arrive; `complete` is already in it.
 

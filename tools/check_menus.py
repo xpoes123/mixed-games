@@ -112,7 +112,7 @@ def short(p, label, games):
             p.need(not g.locator(row).count() and {FAMILY.get(x, x) for x in L} == heads, f"short-{label}: {L}"); break
         p.need(len(L) == 15 and L[0] == "nlhe" and g.locator(".question .tile[data-id=nlhe]").get_attribute("aria-pressed") == "true", f"short-{label}: a new table shows {L}")
         names = g.locator(f"{row} small").inner_text().replace("\u00a0", " ")
-        p.need(all(x in names for x in ("Team PLO", "Big O", "Irish")), f"short-{label}: the line does not name the new games: {names}")
+        p.need(all(x in names for x in ("Team PLO", "Omaha Hi-Lo", "Big O Hi-Lo", "Irish")), f"short-{label}: the line does not name the new games: {names}")
         n = g.locator(".question .tile").count(); was = spots(".question", n); sent = len(p.sent)
         if how == "press": g.click(row)
         elif how == "0": g.keyboard.press("0")

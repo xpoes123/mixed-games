@@ -2892,7 +2892,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         if not self._asks_now(p):
             self.choosing = None
             return
-        if p.pick and (p.pick["game"] in (*self._choices(), RANDOM) or self._builds(p, p.pick["game"])):
+        if p.pick and (p.pick["game"] in (*self._choices(), RANDOM) or self._builds(p, p.pick["game"]) or p.pick.get("was_own") and game_of(p.pick["game"]).takes(len(players))):
             self.choosing, self.drawing = None, p.pick["game"] == RANDOM and not dealing
             self.ahead = None if dealing or p.id == self.kept else p.id  # `kept`: they were asked a moment ago and said random
             if dealing:
@@ -2900,7 +2900,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
                 game = draw_game(self._choices(), self.picked.get(p.id), self._weights()) if chance else p.pick["game"]
                 self.game_index, self.bombing = self._put_on(game, p.pick.get("name")), self._bomb_kind(p.pick["bomb"])
                 self.doubling = p.pick.get("double", False) and self._can_double(game)  # one saved before there were two boards has no word for it
-                p.pick = p.pick if p.pick["always"] else None
+                p.pick = {k: v for k, v in p.pick.items() if k != "was_own"} if p.pick["always"] else None
                 self.choosing = {"person": p.id, "deadline": now}
                 self._chosen(now, "random" if chance else "ahead")
             return
@@ -4038,7 +4038,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         view = {
             **self.public_view(now),
             "you": {
-                "id": me.id, "seat": me.seat, "sitting_out": me.sitting_out, "has_pin": me.pin is not None, "limit": me.limit, "pick": me.pick, "pick_next": me.id == self.ahead and self.status == "playing" and not self.hand, "pick_soon": me.id == self._picks_soon(), "straddle": me.straddle,
+                "id": me.id, "seat": me.seat, "sitting_out": me.sitting_out, "has_pin": me.pin is not None, "limit": me.limit, "pick": me.pick and {k: v for k, v in me.pick.items() if k != "was_own"}, "pick_next": me.id == self.ahead and self.status == "playing" and not self.hand, "pick_soon": me.id == self._picks_soon(), "straddle": me.straddle,
                 "runs": self.runs.get(me.id),
                 "going": self.going.get(me.id),  # what they pressed in the middle of this hand
                 "likes": self.likes.get(me.id),
@@ -4250,7 +4250,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         if self.flip and self.flip.get("game") and self.flip["game"] not in (*READY, RANDOM):
             state["flip"], state["flip_game"] = {**self.flip, "game": None}, self.flip["game"]
         teams = {g for g in (*self.games, *(self.new_settings.get("games") or [])) if since_teams(g)}
-        for key, new in (("teams", teams), ("named_since", set(NOW_NAMED.values())), ("own", own), ("dice", DICE), ("sohe5", {"sodrawbacc"}), ("auctions", AUCTIONS)):
+        for key, new in (("hilo", {"plo8"}), ("teams", teams), ("named_since", set(NOW_NAMED.values())), ("own", own), ("dice", DICE), ("sohe5", {"sodrawbacc"}), ("auctions", AUCTIONS)):
             games, index = state["games"], state["game_index"]
             if set(games) & set(new):
                 state[key] = [games, index]
@@ -4275,7 +4275,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
 
     @classmethod
     def load(cls, state: dict, hand: dict | None, clock: Clock, now: float) -> "Table":
-        t, stored = cls(clock), (state := _renamed(state))
+        t, raw, stored = cls(clock), state, (state := _renamed(state))
         # These are missing from tables stored by older versions.
         state = {"gone": [], "starting_stack": t.starting_stack, "hand_number": 0, "log_id": t.log_id, "seq": 0,
                  "events": [], "online": [], "run_twice": t.run_twice, "asked": None, "flip": None, "roll": t.roll, "peel": t.peel, "peeling": None,
@@ -4291,7 +4291,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
                  "red_black": False, "red_black_amount": 0, "colours": {}, "beside_net": {}, "openface": state.get("flips", True), "openface_game": None, "craps": False, "craps_game": None, "only": None,
                  # Until Dec 28 2026 every limit was one that the host had agreed to.
                  "credits": {p["id"]: p["limit"] for p in state["people"] if p.get("limit")}, **state}
-        for key in ("auctions", "sohe5", "dice", "own", "named_since", "teams"):  # the longest list last
+        for key in ("auctions", "sohe5", "dice", "own", "named_since", "teams", "hilo"):  # the longest list last
             if key in state:
                 state["games"], state["game_index"] = state[key]
             if f"{key}_next" in state:
@@ -4323,7 +4323,12 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
             t.games = [*READY, *(g for g in t.games if g not in READY)]
             t.game_index = t.games.index(now_on)
         t.people = {p["id"]: Person(**p) for p in state["people"]}
-        t.own_names = {key: name for key, name in t.own_names.items() if key not in READY}
+        t.own_names, t.like_names = ({key: name for key, name in names.items() if key not in READY} for names in (t.own_names, t.like_names))
+        if t.new_settings.get("names"):
+            t.new_settings = {**t.new_settings, "names": {key: name for key, name in t.new_settings["names"].items() if key not in READY}}
+        for p, was in zip(state["people"], raw["people"]):  # a game somebody put together and picked ahead has a name now: they still get it, also where the host has not put that on
+            if p.get("pick") and p["pick"]["game"] != was["pick"]["game"]:
+                t.people[p["id"]].pick = {**{k: v for k, v in p["pick"].items() if k != "name"}, "was_own": True}
         if t.done:
             ticks, t.done = t.done.get("paid", []), {k: v for k, v in t.done.items() if k != "paid"}
             if "payments" not in stored:  # by a version that only had ticks
