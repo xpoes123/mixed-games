@@ -224,6 +224,9 @@ class Browser:
         self.g.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
 
 
+# How many frames until something has landed where it can be seen, and whether anything flew on the way.
+CALM = r"""()=>{let n=0,flew=false;window.calm=new Promise(done=>{const look=()=>{flew||=!!document.querySelector('.thing');[...document.querySelectorAll('.landed')].some(e=>getComputedStyle(e).opacity>.9)||++n>600?done([flew,n]):requestAnimationFrame(look)};look()})}"""
+
 # What is on screen is what the state says.
 SAME = r"""S=>{const E=[],root=document.querySelector('#table'),q=s=>[...root.querySelectorAll(s)],h=S.hand,me=S.you.seat??0/* somebody who watches */,slot=s=>(s-me+6)%6,live=h&&!h.done,BB=S.table.stakes.big_blind;
   const fmt=n=>JSON.parse(localStorage.getItem('poker-table')).unit=='bb'?(Math.round(n/BB*10)/10).toLocaleString('en-US')+' BB':S.table.cents?Math.floor(n/100).toLocaleString('en-US')+(n%100?'.'+String(n%100).padStart(2,'0'):''):n.toLocaleString('en-US');
@@ -2006,7 +2009,8 @@ def throws(args):
         p.throw(1, 4, "tomato"); s.next(); p.push(); g.wait_for_timeout(200); over = ev(OVER); need(not over, f"the next hand is dealt: {over}"); g.wait_for_timeout(2500)
         p.throw(0, 1, "<img>"); p.throw(0, 1, "constructor"); g.wait_for_timeout(100); need(ev(LEFT) == 0, "an unknown thing is drawn")
         # Little motion: no flight, only what lands.
-        g.emulate_media(reduced_motion="reduce"); p.throw(1, 4, "egg"); g.wait_for_timeout(200); need(ev("document.querySelectorAll('.thing').length") == 0 and ev("[...document.querySelectorAll('.landed')].some(e=>getComputedStyle(e).opacity>.9)"), "with little motion it flies, or nothing is seen"); need(ev("[...document.querySelectorAll('.mess')].every(e=>getComputedStyle(e).opacity<.5)"), "with little motion it hides the text of the plate"); shot("calm"); g.wait_for_timeout(1500); need(ev(LEFT) == 0, "with little motion it stays"); g.emulate_media(reduced_motion="no-preference")
+        g.emulate_media(reduced_motion="reduce"); ev(CALM); p.throw(1, 4, "egg"); flies, frames = ev("window.calm")  # in pictures the browser drew and not in time: a slow machine draws fewer
+        need(not flies, "with little motion it flies"); need(frames <= 30, f"with little motion nothing is seen for {frames} frames"); need(ev("[...document.querySelectorAll('.mess')].every(e=>getComputedStyle(e).opacity<.5)"), "with little motion it hides the text of the plate"); shot("calm"); g.wait_for_timeout(1500); need(ev(LEFT) == 0, "with little motion it stays"); g.emulate_media(reduced_motion="no-preference")
         # Switched off by this person, then by the host.
         p.setting(part="You"); g.get_by_label("Things people throw").uncheck(); shot("settings"); p.throw(1, 4, "egg"); g.wait_for_timeout(100); need(ev(LEFT) == 0, "switched off, and still there"); ev("document.querySelectorAll('.seat .spot')[1].click()"); g.wait_for_timeout(60); need(g.is_visible(".aim .stack") and not g.is_visible(".things"), "switched off, a seat has more than the flip for its stack"); g.keyboard.press("Escape")
         g.get_by_label("Things people throw").check(); need(ev("document.querySelectorAll('.spot:not([hidden])').length") == 6, "switched on again, and no seat to tap")
