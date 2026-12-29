@@ -87,7 +87,7 @@ def walk(p, size, d):
         need(new.locator("#no-pin").is_visible(), "no way on without a PIN"); new.fill("#pin [name=pin]", "864209"); press(new, "Get my seat back"); seated(new); says(leo, "Signed out here"); snap(leo, "signed-out"); leo = new
         # left, and back
         leo.keyboard.press("Escape"); leo.keyboard.press("Shift+X"); press(leo, "Leave"); says(leo, "You left the table"); snap(leo, "left"); leo.reload(); says(leo, "Welcome back, Leo"); snap(leo, "left-reloaded")
-        need("1,000" in leo.inner_text("#say-text") and "Nobody has to let you in" in leo.inner_text("#say-text"), "the chips are not named, or that nobody is asked"); press(leo, "Watch"); says(leo, "Watch")
+        need("1,000" in leo.inner_text("#say-text") and leo.get_by_role("button", name="Take your seat again").is_visible() and not leo.get_by_role("button", name="Ask").locator("visible=true").count(), "the chips are not named, or somebody would be asked"); press(leo, "Watch"); says(leo, "Watch")
         leo.evaluate("document.getElementById('ask-more').open=true"); need(not leo.locator("#ask [name=stack], #ask-back").locator("visible=true").count(), "chips for somebody who watches"); press(leo, "Back"); leo.reload(); says(leo, "Welcome back, Leo")
         press(leo, "Take your seat again"); seated(leo); need(not host.locator(".notice", has_text="is back with").count(), "the host was asked about a seat that needs no yes")
         # up to watch, and back from there: nobody is asked either

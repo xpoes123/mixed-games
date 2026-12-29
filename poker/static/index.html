@@ -37,8 +37,8 @@
           <label class="field"><span>Small blind</span><input name="small" required inputmode="decimal" autocomplete="off" maxlength="10" value="5"></label>
           <label class="field"><span>Big blind</span><input name="big" required inputmode="decimal" autocomplete="off" maxlength="10" value="10"></label>
         </div>
-        <p class="note">The buy-in is what everyone sits down with. Players can ask for another amount, and buy more later.</p>
-        <label class="field"><span>6-digit PIN</span><input name="pin" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" title="6 digits" autocomplete="off"><small>Pick any 6 digits. With your name, they get your seat back on another device.</small></label>
+        <p class="note">Everybody sits down with the buy-in. Players can ask for another amount.</p>
+        <label class="field"><span>6-digit PIN</span><input name="pin" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" title="6 digits" autocomplete="off"><small>Your name and this PIN get your seat back on another device.</small></label>
         <p class="error" role="alert"></p>
         <button class="btn white wide">Open the table</button>
       </form>
@@ -47,9 +47,9 @@
       <h1 id="door-title"></h1>
       <p id="door-host"></p>
       <div class="doors">
-        <button type="button" class="door white" id="to-ask"><b>Take a seat</b><small></small></button>
+        <button type="button" class="door white" id="to-ask"><b>Take a seat</b></button>
         <button type="button" class="door" id="to-pin"><b>I already have a seat</b><small>New phone, other browser, or signed out</small></button>
-        <button type="button" class="door" id="to-watch"><b>Watch</b><small></small></button>
+        <button type="button" class="door" id="to-watch"><b>Watch</b></button>
       </div>
     </section>
     <section id="s-ask" hidden>
@@ -60,10 +60,10 @@
         <p id="ask-back" hidden></p>
         <div id="ask-sides" class="note" hidden></div>
         <details id="ask-more"><summary>More options</summary>
-          <label class="field seats"><span>Buy-in <i>optional</i></span><input name="stack" inputmode="decimal" autocomplete="off" maxlength="10" placeholder="Table's usual buy-in"><small>The chips you sit down with. Leave it empty for the usual amount. The host can change it.</small></label>
-          <label class="field seats"><span>Your limit <i>optional</i></span><input name="limit" inputmode="decimal" autocomplete="off" maxlength="10" placeholder="No limit set"><small>The most chips you will bring in all, the buy-in included. Only a side game you say yes to can go past it. You can change it later.</small></label>
+          <label class="field seats"><span>Buy-in <i>optional</i></span><input name="stack" inputmode="decimal" autocomplete="off" maxlength="10" placeholder="Table's usual buy-in"><small>The host can change it.</small></label>
+          <label class="field seats"><span>Your limit <i>optional</i></span><input name="limit" inputmode="decimal" autocomplete="off" maxlength="10" placeholder="No limit set"><small>The most chips you bring in all. Only a side game you say yes to can go past it.</small></label>
           <label class="field"><span>Note to the host <i>optional</i></span><input name="note" maxlength="140" autocomplete="off"></label>
-          <label class="field seats"><span>6-digit PIN <i>optional</i></span><input name="pin" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" title="6 digits" autocomplete="off"><small>With your name, it gets your seat back on another device.</small></label>
+          <label class="field seats"><span>6-digit PIN <i>optional</i></span><input name="pin" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" title="6 digits" autocomplete="off"><small>Your name and this PIN get your seat back on another device.</small></label>
         </details>
         <p class="error" role="alert"></p>
         <button class="btn white wide" id="ask-go">Ask for a seat</button>
@@ -72,7 +72,6 @@
     </section>
     <section id="s-pin" hidden>
       <h1>Get your seat back</h1>
-      <p>Your chips and cards are where you left them.</p>
       <form id="pin">
         <label class="field"><span>Your name at the table</span><input name="name" required maxlength="20" autocomplete="nickname"></label>
         <label class="field"><span>6-digit PIN <i>if you have one</i></span><input name="pin" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" title="6 digits" autocomplete="off"><small id="pin-note"></small></label>
@@ -81,7 +80,7 @@
         <button type="button" class="btn wide" id="no-pin" hidden></button>
       </form>
       <button type="button" class="btn wide back">Back</button>
-      <p class="note">Is the old device still on? There, open Settings (on a phone: Table, Settings), You, Move to another device, and scan the code with this one.</p>
+      <p class="note">Old device still on? There: Settings (on a phone: Table, Settings), You, Move to another device. Scan the code with this one.</p>
     </section>
     <section id="s-over" class="ended" hidden></section>
     <section id="s-say" hidden>
