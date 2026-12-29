@@ -1,18 +1,18 @@
 /* The page of a game beside the poker table, beside.js. */
-.sidepage { height: 100%; height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
-.sidepage .body { display: contents; }
-.sidepage header .icon i { width: 24px; height: 24px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px currentColor; display: grid; place-items: center; font: 700 14px/1 var(--font); }
-.sidepage header { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 0 4px; }
-.sidepage header h1 { font-size: 16px; font-weight: 700; letter-spacing: 0; }
-.sidepage header a { min-height: 44px; min-width: 96px; display: flex; align-items: center; padding: 0 10px; color: var(--muted); font-weight: 600; text-decoration: none; }
-.sidepage header a.turn { background: #fff; color: #0d0e10; border-radius: 8px; min-height: 36px; margin-block: 4px; justify-content: center; font-size: 14px; font-weight: 700; }
-.sidepage header div { min-width: 96px; display: flex; justify-content: flex-end; }
-@media (hover: hover) { .sidepage header a:not(.turn):hover { color: #fff; } }
+.beside { height: 100%; height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.beside .body { display: contents; }
+.beside header .icon i { width: 24px; height: 24px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px currentColor; display: grid; place-items: center; font: 700 14px/1 var(--font); }
+.beside header { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 0 4px; }
+.beside header h1 { font-size: 16px; font-weight: 700; letter-spacing: 0; }
+.beside header a { min-height: 44px; min-width: 96px; display: flex; align-items: center; padding: 0 10px; color: var(--muted); font-weight: 600; text-decoration: none; }
+.beside header a.turn { background: #fff; color: #0d0e10; border-radius: 8px; min-height: 36px; margin-block: 4px; justify-content: center; font-size: 14px; font-weight: 700; }
+.beside header div { min-width: 96px; display: flex; justify-content: flex-end; }
+@media (hover: hover) { .beside header a:not(.turn):hover { color: #fff; } }
 
 /* instead of the game: what one can do now */
-.sidepage .door { width: 100%; max-width: 420px; margin: auto; padding: 16px; display: grid; gap: 14px; overflow: auto; }
-.sidepage .door h2 { margin: 0; }
-.sidepage .door .sizes { display: grid; grid-template-columns: repeat(auto-fit, minmax(60px, 1fr)); gap: 8px; }
-.sidepage .door .sizes .btn[aria-pressed="true"] { background: #fff; color: #0d0e10; }
-.sidepage .door input { margin-top: 8px; }
-.sidepage .door .link { display: grid; place-items: center; text-decoration: none; color: #fff; }
+.beside .door { width: 100%; max-width: 420px; margin: auto; padding: 16px; display: grid; gap: 14px; overflow: auto; }
+.beside .door h2 { margin: 0; }
+.beside .door .sizes { display: grid; grid-template-columns: repeat(auto-fit, minmax(60px, 1fr)); gap: 8px; }
+.beside .door .sizes .btn[aria-pressed="true"] { background: #fff; color: #0d0e10; }
+.beside .door input { margin-top: 8px; }
+.beside .door .link { display: grid; place-items: center; text-decoration: none; color: #fff; }

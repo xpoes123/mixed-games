@@ -12,7 +12,7 @@ export const tableLink = (words) => el("a", { class: "btn wide link", href: `/t/
 export function mountBeside(root, { title, rules, onState, onOnline, refused }) {
   const code = location.pathname.split("/")[2], clock = makeClock(), body = el("div", { class: "body" });
   const back = el("a", { href: `/t/${code}` }, "Poker table"), i = el("button", { type: "button", class: "icon", "aria-label": "Rules", title: "Rules (W)", onclick: () => rules() }, el("i", {}, "i"));
-  root.classList.add("sidepage");
+  root.classList.add("beside");
   root.append(el("header", {}, back, el("h1", {}, title), el("div", {}, i)), body);
   let turn = false;
   function tellTurn(s) {
