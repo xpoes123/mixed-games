@@ -57,8 +57,8 @@ class Recipe:
 
     @property
     def halves(self) -> list[str]:
-        """The parts as in wins[].half."""
-        return [PARTS[p]["half"] for p in self.parts]
+        """The parts as in wins[].half. With a low the best Omaha hand is the high one."""
+        return ["high" if p == "omaha" and "low" in self.parts else PARTS[p]["half"] for p in self.parts]
 
 
 def recipe(cards: str, board: str = "row", steps=(), parts=(), limit: str | None = None) -> Recipe:
@@ -127,7 +127,7 @@ def may_reshuffle(r: Recipe, players: int, boards: int | None = None) -> bool:
 
 def against(r: Recipe, players: int | None = None) -> str | None:
     """Why these parts do not go together, or not with so many players, in one short sentence. None when they do. Without `players`: with any number."""
-    has = {"cards": [r.cards], "board": [r.board], "steps": r.steps, "and": r.steps, "parts": r.parts}
+    has = {"cards": [r.cards], "board": [r.board], "steps": r.steps, "and": r.steps, "parts": r.parts, "with": r.parts}
     for rule in MIX["never"]:
         if all(set(any_) & set(has[k]) for k, any_ in rule["if"].items()):
             return rule["why"]
@@ -170,7 +170,7 @@ def hands(r: Recipe) -> list[str]:
     rest = "Rest" if r.cut else ""
     omaha = "OmahaFourHand" if r.cards == "sohe4" and not r.side else f"{_SHAPE[r.side]}{rest}Hand" if r.side or rest else "OmahaHoldemHand"
     holdem = f"HoldemTwo{line}Hand" if r.cut else f"{line}Hand" if line else "StandardHighHand"
-    own = {"omaha": omaha, "holdem": holdem, "five": f"Own{rest or 'High'}Hand", "bacc": f"{line}Bacc{rest}Hand", "jack": f"{line}Blackjack{rest}Hand",
+    own = {"omaha": omaha, "holdem": holdem, "low": "OmahaEightOrBetterLowHand", "five": f"Own{rest or 'High'}Hand", "bacc": f"{line}Bacc{rest}Hand", "jack": f"{line}Blackjack{rest}Hand",
            "most": f"Points{rest}Hand", "fewest": f"FewPoints{rest}Hand"}
     return [own[p] for p in r.parts]
 

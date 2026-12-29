@@ -272,6 +272,7 @@ function sentence(s, hand, who, open = true) {
 
 /** Said once, so that nobody looks for the missing part: a pot without a blackjack hand of 21 or less goes to the others. */
 const bust = (f, { game: { hands } }) => {
+  if (hands.includes("omaha_low8")) return f.showdown && !f.wins.some((w) => w.half === "low") ? ["No low, so the high hand takes both halves"] : [];
   const shown = f.wins.filter((w) => w.hand), jack = (w) => f.wins.some((x) => x.half === "blackjack" && x.pot === w.pot && x.run === w.run);
   if (!hands.includes("blackjack_left") && !hands.includes("blackjack_rest") || shown.every(jack)) return [];
   return [`${shown.some(jack) ? "Where all are" : "All are"} over 21, ${shown.some(jack) ? "" : "so "}the Omaha hand takes ${hands.length > 2 ? "that part too" : "both halves"}`];
@@ -1079,7 +1080,7 @@ export function mountReview(root, { code, art: drawings, unit = () => "chips", e
     parts.review.hidden = parts.note.hidden = true;
     if (!/^(high|omaha_(high|four|rest)|line4?_(high|rest))$/.test(first) || !streets.some((x) => x.board) || !f.cards.length || known(f.cards) < f.cards.length) return;
     if (f.folded && f.foldedOn === null) return; // folded while nobody was watching: which street is not known
-    const parted = halves(hand.game), both = parted.includes("points") && parted.includes("few"), LABEL = { draw: "Five cards", bacc: "Baccarat", blackjack: "Blackjack", holdem: "Hold'em", points: "Points", few: "Low points" }, label = Object.fromEntries(rest.map((x, i) => [x, LABEL[parted[i + 1]]])), sides = rest.filter((x, i) => label[x] && !(both && parted[i + 1] === "few")), gap = f.states.at(-1).type === "gap";
+    const parted = halves(hand.game), both = parted.includes("points") && parted.includes("few"), LABEL = { low: "Low", draw: "Five cards", bacc: "Baccarat", blackjack: "Blackjack", holdem: "Hold'em", points: "Points", few: "Low points" }, label = Object.fromEntries(rest.map((x, i) => [x, LABEL[parted[i + 1]]])), sides = rest.filter((x, i) => label[x] && !(both && parted[i + 1] === "few")), gap = f.states.at(-1).type === "gap";
     const cut = cutOf(hand.game), versus = first === "high" && !rest.length && f.against.length > 0, end = f.states.at(-1), rows = [];
     // In a game for teams it is your partner's too, if those were turned over: from your two alone nobody knows what you made together.
     const beside = f.mate === null ? [] : end.cards[f.mate].map((c) => c.card).filter(Boolean);

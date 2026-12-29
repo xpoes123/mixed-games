@@ -9,13 +9,13 @@ import pytest
 from pokerkit import Card, StandardHighHand
 
 from poker.games import GAMES, READY, SINGLES, SPLITS, game as game_of
-from poker.hands import FOUR, hand_type
+from poker.hands import FOUR, describe, hand_type
 from poker.house import GAMES as HOUSE_GAMES
 from test_table import NOW, all_pass, host, make, move, through
 
 STATIC = Path(__file__).parent.parent / "poker/static"
 pytestmark = pytest.mark.skipif(not shutil.which("node"), reason="needs node")
-KIND = {"StandardHighHand": "holdem", "OmahaHoldemHand": "omaha", "LineHand": "line", "Line4Hand": "line4", "HoldemTwoHand": "two", "OmahaFourHand": "four", "OwnHighHand": "five", "OwnRestHand": "five", "OmahaRestHand": "omaha5",
+KIND = {"StandardHighHand": "holdem", "OmahaHoldemHand": "omaha", "OmahaEightOrBetterLowHand": "eight", "LineHand": "line", "Line4Hand": "line4", "HoldemTwoHand": "two", "OmahaFourHand": "four", "OwnHighHand": "five", "OwnRestHand": "five", "OmahaRestHand": "omaha5",
         "PointsHand": "points", "FewPointsHand": "low", "BaccHand": "bacc", "LineBaccHand": "bacc", "BlackjackHand": "jack", "BaccRestHand": "bacc", "BlackjackRestHand": "jack"}
 STREET = {"preflop": "cards", "discard": "away", "first pass": "pass3", "second pass": "pass2", "third pass": "pass1", "sides": "sides4", "middle": "middle4"}  # the others have the engine's own names
 THREE = ((0, 0), (2, 0), (0, 2), (2, 2), (1, 0), (0, 1), (2, 1), (1, 2), (1, 1))  # as FOUR in hands.py: column and row of each card in the order they are dealt
@@ -79,6 +79,9 @@ def test_the_example_is_right(menu, game):
         kind, own, common = hand_type(name), own.split(), common.split()
         assert set(own) <= set(you) and set(common) <= set(board)
         best = kind.from_game("".join(you), "".join(board))
+        if best.low:
+            assert says == describe(best) and {str(c) for c in best.cards} == {str(c) for c in Card.parse("".join(own + common))}
+            continue
         if hasattr(best, "value"):
             numbers = [int(n) for n in re.findall(r"\d+", says)]
             total = numbers[len(own)]

@@ -172,7 +172,7 @@ def playable(key) -> bool:
 def since_teams(key: str) -> bool:
     """Is it made of something that a version from before there were teams does not know?"""
     recipe = game(key).recipe
-    return recipe is not None and recipe.team
+    return recipe is not None and (recipe.team or "low" in recipe.parts)
 
 
 def may_reshuffle(key: str, players: int, more: bool = False) -> bool:

@@ -127,7 +127,7 @@ player's whole bet on this street after the action. New here compared with the l
 | `show` | `seat cards` | | at showdown: all the player's cards. After the first `win`: cards shown by choice, folded hands too |
 | `muck` | `seat` | | at showdown, without showing |
 | `rake` | `amount` | chips taken | version 17: once, before the first `win`, at most a tenth of the pots. Each pot gives `rake * pot / all pots`, rounded down, and the biggest (the first of them) what is left over; only then are pots cut into boards, halves and winners |
-| `win` | `pot half seat amount hand`, `run` after `run_twice` | chips received | one per pot and winner (and run). `pot` 0 is the main pot. `half`: `high`, `low`, or `null` when not split. Version 3: `omaha` with `draw`, `bacc` or `blackjack`, by the game's `hands` after the first. `hand`: name such as `"Two pair"`, `null` if nothing was shown |
+| `win` | `pot half seat amount hand`, `run` after `run_twice` | chips received | one per pot and winner (and run). `pot` 0 is the main pot. `half`: `high`, `low`, or `null` when not split. Older files of high-low games also have `null` where one hand won a whole pot. Version 3: `omaha` with `draw`, `bacc` or `blackjack`, by the game's `hands` after the first. `hand`: name such as `"Two pair"`, `null` if nothing was shown |
 | `gap` | `board hands wins`, `board2` if run twice, `rake` if known, `dice` in a game with dice: all numbers that were thrown | | last action of an incomplete hand: what is known of the rest. `hands`: `[{"seat", "cards", "folded", "shown"}]`; `wins` as above |
 
 Rules that follow, checked by both readers:

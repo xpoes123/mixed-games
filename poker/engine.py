@@ -54,6 +54,7 @@ class _State(State):
     short = frozenset()  # and who had not enough chips for it: they win from each no more than they put in themselves, as with any all-in
     out = frozenset()  # Crayfish: places on the board whose cards a die has turned face down
     potted = 0  # all pots together when they are paid, the rake included
+    whole = False  # an old hand file of a high-low game does not say of a pot that one hand won whole which halves that were
 
     @property
     def fixed(self):
@@ -188,10 +189,10 @@ class _State(State):
             if op.board_index is not None:
                 yield op.board_index + 1 if two else None, op.hand_type_index, i, amount
                 continue
-            # One hand won everything, so PokerKit did not split the pot. Say what it won with, except in a high-low game.
+            # One hand won everything, so PokerKit did not split the pot. Say what it won with, but not where an old hand file does not (`whole`).
             for board, part in _shares(self.board_indices, amount):
                 parts = [(None, part)]
-                if len(self.hand_types) > 1 and halves(self.hand_types)[0] != "high":
+                if len(self.hand_types) > 1 and not self.whole:
                     parts = self._parts(part, lambda k: self._has(k, hole(i), board))
                 yield from ((board + 1 if two else None, k, i, x) for k, x in parts if x)  # a pot of one chip, a bid, has nothing for the second board
 

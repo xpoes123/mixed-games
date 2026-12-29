@@ -28,6 +28,7 @@ export const MIX = /* data */ {
   "parts": {
     "omaha": {"key": "", "name": "Omaha", "half": "omaha"},
     "holdem": {"key": "", "name": "Hold'em", "half": "holdem"},
+    "low": {"key": "low", "name": "Low, eight or better", "half": "low"},
     "five": {"key": "five", "name": "Five in hand", "half": "draw"},
     "bacc": {"key": "bacc", "name": "Baccarat", "half": "bacc"},
     "jack": {"key": "jack", "name": "Blackjack", "half": "blackjack"},
@@ -40,6 +41,10 @@ export const MIX = /* data */ {
   "seats": 6,
   "teams": [4, 6],
   "never": [
+    {"if": {"parts": ["low"], "cards": ["holdem", "pineapple", "sohe4", "sohe5"]}, "why": "The low is made with two Omaha cards."},
+    {"if": {"parts": ["low"], "and": ["draw", "pass", "auction", "team"]}, "why": "The low goes with plain Omaha only."},
+    {"if": {"parts": ["low"], "board": ["nine", "nines", "sixteen", "dice"]}, "why": "The low needs a normal board."},
+    {"if": {"parts": ["low"], "with": ["five", "bacc", "jack", "most", "fewest"]}, "why": "High and low are two halves, there is no third part."},
     {"if": {"cards": ["holdem", "pineapple"], "parts": ["five", "bacc", "jack", "most", "fewest"]}, "why": "Hold'em has too few cards for more parts."},
     {"if": {"cards": ["holdem", "pineapple"], "parts": ["omaha"]}, "why": "That part needs Omaha cards."},
     {"if": {"cards": ["omaha4", "omaha5", "omaha6"], "parts": ["holdem"]}, "why": "That part needs Hold'em or SOHE cards."},
@@ -56,7 +61,7 @@ export const MIX = /* data */ {
     {"if": {"steps": ["team"], "parts": ["most", "fewest"]}, "why": "A team plays for one hand."}
   ],
   "named": {
-    "nlhe": "h2", "pineapple": "h3", "plo": "o4", "plo5": "o5", "plo6": "o6", "teamplo": "o4-team", "sohe": "s4",
+    "nlhe": "h2", "pineapple": "h3", "plo": "o4", "plo5": "o5", "plo6": "o6", "teamplo": "o4-team", "bigo": "o5-low", "sohe": "s4",
     "sobacc": "s5-bacc", "sojack": "s5-jack", "sodraw": "s5-draw-five", "sodrawbacc": "s5-draw-five-bacc",
     "auction": "h2-bid", "auctionplo": "o4-bid", "auctionbacc": "o5-draw-bid-five-bacc", "crayfish": "o4-dice", "tictac": "o4-9", "tesseract": "o4-16",
     "drawmaha": "o5-draw-five", "drawmaha49": "o5-draw-most", "omahabac": "o5-bacc", "omahajack": "o5-jack",
@@ -64,7 +69,7 @@ export const MIX = /* data */ {
   },
   "names": {
     "nlhe": "No Limit Hold'em", "pineapple": "Crazy Pineapple", "plo": "Pot Limit Omaha", "plo5": "5-Card Pot Limit Omaha",
-    "plo6": "6-Card Pot Limit Omaha", "teamplo": "Team Pot Limit Omaha", "sohe": "Simultaneous Omaha Hold'em", "sobacc": "SOHE Omahabac", "sojack": "SOHE Omahajack",
+    "plo6": "6-Card Pot Limit Omaha", "teamplo": "Team Pot Limit Omaha", "bigo": "Big O", "sohe": "Simultaneous Omaha Hold'em", "sobacc": "SOHE Omahabac", "sojack": "SOHE Omahajack",
     "sodraw": "SOHE Drawmaha", "sodrawbacc": "SOHE Drawmabacc", "auction": "Auction Hold'em", "auctionplo": "Auction Omaha", "auctionbacc": "Auction Drawmabacc",
     "crayfish": "Crayfish", "tictac": "Tic Tac Tomaha", "tesseract": "Tic Tac Tesseract", "drawmaha": "Drawmaha",
     "drawmaha49": "Drawmaha 49", "omahabac": "Omahabac", "omahajack": "Omahajack", "drawmabacc": "Drawmabacc",
@@ -109,7 +114,7 @@ export const mayReshuffle = (r, players, boards = BOARDS[r.board].boards) => r.s
 export const doubles = (r) => !!BOARDS[r.board].double && !isTeam(r) && seats(r, 2) >= MIX.seats;
 /** Why these parts do not go together, or not with so many players, in one short sentence. Null when they do. Without players: with any number. */
 export function against(r, players = null) {
-  const has = { cards: [r.cards], board: [r.board], steps: r.steps, and: r.steps, parts: r.parts };
+  const has = { cards: [r.cards], board: [r.board], steps: r.steps, and: r.steps, parts: r.parts, with: r.parts };
   const rule = MIX.never.find((x) => Object.entries(x.if).every(([k, any]) => any.some((y) => has[k].includes(y))));
   if (rule) return rule.why;
   if (r.parts.length > MIX.most_parts) return `At most ${MIX.most_parts} parts.`;
@@ -118,6 +123,8 @@ export function against(r, players = null) {
 }
 
 const sum = (L) => L.reduce((a, b) => a + b, 0), facts = new Map();
+/** The parts as in wins[].half. With a low the best Omaha hand is the high one. */
+const halvesOf = (r) => r.parts.map((p) => (p === "omaha" && r.parts.includes("low") ? "high" : PARTS[p].half));
 /** What the page needs to know of a game, by its key: that of a game with a name, of any recipe, or one in a hand file, with _flip or _double behind it. Null for any other.
  *  split: the equal parts of the pot, as in wins[].half, null when there is one. cut: how many cards everybody picks for Hold'em. side: cards to a side of the square, 0 for a row. full: cards of a whole board. */
 export function gameOf(key) {
@@ -126,7 +133,7 @@ export function gameOf(key) {
   if (!facts.has(key)) {
     const r = recipeOf(key), b = r && BOARDS[r.board], has = (x) => r.steps.includes(x);
     if (facts.size > 500) facts.clear();
-    facts.set(key, r && Object.freeze({ key, recipe: r, own: !Object.hasOwn(MIX.names, key), split: r.parts.length > 1 ? r.parts.map((p) => PARTS[p].half) : null, omaha: r.parts.includes("omaha"),
+    facts.set(key, r && Object.freeze({ key, recipe: r, own: !Object.hasOwn(MIX.names, key), split: r.parts.length > 1 ? halvesOf(r) : null, omaha: r.parts.includes("omaha"),
       cards: cardsOf(r), cut: CARDS[r.cards].cut || 0, side: b.side || 0, full: sum(b.deals), two: b.boards === 2, double: doubles(r), dice: b.dice || 0,
       draw: has("draw"), pass: has("pass"), auction: has("auction"), team: has("team"), discard: r.cards === "pineapple" }));
   }
@@ -148,7 +155,7 @@ export function rulesOf(r) {
   const { side = 0, deals, boards } = BOARDS[r.board], count = cardsOf(r), { cut } = CARDS[r.cards], line = { 0: "", 3: "line", 4: "line4" }[side], rest = cut ? "_rest" : "";
   const left = (what) => (line ? `${line}_${what}${rest}` : what + (rest || "_left"));
   const hand = { omaha: line ? line + (rest || "_high") : r.cards === "sohe4" ? "omaha_four" : `omaha${rest || "_high"}`, holdem: cut ? `holdem_two${line && `_${line}`}` : line ? `${line}_high` : "high", five: `own${rest || "_high"}`,
-    bacc: left("bacc"), jack: left("blackjack"), most: cut ? "points_rest" : "own_points", fewest: cut ? "few_rest" : "own_few" };
+    bacc: left("bacc"), jack: left("blackjack"), low: "omaha_low8", most: cut ? "points_rest" : "own_points", fewest: cut ? "few_rest" : "own_few" };
   const quiet = (name, draw) => ({ name, deal: "", board: 0, draw, bet: "none" }), streets = [{ name: "preflop", deal: "d".repeat(count), board: 0, draw: false, bet: "small" }, ...(cut ? [quiet("split", "split")] : [])];
   deals.forEach((n, i) => {
     if (i === 1 && r.cards === "pineapple") streets.push(quiet("discard", "discard"));

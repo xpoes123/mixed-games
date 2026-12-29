@@ -22,7 +22,7 @@ import {mountPeel, RATIO} from './peel.js';
 import {byDice, byNumber as cutPots, countOf, nets, paid, partsWon, rakeOf, rakeShares, tooFew} from './ending.js';
 import {gameOf, keyOf as gameKey, passesTo, passWords, recipe, splitOf} from './recipes.js';
 import {FIVE, partsHtml, partsOf, partsText} from './parts.js';
-import {FOUR, LINES, LINES4} from './review-worker.js';
+import {FOUR, LINES, LINES4, lowOf, lowWords} from './review-worker.js';
 
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const PACE = 1.4 ** .6, TURN = 30e3, EARLY = 350;
@@ -122,7 +122,7 @@ const PASS = {'first pass': 3, 'second pass': 2, 'third pass': 1}, AHEAD = {pref
 const noCards = street => street == 'draw' || street in PICK || street in PASS, choosing = h => !!h && (noCards(h.street) || auctioning(h));
 /* Split pots, in two to five equal parts, named as in wins[].half. draw: the best five you hold. points: what those add up to, and few: the fewest win. bacc and blackjack: what the three cards are worth that
    the best Omaha hand leaves over. Cards speak: if several pairs make that Omaha hand, the best of these counts. value: below 0 is bust. splitOf in recipes.js says which game has which. */
-const PART = {omaha: 'Omaha', draw: 'Draw', bacc: 'Bacc', blackjack: 'Blackjack', holdem: 'Hold\'em', points: 'Points', few: 'Low'}; // FIVE (parts.js): parts for the five you hold, whatever the board. Every game with one has a draw or passes. On two boards they are told once
+const PART = {omaha: 'Omaha', draw: 'Draw', bacc: 'Bacc', blackjack: 'Blackjack', holdem: 'Hold\'em', points: 'Points', few: 'Low', high: 'High', low: 'Low'}; // FIVE (parts.js): parts for the five you hold, whatever the board. Every game with one has a draw or passes. On two boards they are told once
 /** What a game is made of, for call.js: the difference to the one before is found in this. */
 const factsOf = h => { const x = G(h.game); return {cards: h.players[0]?.cards.length || 0, board: squared(h.game), parts: x.split || [x.omaha ? 'omaha' : 'holdem'],
   acts: [x.cut && 'split', x.discard && 'discard', x.pass && 'pass', x.team && 'team', x.draw && 'draw', h.auction && 'bid', h.dice && 'dice'].filter(Boolean)}; };
@@ -139,6 +139,7 @@ function partHand(part, game, hole, board, whole = true) {
   const value = VALUE[part], cut = whole && cutOf(game);
   if (cut) return part == 'holdem' ? best(game, hole.slice(0, cut), board, true) : partHand(part, game, hole.slice(cut), board, false); // the rest are a whole hand of their own
   const h = hole.map(id); if (FIVE.includes(part)) return h.length < (value ? 4 : 5) ? null : value ? {k: value(h), use: h} : pick(h, 5).map(v5).reduce((m, v) => !m || v.k > m.k ? v : m, null);
+  if (part == 'low') return lowest(h, board.map(id));
   const o = best(game, hole, board); if (!value || !o) return o;
   let d = null;
   for (const pair of pick(h, 2)) {
@@ -147,8 +148,15 @@ function partHand(part, game, hole, board, whole = true) {
   }
   return d;
 }
+/** The best low of eight or better, with exactly two of the hand and three of the board: more is better, as for all parts. Null: there is none. */
+function lowest(h, b) {
+  const n = lowOf(h.map(c => c >> 2), b.map(c => c >> 2)); if (!n) return null;
+  const has = c => n >> ((c >> 2) + 1) % 13 & 1, own = L => [...new Map(L.filter(c => (c >> 2 == 12 || c >> 2 < 7) && has(c)).map(c => [c >> 2, c])).values()];
+  const two = pick(own(h), 2).find(x => pick(own(b), 3).some(y => new Set([...x, ...y].map(c => c >> 2)).size == 5)), three = pick(own(b), 3).find(y => new Set([...two, ...y].map(c => c >> 2)).size == 5);
+  return {k: 256 - n, use: [...two, ...three], low: n};
+}
 const KINDS = ['high card', 'pair', 'two pair', 'three of a kind', 'straight', 'flush', 'full house', 'four of a kind', 'straight flush'];
-const partWord = (part, v) => part == 'few' ? partWord('points', {k: 99 - v.k}) : VALUE[part] ? part == 'points' ? v.k + (v.k == 1 ? ' point' : ' points') : v.k < 0 ? 'bust' : String(v.k) : say(v).toLowerCase();
+const partWord = (part, v) => part == 'low' ? lowWords(v.low) : part == 'few' ? partWord('points', {k: 99 - v.k}) : VALUE[part] ? part == 'points' ? v.k + (v.k == 1 ? ' point' : ' points') : v.k < 0 ? 'bust' : String(v.k) : say(v).toLowerCase();
 /* Tic Tac Tomaha: the board is a square of three by three, and a hand is two of your own and the three of one line. SQUARE: column and row of each
    card in dealing order (corners, edges, centre). LINES: rows, columns and diagonals, as places in that order. Tic Tac Tesseract has sixteen, four by four,
    and a line is any three neighbours: FOUR and LINES4. squared: how many cards to a side, 0 for a board in a row. */
@@ -1135,7 +1143,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     const say1 = (part, n) => {
       const wins = h.wins.filter(w => w.half == part && (!n || !many || w.run == n)), run = many && n || 0, title = named(part, h.game), at = `${title}${run ? (double(h) ? SIDES(h).map(x => ', ' + x) : [', first', ', second'])[run - 1] : ''}: `;
       if (!wins.length && FIVE.includes(part)) return; // a pot of two chips has nothing for a third part
-      if (!wins.length) return out.push({text: at + 'all bust', use: null, run, split: true, part});
+      if (!wins.length) return out.push({text: at + (part == 'low' ? 'nobody has one' : 'all bust'), use: null, run, split: true, part});
       const won = new Map(); wins.forEach(w => won.set(w.seat, (won.get(w.seat) || 0) + w.amount));
       const L = [...won].sort((a, b) => (b[0] == S.you.seat) - (a[0] == S.you.seat) || b[1] - a[1]), hands = new Map(live.map(p => [p.seat, of(part, p, n || 1)]));
       const same = new Set(L.map(([s]) => hands.get(s)?.k)).size == 1, word = s => { const v = hands.get(s); return !v ? '' : title == 'Points' ? ' with ' + v.k : (VALUE[part] ? ' with ' : ', ') + partWord(part, v); }, takes = ([s, a]) => who(s) + fmt(a);
@@ -1316,7 +1324,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     const board = codes(left(H, H.boards ? H.boards[(r.run || 1) - 1] : H.board)), names = r.part ? [r.part] : splitOf(H.game);
     if (!names) { const v = best(H.game, hole, board); return v && {use: v.use, word: BRIEF[v.cat]}; }
     const L = names.filter(x => x != 'few' || r.part || !names.includes('points')).map(part => [part, partHand(part, H.game, hole, board)]).filter(([, v]) => v);
-    return L.length ? {use: L.flatMap(([, v]) => v.use), word: double(H) && !r.part ? '' /* four hands or more */ : L.map(([part, v]) => VALUE[part] ? !g.big && L.length > 1 && part == 'points' ? v.k : partWord(part, v) : BRIEF[v.cat]).join(', ')} : null;
+    return L.length ? {use: L.flatMap(([, v]) => v.use), word: double(H) && !r.part ? '' /* four hands or more */ : L.map(([part, v]) => VALUE[part] ? !g.big && L.length > 1 && part == 'points' ? v.k : partWord(part, v) : v.low ? partWord(part, v) : BRIEF[v.cat]).join(', ')} : null;
   }
   // The winning cards get a light edge, and on a single board they also rise a little. Whoever else shows keeps the cards of their own hand clear, with its name at the plate.
   function light(r) {
@@ -1354,7 +1362,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     if (splitOf(H?.game)) {
       const boards = !hole.length || cutOf(H.game) && !m.cut ? [] : after ? [all] : two ? [1, 2].map(mineOn) : [bEl], brief = two && (!g.big || splitOf(H.game)?.length > 3);
       const said = splitOf(H.game).filter((x, _, L) => x != 'few' || !L.includes('points')).flatMap(part => { // on a phone two boards leave room for the kind of hand only
-        const each = boards.map((b, i) => unsure() ? surely(part, duo ? i + 1 : 0) : partHand(part, H.game, hole, codesOf(b))).filter(Boolean).map(v => brief && !VALUE[part] ? KINDS[v.cat] : partWord(part, v)), w = [...new Set(each)];
+        const each = boards.map((b, i) => unsure() ? surely(part, duo ? i + 1 : 0) : partHand(part, H.game, hole, codesOf(b))).filter(Boolean).map(v => brief && !VALUE[part] && !v.low ? KINDS[v.cat] : partWord(part, v)), w = [...new Set(each)];
         if (each.length > 1 && VALUE[part] && !FIVE.includes(part)) return [`${PART[part]}: ${each.join(', ')}`]; // numbers: that of each board or run, the first first
         if (each.length > 1 && w.length < 2 && !FIVE.includes(part)) w[0] += ', both';
         return w.length ? [(part == 'points' ? '' : named(part, H.game) + ': ') + w.join(double(H) ? `, ${SIDES(H)[1]} ` : ', then ')] : []; // points say what they are

@@ -28,14 +28,14 @@ WALK = """const T=[...Object.keys(R.MIX.cards).map(x=>['cards',x]),...['row','ni
 def test_every_mix_is_reached_and_none_that_does_not_go():
     seen, named, total, bad = node(WALK % (2, 2) + """const plain=[...seen.keys()].filter(k=>!k.endsWith('+'));let n=0;
       const sub=L=>L.reduce((a,x)=>a.concat(a.map(s=>[...s,x])),[[]]);
-      for(const cards in R.MIX.cards)for(const board in R.MIX.board)for(const steps of sub(Object.keys(R.MIX.steps)))for(const parts of sub(Object.keys(R.MIX.parts).filter(p=>p!='omaha'&&p!='holdem')))for(const limit in R.MIX.limit)if(!R.against(R.recipe({cards,board,steps,parts,limit})))n++;
-      out([plain.length,Object.keys(R.MIX.named).filter(g=>seen.has(g)).length,[n,Object.keys(R.MIX.named).length],bad])""")
-    assert bad == [] and [seen, named] == total
+      for(const cards in R.MIX.cards)for(const board in R.MIX.board)for(const steps of sub(Object.keys(R.MIX.steps)))for(const parts of sub(Object.keys(R.MIX.parts).filter(p=>p!='omaha'&&p!='holdem')))for(const limit in R.MIX.limit)if(!steps.includes('team')&&!R.against(R.recipe({cards,board,steps,parts,limit})))n++;
+      out([plain.length,Object.keys(R.MIX.named).filter(g=>seen.has(g)).length,[n,Object.keys(R.MIX.named).length-1],bad])""")
+    assert bad == [] and [seen, named] == total  # but for the teams, which two players do not get
 
 
 @pytest.mark.parametrize("players", [4, 6])
 def test_no_press_leads_to_a_mix_that_has_too_few_cards_for_who_is_here(players):
-    assert node(WALK % (players, players) + "out(bad)") == []
+    assert node(WALK % (players, players) + "out([bad,seen.has('teamplo')])") == [[], True]
 
 
 def test_what_is_pressed_stays_when_the_cards_change_and_two_boards_are_the_tables_option():

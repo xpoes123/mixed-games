@@ -27,6 +27,7 @@ export const PARTS = { // name, how it is won, how many of your cards play it, a
   five: ["Your five", "Your five cards alone, without the board.", 5],
   points: ["Points", "Your cards added up, without the board. Aces 1, pictures 0.", 5],
   low: ["Low points", "Your cards added up, without the board. The fewest points win this part. Aces 1, pictures 0.", 5],
+  eight: ["Low", "Five different cards, none above an eight: two of yours and three from the board. Aces are low.", 2],
   bacc: ["Baccarat", `The three your Omaha hand leaves. ${BACC}`, 3, 1],
   jack: ["Blackjack", `The three your Omaha hand leaves. ${JACK}`, 3, 1],
   bacc3: ["Baccarat", `The three cards you picked for it. ${BACC}`, 3],
@@ -44,6 +45,7 @@ const WORDS = {
   plo5: { kin: "Five cards. You must use two of them, and three from the board.", ex: { you: FIVE, board: BOARD, use: [FLUSH] } },
   plo6: { kin: "Six cards. You must use two of them, and three from the board.", ex: { you: `${FIVE} Qh`, board: BOARD, use: [FLUSH] } },
   teamplo: { kin: "You and the player across are a team. Two cards each make one Omaha hand.", ex: { you: "As 7d", mate: "Js 4h", board: BOARD, use: [FLUSH] } },
+  bigo: { kin: "Omaha with five cards. The best hand and the best low each win half.", ex: { you: FIVE, board: BOARD, use: [FLUSH, ["As 4h", "8s 2d 3s", "8-4-3-2-A"]] } },
   auction: { kin: "Hold'em, but you get one card and bid for the pick of the others.", ex: { you: "As Js", board: BOARD, use: [FLUSH] } },
   auctionplo: { kin: "Omaha, but you get three cards and bid for the pick of the fourth.", ex: { you: "As Js 7d 4h", board: BOARD, use: [FLUSH] } },
   auctionbacc: { kin: "Drawmabacc, but you get four cards and bid for the pick of the fifth.", ex: { you: FIVE, board: BOARD, use: [FLUSH, PAIR, EIGHT] } },
@@ -69,7 +71,7 @@ const STREETS = { 3: ["corners", "edges", "centre"], 4: ["corners4", "sides4", "
 /** The facts of any recipe: the hand, what happens to it and when, the board and the parts of the pot. */
 export function factsOf(r) {
   const c = MIX.cards[r.cards], b = MIX.board[r.board], step = (x) => r.steps.includes(x), part = (x) => r.parts.includes(x), deals = b.dice ? ["all", "die1", "die2"] : STREETS[b.side] || ["flop", "turn", "river"];
-  const kind = { holdem: b.side ? "twoline" : c.cut ? "two" : "holdem", most: "points", fewest: "low", omaha: { 3: "line", 4: "line4" }[b.side] || { sohe4: "four", sohe5: "omaha5" }[r.cards] || "omaha" };
+  const kind = { holdem: b.side ? "twoline" : c.cut ? "two" : "holdem", most: "points", fewest: "low", low: "eight", omaha: { 3: "line", 4: "line4" }[b.side] || { sohe4: "four", sohe5: "omaha5" }[r.cards] || "omaha" };
   return { hand: handSize(r), split: c.cut, hollow: part("bacc") || part("jack") ? 3 : undefined, lot: step("auction") ? 1 : undefined, act: step("draw") ? "draw" : step("pass") ? "pass" : b.dice ? "die" : r.cards === "pineapple" ? "away" : undefined,
     goal: part("bacc") ? 9 : part("jack") ? 21 : part("most") ? 49 : undefined, board: b.side ? `sq${b.side}` : "row", parts: r.parts.map((p) => kind[p] || p),
     steps: [...(step("auction") ? ["one", "bid", "pick"] : ["cards"]), c.cut && "split", ...deals.flatMap((x, i) => [i === 1 && r.cards === "pineapple" && "away", i === 1 && step("draw") && "draw", step("pass") && `pass${3 - i}`, x])].filter(Boolean).join(" ") };
@@ -85,7 +87,7 @@ export const stepName = (step, id) => { const g = FACTS[id] || id, n = step === 
 /** Can the deck run out in the draw with so many players? Then the cards that are out come back in, see _next_card in poker/engine.py. */
 export const runsShort = (id, players, double = false) => { const r = recipeOf(id); return !!r && mayReshuffle(r, players, double ? 2 : undefined); };
 /** The name of a part of the pot: with others beside it, the best hand is the Omaha hand. */
-export const partName = (id, k) => (FACTS[id].parts.length > 1 && /^(omaha5?$|line)/.test(FACTS[id].parts[k]) ? "Omaha" : FACTS[id].parts[k] === "points" && FACTS[id].parts.includes("low") ? "High points" : PARTS[FACTS[id].parts[k]][0]);
+export const partName = (id, k) => (FACTS[id].parts.includes("eight") && !k ? "High" : FACTS[id].parts.length > 1 && /^(omaha5?$|line)/.test(FACTS[id].parts[k]) ? "Omaha" : FACTS[id].parts[k] === "points" && FACTS[id].parts.includes("low") ? "High points" : PARTS[FACTS[id].parts[k]][0]);
 export const cardsOf = (text) => (text ? text.split(" ") : []);
 
 // ---------- pictures: SVG as text, in the colour of the words around them. Nothing in them comes from outside this file ----------

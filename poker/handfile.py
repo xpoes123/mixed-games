@@ -1143,6 +1143,7 @@ class _Rules:
             self.state.deal_by_number(counts)
         if rake := next((a["amount"] for a in hand["actions"] if a["type"] == "rake"), 0):
             self.state.drop = lambda *_: rake // self.size
+        self.state.whole = halves(self.types)[0] == "high" and any(a["type"] == "win" and a["half"] is None for a in hand["actions"])  # as older files have it
         self.opening, self.offer = False, None  # a card is offered to the player, not dealt, until it is kept
         self.posts = [("straddle" if straddle and kind == "blind" and op.player_index == 2 else kind, self.seats[op.player_index], op.amount) for op in self.state.operations
                       for kind, cls in (("ante", ops.AntePosting), ("blind", ops.BlindOrStraddlePosting)) if isinstance(op, cls)]

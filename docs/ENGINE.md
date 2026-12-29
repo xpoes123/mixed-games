@@ -164,7 +164,7 @@ Safe to send to that seat as is. `None` gives the public view. Same keys for eve
   nobody has a hand for goes to the first part whole. Players who win two parts in a row together share them as one.
 - `games.CHANGED` has the number of its rules for a game whose rules have changed (`pass49`: 2, until then it had no part for the fewest points). `dump()` writes it as `v`, and `load()` refuses a hand with another
   one with `ValueError`: the server then cancels that hand and all bets go back.
-- `wins[].half` is `"omaha"`, `"draw"`, `"bacc"`, `"blackjack"`, `"holdem"`, `"points"` or `"few"`, also when one hand won everything (a high-low game then has `null`). `null` if all others folded.
+- `wins[].half` is `"omaha"`, `"draw"`, `"bacc"`, `"blackjack"`, `"holdem"`, `"points"` or `"few"`, also when one hand won everything. `null` if all others folded.
 - `log`: `draw` has `"open": true` for an open card, then `draw_open` with `seat` and `card` (a CARD, public) and `draw_keep` with `seat` and `keep`.
 
 ## rest_of_board()

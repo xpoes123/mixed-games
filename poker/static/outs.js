@@ -48,7 +48,7 @@ export function sorted({ now, next }, k, me) {
   return { state, win, split, lose };
 }
 
-const PART = { omaha: "Omaha", holdem: "Hold'em", bacc: "Bacc", blackjack: "Blackjack", line: "Omaha" }, NAME = { c: "clubs", d: "diamonds", h: "hearts", s: "spades" };
+const PART = { omaha: "Omaha", high: "High", low: "Low", holdem: "Hold'em", bacc: "Bacc", blackjack: "Blackjack", line: "Omaha" }, NAME = { c: "clubs", d: "diamonds", h: "hearts", s: "spades" };
 const count = (n, word = "out") => `${n || "No"} ${word}${n === 1 ? "" : "s"}`;
 const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; };
 

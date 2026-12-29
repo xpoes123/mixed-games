@@ -52,6 +52,16 @@ export function bestAny(c, d, h, s) {
   return two ? kind(1, hi) | TOP5[all ^ 1 << hi] >> 8 << 4 : TOP5[all];
 }
 
+const LOW = (r) => (r === 12 ? 1 : r < 7 ? 2 << r : 0), pairsOf = (xs) => xs.flatMap((a, i) => xs.slice(i + 1).map((b) => a | b));
+/** The best low, eight or better, with exactly two of your ranks and three of the board: ace 1, two 2, three 4, up to eight 128. The highest card counts first, so the smaller number is the better low. 0: none. */
+export function lowOf(hole, board) {
+  const low = (ranks) => [...new Set(ranks.map(LOW))].filter(Boolean), b = low(board), twos = pairsOf(low(hole)), threes = b.flatMap((x, i) => pairsOf(b.slice(i + 1)).map((y) => x | y));
+  let best = 0;
+  for (const t of threes) for (const p of twos) if (!(t & p) && (!best || (t | p) < best)) best = t | p;
+  return best;
+}
+/** "8-6-4-2-A", as the server says it. */
+export const lowWords = (n) => [7, 6, 5, 4, 3, 2, 1, 0].filter((i) => n >> i & 1).map((i) => (i ? i + 1 : "A")).join("-");
 const id = (card) => RANKS.indexOf(card[0]) * 4 + SUITS.indexOf(card[1]);
 export function masks(cards) {
   const m = [0, 0, 0, 0];
@@ -115,6 +125,7 @@ export const worth = {
  *  make that hand, the best rest. */
 export function sideHand(type, hole, board) {
   const lines = type.includes("line4") ? LINES4 : type.includes("line") ? LINES : null;
+  if (type === "omaha_low8") { const n = board.length < 3 ? 0 : lowOf(...[hole, board].map((L) => L.map((c) => RANKS.indexOf(c[0])))); return n ? lowWords(n) : board.length < 3 ? "" : "No low"; }
   if (type.startsWith("holdem_two")) return strength(hole.slice(0, 2), board, lines);
   if (type.endsWith("_rest")) hole = hole.slice(2);
   if (type.startsWith("own_") && !/points|few/.test(type)) return words(value(hole));

@@ -231,7 +231,7 @@ SAME = r"""S=>{const E=[],root=document.querySelector('#table'),q=s=>[...root.qu
   const code=e=>(e.querySelector('.r')??e.querySelector('.f text')).textContent.replace('10','T')+(e.querySelector('.f').style.color.match(/--(.)/)||[])[1],lost=new Set([...(h?.dice?.thrown||[]),...(h?.done&&S.rabbit?.dice||[])].map(d=>d.n-1)),up=q('.card.up').map(code).sort(),want=[...[...(h?.boards?[...h.boards[0],...h.boards[1].filter(c=>!h.boards[0].some(d=>d.card==c.card))]:h?.board||[]),...(h?.done&&S.rabbit?.cards||[])].filter((c,i,L)=>!lost.has(L.length>5?i%5:i)),...(h?.players||[]).flatMap(p=>h.done&&p.seat!=S.you.seat/* you still see all of yours */&&S.shown[p.seat]||S.sweats?.find(x=>x.cards&&x.from==p.person)?.cards||(live&&S.shown[p.seat]&&p.cards.some(c=>c.down)?S.shown[p.seat]:p.cards))].filter(c=>c.card);
   ok('cards face up',up,want.map(c=>c.card).sort());ok('cards that are out',q('.card.out:not(.up)').length,lost.has(5)?lost.size*(h.boards?2:1)-(h.boards?2:1):lost.size*(h?.boards?2:1));ok('cards face down',q('.card:not(.up,.out)').length,(h?.players||[]).reduce((n,p)=>n+(S.sweats?.some(x=>x.cards&&x.from==p.person)?0:h.done&&S.shown[p.seat]?0:p.cards.filter(c=>c.down).length&&p.cards.length-(live&&S.shown[p.seat]?.length||p.cards.filter(c=>!c.down).length)),0));
   ok('bets',q('.chips:not(.ghost) .amt').map(e=>e.textContent).sort(),live?h.players.filter(p=>p.bet).map(p=>fmt(p.bet)).sort():[]);
-  const G={nlhe:"Hold'em",pineapple:'Crazy Pineapple',plo:'PLO',plo5:'PLO5',plo6:'PLO6',sohe:'SOHE',sobacc:'SOHE Omahabac',sojack:'SOHE Omahajack',sodraw:'SOHE Drawmaha',sodrawbacc:'SOHE Drawmabacc',auctionplo:'Auction PLO',auctionbacc:'Auction Bacc',tictac:'Tic Tac',tesseract:'Tesseract',tictacbacc:'Tic Tac Bacc',drawmaha49:'Drawmaha 49',pass49:'Pass 49',teamplo:'Team PLO'},id=(h||S.table).game;{const n=q('.mark.made-of:not([hidden])').length;if(n>1)E.push('what the pot is split into stands there twice')}q('.mark:not([hidden],.made-of)').forEach(e=>ok('name on the felt',e.textContent.replace('\u00a0',' '),(h?.by_dice&&h.by_dice.kind!='pay'?'Dice bomb':S.table.names[id]||G[id]||id[0].toUpperCase()+id.slice(1))+((h?h.double:S.table.double)&&!/-(2x|9x2)/.test(id)?' ×2':'')));
+  const G={nlhe:"Hold'em",pineapple:'Crazy Pineapple',plo:'PLO',plo5:'PLO5',plo6:'PLO6',sohe:'SOHE',sobacc:'SOHE Omahabac',sojack:'SOHE Omahajack',sodraw:'SOHE Drawmaha',sodrawbacc:'SOHE Drawmabacc',auctionplo:'Auction PLO',auctionbacc:'Auction Bacc',tictac:'Tic Tac',tesseract:'Tesseract',tictacbacc:'Tic Tac Bacc',drawmaha49:'Drawmaha 49',pass49:'Pass 49',teamplo:'Team PLO',bigo:'Big O'},id=(h||S.table).game;{const n=q('.mark.made-of:not([hidden])').length;if(n>1)E.push('what the pot is split into stands there twice')}q('.mark:not([hidden],.made-of)').forEach(e=>ok('name on the felt',e.textContent.replace('\u00a0',' '),(h?.by_dice&&h.by_dice.kind!='pay'?'Dice bomb':S.table.names[id]||G[id]||id[0].toUpperCase()+id.slice(1))+((h?h.double:S.table.double)&&!/-(2x|9x2)/.test(id)?' ×2':'')));
   if(S.legal)ok('call button',root.querySelector('.a.call span').textContent.replace(/^(Call|All in) /,'').replace('\u00a0',' '),S.legal.call?fmt(S.legal.call)+(h.players.some(p=>'partner' in p)?' each':''):'Check');return E}"""
 
 MEASURE = r"""S=>{const root=document.querySelector('#table'),q=(s,e=root)=>[...e.querySelectorAll(s)],Z=+getComputedStyle(document.documentElement).getPropertyValue('--zoom')||1,R=e=>e.getBoundingClientRect(),B=[];
@@ -467,9 +467,9 @@ def chips(text): return float(re.sub(r"[^\d.]", "", text) or -1)
 
 def chances(game, hands, board, dead=(), few=None, pots=()):
     """Every ending, or `few` of them, by the server's own hands: the chips each hand gets on average. pots: (amount, places of the hands in it). What nobody has a hand for goes to the Omaha part."""
-    from pokerkit import OmahaHoldemHand, StandardHighHand
+    from pokerkit import OmahaEightOrBetterLowHand, OmahaHoldemHand, StandardHighHand
     used, parts = {*board, *dead, *(c for h in hands for c in h)}, parts_of(game) or ["omaha"]
-    kinds = [APART[game][k] for k in parts] if game in APART else [StandardHighHand if game in ("nlhe", "pineapple", "auction") else LineHand if game == "tictac" else Line4Hand if game == "tesseract" else {"omaha": LineHand if game == "tictacbacc" else OmahaHoldemHand, "draw": OwnHighHand, "points": PointsHand, "few": FewPointsHand, "bacc": LineBaccHand if game == "tictacbacc" else BaccHand, "blackjack": BlackjackHand}[k] for k in parts]
+    kinds = [APART[game][k] for k in parts] if game in APART else [StandardHighHand if game in ("nlhe", "pineapple", "auction") else LineHand if game == "tictac" else Line4Hand if game == "tesseract" else {"omaha": LineHand if game == "tictacbacc" else OmahaHoldemHand, "high": OmahaHoldemHand, "low": OmahaEightOrBetterLowHand, "draw": OwnHighHand, "points": PointsHand, "few": FewPointsHand, "bacc": LineBaccHand if game == "tictacbacc" else BaccHand, "blackjack": BlackjackHand}[k] for k in parts]
     left, won, n = [r + s for r in "23456789TJQKA" for s in "cdhs" if r + s not in used], [0] * len(hands), 0
     own = [kinds[parts.index("draw")].from_game("".join(h)) for h in hands] if "draw" in parts else None
     for end in [random.sample(left, BOARD[game] - len(board)) for _ in range(few)] if few else itertools.combinations(left, BOARD[game] - len(board)):
@@ -598,7 +598,7 @@ def boards(a):
         s = p.sim = Sim(3, game, stacks=[2000] * 3)
         while s.t.hand and not s.t.hand.done: before = s.view(); s.passive()
         p.still(before); g.wait_for_timeout(300); s.now += 1; p.push()
-        names = {"omaha": "Omaha", "holdem": "Hold'em", "draw": "Draw", "bacc": "Bacc", "blackjack": "Blackjack"}
+        names = {"high": "High", "low": "Low", "omaha": "Omaha", "holdem": "Hold'em", "draw": "Draw", "bacc": "Bacc", "blackjack": "Blackjack"}
         kinds = parts_of(game)
         own = {k: x for k, x in {"draw": "Draw", "points": titled(game, "points"), "few": "Low", "bacc": "Bacc", "blackjack": "Blackjack"}.items() if alone(game, k)}  # needs no board: said once, last
         want = [f"{names[x]}{side}" for side in ((", left", ", right") if game in SQUARE else (", top", ", bottom")) for x in kinds if x not in own] + [own[x] for x in kinds if x in own] if kinds else ["Left", "Right"] if game in SQUARE else ["Top", "Bottom"]
@@ -816,7 +816,7 @@ def notices(a):
     return f"notices {name}{' with the panel' if panel else ''}", sorted(bad)
 
 
-PARTS = {"drawmaha": ["omaha", "draw"], "drawmaha49": ["omaha", "points"], "omahabac": ["omaha", "bacc"], "omahajack": ["omaha", "blackjack"], "drawmabacc": ["omaha", "draw", "bacc"], "auctionbacc": ["omaha", "draw", "bacc"], "drawmajack": ["omaha", "draw", "blackjack"], "tictacbacc": ["omaha", "draw", "bacc"], "pass49": ["omaha", "points", "few"]}
+PARTS = {"drawmaha": ["omaha", "draw"], "drawmaha49": ["omaha", "points"], "omahabac": ["omaha", "bacc"], "omahajack": ["omaha", "blackjack"], "drawmabacc": ["omaha", "draw", "bacc"], "auctionbacc": ["omaha", "draw", "bacc"], "drawmajack": ["omaha", "draw", "blackjack"], "tictacbacc": ["omaha", "draw", "bacc"], "pass49": ["omaha", "points", "few"], "bigo": ["high", "low"]}
 APART = {g: dict(zip(halves(kinds), kinds)) for g in SPLITS for kinds in [[hand_type(k) for k in GAMES[g]["hands"]]]}  # split in two hands
 PARTS |= {game: list(kinds) for game, kinds in APART.items()}
 parts_of = lambda game: PARTS.get(game) or (list(game_of(game[:]).recipe.halves) if game in OWN and len(game_of(game[:]).recipe.parts) > 1 else [])

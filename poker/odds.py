@@ -70,7 +70,7 @@ class Board:
             self.keys.add(key)
             if a & 3 == b & 3 == c & 3:
                 self.suited.setdefault(a & 3, []).append(key)
-        self.fours = None
+        self.fours = self.lows = None
 
     def two(self, a, b):
         """The best hand of these two and three of the board."""
@@ -130,6 +130,20 @@ def _most(cards):
     return max([*got, PLAIN[sum([5 ** r for r in five])]])
 
 
+LOW = [1 << (c // 4 + 1) % 13 if c // 4 in (12, 0, 1, 2, 3, 4, 5, 6) else 0 for c in DECK]  # ace 1, two 2, three 4, up to eight 128. 0: too high for a low
+
+
+def _lows(cards) -> list[int]:
+    """Three different ranks of the board, eight or lower, each three once."""
+    return [a | b | c for a, b, c in combinations(sorted({LOW[c] for c in cards} - {0}), 3)]
+
+
+def _low(hand, threes) -> int | None:
+    """Eight or better, with exactly two of the hand. The highest card counts first, so of two lows the smaller number is better, and here more is better. None: no low."""
+    twos = [a | b for a, b in combinations({LOW[c] for c in hand} - {0}, 2)]
+    return max([256 - (two | three) for three in threes for two in twos if not two & three], default=None)
+
+
 def _bacc(three):
     return sum([POINT[c] for c in three]) % 10
 
@@ -144,7 +158,7 @@ def _jack(three):
 _LEFT = {"bacc": _bacc, "jack": _jack}
 _OWN = {"five": lambda rest: _five(rest) if len(rest) == 5 else max(map(_five, combinations(rest, 5))),
         "most": lambda rest: sum([POINT[c] for c in rest]), "fewest": lambda rest: 1000 - sum([POINT[c] for c in rest])}
-KNOWN = {"omaha", "holdem", *_LEFT, *_OWN}
+KNOWN = {"omaha", "holdem", "low", *_LEFT, *_OWN}
 
 
 class Showdown:
@@ -182,6 +196,10 @@ class Showdown:
                 if "omaha" in self.parts:
                     made = [(b.two(x, y), x, y) for x, y in combinations(rest, 2)]
                     top = has["omaha"] = max(made)[0]
+                    if "low" in self.parts:
+                        if b.lows is None:
+                            b.lows = _lows(b.cards)
+                        has["low"] = _low(rest, b.lows)
                     for p in self.left:
                         worth = max([_LEFT[p]([c for c in rest if c != x and c != y]) for v, x, y in made if v == top])
                         has[p] = worth if worth >= 0 else None
@@ -195,7 +213,7 @@ class Showdown:
         if self.free:
             return 40
         pairs = len(list(combinations(range(cards - self.cut), 2)))
-        return 12 + pairs * (6 if not self.lines else 6 if len(self.lines) < 10 else 12) + 12 * ("holdem" in self.parts) + 10 * len(self.left) + 600 * len(self.slow)
+        return 12 + pairs * (6 if not self.lines else 6 if len(self.lines) < 10 else 12) + 12 * ("holdem" in self.parts) + 10 * len(self.left) + pairs * ("low" in self.parts) + 600 * len(self.slow)
 
 
 @cache

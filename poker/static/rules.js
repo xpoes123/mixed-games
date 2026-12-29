@@ -39,8 +39,11 @@ const RULES = {
   plo: ["You get four cards.", HOLDEM, TWO, POT],
   plo5: ["Omaha with five cards.", HOLDEM, TWO, POT],
   plo6: ["Omaha with six cards.", HOLDEM, TWO, POT],
+  bigo: ["You get five cards.", HOLDEM, "Half the pot goes to the best hand, half to the best low.", "Each is exactly two of your cards and three from the board. They can be other cards for each.",
+    "A low is five different cards, none above an eight. Aces are low.", "The highest card counts first: 7-5-4-3-2 beats 8-4-3-2-A.", "Straights and flushes do not hurt it. 5-4-3-2-A is the best.",
+    "Without three such cards on the board there is no low. Then the best hand wins it all.", POT],
   teamplo: ["The player across from you is your partner, so four or six have to play.", "You get two cards each. Together they are your team's Omaha hand: exactly two of the four and three from the board.", "You do not see your partner's cards before the showdown.",
-    "One of you decides for both before the flop and on the turn, the other on the flop and on the river.", "Both put in the same: a bet of 20 is 20 from each of you. A fold folds both.", "A team can bet twice what its shorter partner has. The rest of the other's chips is not in the hand.",
+    "One of you bets before the flop and on the turn, the other on flop and river.", "Both put in the same: a bet of 20 is 20 from each of you. A fold folds both.", "A team can bet twice what its shorter partner has. The rest of the other's chips is not in the hand.",
     "Each of you gets half of what the team wins. No chip is ever left over between partners.", "The two of a team both post the blind. The team of the button acts last after the flop.", "If the one who decides leaves or runs out of time, the partner decides for the rest of the hand.",
     HOLDEM, POT, "No straddle, second board or flip, and side games wait for the next game."],
   sohe: ["You get six cards. Bet.", "After the first bet you split your cards: two for Hold'em, four for Omaha.", "Everybody does that at the same time.", STREETS,
@@ -86,7 +89,7 @@ export function told(game) {
     ...(draws ? [REUSE("4 players or more")] : []), POT];
 }
 /** The one or two lines that make a game different from what somebody knows, for the first time they are dealt it. Hold'em needs none. Short ones: on a small phone they stand beside a seat. */
-const FIRST = { teamplo: [0, 3], auction: [2, 3], auctionplo: [2, 3], auctionbacc: [2, 3], crayfish: [2, 4], pineapple: [2, 5], plo: [2, 3], plo5: [2, 3], plo6: [2, 3], sohe: [1], sobacc: [2, 3], sojack: [2, 3], sodraw: [2, 3], sodrawbacc: [2, 3], tictac: [2, 3], tesseract: [2, 3], drawmaha: [5, 7], drawmaha49: [5, 7], pass49: [1, 6], omahabac: [2, 4], omahajack: [2, 4], drawmabacc: [5, 8], drawmajack: [5, 8], tictacbacc: [5, 8] };
+const FIRST = { teamplo: [0, 3], bigo: [2, 4], auction: [2, 3], auctionplo: [2, 3], auctionbacc: [2, 3], crayfish: [2, 4], pineapple: [2, 5], plo: [2, 3], plo5: [2, 3], plo6: [2, 3], sohe: [1], sobacc: [2, 3], sojack: [2, 3], sodraw: [2, 3], sodrawbacc: [2, 3], tictac: [2, 3], tesseract: [2, 3], drawmaha: [5, 7], drawmaha49: [5, 7], pass49: [1, 6], omahabac: [2, 4], omahajack: [2, 4], drawmabacc: [5, 8], drawmajack: [5, 8], tictacbacc: [5, 8] };
 /** The same in a round with a bank: what surprises people. */
 const SHORT = "Who loses more than their chips pays the rest from the bankroll.";
 const BANK_FIRST = { blackjack: ["Blackjack pays 3 to 2. The bank stands on every 17.", SHORT], baccarat: ["A tie at 0, 1 or 2 wins for Player. Any other tie gives bets on Player and Banker back.", SHORT] };

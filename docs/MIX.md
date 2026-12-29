@@ -17,7 +17,7 @@ On the page the same: `recipe({cards, board, steps, parts, limit})`, `keyOf`, `r
 | `cards`, one | `holdem` 2, `pineapple` 3 and one goes, `omaha4` `omaha5` `omaha6`, `sohe4` 2 + 4, `sohe5` 2 + 5 |
 | `board`, one | `row`, `two` rows, square of `nine`, two of them (`nines`), square of `sixteen`, `dice` (Crayfish) |
 | `steps`, any | `draw`, `pass`, `auction`, `team` (two partners share the cards, see SPEC, Team PLO) |
-| `parts`, any | `omaha` and `holdem` (always there with their cards, never with others), `five`, `bacc`, `jack`, `most`, `fewest`. Equal parts, five at most |
+| `parts`, any | `omaha` and `holdem` (always there with their cards, never with others), `five`, `bacc`, `jack`, `most`, `fewest`, `low`. Equal parts, five at most |
 | `limit`, one | `no` or `pot`; usual: no limit with the cards of Hold'em, else pot limit |
 
 ## The key
@@ -30,6 +30,7 @@ and a recipe that is a game with a name has only that name (`drawmabacc`, never 
 **What a part is for**
 - `omaha`: the best hand of exactly two of your cards and three of the board. `holdem`: the best five of your two cards and the board.
 - `five`: the best five of your cards, without the board. Needs five; of six the best five count.
+- `low`: the best low of eight or better, exactly two of your cards and three of the board. Only next to `omaha` with four, five or six cards on rows, without another part or step: a third half would make the pot too small to read, and a low on a square is a game nobody knows. The first half is called `high` then.
 - `bacc`, `jack`: the three cards that your best Omaha hand on that board does not use. Needs five cards. Four leave two and six leave four, and "the best three of the four" or "all four" would each be another game with
   the same name, so they are not offered.
 - `most`, `fewest`: all your cards added up, four, five or six of them: ace 1, two to ten their number, pictures 0.
@@ -60,7 +61,7 @@ and a recipe that is a game with a name has only that name (`drawmabacc`, never 
 
 **The deck.** No card is burned. There must be enough for all hands, all boards and the card that nobody picks in an auction. When a draw empties the deck, folded cards and discards are shuffled back in, but nobody gets
 back what they threw away in that draw; so after the first board cards at least as many cards as one player can throw away must lie outside the hands. All recipes go with four players, most with six; `seats` says how many.
-4,514 recipes go together, 2,257 if the limit is not counted.
+4,526 recipes go together, 2,263 if the limit is not counted.
 
 ## Where it is used
 - `games.game(key)` gives the facts of a game, from the recipe: cards, board, parts, seats, whether it can be doubled or run twice, passes, bids, moves. The engine, the bots, the chances, the table, the hand files and the page

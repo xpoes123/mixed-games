@@ -2,7 +2,7 @@
 // Everything comes from the recipe of the game (gameOf in recipes.js), so it holds for a game that somebody made too.
 import { gameOf } from "./recipes.js";
 
-const WORD = { omaha: "Omaha", holdem: "Hold'em", draw: "Draw hand", bacc: "Bacc", blackjack: "Jack", points: "Most points", few: "Fewest points" };
+const WORD = { omaha: "Omaha", high: "High", low: "Low, 8 or better", holdem: "Hold'em", draw: "Draw hand", bacc: "Bacc", blackjack: "Jack", points: "Most points", few: "Fewest points" };
 /** Parts that the cards in your hand play for, whatever lies on the board. */
 export const FIVE = ["draw", "points", "few"];
 /** {pot: the parts of the pot in words, acts: what one does besides, where no part says it already}. Null when the name says it all: one hand, one row of cards, nothing else. */
