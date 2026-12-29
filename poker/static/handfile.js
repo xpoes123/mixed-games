@@ -1,7 +1,7 @@
 // The JSON hand format, versions 1 to 25: docs/HANDS.md. Same checks and same messages as poker/handfile.py.
 // Imported text is untrusted: everything returned is rebuilt field by field, and unknown fields are refused.
 import { byNumber, byStack, rakeShares } from "./ending.js";
-import { MIX, recipeOf, rulesOf, seatsOver, titleOf } from "./recipes.js";
+import { MIX, nowNamed, recipeOf, rulesOf, seatsOver, titleOf } from "./recipes.js";
 
 export const VERSION = 1; // what is written, unless the hand needs a newer word. 2: a board run twice. 3: draws in turn, open cards, HANDS_3. 4: bomb pots. 5: three parts. 6: HANDS_6. 7: discard. 8: cents. 9: straddles. 10: split. 11: two boards all along. 12: HANDS_12. 13: HANDS_13. 14: HANDS_14. 15: not used any more. 16: pass. 17: rake. 18: an auction. 19: a die. 20: HANDS_20, four parts. 21: HANDS_21. 23: dice bombs. 24: places. 25: teams
 const VERSIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25];
@@ -70,7 +70,6 @@ function made(key, name) {
 }
 for (const [key, name] of Object.entries(MIX.names)) GAMES.set(key, made(key, name));
 const SEVEN = ["sobacc", "sojack", "sodraw", "sodrawbacc"]; // SOHE with seven cards
-const NOW_NAMED = { "o5-draw-bid-five-bacc": "auctionbacc" }; // as in poker/recipes.py
 /** Before version 21: half for Omaha, half for the most points. */
 const OLD = new Map([["pass49", { ...GAMES.get("pass49"), hands: ["omaha_high", "own_points"] }]]);
 
@@ -183,8 +182,8 @@ function readGame(o, v) {
   }
   if (g.cap !== null && g.limit !== "fixed") fail("game.cap: only a fixed game has a cap");
   const base = g.key.split("_")[0];
-  if (base.includes("-") && !recipeOf(NOW_NAMED[base] || base)) fail("game.key: no game is made of these parts");
-  const now = NOW_NAMED[g.key] || g.key, known = GAMES.get(g.key) || v > 21 && recipeOf(now) && { ...made(now, g.name), key: g.key };
+  if (base.includes("-") && !recipeOf(nowNamed(base))) fail("game.key: no game is made of these parts");
+  const now = nowNamed(g.key), known = GAMES.get(g.key) || v > 21 && recipeOf(now) && { ...made(now, g.name), key: g.key };
   const same = (rules) => JSON.stringify(rules) === JSON.stringify(g);
   if (known && !same(known) && !(g.key === "auctionplo" && same({ ...known, lots: 3 })) /* so it was for a few hours: three cards were picked at once */ && !(v < 21 && same(OLD.get(g.key)))) fail(`game: these are not the rules of ${g.key}; a variant needs its own key`);
   return g;
@@ -1059,6 +1058,7 @@ function stakesFor(game, s) {
 
 /** The record of docs/HANDS.md -> a checked hand. Throws HandError when the record does not make a sound hand. */
 export function fromRecord(rec) {
+  rec = { ...rec, game: nowNamed(rec.game) };
   let game = GAMES.get(rec.game) || recipeOf(rec.game) && made(rec.game, rec.name || titleOf(recipeOf(rec.game))) || fail("game: unknown game");
   if (game.lots && rec.lots) game = { ...game, lots: rec.lots[0].cards.length }; // three in the first Auction Omaha hands
   // Played by the rules before: nothing for the fewest points, though some pot had a chip for each of three parts.

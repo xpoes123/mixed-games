@@ -676,7 +676,7 @@ def test_command(tmp_path):
 def test_phh_plays_to_the_same_stacks(played):
     """PokerKit reads our export. It gives all odd chips of a pot to one winner, so hands with odd chips may differ by those."""
     hands = [hf.dump_hand(hand, me) for hand, _, me in played[:300] if hand.game in hf.VARIANTS]
-    hands += [h for name, t in FILES.items() if "new-game" not in name and "run-twice" not in name and not name.startswith(("dicebomb", "discard", "plo5", "plo6", "plo-double", "own", "teamplo", "bigo", *SPLIT_V)) for h in hf.loads(t)[0] if h["complete"]]
+    hands += [h for name, t in FILES.items() if "new-game" not in name and "run-twice" not in name and not name.startswith(("dicebomb", "discard", "plo5", "plo6", "plo-double", "own", "teamplo", "plo8", "bigo", *SPLIT_V)) for h in hf.loads(t)[0] if h["complete"]]
     for hand in hands:
         if hand == json.loads(FILES["lhe-complete-after-short-raise"]):  # PokerKit's own limit games refuse the completion
             with pytest.raises(hf.HandError):

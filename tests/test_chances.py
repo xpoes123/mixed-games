@@ -14,7 +14,7 @@ from test_engine import choose_cards, drawable
 from test_review import STATIC, node
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
-PARTS = {"nlhe": None, "pineapple": None, "irish": None, "plo": None, "plo5": None, "plo6": None, "bigo": ["high", "low"], "tictac": ["line"], "tesseract": ["line4"], "drawmaha": ["omaha", "draw"], "drawmaha49": ["omaha", "points"], "omahabac": ["omaha", "bacc"], "omahajack": ["omaha", "blackjack"], "sohe": ["omaha", "holdem"], "sobacc": ["omaha", "holdem", "bacc"], "sojack": ["omaha", "holdem", "blackjack"], "sodraw": ["omaha", "holdem", "draw"], "sodrawbacc": ["omaha", "holdem", "draw", "bacc"],
+PARTS = {"nlhe": None, "pineapple": None, "irish": None, "plo": None, "plo5": None, "plo6": None, "plo8": ["high", "low"], "bigo": ["high", "low"], "tictac": ["line"], "tesseract": ["line4"], "drawmaha": ["omaha", "draw"], "drawmaha49": ["omaha", "points"], "omahabac": ["omaha", "bacc"], "omahajack": ["omaha", "blackjack"], "sohe": ["omaha", "holdem"], "sobacc": ["omaha", "holdem", "bacc"], "sojack": ["omaha", "holdem", "blackjack"], "sodraw": ["omaha", "holdem", "draw"], "sodrawbacc": ["omaha", "holdem", "draw", "bacc"],
          "drawmabacc": ["omaha", "draw", "bacc"], "drawmajack": ["omaha", "draw", "blackjack"], "tictacbacc": ["line", "draw", "bacc"], "pass49": ["omaha", "points", "few"]}
 SQUARES = ("tictac", "tictacbacc", "tesseract")
 SPOTS = int(os.environ.get("SPOTS", 2))  # for each game and street

@@ -37,7 +37,7 @@ def test_every_game_has_rules():
         assert ("ten big blinds" in more and "drawn by lot" in more) == bool(g.auction), game
         assert ("If everybody is bust" in more) == any("Blackjack" in h for h in GAMES[game]["hands"]), game
         assert ("at the same time" in more) == bool(g.auction or "discard" in kinds or "pass3" in kinds or g.recipe.cards.startswith("sohe")), game
-    assert all(number[GAMES[g]["streets"][0][1].__len__()] in pages[g]["first"].lower() for g in ("nlhe", "pineapple", "plo", "plo5", "plo6", "irish", "sohe", "bigo"))
+    assert all(number[GAMES[g]["streets"][0][1].__len__()] in pages[g]["first"].lower() for g in ("nlhe", "pineapple", "plo", "plo5", "plo6", "irish", "sohe", "plo8", "bigo"))
     assert all(x in " ".join(pages["bigo"]["more"]) for x in ("different cards", "highest card counts first", "Straights and flushes do not hurt", "If nobody has a low the best hand wins it all"))
     assert all(x in " ".join(pages["teamplo"]["more"]) for x in ("Four or six", "exactly two of its four", "A fold folds both", "twice what its shorter partner has", "half of what the team wins", "the partner decides"))
 

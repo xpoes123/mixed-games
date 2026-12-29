@@ -436,8 +436,8 @@ def test_a_pick_during_the_hand_is_dealt_without_a_question():
     assert t.hand and t.people[t.dealt[t.button]] is p
 
 
-def test_a_table_without_every_game_does_not_get_team_plo_big_o_and_irish():
-    before = [g for g in READY if g not in ("teamplo", "bigo", "irish")]
+def test_a_table_without_every_game_does_not_get_the_new_ones():
+    before = [g for g in READY if g not in ("teamplo", "plo8", "bigo", "irish")]
     for choice, games, then in (("hand", before, list(READY)), ("hand", before[:-1], before[:-1]), ("hand", ["nlhe"], ["nlhe"]), ("off", before, before)):
         t = table(3, choice, games=games)
         state, _ = json.loads(json.dumps(t.dump()))

@@ -2,13 +2,14 @@
 // Kept in this browser as entries of the menu: a star on Omaha with five cards is one on Omaha.
 import { headOf } from "./families.js";
 import { factsFor, ownOf, recipeOf } from "./mix.js";
+import { nowNamed } from "./recipes.js";
 import { el, gameName } from "./panel.js";
 
 const KEEP = "poker.stars", MOST = 60; // MOST_LIKES in poker/menu.py
 let told = "", here = null; // here: only in memory, when the browser keeps nothing
 const read = () => { try { return JSON.parse(localStorage.getItem(KEEP)); } catch { return null; } };
 /** The latest first. Null when nothing was ever starred here. */
-export const stars = () => { const L = here || read(); return Array.isArray(L) ? [...new Set(L.filter((g) => typeof g === "string" && recipeOf(g) && factsFor(g)))].slice(0, MOST) : null; };
+export const stars = () => { const L = here || read(); return Array.isArray(L) ? [...new Set(L.filter((g) => typeof g === "string").map(nowNamed).filter((g) => recipeOf(g) && factsFor(g)))].slice(0, MOST) : null; };
 export const starred = (id) => !!stars()?.includes(headOf(id));
 export function star(id, on) {
   const key = headOf(id), L = [...(on ? [key] : []), ...(stars() || []).filter((g) => g !== key)].slice(0, MOST);

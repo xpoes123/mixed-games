@@ -19,7 +19,7 @@ from test_run_twice import boards, faces, finish, layers, rig, share, won
 from test_table import NOW, code, host, make, move, person
 
 pytestmark = pytest.mark.filterwarnings("ignore::UserWarning")
-GAMES = {"bigo": ["low"], "drawmaha": ["draw"], "drawmaha49": ["points"], "omahabac": ["bacc"], "omahajack": ["blackjack"],
+GAMES = {"plo8": ["low"], "bigo": ["low"], "drawmaha": ["draw"], "drawmaha49": ["points"], "omahabac": ["bacc"], "omahajack": ["blackjack"],
          "drawmabacc": ["draw", "bacc"], "drawmajack": ["draw", "blackjack"], "tictacbacc": ["draw", "bacc"], "sohe": ["holdem"], "sobacc": ["holdem", "bacc"], "sojack": ["holdem", "blackjack"], "sodraw": ["holdem", "draw"], "sodrawbacc": ["holdem", "draw", "bacc"], "pass49": ["points", "few"]}  # what is won next to "omaha", in order. Next to a low it is called "high"
 APART = {"sohe": 2, "sobacc": 2, "sojack": 2, "sodraw": 2, "sodrawbacc": 2}  # split in two hands: how many cards are picked. They have their own playouts: test_sohe.py, test_simul.py
 DRAWS = [g for g, parts in GAMES.items() if g not in (*APART, "pass49") and ("draw" in parts or "points" in parts)]
@@ -268,7 +268,7 @@ def playout(seed, tally):
     for w in view["wins"]:
         key = w.get("run"), w["pot"], w["seat"]
         result[key] = result.get(key, 0) + w["amount"]
-        assert w["half"] in (("high" if game == "bigo" else "omaha", *GAMES[game]) if len(live) > 1 else (None,))
+        assert w["half"] in (("high" if game in ("plo8", "bigo") else "omaha", *GAMES[game]) if len(live) > 1 else (None,))
         if w["hand"] and w["half"] in ("bacc", "blackjack"):
             assert w["hand"] == str(hands_of(game, dealer.hole[w["seat"]], full[w.get("run")])[-1])
         if w["hand"] and w["half"] == "points":
