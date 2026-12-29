@@ -500,6 +500,7 @@ who is not a member.
     One after another from the left of the button with the usual clock; out of time or gone: stand, and as in a hand they sit out. The bank decides nothing.
     The button Book makes the best move by these very rules, whatever may be done, and says which. It goes by nothing but the player's own cards and the bank's open one: `book` in poker/house.py looks it up in `poker/book21.txt`, which
     `tools/bank_odds.py --book` works out ahead for every hand. Playing only by it is the best play below, and the bots do.
+    In somebody's first three rounds in a browser Book is the white button. The line that asks for bets names the bank.
   - Baccarat: punto banco with one pack and the usual third cards. One bet each, paid as in a casino. Player pays 1 to 1. Banker pays the same less 5 % commission (`FEE`), which stays with the bank. A tie
     gives both back, and a bet on it pays 8 to 1. A win on Banker is rounded down to a whole chip, or cent at a table with cents, but is at least 1, so that a bet of 1 can win something. A button for a bet that this touches says what it wins.
     A round keeps the rules it was dealt by: `fee` in its dump and view. One without it is from before the commission, when a tie at 0, 1 or 2 won for Player and a tie paid 9 to 1, or 11 to 1 with six cards; it is played, paid and told by that.

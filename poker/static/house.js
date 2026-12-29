@@ -18,6 +18,7 @@ const LOW_TIE = 2; // without h.fee: up to here a tie wins for the player's side
 export const midway = (s) => (s.hand ? !s.hand.done : !!(s.house || s.ofc) && (s.house || s.ofc).phase !== "done"); // s.ofc: a hand of open-face
 export const dealtIn = (s) => midway(s) && (s.hand || s.house || s.ofc).players.some((p) => p.person === s.you.id && !p.folded);
 export const wantsBet = (s) => !!s.bid && s.bid.yours == null || s.house?.phase === "bets" && !!s.house.most && !s.house.players.find((p) => p.seat === s.you.seat)?.said;
+const BOOKED = "poker.booked"; // how many rounds of blackjack this browser has played, up to three
 const EARLY = 350; // a press this soon was meant for what was there before
 
 /** Blackjack: [best total, does an ace count 11]. */
@@ -347,6 +348,14 @@ export function mountRound(k) {
   }
   /** Would this be a split, if the bank could pay it? */
   const pair = () => { const L = mine().hands; return L.length === 1 && worth([L[0].cards[0].card])[0] === worth([L[0].cards[1].card])[0]; };
+  /** Somebody's first rounds of blackjack in this browser: there Book is the white button. */
+  let counted = "", learning = false;
+  function learns() {
+    if (counted === h.hand) return learning;
+    counted = h.hand;
+    try { const n = +localStorage.getItem(BOOKED) || 0; learning = n < 3; if (learning) localStorage.setItem(BOOKED, n + 1); } catch { learning = false; }
+    return learning;
+  }
   /** Shows what you can do now, once everything has been dealt. */
   function ask() {
     const busy = !!timer, me = mine(), betting = !busy && h?.phase === "bets" && !!h.most && !!me, act = !busy && !!h?.legal && sent !== S.turn_id;
@@ -362,6 +371,7 @@ export function mountRound(k) {
     }
     if (act) {
       const l = h.legal;
+      play.classList.toggle("learns", learns());
       for (const [id, b] of moves) {
         const does = id === "book" ? l.book : id, cost = does === "double" || does === "split" ? l[does] : 0;
         b.disabled = !l[id];
