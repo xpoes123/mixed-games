@@ -26,7 +26,7 @@ import threading
 import time
 from pathlib import Path
 
-from part import MEMORY, PER_WORKER, available, differ
+from part import MEMORY, PER_WORKER, available, differ, idle
 
 ROOT = Path(__file__).resolve().parent.parent
 BROWSERS, SPARE = 2600, 2000  # MB, measured: four browser steps at the same time, and what the machine keeps
@@ -114,10 +114,10 @@ class Suite:
         for old in self.out.glob("*.jsonl"):
             old.unlink()
         room = (available() - BROWSERS - SPARE) // PER_WORKER
-        idle = round(os.cpu_count() - os.getloadavg()[0])  # when others keep the machine busy the browser steps would be late, and some have a clock that runs
-        self.workers = min(a.workers, max(2, room), max(5, idle))
+        free = idle()  # when others keep the machine busy the browser steps would be late, and some have a clock that runs
+        self.workers = min(a.workers, max(2, room), max(6, free))
         if self.workers < a.workers:
-            say(f"{self.workers} workers, not {a.workers}: {available()} MB of memory are free, and {idle} of {os.cpu_count()} threads")
+            say(f"{self.workers} workers, not {a.workers}: {available()} MB of memory are free, and {free} of {os.cpu_count()} threads")
         self.failed: dict[str, str] = {}  # name -> why
         self.flaky: dict[str, str] = {}
         self.took: dict[str, float] = {}

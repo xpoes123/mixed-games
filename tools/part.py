@@ -33,6 +33,17 @@ def available() -> int:
     return int(re.search(r"MemAvailable:\s+(\d+)", Path("/proc/meminfo").read_text())[1]) // 1024
 
 
+def idle() -> int:
+    """How many threads of the processor do nothing, from one second. The load average still knows of what was over minutes ago."""
+    def now():
+        n = [int(x) for x in Path("/proc/stat").read_text().split("\n")[0].split()[1:9]]
+        return n[3] + n[4], sum(n)
+    before = now()
+    time.sleep(1)
+    (free, all_) = (b - a for a, b in zip(before, now()))
+    return round(free / all_ * os.cpu_count())
+
+
 def differ() -> list[str]:
     """Packages of this Python that are not the ones the server runs with."""
     out = []
