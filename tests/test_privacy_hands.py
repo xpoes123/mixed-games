@@ -76,16 +76,17 @@ def salts_in(text, salts):
 
 def strings(x):
     """Every text anywhere in it, names of fields too, each once."""
-    found, todo = set(), [x]
+    found, todo = set(), [[x]]
     while todo:
         x = todo.pop()
-        if isinstance(x, dict):
+        if type(x) is dict:
             found.update(x)
-            todo += x.values()
-        elif isinstance(x, list):
-            todo += x
-        elif isinstance(x, str):
-            found.add(x)
+            x = x.values()
+        for v in x:
+            if type(v) is str:
+                found.add(v)
+            elif type(v) in (dict, list):
+                todo.append(v)
     return found
 
 

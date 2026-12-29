@@ -74,9 +74,9 @@ def pytest_runtest_protocol(item, nextitem):
     return True
 
 
-def name_of(report) -> str:
-    """Without the group that xdist puts behind the name."""
-    return report.nodeid.split("@")[0]
+def name_of(x) -> str:
+    """Of a report or a test. Without the group that xdist puts behind the name."""
+    return x.nodeid.split("@")[0]
 
 
 again: dict[str, list[str]] = {}
@@ -91,10 +91,10 @@ def pytest_runtest_logreport(report):
         print(f"\nnow failed: {name_of(report)}\n{report.longreprtext[-1500:]}", flush=True)
     if report.when == "call" and (few := [x for k, x in report.user_properties if k == "again"]):
         again[name_of(report)] = few
-    if (file := os.environ.get("POKER_REPORT")) and (report.failed or report.when == "call"):
+    if (file := os.environ.get("POKER_REPORT")) and (report.failed or report.skipped or report.when == "call"):
+        why = {"why": f"skipped: {report.longrepr[2]}"} if report.skipped else {"why": getattr(getattr(report.longrepr, "reprcrash", None), "message", report.longreprtext)[-1500:]} if report.failed else {}
         with open(file, "a") as f:
-            f.write(json.dumps({"test": name_of(report), "ok": not report.failed, "seconds": round(report.duration, 2), "seed": said.get("seed"), "again": len(again.get(name_of(report), [])),
-                                **({"why": getattr(getattr(report.longrepr, "reprcrash", None), "message", report.longreprtext)[-1500:]} if report.failed else {})}) + "\n")
+            f.write(json.dumps({"test": name_of(report), "ok": report.passed, "seconds": round(report.duration, 2), "seed": said.get("seed"), "again": len(again.get(name_of(report), [])), **why}) + "\n")
 
 
 def pytest_terminal_summary(terminalreporter):
@@ -105,8 +105,12 @@ def pytest_terminal_summary(terminalreporter):
 def pytest_collection_modifyitems(config, items):
     """With several workers: the longest tests first, so that none of them is still running when all others are done.
     Tests that share an expensive fixture of their file go to one worker, together. slow.txt only sets the order: what is missing there comes last.
-    POKER_SHARD=2/6 leaves the second of six parts that take about as long as each other, for six machines."""
+    POKER_SHARD=2/6 leaves the second of six parts that take about as long as each other, for six machines. POKER_SHARES=8,4.5: the first of two can do that much more.
+    The report names first all that there is, whatever the part, so that tools/suite.py can see that nothing was forgotten."""
     shard = os.environ.get("POKER_SHARD")
+    if (file := os.environ.get("POKER_REPORT")) and os.environ.get("PYTEST_XDIST_WORKER", "gw0") == "gw0":
+        with open(file, "a") as f:
+            f.write(json.dumps({"all": [name_of(item) for item in items]}) + "\n")
     if not hasattr(config, "workerinput") and not shard:
         return
     seconds = {name: float(n) for n, name in (line.split(" ", 1) for line in SLOW.read_text().splitlines())}
@@ -121,9 +125,10 @@ def pytest_collection_modifyitems(config, items):
     items.sort(key=lambda item: -took[unit_of[item]])
     if shard:
         part, parts = map(int, shard.split("/"))
-        assert 1 <= part <= parts
-        sums, place = [0.] * parts, {}
+        shares = [float(x) for x in os.environ.get("POKER_SHARES", ",".join("1" * parts)).split(",")]
+        assert 1 <= part <= parts == len(shares)
+        ends, place = [0.] * parts, {}
         for unit in dict.fromkeys(unit_of[item] for item in items):
-            place[unit] = n = sums.index(min(sums))
-            sums[n] += took[unit]
+            place[unit] = n = min(range(parts), key=lambda n: ends[n] + took[unit] / shares[n])
+            ends[n] += took[unit] / shares[n]
         items[:] = [item for item in items if place[unit_of[item]] == part - 1]

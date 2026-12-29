@@ -1,7 +1,10 @@
 """Everything a release needs, in one run: pytest, the browser steps beside it, restarts in the middle of hands. tools/release.sh calls it and tags what passes.
 
-  tools/suite.py [--workers N] [--out FOLDER]        run with the project's Python; PLAYWRIGHT is a Python that has playwright
+  tools/suite.py [--workers N] [--out FOLDER] [--alone]   run with the project's Python; PLAYWRIGHT is a Python that has playwright
   tools/suite.py slow FOLDER                         tests/slow.txt anew, from the times of that run
+
+If TEST_HOST (or the file ~/.config/mixed-games/test-host) names a machine that ssh reaches, part of pytest runs there: tools/part.py. What has no result from there, for
+whatever reason, runs here. `--alone` leaves it out. Wherever a test ran: each one that pytest finds must have a result, and one that was skipped has failed.
 
 The quick checks come first, and stop it. After that everything runs to its end, so that one run shows every failure, each said at once as "now failed".
 
@@ -15,15 +18,22 @@ import argparse
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import threading
 import time
 from pathlib import Path
 
+from part import available, differ
+
 ROOT = Path(__file__).resolve().parent.parent
 PER_WORKER, BROWSERS, SPARE = 600, 2600, 1000  # MB, measured: a worker at its peak, four browser steps at the same time, what the machine keeps
-FIRST = ["tests/test_modules.py", "tests/test_seed.py", "tests/test_quick_lookup.py", "tests/test_engine.py", "tests/test_table.py"]
+FIRST = ["tests/test_modules.py", "tests/test_seed.py", "tests/test_engine.py", "tests/test_table.py"]
+THERE, THERE_PYTHON = "data/mixed-games-test/suite", "data/mixed-games-test/venv/bin/python"
+SPEED = .6  # of a worker there, next to one here
+PYTEST = ["--dist", "loadgroup", "--no-loadscope-reorder"]
+SSH = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-o", "ServerAliveInterval=5"]
 WAITED = re.compile(r"^(AssertionError: (timed out waiting|too slow|(\w+: )?waited [\d.]+ s for |Locator expected )|TimeoutError\b)")
 MOST_FLAKY = 2
 
@@ -32,9 +42,44 @@ def waited_too_long(why: str) -> bool:
     return bool(WAITED.match(why.strip().split("\n")[0]))
 
 
-def available() -> int:
-    """MB of memory free for this. On Linux only."""
-    return int(re.search(r"MemAvailable:\s+(\d+)", Path("/proc/meminfo").read_text())[1]) // 1024
+def host() -> str | None:
+    file = Path.home() / ".config/mixed-games/test-host"
+    return os.environ.get("TEST_HOST") or (file.read_text().strip() if file.exists() else None)
+
+
+class Far:
+    """A second machine for a part of pytest. Whatever goes wrong with it costs time and nothing else: `lines` holds the results that came."""
+
+    def __init__(self, name: str):
+        self.name, self.folder, self.workers, self.lines = name, f"{THERE}/run-{os.getpid()}-{int(time.time())}", 0, []
+
+    def _do(self, *command, **more) -> subprocess.CompletedProcess:
+        return subprocess.run(command, check=True, capture_output=True, text=True, timeout=120, **more)
+
+    def ready(self) -> None:
+        try:
+            self._do(*SSH, self.name, f"mkdir -p {THERE} && find {THERE} -maxdepth 1 -name 'run-*' -mmin +120 -exec rm -rf {{}} +")
+            self._do("rsync", "-a", "-e", shlex.join(SSH), "--exclude", ".venv", "--exclude", ".git", "--exclude", "__pycache__", f"{ROOT}/", f"{self.name}:{self.folder}/")
+            said = json.loads(self._do(*SSH, self.name, f"{THERE_PYTHON} {self.folder}/tools/part.py ready").stdout)
+            self.workers = said.get("workers", 0)
+            say(f"second machine: {self.workers} workers" if self.workers else f"without the second machine: {said['no']}")
+        except (subprocess.SubprocessError, OSError, ValueError) as e:
+            say(f"without the second machine: {type(e).__name__} {(getattr(e, 'stderr', None) or '')[-300:]}")
+
+    def run(self, shares: str) -> None:
+        start = time.monotonic()
+        with subprocess.Popen([*SSH, self.name, f"{THERE_PYTHON} {self.folder}/tools/part.py run 2/2 {shares} {self.workers}"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as p:
+            for line in p.stdout:
+                try:
+                    self.lines.append(json.loads(line))
+                except ValueError:  # the connection broke in the middle of one
+                    pass
+            code = p.wait()
+        self.took = round(time.monotonic() - start)
+        say(f"second machine: {'ok' if not code else f'exit code {code}'} after {self.took} s")
+
+    def clean(self) -> None:
+        subprocess.run([*SSH, self.name, f"rm -rf {self.folder}"], capture_output=True, timeout=60)
 
 
 def say(text: str) -> None:
@@ -54,6 +99,8 @@ class Suite:
         self.failed: dict[str, str] = {}  # name -> why
         self.flaky: dict[str, str] = {}
         self.took: dict[str, float] = {}
+        self.counts: dict[str, int] = {}  # where -> how many tests ran there
+        self.far = Far(name) if not a.alone and (name := host()) else None
 
     def run(self, name: str, command: list, nice: bool = True, **env) -> int:
         """Its output goes on as it comes."""
@@ -65,14 +112,49 @@ class Suite:
 
     def pytest(self, name: str, *args, **env) -> list[dict]:
         """The failures. One that pytest cannot name, as when a worker dies, is a failure with the name of the part."""
-        report = self.out / f"{name}.jsonl"
-        code = self.run(name, [self.python, "-m", "pytest", "-q", *args], POKER_REPORT=str(report), **env)
-        lines = [json.loads(x) for x in report.read_text().splitlines()] if report.exists() else []
-        bad = [x for x in lines if not x["ok"]]
+        return self.bad(name, *self.results(name, *args, **env))
+
+    def bad(self, name: str, lines: list[dict], code: int) -> list[dict]:
+        bad = [x for x in lines if "test" in x and not x["ok"]]
         return bad if bad or not code else [{"test": name, "seed": None, "why": f"pytest ended with {code} and named no test"}]
 
+    def results(self, name: str, *args, **env) -> tuple[list[dict], int]:
+        report = self.out / f"{name}.jsonl"
+        code = self.run(name, [self.python, "-m", "pytest", "-q", *args], POKER_REPORT=str(report), **env)
+        return [json.loads(x) for x in report.read_text().splitlines()] if report.exists() else [], code
+
     def whole(self) -> list[dict]:
-        return self.pytest("pytest", "-n", str(self.workers), "--dist", "loadgroup", "--no-loadscope-reorder")
+        """All of pytest, here and on the second machine. The failures; and a test without a result is one."""
+        args, far = ["-n", str(self.workers), *PYTEST], self.far if self.far and self.far.workers else None
+        if far:
+            shares = f"{self.workers},{far.workers * SPEED:.1f}"
+            other = threading.Thread(target=far.run, args=(shares,))
+            other.start()
+            here, code = self.results("pytest", *args, POKER_SHARD="1/2", POKER_SHARES=shares)
+            other.join()
+            self.took["second machine"] = far.took
+        else:
+            here, code = self.results("pytest", *args)
+        bad, there = self.bad("pytest", here, code), far.lines if far else []
+        bad += [x for x in there if "test" in x and not x["ok"]]
+        lists = [set(x["all"]) for x in here + there if "all" in x]
+        every, done = set().union(*lists), {x["test"] for x in here + there if "test" in x}
+        if not every or any(x != every for x in lists):
+            return [*bad, {"test": "pytest", "seed": None, "why": "it did not find the same tests everywhere"}]
+        self.counts = {"here": len({x["test"] for x in here if "test" in x}), "second machine": len({x["test"] for x in there if "test" in x})}
+        if far and (left := sorted(every - done)):
+            say(f"{len(left)} tests have no result from there and run here")
+            names = self.out / "left.txt"
+            names.write_text("\n".join(left))
+            more, code = self.results("left", *args, f"@{names}")
+            bad += self.bad("left", more, code)
+            done |= (again := {x["test"] for x in more if "test" in x})
+            self.counts["here"] += len(again)
+        bad += [{"test": x, "seed": None, "why": "has no result"} for x in sorted(every - done)[:20]]
+        self.counts["all"] = len(every)
+        with open(self.out / "pytest.jsonl", "a") as f:  # one report of everything, for `slow` and whoever looks
+            f.writelines(json.dumps({**x, "seconds": round(x["seconds"] * SPEED, 2)}) + "\n" for x in there if "test" in x)
+        return bad
 
     def steps(self, name: str, *steps) -> dict[str, list[str]]:
         report = self.out / f"{name}.jsonl"
@@ -108,7 +190,13 @@ class Suite:
 
     def all(self) -> bool:
         start = time.monotonic()
-        if bad := self.pytest("quick", *FIRST):
+        asking = threading.Thread(target=self.far.ready) if self.far else None
+        if asking:
+            asking.start()
+        bad = [{"test": "packages", "why": f"not those of the server: {', '.join(x)}"}] if (x := differ()) else self.pytest("quick", *FIRST)
+        if asking:
+            asking.join()
+        if bad:
             self.failed = {x["test"]: x["why"].split("\n")[0][:200] for x in bad}
         else:
             other = threading.Thread(target=self.beside)
@@ -116,8 +204,10 @@ class Suite:
             bad = self.whole()
             other.join()
             self.again(bad)
+        if self.far:
+            self.far.clean()
         self.took["all"] = round(time.monotonic() - start)
-        (self.out / "result.json").write_text(json.dumps({"passed": not self.failed, "failed": self.failed, "flaky": self.flaky, "seconds": self.took, "workers": self.workers}, indent=1))
+        (self.out / "result.json").write_text(json.dumps({"passed": not self.failed, "failed": self.failed, "flaky": self.flaky, "tests": self.counts, "seconds": self.took, "workers": self.workers}, indent=1))
         for what, names in (("FAILED", self.failed), ("FLAKY", self.flaky)):
             for name, why in names.items():
                 print(f"{what} {name}\n    {why}")
@@ -128,7 +218,7 @@ class Suite:
 
 def slow(folder: str) -> None:
     lines = [json.loads(x) for x in Path(folder, "pytest.jsonl").read_text().splitlines()]
-    slowest = sorted(((x["seconds"], x["test"]) for x in lines if x["seconds"] >= 1), reverse=True)
+    slowest = sorted(((x["seconds"], x["test"]) for x in lines if x.get("seconds", 0) >= 1), reverse=True)
     (ROOT / "tests/slow.txt").write_text("".join(f"{s:.0f} {name}\n" for s, name in slowest))
 
 
@@ -138,6 +228,7 @@ if __name__ == "__main__":
     p.add_argument("folder", nargs="?")
     p.add_argument("--workers", type=int, default=int(os.environ.get("TEST_WORKERS", 4)))
     p.add_argument("--out", default=str(Path.home() / "data/mixed-games/suite"))
+    p.add_argument("--alone", action="store_true")
     a = p.parse_args()
     if a.what:
         slow(a.folder)
