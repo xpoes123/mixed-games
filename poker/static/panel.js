@@ -38,7 +38,7 @@ export const crowded = (id, double) => { const g = gameOf(id); return !!double |
 export const onPhones = (s) => s.phones ? (s.phones.length ? `Small on ${s.phones.length} phone${s.phones.length > 1 ? "s" : ""}` : "") : s.choosing?.small ? "Small on phones" : "";
 export const shortName = (id, double) => (SHORT[id] || gameName(id)) + (double && !gameOf(id)?.two ? " ×2" : "");
 /** On the button of a game, where two lines fit: the name as it is said at the table, also where it is shorter elsewhere. */
-export const spokenName = (id) => (["tictac", "tictacbacc", "pass49", "auction", "auctionplo"].includes(id) ? gameName(id) : shortName(id));
+export const spokenName = (id) => (["tictac", "tictacbacc", "pass49", "auction"].includes(id) ? gameName(id) : shortName(id));
 const NAMES = {}; // what people call the games they put together, at this table
 /** From every state: the names on the table's list, and for the host of what is starred. */
 export const nameGames = (s) => Object.assign(NAMES, s.likes?.names, s.table.names);

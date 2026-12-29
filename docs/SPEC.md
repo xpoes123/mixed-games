@@ -472,7 +472,7 @@ who is not a member.
 - What goes together is asked of `static/recipes.js`, never decided in the picker. A toggle that does not go with the rest is dim, and says why when it is pressed. Other cards take along what goes with them.
 - A game with a name shows its name. One without can be saved with a name of up to 24 characters: in this browser, by its key alone. What is read back is checked, and names are only ever shown as text.
 - The host says who may put games together (`build`): nobody, the host (usual), or everybody at the table. Who may not has no toggles, only the games of tonight and the sizes of a family. A mix is dealt at once and is on the list from then on; a game with a name that is off is the host's to put on.
-- A star says "I like it": those games stand first in your own menus, here and at the next table (they are kept in the browser), and the host sees at each game how many like it.
+- A star says "I like it": those games are marked in your own menus, here and at the next table (they are kept in the browser), and the host sees at each game how many like it.
 - The host has lists above the switches: a whole night's games with one press, ready ones, what more than one person starred, and up to ten of their own, kept in their browser. A list changes the games and nothing else; Undo brings back what was on.
 - The list of whole games by the number of parts of the pot is in Games, on the page for a new table and under the rules.
 - "Games" shows everybody what is on tonight and how often it was played. What is off is behind one line at the end for players; the host has the switches there and sees what is liked.

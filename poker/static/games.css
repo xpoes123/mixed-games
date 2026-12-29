@@ -191,6 +191,7 @@ div.foot > :first-child:has(+ [hidden]) { grid-column: 1 / -1; }
 .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
 .grid .kind { display: contents; }
 .grid h4 { display: none; }
+.grid .banks h4 { display: block; grid-column: 1; margin: 0; padding: 0; font-size: 13px; line-height: 40px; font-weight: 600; color: var(--muted); } /* the only one that fits everywhere: the row has a place free */
 .grid button.tile { justify-items: center; gap: 0; height: 40px; padding: 0 2px; text-align: center; }
 .grid .tile b { font-size: 14px; white-space: normal; text-wrap: balance; }
 .grid .tile.long { grid-column: span 2; }
@@ -207,6 +208,7 @@ div.foot > :first-child:has(+ [hidden]) { grid-column: 1 / -1; }
   .grid:not(.few) .kind > :nth-child(4n + 6) { grid-column: 2; } /* the fifth and ninth go under the first */
   .grid:not(.few) h4 { display: block; padding: 0; grid-row: 1; margin: 0; font-size: 13px; line-height: 40px; font-weight: 600; color: var(--muted); }
   .grid .tile b { font-size: 15px; }
+  .grid .banks .random { grid-column: -2; } /* it is no bank */
   .grid button.tile:has(kbd) { padding: 0 16px; }
 }
 .mix-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding-top: 6px; border-top: 1px solid #ffffff1a; }
@@ -256,8 +258,11 @@ div.foot > :first-child:has(+ [hidden]) { grid-column: 1 / -1; }
 .told.short .gm-sizes { gap: 4px; }
 .told.short .gm-sizes button { flex: none; width: 50px; height: 40px; padding: 0 2px; font-size: 13px; line-height: 15px; }
 .told.short .gm-sizes:has(:nth-child(2):last-child) button { width: 72px; }
+.told.short .gm-sizes.words:has(:nth-child(3):last-child) button { width: auto; padding: 0 8px; }
 .told.short:has(:nth-child(5)) p { font-size: 13px; line-height: 14px; -webkit-line-clamp: 3; }
 .told.short:has(:nth-child(5)) button { width: 48px; }
+@media (max-width: 699px) { .told.short:has(:nth-child(5)) p span { display: none; } }
+@media (max-width: 379px) { .told.short .gm-sizes:has(:nth-child(5)) { gap: 3px; } .told.short:has(:nth-child(5)) button { width: 45px; } }
 .cost { display: grid; align-content: center; flex: 1 1 0; min-width: 0; height: 44px; }
 .question .cost:not([hidden]) ~ .deal { flex: 0 1 auto; font-size: 15px; line-height: 18px; white-space: normal; }
 @media (max-width: 699px) { .question .cost:not([hidden]) ~ .deal { max-width: 48%; } }

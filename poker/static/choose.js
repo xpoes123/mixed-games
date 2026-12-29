@@ -1,6 +1,6 @@
 // Dealer's choice: whoever gets the button picks the mode, and bomb or no bomb when the host allows it. The others read who is choosing, then what it became.
 import { RANDOM, bombName, bombSays, button, canDouble as doubles, crowded, el, gameName, nextBomb, onPhones, run, shortName } from "./panel.js";
-import { entries, ready, remember } from "./families.js";
+import { entries, pressed, ready, remember } from "./families.js";
 import { askFor, blocked, mayBuild, mountBuilder } from "./builder.js";
 import { keyOf, ownOf, recipeOf } from "./mix.js";
 import { gameOf } from "./recipes.js";
@@ -132,6 +132,8 @@ export function mountChoose(table, { send, now, done = () => {} }) {
     if (said) table.note?.(said.text, said.till - performance.now());
     done();
   }
+  /** Of a family the one this person dealt last, whoever dealt another one since. */
+  const mine = (id) => { const e = entries(state.choosing.games).find((x) => x.games.includes(id)); return e ? pressed(e) : id; };
   const line = (s) => s?.log.findLast((l) => CHOSE.test(l.text));
 
   return {
@@ -158,8 +160,8 @@ export function mountChoose(table, { send, now, done = () => {} }) {
         page = null;
         return;
       }
-      if (c.deadline !== asked) { asked = c.deadline; root.hidden = true; game = next.table.game; bomb = double = every.checked = false; most = c.house?.usual || 0; other.value = ""; }
-      if (root.hidden && !c.games.includes(game) && game !== RANDOM && !bank()) game = c.games[0];
+      if (c.deadline !== asked) { asked = c.deadline; root.hidden = true; game = mine(next.table.game); bomb = double = every.checked = false; most = c.house?.usual || 0; other.value = ""; }
+      if (root.hidden && !c.games.includes(game) && game !== RANDOM && !bank()) game = mine(c.games[0]);
       if (!c.yours) root.hidden = true;
       if (!root.hidden) draw(document.activeElement !== other);
       ticker ||= setInterval(tick, 200);

@@ -162,7 +162,7 @@ def cards(pw, size, out):
         if label == "one":
             toggle(p, "omaha4")
             p.need(g.locator(".question .deal").is_disabled() and "Not on tonight" in g.locator(".question .deal").inner_text(), "a game that is off can be dealt")
-            p.need(g.locator(".question .told .link").inner_text() == "Put it on", "the host cannot put it on")
+            p.need(g.locator(".question .told .link").first.inner_text() == "Put it on", "the host cannot put it on")
             p.shot("cards-off")
             toggle(p, "omaha6")
             p.need(deal() == "plo6", "PLO6 alone")
@@ -173,7 +173,8 @@ def cards(pw, size, out):
         p.need(name() == "PLO5" and deal() == "plo5", f"{label}: five cards are not five")
         s = ask()  # the last number is remembered: its tile is that game
         key = str(named().index("PLO5") + 1)
-        g.keyboard.press(key)
+        p.need(label != "only" or name() == "PLO5", f"{label}: it does not open on the one dealt last but on {name()}")
+        if name() != "PLO5": g.keyboard.press(key)
         p.need(name() == "PLO5", f"{label}: key {key}: {name()}")
         sizes = ["PLO", "PLO5"] + ["PLO6"] * ("plo6" in games)  # only what is on tonight
         g.keyboard.press(key)
@@ -278,7 +279,7 @@ def chance(pw, size, out):
             if late: s.now += 7
             p.still(s.view())
             g.wait_for_selector(".question:not([hidden]) .deal", timeout=15000)
-            button, names = g.locator(".question .random"), g.locator(".question .tile b").evaluate_all("L=>L.map(b=>b.textContent)")
+            button, names = g.locator(".question .random"), g.evaluate("ids=>import('/static/families.js').then(m=>m.entries(ids).map(e=>e.name))", list(READY))  # what runs by
             g.keyboard.press("r") if calm else button.click()
             p.need(g.locator(".question [aria-pressed=true]:not(.mix-tabs *)").evaluate_all("L=>L.map(b=>b.firstChild.textContent)") == ["Random"], f"{label}: not only Random is on")
             p.need(g.locator(".question").get_by_role("button", name="Double board").is_enabled(), f"{label}: no two boards")

@@ -395,7 +395,7 @@ def phones(pw, size, out):
     g.wait_for_timeout(3200)
     pick("Tesseract")
     p.need(not note.is_visible(), "a note without a phone")
-    pick("Tic Tac Bacc")
+    pick("Tic Tac Drawmabacc")
     p.need("Discards can come back" in menu.locator(".told").inner_text() and not note.is_visible(), "six players, a draw: it does not say that cards come back")
     for who, small_ones, words in (("host", s.ids[2:4], "Small on 2 phones"), ("other", s.ids[2:3], "Small on phones")):
         t.small = set(small_ones)
@@ -405,7 +405,7 @@ def phones(pw, size, out):
         pick("Hold'em")
         p.need(not note.is_visible(), f"{who}: a note at Hold'em")
         before = menu.bounding_box()
-        for game, says in (("Tesseract", words), ("Tic Tac Bacc", words)):
+        for game, says in (("Tesseract", words), ("Tic Tac Drawmabacc", words)):
             pick(game)
             p.need(note.inner_text() == says and menu.bounding_box() == before, f"{who}: at {game} it says {note.inner_text()}, and moves {before} {menu.bounding_box()}")
             p.fits(".choose", 4, f"phones-menu-{who}-{game[:4]}")
