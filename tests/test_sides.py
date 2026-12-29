@@ -45,7 +45,7 @@ def stacks(t):
 def check(t):
     lines, wrong = replay(t.events)
     assert not wrong, wrong
-    assert lines == t.state_for(t.host, NOW)["ledger"] and sum(x["net"] for x in lines) == 0
+    assert lines == t._ledger() and sum(x["net"] for x in lines) == 0
     assert all(p.stack >= 0 for p in t.people.values())
 
 
@@ -757,7 +757,7 @@ def test_real_hands_add_up(seed):
         assert sum(x["net"] for x in t.state_for(t.host, now)["ledger"]) == 0 and all(p.stack >= 0 for p in t.people.values())
     events += t.events
     lines, wrong = replay(events)
-    assert not wrong and lines == t.state_for(t.host, now)["ledger"]
+    assert not wrong and lines == t._ledger()
     assert sum(e["event"] == "side" and e["kind"] != "card" for e in events) >= 2
     if t.side == "squid":  # some hands were nobody's, and the squid came to somebody later
         assert {e["why"] for e in events if e["event"] == "squid"} >= {"tie", None}

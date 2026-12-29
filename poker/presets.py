@@ -19,4 +19,4 @@ OFF = {"choice": "off", "bomb": 0, "bomb_dice": "off", "peel": "off"}
 # Take money by themselves in every hand, so a preset may end them and never starts them.
 PAID = {"side", "bounty_card", "hot_streak"}
 # No preset touches these: amounts, time, the name, who may watch, and the details of what is on.
-LEFT = {"title", "names", "stakes", "rotate_every", "draw", "even", "act_seconds", "bank_seconds", "bank_hands", "side_amount", "squids", "house_wait", "rake", "rake_cap", "credit", "watch", "cents", "buy_min", "buy_max"}
+LEFT = {"title", "names", "stakes", "rotate_every", "draw", "even", "act_seconds", "pick_seconds", "bank_seconds", "bank_hands", "side_amount", "squids", "house_wait", "rake", "rake_cap", "credit", "watch", "cents", "buy_min", "buy_max"}

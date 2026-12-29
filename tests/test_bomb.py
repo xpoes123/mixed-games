@@ -163,7 +163,7 @@ def test_the_chooser_picks_bomb_or_no_bomb():
     host(t, "start")
     p = t.people[t.choosing["person"]]
     for q in t.people.values():
-        assert view(t, q)["choosing"] == {"seat": 0, "deadline": mod._ms(NOW + 20), "games": ["nlhe", "plo"], "bomb": 50, "double": False, "house": None, "yours": q is p}
+        assert view(t, q)["choosing"] == {"seat": 0, "deadline": mod._ms(NOW + 30), "games": ["nlhe", "plo"], "bomb": 50, "double": False, "house": None, "yours": q is p}
     bomb(t)
     assert "bomb pot" in t.log[-1]["text"] and t.hand.bomb == view(t)["hand"]["bomb"] == 50 and t.button == p.seat
     assert t._actor().seat == 1 and view(t)["hand"]["street"] == "flop" and view(t)["hand"]["pot"] == 150
@@ -182,11 +182,11 @@ def test_nobody_chose_means_no_bomb():
     host(t, "start")
     bomb(t)
     fold_out(t)
-    due(t, NOW + 20)
+    due(t, NOW + 30)
     assert t.hand.game == "plo" and t.hand.bomb is None
-    fold_out(t, NOW + 20)
-    t.set_online(t.choosing["person"], False, NOW + 20)
-    due(t, NOW + 26)
+    fold_out(t, NOW + 30)
+    t.set_online(t.choosing["person"], False, NOW + 30)
+    due(t, NOW + 36)
     assert t.hand.bomb is None and [e["by"] for e in t.events if e["event"] == "choice"] == ["player", "clock", "away"]
 
 
@@ -296,7 +296,7 @@ def test_short_stacks_and_everybody_all_in_at_a_table():
     assert len(view(t)["hand"]["boards"]) == 2
     balanced(t)
     lines, wrong = replay(t.events)
-    assert not wrong and lines == view(t)["ledger"]
+    assert not wrong and lines == t._ledger()
 
 
 def test_drawmaha_draws_after_the_flop():

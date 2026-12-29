@@ -294,7 +294,7 @@ def test_what_the_host_picks_is_dealt(dice, each, dealt, name):
     check_fields(t.events)
     balanced(t)
     lines, wrong = replay(t.events)
-    assert not wrong and lines == view(t)["ledger"]
+    assert not wrong and lines == t._ledger()
 
 
 def test_the_number_of_cards_is_public_and_the_cards_are_not():

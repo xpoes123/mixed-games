@@ -523,7 +523,9 @@ async def leave(w: World) -> str:
     a, b, c = await w.table("Maya", "Leo", "Priya")
     await open_panel(b, "Settings")
     await b.button("Leave table").click()
-    await b.page.get_by_role("dialog", name="Leave the table?").get_by_role("button", name="Leave", exact=True).click()
+    box = b.page.get_by_role("dialog", name="Leave the table?")
+    await expect(box.get_by_role("button", name="Leave after this hand")).to_be_visible()
+    await box.get_by_role("button", name="Leave now and fold").click()
     await expect(b.page.get_by_role("heading", name="You left the table")).to_be_visible()
     await w.play([a, c], 1)
     await a.until("Leo to be gone", lambda s: all(p["name"] != "Leo" or p["left"] for p in s["people"]))
@@ -672,7 +674,9 @@ async def alone(w: World) -> str:
     hand = a.state["hand"]["hand"]
     await open_panel(b, "Settings")
     await b.button("Leave table").click()
-    await b.page.get_by_role("dialog", name="Leave the table?").get_by_role("button", name="Leave", exact=True).click()
+    box = b.page.get_by_role("dialog", name="Leave the table?")
+    await expect(box.get_by_role("button", name="Leave after this hand")).to_be_visible()
+    await box.get_by_role("button", name="Leave now and fold").click()
     await expect(b.page.get_by_role("heading", name="You left the table")).to_be_visible()
     end = time.monotonic() + 20
     while (h := a.state["hand"]) and not h["done"]:
@@ -714,7 +718,7 @@ async def watching(w: World) -> str:
     await c.until("the table", lambda s: s["you"].get("watching"))
 
     async def outside() -> None:
-        assert not c.cards() and "ledger" not in c.state and await c.page.locator(".card.mine").count() == 0, "a watcher has something of their own"
+        assert not c.cards() and all("side" not in r for r in c.state["ledger"]) and await c.page.locator(".card.mine").count() == 0, "a watcher has something of their own"
         await expect(c.button("Stop watching")).to_be_visible()
         await expect(c.page.locator(BAR)).to_be_hidden()
 
@@ -752,7 +756,7 @@ async def watching(w: World) -> str:
     await shot(c, "7-asked")
     await w.notice(a, "Ines, who is watching, wants a seat", "Approve")
     await c.until("a seat", lambda s: s["you"].get("seat") == 2)
-    playing = asyncio.create_task(w.play([a, b], 2))  # Ines never acts, and gives the seat up as soon as there are cards
+    playing = asyncio.create_task(w.play([a, b], 2))  # Ines says as soon as there are cards that she gives the seat up
     try:
         await c.until("cards", lambda s: s["hand"] and len(c.cards()) == 2, 40)
         await shot(c, "8-seated")
@@ -762,9 +766,14 @@ async def watching(w: World) -> str:
         await asyncio.sleep(.4)
         await shot(c, "9-leave-or-watch")
         await c.button("Leave the seat and watch").last.click()
-        await c.until("to watch again", lambda s: s["you"].get("watching"))
+        await c.until("to be on the way out when the hand is over", lambda s: s["you"].get("going") == "watch" or s["you"].get("watching"))
         await c.page.keyboard.press("Escape")
         await c.page.keyboard.press("Escape")
+        end = time.monotonic() + 60
+        while not c.state["you"].get("watching"):  # she plays this hand to its end
+            assert time.monotonic() < end, "she does not get up when the hand is over"
+            await c.act()
+            await asyncio.sleep(.05)
         await outside()
         await playing
     finally:

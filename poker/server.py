@@ -504,6 +504,8 @@ class Server:
                 p = room.table.people.get(pid)
                 state = self._bot_state(room, pid, now) if p and p.token else None
                 question = state and bots.asked(state)
+                if not question and room.bots.get(pid, ("",))[0][:1] == ("choose",):
+                    room.bots.pop(pid)[1].cancel()  # without a limit the next question for a game reads the same as this one
                 if not question or question == room.bots.get(pid, (None,))[0]:
                     continue
                 wait = bots.delay(state, self.rng) * self.config.bot_pace
