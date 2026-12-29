@@ -13,17 +13,17 @@ SIZES.update({"360x560": (360, 560), "390x664": (390, 664), "740x360": (740, 360
 LOTS = ["auction", "auctionplo"]
 GAMES = ["pineapple", "plo", "plo5", "plo6", "sohe", "sobacc", "sojack", "sodraw", "sodrawbacc", "tictac", "tesseract", "drawmaha", "drawmaha49", "pass49", "omahabac", "omahajack", "drawmabacc", "drawmajack", "tictacbacc"]
 BID = re.compile("^(Bid|No bid)")
-COVERED = """()=>{const out=[],lines=[...document.querySelectorAll('.made.first')],inView=e=>e.checkVisibility({opacityProperty:true});
-for(const l of lines){const d=document.createRange();d.selectNodeContents(l);const a=d.getBoundingClientRect();if(!inView(l))out.push('hidden');if(a.height>38)out.push('three lines: '+l.textContent);if(a.left<4||a.right>innerWidth-4)out.push('cut: '+l.textContent);
-for(const e of document.querySelectorAll('.seat:not(.empty) .plate,.card,.bar button,.later button,.later label,#top button,.tag:not(:empty),.bar .size,.bar input,.pot span,.msg.on span,.dealer')){const b=e.getBoundingClientRect();
-if(inView(e)&&b.width&&a.left<b.right-1&&b.left<a.right-1&&a.top<b.bottom-1&&b.top<a.bottom-1)out.push(l.textContent.slice(0,20)+' on '+e.className+' '+e.textContent.slice(0,12))}}return out}"""
+COVERED = """()=>{const out=[],lines=[...document.querySelectorAll('.made.first,.notice.first p')],inView=e=>e.checkVisibility({opacityProperty:true});
+for(const l of lines){const d=document.createRange();d.selectNodeContents(l);const a=d.getBoundingClientRect();if(!inView(l))out.push('hidden');if(l.matches('.made')&&a.height>38)out.push('three lines: '+l.textContent);if(a.left<4||a.right>innerWidth-4)out.push('cut: '+l.textContent);if(l.matches('p')&&l.scrollHeight>l.clientHeight+1)out.push('cut: '+l.textContent);
+for(const e of document.querySelectorAll('.seat:not(.empty) .plate,.card,.bar button,.later button,.later label,#top button,.tag:not(:empty),.bar .size,.bar input,.pot span,.msg.on span,.dealer')){const b=e.getBoundingClientRect(),by=e.matches('.later button')?7:1;/* its words begin that far in */
+if(inView(e)&&b.width&&a.left<b.right-1&&b.left<a.right-1&&a.top<b.bottom-by&&b.top<a.bottom-1)out.push(l.textContent.slice(0,20)+' on '+e.className+' '+e.textContent.slice(0,12))}}return out}"""
 
 
 def check(pw, size):
     bad = []
     p = Browser(pw, size, mobile=int(size.split("x")[0]) < 900)
     p.g.set_default_timeout(8000)
-    g, first = p.g, p.g.locator(".made.first")
+    g, first = p.g, p.g.locator(".made.first, .notice.first")
 
     def need(ok, what):
         ok or bad.append(what)

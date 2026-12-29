@@ -832,8 +832,8 @@ function noticesFor(s, lines) {
 setInterval(() => { if (room?.told?.requests?.length) { drawNotices(room.told); room.panel.update({ ...room.told, now: room.clock.now() }); } }, 30_000); // how long ago they asked
 function drawNotices(s) {
   const box = $("notices"), old = new Map([...box.children].map((n) => [n.id, n]));
-  const news = room.news.line(s), first = s.ofc ? null : room.first.get(s), list = [...noticesFor(s, !s.hand && first), ...(news ? [news] : [])]; // the rows of open-face say it themselves
-  room.table.intro(first && s.hand ? inShort(s.hand.game) : ""); // beside your cards, whatever else is said up here
+  const news = room.news.line(s), first = s.ofc ? null : room.first.get(s), beside = s.hand && !s.hand.auction, list = [...noticesFor(s, !beside && first), ...(news ? [news] : [])]; // the rows of open-face say it themselves
+  room.table.intro(first && beside ? inShort(s.hand.game) : ""); // beside your cards, whatever else is said up here. On a phone the bids of an auction lie there
   const nodes = list.map((n) => {
     const shape = JSON.stringify([n.words, n.under, n.actions.map((a) => a[0])]), id = `n-${n.key}`, was = old.get(id);
     if (was?.shape === shape) return was;
