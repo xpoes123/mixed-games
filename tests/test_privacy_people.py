@@ -84,7 +84,7 @@ def test_host_commands_from_everyone_else(s):
             assert priya.send(kind, **fields)["error"] == "forbidden", kind
     assert json.dumps(s.room(host.code).table.dump(), sort_keys=True) == before
     assert not set(leo.state["you"]["can"]) & (HOST | APPROVER | PAUSER)
-    assert set(priya.state["you"]["can"]) == MEMBER | APPROVER
+    assert set(priya.state["you"]["can"]) == (MEMBER | APPROVER) - {"rabbit"}  # no hand yet, so nothing to hunt
     assert "requests" not in leo.state and "pin_locked" not in leo.state and not {"merged", "credits", "comes_back"} & set(leo.state) and "merged" in host.state
     assert "requests" in priya.state and "pin_locked" not in priya.state and not {"merged", "credits", "comes_back"} & set(priya.state)
     # and the co-host's do work (rebuy_answer: see test_ledger.py)

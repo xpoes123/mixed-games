@@ -1558,7 +1558,7 @@ def passes(a):
 
 
 def felt(a):
-    """The name of the game printed on the cloth: right in every game, readable on every felt in every colour, white for a moment when the game changes."""
+    """The name of the game printed on the cloth: right in every game, readable on every felt in every colour, white for the hand in which the game changes."""
     name, out, _ = a
     bad = []
     with sync_playwright() as pw:
@@ -1573,8 +1573,10 @@ def felt(a):
             if ev(color) != "rgb(255, 255, 255)": bad.append(f"{game}: a new game is not shown in white: {ev(color)}")
             if game == "omahajack": g.screenshot(path=f"{out}/{name}-felt-new-game.png")
             g.wait_for_timeout(4200)
-            if ev(color) != quiet: bad.append(f"{game}: the name does not settle: {ev(color)}")
             bad += [f"{game}: {x}" for x in ev(SAME, v) + ev(MEASURE, v)]
+            while s.t.hand: s.passive()
+            s.next(); s.version += 1; p.give(s.view()); g.wait_for_timeout(2500)
+            if ev(color) != quiet: bad.append(f"{game}: the name is not quiet again in the next hand: {ev(color)}")
         for cloth, colour, ratio in ev(CONTRAST):
             if ratio < 3: bad.append(f"{cloth} in {colour}: the name is hard to read, contrast {ratio:.1f}")
         g.screenshot(path=f"{out}/{name}-felt.png")
