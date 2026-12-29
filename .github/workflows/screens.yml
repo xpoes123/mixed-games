@@ -19,6 +19,7 @@ jobs:
       contents: read
     strategy:
       fail-fast: false
+      max-parallel: 14  # twenty jobs run at a time for all of the repository: leaves room for tests.yml, which is the one that somebody waits for
       matrix:
         part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
         own: [""]

@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5, 6]
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -32,11 +32,11 @@ jobs:
         with:
           node-version: "22"
       - run: |
-          pip install --only-binary=:all: --no-deps -r deploy/constraints.txt && pip install pytest==9.2.0 pytest-xdist==3.9.0
+          pip install --only-binary=:all: --no-deps -r deploy/constraints.txt -r deploy/test-constraints.txt
       - run: python -m pytest -q -n 4 --dist loadgroup --no-loadscope-reorder
         env:
           PYTHONPATH: ${{ github.workspace }}
-          POKER_SHARD: ${{ matrix.part }}/6
+          POKER_SHARD: ${{ matrix.part }}/3
 
   browsers:
     runs-on: ubuntu-24.04
