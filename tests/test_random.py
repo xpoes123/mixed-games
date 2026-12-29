@@ -180,7 +180,7 @@ def test_every_time_draws_every_time_and_never_the_same_twice():
         assert all(a != b for a, b in zip(mine, mine[1:]))
     balanced(t)
     lines, wrong = replay(t.events)
-    assert not wrong and lines == view(t, now=now)["ledger"]
+    assert not wrong and lines == t._ledger()
     check_fields(t.events)
 
 

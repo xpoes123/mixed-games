@@ -175,7 +175,7 @@ def test_who_sees_the_results():
     assert [r["name"] for r in left["ledger"] if r["person"] in left["you"]] == ["P3"] and left["ledger"] == seen(t)["ledger"]
     assert stranger == watching == t.status_for(None, now)["done"] == {"at": left["at"]}
     theirs = t.watch_view(w.id, now)
-    assert theirs["done"] == {"at": left["at"], "over": True, "next": False} and "ledger" not in theirs
+    assert theirs["done"] == {"at": left["at"], "over": True, "next": False} and theirs["ledger"] == [{k: v for k, v in x.items() if k != "side"} for x in seen(t)["ledger"]]  # as all evening; the door still tells them nothing
     assert code(t.watch_command, w.id, {"type": "ask_seat"}, now) == "done" and "ask_seat" not in theirs["you"]["can"]
 
 

@@ -600,7 +600,7 @@ export function mountPanel(root, { send, code, keys }) {
   };
   const back = button("Your turn. Back to the table", () => close(), "btn white turn");
   const grip = el("div", { class: "grip" }), name = el("h2");
-  const up = button("Back", () => open(state?.ledger ? "ledger" : "players"), "goback"); // from the log
+  const up = button("Back", () => open("ledger"), "goback"); // from the log
   const shutter = button("", () => close(), "icon");
   shutter.setAttribute("aria-label", "Close panel");
   shutter.append(icon("close"));
@@ -641,8 +641,6 @@ export function mountPanel(root, { send, code, keys }) {
   }
   function draw() {
     if (!state) return;
-    tabs.ledger.hidden = !state.ledger;
-    if (!state.ledger && tab === "ledger") { tab = "players"; return show(); }
     const last = state.chat.at(-1)?.at || 0;
     if (seenChat === null || !shut && tab === "chat") seenChat = last;
     const wishes = state.you.can.includes("docket") ? wanted(state) : 0; // the host is told once, by the dot
@@ -711,10 +709,10 @@ function quickRow(send, code, now) {
 function playersView(send, code, now, log) {
   const waiting = el("div", { class: "rows" }), people = el("div", { class: "rows" });
   const head = el("h3", {}, "Asking for a seat"), count = el("h3");
-  const quick = quickRow(send, code, now), logRow = lineRow("Table log", log), friends = button("New table with friends", () => leavePractice(send), "btn wide");
+  const quick = quickRow(send, code, now), friends = button("New table with friends", () => leavePractice(send), "btn wide");
   const note = el("p", { class: "note" }, "Friends open the link and ask for a seat. Nobody sits down until the host approves.");
   const eyes = el("h3"), watchers = el("div", { class: "rows" });
-  const node = el("div", {}, quick.node, head, waiting, count, people, eyes, watchers, note, friends, logRow.node);
+  const node = el("div", {}, quick.node, head, waiting, count, people, eyes, watchers, note, friends);
 
   function request(first) {
     const name = el("b"), about = el("p", { class: "note" }), info = el("p", { class: "note" });
@@ -892,7 +890,6 @@ function playersView(send, code, now, log) {
       text(count, s.table.practice ? "Players" : `${s.people.length} of 6 seats taken`);
       note.hidden = !!s.table.practice;
       quick.update(s);
-      logRow.node.hidden = !!s.ledger; // who plays has it below the ledger
       friends.hidden = !s.table.practice;
       keyed(people, s.people, (p) => p.id, person);
     },
@@ -929,7 +926,7 @@ function ledgerView(send, now, log) {
     return { node: el("tr", {}, cells), set(next) {
       r = next;
       const s = now(), rake = r.person === "rake"; // nobody's: no plus, and no colour
-      (rake ? ["Rake", "", "", num(r.net)] : [r.left ? `${r.name} (left)` : r.name, num(r.bought_in), num(r.stack), signed(r.net)]).forEach((v, i) => text(i ? cells[i] : name, v));
+      (rake ? ["Rake", "", "", num(r.net)] : [r.mine ? `${r.name} (you)` : r.left ? `${r.name} (left)` : r.name, num(r.bought_in), num(r.stack), signed(r.net)]).forEach((v, i) => text(i ? cells[i] : name, v));
       if (r.side) { text(side, `${num(r.side)} from bankroll`); joined.before(side); } else side.remove();
       const ask = r.left && r.person !== "earlier" && !rake && s.you.can.includes("merge") && !s.table.practice && !s.people.some((p) => p.id === r.person);
       if (ask === !same.parentNode) ask ? name.after(same) : same.remove(); // not only hidden: a row says nothing but its numbers
@@ -946,6 +943,7 @@ function ledgerView(send, now, log) {
       keyed(tops, s.bankrolls || [], (r) => r.person, () => bankrollRow(send, now));
       const has = Array.isArray(s.ledger);
       table.hidden = share.hidden = even.hidden = !has;
+      if (s.you.watching && s.table.host !== s.you.id) even.hidden = true; // only to look at
       none.hidden = has;
       const all = ledgerSum(s.ledger || []);
       text(onTable, `${num(all.table)} on the table`);

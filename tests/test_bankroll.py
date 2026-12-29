@@ -404,9 +404,9 @@ def test_a_wild_evening(seed, monkeypatch):
         assert all(q["stack"] >= 0 for q in v["people"]) and all(n >= 0 for n in t.aside.values())
         if _ % 25 == 0:
             lines, wrong = replay(events)
-            assert not wrong and lines == v["ledger"], wrong
+            assert not wrong and lines == t._ledger(), wrong
     lines, wrong = replay(events)
-    assert not wrong and lines == view(t, now=now)["ledger"], wrong
+    assert not wrong and lines == t._ledger(), wrong
     check_fields(events)
     assert sorted(came) == sorted(int(x["text"].split(" of it from")[0].split()[-1].replace(",", "")) for x in said)
     assert debts > 3 and rounds > 5 and not voids

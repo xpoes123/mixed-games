@@ -723,7 +723,7 @@ async def watching(w: World) -> str:
     await c.until("the table", lambda s: s["you"].get("watching"))
 
     async def outside() -> None:
-        assert not c.cards() and "ledger" not in c.state and await c.page.locator(".card.mine").count() == 0, "a watcher has something of their own"
+        assert not c.cards() and all("side" not in r for r in c.state["ledger"]) and await c.page.locator(".card.mine").count() == 0, "a watcher has something of their own"
         await expect(c.button("Stop watching")).to_be_visible()
         await expect(c.page.locator(BAR)).to_be_hidden()
 

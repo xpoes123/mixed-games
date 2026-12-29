@@ -539,7 +539,7 @@ browser is `watching`, and connecting again brings them back. Name and PIN work 
 `requests` and the open `rebuys` and `bankrolls`; nothing else of the host's. `host` in the answer to a stranger is then their name.
 
 ### Watching
-Who watches uses the same socket and gets the same `state`, with `you` = `{"id", "name", "watching": true, "can": ["chat", "ask_seat", "move", "leave"], "asked": false, "back": null}` (`back` as in the answer to a stranger: what they left their seat with and will sit down with) and without what is for players: no `ledger`, `rebuys`, `bankrolls`, `requests`,
+Who watches uses the same socket and gets the same `state`, with `you` = `{"id", "name", "watching": true, "can": ["chat", "ask_seat", "move", "leave"], "asked": false, "back": null}` (`back` as in the answer to a stranger: what they left their seat with and will sit down with) with `ledger` (without `side`; `"mine": true` on a line of their own from before, which is the only place where that key stands), and without what is for players: no `rebuys`, `bankrolls`, `requests`,
 `pin_locked` or `legal`, and no `yours` anywhere. All cards that are not open to the whole table are `{"down": true}`. They may send only what `can` lists: `chat`, `move` and `leave` as above, and
 **`ask_seat`** `{"id": 45, "type": "ask_seat", "stack": 1000, "limit": 5000, "note": "one more hour"}`: the usual request for a seat, in the table's own unit, all three optional, and `sides`, the terms of `state.sides.asked` that the page has told them of. `you.asked` is `true` until it is answered. After a yes the next `state` on the
 same socket has `you.seat`. After a no they go on watching.

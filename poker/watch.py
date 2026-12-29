@@ -43,11 +43,19 @@ class WatchTable:
         if w.id == self.host:  # the tools and what they need, and nothing of a player's: no cards here either
             own = [kind for kind in sorted(HOST_TOOLS) if (not self.over or kind in AFTER) and (self.flips or not kind.startswith("flip_"))]
             view |= {**self._book_view(w, now), **self._tools_view(w, now)}
+            view["ledger"] = self._watch_ledger(w, view["ledger"])
             if view["done"]:
                 view["done"]["paid"] = self._paid_view()
+        else:  # what every player sees in the rows of the ledger, but not what came from a bankroll
+            view["ledger"] = self._watch_ledger(w, [{k: v for k, v in line.items() if k != "side"} for line in self._ledger()])
         return {**view, "you": {"id": w.id, "name": w.name, "watching": True, "can": [*(kind for kind in WATCH_COMMANDS if not self.over or kind in WATCH_AFTER), *own],
                                                  "asked": self._request_of(w.token) is not None,
                                                  "back": self._own_back(w.token)}}  # what they will sit down with, if they left with chips
+
+    def _watch_ledger(self, w: Watcher, lines: list[dict]) -> list[dict]:
+        """`mine`: from when they had a seat themselves. Only they are told."""
+        mine = {g["person"] for g in self._lines_of(w.token)} | {p.id for p in [self._still_in(w.token)] if p}
+        return [{**line, "mine": True} if line["person"] in mine else line for line in lines]
 
     def watch_command(self, watcher_id: str, raw: dict, now: float) -> dict:
         """The only way in for watchers. What is not in WATCH_COMMANDS is refused, whatever it is."""

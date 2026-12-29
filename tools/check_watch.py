@@ -56,7 +56,7 @@ def look(pw, size, out):
         found = (g.evaluate(MEASURE, v) if measure else []) + g.evaluate(SAME, v)
         if g.locator(".pills button:visible").all_inner_texts() != ["Ask for a seat", "Stop watching"]:
             found.append(f"buttons: {g.locator('.pills button:visible').all_inner_texts()}")
-        if g.locator(".bar button:visible, .later button:visible, .choose button:visible, .card.mine, .spot:visible, #nav-ledger:visible").count():
+        if g.locator(".bar button:visible, .later button:visible, .choose button:visible, .card.mine, .spot:visible").count():
             found.append("something is there for players only")
         if g.locator(".seat .n", has_text="You").count() or "You " in g.locator(".msg").inner_text():
             found.append("somebody is called You")
@@ -115,6 +115,10 @@ def beside(pw, size, out):
         g.keyboard.press("h")
     g.keyboard.press("p")
     shot("players")
+    g.keyboard.press("l")
+    shot("ledger")
+    if (seen := g.locator("#view-ledger button:visible").all_inner_texts())[:1] != ["Copy"] or len(seen) != 2:  # and the table log
+        bad.append(f"{size}: the ledger of who watches has the buttons {seen}")
     g.keyboard.press("s")
     shot("settings")
     if g.locator("#panel button:visible", has_text="Sit out").count() or g.locator("#panel button:visible", has_text="Leave table").count():
