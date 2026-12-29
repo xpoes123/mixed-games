@@ -1021,7 +1021,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   const call = mountCall(root, stage, {live: t => live(t), sound: () => snd.game(), over: () => baseNote()}), callOf = h => ({hand: h.hand, game: h.game, double: !!h.double, bomb: !!h.bomb, dice: !!h.by_dice, limit: switched(S, h), facts: factsOf(h)});
   const readCall = [() => { const ms = rush || H?.kind == 'flip' ? 0 : call.left(); if (ms) queue.unshift([() => {}, Math.max(20, ms)], readCall); }];
   function newHand(h, log) {
-    call.next(callOf(h), S, shortName(h.game, h.double));
+    call.next({...callOf(h), parts: !g.big && squared(h.game) && double(h) ? partsOf(h.game, {double: true})?.pot.map(x => x.replace(/ 1\/\d$/, '')).join(' + ') : ''}, S, shortName(h.game, h.double));
     const paid = new Map(); log.forEach(e => { if (['blind', 'straddle', 'ante', 'bring_in'].includes(e.type)) paid.set(e.seat, (paid.get(e.seat) || 0) + e.amount); });
     const won = h.done ? result(h)?.won : null; // a flip arrives finished
     return [[() => clearHand(), 250],

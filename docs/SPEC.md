@@ -357,6 +357,7 @@ who is not a member.
   - Out of time, away or gone: the server passes cards drawn by chance. Any rule for choosing them would tell the neighbour something about the hand.
   - You know what you passed and what you were given, and to and from whom; it is in your own hand history. Nobody else is told, also not who watches, who was shown somebody's cards or the logs. At the showdown only the final hands open.
   - All-in hands stay closed until the last pass, and running it twice is asked after it. In a flip nothing is passed. Eight players at most.
+- The short name of Tic Tac Drawmabacc is Tic Tac Draw Bacc: without the draw in it nobody expected one. On a phone two squares leave no room for the parts, so the call at the deal says them: "Omaha + Draw + Bacc".
 - Tic Tac Drawmabacc: Drawmabacc on the square. Five cards, pot limit: bet, four corners, bet, the draw, four edges, bet, the centre, bet. A third each for the best two cards with one line, the five cards
   held, and baccarat with the three cards that line hand leaves. Nobody can be bust. Never run twice, six players at most.
 - Draw in these five games: once, after the betting on the flop or the corners, in turn from the left of the button, also all in. A single card may be taken open: keep it, or refuse it for a final one

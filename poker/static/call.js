@@ -18,13 +18,13 @@ export function difference(a, b) {
   return more.length > 1 || less.length > 1 ? "" : !less.length ? `Now also ${PARTS[more[0]]}` : !more.length ? `Now without ${PARTS[less[0]]}` : `Now ${PARTS[more[0]]}, not ${PARTS[less[0]]}`;
 }
 
-/** The two or three pieces of the call, or null when it is the same again. was, is: {game, double, bomb, limit, facts}. limit: said when it is another than in the hand before, unless the name says it. line: the last choice in the table's log. */
+/** The two or three pieces of the call, or null when it is the same again. was, is: {game, double, bomb, limit, facts}. limit: said when it is another than in the hand before, unless the name says it. parts: what the pot is split into, where the felt has no room for it: always said. line: the last choice in the table's log. */
 export function wordsOf(was, is, line, me, known, name = "") {
   if (!is.limit && (was ? was.game === is.game && was.double === is.double && (!is.bomb || was.bomb) && (!is.dice || was.dice) : !line)) return null;
   const [, who, chance] = line?.match(/^(.+) chose (a random game: )?/) || [], split = is.facts.parts.length > 1;
   const over = who ? `${who === me ? "You" : who} picked${chance ? " random" : ""}` : line?.startsWith("Random game: ") ? "Random game" : "Now";
   const news = !was || was.game === is.game ? "" : difference(was.facts, is.facts), rule = known || was?.game === is.game ? "" : firstLines(is.game)?.at(split || is.facts.board ? -1 : 0) || "";
-  const about = news || rule.replace(/\.$/, "");
+  const about = is.parts || news || rule.replace(/\.$/, "");
   return { over, extra: [!name.toLowerCase().includes(is.limit?.toLowerCase()) && is.limit, is.double ? "Two boards" : was?.double && was.game === is.game && "One board", is.bomb && (is.dice ? "dice bomb" : "bomb pot")].filter(Boolean).join(", ").toLowerCase().replace(/^./, (x) => x.toUpperCase()), about };
 }
 
@@ -61,6 +61,7 @@ export function mountCall(root, stage, { live, sound, over }) {
       if (!plan || missed) return void (plan = null);
       if (root.classList.contains("drawing")) return void (timer = setTimeout(() => this.show(), 40)); // the names of a random game still run by
       [plan.over, plan.name, plan.extra, plan.about].forEach((t, i) => { box.children[i].textContent = t; box.children[i].hidden = !t; });
+      box.children[1].classList.toggle("long", plan.name.length > 16);
       box.hidden = false;
       root.classList.add("calling");
       until = performance.now() + plan.ms;
