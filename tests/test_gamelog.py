@@ -41,7 +41,7 @@ FIELDS = {
     "flip": {"amount", "by", "vote", "of", "game"}, "flip_ask": {"amount", "of"}, "flip_ok": {"by"}, "flip_join": {"person", "yes"}, "flip_off": {"by"},
     "choice": {"person", "game", "bomb", "double", "by"}, "roll": {"number", "person", "call", "roll", "picked"},
     "deal": {"number", "hand", "game", "flip", "bomb", "by_dice", "double", "straddle", "button", "stakes", "players"}, "street": {"number", "name", "run"}, "runs": {"number", "count", "by"},
-    "sweat": {"number", "person", "to"}, "sell": {"number", "person", "amount", "cards"}, "see_ask": {"number", "person", "to", "amount", "cards"}, "see": {"number", "person", "payer", "amount", "cards"},
+    "sweat": {"number", "person", "to"}, "sell": {"number", "person", "amount", "cards"}, "show_now": {"number", "person", "cards"}, "see_ask": {"number", "person", "to", "amount", "cards"}, "see": {"number", "person", "payer", "amount", "cards"},
     "stand_in": {"number", "person", "to"},
     "act": {"number", "seat", "person", "action", "amount", "count", "by"},
     "end": {"number", "hand", "pots", "wins", "rake", "players"}, "void": {"number", "hand"},

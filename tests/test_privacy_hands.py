@@ -218,19 +218,31 @@ class Referee:
         monkeypatch.setattr(table_mod.Table, "_do_see_answer", see)
         do_pay = table_mod.Table._do_sell_pay
 
-        def pay(t, p, m, now):
-            q, x = t.people[m.person], t._sells().get(m.person)
+        def opened(t, q, do):
+            """What one card more, laid open by `do`, allows. Returns the place and its index in their own hand."""
             before = set(t.seen["open"].get(str(q.seat), []))
-            do_pay(t, p, m, now)
+            do()
             [place] = set(t.seen["open"][str(q.seat)]) - before
-            assert x["card"] in (None, place), "another card than the one on offer"
-            own = next(s for s in t.hand.view(q.seat)["players"] if s["seat"] == q.seat)["cards"]
-            card = own[t.seen["order"][str(q.seat)][place]]
+            own, index = next(s for s in t.hand.view(q.seat)["players"] if s["seat"] == q.seat)["cards"], t.seen["order"][str(q.seat)][place]
+            card = own[index]
             self.bought.setdefault(t.hand_id, {}).setdefault(q.seat, {})[card["card"], moves_of(t.hand.view(None), q.seat)] = t.hand.turn, True
             self.shown[t.hand_id].setdefault(q.seat, set()).update({card["salt"]} | {c["salt"] for c in own if c["visible"]})  # what they drew face up is named with it afterwards
             self.since[t.hand_id].setdefault(card["salt"], t.hand.turn)
+            return place, index
+
+        def pay(t, p, m, now):
+            x = t._sells().get(m.person)
+            place, _ = opened(t, t.people[m.person], lambda: do_pay(t, p, m, now))
+            assert x["card"] in (None, place), "another card than the one on offer"
+
+        do_now = table_mod.Table._do_show_now
+
+        def free(t, p, m, now):
+            _, index = opened(t, p, lambda: do_now(t, p, m, now))
+            assert m.card in (None, index), "another card than the one they chose"
 
         monkeypatch.setattr(table_mod.Table, "_do_sell_pay", pay)
+        monkeypatch.setattr(table_mod.Table, "_do_show_now", free)
         tell = Server._tell
 
         def told(server, room, *rest):
@@ -603,7 +615,7 @@ class Referee:
         assert m["see"] is None or set(m["see"]) == {"by", "to", "amount", "card", "until"} | ({"no", "yours"} if m["see"]["to"] == m["you"]["id"] else set()), "only its owner knows of an answer"
         for x in m["sells"]:  # what is on offer: a place at most. Which card it is only its owner knows
             assert set(x) - ({"yours"} if x["person"] == m["you"]["id"] else {"pay"}) == {"person", "n", "amount", "card"} and type(x["card"]) in (int, type(None)) and type(x.get("yours")) in (int, type(None))
-        assert m["you"].get("sell") is None or set(m["you"]["sell"]) == {"no", "at", "cards"} and all(type(k) is int for k in m["you"]["sell"]["cards"])
+        assert m["you"].get("sell") is None or set(m["you"]["sell"]) == {"no", "at", "cards", "changes"} and type(m["you"]["sell"]["changes"]) is int and all(type(k) is int for k in m["you"]["sell"]["cards"])
         # Red or black: only your own pick, and of the others who won, once the flop lies.
         flop = m["hand"] and not m["hand"]["done"] and len(m["hand"]["board"]) >= 3
         assert m["red_black"] is None or flop and set(m["red_black"]) == {"colour", "wins"} and all(set(x) == {"person", "name", "amount"} for x in m["red_black"]["wins"])
@@ -728,6 +740,13 @@ def play_hand(ref, players, mood, rng, draw=None):
             offer = next(x for x in p.state["sells"] if x["person"] == q.id)
             assert p.send("sell_pay", hand=hand["hand"], person=q.id, n=offer["n"]).get("ok")
             wait_for(lambda: all(len(y.state["shown"].get(seat, [])) > had and not any(x["person"] == q.id for x in y.state["sells"]) for y in players))
+            continue
+        if rng.random() < .1 and (may := [q for q in players if (x := q.state["you"].get("sell")) and not x["no"]]):  # somebody shows a card for nothing
+            q = rng.choice(may)
+            seat, mine = str(q.state["you"]["seat"]), q.state["you"]["sell"]
+            had = len(q.state["shown"].get(seat, []))
+            assert q.send("show_now", hand=hand["hand"], card=rng.choice([None, *mine["cards"]]), changes=mine["changes"]).get("ok")
+            wait_for(lambda: all(len(y.state["shown"].get(seat, [])) > had for y in players))
             continue
         p = actor(players)
         legal = p.state["legal"]
