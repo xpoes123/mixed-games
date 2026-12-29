@@ -1,10 +1,10 @@
-// The JSON hand format, versions 1 to 23: docs/HANDS.md. Same checks and same messages as poker/handfile.py.
+// The JSON hand format, versions 1 to 24: docs/HANDS.md. Same checks and same messages as poker/handfile.py.
 // Imported text is untrusted: everything returned is rebuilt field by field, and unknown fields are refused.
 import { byNumber, byStack, rakeShares } from "./ending.js";
-import { MIX, recipeOf, rulesOf, titleOf } from "./recipes.js";
+import { MIX, recipeOf, rulesOf, seatsOver, titleOf } from "./recipes.js";
 
 export const VERSION = 1; // what is written, unless the hand needs a newer word. 2: a board run twice. 3: draws in turn, open cards, HANDS_3. 4: bomb pots. 5: three parts. 6: HANDS_6. 7: discard. 8: cents. 9: straddles. 10: split. 11: two boards all along. 12: HANDS_12. 13: HANDS_13. 14: HANDS_14. 15: not used any more. 16: pass. 17: rake. 18: an auction. 19: a die. 20: HANDS_20, four parts. 21: HANDS_21. 23: dice bombs
-const VERSIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
+const VERSIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24];
 export const LIMITS = { bytes: 8388608, hands: 2000, actions: 500, seats: 10, chips: 1000000000000, name: 40 };
 
 const NUMBERS = ["pay", "cards", "both"]; // what the dice of a dice bomb say
@@ -256,9 +256,9 @@ function numbered(i, run) {
 
 /** Shape only. Gives a clean copy with the fields in the documented order. */
 function read(o) {
-  fields(o, "hand", ["v", "game", "stakes", "button", "me", "seats", "complete", "actions", "results"], ["id", "at", "bomb", "by_dice", "cents"]);
-  if (!VERSIONS.includes(o.v)) fail("hand: only versions 1 to 23 can be read");
-  if (Object.hasOwn(o, "bomb") && o.v < 4 || Object.hasOwn(o, "cents") && o.v < 8 || Object.hasOwn(o, "by_dice") && o.v < 23) fail("hand: unknown field");
+  fields(o, "hand", ["v", "game", "stakes", "button", "me", "seats", "complete", "actions", "results"], ["id", "at", "bomb", "by_dice", "places", "cents"]);
+  if (!VERSIONS.includes(o.v)) fail("hand: only versions 1 to 24 can be read");
+  if (Object.hasOwn(o, "bomb") && o.v < 4 || Object.hasOwn(o, "cents") && o.v < 8 || Object.hasOwn(o, "by_dice") && o.v < 23 || Object.hasOwn(o, "places") && o.v < 24) fail("hand: unknown field");
   const h = { v: o.v };
   if (Object.hasOwn(o, "id")) h.id = matches(o.id, "id", /^[A-Za-z0-9_-]{1,40}$/, "must be 1 to 40 letters, digits, - or _");
   if (Object.hasOwn(o, "at")) h.at = int(o.at, "at", 0, 8640000000000000);
@@ -278,6 +278,10 @@ function read(o) {
     if (d.kind !== "pay" && (String(g.hands) !== "high" || g.streets.some((s, i) => s.deal !== (i ? "" : "dd") || s.draw) || g.lots)) fail("by_dice: only Hold'em has cards by number");
     h.by_dice = { kind: d.kind, numbers: list(d.numbers, "by_dice.numbers", 2, LIMITS.seats).map((n) => int(n, "by_dice.numbers", 1, 6)) };
   }
+  if (Object.hasOwn(o, "places")) { // only written when the cards do not go to the next player on the left
+    h.places = int(o.places, "places", 2, 9);
+    if (!h.game.streets.some((s) => pickOf(s.draw) === "pass")) fail("places: nothing is passed in this game");
+  }
   if (Object.hasOwn(o, "cents")) h.cents = bool(o.cents, "cents") || fail("cents: must be true or left out"); // only written when it is so
   h.button = int(o.button, "button", 0, 9);
   h.me = o.me === null ? null : int(o.me, "me", 0, 9);
@@ -287,6 +291,7 @@ function read(o) {
     return { seat: int(s.seat, `${path}.seat`, 0, 9), name: text(s.name, `${path}.name`, LIMITS.name),
       stack: int(s.stack, `${path}.stack`, 1, LIMITS.chips) };
   });
+  if (h.places >= h.seats.length) fail("places: must be less than the number of seats");
   if (h.by_dice) {
     const { kind, numbers } = h.by_dice;
     if (numbers.length !== h.seats.length) fail("by_dice.numbers: must have one for each seat");
@@ -709,7 +714,7 @@ class Table {
     }
   }
 
-  /** Everybody chooses before any card moves; in a file they say so from the left of the button. Then all of them go to the next player still in. */
+  /** Everybody chooses before any card moves; in a file they say so from the left of the button. Then all of them go so many places to the left as seatsOver() says. */
   passOn(p, cards, count) {
     if (cards.length !== count) fail(`${count} card${count > 1 ? "s" : ""} must be passed here`);
     const chosen = [];
@@ -732,7 +737,8 @@ class Table {
       for (const c of q.cards) if (c.card !== null) this.loose.add(c.card); // any of the others may have gone
       q.cards = q.cards.slice(gone.filter((c) => c === null).length).map(() => ({ card: null, up: false }));
     }
-    this.passing.forEach(([, gone], k) => this.passing[(k + 1) % this.passing.length][0].cards.push(...gone.map((c) => c || { card: null, up: false })));
+    const far = seatsOver(this.hand.places, this.passing.length);
+    this.passing.forEach(([, gone], k) => this.passing[(k + far) % this.passing.length][0].cards.push(...gone.map((c) => c || { card: null, up: false })));
     this.passing = [];
   }
 
@@ -954,7 +960,7 @@ export function parse(source) {
     all = [data];
     if (data !== null && typeof data === "object" && !Array.isArray(data) && Object.hasOwn(data, "hands")) {
       fields(data, "file", ["v", "hands"]);
-      if (!VERSIONS.includes(data.v)) fail("file: only versions 1 to 23 can be read");
+      if (!VERSIONS.includes(data.v)) fail("file: only versions 1 to 24 can be read");
       all = list(data.hands, "hands", 1, LIMITS.hands);
     }
   } catch (e) {
@@ -1044,11 +1050,11 @@ export function fromRecord(rec) {
   const antes = new Map(rec.kind === "flip" ? (rec.log || []).filter((e) => e.type === "ante").map((e) => [e.seat, e.amount]) : []), flip = Math.max(0, ...antes.values());
   const boards = rec.boards ? rec.boards.map(faces) : [faces(rec.board)];
   const hand = { v: Math.max(rec.cents ? 8 : 0, rec.log?.some((e) => e.type === "straddle") ? 9 : 0, rec.rake ? 17 : 0, game.lots ? 18 : 0, GAMES.has(rec.game) ? 0 : 22, ...game.streets.map((s) => (s.draw === "die" ? 19 : pickOf(s.draw) ? PICKS[pickOf(s.draw)][1] : 0)),
-    ...ALL.slice(1).map(([since, kinds]) => (game.hands.some((h) => kinds.includes(h)) ? since : 0)), game.boards ? 11 : 0, game.hands.length > 2 ? 5 : 0, rec.bomb ? 4 : 0, rec.by_dice ? 23 : 0, newWords(game) ? 3 : 0, boards.length) };
+    ...ALL.slice(1).map(([since, kinds]) => (game.hands.some((h) => kinds.includes(h)) ? since : 0)), game.boards ? 11 : 0, game.hands.length > 2 ? 5 : 0, rec.bomb ? 4 : 0, rec.by_dice ? 23 : 0, rec.places > 1 ? 24 : 0, newWords(game) ? 3 : 0, boards.length) };
   if (rec.id !== undefined && rec.id !== null) hand.id = rec.id;
   if (rec.at !== undefined && rec.at !== null) hand.at = rec.at;
   Object.assign(hand, {
-    game, stakes: { ...stakesFor(game, rec.stakes), ...(flip ? { ante: flip } : {}) }, ...(rec.bomb ? { bomb: rec.bomb } : {}), ...(rec.by_dice ? { by_dice: { kind: rec.by_dice.kind, numbers: people.map((p) => rec.by_dice.thrown.find((d) => d.seat === p.seat).n) } } : {}), ...(rec.cents ? { cents: true } : {}), button: rec.button, me,
+    game, stakes: { ...stakesFor(game, rec.stakes), ...(flip ? { ante: flip } : {}) }, ...(rec.bomb ? { bomb: rec.bomb } : {}), ...(rec.by_dice ? { by_dice: { kind: rec.by_dice.kind, numbers: people.map((p) => rec.by_dice.thrown.find((d) => d.seat === p.seat).n) } } : {}), ...(rec.places > 1 ? { places: rec.places } : {}), ...(rec.cents ? { cents: true } : {}), button: rec.button, me,
     seats: people.map((p) => ({ seat: p.seat, name: p.name, stack: antes.get(p.seat) || (p.stack_start ?? p.start) })), complete, actions: [],
     results: people.map((p) => ({ seat: p.seat, stack: 0 })),
   });

@@ -1,5 +1,5 @@
 [
-{"why": "other version", "file": "nlhe-side-pot", "edits": [["set", ["v"], 99]], "error": "hand: only versions 1 to 23 can be read", "at": null},
+{"why": "other version", "file": "nlhe-side-pot", "edits": [["set", ["v"], 99]], "error": "hand: only versions 1 to 24 can be read", "at": null},
 {"why": "cents before version 8", "file": "nlhe-side-pot", "edits": [["set", ["cents"], true]], "error": "hand: unknown field", "at": null},
 {"why": "a straddle before version 9", "file": "nlhe-straddle", "edits": [["set", ["v"], 8]], "error": "unknown type", "at": 3},
 {"why": "a straddle of another size", "file": "nlhe-straddle", "edits": [["set", ["actions", 2, "amount"], 30]], "error": "a straddle is twice the big blind, 20", "at": 3},
@@ -161,5 +161,10 @@
 {"why": "fewer dice after a gap", "file": "crayfish-double-gap", "edits": [["cut", ["actions", -1, "dice"]]], "error": "the dice do not continue those before", "at": 20},
 {"why": "three dice", "file": "crayfish-double-gap", "edits": [["set", ["actions", -1, "dice"], [1, 1, 2]]], "error": "the dice do not continue those before", "at": 20},
 {"why": "run twice", "file": "crayfish-double-gap", "edits": [["put", ["actions", 17], {"type": "run_twice"}]], "error": "a game with two boards is not run twice", "at": 18},
-{"why": "dice run twice", "file": "crayfish-dice", "edits": [["put", ["actions", 17], {"type": "run_twice"}]], "error": "a game with dice is not run twice", "at": 18}
+{"why": "dice run twice", "file": "crayfish-dice", "edits": [["put", ["actions", 17], {"type": "run_twice"}]], "error": "a game with dice is not run twice", "at": 18},
+{"why": "places before version 24", "file": "pass49-three-parts", "edits": [["set", ["places"], 2]], "error": "hand: unknown field", "at": null},
+{"why": "places in a game without a pass", "file": "nlhe-side-pot", "edits": [["set", ["v"], 24], ["set", ["places"], 2]], "error": "places: nothing is passed in this game", "at": null},
+{"why": "one place is left out", "file": "pass49-three-parts", "edits": [["set", ["v"], 24], ["set", ["places"], 1]], "error": "places: must be a whole number from 2 to 9", "at": null},
+{"why": "round to oneself", "file": "pass49-three-parts", "edits": [["set", ["v"], 24], ["set", ["places"], 3]], "error": "places: must be less than the number of seats", "at": null},
+{"why": "the cards went to somebody else", "file": "pass49-three-parts", "edits": [["set", ["v"], 24], ["set", ["places"], 2]], "error": "4h is already out", "at": 20}
 ]

@@ -20,7 +20,7 @@ import {mountOver, overText, switched} from './limits.js';
 import {mountOuts} from './outs.js';
 import {mountPeel, RATIO} from './peel.js';
 import {byDice, byNumber as cutPots, countOf, nets, paid, partsWon, rakeOf, rakeShares, tooFew} from './ending.js';
-import {gameOf, keyOf as gameKey, recipe, splitOf} from './recipes.js';
+import {gameOf, keyOf as gameKey, passesTo, passWords, recipe, splitOf} from './recipes.js';
 import {FIVE, partsHtml, partsOf, partsText} from './parts.js';
 import {FOUR, LINES, LINES4} from './review-worker.js';
 
@@ -117,7 +117,7 @@ function taskOf(game) {
   const L = apart(game); if (!L) return G(game).discard ? PICK.discard : null;
   const [n, what] = L; return {n, go: 'Split them', ask: `Pick ${TELL[n]} for ${what}`, mark: `${TELL[n]} cards for ${what}`, soon: true};
 }
-/* Passing: how many cards go to the left on which street. There everybody chooses at the same time, so it is nobody's turn. */
+/* Passing: how many cards everybody passes on which street. To whom: passesTo in recipes.js. There everybody chooses at the same time, so it is nobody's turn. */
 const PASS = {'first pass': 3, 'second pass': 2, 'third pass': 1}, AHEAD = {preflop: 'first pass', flop: 'second pass', corners: 'second pass', turn: 'third pass', edges: 'third pass', sides: 'third pass'};
 const noCards = street => street == 'draw' || street in PICK || street in PASS, choosing = h => !!h && (noCards(h.street) || auctioning(h));
 /* Split pots, in two to five equal parts, named as in wins[].half. draw: the best five you hold. points: what those add up to, and few: the fewest win. bacc and blackjack: what the three cards are worth that
@@ -656,7 +656,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   // How many cards they drew, until the hand ends. Not while the open card still waits for an answer.
   /** The label of the top seat on a phone stands right of its plate, and past the dealer button if that is there. */
   const aside = (p, on) => { on &&= !g.big && p.i == 3; p.el.classList.toggle('beside', on); p.el.classList.toggle('far', on && btnSeat == p.seat); };
-  const drew = (p, L) => { p.dw.classList.remove('best', 'own'); p.dw.textContent = !L?.length ? '' : L.some(Boolean) ? 'Drew ' + L.join(', ') : 'Stood pat'; if (!p.peek) aside(p, !!L?.length); /* below this plate are its cards */ };
+  const drew = (p, L, t) => { p.dw.classList.remove('best', 'own'); p.dw.textContent = t ? t : !L?.length ? '' : L.some(Boolean) ? 'Drew ' + L.join(', ') : 'Stood pat'; if (!p.peek) aside(p, !!L?.length); /* below this plate are its cards */ };
   /** What somebody bid, at the foot of the plate: the name stays, for this is a game of who has what. */
   const bidTag = (p, t) => { p.dw.classList.remove('best', 'own'); p.dw.textContent = t || ''; aside(p, true); };
   function rest(p) { clearTimeout(p.tm); p.tm = 0; const t = p.word || p.name; p.nm.textContent = t; p.nm.classList.toggle('say', !!p.word); }
@@ -902,14 +902,14 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   /** What you hold after each pass and what you know of it, worked back from the newest state: [{hand, gave, to}]. */
   const passes = h => { let hand = codes(h.players.find(p => p.seat == S.you.seat && p.person == S.you.id)?.cards || []); return (h.players.find(p => p.seat == S.you.seat)?.passed || []).toReversed().map(x => { const now = {...x, hand}; hand = [...hand.filter(c => !x.got.includes(c)), ...x.gave]; return now; }).reverse(); };
   const suited = L => [...L].sort(high).map(c => (c[0] == 'T' ? '10' : c[0]) + {s: '\u2660', h: '\u2665', d: '\u2666', c: '\u2663'}[c[1]]).join(' ');
-  /** Everybody's cards go to the next player at the same time, as backs. `L`: the entries of one pass, one for each player still in. */
+  /** Everybody's cards go to whom they are for at the same time, as backs. `L`: the entries of one pass, one for each player still in. */
   function passed(Q, h, L) {
     const round = h.log.slice(0, h.log.indexOf(L[0])).filter(e => e.type == 'street' && e.name in PASS).length - 1, mine = L.some(e => e.seat == S.you.seat) ? passes(h)[round] : null;
     const leaving = p => { // the cards that go: yours are known, so are those of somebody who shows you theirs
       const n = L[0].count, have = p.i ? p.peek ? codes(shownMe(p.seat) || []) : [] : mine?.hand || [], out = have.length && !have.includes(null) ? p.ce.filter(c => c.code && !have.includes(c.code)) : [];
       return out.length == n ? out : p.ce.slice(-n);
     };
-    Q.push([() => { for (const e of L) if (!P[e.seat].i) leaving(P[e.seat]).forEach(c => c.classList.remove('up', 'flat')); }, mine ? 170 : 0], [() => {
+    Q.push([() => { gets(); for (const e of L) if (!P[e.seat].i) leaving(P[e.seat]).forEach(c => c.classList.remove('up', 'flat')); }, mine ? 170 : 0], [() => {
       const go = new Map(L.map(e => [e.to, {from: P[e.seat], cards: leaving(P[e.seat])}])), all = [...go.values()].flatMap(x => x.cards);
       for (const [seat, {from, cards}] of go) {
         const p = P[seat], w = p.i ? g.sw : g.hw, own = !p.i && mine, codesNew = own ? [...mine.got] : p.peek ? codes(shownMe(p.seat) || []).filter(x => x && !p.ce.some(c => c.code == x)) : [];
@@ -1483,7 +1483,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     if (S.house && !later) return house.question();
     if (S.passing && H && !H.done) { // everybody at once
       const L = H.players.filter(p => p.ready === false); if (markable()) return task().ask;
-      return L.length && L.length < 3 && mine()?.ready ? `Waiting for ${L.map(p => nameOf(p.seat)).join(' and ')}` : mine()?.ready ? `Waiting for ${L.length} players` : PICK[H.street]?.all || `Everybody passes ${PASS[H.street]} to the left`;
+      return L.length && L.length < 3 && mine()?.ready ? `Waiting for ${L.map(p => nameOf(p.seat)).join(' and ')}` : mine()?.ready ? `Waiting for ${L.length} players` : PICK[H.street]?.all || passWords(PASS[H.street], H.places, H.players.filter(p => !p.folded).length);
     }
     if (auctioning(H)) return auction.question();
     if (turn?.legal.draw) return 'Pick cards to replace';
@@ -1524,13 +1524,19 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   const task = () => G(H?.game).pass ? passTask() : cutOf(H?.game) && G(H.game).draw && mine()?.split ? null : taskOf(H?.game); // what this game has you pick, other than a draw. After the split of one with a draw, the draw is next
   /** The pass that is on, or the next one: the cards can be marked while the betting runs. After the last one there is nothing to pick. */
   function passTask() {
-    const n = PASS[H.street] ? S.passing && PASS[H.street] /* over: only "run it twice?" is left on this street */ : PASS[AHEAD[H.street]], L = H.players.filter(p => !p.folded).map(p => p.seat).sort((a, b) => a - b), to = L.find(s => s > S.you.seat) ?? L[0], cards = n == 1 ? 'a card' : n + ' cards';
-    return {n: n || 0, go: `Pass ${n}`, ask: `Pick ${cards} for ${nameOf(to)}`, mark: `${cards} to pass`, soon: !!n};
+    const n = PASS[H.street] ? S.passing && PASS[H.street] /* over: only "run it twice?" is left on this street */ : PASS[AHEAD[H.street]], L = H.players.filter(p => !p.folded).map(p => p.seat).sort((a, b) => a - b), to = passesTo(S.you.seat, L, H.places), cards = n == 1 ? 'a card' : n + ' cards';
+    return {n: n || 0, to, go: `Pass ${n} to ${nameOf(to)}`, ask: `Pick ${cards} for ${nameOf(to)}`, mark: `${cards} to pass`, soon: !!n};
   }
   const markable = () => { const m = H && !H.done && (task() ? H.kind != 'flip' : G(H.game).draw) && (H.board.length > 2 || task()?.soon) && H.players.find(x => x.seat == S.you.seat && x.person == S.you.id); return !!m && !m.folded && !faded && (task() ? m.cards.length > 2 && !m.split && !m.ready && task().n > 0 : !m.drew.length); };
+  /** While you choose what to pass, the one who gets it is marked. */
+  function gets() {
+    if (!G(H?.game).pass) return; const {n, to} = S.passing && !queue && markable() ? task() : {};
+    for (const p of P) if (n && p.seat == to) drew(p, [n], `Gets ${n}`); else if (p.dw.textContent.startsWith('Gets ')) drew(p);
+  }
   let hinted = false;
   function hintMark() { if (hinted || queue || picking() || msg.t || !markable()) return; hinted = true; note(task() ? `Pick ${task().mark}` : g.big ? 'Click a card to mark it for the draw' : 'Tap cards to draw', 2600); msg.hint = true; words(); }
   function drawBtns() {
+    gets();
     if (task()) {
       const on = markable() && choosing(H) && (picking() || !ready && !(S.legal && sent == keyOf(S))), full = me().ce.filter(c => c.sel).length == task().n; $('.dr').hidden = !on; $('.dr').disabled = !full; $('.dr span').textContent = task().go; $('.dn').hidden = $('.keep').hidden = $('.swap').hidden = true; if (!queue) { msgBase = under(); if (!msg.t) baseNote(); } /* while steps run, theirs are the words */ return;
     }

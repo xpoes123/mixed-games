@@ -219,7 +219,7 @@ def test_every_game_that_can(game, bomb):
         assert view["name"] == GAMES[game]["name"] + ", double board" and view["double"] is True
         me = rng.choice([None, *seats])
         obj = hf.dump_hand(hand, me)
-        assert (obj["v"], obj["game"]["key"], obj["game"]["boards"]) == ({"pass49": 21, "drawmaha49": 13, "tictacbacc": 12, "sobacc": 20, "sojack": 20, "crayfish": 19}.get(game, 11), f"{game}_double", 2)
+        assert (obj["v"], obj["game"]["key"], obj["game"]["boards"]) == (24 if hand.places > 1 else {"pass49": 21, "drawmaha49": 13, "tictacbacc": 12, "sobacc": 20, "sojack": 20, "crayfish": 19}.get(game, 11), f"{game}_double", 2)
         assert fits(obj, SCHEMA, SCHEMA) and hf.loads(hf.dumps(obj)) == ([obj], []) and hf.compile_hand(obj).steps[-1]["stacks"] == hand.stacks()
         to_js.append((record(hand, start, me), obj))
         tally.update({"side pots": len({k[1] for k in got}) > 1, "fold": len(live) == 1, "shown": len(live) > 1})

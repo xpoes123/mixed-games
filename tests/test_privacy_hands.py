@@ -20,7 +20,7 @@ ALLOWED_KEYS = {
     "state": {"boot", "release", "updating", "last_round", "done", "news", "turn_id", "flip", "flip_next", "flip_by", "rabbit", "run_twice", "choosing", "rebuy_wait", "bid", "ledger", "rebuys", "bankrolls", "sweats", "type", "version", "now", "table", "you", "people", "watchers", "hand", "legal", "timer", "shown", "next_hand_at", "chat", "pays", "round", "squid", "winner", "sides", "streak", "house", "house_past",
               "history", "log", "peel", "requests", "pin_locked", "merged", "phones", "credits", "sides_said", "comes_back", "next_settings", "passing", "menu", "docket", "likes", "see", "waitlist", "full"},
     "hand": {"hand", "game", "name", "button", "turn", "to_act", "done", "street", "pot", "pots", "board", "boards", "players", "wins",
-             "seals", "log", "kind", "roll", "bomb", "double", "rake", "each", "bounty_card", "auction", "dice", "by_dice"},
+             "seals", "log", "kind", "roll", "bomb", "double", "rake", "each", "bounty_card", "auction", "dice", "by_dice", "places"},
     "by_dice": {"kind", "seals", "thrown"}, "by_die": {"seat", "n", "i", "salt"},
     "dice": {"seals", "thrown", "out"}, "die": {"n", "i", "salt"},
     "auction": {"phase", "most", "said", "bids", "tied", "lots", "deadline"},

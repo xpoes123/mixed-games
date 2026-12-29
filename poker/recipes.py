@@ -11,7 +11,7 @@ from pathlib import Path
 MIX = json.loads((Path(__file__).parent / "static/recipes.js").read_text().split("/* data */", 1)[1].split("/* end */", 1)[0])
 CARDS, BOARDS, STEPS, PARTS, LIMIT = (MIX[k] for k in ("cards", "board", "steps", "parts", "limit"))
 LONGEST = 40  # characters of a key
-PASSES = (3, 2, 1)  # how many cards go to the left before each time that board cards come
+PASSES = (3, 2, 1)  # how many cards everybody passes before each time that board cards come
 
 
 @dataclass(frozen=True)

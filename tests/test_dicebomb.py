@@ -180,7 +180,7 @@ def test_files_and_what_was_won_and_lost(kind, game):
         hand, me = random_play(kind, seed, game, ask_runs=twice, double=game == "nlhe" and seed % 3 == 0, rake=(5, 0) if seed % 4 == 0 else None)
         start, view = dict(hand.start), hand.view(None)
         obj = hf.dump_hand(hand, me)
-        assert obj["v"] == 23 and obj["by_dice"]["kind"] == kind and hf.loads(hf.dumps(obj)) == ([obj], [])
+        assert obj["v"] == 23 + (hand.places > 1) and obj["by_dice"]["kind"] == kind and hf.loads(hf.dumps(obj)) == ([obj], [])
         assert hf.compile_hand(obj).steps[-1]["stacks"] == hand.stacks()
         assert hf.compile_hand(hf.anonymize(obj))
         records.append(record(hand, start, me))

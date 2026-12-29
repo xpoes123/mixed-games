@@ -3771,7 +3771,7 @@ class Table(HouseTable, WatchTable, EveningTable, MenuTable, BuyTable, TasteTabl
     def _hand_view(self, hand: Hand, seat: int | None) -> dict:
         v = hand.view(seat)
         return {
-            **{k: v[k] for k in ("hand", "game", "name", "kind", "bomb", "double", "button", "turn", "to_act", "done", "street", "pot", "rake") if k in v},
+            **{k: v[k] for k in ("hand", "game", "name", "kind", "bomb", "double", "places", "button", "turn", "to_act", "done", "street", "pot", "rake") if k in v},
             **({"bounty_card": self.named} if self.named else {}),
             "board": [_card(c, own=False) for c in v["board"]],
             **({"boards": [[_card(c, own=False) for c in b] for b in v["boards"]]} if "boards" in v else {}),

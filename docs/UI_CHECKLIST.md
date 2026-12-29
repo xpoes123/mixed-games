@@ -37,7 +37,7 @@ Safari, Firefox, a real phone, sound (listen to it), and how motion feels.
 - `check_table.py --only ends`: the end of a hand, part by part: nothing lies over the cards in the middle or their words, won and lost as the stacks say, marks as the server split the pot, and the same end for a page that went away halfway.
 - `check_table.py --only boards`: every game with two boards, big bets of all seats round two boards, and the result of each board.
 - `check_table.py --only picks`: throwing a card away in Crazy Pineapple and splitting in SOHE and its sisters, by tap and key, before and on your turn, and when the clock does it.
-- `check_table.py --only passes`: Omaha 49 Pass: choosing by tap and key, marked ahead, after a reload, by the clock; the cards on their way, and your hand in order at every moment. Look at `*-on-the-way.png`.
+- `check_table.py --only passes`: Omaha 49 Pass: choosing by tap and key, marked ahead, after a reload, by the clock; the button and the mark at the seat say whom, the cards on their way there, also for who watches, and your hand in order at every moment. Look at `*-on-the-way.png`.
 - Run `tools/check_drawmaha.py` and `tools/check_sidegames.py`: the split pot games, with every payout worked out a second time in Python.
 - `tools/check_house.py --only side`: side bets at five sizes, and `--only live` plays them.
 - Run `tools/check_clock.py`: seconds to act, the time bank, how it refills, and the settings sections.

@@ -46,7 +46,7 @@ and a recipe that is a game with a name has only that name (`drawmabacc`, never 
 **Steps, in this order**
 1. The deal. With an `auction` all cards but one, then everybody bids to pick the last one from open cards. This also with 6 and 7 cards.
 2. Betting. In SOHE everybody then splits.
-3. With `pass`: three cards to the left. The first board cards. Betting.
+3. With `pass`: three cards to the player who is that hand's number of places over. The first board cards. Betting.
 4. In Pineapple one card is thrown away. With `draw`: everybody in turn throws away any of their cards and gets new ones, in SOHE never the two for Hold'em.
 5. With `pass`: two cards. The next board cards, or the first die. Betting.
 6. With `pass`: one card. The last board cards, or the second die. Betting.

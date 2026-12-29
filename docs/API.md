@@ -256,9 +256,10 @@ and all have one card fewer in `cards`. The card itself is sent to nobody, ever,
 
 **The passes in Omaha 49 Pass.** On `"first pass"`, `"second pass"` and `"third pass"` everybody still in, also all in, has `legal.pick` `{"do": "pass", "count": 3}` (then 2, then 1) at the same time.
 `hand.to_act` and `timer` are `null`; `state.passing` says who is waited for and until when. `hand.turn` and `turn_id` stay the same until the last one has chosen, so a choice is never `stale` because somebody else was
-quicker. A choice cannot be changed. Then all cards move at once to the next player still in, clockwise, and `hand.log` gets one `{"type": "pass", "seat": 1, "to": 2, "count": 3}` for each, in seat order whoever was first.
+quicker. A choice cannot be changed. Then all cards move at once, and `hand.log` gets one `{"type": "pass", "seat": 1, "to": 2, "count": 3}` for each, in seat order whoever was first.
 - `players[].ready` is there only while everybody chooses, and only for who is still in: whether they have chosen. That is all others learn before the cards move, and the counts all they learn after.
 - In your own entry only: `passing`, the codes you have chosen while the others still think, and `passed`, one entry for each pass so far: `{"to": 2, "gave": ["As", "7d", "2c"], "from": 0, "got": ["Kh", "Kd", "3s"]}`.
+- `hand.places`, in a game with a pass from the deal on: drawn by chance for each hand, from 1 to one less than were dealt in, the same for everybody. With `n` still in, everybody's cards go `(places - 1) mod (n - 1) + 1` seats clockwise, counted among those `n`. Missing in hands from before: 1.
 - Time over, or not there: the server passes cards by chance. A flip has no passes.
 
 **`run_twice`** `{"id": 19, "type": "run_twice", "turn_id": "8066b58c309b3501:4", "yes": true}`: answers `state.run_twice`, "Run it twice?".

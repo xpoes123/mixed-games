@@ -10,6 +10,7 @@ import { starButton } from "./likes.js";
 
 const HOLDEM = "Bet, three cards on the board, bet, a fourth, bet, a fifth, bet.";
 const POT = "The most you can bet is the size of the pot.";
+const PASSING = "Everybody passes the same number of seats over. It changes every hand.";
 const TWO = "Your hand is exactly two of your own cards and three from the board.";
 const FIVE = ["You get five cards.", HOLDEM, "Your best Omaha hand wins half the pot.", "It uses exactly two of your cards and three from the board."];
 const DRAW = ["You get five cards.", "Bet, three cards on the board, bet.",
@@ -48,8 +49,8 @@ const RULES = {
   drawmaha: [...DRAW, "Half the pot goes to the best Omaha hand.", "It is exactly two of your cards and three from the board.", "The other half goes to the best five cards in hand, without the board.", REUSE("5 players or more"), POT],
   drawmaha49: [...DRAW, "Half the pot goes to the best Omaha hand.", "It is exactly two of your cards and three from the board.", "The other half goes to the most points in hand.", "Add up your five cards, without the board.",
     "Aces count 1, two to ten their number, pictures 0. The most is 49: four tens and a nine.", REUSE("5 players or more"), POT],
-  pass49: ["You get five cards. Bet.", "After the first bet you pass three cards to the left, face down.", "All pass at the same time, to the next player still in.", "Three cards on the board, bet, pass two. A fourth, bet, pass one. A fifth, bet.",
-    "You choose before you see what you are given.", "Who is all in passes too.", "A third of the pot each: the best Omaha hand, the most points, the fewest.",
+  pass49: ["You get five cards. Bet.", "After the first bet you pass three cards to one other player, face down.", PASSING, "Three cards on the board, bet, pass two. A fourth, bet, pass one. A fifth, bet.",
+    "You choose before you see what you are given. All pass at the same time.", "Who is all in passes too. Who has folded is not counted.", "A third of the pot each: the best Omaha hand, the most points, the fewest.",
     "The Omaha hand is exactly two of your cards and three from the board.", "For the points add up your five cards, without the board.", "Aces count 1, two to ten their number, pictures 0. 49 is the most, 0 the fewest.", POT],
   omahabac: [...FIVE, "Your other three cards play baccarat for the other half.", ...BACC, POT],
   omahajack: [...FIVE, "Your other three cards play blackjack for the other half.", ...JACK, POT],
@@ -164,7 +165,7 @@ function shown(id) {
 /** A game that somebody put together: the same without example cards. */
 function made(r) {
   const g = factsOf(r), n = r.parts.length;
-  return [el("p", { class: "kin" }, sentenceOf(r)), el("div", { class: "steps" }, g.steps.split(" ").map((s) => el("span", { class: STEPS[s][1] ? "bet" : "" }, pic(stepPic(s, g)), stepName(s, g)))), el("p", { class: "legend" }, el("i"), "Then a round of betting"), ranOut(keyOf(r)),
+  return [el("p", { class: "kin" }, sentenceOf(r)), el("div", { class: "steps" }, g.steps.split(" ").map((s) => el("span", { class: STEPS[s][1] ? "bet" : "" }, pic(stepPic(s, g)), stepName(s, g)))), el("p", { class: "legend" }, el("i"), "Then a round of betting"), ranOut(keyOf(r)), r.steps.includes("pass") && el("p", { class: "legend" }, PASSING),
     ...g.parts.map((k, i) => el("div", { class: "part" }, el("p", {}, el("b", {}, n > 1 && el("i", {}, `1/${n}`), LABEL[r.parts[i]])), el("small", {}, PART[k][1]))), el("p", { class: "legend" }, r.limit === "pot" ? POT : "You can bet everything at any time.")];
 }
 
