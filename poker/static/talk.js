@@ -11,8 +11,8 @@ const OLD = 6000; // older than this when it arrives (a reload, a lost connectio
 // Everything on the table that must stay readable.
 const TAKEN = ".stage>.at:not(.seat,.msg,.chips,.off), .msg.on>span, .chips>*, .seat:not(.empty)>*:not(.ring), .bar, .pills, .choose, .made";
 
-/** table: the element the table is in. now(): the server's time. chat(): opens the whole chat. read(): what was said has been seen. picture(): asks for your own picture. */
-export function mountTalk(root, table, { send, now, chat, read, picture }) {
+/** table: the element the table is in. now(): the server's time. chat(): opens the whole chat. read(): what was said has been seen. picture(): asks for your own picture. allIn(): who is all in while cards are to come. */
+export function mountTalk(root, table, { send, now, chat, read, picture, allIn }) {
   const said = new Map(); // person -> {node, plate, till}
   let state = null, seen = null, timer = 0;
 
@@ -20,7 +20,7 @@ export function mountTalk(root, table, { send, now, chat, read, picture }) {
   const input = el("input", { type: "text", maxlength: 200, autocomplete: "off", "aria-label": "Message", placeholder: "Message", enterkeyhint: "send" });
   const lines = el("div", { class: "last" });
   const say = async (words, from) => { if (await run(send("chat", { text: words }), from)) { input.value = ""; open(false); } };
-  const moods = makePicker(send, () => open(false));
+  const moods = makePicker(send, () => open(false), () => allIn().length > 0);
   const go = el("button", { class: "btn white" }, "Send");
   const mine = pic(null), face = el("button", { type: "button", class: "mypic", "aria-label": "Your picture", title: "Your picture", onclick: () => { open(false); picture(); } }, mine, icon("person"));
   const bar = el("section", { class: "talkbar", "aria-label": "Chat and emotes", hidden: true }, moods.node, lines,
@@ -30,8 +30,9 @@ export function mountTalk(root, table, { send, now, chat, read, picture }) {
   const away = (e) => { if (!bar.hidden && !bar.contains(e.target) && !e.target.closest?.("#nav-chat")) open(false); };
   addEventListener("pointerdown", away, true);
   function open(on = bar.hidden) {
+    if (on && bar.hidden) moods.show(state, true); // before it is seen: its order stands while it is open
     bar.hidden = !on;
-    if (on) { moods.show(state); self(); recent(); }
+    if (on) { self(); recent(); }
     else if (bar.contains(document.activeElement)) document.activeElement.blur();
   }
   function self() { face.hidden = !state.table.throws || !!state.you.watching; setPic(mine, state.people.find((p) => p.id === state.you.id)?.picture); }

@@ -28,7 +28,7 @@ def test_every_emote_has_a_sound_and_all_are_small():
     assert sorted(re.findall(r'"(\w+)":\[', clips)) == sorted(placed) == sorted(MOODS) and len(clips) < 150_000
 
 
-@pytest.mark.parametrize("fields", [{}, {"emote": "brick"}, {"emote": "<b>"}, {"emote": ["wow"]}, {"emote": None}, {"emote": "Wow"}, {"emote": "wow", "person": "x"}, {"emote": "wow", "text": "hello"}])
+@pytest.mark.parametrize("fields", [{}, {"emote": "brick"}, {"emote": "<b>"}, {"emote": ["wow"]}, {"emote": None}, {"emote": "Wow"}, {"emote": "wow", "person": "x"}, {"emote": "wow", "text": "hello"}, {"emote": "luck", "person": 5}])
 def test_only_a_known_one_and_nothing_else(fields):
     t = make(3)
     assert code(t.command, t.host, {"type": "emote", **fields}, NOW) == "invalid"
@@ -47,6 +47,31 @@ def test_it_changes_nothing_and_the_host_can_turn_it_off():
     t = make(3)
     host(t, "settings", throws=False)
     assert code(t.command, person(t, 1).id, {"type": "emote", "emote": "wow"}, NOW) == "illegal"
+
+
+def test_good_luck_may_be_to_somebody_else_who_sits_here():
+    t = make(3)
+    a, b, c = (person(t, i).id for i in range(3))
+    before = json.dumps(t.dump())
+    wish = lambda to, mood="luck": code(t.command, a, {"type": "emote", "emote": mood, "person": to}, NOW)
+    assert t.command(a, {"type": "emote", "emote": "luck", "person": b}, NOW) == {} and json.dumps(t.dump()) == before
+    assert [wish(b, m) for m in MOODS if m != "luck"] == ["invalid"] * (len(MOODS) - 1)
+    assert wish(a) == "illegal" and wish("0" * 16) == "no_person"
+    t.command(t.host, {"type": "kick", "person": c}, NOW)
+    assert wish(c) == "no_person"
+    host(t, "settings", throws=False)
+    assert wish(b) == "illegal"
+
+
+def test_everybody_sees_whom_it_was_wished(tmp_path):
+    with site(tmp_path / "p.db", cool=srv.COOL) as s:
+        ps = maya, leo, priya = table(s, 3)
+        assert leo.send("emote", emote="luck", person=maya.id)["ok"]
+        for p in ps:
+            wait_for(lambda: p.emotes)
+        assert [p.emotes for p in ps] == [[{"type": "emote", "from": leo.id, "emote": "luck", "to": maya.id}]] * 3
+        assert leo.send("emote", emote="luck", person=priya.id)["error"] == "slow_down"  # the same wait as for every other
+        assert maya.send("emote", emote="wow", person=leo.id)["error"] == "invalid" and maya.send("emote", emote="wow")["ok"]  # refused: no wait begins
 
 
 def test_everybody_sees_it_once_and_nobody_later(tmp_path):

@@ -1081,7 +1081,7 @@ class Server:
                 self._throw(room, p.id, raw["person"], raw["item"])
                 self._throw_back(room, raw["person"], p.id)
             if kind == "emote" and "ok" in answer:
-                self._once(room, {"type": "emote", "from": p.id, "emote": raw["emote"]})
+                self._once(room, {"type": "emote", "from": p.id, "emote": raw["emote"], **({"to": to} if (to := raw.get("person")) else {})})
 
 
 # --- plumbing -------------------------------------------------------------------------------

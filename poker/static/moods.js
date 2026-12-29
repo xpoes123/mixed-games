@@ -1,9 +1,9 @@
-// The fourteen emotes: their drawings, their movements and their times. Nothing is imported here, so that whatever draws in this style can use it.
+// The fifteen emotes: their drawings, their movements and their times. Nothing is imported here, so that whatever draws in this style can use it.
 // How long each stays, and when its sound begins, in ms from when it comes up. The sounds were there first: MOVES keeps time with them, so that
 // the loudest moment of a sound and the widest of its movement are one (tools/check_beats.py measures it), and both are over together.
 export const TIME = {
   laugh: [1900, 100], cry: [1950, 80], tilt: [1650, 100], sweat: [1600, 700], think: [1600, 65], nh: [1450, 270], wow: [1300, 230], clown: [1650, 227],
-  sleep: [1600, 90], rich: [1700, 102], bye: [1550, 700], beg: [1500, 250], sus: [1600, 262], cooler: [1600, 110],
+  sleep: [1600, 90], rich: [1700, 102], bye: [1550, 700], beg: [1500, 250], sus: [1600, 262], cooler: [1600, 110], luck: [1600, 310],
 };
 const STEAM = [[286, 2, 466], [820, 1, 565]]; // the small puffs, and the big one when the whistle breaks out: each at its fullest after 35%
 
@@ -28,6 +28,8 @@ const bill = (x, y, turn, i) => `<g transform="translate(${x} ${y}) rotate(${tur
 const Z = (x, y, k, i) => `<g transform="translate(${x} ${y}) scale(${k})">${part("zed", line("M-5-6H5L-5 6H5", 3.600, "#cfe0ff"), `data-i="${i}"`)}</g>`;
 const curl = (list) => list.map(([x, y, r, c]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`).join("");
 const star = (x, y, r, color, m, i = 0) => part(m, `<path d="M${x} ${y - r}q${r * .18} ${r * .82} ${r} ${r}-${r * .82} ${r * .18}-${r} ${r}-${r * .18}-${r * .82}-${r}-${r} ${r * .82}-${r * .18} ${r}-${r}z" fill="${color}"/>`, `data-i="${i}"`);
+/** Four leaves around 0 0, 40 wide, each a heart, with a lighter fold. */
+export const CLOVER = [45, 135, 225, 315].map((a) => `<g transform="rotate(${a})"><path d="M0 1C-9-6-14-12-12-19c2-6 9-7 12-1 3-6 10-5 12 1 2 7-3 13-12 20z" fill="#3fa650"/><path d="M0 1C9-6 14-12 12-19c-1-3-3-5-5-5 2 8-1 16-7 25z" fill="#2c833c"/><path d="M0-4v-9" stroke="#8fdc98" stroke-width="2.500" stroke-linecap="round"/></g>`).join("");
 
 /* ---------- the moods: id, what it is called, the drawing ---------- */
 export const EMOTES = {
@@ -68,6 +70,8 @@ export const EMOTES = {
     ) + `<g transform="translate(66 47)">${part("glass", `<path d="M12 13l17 19" stroke="#6b4a2c" stroke-width="8" stroke-linecap="round"/><circle r="18" fill="#fff"/><circle r="18" fill="#cfeaf6" opacity=".55"/>${part("slide", `<circle cx="-3" cy="1" r="9" fill="${INK}"/><circle cx="-6" cy="-3" r="3" fill="#fff"/>`)}<path d="M-18-3Q0-13 18-3A18 18 0 0 0-18-3z" fill="#f8edd8"/><circle r="18" fill="none" stroke="#d9a63f" stroke-width="4.500"/>`)}</g>`],
   cooler: ["Cooler", part("frozen", chip("#4a8fb8", "#2b5d7c", { face: "#d9eef7", shade: "#b2d4e4" }) + line("M27 34q7-4 13-1M73 34q-7-4-13-1", 4) + eye(35, 47, 8.500, 0, 0, .35) + eye(65, 47, 8.500, 0, 0, .35) + part("chatter", `<rect x="34" y="62" width="32" height="10" rx="4" fill="#fff" stroke="${INK}" stroke-width="3"/><path d="M42 62v10M50 62v10M58 62v10" stroke="${INK}" stroke-width="2"/>`))
     + part("ice", `<path d="M8 12L20 1h72l5 9v76l-9 10H10l-7-8V22z" fill="#a9e2f8" opacity=".26"/><path d="M8 12L20 1h72l-8 11z" fill="#f2fcff" opacity=".85"/><path d="M84 12l8-11 5 9v76l-9 10z" fill="#5fb0d4" opacity=".55"/><path d="M8 12L20 1h72l5 9v76l-9 10H10l-7-8V22z" fill="none" stroke="#d9f5ff" stroke-width="2.500" stroke-linejoin="round"/><path d="M11 24v26M19 20v10M76 88h-9M60 88h-3" stroke="#fff" stroke-width="4.500" stroke-linecap="round"/>`)],
+  luck: ["Good luck", part("hope", chip("#8ab52f", "#567516") + line("M26 47q8-9 15-1M57 48q7-8 14 1") + `<path d="M30 58q17 6 34 0-1 16-17 16T30 58z" fill="${MOUTH}"/><path d="M31.500 59q15.500 4.500 31 0l-1.500 5q-14 3-28 0z" fill="#fff"/>`) + star(8, 24, 9, "#ffe08a", "wink3", 0) + star(24, 4, 6, "#ffe08a", "wink3", 1)
+    + `<g transform="translate(90 76)">${part("leaf", `<path d="M0-6C0-20-1-34-5-48" fill="none" stroke="#256b33" stroke-width="5" stroke-linecap="round"/><g transform="translate(-5 -53) rotate(-8) scale(.92)">${CLOVER}</g>${mitt(0, 0, 0, .9)}`)}</g>`],
 };
 export const IDS = Object.keys(EMOTES);
 /** A bit wider than the chip, for what flies off it. */
@@ -128,6 +132,9 @@ const MOVES = {
   glass: () => [[T("translate(20px,26px) scale(.8)"), { ...T("translate(0,0) scale(1)"), offset: .2 }, { ...T("translate(0,0) scale(1)"), offset: .35 }, { ...T("translate(-2px,-1px) scale(1.160)"), offset: .6 }, { ...T("translate(-2px,-1px) scale(1.160)"), offset: .85 }, T("translate(0,0) scale(1)")], 1210, 1, 0, "", "ease-out"],
   frozen: () => [[T("translate(-1px,0)"), T("translate(1px,0)"), T("translate(-1px,0)")], 80, 12, 0],
   ice: () => [[{ ...T("translate(0,-60px)"), opacity: 0 }, { ...T("translate(0,3px)"), opacity: 1 }, { ...T("translate(0,0)"), opacity: 1 }], 260, 1, 215, "", "ease-in"],
+  hope: () => [[T("translate(0,0)"), { ...T("translate(0,3px) scale(1.030,.95)"), offset: .3 }, { ...T("translate(0,-5px) scale(.98,1.030)"), offset: .55 }, T("translate(0,0)")], 600, 1, 60, FOOT],
+  leaf: () => [[T("translate(-14px,22px) scale(.3) rotate(-30deg)"), { ...T("scale(1.200) rotate(6deg)"), offset: .236 }, { ...T("scale(.98) rotate(-6deg)"), offset: .33 }, { ...T("scale(1.200) rotate(7deg)"), offset: .407 }, { ...T("scale(1) rotate(-7deg)"), offset: .56 }, { ...T("scale(1) rotate(6deg)"), offset: .74 }, T("scale(1) rotate(0)")], 1400, 1, 0, ""],
+  wink3: (i) => [[T("scale(0)"), T("scale(1.150)"), T("scale(0)"), T("scale(.9)"), T("scale(0)")], 900, 1, 330 + i * 240, "box"],
   teeth: () => [swing("scaleX(1)", "scaleX(.93)"), 300, 4, 0, "50px 65px"],
 };
 /** Sets a drawing in motion, from drawEmote. Returns how to stop it: then it is at rest again. */

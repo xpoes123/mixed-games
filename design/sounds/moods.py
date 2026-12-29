@@ -48,7 +48,12 @@ def make():
         "beg": [one(lay([(0, cut("whimper", 20410, 560, 1.22, 250, 6000, 150, 20), 1), (500, cut("whimper", 20410, 560, 1.34, 250, 6000, 150, 20), .8)], 0))],
         "sus": [one(cut("think1", 250, 430, .8, 100, 3500, 90, 40, back=True))],  # a falling "hmm" backwards: it rises
         "cooler": [one(lay([(0, cut("ice1", 560, 640, 1., 150, 8000, 200), 1), (60, cut("ice2", 30, 200, .8, 120, 8000), .7)], 0))],
+        "luck": [one(lay([(0, bell(.75), .8), (240, bell(1.), 1)], 0))],  # two notes of the small bell in the till, a fourth apart. Far above "your turn", and nothing of the drawer
     }
+
+def bell(rate):
+    x = cut("till", 2250, 420, rate, 900, 7000, 120)
+    return x * np.exp(-np.arange(len(x)) / s(110))
 
 def encode(a):
     r = subprocess.run(["ffmpeg", "-v", "error", "-f", "f32le", "-ar", str(SR), "-ac", "1", "-i", "-", "-map_metadata", "-1", "-ar", "32000", "-c:a", "libmp3lame", "-b:a", "56k", "-id3v2_version", "0", "-f", "mp3", "-"], input=a.astype(np.float32).tobytes(), capture_output=True, check=True)
