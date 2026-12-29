@@ -331,6 +331,7 @@ class Referee:
             self.held[hand.id][whole.turn] = {seat: {c for c, _ in one.held[i][at:at + 2]} for i, team in enumerate(whole.teams) for at, seat in zip((0, 2), team)}
             self.board[hand.id][whole.turn] = {repr(c) for run in range(one.runs or 1) for c in one.state.whole_board(run)}
             self.dice[hand.id][1][whole.turn] = 0
+            self.up[hand.id][whole.turn] = {seat for i in one.shown for seat in whole.teams[i]} if one.to_act is None else set()
             return
         self.secret[hand.id] = {salt: card for d in hand.decks for salt, card in zip(d["salts"], d["cards"], strict=True)}
         self.held[hand.id][hand.turn] = {seat: {c for c, _ in hand.held[i]} for i, seat in enumerate(hand.seats)}

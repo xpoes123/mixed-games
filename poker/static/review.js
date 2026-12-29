@@ -5,7 +5,7 @@ import { gameOf as factsOf, passWords, passesTo } from "./recipes.js";
 import { GAMES, LIMITS, anonymize, cutOf, fromRecord, halves, inPlay, outline, parse, ringOf, steps, stringify } from "./handfile.js";
 import { num, payLine, signed } from "./money.js";
 import { KIND, ORDER, YOURS, count, measure, none, order, players, potSteps, press, pressSize, test, would } from "./review-filters.js";
-import { FOUR, LINES, LINES4, equity, omahaValue, sideHand, strength, words } from "./review-worker.js";
+import { FOUR, LINES, LINES4, equity, omahaValue, sideHand, strength, words as inWords } from "./review-worker.js";
 
 const KEEP = 1000; // hands per table: a long evening. About 2,400 characters each
 const ROOM = 2_500_000; // characters for all tables together, so other parts of the page can still save things
@@ -1100,7 +1100,7 @@ export function mountReview(root, { code, art: drawings, unit = () => "chips", e
     const got = chances.get(id) || [];
     parts.review.classList.toggle("parts", sides.length > 0);
     parts.review.replaceChildren(el("thead", "", null, head), el("tbody", "", null, ...rows.map((x, i) => {
-      const cells = [el("th", "", x.run > 1 ? `${x.name} 2` : x.name), el("td", "", f.mate !== null && x.board.length > 2 ? words(omahaValue(x.cards, x.board)) : strength(x.split ? x.cards.slice(cut) : x.cards, x.board, isWide(hand.game) ? LINES4 : isSquare(hand.game) && LINES, Boolean(hand.by_dice) && hand.by_dice.kind !== "pay", factsOf(hand.game)?.discard > 0))];
+      const cells = [el("th", "", x.run > 1 ? `${x.name} 2` : x.name), el("td", "", f.mate !== null && x.board.length > 2 ? inWords(omahaValue(x.cards, x.board)) : strength(x.split ? x.cards.slice(cut) : x.cards, x.board, isWide(hand.game) ? LINES4 : isSquare(hand.game) && LINES, Boolean(hand.by_dice) && hand.by_dice.kind !== "pay", factsOf(hand.game)?.discard > 0))];
       for (const side of sides) cells.push(el("td", "", cut && !x.split ? "" : sideHand(side, x.cards, x.board).replace(/ points?$/, ""))); // the column says points
       if (versus) cells.push(el("td", "rv-chance", got[i] ? percent(got[i].share) : "..."));
       const tr = el("tr", "", null, ...cells);
