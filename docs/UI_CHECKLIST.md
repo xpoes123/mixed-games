@@ -54,6 +54,7 @@ Safari, Firefox, a real phone, sound (listen to it), and how motion feels.
 - Run `tools/check_zoom.py`: a phone can never get stuck zoomed in.
 - Run `tools/check_prefs.py`: Add chips at the table and its sheet, the host's first page, Extras and Buy-in, what players see of what is on, bet buttons, topping up, the left hand, and what goes along with a move.
 - Run `tools/check_settings.py`: Simple, Home game and Everything (what a press says it changes, sends, and when it reads "Custom"), how the next game is picked (in order, random, dealer's choice) in the settings, on the page for a new table, random games at the table, and what the host, a co-host and a player find in the settings, that a page there sends only what was changed on it (and what waits for the next hand is marked), and the marks for people on phones.
+- Run `tools/check_faster.py`: "You pick next" during the hand, a draw said ahead (nothing is sent before your turn), the last one to pass, and the host's line about deep stacks, at five sizes.
 - Run `tools/check_people.py`: sitting somebody out, one ledger line for one person, what the host sees of somebody who comes back.
 - Keep the full output of a check, not only its last line: a problem that shows up once is lost otherwise.
 - Before a release that changes the table: `tools/check_engines.py firefox` and `webkit`, and look at the pictures.

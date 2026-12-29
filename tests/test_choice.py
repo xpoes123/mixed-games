@@ -402,3 +402,35 @@ def test_the_next_new_game_reaches_a_table_with_all_of_these():
     state["known"] = state["games"] = [g for g in READY if g != "plo5"]
     state["game_index"] = 0
     assert Table.load(state, None, t.clock, NOW).games == list(READY)
+
+
+@pytest.mark.parametrize("choice", ["hand", "orbit"])
+def test_who_picks_next_hears_it_during_the_hand_and_only_they(choice):
+    t = table(choice=choice)
+    host(t, "start")
+    send(t, chooser(t), "choose_game", NOW, game="plo")
+    told = 0
+    for _ in range(9):
+        if t.choosing:
+            send(t, chooser(t), "choose_game", NOW, game="plo")
+        due(t, t._deal_at())
+        soon = [p.id for p in t.people.values() if view(t, p)["you"]["pick_soon"]]
+        assert "pick_soon" not in json.dumps(t.public_view(NOW))
+        fold_out(t)
+        assert not any(view(t, p)["you"]["pick_soon"] for p in t.people.values())  # then they are asked
+        assert soon == ([t.choosing["person"]] if t.choosing else [])
+        told += len(soon)
+    assert told == 9 if choice == "hand" else 0 < told < 9
+
+
+def test_a_pick_during_the_hand_is_dealt_without_a_question():
+    t = table()
+    host(t, "start")
+    send(t, chooser(t), "choose_game", NOW, game="plo")
+    due(t)
+    p = next(p for p in t.people.values() if view(t, p)["you"]["pick_soon"])
+    send(t, p, "pick_game", NOW, game="random")
+    fold_out(t)
+    assert not t.choosing and view(t, p)["you"]["pick_next"]
+    due(t, t._deal_at())
+    assert t.hand and t.people[t.dealt[t.button]] is p

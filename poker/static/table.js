@@ -1493,6 +1493,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     if (S.house && !later) return house.question();
     if (S.passing && H && !H.done) { // everybody at once
       const L = H.players.filter(p => p.ready === false); if (markable()) return task().ask;
+      if (L.length == 1 && L[0].seat != S.you.seat && H.players.some(p => p.ready)) return `Waiting for ${nameOf(L[0].seat)}`; // also for who has folded or watches
       return L.length && L.length < 3 && mine()?.ready ? `Waiting for ${L.map(p => nameOf(p.seat)).join(' and ')}` : mine()?.ready ? `Waiting for ${L.length} players` : PICK[H.street]?.all || passWords(PASS[H.street], H.places, H.players.filter(p => !p.folded).length);
     }
     if (auctioning(H)) return auction.question();
@@ -1547,6 +1548,8 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     for (const p of P) { const t = !on ? '' : p.seat == to ? `${to == from ? 'Swap' : 'Gets'} ${n}` : p.seat == from ? `Passes you ${n}` : ''; if (t) drew(p, [n], t); else if (/^(Gets|Swap|Passes you) /.test(p.dw.textContent)) drew(p); }
   }
   let hinted = false;
+  /** Marked before your turn to draw: said now, it goes by itself when it is your turn. "up" or "down": how one card is dealt. Only this page knows, and other marks take it back. */
+  let ahead = null; const drawSoon = () => !turn && !queue && H?.street == 'draw' && !task() && markable() && !(S.legal && sent == keyOf(S)) && me().ce.some(c => c.sel);
   function hintMark() { if (hinted || queue || picking() || msg.t || !markable()) return; hinted = true; note(task() ? `Pick ${task().mark}` : g.big ? 'Click a card to mark it for the draw' : 'Tap cards to draw', 2600); msg.hint = true; words(); }
   function drawBtns() {
     gets();
@@ -1554,9 +1557,10 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
       const on = markable() && choosing(H) && (picking() || !ready && !(S.legal && sent == keyOf(S))), full = me().ce.filter(c => c.sel).length == task().n; $('.dr').hidden = !on; $('.dr').disabled = !full; $('.dr span').textContent = task().go; $('.dn').hidden = $('.keep').hidden = $('.swap').hidden = true; if (!queue) { msgBase = under(); if (!msg.t) baseNote(); } /* while steps run, theirs are the words */ return;
     }
     $('.dr').disabled = false;
-    const n = picking() ? me().ce.filter(c => c.sel).length : 0, open = n == 1 && turn?.legal.draw?.open;
-    $('.dr').hidden = !picking(); $('.dn').hidden = !open; $('.keep').hidden = $('.swap').hidden = !deciding();
-    $('.dr span').textContent = n ? 'Draw ' + n + (open ? ' face up' : '') : 'Stand pat';
+    const soon = drawSoon(), n = picking() || soon ? me().ce.filter(c => c.sel).length : 0, open = n == 1 && (soon || turn?.legal.draw?.open);
+    $('.dr').hidden = !picking() && !soon || soon && ahead == 'down'; $('.dn').hidden = !open || soon && ahead == 'up'; for (const [b, how] of [['.dr', 'up'], ['.dn', 'down']]) if (soon) $(b).setAttribute('aria-pressed', String(ahead == how)); else $(b).removeAttribute('aria-pressed');
+    $('.dn').firstChild.data = soon && ahead == 'down' ? 'Drawing 1 face down on your turn' : 'Face down'; $('.keep').hidden = $('.swap').hidden = !deciding();
+    $('.dr span').textContent = n ? (soon && ahead ? 'Drawing ' : 'Draw ') + n + (open ? ' face up' : '') + (soon ? ahead ? ' on your turn' : ' when it\'s my turn' : '') : 'Stand pat';
   }
   // After a hand: mark what everybody may see, then the button says how much that is. Without a mark it is all of them. What is owed a bounty is chosen already.
   const offering = () => !$('.show').hidden && !S.you.bounty_card;
@@ -1597,7 +1601,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   const toSee = () => { const [c] = backs(); if (c) seeBox.open(c.place); }; $('.tosee').onclick = toSee;
   function pick(c) {
     if (c && offering()) { c.sel = !c.sel; buzz(6); refan(me()); showWords(); return live($('.show span').textContent); }
-    if (!c || !markable()) return; if (!task() && me().ce.indexOf(c) < me().cut) return note(`Your two for ${apart(H.game)[1]} stay`, 1600); ready = false; c.sel = !c.sel; const L = me().ce.filter(x => x.sel && x != c); if (task() && c.sel && L.length >= task().n) L[0].sel = false; buzz(6); refan(me()); if (task()) hinted = true; if (picking() || task()) return drawBtns();
+    if (!c || !markable()) return; if (!task() && me().ce.indexOf(c) < me().cut) return note(`Your two for ${apart(H.game)[1]} stay`, 1600); ready = false; ahead = null; c.sel = !c.sel; const L = me().ce.filter(x => x.sel && x != c); if (task() && c.sel && L.length >= task().n) L[0].sel = false; buzz(6); refan(me()); if (task()) hinted = true; if (picking() || task()) return drawBtns(); drawBtns();
     const n = me().ce.filter(c => c.sel).length, t = n ? `Marked ${n} for the draw` : 'No cards marked'; hinted = true; note(t); live(t);
   }
   let ready = false; // pressed while the page still showed what came before
@@ -1606,13 +1610,14 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
       const have = codes(mine().cards), cards = me().ce.filter(c => c.sel).map(c => have.indexOf(c.code)); if (!markable() || !choosing(H) || cards.length != task().n || cards.includes(-1)) return;
       if (picking()) return played({action: turn.legal.pick.do, cards}); ready = true; buzz(8); return drawBtns();
     }
+    if (drawSoon()) { ahead = ahead ? null : open === false ? 'down' : 'up'; buzz(8); drawBtns(); return live(ahead ? 'It goes by itself on your turn' : 'Taken back'); }
     if (!picking() || !open && $('.dn').hidden) return;
     const have = codes(mine().cards), cards = me().ce.filter(c => c.sel).map(c => have.indexOf(c.code)), up = !!open && cards.length == 1 && L().draw.open;
     if (cards.includes(-1)) return;
     played({action: 'draw', cards, ...(up && {open: true})});
   }
   function keepIt(keep) { if (deciding()) played({action: 'draw_keep', keep}); }
-  function played(f) { ready = false; const d = turn; endTurn(); mode('wait'); deliver(d.key, 'act', {hand: d.hand, turn: d.turn, ...f}); }
+  function played(f) { ready = false; ahead = null; const d = turn; endTurn(); mode('wait'); deliver(d.key, 'act', {hand: d.hand, turn: d.turn, ...f}); }
   $('.dr').onclick = () => drawIt(true); $('.dn').onclick = () => drawIt(false); $('.keep').onclick = () => keepIt(true); $('.swap').onclick = () => keepIt(false);
   let saidAt = 0; $('.pills').addEventListener('click', e => { if (performance.now() - saidAt < 400) e.stopPropagation(); }, true); // the second half of a double tap must not sit you out: other buttons take their place
   function join(yes) { if ($('.join').hidden) return; saidAt = performance.now(); const amount = S.flip.share ?? S.flip.amount; S.flip.yours = yes; if (yes) S.flip.in.push(S.you.id); draw(); tell('flip_join', yes ? {yes, amount} : {yes}); }
@@ -1728,7 +1733,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     turn = {hand: H.hand, turn: H.turn, key: keyOf(S), legal: S.legal};
     if (L().take) { mode('wait'); auction.turn(); msgBase = under(); baseNote(); if (!silent && told != keyOf(S)) { snd.turn(); buzz([12, 60, 12]); } told = keyOf(S); if (document.title != 'Your turn') wasTitle = document.title; document.title = 'Your turn'; return live(msgBase); }
     const draws = picking() || deciding(); mode(draws ? 'wait' : 'act');
-    if (draws) { msgBase = under(); baseNote(); drawBtns(); refan(me()); if (ready && turn.legal.pick) return drawIt(); }
+    if (draws) { msgBase = under(); baseNote(); drawBtns(); refan(me()); if (ready && turn.legal.pick) return drawIt(); if (ahead && turn.legal.draw && me().ce.some(c => c.sel)) return drawIt(ahead == 'up' || !turn.legal.draw.open); ahead = null; }
     callText(); const can = !!L().raise; B.raise.classList.toggle('none', !can); $('.size').classList.toggle('none', !can); ($('.size').inert = !can);
     beyond.reset(); if (can) { sizing(); setVal(presets()[0][1]); }
     $('.rollit').hidden = !L().roll;
@@ -1828,7 +1833,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   const cycle = (k, what) => note(`${what}: ${nextLook(k)}`);
   const step = n => canRaise() && setVal(val + n * bigBlind, 'drag'), up = e => step(e.shiftKey ? 5 : 1), down = e => step(e.shiftKey ? -5 : -1);
   const KEYS = {f: () => selling() ? sell(false) : turn ? act('fold') : plan('fold'), c: () => selling() ? sell(true) : turn ? act('call') : $('.dr').hidden ? plan('call') : drawIt(), y: () => turn ? early() && aimed('any') : plan('any'), r: () => $('.rabbit').hidden ? canRaise() && B.raise.click() : $('.rabbit').click(),
-    o: () => outs.on() ? outs.toggle() : mix(true), z: () => peel.mine() ? peel.press(true) : takePeel(), enter: exact, m: mute, g: e => cycle(...e.shiftKey ? ['felt', 'Felt colour'] : ['cloth', 'Felt']), b: () => cycle('pat', 'Card back'), d: () => picking() ? drawIt(false) : cycle('deck', 'Suit colours'), u: () => cycle('unit', 'Amounts'), x: () => FACES.length && cycle('face', 'Cards'), arrowup: up, arrowright: up, arrowdown: down, arrowleft: down};
+    o: () => outs.on() ? outs.toggle() : mix(true), z: () => peel.mine() ? peel.press(true) : takePeel(), enter: exact, m: mute, g: e => cycle(...e.shiftKey ? ['felt', 'Felt colour'] : ['cloth', 'Felt']), b: () => cycle('pat', 'Card back'), d: () => picking() || drawSoon() && !$('.dn').hidden ? drawIt(false) : cycle('deck', 'Suit colours'), u: () => cycle('unit', 'Amounts'), x: () => FACES.length && cycle('face', 'Cards'), arrowup: up, arrowright: up, arrowdown: down, arrowleft: down};
   for (const i of [1, 2, 3, 4, 5, 6, 7]) KEYS[i] = () => i == 3 && !$('.letflip').hidden ? letFlip() : S?.you.watching && $('.letflip').hidden ? kept() && i < 3 && sitDown(i == 1 ? 'sit' : 'pass') : auctioning(H) && !bidding() ? auction.press(i - 1) : !$('.join').hidden ? i < 3 && join(i == 1) : !$('.unflip').hidden ? i == 2 && unflip() : !$('.buy').hidden ? i < 3 && buy(i == 1) : picking() ? pick(me().ce[i - 1]) : deciding() ? i < 3 && keepIt(i == 1) : !$('.twice').hidden ? i < 3 && answer(i == 2) : turn ? canRaise() && root.querySelectorAll('.p')[i - 1]?.click() : pick(me().ce[i - 1]);
   on(window, 'keyup', e => { if (e.key.toLowerCase() == 'z') peel.press(false); });
   on(window, 'keydown', e => {
@@ -1886,6 +1891,13 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     if (q.a == 'call' && q.c != c) { if (q.t) note('The bet changed, so your choice was cleared', 1800); return null; }
     return 'call';
   }
+  /** Everybody chooses at once and only you have not: the sound of your turn once more, but not right after the first. */
+  let lastT = 0, lastFor = null;
+  function lastOne(silent) {
+    const only = () => { const h = S?.hand, L = S?.passing && h && !h.done ? h.players.filter(p => 'ready' in p) : [], open = L.filter(p => !p.ready); return L.length > 1 && open.length == 1 && open[0].person == S.you.id && picking() ? `${h.hand} ${h.street}` : null; }, now = only();
+    if (!now || now == lastFor) return;
+    lastFor = now; clearTimeout(lastT); if (!silent) lastT = setTimeout(() => { if (!bye.signal.aborted && only() == now) { snd.turn(); buzz([12, 60, 12]); live('Everybody waits for you'); } }, Math.max(0, 3000 - (performance.now() - t0)));
+  }
   /** Puts the right buttons on screen for the newest state. Only one set exists at a time. */
   function controls(silent = quiet) {
     const h = S.hand, m = h && !h.done && h.players.find(x => x.seat == S.you.seat && x.person == S.you.id), key = keyOf(S);
@@ -1912,7 +1924,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
       if (!key) { pre = null; label(B.call, B.call.children[0], 'Check', 10); label(B.raise, B.raise.children[0], 'Raise', 12); B.raise.classList.remove('none'); }
       mode('wait');
     }
-    asking(); drawBtns();
+    asking(); drawBtns(); lastOne(silent);
     const own = h?.done && !invited() && !letting() && h.players.find(x => x.seat == S.you.seat && x.person == S.you.id);
     // After a fold there is little to tell and little time, so these two do not wait for it.
     const buys = !$('.buy').hidden, free = !queue || buys /* what stands beside Rebuy comes with it, or it would move under a finger */ || own && !h.wins.some(w => w.hand), hid = $('.show').hidden;
@@ -2004,7 +2016,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     }
     if (was?.run_twice && !state.run_twice) for (const p of P) if (p.word == 'Twice') { p.word = ''; rest(p); } // decided
     for (const x of state.people) if (x.connected && !x.away && P[x.seat].tag.textContent == 'Away') P[x.seat].tag.textContent = ''; // at once, not after what is being played
-    if (!same) pre = null, ready = false; bigBlind = state.table.stakes.big_blind || 2 * state.table.stakes.small_bet;
+    if (!same) pre = null, ready = false, ahead = null; bigBlind = state.table.stakes.big_blind || 2 * state.table.stakes.small_bet;
     state = ofc.take(house.take(state, fresh || document.hidden), fresh || document.hidden);
     if (state.house) { // no hand, so nothing of this file's own to play
       const still = fresh || document.hidden; flush(); if (a || fresh) clearHand(still); quiet = !was; S = state; H = null;

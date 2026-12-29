@@ -2604,6 +2604,20 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         self._record(now, "choice", person=None, game=game, bomb=bomb, double=double, by="random")
         self._say(now, f"Random game: {self._hand_name(game, double, bomb)}")
 
+    def _picks_soon(self) -> str | None:
+        """Who is asked for the next game after the hand or round that runs, as far as the seats say it now. They may as well pick while they wait."""
+        if not self._dealers_choice or self.status != "playing" or not self.hand or getattr(self.hand, "flip", None):
+            return None
+        players = sorted((p for p in self.people.values() if p.token and not p.sitting_out and p.id not in self.going and (p.stack or self._in_hand(p))), key=lambda p: p.seat)
+        if len(players) < 2:
+            return None
+        p = self._next_button(players)
+        return p.id if self._asks_now(p) else None
+
+    def _asks_now(self, p: Person) -> bool:
+        """With "orbit": has the button been once around, so that it gets to, or over, the seat of the last choice?"""
+        return self.choice != "orbit" or self.orbit is None or (self.orbit - self.button - 1) % SEATS <= (p.seat - self.button - 1) % SEATS
+
     def _ask_choice(self, now: float, dealing: bool = False) -> None:
         """Dealer's choice: ask whoever gets the button, or stop asking when it is not the time. Who is asked stays asked, also when
         somebody sits down before them, until they leave or sit out: then it goes to the next one. Who has picked a game ahead is
@@ -2622,8 +2636,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         if self.choosing and any(p.id == self.choosing["person"] for p in players):
             return
         p = next((p for p in players if p.id == self.kept), None) or self._next_button(players)
-        # Once around: the button gets to, or over, the seat of the last choice.
-        if self.choice == "orbit" and self.orbit is not None and (self.orbit - self.button - 1) % SEATS > (p.seat - self.button - 1) % SEATS:
+        if not self._asks_now(p):
             self.choosing = None
             return
         if p.pick and (p.pick["game"] in (*self._choices(), RANDOM) or self._builds(p, p.pick["game"])):
@@ -3704,7 +3717,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         view = {
             **self.public_view(now),
             "you": {
-                "id": me.id, "seat": me.seat, "sitting_out": me.sitting_out, "has_pin": me.pin is not None, "limit": me.limit, "pick": me.pick, "pick_next": me.id == self.ahead and self.status == "playing" and not self.hand, "straddle": me.straddle,
+                "id": me.id, "seat": me.seat, "sitting_out": me.sitting_out, "has_pin": me.pin is not None, "limit": me.limit, "pick": me.pick, "pick_next": me.id == self.ahead and self.status == "playing" and not self.hand, "pick_soon": me.id == self._picks_soon(), "straddle": me.straddle,
                 "runs": self.runs.get(me.id),
                 "going": self.going.get(me.id),  # what they pressed in the middle of this hand
                 "likes": self.likes.get(me.id),
