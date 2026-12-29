@@ -101,9 +101,10 @@ button.tile[aria-pressed=true] .liked { fill: #9a6b00; }
 .flip .games:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr); }
 .flip .games > .btn { width: 100%; }
 @media (max-height: 420px) and (orientation: landscape) { /* what the game says beside the games, as in the question */
-  .flip .games:not([hidden]) { grid-template: "list told" auto "random take" auto / minmax(0, 5fr) minmax(0, 3fr); gap: 8px 16px; }
+  .flip .games:not([hidden]) { grid-template: "list told" auto "random take" auto / minmax(0, 1.7fr) minmax(0, 1fr); gap: 8px 16px; }
   .flip .games > .builder { grid-area: list; }
-  .flip .games > .told { grid-area: told; align-content: start; }
+  .flip .games > .told { grid-area: told; align-content: start; grid-template-columns: minmax(0, 1fr); height: auto; }
+  .flip .games > .told button { flex: 1 1 0 !important; width: auto !important; }
 }
 dialog.menu { max-width: 800px; }
 .ahead > .doit { flex-wrap: wrap; }
