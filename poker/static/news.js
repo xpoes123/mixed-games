@@ -8,6 +8,13 @@ import { button, dialog, el, run } from "./panel.js";
 
 const HOST = "host", PLAYERS = "players";
 export const NEWS = [
+  { id: "2026-12-29i", date: "December 29", lines: [
+    "Show a card during the hand: tap it, then Show it for free",
+    "The whole table sees it at once, and you can't take it back",
+    "Folded, or not your turn? Works too. So does naming a price",
+  ], host: [
+    "Pay to see cards is the switch for this too",
+  ] },
   { id: "2026-12-29g", date: "December 29", lines: [
     "Sell a look: tap a card of yours, name a price, and all see it",
     "Red or black flop: tap the empty board and pick a colour",

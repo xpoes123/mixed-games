@@ -1,4 +1,4 @@
-// Pay to see: when only two are left, whoever decides can tap a card of the other and offer money to see it, or all of them. The words of it, and the small box to ask. And to sell a look: anybody offers to show the whole table a card.
+// Pay to see: when only two are left, whoever decides can tap a card of the other and offer money to see it, or all of them. The words of it, and the small box to ask. And your own cards: anybody shows the whole table one, for money (sell a look) or for nothing.
 import { chipsSay, el, num, run, toast, why } from "./panel.js";
 import { amount, cardText, keys } from "./money.js";
 
@@ -78,34 +78,51 @@ export function mountSee(root, { send, now, cards, mark }) {
   return { open, close, update: () => { if (box.now() && !may()) close(); }, off: box.off };
 }
 
-/** The other way round: you offer the whole table a look at a card of yours. cards(): your cards, [{ index, e }] from left to right, those that can still be shown. mark(index or null): lifts it. */
-export function mountSell(root, { send, now, cards, mark }) {
-  let hand = null;
+/** The other way round: you show the whole table a card of yours, for money or for nothing. cards(): your cards, [{ index, e }] from left to right, those that can still be shown. mark(index or null): lifts it.
+ *  shown(): it lies open. For nothing takes two presses in two places, as it cannot be taken back; the price first, as an offer can. */
+export function mountSell(root, { send, now, cards, mark, shown }) {
+  let hand = null, changes = null, picked = null;
   const box = floating(root, ".card.mine", () => cards().map((c) => c.e), () => mark(null)), { close } = box, sell = () => now()?.you.sell;
+  const offer = (s) => s?.sells?.find((x) => x.person === s.you.id), late = (err) => ["stale", "illegal"].includes(err.message) ? "That is not possible any more." : why(err);
   function open(index) {
     close();
-    const s = now(), own = s?.sells?.find((x) => x.person === s.you.id), there = sell() ? cards() : [];
+    const s = now(), there = sell() ? cards() : [];
     if (!there.length) return;
-    if (sell().no) return toast(why(new Error(sell().no)));
-    if (own) return toast("You have an offer open. Take it back first.");
-    hand = s.hand.hand;
-    const picked = there.find((c) => c.index === index), big = s.table.stakes.big_blind || 2 * s.table.stakes.small_bet, sum = el("input", { type: "text", inputmode: keys(), autocomplete: "off", maxlength: 10, "aria-label": "Your price", value: num(big) });
+    if (sell().no) return toast(sell().no === "stale" ? "Not while somebody offers you money for your cards." : why(new Error(sell().no)));
+    ({ hand } = s.hand); ({ changes } = sell()); picked = there.find((c) => c.index === index);
+    const big = s.table.stakes.big_blind || 2 * s.table.stakes.small_bet, sum = el("input", { type: "text", inputmode: keys(), autocomplete: "off", maxlength: 10, "aria-label": "Your price", value: num(big) }), open_ = offer(s); // one offer at a time
     let any = !picked;
-    const one = el("input", { type: "radio", name: "sell", checked: !any, disabled: any }), chance = el("input", { type: "radio", name: "sell", checked: any }), ok = el("button", { class: "btn white" }, "Offer"), error = el("p", { class: "error", role: "alert" }), show = () => mark(any ? null : picked.index);
+    const one = el("input", { type: "radio", name: "sell", checked: !any, disabled: any }), chance = el("input", { type: "radio", name: "sell", checked: any }), ok = el("button", { class: "btn white" }, "Sell"), error = el("p", { class: "error", role: "alert" }), show = () => mark(any ? null : picked.index);
     one.onchange = chance.onchange = () => { any = chance.checked; show(); };
-    const form = el("form", {}, el("p", {}, el("b", {}, "Sell a look")),
+    const free = el("button", { type: "button", class: "btn free", onclick: () => sure() }, "Show it for free");
+    const form = el("form", {}, el("p", {}, el("b", {}, "Show the table a card")),
       el("div", { class: "seg", role: "radiogroup", "aria-label": "Card" }, picked && el("label", {}, one, el("span", {}, "This card")), el("label", {}, chance, el("span", {}, "A random card"))),
-      el("div", { class: "sum" }, sum, ok), el("small", {}, "Whoever pays first, the whole table sees it. Paid after the hand."), error);
+      ...(open_ ? [] : [el("div", { class: "sum" }, sum, ok), el("small", {}, "Whoever pays first, the whole table sees it, live. Paid after the hand.")]), error, free);
     form.onsubmit = async (e) => {
       e.preventDefault();
+      if (open_) return;
       const chips = amount(sum.value);
       if (!(chips > 0)) return void (error.textContent = chipsSay());
       const mineBox = box.now(); ok.disabled = true;
       try { await send("sell", { hand, card: any ? null : picked.index, amount: chips }); if (box.now() === mineBox) close(); }
-      catch (err) { if (box.now() !== mineBox) return; ok.disabled = false; error.textContent = ["stale", "illegal"].includes(err.message) ? "That is not possible any more." : why(err); }
+      catch (err) { if (box.now() !== mineBox) return; ok.disabled = false; error.textContent = late(err); }
     };
-    show(); box.open("Sell a look at a card", form);
-    sum.focus({ preventScroll: true }); sum.select();
+    /** The second press: not at once, and where the first one was now lies No, as the foot of the box stays where it is. So a double tap shows nothing. */
+    function sure() {
+      const at = performance.now(), mineBox = box.now(), foot = mineBox.getBoundingClientRect().bottom, no = el("button", { type: "button", class: "btn", onclick: () => close() }, "No"), yes = el("button", { type: "button", class: "btn white" }, "Show it"), wrong = el("p", { class: "error", role: "alert" });
+      yes.onclick = async () => {
+        if (performance.now() - at < 500 || yes.disabled) return;
+        yes.disabled = true;
+        try { await send("show_now", { hand, card: any ? null : picked.index, changes }); if (box.now() === mineBox) close(); shown(); }
+        catch (err) { if (box.now() === mineBox) wrong.textContent = late(err); }
+      };
+      form.onsubmit = (e) => e.preventDefault();
+      form.replaceChildren(el("p", { class: "ask" }, any ? "Show everybody a random card?" : ["Show everybody your ", el("b", {}, cardText(picked.e.code)), "?"]), el("small", {}, "Free, right now. You can't take it back."), wrong, yes, no);
+      mineBox.setAttribute("aria-label", "Show everybody a card for free"); mineBox.style.top = `${foot - mineBox.offsetHeight}px`; no.focus({ preventScroll: true });
+    }
+    show(); box.open("Show the table a card", form);
+    if (!open_ && !matchMedia("(hover: none)").matches) { sum.focus({ preventScroll: true }); sum.select(); } // on a phone the keyboard would lie over the table before you have chosen
   }
-  return { open, close, update: () => { if (box.now() && (!sell() || sell().no || now().hand?.hand !== hand)) close(); }, off: box.off };
+  const gone = () => !sell() || sell().no || now().hand?.hand !== hand || sell().changes !== changes || picked && !sell().cards.includes(picked.index);
+  return { open, close, update: () => { if (box.now() && gone()) close(); }, off: box.off };
 }
