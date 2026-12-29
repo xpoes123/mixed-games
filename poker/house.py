@@ -749,6 +749,7 @@ class HouseTable:
         self.dealt = {s: pid for s, pid in self.dealt.items() if dict(r.start)[s] or nets.get(s)}
         between = self.clock.between_hands
         self.spare = 0  # a random game after it is drawn with the deal
+        self.shown_at = now + between * show_time(self.house_last, self.told) / 6
         self.own_until = now + (between * max(1, (show_time(self.house_last, self.told) + 3.5) / 6) if nets else between / 2)
         self._schedule(now)
 

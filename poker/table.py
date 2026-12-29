@@ -64,6 +64,7 @@ PAY_SQUIDS = .5  # and more for everybody who is paid for squids: static/sides.j
 # the browser and its timers, and static/table.js hurries to keep 1.2 of it free.
 REST = (1.6, 2.1, 4.5)
 LONG = 14  # the longer rest after a big pot does not stretch the wait past this: a runout that takes long is breath enough
+READ = 2.5  # after the end of a hand the game is asked for this much later, so that the result can be read: READ in static/choose.js
 SEE = 3  # cards that somebody shows after the hand, or a rabbit hunt, are seen for this long at least
 BOMB_IN, BOARDS_IN = 5, 4  # with everything drawn, one hand in so many is a bomb pot, and one in so many has two boards if the game can. The page says so
 TURNED = .72  # a peeled river turns over large and then takes its place: so much longer than one that is just dealt
@@ -1005,6 +1006,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         # Memory only, never saved: players' own cards for the short time after a hand in which they may show them.
         self.own: dict[str, dict] = {}
         self.own_until: float | None = None
+        self.shown_at: float | None = None  # memory only: when the pages have shown the end of the last hand. What is asked after it can only be answered then
         # Memory only too: the board cards that would have come, until the next deal. The rest of the deck is gone.
         self.hunt: list[dict] = []
         self.hunt_dice: list[dict] = []  # Crayfish: the dice that were not thrown. Kept like the cards: memory only, until the next deal
@@ -2814,7 +2816,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         if self._house_wait(p) and len(self._choices()) < 2 and not self.bomb and not any(map(self._can_double, self._choices())):
             self.choosing = None  # only the bank could be chosen, and not by them yet
             return
-        start = max(now, self.next_at - self.clock.between_hands if self.next_at else 0)  # after a roll has been shown
+        start = self._asked_at(now, READ)
         self.choosing = {"person": p.id, "deadline": self.pick_seconds and start + self.pick_seconds}
         self.kept = None
 
@@ -2904,7 +2906,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         if opens:
             if len(able) < 2 or self._flip_voting() and self.flip["by"] not in able:
                 return self._flip_off(now)
-            self.flip = {**self.flip, "deadline": now + self.clock.flip}
+            self.flip = {**self.flip, "deadline": self._asked_at(now) + self.clock.flip}
             if of := self.flip.get("of"):
                 self._record(now, "flip_ask", amount=self.flip["amount"], of=of)
                 self._say(now, f"The flip for {self.flip['name']}'s stack is for ¤ each", self.flip["amount"])
@@ -3087,7 +3089,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
                 if self.asked is None:
                     said, still_in = {"once": False, "twice": True}, [self.dealt[s["seat"]] for s in self.hand.view(None)["players"] if not s["folded"]]
                     self.asked = {pid: said.get(self.runs.get(pid)) for pid in still_in}
-                    self.deadline = now + self.clock.ask
+                    self.deadline = now + self.clock.ask + _show_time(self._hand_view(self.hand, None), self.told) * self.clock.runout / Clock.runout  # the page has its buttons when the last bet lies there
                     if self._runs_settled(now):
                         unseen, moved = _show_time(self._hand_view(self.hand, None), self.told) * self.clock.runout / Clock.runout, True
                         continue
@@ -3245,9 +3247,14 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         before, self.peeling = self.peeling["wait"] if self.peeling else 0, None  # the end of the same runout
         rest = min(self._rest(hand), max(REST[1], LONG - before - show))
         needs, self.spare = show + rest, rest - REST[0]
-        self.own_until = now + needs * self.clock.between_hands / Clock.between_hands + (self.clock.roll if self.rolled else 0)
+        slow, rolled = self.clock.between_hands / Clock.between_hands, self.clock.roll if self.rolled else 0
+        self.shown_at, self.own_until = now + show * slow + rolled, now + needs * slow + rolled
         self._between(now, dealt=not hand.flip)
         self._schedule(now, self.own_until)
+
+    def _asked_at(self, now: float, more: float = 0) -> float:
+        """From when the time for a question after a hand counts: the page has its buttons once the end has been shown, and `more` seconds to read it."""
+        return max(now, self.shown_at + more * self.clock.between_hands / Clock.between_hands) if self.shown_at else now
 
     def _rest(self, hand: Hand) -> float:
         """Only from what everybody knows: a bounty nobody has seen must not show in the time."""

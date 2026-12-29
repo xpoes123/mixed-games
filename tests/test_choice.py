@@ -51,7 +51,7 @@ def test_the_button_chooses_before_every_hand():
     check_fields(t.events)
 
 
-def test_the_time_after_a_hand_runs_at_the_same_time():
+def test_the_time_to_pick_begins_when_the_hand_has_been_shown():
     t = table()
     host(t, "start")
     choose(t, "plo")
@@ -65,8 +65,9 @@ def test_the_time_after_a_hand_runs_at_the_same_time():
     due(t, NOW + 6)
     fold_out(t, NOW + 6)
     due(t, NOW + 12)
-    assert not t.hand and t.next_event(NOW + 12) == NOW + 26
-    due(t, NOW + 26)
+    until = t.shown_at + mod.READ + 20
+    assert not t.hand and t.next_event(NOW + 12) == until > NOW + 28
+    due(t, until)
     assert t.hand.game == "nlhe" and [e["by"] for e in t.events if e["event"] == "choice"][-1] == "clock"
     assert "did not choose, so No Limit Hold'em goes on" in t.log[-1]["text"]
 
@@ -217,8 +218,7 @@ def test_a_flip_neither_uses_nor_moves_anything():
     p, button = chooser(t), t.button
     flip(t, [0, 1, 2], now=NOW + 7)
     assert t.history[-1]["kind"] == "flip" and t.button == button and t.games[t.game_index] == "plo"
-    shown = t.own_until - 6  # what a flip takes to show, more than the usual pause
-    assert chooser(t) is p and shown > NOW + 7 and t.choosing["deadline"] == shown + 20
+    assert chooser(t) is p and NOW + 7 < t.shown_at < t.own_until and t.choosing["deadline"] == t.shown_at + mod.READ + 20
     choose(t, "plo5", NOW + 8)
     flip(t, [0, 1], now=t.own_until)  # after the choice, before the deal
     assert not t.choosing
@@ -231,7 +231,7 @@ def test_the_choice_waits_for_a_roll_to_be_shown():
     facing_a_bet(t)
     host(t, "settings", choice="hand")
     offer(t)
-    assert t.choosing["deadline"] == round(t.own_until + 14, 6) and NOW + 31 < t.choosing["deadline"] < NOW + 33 and view(t)["table"]["choice"] == "hand"
+    assert t.choosing["deadline"] == t.shown_at + mod.READ + 20 and NOW + 34 < t.choosing["deadline"] < NOW + 42 and view(t)["table"]["choice"] == "hand"
 
 
 def test_settings_in_the_middle():

@@ -575,6 +575,7 @@ class OfcTable:
         self._round_check(now)
         self._between(now, dealt=True)
         self.spare = 0
+        self.shown_at = now + self.clock.between_hands * show_time(v) / 6
         self.own_until = now + self.clock.between_hands * (show_time(v) + 4.5) / 6
         self._schedule(now)
 

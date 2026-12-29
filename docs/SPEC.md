@@ -362,7 +362,7 @@ who is not a member.
   face down. All-in hands stay closed until the last draw, and running it twice is asked after it. Out of time: stand pat, keep the open card. Six players at most.
 - An action the server read before the deadline counts, even if the table was busy and got to it later.
 - Others see someone as away after 5 seconds without a connection.
-- Run it twice: when players are all in with board cards to come, everyone still in the hand is asked, 10 seconds. All must say twice, and the first "once" ends the question. Each player can say ahead
+- Run it twice: when players are all in with board cards to come, everyone still in the hand is asked, 10 seconds from when the hands lie open. All must say twice, and the first "once" ends the question. Each player can say ahead
   "Always once" or "Always twice"; the table keeps that and uses it also while their page is closed, and with twice from everybody nobody is asked. The rest of the board
   is dealt twice from the same deck in order: all of run 1, then all of run 2, no reshuffle. Each pot is halved, odd chip to run 1. Host setting `run_twice`: `ask` or `off`.
 - Settle up: the ledger, sorted by net, says who pays whom so that everybody ends at 0, up to the last hand played. The page works it out from the ledger and the payments below.
@@ -377,7 +377,7 @@ who is not a member.
 - EV: when every hand still in lies open and board cards are to come, each player's plate shows the chips they get back on average, over all parts of a split pot, each side pot they are in, and both boards.
   The browser works it out (`static/chances.js`) from the open cards alone: every board from the flop on, 20,000 sampled ones before it. Cards refused in an open draw are out of the deck.
   Never from the server or the deck. In the draw games nothing is shown before the last draw: the hands are still closed, and what somebody would throw away is their own decision.
-- Flip: anybody names an amount, any that one connected player has, 15 seconds to say yes. Nobody is in without their own yes; sitting out does not matter. Everyone in puts
+- Flip: anybody names an amount, any that one connected player has, 15 seconds to say yes, from when the end of the hand has been shown and the buttons are there. Nobody is in without their own yes; sitting out does not matter. Everyone in puts
   in that much, or all they have if it is less (side pots; what nobody can match stays with its owner), the game of the hand before (or the last one chosen), hands face up, no betting and no draw (Crazy Pineapple: two cards each; Simultaneous Omaha Hold'em: the first two of six are for Hold'em), one board, ties split. A real hand: sealed deck, ledger, history, game log. In a
   hand file it is a hand whose ante is everyone's whole stack. The button, blinds and rotation do not move. Works while paused.
   - The host's or co-host's needs two who say yes. Anybody else's is a proposal: more than half of those who are asked (connected, with the chips) must say yes, else there is none. One question, one tap: yes means "do it" and "I'm in".
@@ -459,7 +459,7 @@ who is not a member.
 - What is drawn, host setting `draw`, one list of four: only the game (the default: one board, no bombs), full random (also a bomb 1 time in 5 and two boards 1 time in 4 where the game can), only bombs, only double board bombs. The page says the chances. Bombs have the
   size of `bomb`. If no game of the list can have two boards, or no size is set, the server refuses the setting and the page says why at the list: nothing else is dealt in its place. What was drawn stays as long as its game, and is told with it: "Random game: Drawmabacc, double board, bomb pot".
 - Dealer's choice: before every hand, or once per round of the button, the player who gets the button picks one of the
-  table's games. Host setting `pick_seconds`, 10 to 300, default 30, or no limit, counted from the end of the hand before; no choice, or away: the last game goes on. Without a limit too who is away or disconnected holds up nothing: it goes on at once. The game stays until the next choice. It holds up only
+  table's games. Host setting `pick_seconds`, 10 to 300, default 30, or no limit, counted from 2.5 seconds after the end of the hand before has been shown, when the question comes; no choice, or away: the last game goes on. Without a limit too who is away or disconnected holds up nothing: it goes on at once. The game stays until the next choice. It holds up only
   the deal. Who leaves or sits out while choosing passes it on. A flip neither uses up a choice nor moves the button. Everybody sees who is choosing and what came of it.
 - A random game can be picked wherever a game is, also every time. The server draws it with `secrets`: first an entry of the menu, see the next point, then the number of cards if it has several. Only from games on the
   table's list that those dealt in have cards for, never a round with a bank, and never what the same person had last, by choice or by chance, while there is something else (Omaha counts as one, whatever the number).

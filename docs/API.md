@@ -272,7 +272,7 @@ quicker. A choice cannot be changed. Then all cards move at once, and `hand.log`
 **`run_twice`** `{"id": 19, "type": "run_twice", "turn_id": "8066b58c309b3501:4", "yes": true}`: answers `state.run_twice`, "Run it twice?".
 - Asked when the betting is over because players are all in, two or more hands are live and board cards are still to come. Everyone still in the hand is
   asked, also someone with chips left. Their hands are shown first. Only if the host setting `run_twice` is `ask`.
-- It runs twice only if **all** say yes. The first no ends it at once; no answer within 10 seconds counts as no. Somebody who left the
+- It runs twice only if **all** say yes. The first no ends it at once; no answer within 10 seconds, from when the page has shown the last bet and the hands, counts as no. Somebody who left the
   table cannot say yes, so then it runs once without waiting. A yes is open to the table at once: `run_twice.twice` has the seats that said it.
 - Who has said `runs` ahead is not asked: "once" decides it at once, "twice" is their yes. If all say twice nobody is asked, and the first card waits until the page has shown the hands.
 - `turn_id` is optional but makes a resend safe, as in `act`. Errors: `stale` (nothing is asked now, or `turn_id` is old), `forbidden` (you are not asked).
@@ -311,7 +311,7 @@ that can have them. A bomb is as big as `bomb` says, so all but `"game"` need on
 - `"bomb": "dice"` is a dice bomb, see there. `choosing.bomb` is the ante of an ordinary one.
 - A bomb pot: everyone dealt in antes that much, or all they have. No blinds and no betting before the flop; then as always, from the left of the button. `hand.bomb` is the
   ante. The log has the `ante`s, then the streets `preflop` (only the deal) and `flop`. Hands can be all in, or run twice, from the antes on.
-- `state.choosing` appears as soon as the hand before is over, so the wait after a hand counts: `table.pick_seconds` in all, 6 less from the end of the animation when there is more to show. `deadline` is `null` without a limit. The hand is
+- `state.choosing` appears as soon as the hand before is over, but `table.pick_seconds` begin when the page has shown the end of it, and 2.5 seconds later: that is when the question comes. `deadline` is `null` without a limit. The hand is
   dealt when the choice is made and `next_hand_at` would have come. No choice in time, or the player is away (`connected` false): the last game goes on.
 - It holds up nothing but the deal. Who leaves, sits out or goes broke while choosing passes it on to the next player, with new time. Who is choosing keeps it, and gets the
   button, even if somebody sits down before them. While the table is paused or a flip is offered `choosing` is `null`; afterwards it is asked anew, unless it was already made.
@@ -551,7 +551,7 @@ For all of them:
 - `eligible` is everybody connected who has chips. Who has less than the amount is in for all they have, with side pots, and what nobody can match stays with its owner. `flip.share` is the most it takes from you: no more than you have, nor than one other person can match.
 - A yes is to the `share` of that moment. If it is more now, because chips came in, `yours` is `null` again and you are not in `in`.
 - During a hand it waits: `state.flip_next` has the amount, and `state.flip` appears when the hand is over.
-- `state.flip` stays up to 15 seconds, or until everyone in `eligible` has answered, but at least until the time to look at the last hand is over. Nobody is
+- `state.flip` stays up to 15 seconds from when the page has shown the end of the hand, or until everyone in `eligible` has answered, but at least until the time to look at the last hand is over. Nobody is
   in without their own yes. Whoever leaves, loses the connection for 5 seconds or the chips before it closes is out.
 - With 2 or more in, the flip is dealt: `state.hand` with `"kind": "flip"`, one `ante` each in the log, of `amount` or all they have, everybody's cards shown before the
   flop, all five board cards, `done` at once. Best hand wins, ties and split pots as always. With fewer the table log says "The flip is off" and play goes on.

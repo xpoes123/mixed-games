@@ -72,7 +72,7 @@ def test_all_say_yes():
     for p in t.people.values():
         v = view(t, p)
         q = v["run_twice"]
-        assert q["seats"] == sorted(x.seat for x in asked(t)) and q["deadline"] == int((NOW + 10) * 1000)
+        assert q["seats"] == sorted(x.seat for x in asked(t)) and q["deadline"] == int(t.deadline * 1000) and NOW + 12 < t.deadline < NOW + 15  # ten seconds, once the page has shown the bet and the hands
         assert q.get("yours", "not asked") == ("not asked" if p is out else None)
         assert v["timer"] is None and "legal" not in v and v["turn_id"] == f"{t.hand_id}:{t.hand.turn}" and v["next_hand_at"] is None
         assert all(all("card" in c for c in s["cards"]) for s in v["hand"]["players"] if not s["folded"]), "hands are shown first"
@@ -213,11 +213,12 @@ def test_no_answer_in_time_is_a_no(answers):
     t = all_in(3)
     for p, yes in zip(asked(t), answers):
         answer(t, p, yes)
-    t.set_online(asked(t)[-1].id, False, NOW + 1)  # being offline changes nothing: the ten seconds still run
-    assert t.next_event(NOW + 1) == NOW + 10
-    t.tick(NOW + 9.9)
+    t.set_online(asked(t)[-1].id, False, NOW + 1)  # being offline changes nothing: the time still runs
+    until = t.deadline
+    assert t.next_event(NOW + 1) == until > NOW + 10
+    t.tick(until - .1)
     assert t.asked
-    t.tick(NOW + 10)
+    t.tick(until)
     assert not t.hand and len(t.history[-1]["board"]) == 5 and "boards" not in t.history[-1]
     assert not any(p.sitting_out for p in t.people.values())
 

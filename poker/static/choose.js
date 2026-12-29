@@ -8,7 +8,7 @@ import { amount, keys, line as written, num } from "./money.js";
 import { rulesOf, showRules } from "./rules.js";
 import { snd } from "./sound.js";
 
-const READ = 2500; // the result of the hand before stays readable this long
+const READ = 2500; // the result of the hand before stays readable this long. READ in poker/table.py
 const SIDES = "poker.sidebets"; // may the others make side bets when you are the bank: as you said the last time
 const HURRY = 12; // seconds left: ask anyway
 const CHOSE = / chose | did not choose, so |^Random game: /;

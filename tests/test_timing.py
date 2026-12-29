@@ -233,7 +233,7 @@ def test_other_clocks_keep_their_own_times():
     fold_out(t)
     host(t, "flip_start", amount=5)
     due(t)
-    assert t.flip["deadline"] == NOW + 15
+    assert t.flip["deadline"] == t.shown_at + 15
 
 
 # --- to pick the game ---
@@ -250,15 +250,16 @@ def test_the_time_to_pick_is_the_hosts_and_a_running_choice_keeps_its_own():
     choose(t, "plo")
     due(t)
     fold_out(t)
-    assert t.choosing["deadline"] == NOW + 45
+    until = t.shown_at + mod.READ + 45  # once the hand has been shown
+    assert t.choosing["deadline"] == until
     host(t, "settings", pick_seconds=10)
-    assert t.choosing["deadline"] == NOW + 45 and view(t)["table"]["pick_seconds"] == 10
-    due(t, NOW + 44)
+    assert t.choosing["deadline"] == until and view(t)["table"]["pick_seconds"] == 10
+    due(t, until - 1)
     assert t.choosing
-    due(t, NOW + 45)
+    due(t, until)
     assert t.hand and t.events[-1] and [e["by"] for e in t.events if e["event"] == "choice"] == ["player", "clock"]
-    fold_out(t, NOW + 45)
-    assert t.choosing["deadline"] == NOW + 55
+    fold_out(t, until)
+    assert t.choosing["deadline"] == t.shown_at + mod.READ + 10
 
 
 def test_to_pick_without_a_limit():
