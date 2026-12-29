@@ -463,7 +463,10 @@ nav [aria-expanded=true] { color: #fff; background: var(--surface); }
 .settle.ticks .paid > :is(span, b) { color: var(--muted); }
 .settling .ticks li { padding: 6px 0; }
 .settling > * + * { margin-top: 12px; }
-.settling > .link { display: block; }
+.settling > .link { display: block; padding: 0; }
+.ended > .link { display: block; padding: 0 12px; text-align: left; }
+.whom { display: grid; gap: 14px; }
+@media (max-height: 480px) and (min-width: 600px) { .whom { grid-template-columns: 1fr 1fr; } }
 .missing { display: grid; place-items: center; height: 100%; color: var(--muted); padding: 20px; text-align: center; }
 
 /* the panel: a column on a desktop, a sheet on a phone */

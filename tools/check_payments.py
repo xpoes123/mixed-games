@@ -36,6 +36,7 @@ def check(pw, size):
         t.people[ids[1]].name = LONG
         s.ids = ids[me:] + ids[:me]
         p.push()
+        p.g.wait_for_timeout(500)  # drawn, so that a key finds the table
         return p, s, ids
 
     def shot(p, name):
@@ -47,7 +48,7 @@ def check(pw, size):
         return [" ".join(x.split()) for x in p.g.locator(f"{where} .settle li").all_inner_texts()]
 
     def open_settle(p):
-        p.g.keyboard.press("l"); p.g.wait_for_timeout(400)
+        p.g.keyboard.press("l"); p.g.locator("#view-ledger").wait_for(timeout=5000); p.g.wait_for_timeout(300)
         p.g.locator("#view-ledger").get_by_role("button", name="Settle up").click()
 
     def add(p, who, to, n, name=None):

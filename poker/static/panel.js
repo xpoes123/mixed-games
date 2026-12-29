@@ -628,7 +628,7 @@ function askPaid(now, send) {
   to.onchange = other(to, who);
   let seen = s;
   ask({
-    title: "Add a payment", ok: "Add", fields: [field("Who paid", who), field("To", to), field("Amount", sum)],
+    title: "Add a payment", ok: "Add", fields: [el("div", { class: "whom" }, field("Who paid", who), field("To", to)), field("Amount", sum)],
     onOk: () => {
       const n = amount(sum.value), was = noted(seen, who.value, to.value);
       if (!(n > 0 && n <= MOST)) throw say(chipsSay());
