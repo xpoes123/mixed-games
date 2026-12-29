@@ -376,8 +376,8 @@ who is not a member.
 - The end of a hand: the winner's best five come to the middle with the name of the hand and go back, one part, board or side pot after the other; then everybody who put chips in sees won minus put in
   until the next deal (an uncalled bet is neither). Small marks at the plate say which parts you got. On the square a line goes through the winning three. Without motion the cards are only lit.
 - The line under your cards in the Tic Tac games says what you are sure of: with one card to come the worst that can still happen, after the corners what any two cards of a line already make.
-- EV: when every hand still in lies open and board cards are to come, each player's plate shows the chips they get back on average, over all parts of a split pot, each side pot they are in, and both boards.
 - Your own best line on the square is lit, quietly, from the first line that is complete until the hand is over; on two squares one in each. Your own two cards too, on two squares only when both take the same. Not after a fold.
+- EV: when every hand still in lies open and board cards are to come, each player's plate shows the chips they get back on average, over all parts of a split pot, each side pot they are in, and both boards.
   The browser works it out (`static/chances.js`) from the open cards alone: every board from the flop on, 20,000 sampled ones before it. Cards refused in an open draw are out of the deck.
   Never from the server or the deck. In the draw games nothing is shown before the last draw: the hands are still closed, and what somebody would throw away is their own decision.
 - Flip: anybody names an amount, any that one connected player has, 15 seconds to say yes. Nobody is in without their own yes; sitting out does not matter. Everyone in puts
@@ -500,9 +500,9 @@ who is not a member.
   - Blackjack: two packs, shuffled for each round. Players' cards lie open, the bank's second one not. The bank looks for a blackjack at once, and stands on every 17. A blackjack pays 3 to 2, and bets are even amounts so that nothing is rounded. Double on any first two cards,
     also after a split; split once, any two cards of the same worth, split aces are played on, and 21 after a split is no blackjack. The bank can always pay a double or split. No insurance, no surrender, no part doubles.
     One after another from the left of the button with the usual clock; out of time or gone: stand, and as in a hand they sit out. The bank decides nothing.
+    In somebody's first three rounds in a browser Book is the white button. The line that asks for bets names the bank.
     The button Book makes the best move by these very rules, whatever may be done, and says which. It goes by nothing but the player's own cards and the bank's open one: `book` in poker/house.py looks it up in `poker/book21.txt`, which
     `tools/bank_odds.py --book` works out ahead for every hand. Playing only by it is the best play below, and the bots do.
-    In somebody's first three rounds in a browser Book is the white button. The line that asks for bets names the bank.
   - Baccarat: punto banco with one pack and the usual third cards. One bet each, paid as in a casino. Player pays 1 to 1. Banker pays the same less 5 % commission (`FEE`), which stays with the bank. A tie
     gives both back, and a bet on it pays 8 to 1. A win on Banker is rounded down to a whole chip, or cent at a table with cents, but is at least 1, so that a bet of 1 can win something. A button for a bet that this touches says what it wins.
     A round keeps the rules it was dealt by: `fee` in its dump and view. One without it is from before the commission, when a tie at 0, 1 or 2 won for Player and a tie paid 9 to 1, or 11 to 1 with six cards; it is played, paid and told by that.
@@ -571,12 +571,13 @@ who is not a member.
 - Every action has a key. Sounds are layered from studio recordings (design/sounds/mix.py), never synthesized. A sound means "look here": your turn, time running low, bets, new board cards. Other players' folds, checks and calls are quiet. No sounds for dealing, collecting the pot or interface taps.
 - A turn that nobody seems to notice is said once more (`static/remind.js`): after 10 seconds without a press the same sound, and the buttons pulse twice (not with reduced motion). It goes for a turn, a pass or throwing cards away, a draw, bids, a hand against
   the bank and picking the game; not for an auction pick, which has 5 seconds. Moving the mouse, scrolling or typing in the chat puts it off, a press at the table ends it. Not twice, not after "Everybody waits for you", not when the warning of the last 8 seconds is about to come, and silent with the sound off.
-- The host, or the stand-in, may sit somebody out from the next hand and deal them in again. They see who did it and can come back by themselves.
 - The first hand of a game in this browser says what it is, in one line of plain words where the name of your hand stands, until the flop or your first action (`inShort` in static/evening.js). Never again after that. Rounds with a bank have it above the table.
+- Who asked for chips and got a no reads it beside their seat for a minute, or until they tap it: "The host said no to 2,000 more" (`you.no_chips`). Nobody else is told, there is no sound, and it is not saved.
+- U turns amounts into big blinds. The first time in a browser it says the way back.
+- The host, or the stand-in, may sit somebody out from the next hand and deal them in again. They see who did it and can come back by themselves.
 - Kick or leave mid-hand folds first. Stack changes wait for the hand to end.
 
 ### The menus of games
-- Who asked for chips and got a no reads it beside their seat for a minute, or until they tap it: "The host said no to 2,000 more" (`you.no_chips`). Nobody else is told, there is no sound, and it is not saved.
 - `static/games.js` holds what a game looks like (cards, steps, board, parts of the pot, a sentence, an example) and draws the pictures in the rules. `tests/test_menu_facts.py` compares it with `poker/games.py` and `poker/hands.py`; a game without an entry fails.
 - Wherever a game is picked (the question to the button, your next game, a flip) it is the same picker, `static/builder.js`. The games of tonight are in sight at once, four in a row, kind by kind:
   one pot, split pot, draw, board, your own, the bank, then Random. Only words, no pictures: those are in the rules. The order is fixed, and nothing moves while it is open. With more than fit it scrolls down, never sideways.
