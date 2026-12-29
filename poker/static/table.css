@@ -264,6 +264,7 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   .a.fold{background:#34383f}.a.call{background:#fff;color:#0d0e10}.a.raise{background:var(--accent);color:var(--on-accent)}
   .bar.wait .a{opacity:.32;pointer-events:none}
   &:not(.large){.a.long{font-size:16px}.a.longer{font-size:14px}}
+  .a.raise.sure{white-space:pre-line;text-wrap:balance;font-size:14px;line-height:17px;font-weight:600}.a.sure b{font-weight:800}
   &.lefty :is(.go,.adv,.mix){direction:rtl}&.lefty :is(.go,.adv,.mix)>*{direction:ltr}
   &.lefty{.rollit{right:auto;left:12px}.later button{left:auto;right:4px}.later :is(.mine,.add){right:auto;left:4px}.later .mine{align-items:flex-start;text-align:left}}
   .a.shut{display:none;background:#34383f}
