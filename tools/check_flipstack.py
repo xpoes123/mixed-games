@@ -109,8 +109,8 @@ def check(pw, name, out, mode):
 
     # Once more the same: a button after it, together with Sit out, and the first line of the dialog.
     if not s.t.people[s.ids[0]].stack: s.t.command(s.t.host, {"type": "set_stack", "person": s.ids[0], "stack": 400 * k}, s.now); p.push(); g.wait_for_timeout(300)
-    want = {"amount": top, "game": hand["game"]}; need(g.is_visible(".again") is not vote and g.is_visible(".sit"), "the button for the same again"); p.sent.clear(); shot("b-again")
-    if vote:  # not the host: after a flip the table plays an orbit first
+    want = {"amount": top, "game": hand["game"]}; need(g.is_visible(".again") and g.is_visible(".sit"), "the button for the same again"); p.sent.clear(); shot("b-again")
+    if vote:  # not the host: another flip than the same again waits for an orbit
         toast = lambda: ev("document.querySelector('#toast').textContent"); n = s.t.flip_hands; words = f"Flip in {n} hands"
         g.keyboard.press("Shift+F"); g.wait_for_timeout(300); need(n >= 3 and not ev("!!document.querySelector('dialog[open]')") and toast().startswith(words + ". After a flip"), f"Shift F says: {toast()}"); shot("w-key"); g.wait_for_timeout(3500)
         g.keyboard.press("p"); g.wait_for_timeout(500); QUICK = "[...document.querySelectorAll('.quickrow .btn')].filter(e=>e.offsetWidth).map(e=>{const r=e.getBoundingClientRect();return[r.x,r.y,r.width,r.height]})"
@@ -119,7 +119,7 @@ def check(pw, name, out, mode):
         b.click(); g.wait_for_timeout(300); need(toast().startswith(words + ". After a flip") and not p.sent, f"a tap says: {toast()} {p.sent}"); shot("w-tap")
         s.t.flip_hands = 1; p.push(); g.wait_for_timeout(200); need(b.inner_text() == "Flip in 1 hand", "one hand: " + b.inner_text())
         s.t.flip_hands = 0; p.push(); g.wait_for_timeout(200); need(ev(QUICK) == at and b.count() == 0, f"the row moves: {at} {ev(QUICK)}"); g.keyboard.press("p"); g.wait_for_timeout(3500)
-    g.keyboard.press("Shift+F"); g.wait_for_timeout(400); need(g.is_visible("dialog[open] .again") is not vote, "flip again in the dialog"); fits("dialog with a flip again"); shot("c-again")
+    g.keyboard.press("Shift+F"); g.wait_for_timeout(400); need(g.is_visible("dialog[open] .again"), "flip again in the dialog"); fits("dialog with a flip again"); shot("c-again")
     if vote: need(ev(CELLS)[0][2], "my stack is not chosen first")
     g.locator("dialog[open] .flips label", has_text="Other").click(); fits("the same with an own amount"); g.keyboard.press("Escape"); g.wait_for_timeout(200); need(not p.sent, f"looking at it sends {p.sent}")
     if not vote: g.click(".again"); g.wait_for_timeout(300); m = p.sent[-1] if p.sent else {}; need(m.get("type") == "flip_start" and {x: m.get(x) for x in want} == want and s.t.flip and not g.is_visible(".again"), f"again sends {m}, not {want}"); s.t.command(s.t.host, {"type": "flip_cancel"}, s.now)

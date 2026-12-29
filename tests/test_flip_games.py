@@ -68,7 +68,7 @@ def test_the_games_go_on_as_if_there_had_been_none(choice, flips):
             for _ in range(n % 3 + 1):
                 flip(t, [0, 1, 2], 10, now)
                 now = t.own_until
-                assert view(t)["history"][-1]["kind"] == "flip" and view(t)["history"][-1]["game"] == games[-1][0]
+                assert view(t)["history"][-1]["kind"] == "flip" and view(t)["history"][-1]["game"] == ("plo" if games[-1][0] == "drawmaha" else games[-1][0])
             assert state == (t.game_index, t.hands_in_game, t.button, t.orbit)
         balanced(t)
     if choice == "off":

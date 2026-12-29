@@ -97,7 +97,8 @@ def test_the_next_hands_do_not_notice(over, game):
                 all_in(t, now)
                 assert (t.game_index, t.button, t.hands_in_game, t.chooser, t.orbit, t.picked) == before
                 flip(t, now=now)  # nor is it the hand before for the next flip
-                assert view(t)["flip"]["game"] == next(h["game"] for h in reversed(t.history) if h.get("kind") != "flip")
+                last = next(h["game"] for h in reversed(t.history) if h.get("kind") != "flip")
+                assert view(t)["flip"]["game"] == ("plo" if last == "sohe" else last)  # nobody has to split their cards in a flip
                 host(t, "flip_cancel", now)
         assert len(flips(t)) == 2 * flipping
         balanced(t)

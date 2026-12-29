@@ -64,6 +64,7 @@ PAY_SQUIDS = .5  # and more for everybody who is paid for squids: static/sides.j
 # the browser and its timers, and static/table.js hurries to keep 1.2 of it free.
 REST = (1.6, 2.1, 4.5)
 LONG = 14  # the longer rest after a big pot does not stretch the wait past this: a runout that takes long is breath enough
+FLIPS = 3  # in a row, that players may have without the host: one and "Flip again" twice. Enough to get even or not, and never as many as the hands of an orbit, so the evening stays a poker game
 READ = 2.5  # after the end of a hand the game is asked for this much later, so that the result can be read: READ in static/choose.js
 SEE = 3  # cards that somebody shows after the hand, or a rabbit hunt, are seen for this long at least
 BOMB_IN, BOARDS_IN = 5, 4  # with everything drawn, one hand in so many is a bomb pot, and one in so many has two boards if the game can. The page says so
@@ -988,6 +989,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         # "game": the one that was picked, RANDOM until it is dealt, or None.
         self.flip: dict | None = None
         self.flip_hands = 0  # to be played before anybody but the host or co-host may propose a flip. For the whole table, or people would take turns
+        self.flip_more = False  # may who was in the last flip ask for the same again, without an orbit first? Until the next hand, and not once somebody has asked in vain
         self.rolled: dict | None = None  # the roll that ended the hand. It lives on in the history
         self.deadline: float | None = 0.0  # None: no limit, and the player to act is there
         self.next_at: float | None = None
@@ -1417,7 +1419,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         if self.flip:
             raise Refused("flip_open")
         vote = not self._allowed(p, "approve", now)
-        if vote and self.flip_hands:
+        if vote and self.flip_hands and not (not m.of and (last := self._flip_again(p)) and (m.amount, m.game) == (last["amount"], last["game"])):
             raise Refused("flip_wait")
         if m.game and (m.game not in (*self.games, RANDOM) or m.game != RANDOM and game_of(m.game).team):
             raise Refused("illegal")
@@ -2920,6 +2922,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         if self.flip.get("game") not in (None, RANDOM) and self.flip["by"] not in self.bots:
             self._like([self.flip["game"]])
         amount, game, self.flip = min(self.flip["amount"], sorted(p.stack for p in players)[-2]), self._flip_game(), None
+        self.flip_more = next((n for n, h in enumerate(reversed(self.history)) if h.get("kind") != "flip"), len(self.history)) + 1 < FLIPS
         if game == RANDOM:
             game = draw_game([g for g in self.games if game_of(g).takes(len(players)) and not game_of(g).team] or ["plo"], None, self._weights())
             self._say(now, f"Random game for the flip: {self._game_name(game)}")
@@ -2928,22 +2931,29 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         self._flip_rest()
         self._begin(now, players, game, button, amount)
 
+    def _flip_again(self, p: Person) -> dict | None:
+        """The flip that was just played, for somebody who was in it and may propose it once more. It has the same amount and game, and needs a majority like any other."""
+        last = self.history[-1] if self.history else {}
+        if not self.flips or not self.flip_more or self.hand or self.flip or last.get("kind") != "flip" or last.get("hand") != self.hand_id or p.id not in self.dealt.values() or not p.stack:
+            return None
+        return {"amount": last["each"], "game": last["game"] if last["game"] in self.games else None}  # none: PLO in place of a game that is no good for it, see _flip_game
+
     def _flip_rest(self) -> None:
         """After a flip, or a proposal that came to nothing: first an orbit of hands, as many as people were dealt in, at least 3."""
         last = next((h["players"] for h in reversed(self.history) if h.get("kind") != "flip"), None)
         self.flip_hands = max(3, len(self.dealt if self.hand else last or self._ready()))
 
     def _flip_game(self) -> str:
-        """The one picked for the flip, or that of the hand before, or the one chosen since. A flip changes neither the rotation nor the choice, and is
-        no hand before for the next flip."""
+        """The one picked for the flip, or that of the hand before, or the one chosen since: PLO in place of one in which people decide about their cards. A flip changes neither
+        the rotation nor the choice, and is no hand before for the next flip."""
         if self.flip and self.flip.get("game"):
             return self.flip["game"]
         last = next((h["game"] for h in reversed(self.history) if h.get("kind") != "flip"), None)
         game = last if self.choice == "off" and last in self.games else self.games[self.game_index]
-        return "plo" if game_of(game).team else game  # everybody flips for themselves
+        return game if game_of(game).flips else "plo"
 
     def _flip_off(self, now: float, by: str | None = None, words: str = "The flip is off") -> None:
-        flip, self.flip = self.flip, None
+        flip, self.flip, self.flip_more = self.flip, None, False
         if flip.get("vote"):  # nobody is asked again and again
             self._flip_rest()
         self._record(now, "flip_off", by=by)
@@ -3939,6 +3949,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
                 "bought": self.bought.get(me.id),
                 "red_black": self._my_colour(me),
                 "flip_wait": self.flip_hands or None if self.flips and not self._allowed(me, "approve", now) else None,
+                "flip_again": self._flip_again(me) if not self._allowed(me, "approve", now) else None,
                 "can": [kind for kind, (need, _) in COMMANDS.items() if (self._allowed(me, need, now) or self._fills_in(me, kind, now)) and (self.flips or not kind.startswith("flip_")) and not self._beside_off(kind) and not self._shut(kind) and (not self.over or kind in AFTER)
                         and (kind != "rabbit" or self.hand or self.hunt or self.hunt_dice)],  # nothing to look at: a draw was still to come, or the server restarted
                 "put_out": self.put_out.get(me.id),  # by whom
@@ -4109,7 +4120,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
               "starting_stack", "hand_number", "log_id", "seq", "events", "run_twice", "asked", "flip", "roll", "peel", "peeling",
               "choice", "draw", "even", "liked", "choosing", "chooser", "orbit", "kept", "picked",
               "act_seconds", "pick_seconds", "bank_seconds", "bank_hands", "bomb", "bomb_dice", "bombing", "double", "doubling", "practice", "bots", "asleep", "cents", "straddle",
-              "bounty_card", "hot_streak", "named", "streak", "side", "side_amount", "squids", "said", "on", "rake", "rake_cap", "raked", "round", "aside", "side_in", "raises", "throws", "flips", "flip_hands",
+              "bounty_card", "hot_streak", "named", "streak", "side", "side_amount", "squids", "said", "on", "rake", "rake_cap", "raked", "round", "aside", "side_in", "raises", "throws", "flips", "flip_hands", "flip_more",
               "house", "house_wait", "hosted", "side_bets", "house_next", "house_last", "house_past", "merged", "browsers", "put_out", "quiet", "missed", "sweat", "sweats", "runs", "credit", "credits", "coming", "passing", "closing", "done", "payments", "leaving", "leaving_hands", "going", "went", "counts", "usual", "likes", "like_names",
               "buy_min", "buy_max", "match", "tops", "pay_to_see", "see", "seen", "pictures", "unpictured", "waitlist",
               "ofc", "ofc_point", "ofc_jokers", "ofc_next", "ofc_last", "ofc_past", "ofc_full", "fantasy", "red_black", "red_black_amount", "colours", "beside_net", "openface", "openface_game", "craps", "craps_game", "only")
@@ -4166,7 +4177,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
                  "choosing": None, "chooser": None, "orbit": None, "kept": None, "picked": {}, "own_until": None,
                  "act_seconds": t.act_seconds, "pick_seconds": t.pick_seconds, "bank_seconds": t.bank_seconds, "bank_hands": t.bank_hands,
                  "bomb": 0, "bomb_dice": "off", "bombing": False, "double": False, "doubling": False, "practice": False, "bots": [], "asleep": False, "cents": False, "straddle": False,
-                 "bounty_card": 0, "hot_streak": 0, "named": None, "streak": None, "side": "off", "side_amount": 0, "squids": 0, "said": {}, "on": {}, "rake": 0, "rake_cap": 0, "raked": 0, "round": None, "aside": {}, "side_in": {}, "raises": {}, "throws": True, "flips": True, "flip_hands": 0,
+                 "bounty_card": 0, "hot_streak": 0, "named": None, "streak": None, "side": "off", "side_amount": 0, "squids": 0, "said": {}, "on": {}, "rake": 0, "rake_cap": 0, "raked": 0, "round": None, "aside": {}, "side_in": {}, "raises": {}, "throws": True, "flips": True, "flip_hands": 0, "flip_more": False,
                  "house": False, "house_wait": 3, "hosted": {}, "side_bets": False, "house_next": None, "house_last": None, "house_past": [],
                  "merged": [], "browsers": {}, "put_out": {}, "quiet": [], "missed": {}, "sweat": True, "sweats": {}, "runs": {}, "credit": 0, "coming": {}, "passing": None, "closing": None, "done": None, "payments": [], "leaving": {}, "leaving_hands": {}, "going": {}, "went": {}, "own_names": {}, "build": "host", "counts": t.counts, "usual": t.usual, "likes": t.likes, "like_names": t.like_names, "buy_min": 0, "buy_max": 0, "match": True, "tops": {},
                  "pay_to_see": False, "see": None, "seen": dict(NOTHING_SEEN), "pictures": {}, "unpictured": [], "waitlist": [], "kicked": [],  # the host of a table from before turns pay to see on

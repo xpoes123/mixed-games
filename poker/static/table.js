@@ -6,7 +6,7 @@ import {FACES, backOf, cfg, clothOf, isFun, moving, nextLook, onLook, railOf, se
 import {amount, cardText, colourLine, fromBankroll, keys, num, payWords} from './money.js';
 import {ownBets} from './prefs.js';
 import {askAdd, mayAdd, usualRebuy} from './buyin.js';
-import {askLeave, askLine, askSeat, canWatch, comesDouble, flipAgain, gameName, justBroke, lastFlip, nth, rebuyBelow, run as doing, shortName, takeSeat, undrawn} from './panel.js';
+import {askLeave, askLine, askSeat, canWatch, comesDouble, flipAgain, flipNamed, gameName, justBroke, lastFlip, nth, rebuyBelow, run as doing, shortName, takeSeat, undrawn} from './panel.js';
 import {chipTop as funTop} from './fun.js';
 import {midway, mountRound} from './house.js';
 import {mountOfc} from './ofc.js';
@@ -1514,7 +1514,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   const stackOf = s => { const {of, person, vote} = s.flip_by || {}, who = of && s.people.find(x => x.id == of); return !of ? null : of == s.you.id ? 'your\u00a0stack' : vote && of == person ? 'their\u00a0stack' : who ? `${calls(s, who)}'s\u00a0stack` : 'a\u00a0stack'; };
   const byWhom = (s, or) => { const x = s.people.find(x => x.id == s.flip_by.person); return !x ? or : s.flip_by.of ? calls(s, x) : x.name; };
   /** The game somebody picked for it. At a table with one game, or from an older page, there is none. */
-  const flipOf = s => { const g = s.flip_by?.game; return !g ? '' : g == 'random' ? 'a\u00a0random\u00a0game' : shortName(g).replaceAll(' ', '\u00a0'); };
+  const flipOf = s => { const g = flipNamed(s); return !g ? '' : g == 'random' ? 'a\u00a0random\u00a0game' : shortName(g).replaceAll(' ', '\u00a0'); };
   const flipWords = () => { const f = S.flip, game = flipOf(S) && flipOf(S) + ' ', whose = stackOf(S), amount = whose ? `for ${whose}, ${fmt(f.amount)}\u00a0each` : `for\u00a0${fmt(f.amount)}`; return mineToTake() ? `Your\u00a0flip${game && ','} ${game}${amount}${invited() ? '?' : ':'}` : proposed() ? `${byWhom(S, 'Someone')}: flip\u00a0${game}${amount}?` : `Flip ${game}${whose ? amount : 'for ' + fmt(f.amount)}?`; };
   // Under a tall board on a phone there is no room for the count when the question is long. Who is in shows at the seats.
   const flipCount = () => { const f = S.flip, n = f.in.length; return proposed() && !(msg.classList.contains('low') && !g.big && (stackOf(S) || flipOf(S))) ? `${n}\u00a0of\u00a0${f.eligible.length},\u00a0${n < f.needs ? `needs\u00a0${f.needs}${S.you.can.includes('flip_ok') ? g.big ? '\u00a0or\u00a0you\u00a0let\u00a0them' : '\u00a0or\u00a0you' : ''}` : n < 2 ? 'one\u00a0more' : 'enough'}.\u00a0` : ''; };
