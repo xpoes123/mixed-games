@@ -29,7 +29,7 @@ export function gamesView(send, now) {
     if (!s) return;
     const t = s.table, m = s.menu || { counts: {} }, likes = s.likes?.games || {}, host = s.you.can.includes("docket"), asks = s.you.can.includes("like");
     const on = host && s.docket || t.games, bank = dealersChoice(t) && t.house;
-    const sign = JSON.stringify([ownGames(), stars(), by, on, t.games, m, s.likes, host, asks, bank, s.people.length, s.phones?.length]);
+    const sign = JSON.stringify([ownGames(), stars(), by, on, t.games, m, s.likes, host, asks, bank, t.ofc, s.people.length, s.phones?.length]);
     if (sign === drawn) return;
     drawn = sign;
     nights.node.hidden = !host;
@@ -56,12 +56,12 @@ export function gamesView(send, now) {
     }
     const group = (head, rows) => (rows.length ? [el("section", {}, head, rows)] : []), title = (words) => el("h4", {}, words);
     const asked = host ? all.filter((e) => !e.on.length && friends(e) > 0).sort((a, b) => liked(b) - liked(a)) : [], yours = all.filter((e) => called(e.key) && !asked.includes(e)), rest = all.filter((e) => !asked.includes(e) && !yours.includes(e)), here = rest.filter((e) => e.on.length), off = rest.filter((e) => !e.on.length);
-    const banks = bank ? menuOf(BANKS) : [], more = (a, b) => played(b) - played(a);
+    const banks = menuOf([...(bank ? BANKS : []), ...(t.ofc === "only" || t.ofc === "on" && dealersChoice(t) ? ["ofc"] : [])]), more = (a, b) => played(b) - played(a);
     const types = (L) => TYPES.filter(([id]) => id !== "bank").flatMap(([id, label]) => group(title(label), L.filter((e) => e.type === id).map((e) => row(e))));
     const mineOn = yours.filter((e) => host || e.on.length);
     others.replaceChildren(...group(title("Yours"), yours.filter((e) => !e.on.length).map((e) => row(e))), ...types(off));
     list.replaceChildren(...(host ? group(title("Your friends like"), asked.map((e) => row(e))) : []), ...group(title("Yours"), mineOn.map((e) => row(e))),
-      ...(by === "type" ? [...types(host ? rest : here), ...group(title("Bank"), banks.map((e) => row(e, true)))]
+      ...(by === "type" ? [...types(host ? rest : here), ...TYPES.flatMap(([id, label]) => group(title(label), banks.filter((e) => e.type === id).map((e) => row(e, true))))]
         : group(title("On tonight"), [...here.map((e) => [e, false]), ...banks.map((e) => [e, true])].sort(([a], [b]) => more(a, b)).map(([e, b]) => row(e, b)))),
       ...(!host ? (asks && off.length ? [fold] : []) : by === "type" ? [] : group(title("Not on tonight"), [...off].sort(more).map((e) => row(e)))));
     if (focus) node.querySelector(`[data-k="${focus}"]`)?.focus();

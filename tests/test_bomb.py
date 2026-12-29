@@ -166,7 +166,7 @@ def test_the_chooser_picks_bomb_or_no_bomb():
     host(t, "start")
     p = t.people[t.choosing["person"]]
     for q in t.people.values():
-        assert view(t, q)["choosing"] == {"seat": 0, "deadline": mod._ms(NOW + 30), "games": ["nlhe", "plo"], "bomb": 50, "double": False, "house": None, "yours": q is p}
+        assert view(t, q)["choosing"] == {"seat": 0, "deadline": mod._ms(NOW + 30), "games": ["nlhe", "plo"], "bomb": 50, "double": False, "house": None, "ofc": None, "yours": q is p}
     bomb(t)
     assert "bomb pot" in t.log[-1]["text"] and t.hand.bomb == view(t)["hand"]["bomb"] == 50 and t.button == p.seat
     assert t._actor().seat == 1 and view(t)["hand"]["street"] == "flop" and view(t)["hand"]["pot"] == 150

@@ -82,7 +82,7 @@ class EveningTable:
 
     def _plays(self, p) -> bool:
         """Has this person still a part in what runs? Not who has folded."""
-        return self._in_hand(p) and (self.round_now is not None or not next(s["folded"] for s in self.hand.view(None)["players"] if s["seat"] == p.seat))
+        return self._in_hand(p) and (self.round_now is not None or self.deal_now is not None or not next(s["folded"] for s in self.hand.view(None)["players"] if s["seat"] == p.seat))
 
     def _go_later(self, p, how: str, now: float) -> None:
         self._not_leaving(p.id)

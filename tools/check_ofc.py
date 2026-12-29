@@ -1,0 +1,395 @@
+"""Pictures and checks of open-face Chinese on the real page, on five sizes, with two and three players, and a whole hand played with the pointer.
+
+    PYTHONPATH=$PWD python tools/check_ofc.py --out out [--size small,laptop] [--only name] [--workers 1]
+"""
+import argparse
+import itertools
+import json
+import random
+import sys
+import time
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent)]
+import check_table  # noqa: E402
+from check_table import Browser, Sim  # noqa: E402
+from poker import bots, ofc  # noqa: E402
+from poker.server import digest, parse  # noqa: E402
+from poker.table import SeatRequest  # noqa: E402
+
+check_table.MORE.update({"small": (360, 560), "phone": (390, 664), "side": (740, 360), "tablet": (820, 1100), "laptop": (1366, 768)})
+SIZES = ("small", "phone", "side", "tablet", "laptop")
+
+CHECK = """() => {
+  const bad = [], root = document.querySelector('.ofc'), W = innerWidth, H = innerHeight, box = e => e.getBoundingClientRect(), seen = e => { const r = box(e); return r.width && getComputedStyle(e).visibility !== 'hidden'; };
+  if (!root || root.hidden) return ['the rows are not there'];
+  const z = box(root).width / root.offsetWidth, base = box(root);
+  const all = (q) => [...root.querySelectorAll(q)].filter(seen), name = e => e.className + ' ' + (e.closest('[data-seat]')?.dataset.seat ?? '') + ' ' + (e.textContent || '').slice(0, 24);
+  for (const e of all('.card, button, header, header b, .row3 > p, .say3, .sums3 table')) { const r = box(e); if (r.left < -1 || r.right > W + 1 || r.top < base.top - 1 || r.bottom > H + 1) bad.push('off the screen: ' + name(e)); }
+  const parts = all('.board3, .say3, .hand3, .sums3, .acts3');
+  parts.forEach((a, i) => parts.slice(i + 1).forEach(b => { const p = box(a), q = box(b); if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1) bad.push(`${name(a)} lies on ${name(b)}`); }));
+  const cards = all('.card'); // a picked one stands a little higher
+  cards.forEach((a, i) => cards.slice(i + 1).forEach(b => { const p = box(a), q = box(b); if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1 && !a.matches('.picked') && !b.matches('.picked')) bad.push('two cards on each other'); }));
+  for (const e of all('header b, .row3 > p > *, .say3, .sums3 td, .sums3 th, .acts3 .btn')) if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline' && !(e.matches('header b') && e.textContent.length > 12)) bad.push('cut: ' + name(e));
+  for (const e of all('.row3 > p')) { const r = box(e), s = box(e.parentNode); if (r.height > s.height + 1) bad.push('higher than its row: ' + name(e)); for (const x of e.children) if (box(x).right > s.right + 1) bad.push('wider than its row: ' + name(x)); }
+  for (const e of document.querySelectorAll('.pills button')) { const r = box(e); if (r.width && getComputedStyle(e).visibility !== 'hidden' && (e.scrollWidth > e.clientWidth + 1 || r.right > W || r.bottom > H)) bad.push('cut: ' + e.textContent); }
+  for (const e of all('.acts3 .btn')) if (box(e).height < 44) bad.push('low button');
+  const own = all('.mine3 .card')[0], small = all('.others3 .card')[0], hand = all('.hand3:not(.was) .card')[0];
+  if (own && box(own).width < (document.querySelector('.notice') ? 28 : 36)) bad.push('your cards are ' + box(own).width.toFixed(0) + ' wide');
+  if (small && box(small).width < 25) bad.push('their cards are ' + box(small).width.toFixed(0) + ' wide');
+  if (hand && box(hand).width < 32) bad.push('the cards to set are ' + box(hand).width.toFixed(0) + ' wide');
+  if (document.documentElement.scrollWidth > W) bad.push('the page is wider than the screen');
+  return [...new Set(bad)];
+}"""
+
+
+def table(n=3, seed=1, jokers=False, land=None, cents=False, stacks=None, chat=()):
+    """Everybody dealt in, person 0 is you. `land`: seat -> cards in Fantasyland."""
+    random.seed(seed)
+    s = Sim(n, "nlhe", stacks=stacks, cents=cents, **({"blinds": (10, 20)}))
+    t = s.t
+    t.ofc, t.ofc_point, t.ofc_jokers, t.choice = "only", 0, jokers, "off"
+    t.hand = None
+    t.ofc_last, t.history, t.log = None, [], []
+    t.fantasy = {s.ids[k]: v for k, v in (land or {}).items()}
+    t.button = (n - 1) if n > 1 else 0
+    for i in range(n):
+        t.people[s.ids[i]].stack = (stacks or [2000] * n)[i]
+    t.next_at = s.now
+    t.tick(s.now)
+    assert t.deal_now, "no hand of open-face"
+    return s
+
+
+def setter(s, pid, rng):
+    v = s.t.view_for(pid, s.now)
+    s.t.command(pid, bots.ofc_set({**v, "ofc": v["ofc"]}, rng, 3), s.now)
+
+
+def run(s, until, rng=None, skip=()):
+    """Everybody sets as a bot does until `until(deal)`."""
+    rng = rng or random.Random(5)
+    while s.t.deal_now and not until(s.t.deal_now):
+        d = s.t.deal_now
+        s.now += 1
+        if d.to_act is not None:
+            setter(s, s.t._actor().id, rng)
+        else:
+            left = [p for p in s.t.passing if p not in skip]
+            if not left:
+                return s
+            setter(s, left[0], rng)
+    return s
+
+
+def my_turn(s, number):
+    me = s.t.people[s.ids[0]].seat
+    return run(s, lambda d: d.round == number and d.to_act == me)
+
+
+def scenes():
+    for n in (2, 3):
+        yield f"first-{n}", lambda n=n: my_turn(table(n), 1)
+        yield f"wait-{n}", lambda n=n: run(table(n, seed=4), lambda d: d.round == 3 and d.to_act != 0)
+        yield f"later-{n}", lambda n=n: my_turn(table(n, seed=2), 4)
+        yield f"last-{n}", lambda n=n: my_turn(table(n, seed=3, jokers=True), 5)
+        yield f"done-{n}", lambda n=n: run(table(n, seed=6), lambda d: False)
+        yield f"land-{n}", lambda n=n: run(table(n, seed=7, jokers=True, land={0: 17}), lambda d: d.round == 3)
+    yield "them-3", lambda: my_turn(table(3, seed=8, land={1: 15, 2: 14}), 3)
+    yield "landdone-3", lambda: run(table(3, seed=9, jokers=True, land={1: 17, 2: 16}), lambda d: False)
+    yield "broke-3", lambda: run(table(3, seed=9, jokers=True, land={1: 17, 2: 16}, stacks=[60, 2000, 90]), lambda d: False)
+    yield "cents-3", lambda: run(table(3, seed=10, stacks=[1234567, 987654, 34500]), lambda d: False)
+
+
+def live(pw, size, out):
+    """A hand with taps and by dragging, to its end, as a person would, and how long the page and the bots need for it."""
+    b, bad, rng = Browser(pw, size), [], random.Random(11)
+    s = b.sim = table(3, seed=11)
+    g = b.g
+    b.push()
+    g.wait_for_selector(".ofc:not([hidden])")
+    g.wait_for_timeout(700)
+    began, rounds = time.time(), 0
+
+    def place(n, row, drag):
+        card = g.locator(".hand3 .card").nth(n).bounding_box()
+        to = g.locator(f".mine3 [data-row='{row}']").bounding_box()
+        a, z = (card["x"] + card["width"] / 2, card["y"] + card["height"] / 2), (to["x"] + to["width"] / 3, to["y"] + to["height"] / 2)
+        if drag:
+            g.mouse.move(*a); g.mouse.down(); g.mouse.move((a[0] + z[0]) / 2, (a[1] + z[1]) / 2, steps=3); g.mouse.move(*z, steps=3); g.mouse.up()
+        else:
+            g.mouse.click(*a); g.mouse.click(*z)
+        g.wait_for_timeout(230)
+
+    while s.t.deal_now:
+        d = s.t.deal_now
+        if d.to_act != 0:
+            s.now += 1
+            setter(s, s.t._actor().id, rng)
+            b.push()
+            g.wait_for_timeout(300)
+            continue
+        want = bots.ofc_set(s.view(0), rng, 6)
+        cards = [f["card"] for f in s.view(0)["ofc"]["mine"]["cards"]]
+        drag = rounds % 2 == 1
+        for row, name in enumerate(("front", "middle", "back")):
+            for k in want[name]:
+                labels = g.eval_on_selector_all(".hand3 .card", "L => L.map(e => e.code)")
+                place(labels.index(cards[k]), row, drag)
+        if rounds == 0:
+            g.screenshot(path=out / f"live-placed-{size}.png")
+        if g.is_disabled(".set3"):
+            bad.append(f"{size} live: Set is off after round {d.round}'s cards were placed")
+            break
+        before = len([m for m in b.sent if m["type"] == "ofc_set"])
+        g.click(".set3")
+        g.wait_for_timeout(450)
+        sent = [m for m in b.sent if m["type"] == "ofc_set"]
+        if len(sent) != before + 1 or any(sorted(sent[-1][x]) != sorted(want[x]) for x in ("front", "middle", "back")):
+            bad.append(f"{size} live: what was sent is not what was placed")
+            break
+        rounds += 1
+    took, began = time.time() - began, time.time()
+    g.wait_for_function("() => [...document.querySelectorAll('.say3')].some(e => /You (win|lose|break)/.test(e.textContent))", timeout=9000)
+    told, given = time.time() - began, ofc.show_time(s.t.ofc_last)
+    print(f"{size} live: {rounds} rounds in {took:.0f} s, the end told in {told:.1f} s of {given:.1f}")
+    if told > given + 3:  # a busy machine is slower
+        bad.append(f"{size} live: the end takes {told:.1f} s, {given:.1f} were counted")
+    g.wait_for_timeout(800)
+    bad += [f"{size} live: {x}" for x in g.evaluate(CHECK) + b.errs]
+    g.screenshot(path=out / f"live-done-{size}.png")
+    b.b.close()
+    return bad
+
+
+def keys(pw, out):
+    """The first cards by keyboard alone, a foul on purpose, and taking it back."""
+    b, bad = Browser(pw, "laptop"), []
+    s = b.sim = my_turn(table(2, seed=12), 5)
+    b.push()
+    g = b.g
+    g.locator(".hand3 .card").first.wait_for()
+    g.wait_for_timeout(1200)
+    for key in ("1", "m" if len(s.t.deal_now.boards[0]["rows"][1]) < 5 else "b"):
+        g.keyboard.press(key)
+    try:
+        g.wait_for_function("() => document.querySelectorAll('.mine3 .card.move').length === 1", timeout=5000)  # a busy machine is slower
+    except Exception:
+        bad.append("keys: the first card did not go into its row")
+    g.keyboard.press("Backspace")
+    g.wait_for_timeout(300)
+    if g.locator(".mine3 .card.move").count():
+        bad.append("keys: Backspace did not take it back")
+    b.b.close()
+    return bad
+
+
+def foul(pw, size, out):
+    """A sure foul is said before it is set."""
+    b = Browser(pw, size)
+    s = b.sim = table(2, seed=13)
+    d = s.t.deal_now
+    s = b.sim = my_turn(s, 1)
+    d = s.t.deal_now
+    top = ["Ah", "Ad", "As", "2c", "7d"]
+    for place, code in zip(d.boards[0]["hand"], top):
+        other = d.deck["cards"].index(code)
+        d.deck["cards"][place], d.deck["cards"][other] = d.deck["cards"][other], d.deck["cards"][place]
+    b.push()
+    g = b.g
+    g.wait_for_timeout(1000)
+    for row in (0, 0, 0, 1, 1):
+        g.locator(".hand3 .card").first.click()
+        g.locator(f".mine3 [data-row='{row}']").click(position={"x": 8, "y": 8})
+        g.wait_for_timeout(230)
+    words, label = g.inner_text(".say3"), g.inner_text(".set3")
+    g.screenshot(path=out / f"foul-{size}.png")
+    bad = [f"{size} foul: {x}" for x in g.evaluate(CHECK) + b.errs]
+    if "foul" in words or "foul" in label:
+        bad.append(f"{size} foul: three aces in front can still be beaten by a better middle, and it says foul")
+    found = None
+    for seed in range(100, 300):  # and one that cannot be saved any more
+        s = my_turn(table(2, seed=seed), 5)
+        v = s.view(0)["ofc"]
+        have, new = [[f["card"] for f in r] for r in next(p for p in v["players"] if p["seat"] == 0)["rows"]], [f["card"] for f in v["mine"]["cards"]]
+        room = [r for r in range(3) for _ in range((3, 5, 5)[r] - len(have[r]))]
+        for x, y in itertools.permutations(range(3), 2):
+            rows = [[*r] for r in have]
+            rows[room[0]].append(new[x])
+            rows[room[1]].append(new[y])
+            if ofc.is_foul(rows) and not ofc.is_foul(have):
+                found = new[x], new[y], room
+        if found:
+            break
+    b.sim = s
+    b.push()
+    g.wait_for_timeout(1000)
+    for code, row in zip(found, found[2]):
+        labels = g.eval_on_selector_all(".hand3 .card", "L => L.map(e => e.code)")
+        g.locator(".hand3 .card").nth(labels.index(code)).click()
+        g.locator(f".mine3 [data-row='{row}']").click(position={"x": 8, "y": 8})
+        g.wait_for_timeout(230)
+    if "foul" not in g.inner_text(".say3") or "foul" not in g.inner_text(".set3"):
+        bad.append(f"{size} foul: a sure foul is not said")
+    bad += [f"{size} sure foul: {x}" for x in g.evaluate(CHECK) + b.errs]
+    g.screenshot(path=out / f"surefoul-{size}.png")
+    b.b.close()
+    return bad
+
+
+def asks(n, games=("nlhe", "plo"), house=False):
+    """Between two hands, and you pick the game. With four players it is dim."""
+    s = Sim(n, "nlhe")
+    t = s.t
+    t.ofc, t.ofc_jokers, t.choice, t.games, t.house = "on", False, "hand", list(games), house
+    for _ in range(12):
+        while t.hand and not t.hand.done:
+            s.act("fold")
+        s.now = t.next_at
+        t.tick(s.now)
+        if t.choosing and t.choosing["person"] == s.ids[0]:
+            return s
+        if t.choosing:
+            t.command(t.choosing["person"], {"type": "choose_game", "game": "nlhe"}, s.now)
+    raise AssertionError("you were never asked")
+
+
+SEEN = """() => { const bad = [], W = innerWidth, H = innerHeight, q = document.querySelector('.question');
+  if (!q || q.hidden) return ['nobody is asked'];
+  for (const e of q.querySelectorAll('button, label, span')) { const r = e.getBoundingClientRect(); if (!r.width) continue; if (r.left < -1 || r.right > W + 1 || r.bottom > H + 1 || r.top < 0) bad.push('off the screen: ' + e.textContent); if (e.matches('button') && e.scrollWidth > e.clientWidth + 1) bad.push('cut: ' + e.textContent); if (e.matches('button') && !e.closest('p') && r.height < (H < 500 ? 32 : H < 600 ? 36 : 40)) bad.push('low: ' + e.textContent); }
+  return bad; }"""
+
+
+def around(pw, size, out):
+    """Where it is picked, set up and read again, and what somebody sees who watches."""
+    b, bad = Browser(pw, size), []
+    g = b.g
+
+    def shot(name, found=()):
+        bad.extend(f"{size} {name}: {x}" for x in [*found, *b.errs])
+        b.errs.clear()
+        g.screenshot(path=out / f"{name}-{size}.png")
+
+    s = b.sim = asks(3, ("nlhe", "plo", "sohe", "tictac", "drawmaha"), True)
+    b.push()
+    g.wait_for_selector(".question:not([hidden])", timeout=9000)
+    g.wait_for_timeout(500)
+    shot("pick", g.evaluate(SEEN))
+    g.click(".question [data-t='q-ofc']")
+    g.wait_for_timeout(200)
+    shot("picked", g.evaluate(SEEN))
+    g.click(".question button:has-text('Jokers')")
+    g.wait_for_timeout(600)
+    g.click(".question .deal")
+    g.wait_for_timeout(500)
+    if not any(m["type"] == "ofc_open" and m["jokers"] for m in b.sent):
+        bad.append(f"{size} pick: it was not asked for")
+    s.now = s.t.next_at
+    s.t.tick(s.now)
+    if not s.t.deal_now:
+        bad.append(f"{size} pick: it was not dealt")
+    run(s, lambda d: False)
+    b.push()
+    g.wait_for_timeout(6500)
+    b.b.close()
+
+    b = Browser(pw, size)
+    g = b.g
+    v = asks(4)
+    b.sim = v
+    b.push()
+    g.wait_for_selector(".question:not([hidden])", timeout=9000)
+    g.wait_for_timeout(400)
+    dim = g.locator(".question [data-t='q-ofc']")
+    shot("four", [*g.evaluate(SEEN), *([] if "2 or 3 players" in dim.inner_text() else ["it does not say why it cannot be picked"])])
+
+    b.sim = s
+    b.push()
+    g.wait_for_timeout(1000)
+    g.keyboard.press("l")
+    try:
+        g.wait_for_selector(".rounds button", state="attached", timeout=20000)  # the end is told first
+    except Exception:
+        pass
+    g.wait_for_timeout(500)
+    shot("ledger")
+    line = g.locator(".rounds button").last
+    if line.count():
+        line.scroll_into_view_if_needed(timeout=3000)
+        line.click()
+        g.wait_for_timeout(500)
+        shot("replay", g.evaluate("() => [...document.querySelectorAll('.dealbox .card, .dealbox button')].filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.left < 0 || r.right > innerWidth + 1); }).map(e => 'off the screen in the hand from before')"))
+        g.keyboard.press("Escape")
+    else:
+        bad.append(f"{size} ledger: the hand from before is not there")
+    g.keyboard.press("Escape")
+    g.wait_for_timeout(500)
+    g.locator("#nav-settings:visible, #nav-table:visible").first.click()
+    g.wait_for_timeout(500)
+    if g.locator("#tab-settings").is_visible():
+        g.locator("#tab-settings").click()
+    g.wait_for_timeout(300)
+    g.locator("#panel .sections button:has-text('Host')").click()
+    g.wait_for_timeout(300)
+    g.evaluate("document.querySelectorAll('#view-settings details').forEach(d => d.open = true)")
+    field = g.locator("#view-settings h3:text-is('Open-face')").first
+    field.evaluate("e => e.scrollIntoView({ block: 'start' })")
+    g.wait_for_timeout(200)
+    shot("settings")
+    b.b.close()
+
+    b = Browser(pw, size)
+    g = b.g
+    s = b.sim = run(table(3, seed=8, land={1: 15}), lambda d: d.round == 4)
+    s.t.request(digest("w"), parse(SeatRequest, {"name": "Uma", "watch": True}), None, s.now)
+    s.t.command(s.t.host, {"type": "approve", "request": list(s.t.requests)[-1]}, s.now)
+    who, version = s.t.watcher(digest("w")).id, s.version + 100
+    s.view = lambda i=0: {**json.loads(json.dumps(s.t.state_for(who, s.now))), "type": "state", "now": int(s.now * 1000), "version": version}
+    b.push()
+    g.wait_for_timeout(1200)
+    shot("watch", [*g.evaluate(CHECK), *(["called You"] if "You" in g.inner_text(".ofc") else [])])
+    b.b.close()
+    return bad
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--size")
+    ap.add_argument("--only", default="")
+    ap.add_argument("--workers", type=int, default=1)  # there is one browser at a time anyway
+    a = ap.parse_args()
+    a.out.mkdir(parents=True, exist_ok=True)
+    bad, version, sizes = [], 0, a.size.split(",") if a.size else SIZES
+    with sync_playwright() as pw:
+        for size in sizes:
+            if a.only in ("", "live"):
+                bad += live(pw, size, a.out)
+            if a.only in ("", "foul"):
+                bad += foul(pw, size, a.out)
+            if a.only in ("", "around"):
+                bad += around(pw, size, a.out)
+        if a.only in ("", "keys"):
+            bad += keys(pw, a.out)
+        for size in sizes if a.only not in ("live", "keys", "foul", "around") else ():
+            b = Browser(pw, size)
+            for name, make in scenes():
+                if a.only and not name.startswith(a.only):
+                    continue
+                s = b.sim = make()
+                version += 1
+                b.still({**s.view(0), "version": version}, 250)
+                b.g.wait_for_timeout(500)
+                found = b.g.evaluate(CHECK) + b.errs
+                b.errs.clear()
+                b.g.screenshot(path=a.out / f"{name}-{size}.png")
+                bad += [f"{size} {name}: {x}" for x in found]
+            b.b.close()
+    print(*bad, sep="\n")
+    print(f"{len(bad)} problems")
+
+
+if __name__ == "__main__":
+    main()

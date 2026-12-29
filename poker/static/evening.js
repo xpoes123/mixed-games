@@ -69,9 +69,9 @@ export function mountFirst() {
         else if (!game && open && played() && !played().includes(b.game)) [hand, game] = [b.hand, b.game];
         return game ? firstLines(game) : null;
       }
-      const h = s.hand;
+      const h = s.hand || s.ofc && { ...s.ofc, done: s.ofc.phase === "done" };
       if (game && (h?.hand !== hand || h.done || h.auction && h.auction.phase !== "bids")) done(); // they have seen it played, or the bids that the lines are about
-      if (!game && h && !h.done && (!h.auction || h.auction.phase === "bids") && h.kind !== "flip" && !s.you.watching && h.players.some((p) => p.person === s.you.id && !p.folded) && firstLines(h.game) && played() && !played().includes(h.game) && !h.log.some((e) => e.seat === s.you.seat && ["check", "call", "bet", "raise", "fold"].includes(e.type)))
+      if (!game && h && !h.done && (!h.auction || h.auction.phase === "bids") && h.kind !== "flip" && !s.you.watching && h.players.some((p) => p.person === s.you.id && !p.folded) && firstLines(h.game) && played() && !played().includes(h.game) && !h.log.some((e) => e.seat === s.you.seat && (s.ofc || ["check", "call", "bet", "raise", "fold"].includes(e.type))))
         [hand, game] = [h.hand, h.game];
       return game ? firstLines(game) : null;
     },
