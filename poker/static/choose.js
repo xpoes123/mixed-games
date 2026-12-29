@@ -43,7 +43,7 @@ export function mountChoose(table, { send, now, done = () => {} }) {
   const note = el("small", { role: "status" }); // on a phone it stands in the place of the title, so nothing moves
   const list = mountBuilder({ pick: (o) => { double = o.double; pick(o.game); }, numbered: true, changed: () => draw(), ask: askFor(send, () => state) });
   let page = null; // the rules, open over the question
-  const rules = button("Rules", () => { page = showRules({ open: game === RANDOM ? state.table.game : list.recipe ? keyOf(list.recipe) : game, ...rulesOf(state), games: state.choosing.games, banks: house()?.games, left: () => Math.max(0, Math.ceil((asked - now()) / 1000)),
+  const rules = button("Rules", () => { page = showRules({ open: game === RANDOM ? state.table.game : list.recipe ? keyOf(list.recipe) : game, ...rulesOf(state), games: state.choosing.games, banks: house()?.games, left: () => secsOf(state.choosing),
     deal: (id) => { if (id !== game) { double = false; pick(id); } deal.click(); }, can: (id) => state.choosing?.yours && !house()?.games.includes(id) && (!recipeOf(id) || !blocked(recipeOf(id), here())) }); }, "link");
   root.append(el("p", {}, el("b", {}, el("i", {}, "Your button. "), "Pick the game"), note, el("label", { class: "check", title: "Deal this whenever you get the button. The game's name at the top changes it." }, every, "Every time"), rules, random, left),
     list.node, el("div", { class: "gm-side" }, list.told, what, el("div", { class: "doit" }, bombs, deal)));
@@ -98,15 +98,17 @@ export function mountChoose(table, { send, now, done = () => {} }) {
     worst.replaceChildren(`At the very worst you lose ${num(lose)} this round${more ? ", " : "."}`, more ? el("i", { class: "bk" }, `${num(more)} from your bankroll`) : "");
     deal.replaceChildren(!own ? (stop || "Deal") : max > top ? state.you.limit ? `Your limit allows up to ${num(top)}` : `Up to ${num(top)}` : max < h.min ? `At least ${num(h.min)}` : `Be the bank, max bet ${num(max)}`, el("kbd", {}, "\u21b5"));
   }
+  const secsOf = (c) => (c?.deadline ? Math.max(0, Math.ceil((c.deadline - now()) / 1000)) : null); // null: no limit
+  const which = (c) => `${c.seat} ${c.deadline}`; // tells one question from the next
   function tick() {
-    const c = state.choosing, t = performance.now(), secs = Math.max(0, Math.ceil((c.deadline - now()) / 1000));
+    const c = state.choosing, t = performance.now(), secs = secsOf(c), beat = secs ?? Math.floor(t / 1000);
     if (table.busy?.()) free = t + READ;
-    if (t < free && secs > HURRY) return;
-    left.textContent = secs;
-    if (lit !== c.deadline) { lit = c.deadline; table.highlight?.(c.seat, c.deadline); }
+    if (t < free && (secs === null || secs > HURRY)) return;
+    left.textContent = secs ?? "";
+    if (lit !== which(c)) { lit = which(c); table.highlight?.(c.seat, c.deadline); }
     if (c.yours && root.hidden) { list.reset(); draw(); root.hidden = false; snd.turn(); }
-    if (!c.yours && secs !== second) table.note?.(`${state.people.find((p) => p.seat === c.seat)?.name || "The button"} is choosing the game. ${secs}`, 1400);
-    second = secs;
+    if (!c.yours && beat !== second) table.note?.(`${state.people.find((p) => p.seat === c.seat)?.name || "The button"} is choosing the game${secs === null ? "" : `. ${secs}`}`, 1400);
+    second = beat;
   }
   /** The names run by and stop at the game that was drawn. */
   function spin(games, text) {
@@ -157,7 +159,7 @@ export function mountChoose(table, { send, now, done = () => {} }) {
         page = null;
         return;
       }
-      if (c.deadline !== asked) { asked = c.deadline; root.hidden = true; game = next.table.game; bomb = double = every.checked = false; most = c.house?.usual || 0; other.value = ""; }
+      if (which(c) !== asked) { asked = which(c); root.hidden = true; game = next.table.game; bomb = double = every.checked = false; most = c.house?.usual || 0; other.value = ""; }
       if (root.hidden && !c.games.includes(game) && game !== RANDOM && !bank()) game = c.games[0];
       if (!c.yours) root.hidden = true;
       if (!root.hidden) draw(document.activeElement !== other);
