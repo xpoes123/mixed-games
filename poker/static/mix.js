@@ -1,6 +1,6 @@
 // Make your own game: what the page does with recipes. What there is, what goes together and the keys come from recipes.js, which the server reads too; nothing of that is said a second time here.
 // `double` on a recipe: the table's Double board, where there is no board of its own for two (dice).
-import { MIX, against, doubles, keyOf, mayReshuffle, recipe, recipeOf, seats } from "./recipes.js";
+import { MIX, against, doubles, isTeam, keyOf, mayReshuffle, recipe, recipeOf, seats } from "./recipes.js";
 import { FACTS, factsOf } from "./games.js";
 
 export { factsOf, keyOf, recipeOf };
@@ -21,7 +21,7 @@ export function orderOf(r, option = true, games = []) {
 export const withDouble = (r) => { const two = pair(r.board, 2); return two ? { ...r, board: two } : { ...r, double: true }; };
 
 /** Why this many cannot play it, or nothing. */
-export const tooMany = (r, players) => (players > playersOf(r) ? `Enough cards for ${playersOf(r)} players only.` : "");
+export const tooMany = (r, players) => (isTeam(r) ? against(r, players) : players > playersOf(r) ? `Enough cards for ${playersOf(r)} players only.` : "");
 /** Toggle t of a group is pressed: {recipe}, or {why} not, also for so many players. Other cards take along what goes with them. */
 export function press(r, group, t, players = 2) {
   if (group === "cards") {
@@ -45,7 +45,8 @@ const HOW = { nine: "The board is a square of nine", nines: "The board is a squa
 /** What it is, in a sentence or two. */
 export function sentenceOf(r) {
   const c = MIX.cards[r.cards], n = c.count, bid = r.steps.includes("auction"), more = [r.steps.includes("draw") && "a draw after the flop", r.steps.includes("pass") && "you pass three, two, then one"].filter(Boolean);
-  const cards = bid ? `${NUMBER[n - 1]} card${n > 2 ? "s" : ""} and one from an auction` : c.cut ? `${NUMBER[n]} cards: two for Hold'em, ${small(n - c.cut)} for Omaha` : r.cards === "pineapple" ? "Three cards, one goes after the flop" : `${NUMBER[n]} cards`;
+  const cards = bid ? `${NUMBER[n - 1]} card${n > 2 ? "s" : ""} and one from an auction` : c.cut ? `${NUMBER[n]} cards: two for Hold'em, ${small(n - c.cut)} for Omaha` : c.discard ? `${NUMBER[n]} cards, ${small(c.discard)} ${c.discard > 1 ? "go" : "goes"} after the flop` : `${NUMBER[n]} cards`;
+  if (isTeam(r)) return "Two cards. With the player across you make one Omaha hand.";
   return `${[cards, ...more].join(", ")}.${r.board === "row" && !r.double ? "" : ` ${HOW[r.board] || HOW.two}${r.double && HOW[r.board] ? ", on two boards" : ""}.`}`;
 }
 // ---------- your own games: in this browser, for other evenings ----------

@@ -5,16 +5,17 @@ import { FACTS, KINDS as PLACES, kindOf as placeOf } from "./games.js";
 import { entries, headOf, pressed } from "./families.js";
 import { dropOwn, isTwo, keyOf, maybeShort, orderOf, ownGames, ownOf, playersOf, press, recipeOf, saveOwn, sentenceOf, shape, tooMany, withDouble } from "./mix.js";
 import { RANDOM, button, calledHere, dialog, el, gameName, run, shortName, spokenName } from "./panel.js";
+import { isTeam } from "./recipes.js";
 import { pic } from "./menu.js";
 import { STAR, starred, stars } from "./likes.js";
 
 const ORDER = Object.keys(FACTS), FEW = 8, WITH = { Omahabac: "Bacc", Omahajack: "Jack", Drawmaha: "Draw", Drawmabacc: "Draw, bacc" }; // FEW: up to so many tiles need no headings. WITH: short enough for five in a line
 
 // The words on the buttons. What they are called in recipes.js, and in which order they stand.
-const KINDS = [["holdem", "Hold'em", [["holdem", "2 cards"], ["pineapple", "3, toss one"]]], ["omaha", "Omaha", [["omaha4", "4 cards"], ["omaha5", "5 cards"], ["omaha6", "6 cards"]]], ["both", "Both", [["sohe4", "2 + 4 cards"], ["sohe5", "2 + 5 cards"]]]];
-const ROWS = { Pot: [["parts", "five", "Best five"], ["parts", "bacc", "Baccarat"], ["parts", "jack", "Blackjack"], ["parts", "most", "High points"], ["parts", "fewest", "Low points"]],
+const KINDS = [["holdem", "Hold'em", [["holdem", "2 cards"], ["pineapple", "3, toss one"], ["irish", "4, toss two"]]], ["omaha", "Omaha", [["omaha4", "4 cards"], ["omaha5", "5 cards"], ["omaha6", "6 cards"]]], ["both", "Both", [["sohe4", "2 + 4 cards"], ["sohe5", "2 + 5 cards"]]]];
+const ROWS = { Pot: [["parts", "low", "Low"], ["parts", "five", "Best five"], ["parts", "bacc", "Baccarat"], ["parts", "jack", "Blackjack"], ["parts", "most", "High points"], ["parts", "fewest", "Low points"]],
   Board: [["board", "row", "Normal"], ["board", "nine", "Tic Tac"], ["board", "sixteen", "Tesseract"], ["board", "dice", "Dice"], ["two", "two", "Two boards"]],
-  Extra: [["steps", "draw", "Draw"], ["steps", "pass", "Pass cards"], ["steps", "auction", "Auction"], ["limit", "no", "No limit"]] };
+  Extra: [["steps", "draw", "Draw"], ["steps", "pass", "Pass cards"], ["steps", "auction", "Auction"], ["steps", "team", "Teams"], ["limit", "no", "No limit"]] };
 export const LABEL = { omaha: "Omaha", holdem: "Hold'em", ...Object.fromEntries(Object.values(ROWS).flat().map(([, id, label]) => [id, label])) };
 /** What the pot is split between, in words. */
 export const potOf = (r) => `The pot: ${r.parts.map((p) => LABEL[p]).join(", ")}.`;
@@ -27,9 +28,9 @@ export const nameOf = (r) => { const o = orderOf(r); return o.game in FACTS ? sh
 /** May this person put a game together where they pick theirs? The host says so for the table. The server asks the same, see _builds in poker/menu.py. */
 export const mayBuild = (s) => s.table.build === "all" || s.table.build === "host" && s.you.can.includes("docket");
 /** Why this cannot be dealt at this table now, or nothing. t: {games, double, build}. A mix comes on the list with its first deal, a game with a name is the host's to put on. */
-export function blocked(r, t, players = 2) {
+export function blocked(r, t, players = null) {
   const o = orderOf(r, t.double, t.games);
-  return tooMany(r, players) ? `Enough for ${playersOf(r)} players` : !t.games.includes(o.game) && (!t.build || o.game in FACTS) ? "Not on tonight" : o.double && !t.double ? "Two boards are off tonight" : "";
+  return tooMany(r, players) ? isTeam(r) ? "For 4 or 6 players" : `Enough for ${playersOf(r)} players` : !t.games.includes(o.game) && (!t.build || o.game in FACTS) ? "Not on tonight" : o.double && !t.double ? "Two boards are off tonight" : "";
 }
 /** What the host can do about a game that is off, where they build one. */
 export const askFor = (send, now) => (id) => (now().you.can.includes("docket") ? button("Put it on", (e) => run(send("docket", { games: [id], on: true }), e.currentTarget), "link") : "");
@@ -83,7 +84,7 @@ export function mountBuilder({ pick, ask = () => "", changed = () => {}, numbere
       return;
     }
     const kept = whole && ownOf(r), named = !whole || orderOf(r).game in FACTS;
-    told.replaceChildren(el("p", { class: "name" }, el("b", {}, whole ? nameOf(r) : shortName(now.on)), whole ? el("small", {}, `2 to ${playersOf(r)} players`) : "", whole && !now.games.includes(order().game) && order().game in FACTS ? ask(order().game) : "", named ? "" : button(kept ? "Edit" : "Save", () => askName(r, () => { paint(); changed(); }), "link"), back),
+    told.replaceChildren(el("p", { class: "name" }, el("b", {}, whole ? nameOf(r) : shortName(now.on)), whole ? el("small", {}, isTeam(r) ? "4 or 6 players" : `2 to ${playersOf(r)} players`) : "", whole && !now.games.includes(order().game) && order().game in FACTS ? ask(order().game) : "", named ? "" : button(kept ? "Edit" : "Save", () => askName(r, () => { paint(); changed(); }), "link"), back),
       el("p", { class: why ? "why" : "" }, why || (now.on === RANDOM ? "Any of the games of tonight. It is drawn just before the deal." : named ? `${FACTS[whole ? orderOf(r).game : now.on]?.kin || ""}${whole && isTwo(r) ? " Two boards, half the pot on each." : ""}` : `${sentenceOf(r)} ${potOf(r)}`) + (!why && whole && maybeShort(r, now.players, now.twice) ? " Discards can come back." : "")));
     if (focus) node.querySelector(`[data-t="${focus}"]`)?.focus();
   }

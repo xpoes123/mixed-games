@@ -57,9 +57,11 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   .seat{width:104px;height:50px;margin:-25px 0 0 -52px;z-index:20}
   .plate{position:absolute;inset:0;border-radius:8px;background:var(--plate);display:grid;place-content:center;text-align:center;
     box-shadow:0 2px 8px #0006;transition:opacity .25s,background .2s}
+  /* teams: partners have the same line under their plates, and sit across from each other */
+  .seat[data-team] .plate::after{content:"";position:absolute;left:0;right:0;bottom:0;height:4px;border-radius:0 0 8px 8px;background:var(--team)}.seat[data-team="0"]{--team:#4da3ff}.seat[data-team="1"]{--team:#ff7ab8}.seat[data-team="2"]{--team:#b9e04b}
   .plate .n{font-size:13px;font-weight:600;color:var(--muted);line-height:1.2;white-space:nowrap;max-width:96px;overflow:hidden;text-overflow:ellipsis}.plate .n.say{color:#fff;font-weight:750}
   .plate .st{font-size:17px;font-weight:700;line-height:1.2}
-  .tag{position:absolute;top:-8px;left:5px;padding:0 6px;border-radius:4px;background:#0d0e10;color:#d5d8dd;box-shadow:0 0 0 1px #ffffff26;font-size:11px;font-weight:650;line-height:16px;white-space:nowrap}
+  .tag{position:absolute;z-index:2;top:-8px;left:5px;padding:0 6px;border-radius:4px;background:#0d0e10;color:#d5d8dd;box-shadow:0 0 0 1px #ffffff26;font-size:11px;font-weight:650;line-height:16px;white-space:nowrap}
   .tag.late{animation:table-late .2s 4s backwards}
   /* cards drawn: under the plate, away from the dealer button and the bet; beside it at the top and at your own place, where there is no room below */
   .under{position:absolute;top:calc(100% - 3px);left:4px;z-index:2;display:flex;flex-direction:column;align-items:flex-start;gap:2px}
@@ -169,6 +171,7 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   .card.sure .f:before{opacity:.75;box-shadow:inset 0 0 0 1.5px #d9a520}.slot.sure{box-shadow:inset 0 0 0 1.5px #f5c542b0}
   .strike{z-index:9;width:0;height:0;display:none}.strike.on{display:block}.strike.over{z-index:27;mix-blend-mode:multiply}.strike i{position:absolute;left:0;top:-1.5px;height:3px;border-radius:2px;background:#f5a81c;transform-origin:0 50%}.large .strike i{top:-2px;height:4px}
   &:not(.large) .telling.doubled .pot{opacity:0} /* no room for more than the words under two boards on a phone */
+  &:not(.large) .telling .made-of{opacity:0} /* the result is told where they lie */
   .telling.lined :is(.mark,.wanted),&.square:not(.large) .telling:not(.lined) :is(.mark,.pot,.wanted){opacity:0}
   &.square:not(.large) .stage:not(.telling) .pot{transition:opacity .15s .22s} /* back once the words that lay there are gone */
   .stage>.card.mine{z-index:30;cursor:grab;touch-action:none;pointer-events:auto}
@@ -323,6 +326,7 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
     .size{grid-template-columns:1.1fr 1fr;align-items:center}.dice{height:28px;margin-top:-14px}.dice div{font-size:15px;line-height:17px}.dice i:before{top:18px}
     dialog.type{margin:auto}
     @media (max-height:499px){ /* a phone on its side: sizes and buttons share one row */
+      .a.long{font-size:16px}.a.longer{font-size:14px}
       .later .mine{height:40px;font-size:16px;line-height:19px}
       .bar{grid-template-columns:1fr 1fr;max-width:none;padding:4px 12px calc(6px + env(safe-area-inset-bottom));align-items:center}
       .size{grid-area:1/1;grid-template-columns:1fr;gap:0}.pre{min-height:0}.go{grid-area:1/2}.adv{grid-row:1}.mix{grid-area:1/2}.made{margin-top:0}.pills{bottom:calc(6px + env(safe-area-inset-bottom))}

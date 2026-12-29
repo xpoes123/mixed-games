@@ -13,7 +13,7 @@ import pytest
 
 from poker import bots
 from poker import server as srv
-from poker.engine import Hand
+from poker.teams import hand_class
 from poker.games import READY
 from poker.table import Clock, NewTable, Table, digest, parse
 from test_privacy_hands import Referee
@@ -184,7 +184,7 @@ def test_other_cards_change_nothing():
             cards = [deck["cards"][i] for i in hidden]
             for i, c in zip(hidden, rng.sample(cards, len(cards))):
                 deck["cards"][i] = c
-            other, t.hand = t.hand, Hand.load(dump)
+            other, t.hand = t.hand, hand_class(t.hand.game).load(dump)
             again = json.loads(json.dumps(t.view_for(pid, 1001.0)))
             t.hand = other
             for think in (bots.reply, bots.delay):

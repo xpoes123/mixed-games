@@ -1,12 +1,14 @@
 """Do the bots play as somebody would who knows what the cards are for? In any game, from the state alone."""
 import random
 import time
+from collections import Counter
 
 import pytest
 
 from poker import bots, recipes
 from poker.engine import Hand
 from poker.games import READY, Stakes, game
+from poker.teams import TeamHand, hand_class
 
 SEAT = 1
 
@@ -90,9 +92,9 @@ def test_every_recipe_can_be_played():
     """A few hands of games that nobody has named, chosen anew each time; every move is one that the engine takes."""
     rng = random.SystemRandom()
     worst, moves = [], 0
-    for r in [*(game(k).recipe for k in READY), *rng.sample(recipes.every(), 25)]:
+    for r in [*(game(k).recipe for k in READY for _ in range(1 + 4 * game(k).team)), *rng.sample(recipes.every(), 25)]:
         n = min(4, recipes.seats(r))
-        h = Hand.new("h", recipes.key_of(r), [(i, 1000) for i in range(n)], 0, Stakes())
+        h = hand_class(recipes.key_of(r)).new("h", recipes.key_of(r), [(i, 1000) for i in range(n)], 0, Stakes())
         while not h.done:
             if h.waiting == "bids":
                 for seat in h.unsaid():
@@ -109,6 +111,33 @@ def test_every_recipe_can_be_played():
                 h.act(seat, m["action"], m.get("amount"), m.get("cards"), m.get("open", m.get("keep")))
                 moves += 1
     assert moves > 300 and sum(worst) / len(worst) < .03, (sum(worst) / len(worst), max(worst))
+
+
+def test_a_team_is_thought_of_as_one_hand():
+    """Two of its cards are known and two are any, and so for the others; the partner's are not even there to look at."""
+    h = TeamHand.new("h", "teamplo", [(i, 1000) for i in range(6)], 5, Stakes())
+    state = view(h, h.to_act)
+    s = bots._Seat(state, bots.SOLID)
+    assert len(s.mine) == 2 and [o.count for o in s.others] == [4, 4] and not any(o.known for o in s.others)
+    assert not any("card" in c for p in state["hand"]["players"] if p["seat"] != h.to_act for c in p["cards"])
+
+    def share(mine):
+        s.mine = [bots.odds.card(c) for c in mine.split()]
+        return s.worth(random.Random(1))[0]
+    assert share("As Ah") > 1 / 3 > share("7c 2d")
+
+
+def test_bots_play_teams_like_people():
+    """They neither fold everything nor go all in with it."""
+    rng, ended, pots = random.Random(4), Counter(), []
+    for n in range(60):
+        h = TeamHand.new(f"h{n}", "teamplo", [(i, 1000) for i in range(6)], n % 6, Stakes())
+        while not h.done:
+            m = bots.decide(view(h, h.to_act), rng, bots.CHARACTERS[h.to_act % 5])
+            h.act(h.to_act, m["action"], m.get("amount"))
+        ended[h.street] += 1
+        pots.append(h.view(None)["pot"])
+    assert ended[0] < 30 and ended[3] > 8 and sum(pots) / 60 < 2500, (ended, pots)
 
 
 def view(h, seat):

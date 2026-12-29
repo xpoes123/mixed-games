@@ -6,7 +6,7 @@ the hand and three from the board, as in `plo`), `sohe` Simultaneous Omaha Hold'
 `omahajack` Omahajack, `drawmabacc` Drawmabacc, `drawmajack` Drawmajack, and `tictacbacc` Tic Tac Drawmabacc, the same with a square. And `pass49` Omaha 49 Pass, with five cards that go round.
 The API does not change when the others arrive; `complete` is already in it.
 
-**Crazy Pineapple.** Three cards each, no limit. The streets are `"preflop"`, `"flop"`, `"discard"`, `"turn"`, `"river"`; there is no betting on `"discard"`, see `act`.
+**Crazy Pineapple.** Three cards each, no limit. The streets are `"preflop"`, `"flop"`, `"discard"`, `"turn"`, `"river"`; there is no betting on `"discard"`, see `act`. **Irish** goes the same way with four cards each and pot limit, and two go.
 
 **Tic Tac Tomaha.** Four cards each, pot limit, nine board cards that lie in a square. The streets are `"preflop"`, `"corners"` (4 board cards), `"edges"` (4) and `"centre"` (1), with a
 betting round after each. `hand.board` is in dealing order: top left, top right, bottom left, bottom right; top, left, right, bottom; centre. A hand is exactly two of the player's cards and the
@@ -236,6 +236,11 @@ in `cards` start there, and an earlier one is `bad_cards`. The two always come f
 - To pick: `legal.take` is the list of the numbers in `lots` that are left, and missing on every other turn; all else is off. `{"type": "act", "action": "take", "cards": [2], ...}` takes number 2. Players may choose before their turn, but only the page knows.
 - `hand.log` has `{"type": "auction"}`, a `bid` with `seat` and `amount` for everybody at once, `{"type": "take", "seat": 1}` without the card, and `{"type": "turned"}` when the picks are turned over.
 
+**Teams** in `teamplo`. Every entry of `hand.players` has `partner` (a seat) and `decides` (`true` for the one of the two who bets in this betting round; `false` for all once the hand is done). Both fields are missing in other games. Your partner's cards are `{"down": true}` like anybody's until they are shown.
+- `hand.to_act` is always one who decides, and only they have `state.legal`. Its amounts are what **each** of the two puts in, as are `bet`, `call` and `raise` everywhere; `pot` and `pots` have the chips of both.
+- `hand.log`: after a `call`, `bet` or `raise` comes `{"type": "join", "seat": 4, "amount": 40}`, what the partner adds. A `fold` comes twice, once for each. `wins` has a line for each partner, half of the team's chips.
+- When the one who decides is out of time or gone, `decides` goes to the partner for the rest of the hand, and `turn` goes up by one. With four or six players in the hand only; else another game is dealt.
+
 **The dice in Crayfish.** The streets are `"preflop"`, `"flop"` (all five board cards), `"turn"` and `"river"`, with a betting round after each. The last two deal no card: a die is thrown for each. Only in `crayfish`, `hand` has
 `"dice": {"seals": ["…", "…"], "thrown": [{"n": 3, "i": 52, "salt": "…"}], "out": [2]}`, also in `history`, there without `seals`.
 - `seals`: of both dice, from the start of the hand. `thrown`: those that lie on the table; `sha256(salt + byte i + "d3")` is `seals[i - 52]`. Of one that has not been thrown there is only its seal.
@@ -252,7 +257,7 @@ in `cards` start there, and an earlier one is `bad_cards`. The two always come f
 - How many cards somebody has is public, `players[].cards` has one entry for each; which ones they are is not.
 - The log says ", dice bomb" where it says ", bomb pot" of the others.
 
-**The discard in Crazy Pineapple.** `hand.street` is `"discard"`; everybody still in, also all in, throws one card away, at the same time: `legal.pick` is `{"do": "discard", "count": 1}`, and all else is off.
+**The discard in Crazy Pineapple.** `hand.street` is `"discard"`; everybody still in, also all in, throws one card away, at the same time: `legal.pick` is `{"do": "discard", "count": 1}`, and all else is off. In Irish `count` is 2 and `cards` names both.
 It goes exactly as the passes below, with `state.passing`, `ready` and your own `passing`. When the last one has chosen, `hand.log` gets `{"type": "discard", "seat": 1}` for everybody at once, in the order of the seats,
 and all have one card fewer in `cards`. The card itself is sent to nobody, ever, its owner included. Time over: the server picks (docs/SPEC.md).
 

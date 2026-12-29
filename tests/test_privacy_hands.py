@@ -104,6 +104,7 @@ class Referee:
         self.named = {}  # hand id -> the bounty card, as it was drawn before there was a deck
         self.sweats = {}  # hand id -> (owner's person id, the other's) -> the turn on which the owner showed that one their cards
         self.known = None, {}  # see salts()
+        self.whole = {}  # hand id -> the TeamHand around it, where partners share one hand
         self.sends = deque(maxlen=200)  # after each time the server told everybody: person id -> the version they have since
 
     def watch(self, monkeypatch):
@@ -111,9 +112,9 @@ class Referee:
         new, choice, drawn = table_mod.Hand.new, table_mod.secrets.choice, []
         monkeypatch.setattr(table_mod.secrets, "choice", lambda L: drawn.append(choice(L)) or drawn[-1])
 
-        def spy(hand_id, *rest):
+        def spy(hand_id, *rest, **more):
             self.named[hand_id] = drawn[-1] if drawn else None
-            hand = new(hand_id, *rest)
+            hand = new(hand_id, *rest, **more)
             deck = hand.dump()["decks"][0]
             self.held[hand_id], self.board[hand_id], self.open[hand_id], self.shown[hand_id] = {}, {}, {}, {}
             self.sweats[hand_id], self.lots[hand_id], self.since[hand_id], self.up[hand_id] = {}, {}, {}, {}
@@ -121,6 +122,26 @@ class Referee:
             self.order[hand_id] = [deck["cards"][i] for i in deck["order"]]
             self.look(hand)
             return hand
+
+        teams = table_mod.TeamHand.new.__func__
+
+        def spy_teams(cls, hand_id, *rest, **more):
+            hand = self.whole[hand_id] = teams(cls, hand_id, *rest, **more)
+            self.held[hand_id].clear()  # what was looked at so far was by team, not by seat
+            self.look(hand)
+            return hand
+
+        monkeypatch.setattr(table_mod.TeamHand, "new", classmethod(spy_teams))
+        again = table_mod.TeamHand.load.__func__
+
+        def spy_load(cls, d):  # the server starts again
+            hand = again(cls, d)
+            self.whole[hand.id] = hand
+            return hand
+
+        monkeypatch.setattr(table_mod.TeamHand, "load", classmethod(spy_load))
+        stand_in = table_mod.TeamHand.stand_in
+        monkeypatch.setattr(table_mod.TeamHand, "stand_in", lambda hand, seat: (stand_in(hand, seat), self.look(hand))[0])
 
         def after(step):
             def run(hand, *args, **more):
@@ -306,6 +327,14 @@ class Referee:
         return ok | open_
 
     def look(self, hand):
+        if whole := self.whole.get(hand.id):
+            one = whole.one
+            self.secret[hand.id] = {salt: card for d in one.decks for salt, card in zip(d["salts"], d["cards"], strict=True)}
+            self.held[hand.id][whole.turn] = {seat: {c for c, _ in one.held[i][at:at + 2]} for i, team in enumerate(whole.teams) for at, seat in zip((0, 2), team)}
+            self.board[hand.id][whole.turn] = {repr(c) for run in range(one.runs or 1) for c in one.state.whole_board(run)}
+            self.dice[hand.id][1][whole.turn] = 0
+            self.up[hand.id][whole.turn] = {seat for i in one.shown for seat in whole.teams[i]} if one.to_act is None else set()
+            return
         self.secret[hand.id] = {salt: card for d in hand.decks for salt, card in zip(d["salts"], d["cards"], strict=True)}
         self.held[hand.id][hand.turn] = {seat: {c for c, _ in hand.held[i]} for i, seat in enumerate(hand.seats)}
         self.board[hand.id][hand.turn] = {repr(c) for run in range(2 if hand.double else hand.runs or 1) for c in hand.state.whole_board(run)}  # also those that a die took out
@@ -533,7 +562,7 @@ class Referee:
         for hand in [m["hand"], *m["history"]]:
             if hand:
                 assert set(hand) <= ALLOWED_KEYS["hand"] | ({"shown", "rabbit", "pays", "squid", "winner"} if hand is not m["hand"] else set())
-                assert all(set(s) - {"split", "ready", "passed", "passing"} == ALLOWED_KEYS["player"] for s in hand["players"])  # split: that they have, not how. The others: check_pass
+                assert all(set(s) - {"split", "ready", "passed", "passing"} - ({"partner", "decides"} if game_of(hand["game"]).team else set()) == ALLOWED_KEYS["player"] for s in hand["players"])  # split: that they have, not how. The others: check_pass
                 assert all(set(w) - {"run"} == ALLOWED_KEYS["win"] and ("run" in w) == ("boards" in hand and (not hand.get("double") or w["hand"] is not None)) for w in hand["wins"])
                 assert all(set(e) <= ALLOWED_KEYS["log"] or e["type"] == "die" and set(e) == {"type", "n"} or set(e) == {"type", "seat", "card"} and e["type"] == "draw_open"
                            and set(e["card"]) == ALLOWED_KEYS["card"] for e in hand.get("log", []))
@@ -682,12 +711,12 @@ def play_hand(ref, players, mood, rng, draw=None):
         assert reply.get("ok"), reply
 
 
-@pytest.mark.parametrize("game, seed", [*((g, s) for g in ("nlhe", "plo") for s in range(4)), ("plo5", 2), ("plo6", 3), ("omahabac", 1), ("omahajack", 2), ("tictac", 1), ("tictac", 3), ("tesseract", 0), ("tesseract", 1), *((g, s) for g in ("auction", "auctionplo", "crayfish") for s in range(4))])
+@pytest.mark.parametrize("game, seed", [*((g, s) for g in ("nlhe", "plo") for s in range(4)), ("plo5", 2), ("plo6", 3), ("omahabac", 1), ("omahajack", 2), ("tictac", 1), ("tictac", 3), ("tesseract", 0), ("tesseract", 1), ("teamplo", 0), ("teamplo", 3), ("bigo", 1), *((g, s) for g in ("auction", "auctionplo", "crayfish") for s in range(4))])
 def test_full_hands_never_leak_a_card(tmp_path, monkeypatch, game, seed):
     ref = Referee()
     ref.watch(monkeypatch)
     rng = random.Random(seed)  # choices only; cards are really random
-    n = [2, 3, 5, 6][seed]
+    n = [4 if game == "teamplo" else 2, 3, 5, 6][seed]
     with site(tmp_path / "p.db", clock=Clock(turn=30, bank=30, between_hands=0.5, runout=0.05, look=0.05, throw=0.05)) as s:
         players = table(s, n, games=[game], run_twice="ask", bounty_card=9, hot_streak=4, side="stand" if seed % 2 else "squid", side_amount=5)
         endings = set()

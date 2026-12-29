@@ -8,14 +8,14 @@ from pathlib import Path
 import pytest
 from pokerkit import Card, StandardHighHand
 
-from poker.games import GAMES, READY, SPLITS, game as game_of
-from poker.hands import FOUR, hand_type
+from poker.games import GAMES, READY, SINGLES, SPLITS, game as game_of
+from poker.hands import FOUR, describe, hand_type
 from poker.house import GAMES as HOUSE_GAMES
 from test_table import NOW, all_pass, host, make, move, through
 
 STATIC = Path(__file__).parent.parent / "poker/static"
 pytestmark = pytest.mark.skipif(not shutil.which("node"), reason="needs node")
-KIND = {"StandardHighHand": "holdem", "OmahaHoldemHand": "omaha", "LineHand": "line", "Line4Hand": "line4", "HoldemTwoHand": "two", "OmahaFourHand": "four", "OwnHighHand": "five", "OwnRestHand": "five", "OmahaRestHand": "omaha5",
+KIND = {"StandardHighHand": "holdem", "OmahaHoldemHand": "omaha", "OmahaEightOrBetterLowHand": "eight", "LineHand": "line", "Line4Hand": "line4", "HoldemTwoHand": "two", "OmahaFourHand": "four", "OwnHighHand": "five", "OwnRestHand": "five", "OmahaRestHand": "omaha5",
         "PointsHand": "points", "FewPointsHand": "low", "BaccHand": "bacc", "LineBaccHand": "bacc", "BlackjackHand": "jack", "BaccRestHand": "bacc", "BlackjackRestHand": "jack"}
 STREET = {"preflop": "cards", "discard": "away", "first pass": "pass3", "second pass": "pass2", "third pass": "pass1", "sides": "sides4", "middle": "middle4"}  # the others have the engine's own names
 THREE = ((0, 0), (2, 0), (0, 2), (2, 2), (1, 0), (0, 1), (2, 1), (1, 2), (1, 1))  # as FOUR in hands.py: column and row of each card in the order they are dealt
@@ -46,6 +46,8 @@ def test_the_facts_are_those_of_the_rules(menu, game):
     assert f["parts"] == [KIND[h] for h in rules["hands"]] and menu["type"][game] == ("one", "two", "three")[min(len(rules["hands"]), 3) - 1]
     assert f.get("split") == (SPLITS[game].cut if game in SPLITS else None)
     steps = [{"flop": "all", "turn": "die1", "river": "die2"}[s[0]] if game == "crayfish" and s[0] != "preflop" else STREET.get(s[0], s[0]) + "4" * (s[0] == "corners" and game_of(game).board == 16) for s in rules["streets"]]
+    if game_of(game).recipe.discard == 2:
+        steps = [s + "2" * (s == "away") for s in steps]
     if game_of(game).auction:
         steps = ["one", "bid", "pick", *steps[1:]]
     assert f["steps"].split() == steps
@@ -68,7 +70,8 @@ def test_the_example_is_right(menu, game):
     ex, rules = menu["facts"][game]["ex"], GAMES[game]
     you, board = ex["you"].split(), ex["board"].split()
     size = {5: None, 9: THREE, 16: FOUR}[game_of(game).board]
-    assert len(board) == game_of(game).board and len(you) == len(rules["streets"][0][1]) - ("out" in ex) and (game == "pineapple") == ("out" in ex)
+    assert len(board) == game_of(game).board and len(you) == len(rules["streets"][0][1]) - game_of(game).recipe.discard == len(rules["streets"][0][1]) - len(ex.get("out", "").split())
+    you += ex.get("mate", "").split()  # in a team the cards of both
     everything = [*you, *board, *ex.get("out", "").split()]
     assert len(set(everything)) == len(everything)
     if size:  # from the order one reads it in to the order it is dealt in
@@ -79,6 +82,9 @@ def test_the_example_is_right(menu, game):
         kind, own, common = hand_type(name), own.split(), common.split()
         assert set(own) <= set(you) and set(common) <= set(board)
         best = kind.from_game("".join(you), "".join(board))
+        if best.low:
+            assert says == describe(best) and {str(c) for c in best.cards} == {str(c) for c in Card.parse("".join(own + common))}
+            continue
         if hasattr(best, "value"):
             numbers = [int(n) for n in re.findall(r"\d+", says)]
             total = numbers[len(own)]
@@ -94,7 +100,7 @@ def test_the_example_is_right(menu, game):
         assert label not in ("One pair", "Three of a kind") or says.endswith(WORDS[many[0]])
 
 
-@pytest.mark.parametrize("game", READY)
+@pytest.mark.parametrize("game", SINGLES)
 @pytest.mark.parametrize("n", [2, 3, 4, 5, 6])
 def test_it_says_when_discards_come_back(menu, game, n):
     """Everybody stays in and draws five: the engine shuffles discards back in exactly when the menu says that it can."""

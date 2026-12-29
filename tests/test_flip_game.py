@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from poker.games import READY, name_of
+from poker.games import READY, SINGLES, name_of
 from poker.table import RANDOM, Refused
 from test_flip_roll import due, reload, send, view
 from test_flip_stack import fold_out, say, told
@@ -28,7 +28,7 @@ def flips(t):
     return [h["game"] for h in t.history if h.get("kind") == "flip"]
 
 
-@pytest.mark.parametrize("game", READY)
+@pytest.mark.parametrize("game", SINGLES)
 def test_every_game_with_a_full_table(game):
     t = make(6, games=list(READY))
     flip(t, game=game)

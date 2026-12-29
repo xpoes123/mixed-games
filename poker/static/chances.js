@@ -1,6 +1,6 @@
 // The value of an all in: what each player gets on average, over the boards that can still come.
 // It is given only cards that lie open on the table, never a state. So it cannot know, or give away, what comes next.
-import { LINES, LINES4, best, bestAny, masks, paired, worth } from "./review-worker.js";
+import { LINES, LINES4, best, bestAny, lowOf, masks, paired, worth } from "./review-worker.js";
 
 const MANY = 20000, TIME = 900; // boards to try when there are too many for all; milliseconds of work at most, on a slow phone
 const LEFT = { bacc: worth.bacc_left, blackjack: worth.blackjack_left };
@@ -18,7 +18,7 @@ export function player(cards, parts, lines) {
     const [c, d, h, s] = masks(cards), rate = cards.length === 2 ? best : bestAny;
     return (b, out) => { const m = [c, d, h, s]; for (const x of b) m[x & 3] |= 1 << (x >> 2); out[0] = rate(...m, 2 + b.length); };
   }
-  const pairs = [], points = worth.own_points(cards.map(rank)), own = { draw: parts.includes("draw") ? best(...masks(cards), cards.length) : 0, points, few: 99 - points }, left = parts.filter((p) => LEFT[p]), rests = left.map(() => -1);
+  const pairs = [], points = worth.own_points(cards.map(rank)), own = { draw: parts.includes("draw") ? best(...masks(cards), cards.length) : 0, points, few: 99 - points }, ranks = cards.map(rank), left = parts.filter((p) => LEFT[p]), rests = left.map(() => -1);
   cards.forEach((x, i) => cards.slice(i + 1).forEach((y) =>
     pairs.push([...masks([x, y]), 1 << rank(x) | 1 << rank(y), (id(x) & 3) === (id(y) & 3) ? id(x) & 3 : -1, left.map((p) => LEFT[p](cards.filter((c) => c !== x && c !== y).map(rank)))])));
   return (b, out, threes) => {
@@ -31,7 +31,7 @@ export function player(cards, parts, lines) {
       }
       if (v > top) { top = v; for (let i = 0; i < left.length; i++) rests[i] = values[i]; } else if (v === top) for (let i = 0; i < left.length; i++) if (values[i] > rests[i]) rests[i] = values[i]; // cards speak: the pair that leaves most
     }
-    parts.forEach((p, k) => { out[k] = k === 0 ? top : own[p] ?? rests[left.indexOf(p)]; });
+    parts.forEach((p, k) => { out[k] = k === 0 ? top : p === "low" ? 256 - (lowOf(ranks, b.map((x) => x >> 2)) || 257) : own[p] ?? rests[left.indexOf(p)]; });
   };
 }
 

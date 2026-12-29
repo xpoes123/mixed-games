@@ -26,12 +26,22 @@ class Recipe:
     @property
     def count(self) -> int:
         """Cards for each player."""
-        return CARDS[self.cards]["count"]
+        return CARDS[self.cards]["count"] // (2 if self.team else 1)
+
+    @property
+    def team(self) -> bool:
+        """Two partners hold the cards of one hand between them. poker/teams.py"""
+        return "team" in self.steps
 
     @property
     def cut(self) -> int:
         """How many of them everybody picks for Hold'em before the flop. They are the first from then on. 0: nobody splits their cards."""
         return CARDS[self.cards].get("cut", 0)
+
+    @property
+    def discard(self) -> int:
+        """How many everybody throws away for good after the flop betting."""
+        return CARDS[self.cards].get("discard", 0)
 
     @property
     def side(self) -> int:
@@ -52,8 +62,8 @@ class Recipe:
 
     @property
     def halves(self) -> list[str]:
-        """The parts as in wins[].half."""
-        return [PARTS[p]["half"] for p in self.parts]
+        """The parts as in wins[].half. With a low the best Omaha hand is the high one."""
+        return ["high" if p == "omaha" and "low" in self.parts else PARTS[p]["half"] for p in self.parts]
 
 
 def recipe(cards: str, board: str = "row", steps=(), parts=(), limit: str | None = None) -> Recipe:
@@ -103,6 +113,8 @@ def seats(r: Recipe, boards: int | None = None) -> int:
     No card is burned, so everybody's cards and the board must be there, and in an auction the card that nobody picks. When a draw uses up the deck, discards and folded
     cards are shuffled back in, but nobody gets back what they threw away in this draw: for the last one to draw as many cards as they can throw away must be outside
     the hands, their own old one included."""
+    if r.team:
+        return MIX["seats"]
     boards, left = boards or r.boards, MIX["deck"] - ("auction" in r.steps)
     n = (left - boards * sum(r.deals)) // r.count
     return min(n, (left - boards * r.deals[0] - (r.count - r.cut)) // r.count) if "draw" in r.steps else n
@@ -110,7 +122,7 @@ def seats(r: Recipe, boards: int | None = None) -> int:
 
 def doubles(r: Recipe) -> bool:
     """Can it also be dealt with two boards, when somebody asks for that before the hand? Only what goes with a full table."""
-    return bool(BOARDS[r.board].get("double")) and seats(r, 2) >= MIX["seats"]
+    return bool(BOARDS[r.board].get("double")) and not r.team and seats(r, 2) >= MIX["seats"]
 
 
 def may_reshuffle(r: Recipe, players: int, boards: int | None = None) -> bool:
@@ -118,18 +130,20 @@ def may_reshuffle(r: Recipe, players: int, boards: int | None = None) -> bool:
     return "draw" in r.steps and players * (2 * r.count - r.cut) + (boards or r.boards) * sum(r.deals) + ("auction" in r.steps) > MIX["deck"]
 
 
-def against(r: Recipe, players: int = 2) -> str | None:
-    """Why these parts do not go together, or not with so many players, in one short sentence. None when they do."""
-    has = {"cards": [r.cards], "board": [r.board], "steps": r.steps, "and": r.steps, "parts": r.parts}
+def against(r: Recipe, players: int | None = None) -> str | None:
+    """Why these parts do not go together, or not with so many players, in one short sentence. None when they do. Without `players`: with any number."""
+    has = {"cards": [r.cards], "board": [r.board], "steps": r.steps, "and": r.steps, "parts": r.parts, "with": r.parts}
     for rule in MIX["never"]:
         if all(set(any_) & set(has[k]) for k, any_ in rule["if"].items()):
             return rule["why"]
     if len(r.parts) > MIX["most_parts"]:
         return f"At most {MIX['most_parts']} parts."
-    return f"One deck is enough for {seats(r)} players." if players > seats(r) else None
+    if r.team and players not in (None, *MIX["teams"]):
+        return "Teams of two: this needs 4 or 6 players."
+    return f"One deck is enough for {seats(r)} players." if (players or 2) > seats(r) else None
 
 
-def fits(r: Recipe, players: int = 2) -> bool:
+def fits(r: Recipe, players: int | None = None) -> bool:
     return against(r, players) is None
 
 
@@ -161,18 +175,19 @@ def hands(r: Recipe) -> list[str]:
     rest = "Rest" if r.cut else ""
     omaha = "OmahaFourHand" if r.cards == "sohe4" and not r.side else f"{_SHAPE[r.side]}{rest}Hand" if r.side or rest else "OmahaHoldemHand"
     holdem = f"HoldemTwo{line}Hand" if r.cut else f"{line}Hand" if line else "StandardHighHand"
-    own = {"omaha": omaha, "holdem": holdem, "five": f"Own{rest or 'High'}Hand", "bacc": f"{line}Bacc{rest}Hand", "jack": f"{line}Blackjack{rest}Hand",
+    own = {"omaha": omaha, "holdem": holdem, "low": "OmahaEightOrBetterLowHand", "five": f"Own{rest or 'High'}Hand", "bacc": f"{line}Bacc{rest}Hand", "jack": f"{line}Blackjack{rest}Hand",
            "most": f"Points{rest}Hand", "fewest": f"FewPoints{rest}Hand"}
     return [own[p] for p in r.parts]
 
 
 def streets(r: Recipe) -> list[tuple]:
-    """See games.py for what a street says. The order: deal, auction, bets, split, first pass, board, bets, discard or draw, second pass, board, bets, third pass, board, bets."""
+    """See games.py for what a street says. The order: deal, auction, bets, split, first pass, board, bets, discard or draw, second pass, board, bets, third pass, board, bets.
+    Who bets for a team is no part of it: poker/teams.py."""
     out = [("preflop", "d" * r.count, 0, False, "small")]
     if r.cut:
         out.append(("split", "", 0, "split", "none"))
     for n, (name, cards) in enumerate(zip(_STREETS[r.side], r.deals)):
-        if n == 1 and r.cards == "pineapple":
+        if n == 1 and r.discard:
             out.append(("discard", "", 0, "discard", "none"))
         if n == 1 and "draw" in r.steps:
             out.append(("draw", "", 0, True, "none"))

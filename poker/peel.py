@@ -11,6 +11,7 @@ from pokerkit import StandardHighHand
 from poker.engine import CARDS
 from poker.games import READY, game as game_of
 from poker.hands import PointsHand, hand_type
+from poker.odds import _low, _lows, card
 
 BIG_POT = 60  # big blinds. The pause after a hand (table.py, _size) has its longest step here too
 PAUSE = 2.2  # what static/table.js waits before the last card of an all in. The offer stands in that time, so nobody waits longer
@@ -18,9 +19,9 @@ PAUSE = 2.2  # what static/table.js waits before the last card of an all in. The
 
 @cache
 def peels(key: str) -> bool:
-    """One board of five, one river: not where the board is a square or two, where dice end the hand, or where cards are split in two hands. Nor where nobody can win it all: the most points and the fewest."""
+    """One board of five, one river: not where the board is a square or two, where dice end the hand, where cards are split in two hands, or two people hold one hand. Nor where nobody can win it all: the most points and the fewest."""
     kind = game_of(key)
-    return kind.recipe is not None and kind.recipe.board == "row" and not kind.cut and not {"most", "fewest"} <= set(kind.recipe.parts)
+    return kind.recipe is not None and kind.recipe.board == "row" and not kind.team and not kind.cut and not {"most", "fewest"} <= set(kind.recipe.parts)
 
 
 GAMES_TO_PEEL = {g for g in READY if peels(g)}  # those with a name
@@ -50,10 +51,12 @@ def _values(types, hole: list[str], board: list[str]) -> Callable[[str], list[in
     points = PointsHand.worth([c[0] for c in hole])
     fixed = {t: 99 - points if t.__name__ == "FewPointsHand" else points if t is PointsHand else _VALUE[_some(hole)[0], bool(_some(hole)[1])] for t in types[1:] if issubclass(t, PointsHand) or t.__name__ == "OwnHighHand"}
 
+    own_cards, on = [card(c) for c in hole], [card(c) for c in board]
+
     def f(c):
         new = [_some((*x, c)) for x in twos]
         top, left = max((max(before, _best([own], new)), rest) for (own, _), (before, rest) in zip(pairs, was))
-        return [top, *(fixed.get(t, left) for t in types[1:])]
+        return [top, *((_low(own_cards, _lows([*on, card(c)])) or -1) if t.__name__ == "OmahaEightOrBetterLowHand" else fixed.get(t, left) for t in types[1:])]
     return f
 
 

@@ -33,7 +33,7 @@ def test_the_same_winner_as_the_hand_types(key):
         cards = rng.sample(range(52), full + 2 * r.count)
         board, a, b = cards[:full], cards[full:full + r.count], cards[full + r.count:]
         out = set(rng.sample(range(5), rng.randint(0, 2))) if r.dice else set()
-        if r.cards == "pineapple":
+        if r.discard:
             a, b = a[:2], b[:2]
         left = [c for i, c in enumerate(board) if i not in out]
         [x], [y] = g.scores(a, [g.board(board, out)]), g.scores(b, [g.board(board, out)])

@@ -76,7 +76,8 @@ def test_never_a_hidden_card_in_any_game_or_phase(monkeypatch, game):
                      "round": bool(r and r["phase"] == "play"), "rabbit": bool(state["rabbit"]), "shown": bool(state["shown"]), "sweat": bool(state["sweats"]), "showdown": bool(h and any(p["shown"] for p in h["players"]))})
 
     want = {"hands", "folds", "live", "flip", "round", "rabbit", "shown", "showdown", "sweat"} | ({"draw"} if game.startswith(("drawma", "tictacbacc")) else set())
-    want |= {"pick"} if game in ("pineapple", "sohe") else {"pass"} if game == "pass49" else {"double", "twice", "asked", "roll"} if game in ("nlhe", "plo") else set()
+    want |= {"pick"} if game in ("pineapple", "irish", "sohe") else {"pass"} if game == "pass49" else {"double", "twice", "asked", "roll"} if game in ("nlhe", "plo") else set()
+    want -= {"sweat"} if game == "teamplo" else set()  # who has folded may not look into a hand that two play
     done, step = set(), 0
     while step < 250 or not all(seen[k] for k in want):  # the cards are really random, so it goes on until there was everything
         step += 1

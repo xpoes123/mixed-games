@@ -4,7 +4,7 @@ import json
 import pytest
 
 from poker import table as mod
-from poker.games import READY
+from poker.games import READY, SINGLES
 from poker.table import Table, _seats
 from test_flip_roll import due, facing_a_bet, flip, offer, reload, send, view
 from test_gamelog import check_fields, replay
@@ -272,9 +272,9 @@ def test_through_a_restart():
 
 
 def test_every_ready_game_can_be_chosen_and_the_log_adds_up():
-    t, now = make(3, games=list(READY), choice="hand"), NOW
+    t, now = make(3, games=list(SINGLES), choice="hand"), NOW
     host(t, "start")
-    for game in READY:
+    for game in SINGLES:
         choose(t, game, now)
         due(t, now)
         assert t.hand.game == game
@@ -402,3 +402,12 @@ def test_the_next_new_game_reaches_a_table_with_all_of_these():
     state["known"] = state["games"] = [g for g in READY if g != "plo5"]
     state["game_index"] = 0
     assert Table.load(state, None, t.clock, NOW).games == list(READY)
+
+
+def test_a_table_without_every_game_does_not_get_team_plo_big_o_and_irish():
+    before = [g for g in READY if g not in ("teamplo", "bigo", "irish")]
+    for choice, games, then in (("hand", before, list(READY)), ("hand", before[:-1], before[:-1]), ("hand", ["nlhe"], ["nlhe"]), ("off", before, before)):
+        t = table(3, choice, games=games)
+        state, _ = json.loads(json.dumps(t.dump()))
+        state["known"] = before
+        assert Table.load(state, None, t.clock, NOW).games == then, (choice, len(games))
