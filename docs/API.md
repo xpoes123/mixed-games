@@ -746,11 +746,13 @@ There is no message for these, on purpose. Keep the choice in the page, and when
 | `own_choice` `no_line` | socket | see `put_in`, `merge` |
 | `no_flip` `flip_nobody` `flip_open` `flip_too_big` `flip_short` `flip_wait` | socket | see the flip messages |
 | `watch_full` | socket | 10 people are watching, all of them connected |
+| `no_wait` `seat_gone` | socket, 409 | not on the wait list any more; no seat is kept for you right now |
+| `line_full` | socket | 10 people are on the wait list |
 | `no_request` `no_person` `name_taken` `seat_taken` `table_full` `need_players` `too_many_players` `no_double` | socket | see Host |
 | `wrong_pin` `pin_locked` | socket | `set_pin`: `old` is not your PIN; 5 wrong tries, wait an hour or ask the host to unlock it |
 
 ## Limits
-Per IP: create 10, then 10 an hour. Practice 6, then 1 a minute. Request 10, then 2 a minute. `pin` and `move` together 10, then 1 a minute. Status 60, then 5 a
+Per IP: create 10, then 10 an hour. Practice 6, then 1 a minute. Request 10, then 2 a minute. `wait` 10, then 20 a minute. `pin` and `move` together 10, then 1 a minute. Status 60, then 5 a
 second. New sockets 30, then 1 a second, 30 open. Per person: 20 messages, then 5 a second; chat 5, then 1 every 2 seconds; pictures 5, then 2 a minute (getting photos: 90, then 3 a second, per IP); pings 40, then 5 a second, `screen` 6, then 1 every 5 seconds, and `peel_at` 6, then 12 a second, each counted apart.
 Emotes: 5 seconds between two, and 20 after three within 30 seconds; the first one after a hand never waits. Throws the same, counted apart from emotes.
 A table nobody has touched for 48 hours is deleted. One whose game is over stays for 30 days after its end, at most 100 of those (the oldest goes first).

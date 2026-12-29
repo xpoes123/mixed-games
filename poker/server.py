@@ -49,7 +49,7 @@ STATIC = Path(__file__).parent / "static"
 MAX_BYTES = 4096  # one HTTP body or one WebSocket message
 COOKIE_AGE = 365 * 24 * 3600
 STATUS = {"invalid": 400, "origin": 403, "declined": 403, "closed": 403, "forbidden": 403, "done": 403, "illegal": 403, "not_found": 404, "method": 405,
-          "already_member": 409, "too_big": 413, "slow_down": 429, "server": 500, "busy": 503}
+          "already_member": 409, "no_wait": 409, "seat_gone": 409, "too_big": 413, "slow_down": 429, "server": 500, "busy": 503}
 HEADERS = {
     "Content-Security-Policy": "default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; "
                                "frame-ancestors 'none'",
