@@ -154,7 +154,7 @@ dialog.news[open] { display: flex; flex-direction: column; overflow: hidden; } /
    Everything around it only grows: smaller than drawn, its text could not be read nor its buttons hit. */
 :root { --grow: max(1, var(--zoom, 1)); }
 #table { zoom: var(--zoom, 1); }
-#gate, #top, #notices, #panel, #review, #over, #toast, #offline, body > dialog { zoom: var(--grow); }
+#gate, #top, #notices, #panel, #review, #hands, #over, #toast, #offline, body > dialog { zoom: var(--grow); }
 #gate { height: calc(100dvh / var(--grow)); overflow: hidden auto; }
 #gate main { max-width: 440px; margin: 0 auto; padding: 28px 20px calc(28px + env(safe-area-inset-bottom)); }
 #gate section > * + * { margin-top: 12px; }
@@ -175,6 +175,10 @@ dialog.news[open] { display: flex; flex-direction: column; overflow: hidden; } /
 .door.white small { color: #555b66; }
 .door.white::after { border-color: #0d0e10; }
 #say-title:focus { outline: 0; }
+.kept { display: block; width: 100%; min-height: 44px; border-radius: 8px; color: #d5d8dd; font-weight: 600; } /* Your hands, below the buttons of a page */
+.kept::after { content: ""; display: inline-block; width: 7px; height: 7px; margin: 0 0 2px 9px; border: solid #767c87; border-width: 2px 2px 0 0; rotate: 45deg; }
+@media (hover: hover) { .kept:hover { color: #fff; background: var(--surface); } }
+#hands { position: fixed; inset: 0; z-index: 42; background: var(--room); overflow: hidden; }
 #say-do { display: grid; gap: 8px; margin-top: 22px !important; }
 #say-do:empty, #say-more:empty { display: none; }
 #say-more .note { margin: 14px 0 6px; }
