@@ -98,7 +98,7 @@ class Referee:
         self.shown = {}  # hand id -> seat -> salts shown by choice
         self.since = {}  # hand id -> salt -> the turn from which one of those is open. Without one: shown when the hand was over
         self.up = {}  # hand id -> turn -> the seats whose hands the engine has turned up, as nobody can bet any more
-        self.bought = {}  # hand id -> seat -> card -> (the turn on which its owner said yes to money for it, how often their hand had changed by then, was it their own offer)
+        self.bought = {}  # hand id -> seat -> (card, how often their hand had changed by then) -> (the turn on which its owner said yes to money for it, was it their own offer). Kept through a draw it can be sold again
         self.order = {}  # hand id -> cards in the order the deck is dealt
         self.hunted = {}  # hand id -> who asked for the cards that would have come
         self.squeezes = {}  # round id, turn -> the salt of the card that is being peeled then
@@ -183,13 +183,14 @@ class Referee:
                 own = [c["card"] for s in t.hand.view(p.seat)["players"] if s["seat"] == p.seat for c in s["cards"]]
                 public = {c["card"] for s in t.hand.view(None)["players"] if s["seat"] == p.seat for c in s["cards"] if "card" in c}  # drawn face up
                 one = x["card"] is not None and own[t.seen["order"][str(p.seat)][x["card"]]]
-                bought = self.bought.setdefault(t.hand_id, {}).setdefault(p.seat, {})
+                bought, moves = self.bought.setdefault(t.hand_id, {}).setdefault(p.seat, {}), moves_of(t.hand.view(None), p.seat)
                 for card in [one] if one else own:
                     if card not in public:
-                        bought.setdefault(card, (t.hand.turn, moves_of(t.hand.view(None), p.seat), False))
-                for salt in (salt for salt, card in self.secret[t.hand_id].items() if card in bought):
+                        bought.setdefault((card, moves), (t.hand.turn, False))
+                sold = {card for card, _ in bought}
+                for salt in (salt for salt, card in self.secret[t.hand_id].items() if card in sold):
                     self.since[t.hand_id].setdefault(salt, t.hand.turn)
-                self.shown[t.hand_id].setdefault(p.seat, set()).update(salt for salt, card in self.secret[t.hand_id].items() if card in bought or card in public)
+                self.shown[t.hand_id].setdefault(p.seat, set()).update(salt for salt, card in self.secret[t.hand_id].items() if card in sold or card in public)
 
         monkeypatch.setattr(table_mod.Table, "_do_see_answer", see)
         do_pay = table_mod.Table._do_sell_pay
@@ -200,9 +201,10 @@ class Referee:
             do_pay(t, p, m, now)
             [place] = set(t.seen["open"][str(q.seat)]) - before
             assert x["card"] in (None, place), "another card than the one on offer"
-            card = next(s for s in t.hand.view(q.seat)["players"] if s["seat"] == q.seat)["cards"][t.seen["order"][str(q.seat)][place]]
-            self.bought.setdefault(t.hand_id, {}).setdefault(q.seat, {})[card["card"]] = t.hand.turn, moves_of(t.hand.view(None), q.seat), True
-            self.shown[t.hand_id].setdefault(q.seat, set()).add(card["salt"])
+            own = next(s for s in t.hand.view(q.seat)["players"] if s["seat"] == q.seat)["cards"]
+            card = own[t.seen["order"][str(q.seat)][place]]
+            self.bought.setdefault(t.hand_id, {}).setdefault(q.seat, {})[card["card"], moves_of(t.hand.view(None), q.seat)] = t.hand.turn, True
+            self.shown[t.hand_id].setdefault(q.seat, set()).update({card["salt"]} | {c["salt"] for c in own if c["visible"]})  # what they drew face up is named with it afterwards
             self.since[t.hand_id].setdefault(card["salt"], t.hand.turn)
 
         monkeypatch.setattr(table_mod.Table, "_do_sell_pay", pay)
@@ -323,7 +325,15 @@ class Referee:
         return ok | open_
 
     def look(self, hand):
+        sealed, since = len(self.secret.get(hand.id, ())), self.since[hand.id]
         self.secret[hand.id] = {salt: card for d in hand.decks for salt, card in zip(d["salts"], d["cards"], strict=True)}
+        if sealed and len(self.secret[hand.id]) > sealed:  # shuffled again, which seals all 52 anew: a card that was shown is the same card under its new salt
+            for mine in self.shown[hand.id].values():
+                for old in list(mine):
+                    for salt in (salt for salt, card in self.secret[hand.id].items() if card == self.secret[hand.id][old] and salt not in mine):
+                        mine.add(salt)
+                        if old in since:
+                            since.setdefault(salt, since[old])
         self.held[hand.id][hand.turn] = {seat: {c for c, _ in hand.held[i]} for i, seat in enumerate(hand.seats)}
         self.board[hand.id][hand.turn] = {repr(c) for run in range(2 if hand.double else hand.runs or 1) for c in hand.state.whole_board(run)}  # also those that a die took out
         self.dice[hand.id][1][hand.turn] = hand.thrown
@@ -459,11 +469,11 @@ class Referee:
                     assert s["shown"] and not s["mucked"] and s["seat"] in self.up[hid][hand["turn"]]
         if not hand["done"]:  # shown for money: exactly what the owners said yes to, by name alone
             for seat in {*(shown or {}), *map(str, self.bought.get(hid, {}))}:
-                bought = {c: x for c, x in self.bought[hid][int(seat)].items() if x[1] == moves_of(hand, int(seat))}  # they drew or passed since: over
+                bought = {c: x for (c, moves), x in self.bought[hid].get(int(seat), {}).items() if moves == moves_of(hand, int(seat))}  # they drew or passed since: over
                 seen = {c["card"] for c in (shown or {}).get(seat, [])}
                 before = {c for c, x in bought.items() if x[0] < hand["turn"]}
                 assert (before <= seen or "auction" in hand) and seen <= {c for c, x in bought.items() if x[0] <= hand["turn"]}
-                assert not asking or seen <= before | {c for c, x in bought.items() if x[2]}, "a card before the yes"  # one offer a turn: while it is open none of this turn's can lie open
+                assert not asking or seen <= before | {c for c, x in bought.items() if x[1]}, "a card before the yes"  # one offer a turn: while it is open none of this turn's can lie open
             assert all(set(c) == {"card", "place"} for cards in (shown or {}).values() for c in cards)
             return
         for seat, cards in (shown or {}).items():
@@ -677,7 +687,7 @@ def play_hand(ref, players, mood, rng, draw=None):
             continue
         if rng.random() < .15 and (may := [q for q in players if (x := q.state["you"].get("sell")) and not x["no"] and not x["at"]]):  # somebody sells a look, and somebody else pays
             q = rng.choice(may)
-            p, seat, had = rng.choice([x for x in players if x is not q]), str(q.state["you"]["seat"]), len(q.state["shown"].get(str(q.state["you"]["seat"]), []))
+            p, seat, had = rng.choice([x for x in players if x is not q and x.state["you"]["seat"] in {y["seat"] for y in hand["players"]}]), str(q.state["you"]["seat"]), len(q.state["shown"].get(str(q.state["you"]["seat"]), []))
             assert q.send("sell", hand=hand["hand"], card=rng.choice([None, *q.state["you"]["sell"]["cards"]]), amount=1).get("ok")
             wait_for(lambda: all(any(x["person"] == q.id for x in y.state["sells"]) for y in players))
             offer = next(x for x in p.state["sells"] if x["person"] == q.id)
