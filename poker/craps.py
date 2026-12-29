@@ -1,7 +1,7 @@
 """Crapless craps beside the poker game, with a player as the bank. The first half has the rules, `CrapsTable` is the table's side of it. The page is static/craps.html.
 
 Crapless: on the come-out 7 wins for the pass line, and every other number becomes the point, 2, 3, 11 and 12 too. There is no don't pass.
-It pays what a casino pays (`LINE`, `PLACE`, `ODDS`), so on average the bank keeps `EDGE` percent of each bet: tests/test_craps_rules.py works that out exactly.
+It pays what a casino pays (`LINE`, `PLACE`, `ODDS`), so on average the bank keeps `EDGE` percent of each bet: tests/test_craps.py works that out exactly.
 A win is rounded down to a whole chip, or a hundredth at a table with cents. The rest stays with the bank, as in a casino.
 Every bet on the table counts on every roll, the come-out too. A line bet that is decided comes back; a number stays up when it wins, until a 7 or until it is taken down.
 
