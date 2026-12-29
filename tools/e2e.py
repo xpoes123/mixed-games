@@ -1,6 +1,6 @@
 """End-to-end check in real browsers against a server it starts itself.
 
-  ~/code/games/games/venv/bin/python tools/e2e.py            all steps at once, about a minute
+  ~/code/games/games/venv/bin/python tools/e2e.py            all steps, four at a time, about three minutes
   ~/code/games/games/venv/bin/python tools/e2e.py join pin   only these
   options: --headed, --port N (else a free one), --keep (leave the server running until Enter)
 
@@ -155,7 +155,7 @@ class Player:
         w.count += 1
         # Its own address, as Caddy would pass it on, so parallel steps do not share one person's rate limit.
         self.ctx = await w.browser.new_context(viewport=self.view, has_touch=self.view is PHONE, base_url=w.base,
-                                               extra_http_headers={"X-Forwarded-For": f"10.1.0.{w.count}"},
+                                               extra_http_headers={"X-Forwarded-For": f"10.1.{w.count // 200}.{w.count % 200 + 1}"},
                                                permissions=["clipboard-read", "clipboard-write"])
         self.ctx.set_default_timeout(12_000)
         await self.ctx.add_init_script(WATCH)
@@ -585,6 +585,7 @@ async def headsup(w: World) -> str:
 
 
 SPLIT = (("pineapple", None), ("sohe", "Hold'em"), ("sobacc", "Bacc"), ("sojack", "Blackjack"), ("sodraw", "Draw"), ("sodrawbacc", "Bacc"), ("drawmaha", "Draw"), ("drawmaha49", "Points"), ("omahabac", "Bacc"), ("omahajack", "Blackjack"), ("drawmabacc", "Bacc"), ("drawmajack", "Blackjack"), ("tictacbacc", "Bacc"), ("pass49", "Low"))
+SPLITS = 5
 
 
 async def hears(p: Player, words: str, seconds: float = 90) -> None:
@@ -601,10 +602,12 @@ async def hears(p: Player, words: str, seconds: float = 90) -> None:
 
 
 async def split(w: World) -> str:
-    """Two people play a hand of Crazy Pineapple and of each split pot game to the end, a computer and a phone. Both see each half said."""
-    people = await w.table("Maya", "Leo", games=[g for g, _ in SPLIT], rotate_every=1)
+    """Two people play a hand of Crazy Pineapple and of each split pot game to the end, a computer and a phone. Both see each half said.
+    split0 to split4 are a few of the games each, at tables of their own: a hand takes about 25 s, nearly all of it waiting."""
+    games = SPLIT[int(w.step.removeprefix("split"))::SPLITS]
+    people = await w.table("Maya", "Leo", games=[g for g, _ in games], rotate_every=1)
     said = []
-    for i, (game, pre) in enumerate(SPLIT):
+    for i, (game, pre) in enumerate(games):
         await asyncio.gather(*(w.play(people, 1), *(hears(p, f"{pre}: |both halves: |all three: " if pre else "wins? |[Ss]plit") for p in people)))
         h = people[0].state["hand"]
         assert {x["half"] for x in h["wins"]} - {None, "omaha", "draw", "bacc", "blackjack", "holdem", "points", "few"} == set(), h["wins"]
@@ -612,10 +615,11 @@ async def split(w: World) -> str:
             await p.page.screenshot(path=SHOTS / f"split-{game}-{p.name}.png")
         said.append(h["game"])
         assert h["game"] == game, h["game"]
-        if i < len(SPLIT) - 1:
+        if i < len(games) - 1:
             await asyncio.gather(*(p.until("the next hand", lambda s: s["hand"]["hand"] != h["hand"] and not s["hand"]["done"], 20) for p in people))
-    draws = [e for _, m in w.leaks.messages if m["hand"] for e in m["hand"]["log"] if e["type"] == "draw"]
-    assert {e["count"] for e in draws} == {1, 2}, "the draws did not happen"
+    for game in {g for g, _ in games if g.startswith(("sodraw", "drawma", "tictacbacc"))}:
+        draws = {e["count"] for _, m in w.leaks.messages if m["hand"] and m["hand"]["game"] == game for e in m["hand"]["log"] if e["type"] == "draw"}
+        assert draws == {1, 2}, f"the draws of {game} did not happen: {draws}"
     return "one hand each of " + ", ".join(said)
 
 
@@ -808,7 +812,7 @@ async def open_panel(p: Player, tab: str) -> None:
         await you.click()
 
 
-STEPS = {f.__name__: f for f in (join, play, reload, pin, move, rebuy, leave, headsup, roll, alone, split, watching)}
+STEPS = {f.__name__: f for f in (join, play, reload, pin, move, rebuy, leave, headsup, roll, alone, watching)} | {f"split{i}": split for i in range(SPLITS)}
 
 
 # --- running --------------------------------------------------------------------------------------
@@ -824,7 +828,7 @@ def project_python() -> str:
 async def run_step(browser, base: str, name: str, serial: int) -> bool:
     w, start, note = World(browser, base, name, serial), time.monotonic(), ""
     try:
-        note = await asyncio.wait_for(STEPS[name](w), 40 * len(SPLIT) if name == "split" else 110)  # split is a hand of each game, about 25 s each
+        note = await asyncio.wait_for(STEPS[name](w), 160 if name.startswith("split") else 110)
         failed = []
     except Exception as e:
         where = next((f"line {f.lineno}" for f in reversed(traceback.extract_tb(e.__traceback__)) if f.filename == __file__), "")
@@ -861,13 +865,13 @@ async def main(a) -> int:
             async with async_playwright() as pw:
                 browser = await pw.chromium.launch(headless=not a.headed)
                 try:
-                    steps, room, long = a.steps or list(STEPS), asyncio.Semaphore(4), ("split", "headsup", "play")
+                    steps, room, long = a.steps or list(STEPS), asyncio.Semaphore(a.rooms), ("split", "headsup", "play", "rebuy")
 
                     async def step(i: int, name: str) -> bool:  # all at once is too much for a busy machine
                         async with room:
                             return await run_step(browser, base, name, i)
                     # the long ones first, so nobody waits for them at the end
-                    good = await asyncio.gather(*(step(steps.index(s), s) for s in sorted(steps, key=lambda s: s not in long)))
+                    good = await asyncio.gather(*(step(steps.index(s), s) for s in sorted(steps, key=lambda s: not s.startswith(long))))
                 finally:
                     await browser.close()
             if a.keep:
@@ -884,8 +888,14 @@ async def main(a) -> int:
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("steps", nargs="*", choices=[*STEPS, []], help=" ".join(STEPS))
+    p.add_argument("steps", nargs="*", help="which of: " + " ".join(STEPS) + ". split: all of split0, split1, ...")
     p.add_argument("--port", type=int, default=free_port())
+    p.add_argument("--rooms", type=int, default=4, help="how many steps at the same time")
     p.add_argument("--headed", action="store_true")
     p.add_argument("--keep", action="store_true")
-    sys.exit(asyncio.run(main(p.parse_args())))
+    args = p.parse_args()
+    chosen = {name: [s for s in STEPS if s == name or name == "split" and s.startswith(name)] for name in args.steps}
+    if wrong := [name for name, found in chosen.items() if not found]:
+        p.error(f"no step {wrong[0]}. There are: " + " ".join(STEPS))
+    args.steps = [s for found in chosen.values() for s in found]
+    sys.exit(asyncio.run(main(args)))
