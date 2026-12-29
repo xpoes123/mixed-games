@@ -1,11 +1,9 @@
 // A whole night's games with one press, for the host: ready lists, what people here like, and lists of one's own, which stay in this browser. A list changes the games and nothing else.
-import { handPic } from "./games.js";
 import { factsFor, ownOf, playersOf, recipeOf } from "./mix.js";
 import { button, dialog, el, run } from "./panel.js";
-import { pic } from "./menu.js";
 
 const READY = [["Hold'em only", ["nlhe"]], ["Omaha night", ["plo", "plo5", "plo6"]], ["Split pots", ["drawmaha", "drawmaha49", "drawmabacc", "sohe"]], ["Crazy", ["tictac", "tesseract", "crayfish", "auction", "auctionplo"]]];
-const KEEP = "poker.lists", MOST = 10, LONGEST = 24, LIKED = 8, SHOWN = 3;
+const KEEP = "poker.lists", MOST = 10, LONGEST = 24, LIKED = 8;
 const same = (a, b) => a.length === b.length && a.every((g) => b.includes(g));
 /** What is read back is checked: a game that is none any more is left out. */
 function saved() {
@@ -41,7 +39,7 @@ export function mountLists(send, now, changed) {
     const s = now(), on = s.docket || s.table.games, all = lists(s), mine = all.find((x) => same(x.games, on)), at = strip.scrollLeft;
     if (set && !same(set, on) && !(before && same(before.games, on))) before = set = null; // the answer may be here before the state
     strip.replaceChildren(...all.map((x) => el("button", { type: "button", class: "tile", title: x.title || "", "data-k": `n-${x.name}`, "aria-pressed": String(x === mine), onclick: (e) => x !== mine && put(x, e.currentTarget, { games: on, names: s.table.names }) },
-      el("b", {}, x.name), el("span", { class: "pics" }, x.games.slice(0, SHOWN).map((g) => pic(handPic(factsFor(g)))), x.games.length > SHOWN ? el("small", {}, `+${x.games.length - SHOWN}`) : ""))));
+      el("b", {}, x.name), el("small", {}, `${x.games.length} game${x.games.length > 1 ? "s" : ""}`))));
     strip.scrollLeft = at;
     line.replaceChildren(el("span", {}, `${mine ? `${mine.name}: ` : ""}${on.length} game${on.length > 1 ? "s" : ""}${on.join() !== s.table.games.join() ? " from the next hand" : ""}`),
       before ? button("Undo", (e) => put(before, e.currentTarget, null), "link") : "",

@@ -439,7 +439,7 @@ function hearAsks(state) {
   if (room.asks && [...asks].some((a) => !room.asks.has(a))) snd.asks();
   room.asks = asks;
 }
-// A star was pressed: the server is told, and every menu puts it first.
+// A star was pressed: the server is told, and every menu marks it.
 addEventListener("stars", () => {
   if (!room?.state) return;
   tellStars(room.send, room.state);

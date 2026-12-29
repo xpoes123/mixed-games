@@ -46,9 +46,20 @@ def ask(p, label, games):
     p.fits(".question", 6, f"ask-{label}")
     box = lambda: g.evaluate("(()=>{const q=document.querySelector('.question').getBoundingClientRect(),d=document.querySelector('.question .deal').getBoundingClientRect();return[q.top,q.bottom,d.top].map(Math.round)})()")
     first, was, height = box(), len(p.sent), {}
+    if label == "all":  # whatever of a family is chosen: its tile stays where it is, and what will be dealt is named in full
+        spots = lambda: g.locator(".question .grid button").evaluate_all("L=>L.map(b=>[b.offsetLeft,b.offsetTop].join())")
+        at = spots()
+        for head, L in (("sohe", {"sobacc": "SOHE Omahabac", "sojack": "SOHE Omahajack", "sodraw": "SOHE Drawmaha", "sodrawbacc": "SOHE Drawmabacc"}), ("auction", {"auctionplo": "Auction PLO"}), ("plo", {"plo5": "PLO5", "plo6": "PLO6"})):
+            g.locator(f".question .tile[data-id={head}]").click()
+            for id, name in L.items():
+                g.locator(f".question .told [data-t={id}]").click()
+                p.need(spots() == at and g.locator(".question .told p b").inner_text() == name and not g.evaluate("(()=>{const e=document.querySelector('.question .told p');return e.scrollHeight-e.clientHeight>1||e.scrollWidth-e.clientWidth>1})()"), f"ask-{label} {id}: the tiles move, or its name is not all there")
+                p.need(g.locator(".question .tile[aria-pressed=true] b").inner_text() == ("SOHE" if head == "sohe" else "Auction" if head == "auction" else name), f"ask-{label} {id}: its tile has another name")
+            g.locator(f".question .told [data-t={head}]").click()
+        g.locator(".question .tile[data-id=nlhe]").click()
     out = g.evaluate("(()=>{const q=document.querySelector('.question .builder'),b=q.getBoundingClientRect();return{side:[...q.querySelectorAll('*')].some(e=>e.scrollWidth>e.clientWidth+1&&e.clientWidth&&/auto|scroll/.test(getComputedStyle(e).overflowX)),hidden:[...q.querySelectorAll('.tile')].filter(e=>{const r=e.getBoundingClientRect();return r.bottom>b.bottom+1||r.top<b.top-1||r.left<b.left-1||r.right>b.right+1}).map(e=>e.textContent),sizes:[...new Set([...q.querySelectorAll('.tile:not(.long)')].map(e=>[Math.round(e.offsetWidth/4),e.offsetHeight].join('x')))]}})()")
     p.need(not out["side"] and not out["hidden"] and len(out["sizes"]) == 1, f"ask-{label}: not every game in sight at once and as big: {out}")
-    for i, b in enumerate(g.locator(".question .tile:not([disabled])").all()):
+    for i, b in enumerate(g.locator(".question .tile:not(.own, [disabled])").all()):
         b.scroll_into_view_if_needed()
         b.click()
         height[b.get_attribute("data-id")] = box()
@@ -226,7 +237,7 @@ def plain(p, label, games):
     p.need(not g.locator(".question [data-t^=tab-], .question [data-t=k-omaha], .question .dim").locator("visible=true").count(), "there are toggles")
     box = lambda: g.evaluate("(()=>{const q=document.querySelector('.question').getBoundingClientRect();return[q.top,q.bottom].map(Math.round)})()")
     first = box()
-    for b in g.locator(".question .tile").all():
+    for b in g.locator(".question .tile:not(.own)").all():
         b.scroll_into_view_if_needed(); b.click(); g.wait_for_timeout(30)
         p.need(max(abs(a - b) for a, b in zip(box(), first)) <= 1, f"plain-{label}-{b.get_attribute('data-id')} moves the question from {first} to {box()}")
         tidy(p, ".question", f"plain-{label}-{b.get_attribute('data-id')}")

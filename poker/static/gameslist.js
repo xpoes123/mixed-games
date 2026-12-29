@@ -1,7 +1,7 @@
 // The list of all games, for everybody: what is on tonight, how often each was played, its rules, and a star for the ones you like. The host has switches in the same list, sees how many like a game, and has whole lists on top.
 import { FACTS, TYPES } from "./games.js";
 import { headOf, pressed, remember } from "./families.js";
-import { entryPic, menuOf, typeHead } from "./menu.js";
+import { menuOf } from "./menu.js";
 import { askName, potOf } from "./builder.js";
 import { keyOf, ownGames, recipeOf, sentenceOf } from "./mix.js";
 import { GAMES, crowded, dealersChoice, el, gameName, onPhones, run } from "./panel.js";
@@ -44,7 +44,7 @@ export function gamesView(send, now) {
     function row(e, bankRow) {
       const here = bankRow || e.on.length > 0, n = liked(e), first = here && !bankRow ? e.on[0] : e.games[0], soon = !bankRow && e.on.join() !== e.games.filter((g) => t.games.includes(g)).join();
       const some = here && e.sizes.length && !host ? e.sizes.filter(([, g]) => e.on.includes(g)).map(([label]) => label) : [];
-      const info = el("button", { type: "button", class: "info", title: `Rules of ${gameName(first)}`, "data-k": `i-${e.key}`, onclick: () => showRules({ open: first, ...rulesOf(now()) }) }, entryPic(e),
+      const info = el("button", { type: "button", class: "info", title: `Rules of ${gameName(first)}`, "data-k": `i-${e.key}`, onclick: () => showRules({ open: first, ...rulesOf(now()) }) },
         el("span", {}, el("b", {}, called(e.key) || e.name, " ", el("i", {}, hands(played(e)))), el("small", {}, FACTS[e.games[0]]?.kin || `${sentenceOf(recipeOf(e.games[0]))} ${potOf(recipeOf(e.games[0]))}`),
           some.length ? el("small", { class: "now" }, `${e.what === "Cards" ? "Cards" : "With"}: ${some.join(", ")}`) : "", n ? el("small", { class: "now" }, people(n)) : "", soon ? el("small", { class: "now" }, "From the next hand") : "", host && !bankRow && e.on.some((g) => crowded(g)) && onPhones(s) ? el("small", { class: "now" }, onPhones(s)) : ""));
       const back = () => was[e.key]?.length ? was[e.key] : [pressed(e)];
@@ -57,11 +57,11 @@ export function gamesView(send, now) {
     const group = (head, rows) => (rows.length ? [el("section", {}, head, rows)] : []), title = (words) => el("h4", {}, words);
     const asked = host ? all.filter((e) => !e.on.length && friends(e) > 0).sort((a, b) => liked(b) - liked(a)) : [], yours = all.filter((e) => called(e.key) && !asked.includes(e)), rest = all.filter((e) => !asked.includes(e) && !yours.includes(e)), here = rest.filter((e) => e.on.length), off = rest.filter((e) => !e.on.length);
     const banks = bank ? menuOf(BANKS) : [], more = (a, b) => played(b) - played(a);
-    const types = (L) => TYPES.filter(([id]) => id !== "bank").flatMap(([id, label]) => group(typeHead(id, label), L.filter((e) => e.type === id).map((e) => row(e))));
+    const types = (L) => TYPES.filter(([id]) => id !== "bank").flatMap(([id, label]) => group(title(label), L.filter((e) => e.type === id).map((e) => row(e))));
     const mineOn = yours.filter((e) => host || e.on.length);
     others.replaceChildren(...group(title("Yours"), yours.filter((e) => !e.on.length).map((e) => row(e))), ...types(off));
     list.replaceChildren(...(host ? group(title("Your friends like"), asked.map((e) => row(e))) : []), ...group(title("Yours"), mineOn.map((e) => row(e))),
-      ...(by === "type" ? [...types(host ? rest : here), ...group(typeHead("bank", "Bank"), banks.map((e) => row(e, true)))]
+      ...(by === "type" ? [...types(host ? rest : here), ...group(title("Bank"), banks.map((e) => row(e, true)))]
         : group(title("On tonight"), [...here.map((e) => [e, false]), ...banks.map((e) => [e, true])].sort(([a], [b]) => more(a, b)).map(([e, b]) => row(e, b)))),
       ...(!host ? (asks && off.length ? [fold] : []) : by === "type" ? [] : group(title("Not on tonight"), [...off].sort(more).map((e) => row(e)))));
     if (focus) node.querySelector(`[data-k="${focus}"]`)?.focus();

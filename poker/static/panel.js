@@ -5,7 +5,7 @@ import { askAdd, mayAdd } from "./buyin.js";
 import { pack } from "./prefs.js";
 import { REUSED, entries, pressed, ready, remember, runsOut } from "./families.js";
 import { wanted } from "./gameslist.js";
-import { entryPic, menuOf, typeHead } from "./menu.js";
+import { menuOf } from "./menu.js";
 import { askFor, blocked, mayBuild, mountBuilder } from "./builder.js";
 import { keyOf, ownOf, recipeOf } from "./mix.js";
 import { gameOf, titleOf } from "./recipes.js";
@@ -38,7 +38,7 @@ export const crowded = (id, double) => { const g = gameOf(id); return !!double |
 export const onPhones = (s) => s.phones ? (s.phones.length ? `Small on ${s.phones.length} phone${s.phones.length > 1 ? "s" : ""}` : "") : s.choosing?.small ? "Small on phones" : "";
 export const shortName = (id, double) => (SHORT[id] || gameName(id)) + (double && !gameOf(id)?.two ? " ×2" : "");
 /** On the button of a game, where two lines fit: the name as it is said at the table, also where it is shorter elsewhere. */
-export const spokenName = (id) => (["tictac", "tictacbacc", "pass49", "auction", "auctionplo", "auctionbacc"].includes(id) ? gameName(id) : shortName(id));
+export const spokenName = (id) => (["tictac", "tictacbacc", "pass49", "auction", "auctionbacc"].includes(id) ? gameName(id) : shortName(id));
 const NAMES = {}; // what people call the games they put together, at this table
 /** From every state: the names on the table's list, and for the host of what is starred. */
 export const nameGames = (s) => Object.assign(NAMES, s.likes?.names, s.table.names);
@@ -263,7 +263,7 @@ function flipGames(d, now, moved) {
     how ? show(false) : draw();
   }
   function draw() {
-    list.draw({ games: now().table.games, on: on(), players: ready(now()) });
+    list.draw({ flat: true, games: now().table.games, on: on(), players: ready(now()) });
     random.setAttribute("aria-pressed", String(on() === RANDOM));
     tell();
   }
@@ -415,7 +415,7 @@ export function askPick(send, now) {
   const choice = (label, on, change, title) => el("button", { type: "button", "aria-pressed": String(on), onclick: set(change), title }, label);
   function draw() {
     const words = onPhones(now());
-    row.replaceChildren(choice("Ask me", !pick, null), ...(t.games.length > 1 ? [choice("Random", pick?.game === RANDOM, { game: RANDOM }, "Any of these games, drawn just before the deal")] : []), list.own);
+    row.replaceChildren(choice("Ask me", !pick, null), ...(t.games.length > 1 ? [choice("Random", pick?.game === RANDOM, { game: RANDOM }, "Any of these games, drawn just before the deal")] : []));
     list.draw({ games: t.games, on: mix ? keyOf(mix) : soon ? put.game : pick?.game, two: !mix && !!(soon ? put : pick)?.double, build, players: ready(now()), option: t.double, twice: t.run_twice !== "off" });
     list.told.hidden = !pick && !mix && !soon;
     what.replaceChildren(...(mix ? [el("p", { class: "why" }, `${blocked(mix, here())}. ${pick ? `Your next game is still ${shortName(pick.game, pick.double)}.` : "You are asked when you get the button."}`)] : pick?.bomb && t.bomb_dice !== "off" ? [el("p", {}, bombSays(t, pick.bomb))] : pick || soon ? [] : [el("p", {}, `You are asked when you get the button.${t.house ? " Then you can also be the bank for blackjack or baccarat." : ""}`)]));
@@ -1070,7 +1070,7 @@ export function gamesForm(prefix, big, every) {
   const chip = (input, label, title) => el("label", { title }, input, el("span", {}, label));
   // One box for a family of games, and one for each game in it.
   const whichOf = (e) => (e.what === "Cards" ? `Cards in ${e.name}` : `${e.name} ${e.what.toLowerCase()}`);
-  const more = [], all = menuOf(boxes.map(([id]) => id)), tiles = {}, tile = (input, e) => el("label", { title: e.title, class: "tile" }, input, el("span", {}, entryPic(e), el("b", {}, e.name))), boxOf = (id) => boxes.find(([x]) => x === id)[1];
+  const more = [], all = menuOf(boxes.map(([id]) => id)), tiles = {}, tile = (input, e) => el("label", { title: e.title, class: "tile" }, input, el("span", {}, el("b", {}, e.name))), boxOf = (id) => boxes.find(([x]) => x === id)[1];
   for (const e of all) {
     if (!e.sizes.length) { tiles[e.key] = tile(boxOf(e.games[0]), e); continue; }
     let was = []; // so that a second press brings back the same numbers
@@ -1082,7 +1082,7 @@ export function gamesForm(prefix, big, every) {
     tiles[e.key] = tile(any, e);
     more.push({ row, tidy() { any.checked = own.some((b) => b.checked); row.hidden = !any.checked; } });
   }
-  const picks = el("div", { class: "gm-list picks" }, TYPES.map(([id, label]) => [id, label, all.filter((e) => e.type === id)]).filter(([,, L]) => L.length).map(([id, label, L]) => el("div", { class: "kind", role: "group", "aria-label": label }, typeHead(id, label), el("div", { class: "tiles" }, L.map((e) => tiles[e.key])))));
+  const picks = el("div", { class: "gm-list picks" }, TYPES.map(([id, label]) => [id, label, all.filter((e) => e.type === id)]).filter(([,, L]) => L.length).map(([id, label, L]) => el("div", { class: "kind", role: "group", "aria-label": label }, el("h4", {}, label), el("div", { class: "tiles" }, L.map((e) => tiles[e.key])))));
   const turnsRow = el("div", { class: "seg", role: "group", "aria-label": "How often the button picks" }, turns.map((r, i) => chip(r, TURNS[i][1])));
   const form = {
     node: el("div", { class: "games" },

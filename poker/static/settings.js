@@ -237,7 +237,7 @@ export function settingsView(send, now, go, keysOpen) {
   };
   const lock = flick("Lock the table", async (on, input) => { await run(send("lock", { locked: on }), input); update(now()); });
   // Settings with a few words to choose from, from any version of the server that has them: {key: [label, [value, word]...]}
-  const modes = Object.entries({ bomb_dice: ["Dice bombs", ["off", "Off"], ["both", "Chips and cards"], ["pay", "Chips"], ["cards", "Cards"]], peel: ["Peel cards", ["off", "Off"], ["big", "Big pots"], ["any", "Any pot"]], build: ["Make your own games", ["off", "Off"], ["host", "Host only"], ["all", "Players can build too"]],
+  const modes = Object.entries({ bomb_dice: ["Dice bombs", ["off", "Off"], ["both", "Chips and cards"], ["pay", "Chips"], ["cards", "Cards"]], peel: ["Peel cards", ["off", "Off"], ["big", "Big pots"], ["any", "Any pot"]], build: ["Build a game", ["off", "Off"], ["host", "Host only"], ["all", "Players can build too"]],
     house_wait: ["Bank again for the same player", [0, "Any time"], [2, "After 2 orbits"], [3, "After 3 orbits"], [5, "After 5 orbits"]] }).map(([key, [label, ...values]]) => {
     const small = el("small"), pick = menu(values, (n) => `After ${n} orbits`);
     pick.node.onchange = async () => { if (await run(send("settings", { [key]: pick.value }), pick.node)) said(); update(now()); };

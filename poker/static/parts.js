@@ -10,10 +10,10 @@ export function partsOf(key, { double = false, dice = false } = {}) {
   const f = gameOf(key);
   if (!f) return null;
   const pot = f.split || [f.omaha ? "omaha" : "holdem"], five = pot.includes("draw");
-  // On two boards a part that needs the board is cut in two, and one that does not stays whole. Where there are both, five results do not mean fifths: "Draw 1/3", and "Others each 1/6 a board".
+  // On two boards a part that needs the board is cut in two, and one that does not stays whole. Where there are both, five results do not mean fifths: "Draw 1/3", and "Others 1/6 a board".
   const own = pot.filter((x) => FIVE.includes(x)), others = pot.filter((x) => !FIVE.includes(x)), two = double || f.two, n = two && own.length ? pot.length : 0;
   const name = (id) => (id !== "draw" ? WORD[id] : !f.draw ? "Own five" : n ? "Draw" : WORD.draw) + (n && FIVE.includes(id) ? ` 1/${n}` : "");
-  const acts = [two && (n ? `${others.length > 1 ? "Others each" : name(others[0])} 1/${2 * n} a board` : "Two boards"), f.draw && !five && "One draw", f.pass && "Pass 3-2-1 cards", f.auction && "Auction", (dice || f.dice) && "Dice", f.discard && "Discard one"].filter(Boolean);
+  const acts = [two && (n ? `${others.length > 1 ? "Others" : name(others[0])} 1/${2 * n} a board` : "Two boards"), f.draw && !five && "One draw", f.pass && "Pass 3-2-1 cards", f.auction && "Auction", (dice || f.dice) && "Dice", f.discard && "Discard one"].filter(Boolean);
   if (pot.length === 1 && !acts.length && !f.side && !f.own) return null;
   return { pot: pot.map(name), acts };
 }

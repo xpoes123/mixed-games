@@ -72,11 +72,11 @@ def look(pw, size, games, out):
             said = g.evaluate(TEXT)
             here = [f"{len(said)} times what the pot is split into: {said}"] if len(said) != 1 and not (not said and g.evaluate(WAITS)) else []
             if said and len(r.parts) == 1 and "only" not in said[0]: here.append(f"it says {said[0]!r}")
-            here += [x for x in g.evaluate(MEASURE, v) + g.evaluate(SAME, v) if re.search("split into|bounty|message|pot ", x)]
+            here += [x for x in g.evaluate(MEASURE, v) + g.evaluate(SAME, v) if re.search("split into|bounty|message|result|pot ", x)]
             if here or when == "bets": g.screenshot(path=f"{out}/{size}-{game}{'-x2' if two else ''}-{when}.png")
             bad += [f"{k} {when}: {x}" for x in here]
         if said:
-            g.locator(".mark.made-of:not([hidden]) b").first.click(timeout=5000)
+            g.locator(".mark.made-of:not([hidden]) b").last.click(timeout=5000)
             g.wait_for_timeout(150)
             if not g.locator("dialog[open]").count(): bad.append(f"{k}: a press opens no rules")
             g.keyboard.press("Escape")

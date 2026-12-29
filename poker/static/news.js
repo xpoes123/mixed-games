@@ -10,7 +10,7 @@ const HOST = "host", PLAYERS = "players";
 export const NEWS = [
   { id: "2026-12-28c", date: "December 28", short: "One more game, and the table says what you play for.", parts: [
     { title: "", rows: [
-      ["Pick the game", "every game of tonight in one grid, with its full name"],
+      ["Picking a game", "every game by name in one grid, and Build a game for your own mix"],
       ["Auction Drawmabacc", "bid for your fifth card", { rules: ["auctionbacc"] }],
       ["Baccarat", "the biggest bet on a side peels its cards", { off: (t) => !t.house }],
       ["The felt", "says what the pot is split into"],
@@ -29,7 +29,7 @@ export const NEWS = [
     "Heads up, tap a card of theirs and offer chips to see it",
   ], host: [
     "Simple, Home game or Everything: one press in Settings, Host",
-    "Make your own game when you pick one, and dice bombs",
+    "Build your own game when you pick one, and dice bombs",
     "End the game when you are done, and everybody sees who pays whom",
   ] },
   { id: "2026-12-28", date: "December 28", short: "New games and more since last night.", parts: [

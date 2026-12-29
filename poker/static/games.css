@@ -5,18 +5,13 @@
 .gm-list { display: grid; gap: 8px; align-content: start; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #4a4e57 #0000; }
 .kind { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 0 6px; }
 .kind h4 { margin: 0; padding-top: 5px; font-size: 13px; line-height: 1.25; font-weight: 600; color: var(--muted); }
-.bars { display: flex; gap: 2px; margin-top: 5px; }
-.bars b { flex: 0 1 28px; height: 4px; background: #6c727d; }
-.bars b:nth-last-child(2), .bars b:nth-last-child(2) ~ b { flex-basis: 13px; }
-.bars b:nth-last-child(3), .bars b:nth-last-child(3) ~ b { flex-basis: 8px; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; }
 .tile { position: relative; min-width: 0; }
 button.tile, .tile span { display: grid; align-content: center; justify-items: start; gap: 5px; width: 100%; height: 46px; padding: 0 6px; border-radius: 8px; background: var(--surface-2); text-align: left; cursor: pointer; }
-.tile .gp { height: 13px; color: #a9aeb8; }
 .tile b { max-width: 100%; font-size: 13px; line-height: 16px; font-weight: 650; letter-spacing: -.01em; white-space: nowrap; }
 .tile small { line-height: 13px; }
+.tiles .tile b { line-height: 14px; white-space: normal; } /* Crazy Pineapple takes two lines */
 button.tile[aria-pressed=true] { background: #fff; color: #0d0e10; }
-button.tile[aria-pressed=true] .gp { color: inherit; }
 .tile kbd { position: absolute; right: 6px; top: 6px; margin: 0; }
 .tile .liked { position: absolute; right: 5px; bottom: 7px; width: 11px; height: 11px; fill: #f0c24b; }
 button.tile:has(.liked, kbd) { padding-right: 20px; }
@@ -28,8 +23,6 @@ button.tile[aria-pressed=true] .liked { fill: #9a6b00; }
 .ruled h2 { margin: 0; }
 .nights { display: flex; gap: 6px; overflow: auto hidden; scrollbar-width: none; }
 .nights .tile { flex: 0 0 auto; width: auto; height: 54px; padding: 0 10px; }
-.nights .pics { display: flex; align-items: center; gap: 10px; height: 13px; padding: 0; background: none; }
-.nights .pics small { color: inherit; opacity: .7; }
 .night { display: flex; align-items: center; gap: 14px; min-height: 44px; margin: 0 0 4px; font-size: 14px; color: var(--muted); }
 .night span { flex: 1; min-width: 0; }
 .night .link { height: 44px; white-space: nowrap; }
@@ -46,10 +39,6 @@ button.tile[aria-pressed=true] .liked { fill: #9a6b00; }
 .gm-what > p { min-height: 38px; font-size: 14px; line-height: 19px; font-weight: 500; color: #e7e9ed; }
 .caps { display: flex; gap: 6px; }
 .gm-filter .long { display: none; }
-.share > div { display: flex; gap: 2px; border-radius: 6px; overflow: hidden; }
-.share b { flex: 1 1 auto; display: grid; gap: 4px; align-content: center; justify-items: center; height: 42px; padding: 0 3px; background: #3b4048; font-size: 12px; line-height: 14px; font-weight: 650; white-space: nowrap; }
-.share span { align-self: center; padding: 0 8px 0 2px; font-size: 13px; font-weight: 600; color: var(--muted); }
-.share .gp { color: #c9cdd4; }
 .gm-sizes { display: flex; gap: 6px; }
 .gm-sizes button { flex: 1 1 auto; min-width: 40px; height: 42px; padding: 0 8px; border-radius: 8px; background: var(--surface-2); font-size: 14px; font-weight: 650; }
 .caps { align-items: center; }
@@ -69,7 +58,6 @@ button.tile[aria-pressed=true] .liked { fill: #9a6b00; }
 .question p i { font-style: normal; }
 .question p small { font-weight: 600; }
 .question p .check { min-height: 0; margin: 0; font-size: 14px; }
-.question .own { font-weight: 600; }
 .question .left { min-width: 20px; text-align: right; color: var(--muted); }
 .gm-side { grid-area: side; display: grid; gap: 6px; margin-top: 6px; }
 .gm-what:empty { display: none; }
@@ -123,7 +111,6 @@ dialog.menu { max-width: 800px; }
 .picks.gm-list { gap: 8px; overflow: visible; }
 .picks .tile span { height: 46px; padding: 0 6px; }
 #gate .tile :not(:checked) + span { background: var(--surface); color: #d5d8dd; }
-.tile :checked + span .gp { color: inherit; }
 .opens { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 44px; padding: 0 12px; border-radius: 8px; background: var(--surface-2); font-weight: 650; }
 .chev { flex: none; width: 8px; height: 8px; margin: 0 5px; border: solid var(--muted); border-width: 2px 2px 0 0; transform: rotate(45deg); }
 
@@ -131,22 +118,21 @@ dialog.menu { max-width: 800px; }
 .sections [aria-pressed=true] { background: var(--surface-2); color: #fff; }
 #panel .gl * { margin-block: 0; }
 .gl h4 { display: flex; align-items: center; gap: 10px; padding: 16px 0 8px; font-size: 14px; font-weight: 650; color: var(--muted); }
-.gl h4 .bars { width: 32px; margin: 0; }
 .gl-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 0 6px; align-items: center; border-top: 1px solid #ffffff14; }
-.gl .info { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 10px; align-items: center; min-height: 60px; padding: 8px 0; text-align: left; }
+.gl .info { display: grid; align-items: center; min-height: 60px; padding: 8px 0; text-align: left; }
 .gl .info b { display: block; font-weight: 650; }
 .gl .info i { font-style: normal; font-size: 13px; font-weight: 500; color: var(--muted); white-space: nowrap; }
 .gl .info small { display: block; line-height: 1.3; }
 .gl .info .now { color: #fff; font-weight: 600; }
 .gl .info small:not(.now) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } /* all of it is in the rules */
-.gl .rest .info :is(.gp, b) { opacity: .7; }
-.gl details .rest .info :is(.gp, b) { opacity: 1; }
+.gl .rest .info b { opacity: .7; }
+.gl details .rest .info b { opacity: 1; }
 .gl details { margin-top: 16px; border-top: 1px solid #ffffff14; }
 .gl summary { display: flex; align-items: center; justify-content: space-between; min-height: 48px; font-weight: 650; cursor: pointer; list-style: none; }
 .gl summary::-webkit-details-marker { display: none; }
 .gl summary::after { content: ""; width: 7px; height: 7px; margin: -4px 5px 0 12px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .gl [open] > summary::after { transform: rotate(225deg); margin-top: 4px; }
-.gl .gm-sizes { flex-wrap: wrap; grid-column: 1 / -1; padding: 0 0 10px 84px; }
+.gl .gm-sizes { flex-wrap: wrap; grid-column: 1 / -1; padding: 0 0 10px; }
 .gl .gm-sizes button { flex: none; min-width: 44px; height: 44px; }
 .btn.asked { background: none; box-shadow: inset 0 0 0 1px #6c727d; }
 .sw { position: relative; flex: none; width: 44px; height: 44px; padding: 0; }
@@ -190,21 +176,24 @@ div.foot > :first-child:has(+ [hidden]) { grid-column: 1 / -1; }
 /* the games of tonight: a grid of four, kind after kind, never sideways. With room each kind has its line and a heading */
 .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
 .grid .kind { display: contents; }
-.grid h4 { display: none; }
+.grid h4, .grid .avg { display: none; }
+.grid i { font-style: normal; }
 .grid button.tile { justify-items: center; gap: 0; height: 40px; padding: 0 2px; text-align: center; }
 .grid .tile b { font-size: 14px; white-space: normal; text-wrap: balance; }
 .grid .tile.long { grid-column: span 2; }
-.grid .tile small { font-size: 11.5px; line-height: 13px; font-weight: 600; color: inherit; opacity: .7; }
+.grid .tile small { white-space: nowrap; letter-spacing: -.01em; font-size: 11.5px; line-height: 13px; font-weight: 600; color: inherit; opacity: .7; }
 .grid .tile:disabled { color: #82878f; cursor: default; }
 .grid .tile:disabled small { opacity: 1; color: #a4a9b1; }
 .grid .tile kbd { display: none; }
 .grid .tile .liked { top: 4px; right: 4px; bottom: auto; width: 9px; height: 9px; }
-@media (max-width: 379px) { .grid .tile b { font-size: 13px; } }
+@media (max-width: 379px) { .grid .tile b { font-size: 13px; } .grid .tile small { font-size: 11px; } }
 @media (min-width: 700px) and (min-height: 561px) {
   .grid .tile kbd { display: block; top: 50%; translate: 0 -50%; }
   .grid:not(.few) { gap: 5px; grid-template-columns: minmax(0, 1fr); }
   .grid:not(.few) .kind { display: grid; grid-template-columns: 74px repeat(4, minmax(0, 1fr)); gap: 5px; margin: 0; }
   .grid:not(.few) .kind > :nth-child(4n + 6) { grid-column: 2; } /* the fifth and ninth go under the first */
+  .grid:not(.few) .avg { display: inline; }
+  .grid:not(.few) .bnk { display: none; }
   .grid:not(.few) h4 { display: block; padding: 0; grid-row: 1; margin: 0; font-size: 13px; line-height: 40px; font-weight: 600; color: var(--muted); }
   .grid .tile b { font-size: 15px; }
   .grid button.tile:has(kbd) { padding: 0 16px; }
@@ -228,7 +217,6 @@ div.foot > :first-child:has(+ [hidden]) { grid-column: 1 / -1; }
 .told .name .link { height: 44px; flex: none; min-width: 48px; margin: -10px 0; white-space: nowrap; }
 .told .name b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .told .name small { white-space: nowrap; }
-.told .share b { height: 44px; }
 .told .name b { font-size: 16px; }
 .told .name small { flex: 1; color: var(--muted); font-weight: 600; }
 .told .name + p { min-height: 38px; font-size: 14px; line-height: 19px; font-weight: 500; color: #e7e9ed; }
@@ -256,8 +244,11 @@ div.foot > :first-child:has(+ [hidden]) { grid-column: 1 / -1; }
 .told.short .gm-sizes { gap: 4px; }
 .told.short .gm-sizes button { flex: none; width: 50px; height: 40px; padding: 0 2px; font-size: 13px; line-height: 15px; }
 .told.short .gm-sizes:has(:nth-child(2):last-child) button { width: 72px; }
+.told.short .gm-sizes.words:has(:nth-child(3):last-child) button { width: auto; padding: 0 8px; }
 .told.short:has(:nth-child(5)) p { font-size: 13px; line-height: 14px; -webkit-line-clamp: 3; }
 .told.short:has(:nth-child(5)) button { width: 48px; }
+@media (max-width: 699px) { .told.short:has(:nth-child(5)) p span { display: none; } }
+@media (max-width: 379px) { .told.short .gm-sizes:has(:nth-child(5)) { gap: 3px; } .told.short:has(:nth-child(5)) button { width: 45px; } }
 .cost { display: grid; align-content: center; flex: 1 1 0; min-width: 0; height: 44px; }
 .question .cost:not([hidden]) ~ .deal { flex: 0 1 auto; font-size: 15px; line-height: 18px; white-space: normal; }
 @media (max-width: 699px) { .question .cost:not([hidden]) ~ .deal { max-width: 48%; } }
@@ -269,4 +260,3 @@ div.foot > :first-child:has(+ [hidden]) { grid-column: 1 / -1; }
 }
 .cost[hidden] { display: none; }
 .cost small { font-size: 12px; line-height: 14px; }
-.share.none { height: 44px; }

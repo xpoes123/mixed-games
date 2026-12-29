@@ -10,9 +10,9 @@ export const REUSED = "Discards may be shuffled back in";
 export const ready = (s) => s.people.filter((p) => !p.left && !p.sitting_out && p.stack > 0).length;
 
 const FAMILIES = [
-  { name: "Omaha", title: "Pot Limit Omaha", says: "Use two of yours and three from the board.", sizes: [[4, "plo"], [5, "plo5"], [6, "plo6"]] },
-  { name: "SOHE", what: "With", title: "Two hands at once: two cards for Hold'em, the others for this", says: "Two play Hold'em, the rest:", sizes: [["Omaha", "sohe"], ["Omahabac", "sobacc"], ["Omahajack", "sojack"], ["Drawmaha", "sodraw"], ["Drawmabacc", "sodrawbacc"]] },
-  { name: "Auction", what: "With", title: "Bid to pick a card first", says: "Bid for the pick of the open cards. For:", sizes: [["Hold'em", "auction"], ["Omaha", "auctionplo"], ["Drawmabacc", "auctionbacc"]] },
+  { name: "Omaha", title: "Pot Limit Omaha", says: "Use exactly two of yours.", sizes: [[4, "plo"], [5, "plo5"], [6, "plo6"]] },
+  { name: "SOHE", what: "With", title: "Two hands at once: two cards for Hold'em, the others for this", says: "Two cards play Hold'em, the rest:", sizes: [["Omaha", "sohe"], ["Omahabac", "sobacc"], ["Omahajack", "sojack"], ["Drawmaha", "sodraw"], ["Drawmabacc", "sodrawbacc"]] },
+  { name: "Auction", what: "With", title: "Bid to pick a card first", says: "Bid for the first pick.", sizes: [["Hold'em", "auction"], ["PLO", "auctionplo"], ["Drawmabacc", "auctionbacc"]] },
 ];
 
 const KEY = "poker.cards", kept = {}; // family -> the game last picked, for when storage is blocked too

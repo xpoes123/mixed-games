@@ -26,17 +26,15 @@ def menu():
     code = f"""import * as G from {json.dumps(str(STATIC / "games.js"))};
         const all = Object.keys(G.FACTS), pics = {{}}, short = {{}};
         for (const id of all) short[id] = [2, 3, 4, 5, 6].map((n) => [false, true].map((d) => G.runsShort(id, n, d)));
-        for (const id of all) pics[id] = [G.handPic(id), G.handPic(id, 2, 20, true), G.boardPic(id), ...(G.FACTS[id].steps || "").split(" ").filter(Boolean).map((s) => G.stepPic(s, id)), ...(G.FACTS[id].parts || []).map(G.partPic)];
+        for (const id of all) pics[id] = [...(G.FACTS[id].steps || "").split(" ").filter(Boolean).map((s) => G.stepPic(s, id))];
         console.log(JSON.stringify({{facts: G.FACTS, steps: G.STEPS, parts: G.PARTS, types: G.TYPES, type: Object.fromEntries(all.map((id) => [id, G.typeOf(G.FACTS[id])])), short, pics}}));"""
     return json.loads(subprocess.run(["node", "--input-type=module"], input=code, capture_output=True, text=True, check=True).stdout)
 
 
-def test_every_game_is_in_the_menu_with_its_picture(menu):
+def test_every_game_is_in_the_menu_with_its_steps(menu):
     assert set(menu["facts"]) == set(READY) | set(HOUSE_GAMES)
     for game, pics in menu["pics"].items():
-        assert pics[0].startswith("<svg") and "NaN" not in "".join(pics) and "undefined" not in "".join(pics), game
-    whole = [p[0] for g, p in menu["pics"].items()]
-    assert len(set(whole)) == len(whole), "two games have the same picture"
+        assert all(p.startswith("<svg") for p in pics) and "NaN" not in "".join(pics) and "undefined" not in "".join(pics), game
     assert all(20 < len(f["kin"]) <= 92 for f in menu["facts"].values())
 
 

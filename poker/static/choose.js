@@ -1,6 +1,6 @@
 // Dealer's choice: whoever gets the button picks the mode, and bomb or no bomb when the host allows it. The others read who is choosing, then what it became.
 import { RANDOM, bombName, bombSays, button, canDouble as doubles, crowded, el, gameName, nextBomb, onPhones, run, shortName } from "./panel.js";
-import { entries, ready, remember } from "./families.js";
+import { entries, pressed, ready, remember } from "./families.js";
 import { askFor, blocked, mayBuild, mountBuilder } from "./builder.js";
 import { keyOf, ownOf, recipeOf } from "./mix.js";
 import { gameOf } from "./recipes.js";
@@ -50,7 +50,7 @@ export function mountChoose(table, { send, now, done = () => {} }) {
   let page = null; // the rules, open over the question
   const rules = button("Rules", () => { page = showRules({ open: game === RANDOM ? state.table.game : list.recipe ? keyOf(list.recipe) : game, ...rulesOf(state), games: state.choosing.games, banks: house()?.games, left: () => secsOf(state.choosing),
     deal: (id) => { if (id !== game) { double = false; pick(id); } deal.click(); }, can: (id) => state.choosing?.yours && !house()?.games.includes(id) && (!recipeOf(id) || !blocked(recipeOf(id), here())) }); }, "link");
-  root.append(el("p", {}, el("b", {}, el("i", {}, "Your button. "), "Pick the game"), note, el("label", { class: "check", title: "Deal this whenever you get the button. The game's name at the top changes it." }, every, "Every time"), list.own, rules, left),
+  root.append(el("p", {}, el("b", {}, el("i", {}, "Your button. "), "Pick the game"), note, el("label", { class: "check", title: "Deal this whenever you get the button. The game's name at the top changes it." }, every, "Every time"), rules, left),
     list.node, el("div", { class: "gm-side" }, list.told, what, el("div", { class: "doit" }, bombs, cost, deal)));
 
   const allow = el("label", { class: "check", title: "Small bets at the side of theirs: a pair, 21+3" }, sides, "Side bets");
@@ -66,7 +66,7 @@ export function mountChoose(table, { send, now, done = () => {} }) {
   };
   /** What stands in the corner of a bank's tile: how long somebody who just was the bank waits, or what it wins on average. */
   const corner = (h) => Object.fromEntries(h.games.map((id) => [id, h.wait ? { text: `in ${h.wait} orbit${h.wait > 1 ? "s" : ""}`, title: "You were the bank a short while ago. An orbit is once around the table.", off: true }
-    : h.edge ? { text: `EV ${range(...h.edge[id], (n) => n.toFixed(1)).replace(" to ", "\u2013")}%`, title: "EV: what the bank wins on average, of all bets" } : null]));
+    : h.edge ? { text: `${range(...h.edge[id], (n) => n.toFixed(1)).replace(" to ", "\u2013")}%`, title: "EV: what the bank wins on average, of all bets" } : null]));
   const called = (id) => { const own = !state.choosing.games.includes(id) && recipeOf(id) && ownOf(recipeOf(id)); return own && { name: own.name }; };
   const here = () => ({ ...state.choosing, build: mayBuild(state) });
   const flip = (label, key, on, press) => el("button", { type: "button", "aria-pressed": String(on), onclick: press }, label, el("kbd", {}, key));
@@ -139,6 +139,8 @@ export function mountChoose(table, { send, now, done = () => {} }) {
     if (said) table.note?.(said.text, said.till - performance.now());
     done();
   }
+  /** Of a family the one this person dealt last, whoever dealt another one since. */
+  const mine = (id) => { const e = entries(state.choosing.games).find((x) => x.games.includes(id)); return e ? pressed(e) : id; };
   const line = (s) => s?.log.findLast((l) => CHOSE.test(l.text));
 
   return {
@@ -165,8 +167,8 @@ export function mountChoose(table, { send, now, done = () => {} }) {
         page = null;
         return;
       }
-      if (which(c) !== asked) { asked = which(c); root.hidden = true; game = next.table.game; bomb = double = every.checked = false; most = c.house?.usual || 0; other.value = ""; }
-      if (root.hidden && !c.games.includes(game) && game !== RANDOM && !bank()) game = c.games[0];
+      if (which(c) !== asked) { asked = which(c); root.hidden = true; game = mine(next.table.game); bomb = double = every.checked = false; most = c.house?.usual || 0; other.value = ""; }
+      if (root.hidden && !c.games.includes(game) && game !== RANDOM && !bank()) game = mine(c.games[0]);
       if (!c.yours) root.hidden = true;
       if (!root.hidden) draw(document.activeElement !== other);
       ticker ||= setInterval(tick, 200);

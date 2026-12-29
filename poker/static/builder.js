@@ -1,9 +1,9 @@
 // The picker of a game: whole games on top, one press each, and under them what the one that is on is made of, to change it into any other. What goes together is asked of mix.js.
 // All games of tonight are in sight at once and never change places: a grid of four, kind by kind (KINDS in games.js). The one that is on says in one line what it is, and there its number of cards is picked.
-// A family (Omaha with 4, 5 or 6 cards) is one tile: the one of it that was dealt last from here. What a game is made of takes the place of the grid after "Make your own". There, on a phone, the four groups are tabs that say what is chosen in them, so it is never a wall of buttons and never moves; with room they stand under each other.
-import { FACTS, KINDS as PLACES, kindOf as placeOf, partPic } from "./games.js";
+// A family (Omaha with 4, 5 or 6 cards) is one tile that opens on the one of it that was dealt last from here. Where words make the difference the tile keeps the name of the family (SOHE, Auction). What will be dealt stands beside the choices. What a game is made of takes the place of the grid after "Build a game". There, on a phone, the four groups are tabs that say what is chosen in them, so it is never a wall of buttons and never moves; with room they stand under each other.
+import { FACTS, KINDS as PLACES, kindOf as placeOf } from "./games.js";
 import { entries, headOf, pressed } from "./families.js";
-import { dropOwn, factsOf, isTwo, keyOf, maybeShort, orderOf, ownGames, ownOf, playersOf, press, recipeOf, saveOwn, sentenceOf, shape, tooMany, withDouble } from "./mix.js";
+import { dropOwn, isTwo, keyOf, maybeShort, orderOf, ownGames, ownOf, playersOf, press, recipeOf, saveOwn, sentenceOf, shape, tooMany, withDouble } from "./mix.js";
 import { RANDOM, button, calledHere, dialog, el, gameName, run, shortName, spokenName } from "./panel.js";
 import { pic } from "./menu.js";
 import { STAR, starred, stars } from "./likes.js";
@@ -15,7 +15,7 @@ const KINDS = [["holdem", "Hold'em", [["holdem", "2 cards"], ["pineapple", "3, t
 const ROWS = { Pot: [["parts", "five", "Best five"], ["parts", "bacc", "Baccarat"], ["parts", "jack", "Blackjack"], ["parts", "most", "High points"], ["parts", "fewest", "Low points"]],
   Board: [["board", "row", "Normal"], ["board", "nine", "Tic Tac"], ["board", "sixteen", "Tesseract"], ["board", "dice", "Dice"], ["two", "two", "Two boards"]],
   Extra: [["steps", "draw", "Draw"], ["steps", "pass", "Pass cards"], ["steps", "auction", "Auction"], ["limit", "no", "No limit"]] };
-export const LABEL = { omaha: "Omaha", holdem: "Hold'em", ...Object.fromEntries(Object.values(ROWS).flat().map(([, id, label]) => [id, label])) }, PIC = { omaha: "omaha", holdem: "holdem", five: "five", bacc: "bacc", jack: "jack", most: "points", fewest: "low" };
+export const LABEL = { omaha: "Omaha", holdem: "Hold'em", ...Object.fromEntries(Object.values(ROWS).flat().map(([, id, label]) => [id, label])) };
 /** What the pot is split between, in words. */
 export const potOf = (r) => `The pot: ${r.parts.map((p) => LABEL[p]).join(", ")}.`;
 const SHARE = ["", "", "Halves", "Thirds", "Quarters", "Fifths"];
@@ -35,11 +35,11 @@ export function blocked(r, t, players = 2) {
 export const askFor = (send, now) => (id) => (now().you.can.includes("docket") ? button("Put it on", (e) => run(send("docket", { games: [id], on: true }), e.currentTarget), "link") : "");
 
 /** pick({game, double}, recipe, how): what is on now, as it is sent; a round with a bank has no recipe, and `how` says if a whole game was pressed. ask(id): see askFor. changed(): own games were saved or deleted.
- *  draw({games, banks, corner, random, says, on, two, build, players, option, twice}): the games of tonight, what stands on a bank's tile, if Random is one of the tiles, words in place of what the game is, the one that is on, if it may be changed into any other (build; without it there are only the games of tonight, and the sizes of a family), how many play, if the table has the Double board, and if a hand may be run twice. */
+ *  draw({games, banks, corner, random, flat, says, on, two, build, players, option, twice}): the games of tonight, what stands on a bank's tile, if Random is one of the tiles, no headings where there is little room, words in place of what the game is, the one that is on, if it may be changed into any other (build; without it there are only the games of tonight, and the sizes of a family), how many play, if the table has the Double board, and if a hand may be run twice. */
 export function mountBuilder({ pick, ask = () => "", changed = () => {}, numbered = false }) {
   const grid = el("div", { class: "grid", role: "group", "aria-label": "Games" }), tabs = el("div", { class: "mix-tabs", role: "group", "aria-label": "Change it" }), rows = el("div", { class: "mix-rows" });
   const make = (yes) => { making = yes; if (yes && !whole) put(r); paint(); changed(); [...node.querySelectorAll(yes ? ".mix-tabs button, .mix-rows button" : ".grid [aria-pressed=true]")].find((b) => b.checkVisibility())?.focus(); };
-  const own = button("Make your own", () => make(true), "link own"), back = button("All games", () => make(false), "link"), node = el("div", { class: "builder" }, grid, tabs, rows), told = el("div", { class: "told", role: "status" });
+  const back = button("All games", () => make(false), "link"), node = el("div", { class: "builder" }, grid, tabs, rows), told = el("div", { class: "told", role: "status" });
   let now = null, r = recipeOf("nlhe"), whole = true, open = "Cards", faces = {}, tiles = [], quiet = 0, why = "", drawn = "", making = false;
   const makes = () => making && !!now.build;
   const say = (words) => { clearTimeout(quiet); why = words; if (words) quiet = setTimeout(() => { why = ""; paint(); }, 6000); };
@@ -58,15 +58,15 @@ export function mountBuilder({ pick, ask = () => "", changed = () => {}, numbere
   const place = (id) => (ORDER.includes(id) ? ORDER.indexOf(id) : ORDER.length), isMade = () => !now.games.includes(orderOf(r, now.option, now.games).game);
   function paint() {
     const focus = (node.contains(document.activeElement) || told.contains(document.activeElement)) && document.activeElement.dataset.t, key = whole ? keyOf(r) : now.on, one = entries([...now.games].sort((a, b) => place(a) - place(b)));
-    const all = [...one.map((e) => ({ id: (faces[headOf(e.games[0])] = e.games.includes(now.on) ? now.on : faces[headOf(e.games[0])] || pressed(e)), r: recipeOf(e.games[0]) })), ...(now.build ? ownGames() : []).filter((x) => !now.games.includes(keyOf(x.recipe))).map((x) => ({ id: keyOf(x.recipe), r: x.recipe, name: x.name })), ...(now.banks || []).map((id) => ({ id }))].map((x) => ({ ...x, r: x.r && recipeOf(x.id), kind: x.id in FACTS ? placeOf(FACTS[x.id]) : "own" }));
+    const all = [...one.map((e) => ({ id: (faces[headOf(e.games[0])] = e.games.includes(now.on) ? now.on : faces[headOf(e.games[0])] || pressed(e)), r: recipeOf(e.games[0]), name: e.what === "With" ? e.name : "" })), ...(now.build ? ownGames() : []).filter((x) => !now.games.includes(keyOf(x.recipe))).map((x) => ({ id: keyOf(x.recipe), r: x.recipe, name: x.name })), ...(now.banks || []).map((id) => ({ id }))].map((x) => ({ ...x, r: x.r && recipeOf(x.id), kind: x.id in FACTS ? placeOf(FACTS[headOf(x.id)]) : "own" }));
     const kinds = PLACES.map(([id, label]) => [label, all.filter((x) => x.kind === id)]).filter(([, L]) => L.length);
     tiles = kinds.flatMap(([, L]) => L);
     const tile = (x) => { const i = tiles.indexOf(x), c = now.corner?.[x.id], name = x.name || spokenName(x.id); return el("button", { type: "button", class: `tile${name.length > 19 ? " long" : ""}`, "data-t": `q-${x.id}`, "data-id": x.id, title: c?.title || x.name || gameName(x.id), disabled: !!c?.off, "aria-pressed": String(x.id === key), onclick: () => choose(x) },
-      el("b", {}, name), starred(x.id) ? pic(STAR) : "", c ? el("small", {}, c.text) : "", numbered && !c?.off && (x.kind === "bank" ? el("kbd", {}, "JK"[now.banks.indexOf(x.id)]) : i < 9 ? el("kbd", {}, String(i + 1)) : "") || ""); };
-    const last = [now.random ? el("button", { type: "button", class: "tile random", "data-t": "random", title: "Any of these games, drawn just before the deal", "aria-pressed": String(now.on === RANDOM && !whole), onclick: () => choose({ id: RANDOM }) }, el("b", {}, "Random"), numbered ? el("kbd", {}, "R") : "") : ""];
-    own.hidden = !now.build || making;
-    const group = ([label, L], more) => el("div", { class: "kind", role: "group", "aria-label": label }, el("h4", {}, label), L.map(tile), more);
-    grid.classList.toggle("few", tiles.length <= FEW);
+      el("b", {}, name), starred(x.id) ? pic(STAR) : "", c ? el("small", {}, c.off ? "" : [el("i", { class: "bnk" }, "Bank "), el("i", { class: "avg" }, c.text[0] === "+" ? "EV +" : "EV ")], c.text.replace(/^\+/, "")) : "", numbered && !c?.off && (x.kind === "bank" ? el("kbd", {}, "JK"[now.banks.indexOf(x.id)]) : i < 9 ? el("kbd", {}, String(i + 1)) : "") || ""); };
+    const last = [now.random ? el("button", { type: "button", class: "tile random", "data-t": "random", title: "Any of these games, drawn just before the deal", "aria-pressed": String(now.on === RANDOM && !whole), onclick: () => choose({ id: RANDOM }) }, el("b", {}, "Random"), numbered ? el("kbd", {}, "R") : "") : "",
+      now.build ? el("button", { type: "button", class: "tile own", "data-t": "own", title: "Starts with the game that is chosen", onclick: () => make(true) }, el("b", {}, "Build a game")) : ""];
+    const group = ([label, L], more) => el("div", { class: `kind${label === "Bank" ? " banks" : ""}`, role: "group", "aria-label": label }, el("h4", {}, label), L.map(tile), more);
+    grid.classList.toggle("few", tiles.length <= FEW || !!now.flat);
     grid.replaceChildren(...kinds.map((k, i) => group(k, i === kinds.length - 1 ? last : "")));
     const on = (group, t) => whole && (group === "two" ? isTwo(r) : group === "board" ? shape(r) === t : group === "limit" ? r.limit === t : r[group].includes(t));
     tabs.replaceChildren(...["Cards", "Pot", "Board", "Extra"].map((id) => el("button", { type: "button", "data-t": `tab-${id}`, "aria-pressed": String(id === open), onclick: () => { open = id; paint(); } }, id, el("small", {}, whole ? SAYS[id](r) : "-"))));
@@ -75,21 +75,20 @@ export function mountBuilder({ pick, ask = () => "", changed = () => {}, numbere
       ...Object.entries(ROWS).map(([id, L]) => el("div", { class: `row${open === id ? " on" : ""}`, role: "group", "aria-label": id }, el("span", {}, id), el("div", {}, L.map(([group, t, label]) => chip(group, t, label, on(group, t), !on(group, t) && tryIt(group, t).why))))));
     told.classList.toggle("short", !makes());
     if (!makes()) {
+      rows.replaceChildren();
       const e = whole && !isMade() && one.find((x) => x.sizes.length && x.games.includes(now.on)), k = r && whole ? FACTS[orderOf(r).game]?.kin || `${sentenceOf(r)} ${potOf(r)}` : FACTS[now.on]?.kin;
       const words = now.says || (now.on === RANDOM && !whole ? "Any of these games. It is drawn just before the deal." : e ? e.says : `${whole && isTwo(r) ? "Two boards, half the pot on each." : k}${whole && maybeShort(r, now.players, now.twice) ? " Discards can come back." : ""}`);
-      told.replaceChildren(el("p", {}, words), e && !now.says ? el("div", { class: "gm-sizes", role: "group", "aria-label": e.title }, e.sizes.map(([label, id]) => el("button", { type: "button", "data-t": id, "aria-pressed": String(id === now.on), title: gameName(id), onclick: () => put(recipeOf(id)) }, WITH[label] || String(label)))) : "");
+      told.replaceChildren(el("p", {}, e && !now.says ? [el("b", {}, shortName(now.on)), el("span", {}, ` ${words}`)] : words), e && !now.says ? el("div", { class: `gm-sizes${e.what === "With" ? " words" : ""}`, role: "group", "aria-label": e.title }, e.sizes.map(([label, id]) => el("button", { type: "button", "data-t": id, "aria-pressed": String(id === now.on), title: gameName(id), onclick: () => put(recipeOf(id)) }, e.sizes.length > 4 && WITH[label] || String(label)))) : "");
       focus && (node.querySelector(`[data-t="${focus}"]`) || told.querySelector(`[data-t="${focus}"]`))?.focus();
       return;
     }
     const kept = whole && ownOf(r), named = !whole || orderOf(r).game in FACTS;
-    const facts = factsOf(r);
     told.replaceChildren(el("p", { class: "name" }, el("b", {}, whole ? nameOf(r) : shortName(now.on)), whole ? el("small", {}, `2 to ${playersOf(r)} players`) : "", whole && !now.games.includes(order().game) && order().game in FACTS ? ask(order().game) : "", named ? "" : button(kept ? "Edit" : "Save", () => askName(r, () => { paint(); changed(); }), "link"), back),
-      el("p", { class: why ? "why" : "" }, why || (now.on === RANDOM ? "Any of the games of tonight. It is drawn just before the deal." : named ? `${FACTS[whole ? orderOf(r).game : now.on]?.kin || ""}${whole && isTwo(r) ? " Two boards, half the pot on each." : ""}` : sentenceOf(r)) + (!why && whole && maybeShort(r, now.players, now.twice) ? " Discards can come back." : "")),
-      whole && r.parts.length > 1 ? el("div", { class: "share", role: "img", "aria-label": `The pot goes to ${r.parts.map((p) => LABEL[p]).join(", ")}` }, el("div", {}, el("span", {}, "Pot"), r.parts.map((p) => el("b", {}, LABEL[p], pic(partPic(PIC[p], facts.hand - (facts.split || 0))))))) : whole || now.on === RANDOM ? el("div", { class: "share none" }) : ""); // its place is kept, so Deal does not move
+      el("p", { class: why ? "why" : "" }, why || (now.on === RANDOM ? "Any of the games of tonight. It is drawn just before the deal." : named ? `${FACTS[whole ? orderOf(r).game : now.on]?.kin || ""}${whole && isTwo(r) ? " Two boards, half the pot on each." : ""}` : `${sentenceOf(r)} ${potOf(r)}`) + (!why && whole && maybeShort(r, now.players, now.twice) ? " Discards can come back." : "")));
     if (focus) node.querySelector(`[data-t="${focus}"]`)?.focus();
   }
   return {
-    node, told, /** The link that puts the toggles in place of the games. */ own,
+    node, told,
     /** Are the toggles there? */
     get making() { return makes(); },
     get recipe() { return whole ? r : null; },
