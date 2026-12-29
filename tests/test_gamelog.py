@@ -44,7 +44,7 @@ FIELDS = {
     "sweat": {"number", "person", "to"}, "see_ask": {"number", "person", "to", "amount", "cards"}, "see": {"number", "person", "payer", "amount", "cards"},
     "act": {"number", "seat", "person", "action", "amount", "count", "by"},
     "end": {"number", "hand", "pots", "wins", "rake", "players"}, "void": {"number", "hand"},
-    "house_choice": {"person", "game", "max_bet", "sides"}, "house_deal": {"number", "hand", "game", "cap", "max_bet", "sides", "bank", "players"},
+    "house_choice": {"person", "game", "max_bet", "sides"}, "house_deal": {"number", "hand", "game", "cap", "max_bet", "sides", "fee", "bank", "players"},
     "house_act": {"number", "seat", "person", "action", "amount", "spot", "sides", "by"}, "house_end": {"number", "hand", "bank", "players"},
     "ofc_choice": {"person", "point", "jokers"}, "ofc_deal": {"number", "hand", "point", "jokers", "button", "players"}, "ofc_set": {"number", "seat", "person", "round", "by"},
     "ofc_end": {"number", "hand", "point", "players"},

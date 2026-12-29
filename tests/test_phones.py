@@ -1,9 +1,11 @@
 """The page says whether it is on a phone. Only the host and co-host learn who, and whoever picks the game that somebody is."""
+import contextlib
 import json
 import re
 from pathlib import Path
 
 import pytest
+from websockets.exceptions import ConnectionClosed
 
 from poker import games as games_mod
 from poker.table import COMMANDS
@@ -100,8 +102,9 @@ def test_too_many_words_are_not_told_one_by_one_and_the_last_one_counts(tmp_path
         assert b.do("chat", text="x")  # it costs nobody the messages for play
         a.wait(lambda x: x["phones"] == [b.id])
         assert len(a.states) - n <= 5 and not b.closed and None not in b.replies
-        for _ in range(60):
-            says(b, True)
+        with contextlib.suppress(ConnectionClosed):  # hung up on before all of them are sent, on a slow machine
+            for _ in range(60):
+                says(b, True)
         assert wait_for(lambda: b.closed) == 1008
 
 

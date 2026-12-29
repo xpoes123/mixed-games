@@ -156,7 +156,7 @@ def look(ref, t, now):
         ref.check_frame(json.dumps(st), st["you"]["seat"])
     out = plain(t.public_view(now))
     rows = [{k: v for k, v in line.items() if k != "side"} for line in t._ledger()]
-    ref.check_frame(json.dumps({**sent, **out, "ledger": rows, "you": {"id": "w", "name": "Wim", "watching": True, "can": [], "asked": None, "wait": None, "back": None}}), None)
+    ref.check_frame(json.dumps({**sent, **out, "ledger": rows, "payments": t._payments_view(), "you": {"id": "w", "name": "Wim", "watching": True, "can": [], "asked": None, "wait": None, "back": None}}), None)
     return states
 
 

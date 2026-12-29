@@ -1,4 +1,4 @@
-"""The games with a bank are meant to be even. This fails when somebody moves the rules or the payouts: measure again with tools/bank_odds.py."""
+"""Blackjack is meant to be even, baccarat is as in a casino. This fails when somebody moves the rules or the payouts: measure again with tools/bank_odds.py."""
 import random
 import shutil
 import sys
@@ -11,11 +11,20 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "tools"))
 import bank_odds as odds  # noqa: E402
 
 
-@pytest.mark.parametrize("bet", [1, 2, 7, 25])
-def test_baccarat_is_even_for_every_bet_at_every_size(bet):
-    edges = odds.baccarat_edges(bet)
-    assert set(edges) == {"player", "banker", "tie"} and all(abs(e) < .05 for e in edges.values()), edges
-    assert all(abs(e - odds.MEASURED[spot]) < .001 for spot, e in edges.items()), edges
+def test_baccarat_has_the_edges_of_a_casino():
+    """One pack: a little more on player and tie than with the eight of a casino, where it is 1.24, 1.06 and 14.36 %."""
+    for bet in (20, 100, 1000):
+        assert odds.baccarat_edges(bet) == pytest.approx({"player": -1.2864, "banker": -1.0117, "tie": -15.7461}, abs=.0001)
+        assert odds.baccarat_edges(bet) == pytest.approx({k: odds.MEASURED[k] for k in ("player", "banker", "tie")}, abs=.001)
+    (_, player, banker), tie = (rows[0] for rows in odds.candidates(8))
+    assert (player, banker, tie[1]) == pytest.approx((-1.235, -1.058, -14.360), abs=.001), "the same count with eight packs is the one of the books"
+
+
+def test_what_the_rounding_of_a_small_win_costs():
+    """Never more than one chip of a win, and a bet of 1 wins 1."""
+    edges = {n: odds.baccarat_edges(n) for n in (1, 2, 10, 25, 1010)}
+    assert {n: round(e["banker"], 1) for n, e in edges.items()} == {1: 1.3, 2: -21.7, 10: -3.3, 25: -2.4, 1010: -1.0}
+    assert all(e["player"] == pytest.approx(-1.2864, abs=.0001) for e in edges.values())
 
 
 def test_the_deals_behind_it_are_the_real_ones():
@@ -53,8 +62,10 @@ def test_blackjack_bets_are_never_rounded():
 def test_what_the_page_says_the_bank_gains(tmp_path):
     """EDGE in poker/house.py is what a tile says. The best play is measured above, a sensible friend here."""
     from poker.house import EDGE
-    ends = [-e for e in odds.baccarat_edges().values()]
-    assert (min(ends), max(ends)) == pytest.approx(EDGE["baccarat"], abs=.001)
+    edges = odds.baccarat_edges()
+    assert (-edges["banker"], -edges["player"]) == pytest.approx(EDGE["baccarat"], abs=.001)
+    rules = (Path(__file__).parent.parent / "poker/static/rules.js").read_text()
+    assert "keeps {:.1f} % of a bet on Banker, {:.1f} % on Player and {:.1f} % on the tie".format(*(-edges[k] for k in ("banker", "player", "tie"))) in rules
     if not shutil.which("gcc"):
         pytest.skip("needs gcc")
     mean, error, _ = map(float, odds.run(odds.build(str(tmp_path)), "sim", *odds.OURS, "friend", 1, 0, 4_000_000, 1).split())

@@ -461,6 +461,76 @@ def test_approved_without_being_in_it():
     assert set(t.history[-1]["players"][i]["seat"] for i in range(2)) == {1, 2} and t.history[-1]["kind"] == "flip"
 
 
+@pytest.mark.parametrize("who", [0, 3])
+def test_let_them_flip_and_stay_out(who):
+    """In one step: at no moment is the host or co-host in it. A second press changes nothing."""
+    t = make(5)
+    host(t, "cohost", person=person(t, 3).id)
+    p = person(t, who)
+    assert code(send, t, p, "flip_ok", out=True) == "no_flip"
+    propose(t)
+    for _ in range(2):
+        send(t, p, "flip_ok", out=True)
+        v = view(t, p)["flip"]
+        assert v["needs"] is None and v["yours"] is False and p.id not in v["in"] and view(t)["flip_by"]["ok"]
+    assert [x["text"] for x in t.log].count(f"P{who} approves the flip") == 1 and sum(e["event"] == "flip_join" and e["person"] == p.id for e in t.events) == 1
+    other = person(t, 3 - who)
+    send(t, other, "flip_ok", out=True)  # both pressed in the same moment
+    assert view(t, other)["flip"]["yours"] is False
+    t = reload(t, NOW)
+    say(t, 2, True)
+    say(t, 4, False)
+    assert set(t.dealt) == {1, 2} and person(t, who).stack == 1000
+    assert code(send, t, person(t, who), "flip_ok", out=True) == "no_flip"  # it is on already
+    balanced(t)
+    check_fields(t.events)
+
+
+def test_let_them_flip_as_it_gets_its_majority_or_is_taken_back():
+    t = voters(5)
+    del t._allowed  # and now there is a host
+    propose(t)
+    say(t, 2, True)
+    say(t, 3, True)  # three of five: enough, and it waits for the others
+    assert t.flip and view(t)["flip"]["needs"] == 3
+    host(t, "flip_ok", out=True)
+    say(t, 4, False)
+    assert set(t.dealt) == {1, 2, 3}
+    t = make(3)
+    propose(t)
+    send(t, person(t, 1), "flip_cancel")
+    assert code(host, t, "flip_ok", out=True) == "no_flip"
+    propose_ = person(t, 1)
+    t.flip_hands = 0
+    propose(t)
+    host(t, "cohost", person=propose_.id)
+    assert code(send, t, propose_, "flip_ok", out=True) == "forbidden"  # their own: they can take it back
+
+
+@pytest.mark.parametrize("watches", [True, False])
+def test_a_host_who_cannot_be_in_it_lets_them_or_calls_it_off(watches):
+    for off in (False, True):
+        t = make(4)
+        if watches:
+            host(t, "watch")
+        else:
+            host(t, "set_stack", person=t.host, stack=0)
+        seen = lambda: t.watch_view(t.host, NOW) if watches else view(t, person(t, 0))  # noqa: E731
+        does = lambda **m: (t.watch_command if watches else t.command)(t.host, m, NOW)  # noqa: E731
+        propose(t)
+        assert t.host not in seen()["flip"]["eligible"] and {"flip_ok", "flip_cancel"} <= set(seen()["you"]["can"])
+        if off:
+            does(type="flip_cancel")
+            assert not t.flip
+            continue
+        does(type="flip_ok", out=True)
+        assert t.flip["ok"] and t.host not in t.flip["answers"]
+        say(t, 2, True)
+        say(t, 3, False)
+        assert set(t.dealt) == {1, 2}
+        check_fields(t.events)
+
+
 def test_approved_it_still_needs_two():
     t = make(3)
     propose(t)
