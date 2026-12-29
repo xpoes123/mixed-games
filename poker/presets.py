@@ -9,10 +9,10 @@ PRESETS = {
         "side": "off", "bounty_card": 0, "hot_streak": 0}},
     "home": {"name": "Home game", "says": "Dealer's choice, bombs, flips, a bank.", "settings": {**_ALL,
         "games": ["nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "tictac", "drawmaha", "omahabac", "omahajack", "drawmabacc", "drawmajack"],
-        "choice": "hand", "bomb": 5, "bomb_dice": "both", "double": True, "house": True, "ofc": "off", "side_bets": False, "build": "host", "flips": True, "openface": True, "craps": True, "roll": "ask", "peel": "big", "pay_to_see": True, "straddle": False,
+        "choice": "hand", "bomb": 5, "bomb_dice": "both", "double": True, "house": True, "ofc": "off", "side_bets": False, "build": "host", "flips": True, "openface": True, "craps": False, "roll": "ask", "peel": "big", "pay_to_see": True, "straddle": False,
         "side": "off", "bounty_card": 0, "hot_streak": 0}},
     "all": {"name": "Everything", "says": "Straddles too, side games if you like.", "settings": {**_ALL,
-        "games": list(READY), "choice": "hand", "bomb": 5, "bomb_dice": "both", "double": True, "house": True, "ofc": "off", "side_bets": True, "build": "host", "flips": True, "openface": True, "craps": True, "roll": "ask", "peel": "big", "pay_to_see": True, "straddle": True}},
+        "games": list(READY), "choice": "hand", "bomb": 5, "bomb_dice": "both", "double": True, "house": True, "ofc": "off", "side_bets": True, "build": "host", "flips": True, "openface": True, "craps": False, "roll": "ask", "peel": "big", "pay_to_see": True, "straddle": True}},
 }
 # These have more than on and off. Whatever the host chose for them stays as long as the preset has them on as well: {key: what "off" is}
 OFF = {"choice": "off", "bomb": 0, "bomb_dice": "off", "peel": "off", "ofc": "off"}

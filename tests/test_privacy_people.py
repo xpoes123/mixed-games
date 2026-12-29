@@ -71,7 +71,7 @@ def test_every_command_has_a_role():
 
 
 def test_host_commands_from_everyone_else(s):
-    host, leo, priya = table(s, 3)
+    host, leo, priya = table(s, 3, craps=True)
     host.do("cohost", person=priya.id)
     Player(s, "Zed").ask(host.code)
     request = host.wait(lambda st: st["requests"])["requests"][0]["id"]

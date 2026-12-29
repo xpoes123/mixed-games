@@ -261,8 +261,9 @@ export function settingsView(send, now, go, keysOpen) {
   const deal = el("h3", {}, "The deal"), bankHead = el("h3", {}, "The bank"), chipsHead = el("h3", {}, "Buy-in and chips"), hostLines = el("div", {}, controls, lines = el("div", {}, kinds.node, block(line.games, line.blinds, line.extras), el("details", { class: "advanced" }, el("summary", {}, "Advanced"),
     chipsHead, block(line.buyin, line.credit, line.rake),
     deal, block(modes[2], line.who, line.bomb, modes[0], switches.double, switches.straddle),
-    bankHead, block(switches.house, modes[3], switches.side_bets, switches.craps),
+    bankHead, block(switches.house, modes[3], switches.side_bets),
     el("h3", {}, "Open-face"), block(modes[4], line.ofc, switches.jokers, switches.openface),
+    el("h3", {}, "Craps"), block(switches.craps),
     el("h3", {}, "All in and showdown"), block(switches.twice, modes[1], switches.roll, switches.sweat, switches.see),
     el("h3", {}, "Table and people"), block(line.name, line.time, lock, switches.watch, switches.throws))));
   // A co-host lets people in and answers for chips; the flips are theirs too. Nothing else is shown to them.

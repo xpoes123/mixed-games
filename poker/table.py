@@ -240,7 +240,7 @@ class NewTable(Msg):
     flips: bool = True  # may there be flips. Off: nobody can start or propose one
     openface: bool = True  # may players challenge each other to open-face beside the game, see openface.py
     only: FaceTerms | None = None  # a table without a poker game: nothing but such a match, with these terms
-    craps: bool = True  # may a player open a craps table beside the game, see craps.py
+    craps: bool = False  # may a player open a craps table beside the game, see craps.py
     throws: bool = True
     sweat: bool = True
     pay_to_see: bool = True
@@ -3985,7 +3985,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
                  "merged": [], "browsers": {}, "put_out": {}, "quiet": [], "missed": {}, "sweat": True, "sweats": {}, "runs": {}, "credit": 0, "coming": {}, "passing": None, "closing": None, "done": None, "payments": [], "leaving": {}, "leaving_hands": {}, "going": {}, "went": {}, "own_names": {}, "build": "host", "counts": t.counts, "usual": t.usual, "likes": t.likes, "like_names": t.like_names, "buy_min": 0, "buy_max": 0, "match": True, "tops": {},
                  "pay_to_see": False, "see": None, "seen": dict(NOTHING_SEEN), "pictures": {}, "unpictured": [], "waitlist": [], "kicked": [],  # the host of a table from before turns pay to see on
                  "ofc": "off", "ofc_point": 0, "ofc_jokers": False, "ofc_next": None, "ofc_last": None, "ofc_past": [], "ofc_full": False, "fantasy": {},
-                 "beside_net": {}, "openface": state.get("flips", True), "openface_game": None, "craps": state.get("house", False), "craps_game": None, "only": None,
+                 "beside_net": {}, "openface": state.get("flips", True), "openface_game": None, "craps": False, "craps_game": None, "only": None,
                  # Until Dec 28 2026 every limit was one that the host had agreed to.
                  "credits": {p["id"]: p["limit"] for p in state["people"] if p.get("limit")}, **state}
         for key in ("auctions", "sohe5", "dice", "own", "named_since"):  # the longest list last

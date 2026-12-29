@@ -8,6 +8,13 @@ import { button, dialog, el, run } from "./panel.js";
 
 const HOST = "host", PLAYERS = "players";
 export const NEWS = [
+  { id: "2026-12-29f", date: "December 29", lines: [
+    "If the host turns it on: crapless craps, at the end of Games",
+    "The page now counts what is pressed, never cards, chat or names",
+    "Rather not? Settings, You, Share how I use the page",
+  ], host: [
+    "Craps is off until you turn it on: Settings, Host, Craps",
+  ] },
   { id: "2026-12-29d", date: "December 29", lines: [
     "Tap a seat, Challenge to open-face: a match in a tab of its own",
     "You two agree on what a point is worth, and on a stop loss",

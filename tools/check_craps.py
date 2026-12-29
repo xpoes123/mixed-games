@@ -38,7 +38,7 @@ DICE = """()=>{const T=['X(0deg) rotateY(0deg)','X(0deg) rotateY(-90deg)','X(-90
 class Desk:
     def __init__(self, pw, size, cents=False):
         self.begin, self.zero = time.time(), 1_000_000.0
-        first = parse(NewTable, {"title": "Friday", "name": NAMES[0], "stack": 1000, "pin": "135790", "stakes": {"small_blind": 5, "big_blind": 10}, "games": ["nlhe"], "cents": cents})
+        first = parse(NewTable, {"title": "Friday", "name": NAMES[0], "stack": 1000, "pin": "135790", "stakes": {"small_blind": 5, "big_blind": 10}, "games": ["nlhe"], "cents": cents, "craps": True})
         self.t = t = Table.create(first, ["00", "x"], digest("0"), Clock(), self.now)
         for i in (1, 2, 3):
             t.request(digest(str(i)), parse(SeatRequest, {"name": NAMES[i], "stack": 1000, "cents": cents, "sides": []}), None, self.now)

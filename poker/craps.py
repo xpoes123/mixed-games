@@ -126,7 +126,7 @@ class CrapsTable:
     """The part of Table that runs it. Nothing here waits for a hand or lets one wait. `craps_game` is never changed in place: the old one may be on its way to the disk."""
 
     def _crapsing(self) -> None:
-        self.craps = True  # the host's switch
+        self.craps = False  # the host's switch
         # {"id", "bank", "max_bet", "fund": what is left of what the bank put up, "put": what that was, "point", "bets": {person: Bets}, "roll": which throw comes next,
         #  "shooter", "seat": where they were thrown last, "fresh": not thrown since they were passed on, "slow": who let the clock throw, "from": not thrown before, "deadline": thrown by itself, None while there is no bet,
         #  "closing": over after the next seven-out, "last": the last throw as everybody saw it, "over": None, or {"why", "net"}: closed, kept so that the page can show how it ended}

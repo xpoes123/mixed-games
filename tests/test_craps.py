@@ -24,7 +24,7 @@ def dice(monkeypatch, *throws):
 
 def table(n=4, max_bet=20, **over):
     """P0 is the bank, everybody is there."""
-    t = make(n, **over)
+    t = make(n, **{"craps": True, **over})
     t.online = {p.id for p in t.people.values()}
     send(t, person(t, 0), "craps_open", max_bet=max_bet)
     return t
@@ -411,7 +411,7 @@ def test_a_round_through_the_server_and_a_restart_in_the_middle(tmp_path):
     db = tmp_path / "a.db"
     referee = Referee()
     with site(db) as s:
-        players = bank, a, b = server_table(s, 3)
+        players = bank, a, b = server_table(s, 3, craps=True)
         page = s.http.get(f"/t/{bank.code}/craps")
         assert page.status_code == 200 and "craps.js" in page.text and page.headers["cache-control"] == s.http.get(f"/t/{bank.code}").headers["cache-control"]
         assert bank.do("craps_open", max_bet=20)["ok"]
@@ -491,3 +491,15 @@ def test_getting_up_to_watch_is_leaving(monkeypatch):
     assert code(t.watch_command, w, {"type": "craps_bet", "game": g(t)["id"], "roll": 0, "bet": "pass", "amount": 5}, NOW) in ("forbidden", "unknown_type")
     send(t, person(t, 0), "watch")
     assert g(t)["over"]["why"] == "left"
+
+
+def test_only_the_host_switches_it_on():
+    from poker.presets import PRESETS
+    assert not any(p["settings"]["craps"] for p in PRESETS.values())
+    t = make(2, house=True)
+    p = person(t, 1)
+    assert not t.craps and "craps_open" not in view(t, p)["you"]["can"] and code(send, t, p, "craps_open", max_bet=1) == "illegal"
+    assert not reload(t, forget=("craps", "craps_game", "beside_net")).craps, "a bank for blackjack does not bring craps along"
+    assert code(send, t, p, "settings", craps=True) == "forbidden"
+    host(t, "settings", craps=True)
+    send(t, p, "craps_open", max_bet=1)

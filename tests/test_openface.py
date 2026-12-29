@@ -1,5 +1,6 @@
 """Open-face matches beside the poker game: who is asked and told what, the stop loss, the money, and people who go. The hands themselves are in test_ofc.py."""
 import json
+import re
 import random
 
 import pytest
@@ -139,7 +140,7 @@ def test_a_limit_that_is_too_small_is_told_to_its_owner_alone():
     a = ask(t)
     assert code(yes, t, 1, a) == "own_limit" and view(t, q)["you"]["openface"]["left"] == 499
     v = view(t, p)
-    assert v["you"]["openface"]["sent"]["yes"] == [] and v["people"] == before[1] and "499" not in json.dumps(v)
+    assert v["you"]["openface"]["sent"]["yes"] == [] and v["people"] == before[1] and not re.search(r"\b499\b", json.dumps(v))  # an id may have these three in it
     yes(t, 1, a, ok=False)  # which looks like any other no
     p.limit = p.bought_in + 499
     assert code(ask, t, 0, (1,), NOW + AGAIN) == "own_limit"
@@ -369,7 +370,7 @@ def test_who_comes_back_goes_on_on_the_same_line():
     while not m_of(t)["over"] and m_of(t)["number"] == 2 and m_of(t)["deal"]:
         step(t)
     balanced(t)
-    assert not replay(t.events)[1] and lines(t)[p.id]["beside"]["openface"] == m_of(t)["net"][p.id] or not m_of(t)["net"][p.id]
+    assert not replay(t.events)[1] and lines(t)[p.id].get("beside", {}).get("openface", 0) == m_of(t)["net"][p.id]
 
 
 def test_all_gone_closes_the_table_with_the_hand_paid():
@@ -456,7 +457,7 @@ def test_it_survives_a_restart_and_becomes_an_ordinary_table_for_an_older_versio
 
 
 def test_a_match_and_a_craps_table_do_not_use_the_same_chips_twice():
-    t = make(2)
+    t = make(2, craps=True)
     p = person(t, 0)
     p.limit = 1600
     match(t)
