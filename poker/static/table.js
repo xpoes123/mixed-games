@@ -3,7 +3,7 @@
 // (sweep, flop, show, win) sit in a queue, and a newer state runs whatever is left of it before drawing itself.
 import {snd} from './sound.js';
 import {FACES, backOf, cfg, clothOf, isFun, moving, nextLook, onLook, railOf, setLook, stillOf} from './looks.js';
-import {amount, cardText, fromBankroll, keys, num, payWords} from './money.js';
+import {amount, cardText, colourLine, fromBankroll, keys, num, payWords} from './money.js';
 import {ownBets} from './prefs.js';
 import {askAdd, mayAdd, usualRebuy} from './buyin.js';
 import {askLeave, askLine, askSeat, canWatch, comesDouble, flipAgain, gameName, justBroke, lastFlip, nth, rebuyBelow, run as doing, shortName, takeSeat, undrawn} from './panel.js';
@@ -14,6 +14,7 @@ import {auctioning, mountAuction, wantsBid} from './auction.js';
 import {huntable, left, mountDie, setOut, toThrow} from './die.js';
 import {mountSides} from './sides.js';
 import {mountSee, seeWords} from './paysee.js';
+import {mountColours} from './redblack.js';
 import {goes} from './evening.js';
 import {mountCall} from './call.js';
 import {chances, refused} from './chances.js';
@@ -257,7 +258,7 @@ const HTML = `
   <div class="go"><button class="a shut">Back</button><button class="a fold"><span>Fold</span><kbd>F</kbd></button><button class="a call"><span>Check</span><kbd>C</kbd></button><button class="a raise"><span>Raise</span><kbd>R</kbd></button></div>
 </section>
 <dialog class="type"><form method="dialog"><h2>Exact amount</h2><input class="exact" inputmode="decimal" autocomplete="off" aria-label="Total bet"><button class="big">Set</button></form></dialog>
-<button class="tosee" hidden>Pay to see a card</button><div class="live" aria-live="polite"></div>`;
+<button class="tosee" hidden>Pay to see a card</button><button class="tosee flop" hidden>Red or black flop</button><div class="live" aria-live="polite"></div>`;
 
 /**
  * send(type, fields). bend(hand, at): how you hold the river. now(): the server's time. idle(): called when everything there was to play has been played.
@@ -1515,7 +1516,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     if (broke && asked != broke) { asked = broke; live('You are out of chips'); if (!quiet) snd.turn(); }
     peelIt(); const sells = !queue && selling(); if (sells && $('.sell').hidden) { sellsAt = performance.now(); live(under()); if (!quiet) { snd.turn(); buzz([12, 60, 12]); } }
     $('.sell').hidden = $('.nosell').hidden = !sells; if (sells) $('.sell span').textContent = `Show, +${fmt(S.see.amount)}`;
-    seeBox.update(); seeMarks();
+    seeBox.update(); seeMarks(); colourMarks();
     const open = !queue && answering(); $('.once').hidden = $('.twice').hidden = !open;
     if (open && asked != S.run_twice.deadline) { asked = S.run_twice.deadline; live('Run it twice?'); if (!quiet) { snd.turn(); buzz([12, 60, 12]); } }
   }
@@ -1587,6 +1588,24 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     e.stopPropagation(); seeBox.open(L[far.indexOf(Math.min(...far))].place);
   }, {capture: true});
   const toSee = () => { const [c] = backs(); if (c) seeBox.open(c.place); }; $('.tosee').onclick = toSee;
+  /* Red or black (redblack.js): the empty board is the way in, and nothing stands there. */
+  const colours = () => H && !H.done && !auctioning(H) && !mixing() ? S.you.red_black : null, mayColour = () => !queue && !!colours() && !colours().pick, has = x => `You have ${x.pick == 'red' ? 'Red' : 'Black'} for ${fmt(x.amount)}`;
+  const boardAt = () => { const r = stage.getBoundingClientRect(), z = zoom(); return [r.left + g.cx * z, r.top + g.board * z, z]; };
+  const colourBox = mountColours(root.parentNode, {send, now: () => S, may: mayColour, spot: boardAt, said: (c, n) => { const t = `${c == 'red' ? 'Red' : 'Black'} for ${n}. Nobody knows until the flop`; note(t, 2600); live(t); }}); bye.signal.addEventListener('abort', colourBox.off);
+  let opens = 0, flopTold = null; // the hand whose flop has been told
+  const toColour = () => { const x = colours(); if (x?.pick && !x.flop) note(has(x), 2200); else colourBox.open(); }; $('.flop').onclick = toColour;
+  on(root, 'pointerdown', () => clearTimeout(opens), {capture: true});
+  on(root, 'click', e => {
+    const x = colours(); if (!x || queue || x.flop || e.target.closest('button,a,input,.card,.plate')) return;
+    const [cx, cy, z] = boardAt(); if (Math.abs(e.clientX - cx) > 2.5 * (bx(1) - bx(0)) * z || Math.abs(e.clientY - cy) > (g.bw * .7 + 6) * z) return;
+    clearTimeout(opens); opens = setTimeout(toColour, free() ? 360 : 0); // two taps are a check
+  });
+  function colourMarks() {
+    colourBox.update(); const can = mayColour(); $('.flop').hidden = !can;
+    if (can && !msg.t && !msgBase) try { if (!localStorage.getItem('poker-colours')) { localStorage.setItem('poker-colours', 1); note(matchMedia('(hover: none)').matches ? 'Tap the empty board to bet on a red or black flop' : 'Click the empty board, or Shift R, to bet on a red or black flop', 5000); } } catch { /* then without */ }
+    const x = colours(); if (queue || flopTold == H?.hand || !S.red_black && !x?.flop || H?.done) return;
+    flopTold = H.hand; const t = S.red_black ? colourLine(S.red_black, S.you.id) : `${x.flop == 'red' ? 'Red' : 'Black'}. Nobody took the other side: your ${fmt(x.amount)} stays`; note(t, 3600); live(t);
+  }
   function pick(c) {
     if (c && offering()) { c.sel = !c.sel; buzz(6); refan(me()); showWords(); return live($('.show span').textContent); }
     if (!c || !markable()) return; if (!task() && me().ce.indexOf(c) < me().cut) return note(`Your two for ${apart(H.game)[1]} stay`, 1600); ready = false; c.sel = !c.sel; const L = me().ce.filter(x => x.sel && x != c); if (task() && c.sel && L.length >= task().n) L[0].sel = false; buzz(6); refan(me()); if (task()) hinted = true; if (picking() || task()) return drawBtns();
@@ -2020,7 +2039,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
         const t = timed(); if (clock && clock.key != (t && timerKey(t))) stopClock(); if (waits.length && !S.passing) lights();
         const todo = acts ? steps(b, b.log.slice(a.log.length)) : newHand(b, b.log);
         if (b.done && (b.kind != 'flip' || state.pays?.length)) todo.push(...side.won(was, state));
-        if (b.done && state.pays?.length) todo.push([() => {}, state.squid?.got ? 600 : ['bounty', 'card', 'streak'].includes(state.pays[0].kind) ? 300 : 1500], ...side.pays(state.pays)); // side.won takes 1.3 s with a squid. Who paid for a round needs a moment, the others follow the pot at once
+        if (b.done && state.pays?.length) todo.push([() => {}, state.squid?.got ? 600 : ['bounty', 'card', 'streak', 'colour'].includes(state.pays[0].kind) ? 300 : 1500], ...side.pays(state.pays)); // side.won takes 1.3 s with a squid. Who paid for a round needs a moment, the others follow the pot at once
         // The result must be readable before the next deal: REST in poker/table.py leaves this much and a little more.
         const need = todo.reduce((sum, [, gap = 0]) => sum + gap, 0), k = b.done && S.next_hand_at ? Math.max(.15, Math.min(1, (S.next_hand_at - serverNow() - 1200) / need)) : 1;
         run([...todo, last()], k); const news = side.news(was, state); if (news) note(news, 3600);
@@ -2067,7 +2086,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
       const open = i => bEl.filter(c => (!c.run || c.run == i + 1) && c.classList.contains('up')).length; // after a fold nothing more is due
       return (H.boards || [H.board]).some((b, i) => open(i) < (H.done ? b.length : full(H.game))) || toThrow(H, thrown) ? H.players.filter(p => !p.folded && !P[p.seat].stack).map(p => p.person) : [];
     },
-    bent: m => { if ((S?.hand || S?.house)?.hand == m.hand) peel.bent(m.at); }, update, mute, holds: call.holds, see: toSee, unsee: () => seeBox.close(), busy: () => !!queue || house.busy() || ofc.busy(), key: e => ofc.key(e) || house.key(e), hurry, note,
+    bent: m => { if ((S?.hand || S?.house)?.hand == m.hand) peel.bent(m.at); }, update, mute, holds: call.holds, see: toSee, colours: toColour, unsee: () => seeBox.close() || colourBox.close(), busy: () => !!queue || house.busy() || ofc.busy(), key: e => ofc.key(e) || house.key(e), hurry, note,
     destroy() { bye.abort(); shown?.disconnect(); call.end(); house.destroy(); ofc.destroy(); side.destroy(); stopLooking(); ro.disconnect(); clearTimeout(timer); clearInterval(tickT); clearInterval(askT); clearTimeout(auto?.t); clearTimeout(msg.t); P.forEach(p => clearTimeout(p.tm)); queue = null; endTurn(); root.replaceChildren(); root.classList.remove('ptable'); },
   };
 }

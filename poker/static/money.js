@@ -32,6 +32,13 @@ export const line = (l) => (l.amounts || []).reduce((t, n) => t.replace("\u00a4"
 export const cardText = (code) => code.replace("T", "10").replace(/[shdc]$/, (s) => ({ s: "\u2660", h: "\u2665", d: "\u2666", c: "\u2663" })[s] + "\ufe0e");
 const SEVEN_DEUCE = "7\u2060-\u20602"; // never broken at the end of a line. The 7-2 bounty is gone, but hands from before are still read
 
+/** What came of red or black: "Red. Leo and Sam win 10 each". x: {colour, wins: [{person, name, amount}]}. */
+export function colourLine({ colour, wins }, you, c = cents) {
+  const names = wins.map((x) => (x.person === you ? "You" : x.name)).sort((a, b) => (b === "You") - (a === "You")), sums = [...new Set(wins.map((x) => x.amount))].sort((a, b) => a - b).map((n) => num(n, c));
+  const who = names.length > 3 ? `${names[0]} and ${names.length - 1} others` : names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
+  return `${colour === "red" ? "Red" : "Black"}. ${who} ${names.length > 1 || names[0] === "You" ? "win" : "wins"} ${sums.join(" or ")}${names.length > 1 ? " each" : ""}`;
+}
+
 /** One payment of a side game, in a line. `you`: whose words they are. */
 export function payLine(p, you, c = cents) {
   if (p.left) return `${p.name} left without a win: ${num(p.moves.reduce((n, m) => n + m.amount, 0), c)} goes to the others`;
@@ -39,6 +46,7 @@ export function payLine(p, you, c = cents) {
   if (p.kind === "see") return `${me ? "You pay" : `${p.name} pays`} ${p.to === you ? "you" : p.to_name} ${num(p.each, c)} for ${p.cards === "one" ? "a card" : "all cards"}${sum0 ? `, ${num(sum0, c)} from ${me ? "your" : "their"} bankroll` : ""}`;
   const s = me ? "" : "s", who = me ? "You" : p.name, debts = p.bankroll || [], sum = debts.reduce((n, x) => n + x.amount, 0);
   return { bounty: `${who} win${s} with ${SEVEN_DEUCE}: ${num(p.each, c)} from each`,
+    colour: p.kind === "colour" && colourLine(p, you, c),
     card: `${who} win${s} with the bounty card: ${num(p.each, c)} from each`, streak: `${who} win${s} ${p.won} in a row: ${num(p.each, c)} from each`, stand: `${who} ${me ? "are" : "is"} the last one standing: pay${s} ${num(p.each, c)} each`,
     squid: `${who} ${me ? "have" : "has"} no squid: pay${s} ${num(p.each, c)} for each squid` }[p.kind] + (sum ? `, ${num(sum, c)} from ${["stand", "squid"].includes(p.kind) ? "the bankroll" : debts.length > 1 ? "bankrolls" : debts[0].person === you ? "your bankroll" : `the bankroll of ${debts[0].name}`}` : "") + (p.missing ? `, ${num(p.missing, c)} missing` : "");
 }

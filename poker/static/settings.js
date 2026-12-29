@@ -7,6 +7,7 @@ import { limitsForm, topUpPage } from "./buyin.js";
 import { AUTO, amount, hasCents, num, setCents, whole } from "./money.js";
 import { midway } from "./house.js";
 import { showNews } from "./news.js";
+import { onePick } from "./extras.js";
 import { changed, coming, halfBlind, says, waits } from "./lines.js";
 import { allowNotify, BETS, canNotify, goodBets, USUAL } from "./prefs.js";
 import { presetRows } from "./presets.js";
@@ -62,17 +63,18 @@ export function settingsView(send, now, go, keysOpen) {
   const title = el("input", { type: "text", maxlength: 40, required: true, autocomplete: "off" });
   const small = el("input", CHIPS), big = el("input", CHIPS), every = el("input", { ...CHIPS, inputmode: "numeric", maxlength: 3 });
   const games = gamesForm("set-", big, every), [, whoPicks, bombField] = games.node.children;
-  const [named, streak] = [1, 2].map(() => el("input", { ...CHIPS, required: false })), cost = el("input", { ...CHIPS, required: false });
+  const [named, streak, colour] = [1, 2, 3].map(() => el("input", { ...CHIPS, required: false })), cost = el("input", { ...CHIPS, required: false });
   const rake = menu(Array.from({ length: 21 }, (_, i) => [i / 2, i ? `${i / 2}%` : "Off"]), (n) => `${n}%`), rakeMost = el("input", { ...CHIPS, required: false, placeholder: "No cap" }), rakeField = field("Most for one hand", rakeMost);
   const buys = limitsForm(() => amount(big.value) || 0);
   // The page Extras: a switch for each, and its amount only while it is on. It starts with what suits the blinds, so that a press and Save are enough.
-  const extra = (label, about, input) => {
-    const on = el("input", { type: "checkbox", role: "switch", class: "switch" }), inner = input && field("From each player", input);
-    on.onchange = () => { if (on.checked && input && !input.value) input.value = num(usualCost()); };
+  const extra = (label, about, input, each = "From each player") => {
+    const on = el("input", { type: "checkbox", role: "switch", class: "switch" }), inner = input && field(each, input);
+    on.onchange = () => { if (on.checked && input && !input.value && !input.placeholder) input.value = num(usualCost()); };
     return { on, tidy() { if (inner) inner.hidden = !on.checked; }, node: el("div", { class: "extra" }, el("label", { class: "set" }, el("b", {}, label, el("small", {}, about)), on), inner || "") };
   };
   const usualCost = () => (amount(big.value) || 10) * 2;
   const cardRow = extra("Bounty card", "Whoever wins with the card named before the hand is paid by each player.", named), streakRow = extra("Hot streak", "Each player pays for the third win in a row, twice as much for the fourth, and so on.", streak);
+  const colourRow = extra("Red or black", "Before the flop, players may tap the empty board and bet on the colour of most of it.", colour, "For a pick");
   const flipRow = extra("Flips", "All in without looking, for those who want to. A player's flip needs a majority, and an orbit since the last.");
   const sides = [["off", "Off"], ["stand", "Stand-up"], ["squid", "Squid"]].map(([id, label]) => [el("input", { type: "radio", name: "set-side", value: id }), label]);
   const side = () => sides.find(([r]) => r.checked)?.[0].value || "off", costField = field("", cost);
@@ -99,7 +101,7 @@ export function settingsView(send, now, go, keysOpen) {
   const credit = el("input", { ...CHIPS, required: false, placeholder: "Off" }), point = el("input", { ...CHIPS, required: false });
   const usual = blindsRow(small, big), tight = () => !now().table.cents && !!(now().hand || now().house || now().history.length || now().house_past?.length); // a hand was played with whole chips
   const noCents = el("p", { class: "note" }, "This table has played with whole chips. For cents, ", el("a", { href: "/" }, "open a new table"), "."), newCents = el("p", { class: "note" }, "This gives the table cents, for good. The usual buy-in becomes 100 big blinds.");
-  const toCents = () => !now().table.cents && [small.value, big.value, games.typed, named.value, streak.value, cost.value, credit.value, rakeMost.value, point.value, ...buys.inputs.map((x) => x.value)].some(hasCents);
+  const toCents = () => !now().table.cents && [small.value, big.value, games.typed, named.value, streak.value, colour.value, cost.value, credit.value, rakeMost.value, point.value, ...buys.inputs.map((x) => x.value)].some(hasCents);
 
   // Where somebody may look first for what has its place elsewhere. Gone while something here waits to be saved.
   const links = [], link = (label, onclick) => { const node = el("p", { class: "links" }, button(label, onclick, "link")); links.push(node); return node; };
@@ -112,8 +114,8 @@ export function settingsView(send, now, go, keysOpen) {
     time: ["Timers", ["act_seconds", "pick_seconds", "bank_seconds", "bank_hands"], [field("Time to act", act.node), field("Time to pick the game", picking.node, "With dealer\u2019s choice."), el("div", { class: "two" }, bankField, refillField)]],
     credit: ["Credit line", ["credit"], [field("Credit line", credit, "Up to this many chips in all, the first buy-in included, players buy in again without asking you. Somebody's own limit comes first."), link("Only for one player: under Players", () => go("players"))], true],
     rake: ["Rake", ["rake", "rake_cap"], [el("div", { class: "two" }, field("Rake", rake.node), rakeField), el("p", { class: "note" }, "A part of each pot that nobody at the table gets. No flop, no rake. Everybody sees it.")]],
-    extras: ["Extras", ["side", "side_amount", "squids", "bounty_card", "hot_streak", "flips"], [el("p", { class: "note" }, "What costs chips outside the pot starts only when everybody has said yes. They are asked when you save."), el("div", { class: "extra" }, el("div", { class: "set" }, el("b", {}, "Squid or stand-up", el("small", {}, "Everybody has to win a pot, or pay."))),
-      el("div", { class: "seg", role: "group", "aria-label": "Squid or stand-up" }, sides.map(([r, label]) => el("label", {}, r, el("span", {}, label)))), costField, totalField, top), cardRow.node, streakRow.node, flipRow.node, link("Bomb pots, double boards and the bank", () => { home(); const d = hostLines.querySelector("details"); d.open = true; deal.scrollIntoView({ block: "center" }); line.bomb.node.focus({ preventScroll: true }); })]],
+    extras: ["Extras", ["side", "side_amount", "squids", "bounty_card", "hot_streak", "red_black", "red_black_amount", "flips"], [el("p", { class: "note" }, "What costs chips outside the pot starts only when everybody has said yes. They are asked when you save."), el("div", { class: "extra" }, el("div", { class: "set" }, el("b", {}, "Squid or stand-up", el("small", {}, "Everybody has to win a pot, or pay."))),
+      el("div", { class: "seg", role: "group", "aria-label": "Squid or stand-up" }, sides.map(([r, label]) => el("label", {}, r, el("span", {}, label)))), costField, totalField, top), cardRow.node, streakRow.node, colourRow.node, flipRow.node, link("Bomb pots, double boards and the bank", () => { home(); const d = hostLines.querySelector("details"); d.open = true; deal.scrollIntoView({ block: "center" }); line.bomb.node.focus({ preventScroll: true }); })]],
     buyin: ["Buy-in", ["buy_min", "buy_max", "match"], buys.nodes],
     ofc: ["What a point is worth", ["ofc_point"], [field("A point is worth", point, "Left empty it goes with the stakes. The button may take another value for its hand.")], true],
     name: ["Table name", ["title"], [field("Table name", title)], true],
@@ -128,7 +130,7 @@ export function settingsView(send, now, go, keysOpen) {
     const t = coming(now()), chosen = games.games;
     const [card, row3, each, line, rakeCap] = [named, streak, cost, credit, rakeMost].map((x) => (x.value.trim() ? amount(x.value) : 0)), limits = buys.value;
     return { title: title.value.trim(), games: [...t.games.filter((g) => chosen.includes(g)), ...chosen.filter((g) => !t.games.includes(g))], rotate_every: whole(every.value), choice: games.choice, draw: games.draw, even: games.even,
-      bomb: games.choice === "off" ? games.bomb || 0 : games.bomb, house: games.house, ofc_point: point.value.trim() ? amount(point.value) : 0, credit: line, ...limits, bounty_card: cardRow.on.checked ? card : 0, hot_streak: streakRow.on.checked ? row3 : 0, flips: flipRow.on.checked, side: side(), side_amount: each, squids: side() === "squid" ? total.value : 0, rake: rake.value, rake_cap: rakeCap,
+      bomb: games.choice === "off" ? games.bomb || 0 : games.bomb, house: games.house, ofc_point: point.value.trim() ? amount(point.value) : 0, credit: line, ...limits, bounty_card: cardRow.on.checked ? card : 0, hot_streak: streakRow.on.checked ? row3 : 0, red_black: colourRow.on.checked, red_black_amount: colour.value.trim() ? amount(colour.value) : 0, flips: flipRow.on.checked, side: side(), side_amount: each, squids: side() === "squid" ? total.value : 0, rake: rake.value, rake_cap: rakeCap,
       act_seconds: act.value, pick_seconds: picking.value, bank_seconds: bank.value, bank_hands: refill.value, stakes: { ...t.stakes, small_blind: amount(small.value), big_blind: amount(big.value) } };
   }
   function wrong(id, f) {
@@ -159,12 +161,12 @@ export function settingsView(send, now, go, keysOpen) {
   function fill() {
     const t = coming(now());
     title.value = t.title;
-    for (const x of [small, big, named, streak, cost, credit, rakeMost, point, ...buys.inputs]) x.inputMode = "decimal";
+    for (const x of [small, big, named, streak, colour, cost, credit, rakeMost, point, ...buys.inputs]) x.inputMode = "decimal";
     small.value = num(t.stakes.small_blind); big.value = num(t.stakes.big_blind);
     every.value = t.rotate_every;
-    for (const [x, n] of [[credit, t.credit], [named, t.bounty_card], [streak, t.hot_streak], [cost, t.side_amount], [rakeMost, t.rake_cap], [point, t.ofc_point === halfBlind(t) ? 0 : t.ofc_point]]) x.value = n ? num(n) : "";
-    point.placeholder = num(halfBlind(t));
-    cardRow.on.checked = !!t.bounty_card; streakRow.on.checked = !!t.hot_streak; flipRow.on.checked = t.flips;
+    for (const [x, n] of [[credit, t.credit], [named, t.bounty_card], [streak, t.hot_streak], [colour, t.red_black_amount === onePick(t) ? 0 : t.red_black_amount], [cost, t.side_amount], [rakeMost, t.rake_cap], [point, t.ofc_point === halfBlind(t) ? 0 : t.ofc_point]]) x.value = n ? num(n) : "";
+    point.placeholder = num(halfBlind(t)); colour.placeholder = num(onePick(t));
+    cardRow.on.checked = !!t.bounty_card; streakRow.on.checked = !!t.hot_streak; colourRow.on.checked = !!t.red_black; flipRow.on.checked = t.flips;
     buys.set(t);
     rake.value = t.rake || 0;
     for (const [r] of sides) r.checked = r.value === t.side;
@@ -251,7 +253,7 @@ export function settingsView(send, now, go, keysOpen) {
   /** What every setting that a preset can change is called, and what it is set to. */
   const titles = (t) => {
     const w = says(t, Object.keys(GAMES).length, shortName), one = (id) => [PAGES[id][0], w[id]];
-    return { games: ["Games tonight", w.games], choice: one("who"), bomb: one("bomb"), side: ["Squid or stand-up", w.side], bounty_card: ["Bounty card", w.card], hot_streak: ["Hot streak", w.streak], flips: ["Flips", t.flips ? "On" : "Off"], match: ["Match the stack", t.match ? "On" : "Off"],
+    return { games: ["Games tonight", w.games], choice: one("who"), bomb: one("bomb"), side: ["Squid or stand-up", w.side], bounty_card: ["Bounty card", w.card], hot_streak: ["Hot streak", w.streak], red_black: ["Red or black", w.colours], flips: ["Flips", t.flips ? "On" : "Off"], match: ["Match the stack", t.match ? "On" : "Off"],
       ...Object.fromEntries(Object.values(switches).map((x) => [x.key, [x.label, t[x.key] === x.on ? "On" : "Off"]])),
       ...Object.fromEntries(modes.map((m) => [m.key, [m.label, m.values.find(([v]) => v === t[m.key])?.[1]]])) };
   };
