@@ -9,9 +9,9 @@ import { button, dialog, el, run } from "./panel.js";
 const HOST = "host", PLAYERS = "players";
 export const NEWS = [
   { id: "2026-12-29d", date: "December 29", lines: [
-    "Open-face on the side: tap a seat, Challenge to open-face",
-    "In a tab of its own, for a point value and a stop loss you agree on",
-    "Also without a poker game: Play open-face on the first page",
+    "Tap a seat, Challenge to open-face: a match in a tab of its own",
+    "You two agree on what a point is worth, and on a stop loss",
+    "On a new board, and without a poker game from the first page",
   ], host: [
     "Challenges can be switched off under Settings, Host, Open-face",
   ] },

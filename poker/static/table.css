@@ -41,7 +41,7 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   .made-of b{position:relative;font-weight:inherit;white-space:nowrap;pointer-events:auto;cursor:pointer}.made-of b:after{content:"";position:absolute;inset:-6px -4px}
   .made-of em b+b:before{content:"+ ";font-weight:600}.made-of small b+b:before{content:"· "}&:not(.large) .made-of small b:first-child{margin-left:.5em} /* a sum: not one of them, and not one after the other */
   &:not(.large) .stage:has(.msg.on.near) .made-of,.stage.crowd:has(.msg.on) .made-of,&:not(.large) .stage:has(.msg.on:not(.low)) .made-of,&.auction:not(.large) .made-of{opacity:0} /* the words that come and go need the place */
-  &.large .stage>.mark.made-of span{display:grid;justify-items:center;gap:5px;max-width:none;font-size:19px;-webkit-text-stroke-width:5px;line-height:1.2;letter-spacing:.03em}&.large .made-of em{max-width:184px}&.large.duo .made-of em{max-width:150px}&.large:not(.square) .made-of em:not(:has(b:nth-child(4))){flex-direction:column;align-items:center;gap:1px}&.large.square .stage>.mark.made-of span{gap:1px}&.large .made-of small b+b:before{content:none}&.large .made-of small{font-size:15px;flex-direction:column;align-items:center;gap:0}
+  &.large .stage>.mark.made-of span{display:grid;justify-items:center;gap:5px;max-width:none;font-size:19px;-webkit-text-stroke-width:5px;line-height:1.2;letter-spacing:.03em}&.large .made-of em{max-width:184px}&.large:not(.square) .made-of em:has(b:nth-child(4)){max-width:174px}&.large.duo .made-of em{max-width:150px}&.large:not(.square) .made-of em:not(:has(b:nth-child(4))){flex-direction:column;align-items:center;gap:1px}&.large.square .stage>.mark.made-of span{gap:1px}&.large .made-of small b+b:before{content:none}&.large .made-of small{font-size:15px;flex-direction:column;align-items:center;gap:0}
   /* the rules of this game. Below cards and bets; the ring is small, the place to press is not */
   .stage>.info.at{width:44px;height:44px;margin:-22px 0 0 -22px;padding:0;display:grid;place-items:center;background:none;border:0;z-index:3;pointer-events:auto;cursor:pointer}
   .info i{width:17px;height:17px;border-radius:50%;box-shadow:inset 0 0 0 1.5px currentColor;font:700 11px/17px var(--font);text-align:center;color:color-mix(in oklab,var(--felt),#fff 62%)}.info:hover i{color:#fff}&.large .info i{width:19px;height:19px;font-size:12px;line-height:19px}
@@ -184,6 +184,7 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   .pot span{display:inline-block}
   .pot small{font-size:14px;font-weight:600;color:#ffffffb8;margin-right:6px;letter-spacing:0;line-height:inherit}
   .pot.many{font-size:18px}.pot.many small:not(:first-child){margin-left:12px}
+  &.large:not(.square) .pot.many:not(.parts){display:flex;justify-content:center;align-items:baseline}&.large:not(.square) .pot.many:not(.parts) small:nth-of-type(n+3){display:none}&.large:not(.square) .pot.many:not(.parts) small:nth-of-type(n+3)+span{margin-left:12px}&.large:not(.square) .pot.many:not(.parts):has(small:nth-of-type(4)){font-size:15px} /* in the middle, between the bets of the two upper seats: Side is said once */
   .pot.parts{display:flex;justify-content:center;align-items:baseline;transition:none}.pot.parts :is(small,span){transition:opacity .3s}&:not(.large) .pot.parts{display:grid;grid-template-rows:13px 18px;grid-auto-flow:column;gap:0 14px;margin-top:-20px;font-size:15px;line-height:18px}&:not(.large) .pot.parts small{font-size:11px;line-height:13px;margin:0}
   &:not(.large,.square) .pot.parts:has(small:nth-of-type(5)){gap:0 6px;font-size:14px}&:not(.large,.square) .pot.parts:has(small:nth-of-type(5)) small{font-size:10px;letter-spacing:-.01em} /* between the two upper seats */
   &.square .stage:not(.bare) .pot{display:grid;height:0;margin-top:0;align-content:center;justify-content:center;gap:0 7px}&.square .pot small{margin:0!important}
@@ -324,7 +325,7 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
     @media (max-height:499px){ /* a phone on its side: sizes and buttons share one row */
       .later .mine{height:40px;font-size:16px;line-height:19px}
       .bar{grid-template-columns:1fr 1fr;max-width:none;padding:4px 12px calc(6px + env(safe-area-inset-bottom));align-items:center}
-      .size{grid-area:1/1;grid-template-columns:1fr;gap:0}.pre{min-height:0}.go{grid-area:1/2}.adv{grid-row:1}.mix{grid-area:1/2}.made{margin-top:0}.pills{bottom:14px}
+      .size{grid-area:1/1;grid-template-columns:1fr;gap:0}.pre{min-height:0}.go{grid-area:1/2}.adv{grid-row:1}.mix{grid-area:1/2}.made{margin-top:0}.pills{bottom:calc(6px + env(safe-area-inset-bottom))}
       &.lefty{.size{grid-area:1/2}.go,.adv,.mix{grid-area:1/1}}
     }
   }

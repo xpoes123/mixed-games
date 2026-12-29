@@ -96,6 +96,8 @@ class Referee:
         self.bids = {}  # hand id -> (are all in, seat -> amount)
         self.dice = {}  # hand id -> (every die as {n, salt}, turn -> how many have been thrown)
         self.shown = {}  # hand id -> seat -> salts shown by choice
+        self.since = {}  # hand id -> salt -> the turn from which one of those is open. Without one: shown when the hand was over
+        self.up = {}  # hand id -> turn -> the seats whose hands the engine has turned up, as nobody can bet any more
         self.bought = {}  # hand id -> seat -> card -> (the turn on which its owner said yes to money for it, how often their hand had changed by then, was it their own offer)
         self.order = {}  # hand id -> cards in the order the deck is dealt
         self.hunted = {}  # hand id -> who asked for the cards that would have come
@@ -117,7 +119,7 @@ class Referee:
             hand = new(hand_id, *rest)
             deck = hand.dump()["decks"][0]
             self.held[hand_id], self.board[hand_id], self.open[hand_id], self.shown[hand_id] = {}, {}, {}, {}
-            self.sweats[hand_id], self.lots[hand_id] = {}, {}
+            self.sweats[hand_id], self.lots[hand_id], self.since[hand_id], self.up[hand_id] = {}, {}, {}, {}
             self.dice[hand_id] = hand.dump().get("dice", []), {}
             self.order[hand_id] = [deck["cards"][i] for i in deck["order"]]
             self.look(hand)
@@ -185,6 +187,8 @@ class Referee:
                 for card in [one] if one else own:
                     if card not in public:
                         bought.setdefault(card, (t.hand.turn, moves_of(t.hand.view(None), p.seat), False))
+                for salt in (salt for salt, card in self.secret[t.hand_id].items() if card in bought):
+                    self.since[t.hand_id].setdefault(salt, t.hand.turn)
                 self.shown[t.hand_id].setdefault(p.seat, set()).update(salt for salt, card in self.secret[t.hand_id].items() if card in bought or card in public)
 
         monkeypatch.setattr(table_mod.Table, "_do_see_answer", see)
@@ -199,6 +203,7 @@ class Referee:
             card = next(s for s in t.hand.view(q.seat)["players"] if s["seat"] == q.seat)["cards"][t.seen["order"][str(q.seat)][place]]
             self.bought.setdefault(t.hand_id, {}).setdefault(q.seat, {})[card["card"]] = t.hand.turn, moves_of(t.hand.view(None), q.seat), True
             self.shown[t.hand_id].setdefault(q.seat, set()).add(card["salt"])
+            self.since[t.hand_id].setdefault(card["salt"], t.hand.turn)
 
         monkeypatch.setattr(table_mod.Table, "_do_sell_pay", pay)
         tell = Server._tell
@@ -322,6 +327,7 @@ class Referee:
         self.held[hand.id][hand.turn] = {seat: {c for c, _ in hand.held[i]} for i, seat in enumerate(hand.seats)}
         self.board[hand.id][hand.turn] = {repr(c) for run in range(2 if hand.double else hand.runs or 1) for c in hand.state.whole_board(run)}  # also those that a die took out
         self.dice[hand.id][1][hand.turn] = hand.thrown
+        self.up[hand.id][hand.turn] = {hand.seats[i] for i in hand.shown} if hand.to_act is None else set()
         if hand.auction:
             a = hand.auction
             self.lots[hand.id][hand.turn] = set(a["lots"]) if a["phase"] != "over" or hand.done else set()
@@ -331,6 +337,8 @@ class Referee:
         for i in hand.opened:  # by a roll, for which the host's setting is the consent; a fold does not take that back
             cards = {c for c, _ in hand.held[i]}
             self.shown[hand.id][hand.seats[i]] = {salt for salt, card in self.secret[hand.id].items() if card in cards}
+            for salt in self.shown[hand.id][hand.seats[i]]:
+                self.since[hand.id].setdefault(salt, hand.turn)
         if hand.offer:
             i, card = hand.offer
             self.held[hand.id][hand.turn][hand.seats[i]].add(card)
@@ -342,6 +350,11 @@ class Referee:
         holes = sum(map(len, turns[0].values())) + len(self.lots[hid].get(0, ()))
         drawn = {c for hands in turns.values() for cards in hands.values() for c in cards}
         return [c for c in self.order[hid][holes:] if c not in drawn] if len(self.secret[hid]) == 52 else None
+
+    def chosen(self, hand):
+        """The salts shown by choice, by a roll or for money, as far as they are open in this hand by now."""
+        since = self.since[hand["hand"]]
+        return {salt for salts in self.shown[hand["hand"]].values() for salt in salts if (since[salt] <= hand["turn"] if salt in since else hand["done"])}
 
     def seen_open(self, hand):
         return {c for c, turn in self.open[hand["hand"]].items() if turn <= hand["turn"]} | self.middle(hand)
@@ -426,7 +439,7 @@ class Referee:
     def check_hand(self, hand, me, shown=None, asking=False):
         """`me` is the viewer's seat, or None for the public version kept in history."""
         hid = hand["hand"]
-        held, seen = self.held[hid][hand["turn"]], self.seen_open(hand)
+        held, seen, chosen = self.held[hid][hand["turn"]], self.seen_open(hand), self.chosen(hand)
         folded = {s["seat"] for s in hand["players"] if s["folded"]}
         standing = {s["seat"] for s in hand["players"]} - folded
         for s in hand["players"]:
@@ -437,13 +450,13 @@ class Referee:
                 assert set(c) == ALLOWED_KEYS["card"] or own and set(c) == ALLOWED_KEYS["card"] | {"visible"}
                 assert self.secret[hid][c["salt"]] == c["card"]
                 assert c["card"] in held[s["seat"]]
-                rolled = "roll" in hand and c["salt"] in self.shown[hid].get(s["seat"], ())  # the roll opened these, also the one the roll folds
+                rolled = "roll" in hand and c["salt"] in chosen  # the roll opened these, also the one the roll folds
                 if not own and c["card"] in seen and not s["shown"] and not rolled:
                     assert (c is s["cards"][-1] or "auction" in hand) and s["seat"] in standing, "an open card is the last one, and gone after a fold"
                 elif not own and not rolled:
                     assert hand["done"] or hand["to_act"] is None, "an opponent's card before the hand ended or everyone was all in"
                     assert s["seat"] in standing and len(standing) > 1, "a folded or uncontested hand was sent"
-                    assert s["shown"] and not s["mucked"]
+                    assert s["shown"] and not s["mucked"] and s["seat"] in self.up[hid][hand["turn"]]
         if not hand["done"]:  # shown for money: exactly what the owners said yes to, by name alone
             for seat in {*(shown or {}), *map(str, self.bought.get(hid, {}))}:
                 bought = {c: x for c, x in self.bought[hid][int(seat)].items() if x[1] == moves_of(hand, int(seat))}  # they drew or passed since: over
@@ -512,9 +525,9 @@ class Referee:
             assert not set(board) & set().union(*live, *(held.values() if after is not None else [])), "a hole card on the board"
             ok |= held.get(seat, set()) | self.check_pass(hand, seat)
             if hand["done"] or hand["to_act"] is None:
-                ok |= set().union(*(held[s["seat"]] for s in hand["players"] if s["shown"] and not s["folded"]))
+                ok |= set().union(*(held[s["seat"]] for s in hand["players"] if s["shown"] and not s["folded"] and s["seat"] in self.up[hid][hand["turn"]]))
             salts |= {salt for salt, card in self.secret[hid].items() if card in ok}
-            salts |= set().union(*self.shown[hid].values())
+            salts |= self.chosen(hand)
         return salts
 
     def check_frame(self, text, me):
