@@ -129,6 +129,29 @@ def test_who_cannot_pay_after_losing_everything_cannot_buy():
     assert t._surely(p) == 0
 
 
+def test_a_colour_and_a_card_are_paid_from_one_limit():
+    """Red or black and a look for sale both stand on what is left after the stack is lost: the second counts the first, whichever comes first."""
+    for first in ("colour", "card"):
+        t = begin(red_black=True, red_black_amount=10)
+        q, p = two(t)
+        p.limit = p.bought_in + 14
+        colour = lambda who, c: send(t, who, "red_black", NOW, hand=t.hand_id, colour=c)
+        sell(t, q, 5)
+        if first == "colour":
+            colour(p, "red")
+            assert view(t, p)["sells"][0]["pay"] is False and code(pay, t, p, q) == "own_limit"
+            assert "red" not in json.dumps([view(t, x)["sells"] for x in t.people.values() if x is not p])
+        else:
+            pay(t, p, q)
+            assert view(t, p)["you"]["red_black"] is None and code(colour, p, "red") == "illegal"
+    p.limit = p.bought_in + 15
+    colour(p, "red"), colour(q, "black")
+    assert t._surely(p) == 0
+    end(t)
+    kinds = [x["kind"] for x in t.history[-1].get("pays", [])]
+    assert "see" in kinds and total(t) == 0 and not t.colours and not t.seen["due"]
+
+
 def test_who_lost_every_chip_pays_from_the_bankroll():
     t = begin(2)
     p = t._actor()

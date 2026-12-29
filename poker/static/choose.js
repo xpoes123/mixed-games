@@ -117,7 +117,8 @@ export function mountChoose(table, { send, now, done = () => {} }) {
     const lose = bank() && !deal.disabled ? Math.max(max * h.worst[game], game === "baccarat" ? tie * h.tie_worst : 0) + atSide(max) : 0, more = Math.max(0, lose - (state.people.find((p) => p.id === state.you.id)?.stack || 0));
     worst.hidden = !lose;
     worst.replaceChildren(`At worst you lose ${num(lose)}${more ? ", " : "."}`, more ? el("i", { class: "bk" }, `${num(more)} from your bankroll`) : "");
-    deal.replaceChildren(!bank() ? (stop || "Deal") : max > top ? state.you.limit ? `Your limit allows up to ${num(top)}` : `Up to ${num(top)}` : max < h.min ? `At least ${num(h.min)}` : `Be the bank, max bet ${num(max)}${tie < max ? `, ${tie ? `tie ${num(tie)}` : "no tie"}` : ""}`, el("kbd", {}, "\u21b5"));
+    const last = state.hand?.done && state.hand.kind !== "flip" && state.hand; // it starts with the game that was just played
+    deal.replaceChildren(!bank() ? (stop || (!own && !bomb && last && last.game === game && !!last.double === two ? "Same again" : "Deal")) : max > top ? state.you.limit ? `Your limit allows up to ${num(top)}` : `Up to ${num(top)}` : max < h.min ? `At least ${num(h.min)}` : `Be the bank, max bet ${num(max)}${tie < max ? `, ${tie ? `tie ${num(tie)}` : "no tie"}` : ""}`, el("kbd", {}, "\u21b5"));
   }
   const secsOf = (c) => (c?.deadline ? Math.max(0, Math.ceil((c.deadline - now()) / 1000)) : null); // null: no limit
   const which = (c) => `${c.seat} ${c.deadline}`; // tells one question from the next

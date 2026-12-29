@@ -677,6 +677,18 @@ function toggleReview(open = $("review").hidden) {
 // ---------- notices: they stand where nothing is played, and never move the table. Your own open rebuy is a line beside your seat (table.js) ----------
 
 /** What your pick ahead deals. With cards by number that is Hold'em, whatever was picked. */
+/** You get the button next and have folded, or are all in: pick while you wait. Nothing else is asked of you now, or it would be in the way. */
+const picksSoon = (s) => s.you.pick_soon && !s.you.pick && canPick(s) && midway(s) && !s.you.going && !s.legal && !s.run_twice && !s.see && !s.flip && !s.peel
+  && (!dealtIn(s) || s.hand?.players.some((p) => p.person === s.you.id && !p.stack) || s.house?.phase === "play" && s.house.game === "baccarat");
+const DEEP = 500, HOUR = 3600e3; // big blinds; how long nothing more is said about it
+/** The blinds a deep table could go up to: 1, 2, 5 and so on, at most four times what they are, with 200 big blinds or more left in the middle stack. Null: not deep. */
+function higher(s) {
+  const bb = s.table.stakes.big_blind, unit = s.table.cents ? 100 : 1, L = s.people.filter((p) => !p.left && p.stack).map((p) => p.stack).sort((a, b) => a - b), mid = (L[(L.length - 1) >> 1] + L[L.length >> 1]) / 2;
+  if (L.length < 2 || mid <= DEEP * bb) return null;
+  const steps = Array.from({ length: 30 }, (_, i) => [1, 2, 5][i % 3] * 10 ** Math.floor(i / 3)).filter((n) => n > bb), big = steps.filter((n) => n <= 4 * bb && n * 200 <= mid).at(-1) || steps[0];
+  return { small_blind: big === 5 * unit ? 2 * unit : big >> 1, big_blind: big };
+}
+const deepKey = () => `poker.deep:${code}`, deepSaid = () => { try { return Date.now() - (localStorage.getItem(deepKey()) || 0) < HOUR; } catch { return true; } }, sayDeep = () => { try { localStorage.setItem(deepKey(), Date.now()); } catch { /* storage blocked */ } };
 const pickName = ({ you: { pick: p }, table: t }) => (p.bomb === "dice" && t.bomb_dice !== "pay" ? "Dice bomb" : `${shortName(p.game, p.double)}${p.bomb === "dice" ? ", dice bomb" : p.bomb ? ", bomb" : ""}`);
 function noticesFor(s) {
   const can = (c) => s.you.can.includes(c), out = [], { send } = room;
@@ -725,12 +737,15 @@ function noticesFor(s) {
     add(`t${r.person}`, bankrollAsk(r), ["Decline", reply(false), "", "no"], ["Approve", reply(true), "white", "yes"]);
   }
 
-  for (const x of s.sells || []) {
+  // Money first, what can wait (the next game, the blinds) after it.
+  const sells = (now) => { for (const x of s.sells || []) {
+    if (now !== (x.pay || x.person === s.you.id)) continue;
     const id = `sell${x.person}${x.n}`, { name = "" } = s.people.find((p) => p.id === x.person) || {}, [first] = name.split(" "), who = s.people.filter((p) => p.name.split(" ")[0] === first).length > 1 ? name : first;
     if (x.person === s.you.id) add(id, "You sell a look", ["Take it back", go("sell_off", {})]);
     else add(id, `${who} sells a look`, x.pay && [`Pay ${num(x.amount)}`, (e) => run(send("sell_pay", { hand: s.hand.hand, person: x.person, n: x.n }), e.currentTarget), "white", "pay"]);
     out.at(-1).name = x.person === s.you.id ? "You" : who; out.at(-1).under = `${x.card === null ? "A random" : "One"} card, ${x.person === s.you.id ? `for ${num(x.amount)}` : "shown to all"}`;
-  }
+  } };
+  sells(true);
 
   const mine = (s.rebuys || []).find((r) => r.person === s.you.id);
   const inHand = dealtIn(s);
@@ -766,6 +781,15 @@ function noticesFor(s) {
     if (no.length) add(`said-${terms}`, `${SIDE[game]} ${s.sides.on.includes(game) ? "stops" : "does not start"}: ${names(no)} ${no.length > 1 ? "are" : "is"} not in.`, ["Turn it off", off], ["Ask again", go("side_ask", { terms }), "white"]);
     else if (open.length && !s.sides.on.includes(game)) add(`said-${terms}`, `${SIDE[game]} starts when ${names(open)} ${open.length > 1 ? "have" : "has"} said yes.`);
   }
+  sells(false); // not for them to pay: whatever asks something of them goes first
+  if (picksSoon(s)) {
+    const { game, games, double } = s.table, same = s.hand && games.includes(game) && { game, double: !!(double && s.hand.double) };
+    add("soon", "You pick next", same && ["Same again", go("pick_game", same)], games.length > 1 && ["Random", go("pick_game", { game: "random" })]);
+    out.at(-1).tap = () => askPick(send, () => room.state);
+  }
+  const up = s.table.host === s.you.id && can("settings") && s.table.status === "playing" && !midway(s) && !s.flip && !s.choosing?.yours && !deepSaid() && higher(s);
+  if (up) add("deep", `Stacks are deep. Raise the blinds to ${num(up.small_blind)}/${num(up.big_blind)}?`, ["Not now", () => { sayDeep(); drawNotices(room.told); }],
+    ["Raise blinds", async (e) => { if (await run(send("settings", { stakes: { ...s.table.stakes, ...up } }), e.currentTarget)) { sayDeep(); drawNotices(room.told); } }, "white"]);
   const lines = !s.ofc && room.first.get(s); // those rows say it themselves
   if (lines) out.push({ key: "first", words: lines.join(" "), lines, actions: [], tap: () => { room.first.done(); drawNotices(room.told); } });
   return out;
@@ -783,11 +807,12 @@ function drawNotices(s) {
       // A second tap meant for the last notice must not land on the one that took its place.
       el("button", { type: "button", class: `btn ${cls}`, "data-role": role, onclick: (e) => { if (Date.now() - born > 400) fn(e); } }, label))));
     if (n.lines) { node.classList.add("first"); node.onclick = n.tap; node.firstChild.replaceWith(...n.lines.map((x) => el("p", {}, x))); }
+    else if (n.tap) node.firstChild.replaceWith(el("button", { type: "button", class: "picknext", onclick: n.tap }, n.words));
     node.shape = shape;
     return node;
   });
   if (nodes.length !== box.children.length || nodes.some((n, i) => n !== box.children[i])) box.replaceChildren(...nodes);
-  const more = list.slice(1).filter((n) => n.key !== "start" && n.key !== "first" && n.key !== "news").length; // people waiting, not our own Start button
+  const more = list.slice(1).filter((n) => n.key !== "start" && !["first", "news", "soon", "deep"].includes(n.key)).length; // people waiting, not our own Start button
   if (nodes[0]) nodes[0].dataset.more = more ? `${more} more` : "";
 }
 
@@ -847,7 +872,8 @@ const press = (role) => $("notices").querySelector(`[data-role=${role}]`)?.click
 const can = (c) => room.state?.you.can.includes(c);
 const SHIFT = {
   t: () => room.throws.open?.(), c: () => { const b = document.querySelector(".pills .show:not([hidden])"); if (b) b.click(); else room.throws.offer?.(); },
-  p: () => room.table.see?.(), k: () => room.table.sell?.(), r: () => room.table.colours?.(), y: () => press("pay"),
+  p: () => room.table.see?.(), k: () => room.table.sell?.(), r: () => room.table.colours?.(), y: () => $("notices").querySelector(".notice:first-child [data-role=pay]")?.click(), // only the one that is on the screen
+ 
   a: () => press("yes"), d: () => press("no"),
   o: () => can("sit_out") && run(room.send(room.state.people.find((p) => p.id === room.state.you.id)?.sitting_out ? "sit_in" : "sit_out")),
   f: () => can("flip_start") && askFlip(room.send, () => room.state, room.throws.aimed?.()),
