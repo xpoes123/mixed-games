@@ -1,0 +1,2 @@
+# What tools/check_table.py finds and nobody has repaired yet: check | problem. An overlap may be as large as it says here, and 2 pixels more.
+# Everything else is red. So is a line that is no longer true. This list only gets shorter: tests/test_known.py knows how long it may be.

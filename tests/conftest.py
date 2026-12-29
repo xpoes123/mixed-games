@@ -3,10 +3,8 @@
 A test of random play that needs enough of something to have happened says so with `enough(...)`. If the cards gave too little, the test is played again
 from the start with other cards, five times at most, and the end of the run names it. Every other failure counts at once.
 """
-import base64
 import json
 import os
-import random
 import secrets
 import sys
 from pathlib import Path
@@ -15,6 +13,7 @@ import pytest
 from _pytest.runner import runtestprotocol
 
 import quick_lookup
+from sow import sow as cards
 
 if os.environ.get("POKERKIT") != "slow":
     quick_lookup.install()
@@ -33,12 +32,7 @@ def enough(there_was, said="") -> None:
 
 
 def sow(monkeypatch, seed):
-    rng = random.Random(seed)
-    random.seed(seed)
-    for name, f in {"SystemRandom": lambda: rng, "choice": rng.choice, "randbelow": rng.randrange, "randbits": rng.getrandbits,
-                    "token_bytes": lambda n=32: rng.randbytes(n), "token_hex": lambda n=32: rng.randbytes(n).hex(),
-                    "token_urlsafe": lambda n=32: base64.urlsafe_b64encode(rng.randbytes(n)).rstrip(b"=").decode()}.items():
-        monkeypatch.setattr(secrets, name, f)
+    cards(seed, monkeypatch.setattr)
 
 
 @pytest.fixture(autouse=True)
