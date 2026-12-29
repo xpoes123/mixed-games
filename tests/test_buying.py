@@ -5,6 +5,7 @@ import pytest
 
 from poker.table import MOVE_SECONDS, NewTable, Refused, SeatRequest, Table, digest, parse
 from test_flip_roll import view
+from test_ledger import say
 from test_server_helpers import Player, site
 from test_table import NOW, STAKES, code, fold_out, host, make, person
 
@@ -316,3 +317,21 @@ def test_over_the_wire(tmp_path):
         other = Player(s, "Maya")
         got = other.http("POST", f"/api/t/{maya.code}/move", {"secret": reply["secret"]}).json()
         assert got["prefs"] == PREFS and got["status"] == "member"
+
+
+def test_a_no_to_chips_is_told_to_who_asked_and_to_nobody_else():
+    t = make(3)
+    p, other = person(t, 1), person(t, 2)
+    say(t, p, "rebuy", amount=2000)
+    host(t, "rebuy_answer", person=p.id, ok=False)
+    assert view(t, p)["you"]["no_chips"] == {"amount": 2000, "by": None}
+    assert all(view(t, q)["you"]["no_chips"] is None for q in (other, person(t, 0)))
+    assert not any("said no" in str(view(t, q)) for q in (p, other))
+    assert t.view_for(p.id, NOW + 61)["you"]["no_chips"] is None
+    say(t, p, "rebuy", amount=500)
+    assert view(t, p)["you"]["no_chips"] is None
+    host(t, "cohost", person=other.id)
+    say(t, other, "rebuy_answer", person=p.id, ok=False)
+    assert view(t, p)["you"]["no_chips"] == {"amount": 500, "by": other.name}
+    host(t, "set_stack", person=p.id, stack=700)
+    assert view(t, p)["you"]["no_chips"] is None

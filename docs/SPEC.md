@@ -571,6 +571,7 @@ who is not a member.
 - Kick or leave mid-hand folds first. Stack changes wait for the hand to end.
 
 ### The menus of games
+- Who asked for chips and got a no reads it beside their seat for a minute, or until they tap it: "The host said no to 2,000 more" (`you.no_chips`). Nobody else is told, there is no sound, and it is not saved.
 - `static/games.js` holds what a game looks like (cards, steps, board, parts of the pot, a sentence, an example) and draws the pictures in the rules. `tests/test_menu_facts.py` compares it with `poker/games.py` and `poker/hands.py`; a game without an entry fails.
 - Wherever a game is picked (the question to the button, your next game, a flip) it is the same picker, `static/builder.js`. The games of tonight are in sight at once, four in a row, kind by kind:
   one pot, split pot, draw, board, your own, the bank, then Random. Only words, no pictures: those are in the rules. The order is fixed, and nothing moves while it is open. With more than fit it scrolls down, never sideways.

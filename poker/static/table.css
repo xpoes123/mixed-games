@@ -212,6 +212,7 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   .later .owed{height:auto;min-height:36px;max-width:calc(50% - 46px);left:0;bottom:-6px;padding:5px 8px;display:block;text-align:left;white-space:normal;font-size:12px;line-height:15px;color:#fff;background:var(--surface);border-radius:8px;box-shadow:inset 0 0 0 1.5px var(--bankroll)}.later .owed u{margin-left:5px;font-weight:700}&.large .later .owed{max-width:min(250px,50% - 76px);font-size:14px;line-height:18px}
   .later .add{left:auto;right:4px}
   .later i{width:14px;height:14px;border:1.5px solid currentColor;border-radius:4px}.later button[aria-pressed=true]{color:#fff}.later button[aria-pressed=true] i{background:#fff;box-shadow:inset 0 0 0 2px var(--room)}
+  .later .owed.no{box-shadow:none}
   .made{height:20px;margin-top:4px;padding:0 12px;text-align:center;font-size:14px;line-height:20px;font-weight:600;color:#ffffffd0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.made.past{opacity:.6}
   &.split .made span{display:inline-block}&.split:not(.large) .made{height:36px;line-height:18px;white-space:normal;text-wrap:balance} /* two or three hands to read: two lines on a phone, also while there is little to say */
   &.lots:not(.large) .made{height:42px;font-size:12px;line-height:14px} /* four or five hands on two boards: three lines */

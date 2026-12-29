@@ -50,6 +50,7 @@ MAX_REMEMBERED = 200  # declined and returning visitors
 MAX_EVENTS = 2000  # game log events waiting to be written; more pile up only while the log cannot be written
 MAX_GONE = 100  # ledger lines of people who left; older ones are added together
 DECLINE_WAIT = 300
+NO_CHIPS = 60  # so long the page of whoever asked for chips knows of the host's no
 DECLINED_AGAIN = 1800  # from the second no on, until somebody lets them in
 KICK_WAIT = 300
 BACK_SECONDS = 12 * 3600  # "tonight": so long somebody who got up by themselves gets a seat back without asking
@@ -1011,6 +1012,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         self.luggage: dict[str, list] = {}  # memory only, until the move or two minutes: id -> [SHA-256 of the transfer secret, expires, how their page is set up]
         self.news: dict | None = None  # memory only: what the host changed last, for a notice
         self.held = False  # memory only: an update of the server is coming, so no new hand or flip starts
+        self.no_chips: dict[str, dict] = {}  # person id -> {"amount", "by", "until"}: the host's no to more chips, for their own page only. Memory only
         self.owed_card: dict | None = None  # {"person", "amount"}: won with the bounty card and nobody saw it, and their share of it. SECRET: only they are told
 
     @classmethod
@@ -2040,7 +2042,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
 
     def _do_set_stack(self, p: Person, m: SetStack, now: float) -> None:
         target = self._target(m.person)
-        self.coming = _without(self.coming, target.id)  # the host's word
+        self.coming, self.no_chips = _without(self.coming, target.id), _without(self.no_chips, target.id)  # the host's word
         self._record(now, "set_stack", person=target.id, stack=m.stack, by=p.id)
         if self._in_hand(target):
             target.new_stack = m.stack
@@ -2158,6 +2160,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         p.rebuy = None
         self._record(now, "rebuy_cancel", person=p.id)
 
+        self.no_chips = _without(self.no_chips, p.id)
     def _do_rebuy_answer(self, p: Person, m: RebuyAnswer, now: float) -> None:
         target = self._target(m.person)
         if target is p and p.id != self.host:
@@ -2176,6 +2179,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
             raise Refused("own_limit")  # not even the host
         if target.rebuy.get("limit"):
             self.credits = {**self.credits, target.id: target.rebuy["limit"]}
+            self.no_chips = {**self.no_chips, target.id: {"amount": target.rebuy["amount"], "by": None if p.id == self.host else p.name, "until": now + NO_CHIPS}}
         target.rebuy = {**target.rebuy, "amount": amount, "approved": True, "limit": None, "match": target.rebuy.get("match", False) and amount == target.rebuy["amount"]}
         self._record(now, "rebuy_answer", person=target.id, ok=True, amount=amount, by=p.id)
         if not self.hand:
@@ -3946,6 +3950,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
             **self._book_view(me, now),
         }
         view["sweats"] = self._sweats_for(me)
+                "no_chips": {"amount": no["amount"], "by": no["by"]} if (no := self.no_chips.get(me.id)) and now < no["until"] else None,
         if self._face_of(me.id):
             view["openface"] = self._openface_view(me)  # with their own cards
         if view["house"]:

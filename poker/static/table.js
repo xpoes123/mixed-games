@@ -2022,8 +2022,8 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     const due = S.rebuys?.find(r => r.person == S.you.id), line = $('.later .mine'), words = due ? due.approved ? `+${fmt(due.amount)} next hand` : `Asked for ${fmt(due.amount)}` : '';
     if (line.hidden == !!due) { line.hidden = !due; if (g && btnSeat != null) put(btn, ...buttonAt(P[btnSeat].i)); } if (due && line.firstChild.textContent != words) { line.firstChild.textContent = words; } if (!due) line.firstChild.textContent = '';
     // What came from your bankroll in the hand or round that just ended: there until you press it or the next one begins.
-    const sum = queue || house.busy() || ofc.busy() ? 0 : fromBankroll(S, S.you.id), id = `${(S.house || S.ofc || S.hand)?.hand} ${sum}`, bill = $('.later .owed'), told = sum && id != owedSeen ? `${fmt(sum)} came from your bankroll. Bought in: ${fmt(S.ledger?.find(r => r.person == S.you.id)?.bought_in ?? 0)}.` : '';
-    bill.hidden = !told; bill.key = id; if (bill.firstChild.textContent != told) bill.firstChild.textContent = told;
+    const no = S.you.no_chips, sum = queue || house.busy() || ofc.busy() ? 0 : fromBankroll(S, S.you.id), id = sum ? `${(S.house || S.ofc || S.hand)?.hand} ${sum}` : 'no ' + JSON.stringify(no), bill = $('.later .owed'), told = id == owedSeen ? '' : no && !sum ? `${no.by || 'The host'} said no to ${fmt(no.amount)} more.` : sum ? `${fmt(sum)} came from your bankroll. Bought in: ${fmt(S.ledger?.find(r => r.person == S.you.id)?.bought_in ?? 0)}.` : '';
+    bill.classList.toggle('no', !sum); bill.hidden = !told; bill.key = id; if (bill.firstChild.textContent != told) bill.firstChild.textContent = told;
     // Without any on the way, the button for them is in the same place. Not while Rebuy is there, below or in a notice.
     $('.later .add').hidden = !!due || !$('.buy').hidden || !mayAdd(S) || !(live || inRound(S) || seat?.stack);
     for (const p of P) p.el.classList.toggle('adds', p == me() && !$('.later .add').hidden); // a press on your own chips does it too
