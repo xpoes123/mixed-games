@@ -31,6 +31,10 @@ for(const d of document.querySelectorAll('.die')){for(const e of scope.querySele
 return E}"""
 
 
+DICE = """()=>{const T=['X(0deg) rotateY(0deg)','X(0deg) rotateY(-90deg)','X(-90deg) rotateY(0deg)','X(90deg) rotateY(0deg)','X(0deg) rotateY(90deg)','X(0deg) rotateY(180deg)'];
+  return document.querySelector('.cr')&&[...document.querySelectorAll('.cr .stage .die>div')].map(e=>T.findIndex(t=>e.style.transform=='rotate'+t)+1)}"""  # what lies on top, as in die.js; null: no craps table on the page
+
+
 class Desk:
     def __init__(self, pw, size, cents=False):
         self.begin, self.zero = time.time(), 1_000_000.0
@@ -109,6 +113,8 @@ class Desk:
         self.where = name
         for g in pages or self.pages:
             g.wait_for_timeout(120)
+            last, lie = (self.t.craps_now or {}).get("last"), g.evaluate(DICE)
+            if lie is not None and "/craps" in g.url: self.need(lie == (last["dice"] if last else []), f"page {g.me}: the dice show {lie}, thrown were {last and last['dice']}")
             for e in g.evaluate(LAYOUT): self.bad.append(f"{name}, page {g.me}: {e}")
             g.screenshot(path=str(out / f"{self.size}-{name}-{g.me}.png"))
 

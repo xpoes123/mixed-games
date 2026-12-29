@@ -42,7 +42,7 @@ function onState(next) {
   if (last && same && s.craps && last.roll !== before && !document.hidden && !calm.matches) { // the dice first, then what came of them
     want = {};
     clearTimeout(busy);
-    throwDice(last.dice);
+    throwDice(last);
     text(said, "");
     busy = setTimeout(() => { busy = 0; shown = null; draw(); }, 950);
     if (isBank() || last.people.some((p) => p.person === s.you.id)) setTimeout(() => snd.knock(0.4, 0.8), 850);
@@ -50,7 +50,9 @@ function onState(next) {
   if (!busy) draw();
 }
 
-function throwDice([a, b]) {
+let lying = ""; // which throw the dice on the page show
+function throwDice({ dice: [a, b], roll }) {
+  lying = `${s.craps.game} ${roll}`;
   const w = stage.clientWidth, big = stage.clientHeight > 120, y = big ? 44 : 20, gap = big ? 38 : 25;
   dice.together(() => [[[w / 2 - gap, y], [w / 2 + w * 0.42, y - 12], a], [[w / 2 + gap, y], [w / 2 + w * 0.5, y + 14], b]])[0][0]();
 }
@@ -90,12 +92,12 @@ function draw() {
   const bankHere = isBank(), watching = !!s.you.watching, idle = bankHere || watching, last = g.last;
   text(bank, bankHere ? `You are the bank. Max bet ${num(g.max_bet)}. So far ${signed(g.fund - g.put)}` : `${g.bank_name} is the bank. Max bet ${num(g.max_bet)}`);
   if (last && shown !== last.roll) {
-    if (!stage.querySelector(".die")) throwDice(last.dice);
+    if (!stage.querySelector(".die") || lying !== `${g.game} ${last.roll}`) throwDice(last); // the page was hidden, or nothing moves on it
     shown = last.roll;
     const n = last.dice[0] + last.dice[1], own = last.people.find((p) => p.person === s.you.id), net = bankHere ? last.bank : own?.net;
     const what = last.out ? "7: the line loses, and the numbers" : n === 7 ? "7: the pass line wins" : last.was === n ? `${n}: the point, the pass line wins` : last.was ? `${n}: the point is still ${last.was}` : `${n} is the point`;
     said.replaceChildren(what, ...(net ? [el("br"), el("small", {}, `You ${signed(net)}`)] : []), ...(last.back && own ? [el("br"), el("small", {}, "The bank is low: bets on numbers came back.")] : []));
-  } else if (!last) { text(said, "The dice wait for a bet"); }
+  } else if (!last) { dice.clear(); text(said, "The dice wait for a bet"); }
   for (const x of [...numbers, pass, odds]) {
     const k = key(x.kind, x.n), all = g.people.reduce((sum, p) => sum + (x.kind === "place" ? p.place.find((y) => y.number === x.n)?.amount || 0 : p[x.kind]), 0);
     const n = idle ? all : want[k] ?? mine(x.kind, x.n), open = !idle && (x.kind === "place" || (x.kind === "pass" ? !g.point : !!g.point && mine("pass") > 0));
