@@ -175,6 +175,7 @@ dialog.news[open] { display: flex; flex-direction: column; overflow: hidden; } /
 #say-do { display: grid; gap: 8px; margin-top: 22px !important; }
 #say-do:empty, #say-more:empty { display: none; }
 #say-more .note { margin: 14px 0 6px; }
+@media (max-height: 420px) and (orientation: landscape) { #say-do { grid-auto-flow: column; grid-auto-columns: 1fr; margin-top: 14px !important; } } /* a phone on its side */
 .sidelines { border-top: 1px solid #ffffff14; }
 .sidelines details { border-bottom: 1px solid #ffffff14; }
 .sidelines summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; font-weight: 600; cursor: pointer; list-style: none; }

@@ -1043,7 +1043,7 @@ def fits(a):
         for k, tab in (("p", "players"), ("l", "ledger"), ("a", "games"), ("t", "chat"), ("e", "log"), ("s", "settings")):
             key(k); look(tab, "#panel", 5)
             if tab == "players":
-                g.locator("#panel .person button.small").nth(1).click(); look("manage a player", "#panel", 8); g.locator("#panel .tools:not([hidden]) button").first.click(); look("set chips", "dialog[open]", 3); key("Escape"); g.wait_for_timeout(150)
+                g.locator("#panel .person button.small").nth(1).click(); look("manage a player", "#panel", 8); g.locator("#panel .tools:not([hidden]) button", has_text="Set chips").first.click(); look("set chips", "dialog[open]", 3); key("Escape"); g.wait_for_timeout(150)
             if tab == "settings":
                 for part in ("You", "Host"):
                     p.setting(part=part); look(f"settings {part}", "#panel", 5)
@@ -1908,7 +1908,7 @@ def live(a):
                 state = s.view()
                 look = lambda: [x for x in p.g.evaluate(SAME, state) if not (s.t.hand and s.t.hand.waiting and 'stack' in x)] + p.g.evaluate(MEASURE, state)
                 found = look()
-                if found: p.g.wait_for_timeout(3000); found = look()  # as above
+                if found: p.g.wait_for_timeout(3000); [p.g.wait_for_timeout(500) for _ in range(80) if p.g.query_selector('.telling')]; found = look()  # as above: six all in, on two boards with three parts, are many more lines
                 bad += [f"step {step}: {x}" for x in found]
                 if found: p.g.screenshot(path=f"{out}/{name}-{game}-live-{step}-BAD.png")
         bad += ["page error: " + e for e in p.errs]

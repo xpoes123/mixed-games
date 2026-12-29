@@ -430,7 +430,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     }
     if (!marks[0].classList.contains('made-of')) return;
     if (rows2()) return put(marks[0], g.cx, g.marks[0][1] - (two ? 3 : 0));
-    const beneath = duo || two ? (potEl.at?.[1] ?? g.pot) + 11 : square ? g.board + (g.bh * square + g.gap * (square - 1)) / 2 + 5 : g.board + g.bw * .7 + 6;
+    const beneath = duo || two ? (potEl.at?.[1] ?? g.pot) + 11 : square ? g.board + (g.bh * square + g.gap * (square - 1)) / 2 + (square == 4 && potEl.classList.contains('many') ? 11 : 5) /* the last pot stands beside the last row */ : g.board + g.bw * .7 + 6;
     put(marks[0], g.cx, beneath + (marks[0].firstChild.offsetHeight || 15) / 2);
   }
   // Where the pot and the result are written. With fans or two boards on a phone the result goes low, between the plates.
@@ -454,7 +454,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     layParts(); cover();
     msg.classList.toggle('near', !g.big && !!H?.done && square == 4); // then it may be three lines, in the place of the parts
     if (msg.hint == 'dice' && !(square && g.big)) put(msg, g.cx, g.board); // no board yet, and bets all round it
-    else put(msg, g.mx - (duo && g.big && !g.aside ? 10 : 0), square && g.big ? Math.max(g.msg, marks[1].classList.contains('made-of') ? marks[1].at[1] + (marks[1].firstChild.offsetHeight + msg.offsetHeight) / 2 + 2 : 0, wanted.classList.contains('off') ? 0 : wanted.at[1] + (wanted.offsetHeight + msg.offsetHeight) / 2 + 2) : mixing() || msg.hint == 'news' || msg.hint && !choosing(H) /* no bets while everybody picks, but cards held up */ ? g.big ? g.msg - 5 : g.seats[1][1] + 26 /* clear of the bets, which still count */ : low ? H?.done && (square == 4 || duo) && !stage.classList.contains('hush') ? below() : g.seats[1][1] + (P.some(p => p.bet) && !stage.classList.contains('hush') /* a roll: the bar lies right below, and no bets show */ ? selling() ? 15 : 22 : 10) : two && !double(H) ? g.board + g.bw * 1.2 + 24 : g.msg - (g.big && S?.see ? 6 : 0) /* your bet is right below, and the card may be up */);
+    else put(msg, g.mx - (duo && g.big && !g.aside ? 10 : 0) - (square && g.big && P.some(p => p.i == 5 && p.bet) ? 8 : 0) /* the amount lies there */, square && g.big ? Math.max(g.msg, marks[1].classList.contains('made-of') ? marks[1].at[1] + (marks[1].firstChild.offsetHeight + msg.offsetHeight) / 2 + 2 : 0, wanted.classList.contains('off') ? 0 : wanted.at[1] + (wanted.offsetHeight + msg.offsetHeight) / 2 + 2) : mixing() || msg.hint == 'news' || msg.hint && !choosing(H) /* no bets while everybody picks, but cards held up */ ? g.big ? g.msg - 5 : g.seats[1][1] + 26 /* clear of the bets, which still count */ : low ? H?.done && (square == 4 || duo) && !stage.classList.contains('hush') ? below() : g.seats[1][1] + (P.some(p => p.bet) && !stage.classList.contains('hush') /* a roll: the bar lies right below, and no bets show */ ? selling() ? 15 : 22 : 10) : two && !double(H) ? g.board + g.bw * 1.2 + 24 : g.msg - (g.big && (S?.see || P.some(p => !p.i && p.ce.some(c => c.pub))) ? 6 : 0) /* your bet is right below, and the card may be up */);
     if (mid) return tellThere();
     if (square == 4 || duo) msgRoom();
     // Two runs need a long line, but with the panel open the plates beside it are close.
@@ -643,7 +643,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
       still = true;
     }
     potEl.querySelectorAll('span').forEach((v, i) => roll(v, parts[i] || 0, still));
-    potEl.classList.toggle('off', !pot); if (fresh && g.big) square ? words() : (layParts(), cover()); side.follow();
+    potEl.classList.toggle('off', !pot); if (fresh) square && g.big ? words() : (layParts(), cover()); side.follow();
   }
   /** What was taken from the pot, quiet beside it. alone: the pot is paid, and this stands in its place until the next deal. */
   function rakeTag(h, alone) {
@@ -1145,7 +1145,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     const [seat, n] = [...won].sort((a, b) => (b[0] == S.you.seat) - (a[0] == S.you.seat) || b[1] - a[1])[0], you = seat == S.you.seat, L = partsWon(h.wins, seat, partNames(h), h.pots), count = countOf(L);
     return `${you ? 'You' : nameOf(seat)} ${won.size == 1 ? you ? 'scoop' : 'scoops' : (you ? 'win' : 'wins') + (count && !L.every(x => x == 1) ? ` ${count} of ${L.length}` : '')}: ${fmt(n)}`;
   }
-  const others = n => n == 1 ? ', 1 other wins too' : `, ${n} others win too`;
+  const others = n => n == 1 ? ', 1 other too' : `, ${n} others too`;
   // Who won what on one board. n: which of the two runs.
   function outcome(h, wins, board, n, pot = '') {
     const won = new Map(); wins.forEach(w => won.set(w.seat, (won.get(w.seat) || 0) + w.amount));

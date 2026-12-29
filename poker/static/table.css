@@ -35,7 +35,7 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   /* what the pot is split into, and below it what one does: on a wide table one under the other, where the name would stand a second time */
   .stage>.mark.made-of span{display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;gap:0 .35em;width:max-content;max-width:184px;margin:0;font-size:13px;line-height:15px;letter-spacing:.02em;text-transform:none;white-space:nowrap;writing-mode:horizontal-tb;-webkit-text-stroke-width:4px}
   .made-of em{font-style:normal;display:flex;flex-wrap:wrap;justify-content:center;gap:0 .35em}.made-of small{color:inherit;display:flex;flex-wrap:wrap;justify-content:center;gap:0 .35em;font-size:12px;font-weight:600}.made-of i{font-style:normal}&:not(.large) .made-of i{display:none}&:not(.large) .made-of :is(em,small){display:contents}&:not(.large) .made-of small b{font-size:12px;font-weight:600}
-  &:not(.large,.square) .stage>.mark.made-of span{max-width:206px}
+  &:not(.large,.square) .stage>.mark.made-of span{max-width:240px}
   &:not(.large) .stage>.mark.made-of.above span{max-width:none;flex-wrap:nowrap}
   @media (min-width:700px){&:not(.large) .stage>.mark.made-of span{max-width:260px;font-size:17px;line-height:20px}&:not(.large) .made-of small b{font-size:15px}} /* a tablet held upright */
   .made-of b{position:relative;font-weight:inherit;white-space:nowrap;pointer-events:auto;cursor:pointer}.made-of b:after{content:"";position:absolute;inset:-6px -4px}
@@ -195,6 +195,7 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   .pot.off{visibility:hidden}
   .pot.beside.many{display:grid;grid-template-rows:auto auto;grid-auto-flow:column;justify-content:center;gap:0 16px;font-size:18px;line-height:22px}.pot.beside.many small{margin:0;line-height:18px}
   .pot.beside.many:has(small:nth-of-type(3)){font-size:16px;gap:0 10px} /* clear of the cards of the right seat */
+  .pot.beside.many:has(small:nth-of-type(5)){font-size:14px;gap:0 6px} .pot.beside.many:has(small:nth-of-type(5)) small{font-size:12px}
   .msg{z-index:26;width:320px;margin:-12px 0 0 -160px;text-align:center;font-weight:700;font-size:16px;opacity:0;transition:opacity .2s;text-wrap:balance}
   .msg.on{opacity:1}.msg b{display:block;font-size:1.12em;font-weight:750}
   .msg small{display:block;font-size:.82em;font-weight:500;opacity:.75}
@@ -296,7 +297,7 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
     .tag{font-size:10px;line-height:14px;padding:0 4px;left:3px;top:-9px}.seat[data-slot="4"] .tag,.seat[data-slot="5"] .tag{right:3px}
     .drew{font-size:11px;line-height:14px;padding:0 4px}.net{font-size:13px;line-height:16px;padding:0 4px}.under{left:2px;gap:1px}.seat:is([data-slot="4"],[data-slot="5"]) .under{right:2px}.seat:is([data-slot="0"],[data-slot="3"]) .under{right:calc(100% + 5px)}
     .pips{right:4px;bottom:4px;gap:3px}.pips i{width:6px;height:6px}.seat:has(.pips i) .plate .n{max-width:52px}
-    .drew.own{line-height:12px;padding:1px 4px}&:has(.mark:is(.lines,.made-of)) .seat.far:not(.beside) .drew.own small{display:none}.seat:not(.beside) .drew.own{width:max-content;max-width:98px;white-space:normal}.seat.far:not(.beside) .drew.own{max-width:54px;padding:1px 2px}
+    .drew.own{line-height:12px;padding:1px 4px}&:has(.mark:is(.lines,.made-of)) .seat:is(.far,[data-slot="2"],[data-slot="4"]):not(.beside) .drew.own small{display:none}.seat:not(.beside) .drew.own{width:max-content;max-width:98px;white-space:normal}.seat.far:not(.beside) .drew.own{max-width:54px;padding:1px 2px}
     .felt:after{display:none}
     .msg{width:200px;margin-left:0;translate:-50% 0;font-size:15px;line-height:1.2}.msg.low{width:208px}
     .msg.low.up{font-size:13px;translate:-50% min(0px,calc(36px - 100%))} /* the question of a flip under a tall board: into the gap, not down behind your cards */
