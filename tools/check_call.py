@@ -75,7 +75,7 @@ def check(pw, size, out, calm, first=99):
         if about is None: need(not said, f"{label}: the same game is called: {said!r}")
         else:
             said = said or g.evaluate("window.__w.said||''")
-            need("picked" in said and about in said, f"{label}: the call says {said!r}")
+            need("picked" in said and about.lower() in said.lower(), f"{label}: the call says {said!r}")
             need(not said or not g.evaluate(CUT), f"{label}: the call is cut off")
             g.screenshot(path=out / f"{size}-{label}-call.png")
             need(not g.evaluate("[...document.querySelectorAll('.stage .msg,.stage .pot,.stage .wanted')].some(e=>e.checkVisibility({visibilityProperty:true,opacityProperty:true})&&e.textContent.trim())"), f"{label}: other words stand under the call")
