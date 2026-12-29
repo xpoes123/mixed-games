@@ -747,7 +747,7 @@ class Server:
         old, token = self.room(code), self.token(request)
         async with old.turn() as now:
             self._alive(old)
-            host = old.table.person(token)
+            host = old.table.who(token)
             if not host or host.id != old.table.host or not old.table.over:
                 raise Refused("forbidden")
             if (seed := old.table.done["next"]) and digest(next_code(code, seed)) in self.rooms:

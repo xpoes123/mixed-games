@@ -20,7 +20,7 @@ def ask(t, p, hand=None, now=NOW):
 
 
 def view(t, p=None):
-    return t.view_for(p.id if p else t.host, NOW)
+    return t.state_for(p.id if p else t.host, NOW)
 
 
 def to_street(t, street):

@@ -489,7 +489,7 @@ def test_the_bank_leaves_and_still_pays():
     rig(t.hand, "Th Th 9c 9h 9h 8c")
     bet(t, 2, 20)
     send(t, fold, "leave")
-    assert t.hand and t.host == person(t, 1).id
+    assert t.hand and t.watchers[t.host].name == "P0"  # the host, without a seat
     stand_out(t)
     assert t.gone[-1]["stack"] == 970 and person(t, 1).stack == 1010
     adds_up(t)

@@ -34,7 +34,7 @@ def due(t, now=NOW):
 
 
 def view(t, p=None, now=NOW):
-    return t.view_for(p.id if p else t.host, now)
+    return t.state_for(p.id if p else t.host, now)
 
 
 def reload(t, now=NOW):

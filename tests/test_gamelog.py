@@ -218,7 +218,7 @@ def test_ledger_from_the_log_alone(seed):
         events, t.events = events + t.events, []
         lines, wrong = replay(events)
         assert not wrong, wrong
-        assert lines == t.view_for(t.host, now)["ledger"]
+        assert lines == t.state_for(t.host, now)["ledger"]
         assert sum(x["net"] for x in lines) == 0
     check_fields(events)
     assert sum(e["event"] == "end" for e in events) > 3
@@ -293,7 +293,7 @@ def test_restart_and_a_broken_log_lose_and_double_nothing(tmp_path, monkeypatch,
         s.server.gamelog.write(log_id, [{"seq": 3, "at": 0, "event": "again"}])
         code = ps[0].code
     with site(tmp_path / "p.db") as s:
-        for p in ps:
+        for p in reversed(ps):  # the host last: before that they would stay as somebody who watches
             p.site = s
             p.open()
             assert p.post("leave") and wait_for(lambda p=p: p.closed) == 4001
@@ -314,7 +314,7 @@ def test_a_table_that_closed_while_the_log_was_broken_is_logged_at_the_next_star
         wait_for(lambda: not room.table.events)
         with monkeypatch.context() as m:
             m.setattr(GameLog, "write", lambda *_: 1 / 0)
-            for p in (a, b):
+            for p in (b, a):  # the host last, who would stay as somebody who watches
                 p.post("leave")
                 wait_for(lambda p=p: p.closed)
             wait_for(lambda: not s.server.rooms)

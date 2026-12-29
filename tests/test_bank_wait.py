@@ -118,6 +118,8 @@ def test_leaving_and_coming_back_is_no_way_round():
     t = ready(4)
     p = be_bank(t)
     i = next(i for i in range(4) if person(t, i) is p)
+    if p.id == t.host:  # who would stay host without a seat
+        host(t, "transfer", Now.at, person=person(t, (i + 1) % 4).id)
     send(t, p, "leave", Now.at)
     assert p.id not in t.people and p.id in t.hosted
     for _ in range(2):

@@ -368,10 +368,10 @@ If they or the host said that they sit out, acting gives them normal time and no
 Without a time limit neither happens to somebody who is there.
 A lost connection does not stop or stretch the clock: the same time and time bank run. But if the time ran out while you were
 disconnected, coming back sits you in again by itself.
-**`leave`** `{"id": 12, "type": "leave"}`: folds when your turn comes and gives up the seat; your chips leave play and stay in
+**`leave`** `{"id": 12, "type": "leave", "after": true}`: in the middle of a hand or round the seat is given up when it is over and its end has been seen; until then `you.going` is `"leave"`, and `leaving` with `null` takes it back. Without `after`, or not in a hand (also after a fold), at once: folds when your turn comes and gives up the seat; your chips leave play and stay in
 the ledger as what you left with. Ask before sending. There is no
 reply: the socket closes with 4001. The last person to leave closes the table for good.
-**`watch`** `{"id": 44, "type": "watch"}`: gives up the seat like `leave`, but goes on watching, see Watching. Errors `closed` (the host lets nobody watch), `watch_full`.
+**`watch`** `{"id": 44, "type": "watch", "after": true}` (`after` as with `leave`, `you.going` is then `"watch"`): gives up the seat like `leave`, but goes on watching, see Watching. Errors `closed` (the host lets nobody watch), `watch_full`.
 **`rebuy`** `{"id": 16, "type": "rebuy", "amount": 1000}`: asks for chips, 1 to 10,000,000. Works with chips left too (a top-up), and
 before the first hand. One open request each. The host's own is approved at once.
 - Approved chips land between hands: at once if no hand is running, else when it ends, even for someone not in it. A restart does not lose them.
@@ -513,7 +513,7 @@ the host gets numbers in `state.likes`, and nothing is written to a log.
 `rotate_every`, `run_twice` and `roll` (both `"ask"` or `"off"`; for `roll` `"ask"` means on, see The roll), `peel` (`"big"`, `"any"` or `"off"`, see The river peel), `choice` (`"off"`, `"random"`, `"hand"` or `"orbit"`), `draw` (`"game"`, `"all"`, `"bombs"` or `"double_bombs"`; used with `choice` `"random"`, see Random games), `even` (`true`: random games come all equally often, `false`: mostly what the table likes; also `table.even`), `act_seconds`, `pick_seconds`, `bank_seconds`,
 `bank_hands`, `bomb` (0 for none, or up to 200 big blinds, also a fraction: 7.5 at 5/10 is 75 chips; not used with `choice` `"off"`; with `"random"` `draw` says when), `double` (`true` or `false`), `bomb_dice` (`"off"`, `"pay"`, `"cards"` or `"both"`, see Dice bombs; counts only while `bomb` is not 0), `straddle`, `house` and `side_bets` (`true` or `false`), `house_wait` (0, 2, 3 or 5), `bounty_card`, `hot_streak`, `side`, `side_amount` and `squids` (see Side games), `rake` and `rake_cap` (see Rake), `throws` (`true` or `false`: may people send emotes, have pictures and throw things), `build` (`"off"`, `"host"` or `"all"`: who may put a game together where they pick theirs), `flips` (`true` or `false`: may there be flips; when off, nobody has a `flip_` command in `you.can`, `flip_start` answers `illegal`, and one that waits is called off), `buy_min` and `buy_max` (0 for none: the least to sit down with or have after buying when broke, the most a stack may be bought up to; `invalid` when the least is above the most), `match` (`true` or `false`: may anybody buy up to the largest stack, also past `buy_max`), `pay_to_see` (`true` or `false`: may one of the last two offer the other money to show cards), `credit` (0, or up to how much in all anybody may buy in again without asking), `sweat` (`true` or `false`: may players show their cards to somebody who has folded), `watch` (`true` or `false`: may people watch; `false` sends away who does). Here `"act_seconds": null` means no limit; to leave it as it is, do not send it.
 Error `no_double`: see Random games. Error `too_many_players`: more people are seated than one of the `games` has cards for (`plo5` 8, `plo6` 7), so it cannot happen with six seats. Applied when the hand ends. `stakes` is replaced whole; keys left out go back to the defaults.
-**`transfer`** `{"id": 28, "type": "transfer", "person": "c96fe4c7b93eb33c"}`: they become host at once.
+**`transfer`** `{"id": 28, "type": "transfer", "person": "c96fe4c7b93eb33c"}`: they become host at once. Also for the `id` of one of `watchers`. Nothing else ever changes who is host: see The host without a seat.
 **`cohost`** `{"id": 29, "type": "cohost", "person": "c96fe4c7b93eb33c"}`, or `null` for nobody. A co-host may `approve`, `decline` and `rebuy_answer` only.
 **`lock`** `{"id": 30, "type": "lock", "locked": true}`: no new requests. Those already waiting stay. Taking a seat back by
 link or PIN still works.
@@ -531,6 +531,12 @@ are used up, also with the right one. `forbidden` at a practice table. 5, then 1
 
 If the host has been away 5 minutes and there is no co-host, the longest-seated connected player finds `start` and `pause` in
 `you.can`. They can pause and resume, not start a table that never started.
+
+### The host without a seat
+After `watch` or `leave` the host is still the host, with a new id in `table.host` that is one of `watchers`, not of `people`. Their state is that of somebody who watches, with the host's commands in `you.can` besides, and with `ledger`, `rebuys`, `bankrolls`,
+`requests`, `phones`, `next_settings` and the other keys for the host; no `legal`, no `bid`, no cards of their own. Their `ask_seat` seats them at once. After `leave` the socket stays open, so close it: by the server's word they are gone, `status` for that
+browser is `watching`, and connecting again brings them back. Name and PIN work too (`/pin`). While they are gone, the co-host or the longest-seated connected player finds `approve`, `decline`, `rebuy_answer` and `bankroll_answer` in `you.can` and is sent
+`requests` and the open `rebuys` and `bankrolls`; nothing else of the host's. `host` in the answer to a stranger is then their name.
 
 ### Watching
 Who watches uses the same socket and gets the same `state`, with `you` = `{"id", "name", "watching": true, "can": ["chat", "ask_seat", "move", "leave"], "asked": false, "back": null}` (`back` as in the answer to a stranger: what they left their seat with and will sit down with) and without what is for players: no `ledger`, `rebuys`, `bankrolls`, `requests`,
@@ -551,7 +557,7 @@ If your connection is slow, states in between are skipped. For animation and sou
            "games": ["nlhe"], "rotate_every": 6, "run_twice": "ask", "roll": "ask", "peel": "big", "choice": "off", "draw": "game", "even": false, "drawn": null,
            "act_seconds": 30, "pick_seconds": 30, "bank_seconds": 60, "bank_hands": 20, "bomb": 0, "bomb_dice": "off", "double": false, "straddle": false,
            "house": false, "house_wait": 3, "side_bets": false, "bounty_card": 0, "hot_streak": 0, "side": "off", "side_amount": 0, "squids": 0, "rake": 0, "rake_cap": 0, "throws": true, "sweat": true, "build": "host", "pay_to_see": true, "watch": true, "flips": true, "credit": 0, "names": {}, "buy_min": 0, "buy_max": 0, "match": true, "game": "nlhe", "next_game": "nlhe", "hands_left": 6},
- "you": {"id": "9c40d0b4f9c16bb9", "seat": 0, "sitting_out": false, "has_pin": true, "limit": null, "credit": null, "pick": null, "straddle": false, "runs": null, "likes": null, "bounty_card": null, "top_up": null, "bought": null, "flip_wait": null, "put_out": null,
+ "you": {"id": "9c40d0b4f9c16bb9", "seat": 0, "sitting_out": false, "has_pin": true, "limit": null, "credit": null, "pick": null, "straddle": false, "runs": null, "going": null, "likes": null, "bounty_card": null, "top_up": null, "bought": null, "flip_wait": null, "put_out": null,
          "can": ["act", "roll_offer", "roll_answer", "run_twice", "peel", "peel_turn", "runs", "choose_game", "house_open", "house_bet", "house_act", "like", "flip_join", "flip_start", "flip_cancel", "sit_out", "sit_in", "leave", "watch", "show", "rabbit", "chat", "throw", "emote", "picture", "sweat", "move", "move_answer", "set_pin", "rebuy", "rebuy_cancel", "side_answer", "bankroll", "approve", "decline",
                  "rebuy_answer", "bankroll_answer", "start", "pause", "put_out", "put_in", "kick", "set_stack", "merge", "unmerge", "settings", "docket", "side_ask", "transfer", "cohost", "lock", "unlock_pin"],
          "sides": [], "move_request": null},
