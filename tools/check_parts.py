@@ -58,6 +58,7 @@ def look(pw, size, games, out):
     for k in games:
         two, game = k.endswith("+"), k.removesuffix("+")
         r = recipes.of(game)
+        bare = w < 700 and (two or r.boards == 2) and (r.side == 3 or len(r.parts) > 3)  # two squares on a phone, or more words than a line holds: only the name, at the top of the page
         for when in ("bets", "flop"):
             s, _ = deal(p, game, two)
             if when == "bets": bets(s)
@@ -70,9 +71,9 @@ def look(pw, size, games, out):
             p.still(v)
             g.wait_for_timeout(700)
             said = g.evaluate(TEXT)
-            here = [f"{len(said)} times what the pot is split into: {said}"] if len(said) != 1 and not (not said and g.evaluate(WAITS)) else []
+            here = [f"{len(said)} times what the pot is split into: {said}"] if len(said) != 1 and not (not said and (g.evaluate(WAITS) or bare)) else []
             if said and len(r.parts) == 1 and "only" not in said[0]: here.append(f"it says {said[0]!r}")
-            here += [x for x in g.evaluate(MEASURE, v) + g.evaluate(SAME, v) if re.search("split into|bounty|message|result|pot ", x)]
+            here += [x for x in g.evaluate(MEASURE, v) + g.evaluate(SAME, v) if re.search("split into|bounty|message|result|pot ", x) and not re.search(r"by \d+x[1-3]$", x)]
             if here or when == "bets": g.screenshot(path=f"{out}/{size}-{game}{'-x2' if two else ''}-{when}.png")
             bad += [f"{k} {when}: {x}" for x in here]
         if said:

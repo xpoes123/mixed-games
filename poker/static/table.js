@@ -339,12 +339,12 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   }
   /** Two rows of cards on a phone: below them is your own bet, so the words stand where the name does in other games. */
   const rows2 = () => !g?.big && !!H && double(H) && !squared(H.game);
-  const oneLine = p => rows2() || !g?.big && !squared(H.game) && p.pot.join(' + ').length > 30; // a second line would lie under your bet
+  const oneLine = p => rows2() || !g?.big && !squared(H.game) && p.pot.join(' + ').length > 30 && p.pot.join(' + ').length < 41; // a second line would lie under your bet
   const madeOf = () => {
     const p = !H || S.house || H.by_dice || !g?.big && squared(H.game) && double(H) /* the cards come before the words, and the name is at the top of the page */ ? null : partsOf(H.game, {double: double(H), dice: !!H.dice});
     if (p && (squared(H.game) || !g?.big && double(H))) p.acts = p.acts.filter(x => !/boards?$/.test(x)); // the cards and the bets need that line, and two boards are plain to see
     if (p && rows2()) { p.acts = []; p.pot = p.pot.map(x => x.replace(' points', '')); } // one line. The rules say the rest
-    if (p && oneLine(p)) { p.acts = []; p.pot = p.pot.map(x => x.replace(' hand', '')); }
+    if (p && oneLine(p)) { p.acts = []; p.pot = p.pot.map(x => x.replace(' hand', '')); if (rows2() && p.pot.join(' + ').length > 38) return null; } // then only the name, which fits
     return p;
   };
   let printed = '';
