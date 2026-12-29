@@ -456,7 +456,7 @@ def test_it_survives_a_restart_and_becomes_an_ordinary_table_for_an_older_versio
 
 
 def test_a_match_and_a_craps_table_do_not_use_the_same_chips_twice():
-    t = make(2, stacks=[1000] * 2)
+    t = make(2)
     p = person(t, 0)
     p.limit = 1600
     match(t)
