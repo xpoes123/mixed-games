@@ -8,6 +8,7 @@ import json
 import os
 import random
 import secrets
+import sys
 from pathlib import Path
 
 import pytest
@@ -46,6 +47,8 @@ def deck_seed(request, monkeypatch):
     print(f'to repeat: POKER_SEED={seed} python -m pytest "{request.node.nodeid}"')
     request.node.user_properties.append(("seed", seed))
     sow(monkeypatch, seed)
+    if helpers := sys.modules.get("test_server_helpers"):
+        helpers.AHEAD.by = 0.
 
 
 @pytest.hookimpl(wrapper=True)

@@ -1,4 +1,5 @@
 """Shared by the server and privacy tests: a real uvicorn on a real port, and players that keep every byte they get."""
+import asyncio
 import contextlib
 import json
 import threading
@@ -17,6 +18,21 @@ STAKES = {"small_bet": 20, "ante": 4, "bring_in": 5, "small_blind": 5, "big_blin
 FREE = {k: (10**6, 10**6) for k in srv.LIMITS}
 NO_WAIT = {"gap": 0, "many": 10**6, "within": 0, "pause": 0}  # between emotes, and between throws
 FAST = Clock(turn=30, bank=30, between_hands=0.4, see=.3, saw=.3)
+
+
+class Ahead:
+    """The server's clock in tests with a real server: the real one, and as far ahead as Site.skip() has put it. Goes back at the start of each test (conftest.py)."""
+    by = 0.
+
+    def time(self):
+        return time.time() + self.by
+
+    def __getattr__(self, name):
+        return getattr(time, name)
+
+
+AHEAD = srv.time = Ahead()
+SHOWING = ("deal", "throw", "look")  # see Hand.waiting: the hand goes on by itself, and nobody is asked anything
 
 
 class Site:
@@ -43,6 +59,22 @@ class Site:
     def room(self, code):
         return self.server.rooms[srv.digest(code)]
 
+    def skip(self, hand):
+        """`hand`: what the players see of one. Where all that happens next is that some time runs out - its end is shown, the next street comes - that is now. Nothing is left
+        out: each such time is a step of its own, with its own messages. While anybody may act or answer, or once the table is further than `hand`, it does nothing."""
+        async def step():
+            for room in list(self.server.rooms.values()):
+                async with room.lock:
+                    t, now = room.table, srv.time.time()
+                    if hand["done"]:
+                        waits = not t.hand and t.next_at is not None and not t.choosing and not t.flip and t.history and t.history[-1]["hand"] == hand["hand"]
+                    else:
+                        waits = t.hand and t.hand.id == hand["hand"] and t.hand.turn == hand["turn"] and t.hand.waiting in SHOWING
+                    if waits and (at := t.next_event(now)) is not None and now < at < now + 60:
+                        AHEAD.by += at - now
+                        self.server._set_timer(room)
+        asyncio.run_coroutine_threadsafe(step(), self.uvicorn.servers[0].get_loop()).result(10)
+
     def stop(self):
         self.http.close()
         self.uvicorn.should_exit = True
@@ -59,11 +91,14 @@ def site(db, **config):
         s.stop()
 
 
-def wait_for(check, seconds=8):
-    end = time.time() + seconds
-    while time.time() < end:
+def wait_for(check, seconds=8, idle=None):
+    """`idle`: called as long as it is not there yet, see Site.skip."""
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
         if result := check():
             return result
+        if idle:
+            idle()
         time.sleep(0.003)
     raise AssertionError("timed out waiting")
 

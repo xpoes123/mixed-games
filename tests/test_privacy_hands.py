@@ -75,15 +75,18 @@ def salts_in(text, salts):
 
 
 def strings(x):
-    if isinstance(x, dict):
-        for k, v in x.items():
-            yield k
-            yield from strings(v)
-    elif isinstance(x, list):
-        for v in x:
-            yield from strings(v)
-    elif isinstance(x, str):
-        yield x
+    """Every text anywhere in it, names of fields too, each once."""
+    found, todo = set(), [x]
+    while todo:
+        x = todo.pop()
+        if isinstance(x, dict):
+            found.update(x)
+            todo += x.values()
+        elif isinstance(x, list):
+            todo += x
+        elif isinstance(x, str):
+            found.add(x)
+    return found
 
 
 class Referee:
@@ -688,7 +691,12 @@ def play_hand(ref, players, mood, rng, draw=None):
             if any(h is None for h in hands) or len({(h["hand"], h["turn"], h["done"]) for h in hands}) != 1:
                 return False
             return hands[0]["hand"] != getattr(ref, "last", None) and ref.one_send(states) and states
-        states = wait_for(settled, 12)  # two squares run twice, and looks to pay for: the next deal comes after 8.3 seconds
+
+        def shown():
+            """Everybody has seen the last hand end. How long its end stays on the table is only the clock's."""
+            if all((h := p.state["hand"]) and h["done"] and h["hand"] == getattr(ref, "last", None) for p in players):
+                players[0].site.skip(players[0].state["hand"])
+        states = wait_for(settled, 12, shown)
         hand = states[0]["hand"]
         if hand["done"]:
             ref.last = hand["hand"]
@@ -718,7 +726,7 @@ def play_hand(ref, players, mood, rng, draw=None):
                 if st["run_twice"] and st["run_twice"].get("yours", 0) is None:
                     r = q.send("run_twice", yes=mood() < .95)  # .9: who plays carefully says yes too, or no hand is run twice
                     assert r.get("ok") or r["error"] == "stale"  # somebody wanted it once, and that was that
-            wait_for(lambda: all(q.state["hand"]["turn"] != hand["turn"] or q.state["hand"]["done"] for q in players))
+            wait_for(lambda: all(q.state["hand"]["turn"] != hand["turn"] or q.state["hand"]["done"] for q in players), idle=lambda: players[0].site.skip(hand))
             continue
         if rng.random() < .15 and (may := [q for q in players if (x := q.state["you"].get("sell")) and not x["no"] and not x["at"]]):  # somebody sells a look, and somebody else pays
             q = rng.choice(may)
