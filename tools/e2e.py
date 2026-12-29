@@ -176,6 +176,8 @@ class Player:
             if r.url.endswith("/api/presets"): got = {}  # the same for everybody, says nothing of a table
             if "/move" in r.url: got.pop("prefs", None)  # their own settings, to who has the link
             extra = set(got) - {"status", "title", "host", "watch", "code", "error", "back", "seat", "sides"} | set(got.get("back") or {}) - {"stack", "cents"}
+            if got.get("status") == "declined":  # why, and for how long: only to who was declined or removed
+                extra = extra - {"refused"} | set(got.get("refused") or {}) - {"why", "left"}
         except Exception:
             return  # the page moved on before the body was read
         if extra:
@@ -272,7 +274,7 @@ class Player:
                 x, y = box["x"] + box["width"] * .3, box["y"] + box["height"] * .45
                 await (self.page.touchscreen.tap(x, y) if self.view is PHONE else self.page.mouse.click(x, y))
                 await asyncio.sleep(.35)
-            await expect(self.page.locator(".pills .dr span")).to_have_text({"discard": "Throw it away", "split": "Split them", "pass": f"Pass {n}"}[pick["do"]] if pick else "Draw 2" if n == 2 else "Draw 1 face up")
+            await expect(self.page.locator(".pills .dr span")).to_have_text({"discard": "Throw it away", "split": "Split them", "pass": re.compile(rf"^Pass {n} to \S")}[pick["do"]] if pick else "Draw 2" if n == 2 else "Draw 1 face up")
             await self.page.locator(".pills .dr").click()
         else:
             await self.page.locator(".pills .swap").click()
