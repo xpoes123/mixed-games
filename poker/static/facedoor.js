@@ -60,7 +60,7 @@ export function answer(send, a, ok, btn) {
   return run(send("openface_answer", { ask: a.ask, ok }).catch((e) => { tab?.close(); throw e; }), btn, null, REFUSED);
 }
 /** The terms in full, and Accept. Closed without an answer, the notice still waits. */
-const askYes = (send, s, a) => ask({ title: `Open-face with ${a.by.name}?`, body: askedWords(a, s.you.id), fields: [el("p", { class: "note" }, `${OVER}`)], ok: "Accept", no: ["No thanks", () => send("openface_answer", { ask: a.ask, ok: false })],
+const askYes = (send, s, a) => ask({ title: `Open-face with ${a.by.name}?`, body: askedWords(a, s.you.id), fields: [el("p", { class: "note" }, OVER)], ok: "Accept", no: ["No thanks", () => send("openface_answer", { ask: a.ask, ok: false })],
   onOk: async () => {
     const tab = openMatch();
     try { await send("openface_answer", { ask: a.ask, ok: true }); }
