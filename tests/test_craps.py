@@ -11,6 +11,8 @@ from poker.table import RESTART_GRACE, Table
 from test_flip_roll import send, view
 from test_gamelog import check_fields, replay
 from test_ledger import balanced, reload
+from test_privacy_hands import Referee
+from test_server_helpers import site, table as server_table
 from test_table import NOW, code, host, make, person
 
 
@@ -223,6 +225,7 @@ def test_a_limit_counts_what_lies_in_bets_and_the_other_way_round():
     p = person(t, 1)
     p.limit = 1030
     bet(t, 1, "pass", 20)
+    assert [view(t, person(t, i))["you"]["craps"]["left"] for i in (0, 1, 2)] == [None, 10, None]
     assert view(t, p)["you"]["craps"]["held"] == 20 and view(t, p)["you"]["craps"]["most"]["place"]["6"] == 10
     assert code(bet, t, 1, "place", 11, 6) == "own_limit"
     assert t._past_limit(p, 11) and not t._past_limit(p, 10) and t._can_pay(p) == p.stack + 10
@@ -311,6 +314,7 @@ def test_every_open_bet_goes_back_when_it_ends(monkeypatch, why):
         assert view(t)["craps"] is None and view(t)["you"]["craps"] is None and not any(k.startswith("craps") for k in view(t)["you"]["can"])
         assert code(send, t, person(t, 1), "craps_open", max_bet=5) == "illegal"
     elif why == "done":
+        t.done = {"at": NOW, "over": False, "paid": [], "next": None}
         t._end_game(NOW)
     else:
         t.close(NOW, "host")
@@ -399,3 +403,42 @@ def test_no_craps_for_bots_and_no_cents_after_it():
     t = table(max_bet=5)
     assert code(send, t, person(t, 1), "craps_open", max_bet=5) == "craps_open"
     assert code(host, t, "settings", cents=True) == "cents_late"
+
+
+# --- through the server ---
+
+def test_a_round_through_the_server_and_a_restart_in_the_middle(tmp_path):
+    db = tmp_path / "a.db"
+    referee = Referee()
+    with site(db) as s:
+        players = bank, a, b = server_table(s, 3)
+        page = s.http.get(f"/t/{bank.code}/craps")
+        assert page.status_code == 200 and "craps.js" in page.text and page.headers["cache-control"] == s.http.get(f"/t/{bank.code}").headers["cache-control"]
+        assert bank.do("craps_open", max_bet=20)["ok"]
+        a.wait(lambda m: m["craps"])
+        at = {"game": a.state["craps"]["game"], "roll": 0}
+        a.do("craps_bet", **at, bet="pass", amount=10)
+        b.do("craps_bet", **at, bet="place", number=6, amount=12)
+        assert bank.send("craps_roll", **at)["error"] == "not_your_turn"
+        shooter = next(p for p in players if p.id == p.state["craps"]["shooter"])
+        assert shooter is a
+        a.do("craps_roll", **at)
+        for p in players:
+            p.wait(lambda m: m["craps"]["last"])
+        was = [{**p.state["craps"], "deadline": 0, "from": 0} for p in players]
+        assert was[0] == was[1] == was[2]
+        held = [p.state["you"]["craps"]["held"] for p in players]
+        for p in players:
+            for text in p.got:
+                if text.startswith("{") and '"type"' in text[:200] and json.loads(text).get("type") == "state":
+                    referee.check_frame(text, None)
+            p.close()
+    with site(db) as s:
+        for p, before, n in zip(players, was, held):
+            p.site = s
+            p.open()
+            now = p.state["craps"]
+            assert {**now, "deadline": 0, "from": 0} == before and p.state["you"]["craps"]["held"] == n
+            assert sum(x["net"] for x in p.state["ledger"]) == 0
+        assert bank.do("craps_close", game=was[0]["game"], at_once=True)["ok"]
+        assert not s.room(bank.code).table.off_balance()

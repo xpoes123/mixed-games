@@ -14,7 +14,7 @@ const PLACE = { 2: "11 to 2", 3: "11 to 4", 4: "9 to 5", 5: "7 to 5", 6: "7 to 6
 const ODDS = { 2: "6 to 1", 3: "3 to 1", 4: "2 to 1", 5: "3 to 2", 6: "6 to 5", 8: "6 to 5", 9: "3 to 2", 10: "2 to 1", 11: "3 to 1", 12: "6 to 1" };
 const COST = [["Pass line", "1 to 1", "5.38"], ["Odds, behind it", "true odds", "nothing"], ["6 or 8", PLACE[6], "1.52"], ["5 or 9", PLACE[5], "4.00"], ["3 or 11", PLACE[3], "6.25"], ["4 or 10", PLACE[4], "6.67"], ["2 or 12", PLACE[2], "7.14"]];
 const CHIPS = [1, 5, 25, 100, 500, 1000, 5000, 25000, 100000];
-const WORDS = { craps_full: "The bank cannot cover more on that. Try another bet, or a smaller one.", illegal: "That bet is not possible now.", not_your_turn: "Somebody else has the dice.", own_limit: "Your own limit does not allow more. You can change it under your name in the ledger." };
+const WORDS = { craps_full: "The bank cannot cover more on that.", illegal: "That bet is not possible now.", not_your_turn: "Somebody else has the dice.", own_limit: "Your own limit does not allow more. You can change it under your name in the ledger." };
 
 const code = location.pathname.split("/")[2], root = document.getElementById("craps"), clock = makeClock();
 let s = null, shown = null, busy = 0, chip = null, off = false, want = {}, note = "", noted = 0, turn = false, mineBefore = false;
@@ -29,9 +29,9 @@ function spot(kind, n) {
   return { node, kind, n, price, has };
 }
 const numbers = NUMBERS.map((n) => spot("place", n)), pass = spot("pass"), odds = spot("odds"), puck = el("span", { class: "puck" }, "Point");
-const bank = el("p", { class: "bank" }), stage = el("div", { class: "stage ptable" }), said = el("p", { class: "said", "aria-live": "polite" }), help = el("p", { class: "help", role: "status" }), rail = el("div", { class: "rail", role: "group", "aria-label": "Chip to bet with" }), go = el("div", { class: "go" });
+const bank = el("p", { class: "bank" }), stage = el("div", { class: "stage ptable" }), said = el("p", { class: "said", "aria-live": "polite" }), help = el("p", { class: "help", role: "status" }), purse = el("p", { class: "purse" }), rail = el("div", { class: "rail", role: "group", "aria-label": "Chip to bet with" }), go = el("div", { class: "go" });
 stage.append(said);
-const board = el("div", { class: "cr" }, el("div", { class: "cloth" }, bank, stage, el("div", { class: "numbers" }, numbers.map((x) => x.node)), el("div", { class: "low" }, pass.node, odds.node)), help, rail, go);
+const board = el("div", { class: "cr" }, el("div", { class: "cloth" }, bank, stage, el("div", { class: "numbers" }, numbers.map((x) => x.node)), el("div", { class: "low" }, pass.node, odds.node)), help, el("div", { class: "chips" }, purse, rail), go);
 const door = el("div", { class: "crdoor" });
 const dice = mountDie({ stage, get calm() { return calm.matches; }, rushing: () => false, put: (e, x, y, r) => { e.style.transform = `translate(${x}px,${y}px) rotate(${r}deg)`; } });
 
@@ -46,6 +46,7 @@ function onState(next) {
   const before = s?.craps?.last?.roll, last = next.craps?.last, same = s?.craps?.game === next.craps?.game;
   s = next;
   if (!same) want = {};
+  if (!same || last?.roll !== before) note = ""; // it was about another moment
   if (last && same && s.craps && last.roll !== before && !document.hidden && !calm.matches) { // the dice first, then what came of them
     want = {};
     clearTimeout(busy);
@@ -83,8 +84,8 @@ function tap(kind, n) {
   const g = s.craps, k = key(kind, n);
   if (busy || !g || g.over || isBank() || s.you.watching) return;
   const has = want[k] ?? mine(kind, n), most = top(kind, n);
-  if (kind === "odds" && !mine("pass")) return say(g.point ? "Odds go behind a pass line bet, and that is made before there is a point." : "Odds come later: bet on the pass line, and wait for a point.");
-  if (kind === "odds" && !g.point) return say("Odds come later: first there must be a point.");
+  if (kind === "odds" && !mine("pass")) return say(g.point ? "Odds go behind a pass line bet, which is made before there is a point." : "Odds are a second bet behind the pass line, once there is a point.");
+  if (kind === "odds" && !g.point) return say("Odds are a second bet behind the pass line, once there is a point.");
   if (kind === "pass" && g.point) return say(has ? `This bet stays until ${g.point} or 7 comes.` : `The pass line opens again after the ${g.point} or a 7.`);
   if (chip === 0) { if (!has) return say("Nothing of yours lies there."); chip = null; return put(kind, n, k, 0); }
   const next = Math.min(has + chip, most ?? 0);
@@ -139,15 +140,17 @@ function helps(g, bet, idle, bankHere, dieMine) {
   if (bankHere) return g.closing ? "Closes after the next 7 that loses the line." : g.people.length ? `${g.people.map((p) => `${p.name} ${num(p.pass + p.odds + p.place.reduce((n, x) => n + x.amount, 0))}`).join(", ")}` : "Nobody has bet yet.";
   if (idle) return "You are watching. Betting needs a seat at the poker table.";
   if (g.closing && !bet) return "The bank closes after the next 7 that loses the line.";
-  if (!bet) return g.point ? `Tap a number: it wins when it comes before a 7. The pass line opens after this round.` : "Tap the pass line to begin. 7 wins, any other number becomes the point.";
-  if (!g.point) return bet.pass ? (dieMine ? "Roll. 7 wins, any other number becomes the point." : "7 wins, any other number becomes the point.") : "Your numbers win when they come. A 7 takes them.";
-  if (bet.pass) return `${g.point} before a 7 wins the line, a 7 first loses it.`;
+  if (!bet) return g.point ? "A chip goes where you tap. A number wins when it comes before a 7." : "A chip goes where you tap. Pass line: 7 wins, any other number becomes the point.";
+  if (!g.point) return bet.pass ? ("Pass line: 7 wins, any other number becomes the point.") : "Your numbers win when they come. A 7 takes them.";
+  if (bet.pass) return bet.odds ? `${g.point} before a 7 wins the line and the odds, a 7 first loses both.` : `${g.point} before a 7 wins the line. Odds: a second bet on the ${g.point}, pays ${ODDS[g.point]}.`;
   return "Your numbers win when they come. A 7 takes them.";
 }
 function drawRail(g, idle) {
-  rail.hidden = idle;
+  rail.parentNode.hidden = idle;
   if (idle) return;
-  const list = CHIPS.filter((n) => n <= g.max_bet).slice(-4), shape = list.join();
+  const { held, left } = s.you.craps;
+  text(purse, `${left === null ? "" : `You have ${num(left)} left to bet, `}${left === null ? "In bets: " : ""}${num(held)}${left === null ? "" : " in bets"}`);
+  const list = CHIPS.filter((n) => n <= g.max_bet).slice(num(g.max_bet).length > 5 ? -3 : -4), shape = list.join();
   if (chip === null || chip && !list.includes(chip)) chip = list.findLast((n) => n <= s.table.stakes.big_blind) || list[0];
   if (rail.shape !== shape) { rail.shape = shape; rail.replaceChildren(...list.map((n) => el("button", { type: "button", "data-n": n, "aria-label": `Bet with ${num(n)}`, onclick: () => { chip = n; draw(); } }, art.chip(n), num(n))), el("button", { type: "button", "data-n": 0, onclick: () => { chip = 0; draw(); if (me()) say("Tap a bet of yours to take it back."); } }, "Take back")); }
   for (const b of rail.children) b.setAttribute("aria-pressed", String(+b.dataset.n === chip));
@@ -163,8 +166,8 @@ function drawGo(g, dieMine) {
     go.replaceChildren(kind === "roll" ? button("", roll, "btn white wide") : kind === "wait" ? el("p") : el("div", { class: "bankside" }, g.people.length && !g.closing ? button("Close after a losing 7", close(false)) : "", button(g.people.length ? "Close now, bets go back" : "Close the craps table", close(true))));
   }
   const name = s.people.find((p) => p.id === g.shooter)?.name;
-  if (kind === "roll") { const b = go.firstChild, was = b.disabled; text(b, `Roll, ${secs} s`); b.disabled = off || wait; if (!mineBefore) snd.knock(0.5, 0.6); if (was && !b.disabled && document.activeElement === document.body) b.focus({ preventScroll: true }); }
-  if (kind === "wait") text(go.firstChild, g.shooter ? `${name || "Somebody"} rolls within ${secs} s` : "");
+  if (kind === "roll") { const b = go.firstChild, was = b.disabled; text(b, wait ? "Roll" : `Roll, ${secs} s`); b.disabled = off || wait; if (!mineBefore) snd.knock(0.5, 0.6); if (was && !b.disabled && document.activeElement === document.body) b.focus({ preventScroll: true }); }
+  if (kind === "wait") text(go.firstChild, g.shooter ? wait ? `${name || "Somebody"} has the dice` : `${name || "Somebody"} rolls within ${secs} s` : "");
   mineBefore = dieMine;
   if (g.deadline || wait) ticker = setTimeout(() => s.craps && !s.craps.over && !busy && draw(), 250);
 }
@@ -195,7 +198,7 @@ function drawDoor() {
     own.oninput = () => pick(own.value ? amount(own.value) : offer.usual);
     const start = button("Open as the bank", (e) => run(send("craps_open", { max_bet: size }), e.currentTarget, "", WORDS), "btn white wide");
     parts.push(el("div", {}, el("h2", {}, "Be the bank"), el("p", { class: "note" }, "The others bet against you, from their bankroll. The poker game goes on beside it, and no stack is touched.")),
-      el("div", {}, el("h3", {}, "Max bet"), el("div", { class: "sizes" }, quick), own), lose, el("p", { class: "note" }, "On average the bank keeps 1.5 to 7 of every 100 bet, and nothing of the odds. One evening can go either way."), start);
+      el("div", {}, el("h3", {}, "Max bet"), el("div", { class: "sizes" }, quick), own), lose, el("p", { class: "note" }, "On average the bank keeps 1.5 to 7 of every 100 bet, and nothing of the odds. One evening can go either way."), el("p", { class: "note" }, "You cannot leave open bets behind: close or leave in the middle of a round and they all go back, or let them play until a losing 7."), start);
     pick(size);
   }
   parts.push(el("a", { class: "btn wide link", href: `/t/${code}` }, "Back to the poker table"));
@@ -216,7 +219,7 @@ function showRules() {
     el("h3", {}, "What each bet pays, and costs you on average"),
     el("table", { class: "crprices" }, el("tr", {}, el("th", {}, "Bet"), el("th", {}, "Pays"), el("th", {}, "Of 100 you lose")), COST.map((r) => el("tr", {}, r.map((x) => el("td", {}, x))))),
     li("These are the payouts of a casino. The longer you play, the surer you lose.", "Odds go behind a pass line bet once there is a point, up to 3 times that bet. They pay 6 to 1 on 2 and 12, 3 to 1 on 3 and 11, 2 to 1 on 4 and 10, 3 to 2 on 5 and 9, 6 to 5 on 6 and 8.",
-      "A number wins each time it comes and stays up, until a 7 takes it. Numbers count on every roll, the come-out too.", `Wins are rounded down to ${s?.table.cents ? "a whole cent" : "a whole chip"}. The rest stays with the bank. On 6 and 8, bets of 6, 12 or 18 lose nothing that way.`),
+      "A number wins each time it comes and stays up, until a 7 takes it. Numbers count on every roll, the come-out too.", `Wins are rounded down to ${s?.table.cents ? "a whole cent" : "a whole chip"}. The rest stays with the bank. On 6 and 8 that is nothing for bets of 6, 12 or 18.`),
     el("h3", {}, "Money"), li("Bets and wins go to and from your bankroll, never your stack. The ledger shows them as craps. What lies in bets counts toward your own limit.", "The bank puts up 50 times the max bet and cannot lose more. No bet is taken that this does not cover. If it runs low, bets on numbers go back.",
       "You can take back odds and numbers any time, a pass line bet only before there is a point."),
     el("h3", {}, "The dice"), li("The server draws them at the moment of the roll, when no bet can be changed any more.", "Whoever has the dice has 25 seconds. Then they roll by themselves, and the next player has them.", "Leave the table, and your pass line bet with a point plays on. All else comes back. Lose the connection, and all bets stay.", "The bank can close at any time: every open bet goes back."),

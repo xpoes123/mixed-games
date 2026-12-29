@@ -27,7 +27,7 @@
 .cr .spot.next { border-color: #fff; box-shadow: 0 0 0 1.5px #fff; }
 @media (hover: hover) { .cr .spot:not([aria-disabled="true"]):hover { background: #ffffff18; } }
 .cr .spot:active:not([aria-disabled="true"]) { background: #ffffff26; }
-.cr .puck { position: absolute; top: -8px; left: -4px; padding: 3px 6px 2px; border-radius: 99px; background: #fff; color: #0d0e10; font-size: 11px; font-weight: 800; line-height: 1.1; box-shadow: 0 1px 3px #0008; }
+.cr .puck { position: absolute; top: -11px; left: -5px; padding: 3px 6px 2px; border-radius: 99px; background: #fff; color: #0d0e10; font-size: 11px; font-weight: 800; line-height: 1.1; box-shadow: 0 1px 3px #0008; }
 .cr .has { display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 13px; font-weight: 750; min-height: 0; }
 .cr .has svg { width: 22px; height: auto; display: block; overflow: visible; }
 .cr .numbers .on > small { display: none; } /* the bet stands where the price stood */
@@ -37,7 +37,9 @@
 .cr .low .spot { min-height: 48px; grid-auto-flow: column; justify-content: center; align-items: center; gap: 8px; }
 .cr .low .spot b { font-size: 16px; }
 .cr .help { grid-area: help; min-height: 40px; display: grid; place-content: center; text-align: center; font-weight: 600; line-height: 1.3; padding: 0 6px; }
-.cr .rail { grid-area: rail; display: flex; justify-content: center; gap: 4px; }
+.cr .chips { grid-area: rail; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.cr .purse { text-align: center; font-size: 13px; font-weight: 600; color: var(--muted); }
+.cr .rail { display: flex; justify-content: center; gap: 2px; }
 .cr .rail button { min-width: 48px; min-height: 48px; padding: 0 6px; border-radius: 8px; display: flex; align-items: center; justify-content: center; gap: 5px; font-weight: 700; color: var(--muted); }
 .cr .rail button:last-child { white-space: nowrap; }
 .cr .rail button svg { width: 24px; height: auto; overflow: visible; }

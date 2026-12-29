@@ -393,16 +393,17 @@ class CrapsTable:
         }
 
     def _craps_own(self, p) -> dict | None:
-        """For them alone, because it goes by their own limit. `held`: what lies in bets or stands behind the bank. `most`: how high each bet of theirs may be now. `offer`: what they could open with."""
+        """For them alone, because it goes by their own limit. `held`: what lies in bets or stands behind the bank. `left`: how much more their limit lets them bet, None without one. `most`: how high each bet of theirs may be now. `offer`: what they could open with."""
         if not self.craps_on:
             return None
         g, purse, held = self.craps_now, self._craps_purse(p), self._craps_held(p)
+        left = purse if p.limit else None
         if not g:
             big, top = self.stakes["big_blind"], self._craps_most(p)
             quick = [n for n in (big, 2 * big, 5 * big, 10 * big) if n <= top]
-            return {"held": 0, "most": None, "offer": top and {"most": top, "quick": quick or [top], "usual": quick[min(1, len(quick) - 1)] if quick else top, "times": FUND} or None}
+            return {"held": 0, "left": left, "most": None, "offer": top and {"most": top, "quick": quick or [top], "usual": quick[min(1, len(quick) - 1)] if quick else top, "times": FUND} or None}
         if g["bank"] == p.id:
-            return {"held": held, "most": None, "offer": None}
+            return {"held": held, "left": left, "most": None, "offer": None}
         mine, point = g["bets"].get(p.id, {}), g["point"]
         free = g["fund"] - need(g["bets"], point)
         line, spare = on_line(g["bets"], point), purse
@@ -416,4 +417,4 @@ class CrapsTable:
         if point and mine.get("pass"):
             had, (a, d) = mine.get("odds", 0), ODDS[point]
             odds = up(had, MOST_ODDS * mine["pass"], ((free + pays(ODDS[point], had) + 1) * d - 1) // a)
-        return {"held": held, "offer": None, "most": {"pass": None if point else up(mine.get("pass", 0), g["max_bet"], mine.get("pass", 0) + free), "odds": odds, "place": place}}
+        return {"held": held, "left": left, "offer": None, "most": {"pass": None if point else up(mine.get("pass", 0), g["max_bet"], mine.get("pass", 0) + free), "odds": odds, "place": place}}

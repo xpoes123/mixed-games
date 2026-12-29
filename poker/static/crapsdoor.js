@@ -9,7 +9,7 @@ export function crapsDoor() {
   return { node, update(s) {
     const g = open(s);
     node.hidden = !s.table.craps || !g && !!s.you.watching;
-    words.textContent = !g ? "Nobody is the bank. You could be." : g.bank === s.you.id ? "You are the bank" : `${g.bank_name} is the bank, max bet ${num(g.max_bet)}`;
+    words.textContent = !g ? "Nobody is the bank" : g.bank === s.you.id ? "You are the bank" : `${g.bank_name} is the bank, max bet ${num(g.max_bet)}`;
   } };
 }
 

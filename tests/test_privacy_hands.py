@@ -430,7 +430,7 @@ class Referee:
             assert all(set(x) - {"mine"} == ALLOWED_KEYS["line"] for x in m["ledger"])  # nothing of a bankroll, not even what came from one
             assert not any("yours" in (m[k] or {}) for k in ("flip", "run_twice", "choosing")) and not (m["house"] or {}).get("most") and not (m["house"] or {}).get("legal")
             assert not any("visible" in c for h in [m["hand"], *m["history"]] if h for p in h["players"] for c in p["cards"])
-        assert set(m["you"].get("craps") or {}) <= {"held", "most", "offer"}
+        assert set(m["you"].get("craps") or {}) <= {"held", "left", "most", "offer"}
         if c := m["craps"]:
             assert set(c) == ALLOWED_KEYS["craps"] and all(set(x) == ALLOWED_KEYS["craps_person"] for x in c["people"]) and set(c["last"] or ALLOWED_KEYS["craps_last"]) == ALLOWED_KEYS["craps_last"] and set(c["over"] or {"why", "net", "back"}) == {"why", "net", "back"}
             assert not c["last"] or c["last"]["roll"] == c["roll"] - 1

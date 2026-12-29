@@ -962,7 +962,7 @@ function ledgerView(send, now, log) {
   const row = (first) => {
     if (first.mine) return mineRow();
     let r;
-    const cells = [el("th", { scope: "row" }), el("td"), el("td"), el("td")], name = el("span"), joined = el("div"), craps = el("small", { class: "bk", title: "Won or lost at craps. It is counted in Bought in, as chips taken away or brought." }), side = el("small", { class: "bk", title: "Paid from the bankroll for side games and rounds with a bank. It is part of Bought in." });
+    const cells = [el("th", { scope: "row" }), el("td"), el("td"), el("td")], name = el("span"), joined = el("div"), craps = el("div", { class: "note", title: "Won or lost at craps. It is counted in Bought in, as chips taken away or brought." }), side = el("small", { class: "bk", title: "Paid from the bankroll for side games and rounds with a bank. It is part of Bought in." });
     const same = button("Same person as…", () => askSame(send, now(), r), "sub"), anew = button("", () => askAnew(send, now().comes_back.find((x) => x.line === r.person), r), "sub");
     cells[0].append(name, joined);
     return { node: el("tr", {}, cells), set(next) {

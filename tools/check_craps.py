@@ -22,7 +22,7 @@ if(document.documentElement.scrollWidth>W+1)E.push('wider than the page');
 const scope=document.querySelector('dialog[open]')||document.querySelector('#craps');
 for(const e of scope.querySelectorAll('button,a,input')){if(!vis(e))continue;const r=box(e);if(r.height<43.5||r.width<43.5)if(!e.matches('header a.turn'))E.push('small to hit: '+name(e)+' '+Math.round(r.width)+'x'+Math.round(r.height));
  if(!e.closest('dialog,.crdoor')&&(r.top<-1||r.left<-1||r.right>W+1||r.bottom>H+1))E.push('outside: '+name(e))}
-const L=[...scope.querySelectorAll('header a,header h1,header button,.bank,.said,.spot,.help,.rail button,.go button,.go p')].filter(e=>vis(e)&&e.textContent.trim());
+const L=[...scope.querySelectorAll('header a,header h1,header button,.bank,.said,.spot,.help,.purse,.rail button,.go button,.go p')].filter(e=>vis(e)&&e.textContent.trim());
 for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++)if(!L[i].contains(L[j])&&!L[j].contains(L[i])&&hit(box(L[i]),box(L[j])))E.push('on each other: '+name(L[i])+' and '+name(L[j]));
 for(const e of scope.querySelectorAll('.spot b,.spot small,.has,.btn,.rail button,.bank,.help,.said')){if(!vis(e)||!e.textContent)continue;if(e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).display!='inline')E.push('cut off: '+name(e));const f=parseFloat(getComputedStyle(e).fontSize);if(f<11.5)E.push('small words: '+name(e)+' '+f)}
 for(const x of scope.querySelectorAll('.spot')){const r=box(x);for(const c of x.children){if(c.className=='puck'||!c.textContent||!vis(c))continue;const q=box(c);if(q.left<r.left-1||q.right>r.right+1||q.top<r.top-1||q.bottom>r.bottom+1)E.push('out of its box: '+name(c))}
@@ -51,7 +51,7 @@ class Desk:
     def now(self): return self.zero + time.time() - self.begin
 
     def page(self, i, path="/craps"):
-        ctx = self.b.new_context(viewport={"width": self.w, "height": self.h}, device_scale_factor=2 if self.w < 900 else 1, has_touch=self.w < 900)
+        ctx = self.b.new_context(viewport={"width": self.w, "height": self.h}, device_scale_factor=2 if self.w < 900 else 1, has_touch=self.w < 900, reduced_motion="reduce" if i == 2 else "no-preference")  # the second player wants no movement
         ctx.add_init_script("document.addEventListener('securitypolicyviolation',e=>console.error('CSP '+e.violatedDirective))")
         g = ctx.new_page()
         g.me, g.sock, g.sent, g.touch = i, None, [], self.w < 900
@@ -142,10 +142,12 @@ def play(pw, size, out):
     tap(a, number(2)); tap(b, '.rail [data-n="1"]'); tap(b, number(6)); tap(b, '.rail [data-n="5"]'); tap(b, number(6)); tap(b, '.spot[aria-label^="Pass"]')
     d.need(t.craps_game["bets"][d.ids[2]] == {"place": {"6": 6}, "pass": 5}, "the bets of the second player are not what was pressed")
     tap(a, '.spot[aria-label^="Odds"]')
-    d.need("Odds come later" in a.locator(".help").inner_text(), "nothing says why odds cannot be bet yet")
+    d.need("once there is a point" in a.locator(".help").inner_text(), "nothing says why odds cannot be bet yet")
     d.look(out, "3-bets")
     d.need(a.locator(".go .btn").count() == 1 and not b.locator(".go .btn").count() and "Leo" in b.locator(".go").inner_text(), "it is not clear who rolls")
-    d.need(re.search(r"Roll, \d+ s", a.locator(".go").inner_text()), "the button does not say how long")
+    d.need(re.search(r"Roll, 2[0-5] s", a.locator(".go").inner_text()), "the button does not say how long")
+
+    keys = size == "laptop"
 
     def roll(*dice):
         g = t.craps_now
@@ -153,14 +155,18 @@ def play(pw, size, out):
         shooter.wait_for_timeout(max(0, (g["from"] - d.now) * 1000) + 400)
         d.dice[:] = dice
         n = g["roll"]
-        tap(shooter, ".go .btn")
+        shooter.keyboard.press("r") if keys else tap(shooter, ".go .btn")
+        shooter.wait_for_timeout(150)
         d.need(t.craps_game["roll"] == n + 1, "the button did not roll")
         d.need(not t.off_balance(), "the ledger is off")
     roll(1, 3)
     a.wait_for_timeout(300)
     d.need(not a.locator(".said").inner_text(), "the page tells the roll before the dice have stopped")
+    d.need("4 is the point" in b.locator(".said").inner_text() and not b.evaluate("document.getAnimations().length"), "without movement the roll is not there at once")
     a.wait_for_timeout(1300)
     d.need("4 is the point" in a.locator(".said").inner_text() and a.locator(".puck").count() == 1, "the point is not shown")
+    d.need("a second bet on the 4, pays 2 to 1" in a.locator(".help").inner_text(), "the help line is still about the moment before the roll")
+    d.need("In bets: 20" == a.locator(".purse").inner_text() and "You have 89 left to bet, 11 in bets" == b.locator(".purse").inner_text() and not bank.locator(".purse").is_visible(), "what is left to bet with is wrong")
     d.look(out, "4-point")
     for _ in range(9): tap(a, '.spot[aria-label^="Odds"]')
     d.need(t.craps_game["bets"][d.ids[1]]["odds"] == 45, "odds do not stop at three times the line")
@@ -198,7 +204,15 @@ def play(pw, size, out):
     d.call(d.ids[0], {"type": "craps_open", "max_bet": 10}); d.push(); p.wait_for_timeout(400)
     d.need("opened a craps table" in p.locator("body").inner_text(), "no notice at the poker table")
     p.screenshot(path=str(out / f"{size}-11-notice.png"))
-    d.close()
+    p.keyboard.press("Escape"); p.evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent.trim().startsWith('Games')&&b.closest('nav,header,.top,#panel'))?.click()"); p.wait_for_timeout(500)
+    row = p.locator("a[href$='/craps']")
+    d.need(row.count() == 1 and "max bet 10" in row.inner_text(), "Games does not show the craps table")
+    if row.count(): row.scroll_into_view_if_needed(); d.need(row.bounding_box()["height"] >= 43.5, "the line under Games is small to hit")
+    p.screenshot(path=str(out / f"{size}-14-games.png"))
+    p.evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent.trim().startsWith('Ledger')&&b.closest('nav,header,.top,#panel'))?.click()"); p.wait_for_timeout(500)
+    d.need("at craps" in p.locator("#panel").inner_text(), "the ledger does not say what craps did")
+    p.screenshot(path=str(out / f"{size}-15-ledger.png"))
+    d.close(); first = d.bad
     # hundredths, amounts as long as they get, and somebody who watches the dice go by themselves
     d = Desk(pw, size, cents=True)
     d.call(d.ids[0], {"type": "craps_open", "max_bet": 199999})
@@ -209,8 +223,13 @@ def play(pw, size, out):
     d.t.command(d.t.host, {"type": "settings", "craps": False}, d.now); d.push()
     d.need("switched craps off" in a.locator("#craps").inner_text(), "the page does not say that craps is off")
     d.look(out, "13-off")
-    d.close()
-    return d.bad
+    d.close(); bad = d.bad
+    d = Desk(pw, size)
+    d.call(d.ids[0], {"type": "craps_open", "max_bet": 100000})
+    a = d.page(1)
+    for bet, n in (("pass", None), ("place", 6), ("place", 12)): d.call(d.ids[1], {"type": "craps_bet", "game": d.t.craps_game["id"], "roll": 0, "bet": bet, "number": n, "amount": 100000})
+    d.push(); d.look(out, "16-large"); d.close()
+    return first + bad + d.bad
 
 
 if __name__ == "__main__":
