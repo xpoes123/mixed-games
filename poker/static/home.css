@@ -44,9 +44,9 @@
   .pair2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-self: start; }
 
   /* Nobody plays: only tonight's table. The first time it asks for a name. */
-  .asks { position: absolute; left: 50%; bottom: 0; translate: -50% 50%; width: 208px; }
-  .asks input:not([type=checkbox]) { height: 52px; background: #fff; color: #120e0b; text-align: center; font-size: 17px; box-shadow: 0 3px 10px #0007; } .asks input::placeholder { color: #645b52; }
-  .asks input:focus-visible { outline: 3px solid #ff6a72; }
+  .yourname { position: absolute; left: 50%; bottom: 0; translate: -50% 50%; width: 208px; }
+  .yourname input:not([type=checkbox]) { height: 52px; background: #fff; color: #120e0b; text-align: center; font-size: 17px; box-shadow: 0 3px 10px #0007; } .yourname input::placeholder { color: #645b52; }
+  .yourname input:focus-visible { outline: 3px solid #ff6a72; }
   &.one { align-content: center !important; gap: 40px !important; }
   &.one .new { height: 208px; margin-top: 0; } &.first .new .in { padding-bottom: 20px; }
 
@@ -59,7 +59,7 @@
     .pair2 .btn { min-height: 56px; font-size: 17px; }
     &.one { gap: 48px !important; } &.one :is(.tables, .under) { grid-template-columns: minmax(0, 1fr); } &.one .tables { width: 672px; margin: auto !important; } &.one .under { width: 672px; margin: 0 auto !important; gap: 24px; } &.first .under { width: 384px; }
     &.one .new { height: 336px; } &.one .new:not(.long) h1 { font-size: 40px; } &.one .new .in { gap: 0 32px; } &.one .chip { width: 144px; height: 147px; }
-    .asks { width: 256px; } .asks input:not([type=checkbox]) { height: 60px; }
+    .yourname { width: 256px; } .yourname input:not([type=checkbox]) { height: 60px; }
   }
   /* a tablet held up: beside each other they would be circles */
   @media (min-width: 800px) and (max-width: 1023px) and (min-height: 500px) {
