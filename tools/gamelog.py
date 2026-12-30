@@ -38,7 +38,7 @@ def replay(events):
     raked = 0
     side = {}  # person -> how much of what they brought paid for side games and the bank
     beside = {}  # game -> person -> what it has done to their line
-    bets, point = None, None  # the craps table that is open
+    bets, point, made, on = None, None, [], []  # the craps table that is open. No bets: one from a version with other rules, taken as it was
     aside = {}  # person -> chips set aside for a side game. Not in their stack; a line in `gone` has them in it
 
     def check(ok, what):
@@ -60,9 +60,7 @@ def replay(events):
             if old in nets:
                 nets[new] = nets.get(new, 0) + nets.pop(old)
         if bets and old in bets:
-            mine, theirs = bets.pop(old), bets.get(new, {})
-            place = {k: mine.get("place", {}).get(k, 0) + theirs.get("place", {}).get(k, 0) for k in {**mine.get("place", {}), **theirs.get("place", {})}}
-            bets[new] = {**{k: mine.get(k, 0) + theirs.get(k, 0) for k in ("pass", "odds")}, "place": place}
+            bets[new] = craps.together(bets.pop(old), bets.get(new, {}))
 
     def total():
         return sum(p["stack"] + aside.get(x, 0) - p["bought_in"] for x, p in people.items()) + sum(g["stack"] - g["bought_in"] for g in gone)
@@ -70,6 +68,8 @@ def replay(events):
     for e in events:
         kind = e["event"]
         check(e["seq"] == last + 1, "events are missing before this one")
+        if not bets:
+            point, made = None, []  # the next bet at craps begins with a come-out
         last = e["seq"]
         if kind == "snapshot":
             people = {p["person"]: dict(p) for p in e["people"]}
@@ -124,30 +124,32 @@ def replay(events):
             check(all(x["net"] == x["points"] * e["point"] for x in e["players"]), "points of an open-face match were not paid as they should be")
             pay("openface", e["players"])
         elif kind == "craps_open":
-            bets, point = {}, None
+            bets, point, made, on = {} if e.get("rules") == craps.RULES else None, None, [], []
+        elif kind == "craps_on":
+            on = [*on, e["person"]] if e["on"] else [x for x in on if x != e["person"]]
         elif kind == "craps_bet" and bets is not None:
             mine = bets.setdefault(e["person"], {})
-            (mine.setdefault("place", {}) if e["bet"] == "place" else mine)[str(e["number"]) if e["bet"] == "place" else e["bet"]] = e["amount"]
-            if not craps.total(mine):
+            check(craps.cap(e["bet"], e["number"], mine, point, made, e["amount"] * craps.BONUS_PART) is not None, "a craps bet that was not possible then")
+            where, key = craps.place_of(mine, e["bet"], e["number"])
+            where[key] = e["amount"]
+            if mine := craps.tidy(mine):
+                bets[e["person"]] = mine
+            else:
                 del bets[e["person"]]
-            if not bets:
-                point = None
-        elif kind == "craps_left" and bets is not None:
-            mine = bets.pop(e["person"])
-            check(e["stays"] == (mine.get("pass", 0) if point else 0), "a craps bet was lost or kept when somebody left")
-            if e["stays"]:
-                bets[e["person"]] = {"pass": e["stays"]}
-            if not bets:
-                point = None
+        elif kind == "craps_left":
+            on = [x for x in on if x != e["person"]]
+            if bets is not None:
+                stays = craps.kept(bets.pop(e["person"], {}), point, made)
+                check(e["stays"] == craps.total(stays), "a craps bet was lost or kept when somebody left")
+                if stays:
+                    bets[e["person"]] = stays
         elif kind == "craps_roll":
             if bets is not None:  # the same throw, worked out again
                 check(point == e["was"], "another point than before")
-                results, bets, point, _ = craps.throw(bets, point, tuple(e["dice"]))
-                check({who: sum(won.values()) for who, won in results.items()} == {x["person"]: x["net"] for x in e["players"]}, "a craps bet was not paid as it should be")
+                results, bets, point, _, made = craps.throw(bets, point, tuple(e["dice"]), on, made)
+                check({who: craps.net_of(x) for who, x in results.items()} == {x["person"]: x["net"] for x in e["players"]}, "a craps bet was not paid as it should be")
                 if e["back"]:
-                    bets = {who: rest for who, b in bets.items() if (rest := {k: n for k, n in b.items() if k != "place"})}
-                if not bets:
-                    point = None
+                    bets = craps.given_back(bets)
             pay("craps", [*e["players"], {"person": e["bank"], "net": e["bank_net"]}])
         elif kind == "craps_end":
             check(bets is None or {x["person"]: x["amount"] for x in e["back"]} == {who: craps.total(b) for who, b in bets.items()}, "other bets came back than were open at craps")

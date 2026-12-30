@@ -6,7 +6,7 @@ from fractions import Fraction
 import pytest
 
 from poker import craps
-from poker.craps import FUND, NUMBERS, WAYS
+from poker.craps import BONUS, FUND, HARD, NUMBERS, WAYS
 from poker.table import RESTART_GRACE, Table
 from test_flip_roll import send, view
 from test_gamelog import check_fields, replay
@@ -38,6 +38,23 @@ def bet(t, i, bet, amount, number=None, now=NOW, **over):
     send(t, person(t, i), "craps_bet", now, **{"game": g(t)["id"], "roll": g(t)["roll"], "bet": bet, "number": number, "amount": amount, **over})
 
 
+def bets(t, i, *some, now=NOW):
+    """Several at once: (bet, amount) or (bet, number, amount)."""
+    send(t, person(t, i), "craps_bets", now, game=g(t)["id"], roll=g(t)["roll"], bets=[{"bet": x[0], "amount": x[-1], **({"number": x[1]} if len(x) == 3 else {})} for x in some])
+
+
+def on(t, i, yes=True, now=NOW):
+    send(t, person(t, i), "craps_on", now, on=yes)
+
+
+def table_of(t, i):
+    return g(t)["bets"].get(person(t, i).id, {})
+
+
+def last_of(t, i):
+    return next(({k: x[k] for k in ("won", "lost", "back") if x[k]} for x in g(t)["last"]["people"] if x["person"] == person(t, i).id), None)
+
+
 def roll(t, now=None):
     """By who has the dice, as soon as they may."""
     now = g(t)["from"] if now is None else now
@@ -58,38 +75,157 @@ def good(t):
 
 # --- rules and prices ---
 
-def test_what_each_bet_costs_exactly():
-    e = craps.edges()
-    assert e["odds"] == 0 and all(Fraction(*craps.ODDS[n]) == Fraction(6, WAYS[n]) for n in NUMBERS)
-    assert e == {"pass": Fraction(-100) * (2 * Fraction(6, 36) + 2 * sum(Fraction(WAYS[n] ** 2, 36 * (WAYS[n] + 6)) for n in NUMBERS) - 1), "odds": 0,
-                 2: Fraction(50, 7), 12: Fraction(50, 7), 3: Fraction(25, 4), 11: Fraction(25, 4), 4: Fraction(20, 3), 10: Fraction(20, 3), 5: 4, 9: 4, 6: Fraction(50, 33), 8: Fraction(50, 33)}
-    assert craps.EDGE["pass"] == 5.38
+ALL36 = [(a, b) for a in range(1, 7) for b in range(1, 7)]
+
+
+def played(b, point):
+    """What the bank keeps of this until it is decided, in percent, by `throw` itself over all 36 dice from each state it can come to. A bet that is on goes on as if the point stayed, only the line asks for it."""
+    seen, line, bonus = {}, "pass" in b, set(b) & set(BONUS)
+
+    def worth(b, point, made):
+        key = (point, tuple(made), json.dumps(b, sort_keys=True))
+        if key not in seen:
+            sure, same = Fraction(0), 0
+            for d in ALL36:
+                results, rest, p, _, m = craps.throw({"a": b}, point, d, {"a"}, made)
+                state = (p if line else point, tuple(m) if bonus else (), json.dumps(rest.get("a"), sort_keys=True))
+                if results:
+                    sure += craps.net_of(results["a"])  # decided: a number that won would only begin again
+                elif state == key:
+                    same += 1
+                else:
+                    sure += worth(rest["a"], state[0], list(state[1]))
+            seen[key] = sure / (36 - same)
+        return seen[key]
+
+    return -100 * worth(b, point, []) / craps.total(b)
+
+
+def test_the_bank_has_an_edge_on_every_bet_but_the_odds():
+    """Worked out twice: from the chances, and by playing `throw` itself over all dice. No bet is even or better for the player, the odds are exactly even."""
+    e, whole = craps.edges(), 60  # no win of 60 is rounded
+    assert e.pop("odds") == 0 and all(Fraction(*craps.ODDS[n]) == Fraction(6, WAYS[n]) for n in NUMBERS)
+    assert all(x > 0 for x in e.values()) and set(e) == {"pass", "come", "field", "seven", *NUMBERS, *BONUS, *(f"hard{n}" for n in HARD)}
+    assert e["pass"] == e["come"] == Fraction(-100) * (2 * Fraction(6, 36) + 2 * sum(Fraction(WAYS[n] ** 2, 36 * (WAYS[n] + 6)) for n in NUMBERS) - 1)
+    assert {k: round(float(x), 2) for k, x in e.items()} == {
+        "pass": 5.38, "come": 5.38, 6: 1.52, 8: 1.52, 5: 4.0, 9: 4.0, 4: 6.67, 10: 6.67, 3: 6.25, 11: 6.25, 2: 7.14, 12: 7.14, "field": 5.56, "hard4": 11.11, "hard10": 11.11, "hard6": 9.09, "hard8": 9.09,
+        "seven": 16.67, "small": 7.76, "tall": 7.76, "all": 7.46}
+    for k in ("pass", "seven", *BONUS):
+        assert played({k: whole}, None) == e[k], k
+    for k in ("come", "field"):
+        assert played({k: whole}, 4) == e[k], k
+    for n in NUMBERS:
+        assert played({"place": {str(n): whole}}, 4) == e[n]
+    for n in HARD:
+        assert played({"hard": {str(n): whole}}, 4) == e[f"hard{n}"]
+    # A come bet with odds is worth the same in chips as without: the odds cost nothing, off or on.
+    for n in NUMBERS:
+        both, alone = ({"comes": {str(n): {"bet": whole, **x}}} for x in ({"odds": 3 * whole}, {}))
+        assert played(both, 4) * 4 == played(alone, 4)
+
+
+def test_rounding_never_favours_the_player():
+    rates = [craps.LINE, craps.SEVEN, *craps.PLACE.values(), *craps.ODDS.values(), *craps.FIELD.values(), *HARD.values(), *BONUS.values()]
+    assert all(craps.pays(r, n) == Fraction(*r) * n // 1 <= Fraction(*r) * n for r in rates for n in range(500))
 
 
 def test_a_long_game_costs_what_the_rules_say():
-    rng, lost, decided, point = random.Random(5), dict.fromkeys(["pass", "6", "4"], 0), dict.fromkeys(["pass", "6", "4"], 0), None
+    rng, point, made = random.Random(5), None, []
+    stake = {"pass": 100, "come": 100, "field": 100, "seven": 100, "place": {"6": 600, "4": 500}, "hard": {"8": 100}}
+    lost, decided = dict.fromkeys(["pass", "field", "seven", "6", "4", "8"], 0), dict.fromkeys(["pass", "field", "seven", "6", "4", "8"], 0)
     for _ in range(300_000):
-        bets = {"a": {"pass": 100, "place": {"6": 600, "4": 500}}}
-        results, _, point, _ = craps.throw(bets, point, (rng.randint(1, 6), rng.randint(1, 6)))
-        for k, n in results.get("a", {}).items():
-            lost[k] -= n
-            decided[k] += {"pass": 100, "6": 600, "4": 500}[k]
+        b = {k: x for k, x in stake.items() if k != "come" or point}
+        results, _, point, _, made = craps.throw({"a": b}, point, (rng.randint(1, 6), rng.randint(1, 6)), {"a"}, made)
+        for what, sign in (("won", -1), ("lost", 1)):
+            r = results["a"][what]
+            for k, n, own in [(k, r[k], stake[k]) for k in ("pass", "field", "seven") if k in r] + [(k, n, stake[w][k]) for w in ("place", "hard") for k, n in r.get(w, {}).items()]:
+                lost[k] += sign * n
+                decided[k] += own
     for k in lost:
-        assert 100 * lost[k] / decided[k] == pytest.approx(craps.EDGE[k], abs=1.2)
+        assert 100 * lost[k] / decided[k] == pytest.approx(craps.EDGE["hard8" if k == "8" else k], abs=2.5)
+
+
+def one(b, point, two, on=("a",), made=()):
+    results, rest, p, out, m = craps.throw({"a": b}, point, two, on, made)
+    return {k: x for k, x in results.get("a", {}).items() if x}, rest.get("a", {}), p, out, m
 
 
 def test_seven_wins_the_come_out_and_every_other_number_is_a_point():
-    mine = {"a": {"pass": 10, "place": {"6": 12}}}
-    assert craps.throw(mine, None, (3, 4)) == ({"a": {"pass": 10, "6": -12}}, {}, None, False)
+    assert one({"pass": 10, "place": {"6": 12}}, None, (3, 4)) == ({"won": {"pass": 10}, "lost": {"place": {"6": 12}}}, {}, None, False, [])
     for n in NUMBERS:
         two = (max(1, n - 6), n - max(1, n - 6))
-        results, rest, point, out = craps.throw({"a": {"pass": 10}}, None, two)
-        assert (results, rest, point, out) == ({}, {"a": {"pass": 10}}, n, False)
+        assert one({"pass": 10}, None, two) == ({}, {"pass": 10}, n, False, [n])
         rate = craps.ODDS[n]
-        assert craps.throw({"a": {"pass": 10, "odds": 30}}, n, two) == ({"a": {"pass": 10, "odds": 30 * rate[0] // rate[1]}}, {}, None, False)
-        assert craps.throw({"a": {"pass": 10, "odds": 30}}, n, (3, 4)) == ({"a": {"pass": -10, "odds": -30}}, {}, None, True)
+        assert one({"pass": 10, "odds": 30}, n, two) == ({"won": {"pass": 10, "odds": 30 * rate[0] // rate[1]}}, {}, None, False, [n])
+        assert one({"pass": 10, "odds": 30}, n, (3, 4)) == ({"lost": {"pass": 10, "odds": 30}}, {}, None, True, [])
         a, b = craps.PLACE[n]
-        assert craps.throw({"a": {"place": {str(n): 7}}}, None, two)[:2] == ({"a": {str(n): 7 * a // b}}, {"a": {"place": {str(n): 7}}})  # rounded down, and it stays up
+        assert one({"place": {str(n): 7}}, 5, two)[:2] == ({"won": {"place": {str(n): 7 * a // b}}}, {"place": {str(n): 7}})  # rounded down, and it stays up
+
+
+def test_what_is_off_neither_wins_nor_loses():
+    mine = {"place": {"4": 10, "6": 12}, "hard": {"4": 5}, "comes": {"4": {"bet": 10, "odds": 30}, "5": {"bet": 10}}}
+    assert one(mine, None, (3, 4), on=()) == ({"lost": {"comes": {"4": {"bet": 10}, "5": {"bet": 10}}}, "back": {"comes": {"4": {"odds": 30}}}}, {"place": {"4": 10, "6": 12}, "hard": {"4": 5}}, None, False, [])
+    assert one(mine, None, (2, 2), on=())[:2] == ({"won": {"comes": {"4": {"bet": 10}}}, "back": {"comes": {"4": {"odds": 30}}}}, {"place": {"4": 10, "6": 12}, "hard": {"4": 5}, "comes": {"5": {"bet": 10}}})
+    assert one(mine, None, (1, 3), on=())[1]["hard"] == {"4": 5}
+    assert one(mine, None, (3, 4))[1] == {} and "back" not in one(mine, None, (3, 4))[0]
+    assert one(mine, None, (2, 2))[0] == {"won": {"place": {"4": 18}, "hard": {"4": 35}, "comes": {"4": {"bet": 10, "odds": 60}}}}
+    assert one(mine, 9, (2, 2), on=()) == one(mine, 9, (2, 2)), "with a point everything is on"
+
+
+def test_a_come_bet_moves_to_its_number():
+    assert one({"come": 10}, 4, (3, 4)) == ({"won": {"come": 10}}, {}, None, True, [])
+    assert one({"come": 10, "comes": {"6": {"bet": 5, "odds": 10}}}, 4, (3, 3))[:2] == ({"won": {"comes": {"6": {"bet": 5, "odds": 12}}}}, {"comes": {"6": {"bet": 10}}})  # the old one is paid, the new one takes its place
+    assert one({"come": 10}, 4, (2, 2))[1:3] == ({"comes": {"4": {"bet": 10}}}, None)
+
+
+def test_the_bets_for_one_roll_and_the_hardways():
+    for d in ALL36:
+        n = sum(d)
+        won = one({"field": 10}, 4, d)
+        assert won[:2] == ({"won": {"field": 20 if n in (2, 12) else 10}} if n not in (5, 6, 7, 8) else {"lost": {"field": 10}}, {})
+        assert one({"seven": 10}, None, d, on=())[:2] == ({"won": {"seven": 40}} if n == 7 else {"lost": {"seven": 10}}, {})
+        for k, rate in HARD.items():
+            r, rest = one({"hard": {str(k): 10}}, 5, d)[:2]
+            want = {"won": {"hard": {str(k): 10 * rate[0]}}} if n == k and d[0] == d[1] else {"lost": {"hard": {str(k): 10}}} if n in (k, 7) else {}
+            assert r == want and bool(rest) == ("lost" not in want)
+
+
+def test_the_bonus_bets_need_every_number_before_a_seven():
+    b, made, point = {"small": 1, "tall": 2, "all": 3}, [], None
+    for n in (2, 3, 4, 5, 4, 12, 11, 10, 9):
+        r, b, point, _, made = one(b, point, (max(1, n - 6), n - max(1, n - 6)), (), made)
+        assert not r
+    r, b, point, _, made = one(b, point, (3, 3), (), made)
+    assert r == {"won": {"small": 34}} and b == {"tall": 2, "all": 3}
+    r, b, point, _, made = one(b, point, (2, 6), (), made)
+    assert r == {"won": {"tall": 68, "all": 525}} and not b
+    for p in (None, 6):
+        assert one({"all": 3, "small": 1}, p, (3, 4), (), [2, 3])[0] == {"lost": {"all": 3, "small": 1}}
+
+
+def test_need_is_enough_for_any_dice_to_come():
+    """`needs` looks at one throw for each total. Whatever comes, and whatever comes after that, the bank can pay it."""
+    rng = random.Random(11)
+    full = lambda m, p: {"pass": m, "come": m, **({"odds": 3 * m} if p else {}), "place": {str(n): m for n in NUMBERS}, "field": m, "seven": m, "hard": {str(n): m for n in HARD}, **{k: max(1, m // 10) for k in BONUS}}  # noqa: E731
+    for m in (20, 100, 500):
+        two = [craps.need({"a": full(m, p), "b": full(m, p)}, p) / m for p in (*NUMBERS, None)]
+        assert 100 < max(two) < 109 < FUND
+    for _ in range(1500):
+        point, made, bets = rng.choice([None, *NUMBERS]), [], {}
+        for who in "ab":
+            b = full(rng.choice([1, 7, 20]), point)
+            b["comes"] = {str(n): {"bet": 7, "odds": rng.choice([0, 7, 21])} for n in rng.sample(NUMBERS, rng.randint(0, 6))}
+            bets[who] = craps.tidy({k: b[k] for k in b if rng.random() < .6})
+        bets = {k: b for k, b in bets.items() if b}
+        fund = craps.need(bets, point) if bets else 0
+        for _ in range(60):
+            if not bets:
+                break
+            results, bets, point, _, made = craps.throw(bets, point, rng.choice(ALL36), rng.choice([(), ("a",)]), made)
+            fund -= sum(craps.net_of(x) for x in results.values())
+            if bets and craps.need(bets, point) > fund:
+                bets = craps.given_back(bets)
+            assert fund >= (craps.need(bets, point) if bets else 0)
 
 
 # --- a round ---
@@ -112,11 +248,16 @@ def test_a_round_from_the_first_bet_to_the_seven(monkeypatch):
     assert net(t, 2) == 14 and g(t)["bets"][person(t, 2).id]["place"] == {"6": 12}
     roll(t)
     assert net(t, 1) == 10 + 60 and net(t, 2) == 34 and net(t, 0) == -104 and g(t)["point"] is None
-    assert g(t)["shooter"] == person(t, 2).id  # the shooter has no bet left
+    assert g(t)["shooter"] is None and g(t)["deadline"] is None and table_of(t, 2) == {"place": {"6": 12}}  # only bets that are off
+    assert code(send, t, person(t, 1), "craps_roll", g(t)["from"] + 1, game=g(t)["id"], roll=g(t)["roll"]) == "not_your_turn"
+    bet(t, 2, "pass", 20)
+    assert g(t)["shooter"] == person(t, 1).id  # still theirs, until a seven-out
     bet(t, 1, "pass", 20)
-    roll(t)  # 7 on the come-out: the line wins, the numbers lose, and the dice stay
-    assert net(t, 1) == 90 and net(t, 2) == 22 and not g(t)["bets"]
+    bet(t, 2, "pass", 0)
+    roll(t)  # 7 on the come-out: the line wins, the numbers are off
+    assert net(t, 1) == 90 and net(t, 2) == 34 and table_of(t, 2) == {"place": {"6": 12}} and view(t)["craps"]["made"] == []
     assert [p.stack for p in t.people.values()] == stacks and person(t, 1).bought_in == 1000 - 90
+    assert [x["roll"] for x in g(t)["rolls"]] == [0, 1, 2, 3] and g(t)["rolls"][2] == {"roll": 2, "dice": [2, 2], "was": 4, "point": None, "out": False}
     replay(t.events)
     check_fields(t.events)
 
@@ -183,14 +324,19 @@ def test_the_bank_never_owes_more_than_it_put_up():
                 break
             i = rng.randint(1, 5)
             most = view(t, person(t, i), now)["you"]["craps"]["most"]
-            kind = rng.choice(["pass", "odds", "place", "place"])
-            number = rng.choice(NUMBERS) if kind == "place" else None
-            top = most["place"][str(number)] if number else most[kind]
+            kind = rng.choice(["pass", "odds", "place", "place", "come", "come odds", "come odds", "field", "hard", "seven", *BONUS])
+            number = rng.choice(NUMBERS) if kind in ("place", "come odds") else rng.choice(list(HARD)) if kind == "hard" else None
+            top = most["comes"].get(str(number)) if kind == "come odds" else most[kind][str(number)] if number else most[kind]
+            kind = kind.removeprefix("come ")
+            if rng.random() < .1:
+                on(t, i, rng.random() < .6, now)
             if top is not None:
                 assert code(bet, t, i, kind, top + 1, number, now) in ("illegal", "craps_full", "own_limit"), "more was possible than they were told"
-                bet(t, i, kind, rng.choice([top, top, 0 if kind != "pass" or not g(t)["point"] else top]), number, now)
+                bet(t, i, kind, rng.choice([top, top, top // 2, 0]), number, now)
+            else:
+                assert code(bet, t, i, kind, 1, number, now) == "illegal"
             good(t)
-            if g(t)["bets"] and rng.random() < .5:
+            if g(t)["deadline"] and rng.random() < .5:
                 now = g(t)["deadline"]
                 t.tick(now)
                 good(t)
@@ -199,14 +345,18 @@ def test_the_bank_never_owes_more_than_it_put_up():
 
 def test_numbers_come_down_when_the_bank_can_no_longer_cover_them(monkeypatch):
     t = table(6, max_bet=10)
+    t.craps_game = {**g(t), "fund": 500, "put": 500}
     for i in (1, 2, 3, 4):
         bet(t, i, "place", 10, 2)
+    bet(t, 1, "hard", 2, 8)
     bet(t, 1, "pass", 10)
+    on(t, 1)
     dice(monkeypatch, *[(1, 1)] * 6)
-    roll(t)
-    assert g(t)["fund"] == 500 - 220 and g(t)["point"] == 2 and not g(t)["last"]["back"]
-    roll(t)  # 220 more and the line: too little is left to pay it a third time
-    assert g(t)["fund"] == 50 and g(t)["last"]["back"] and not g(t)["bets"]
+    roll(t)  # only P1's number is on
+    assert g(t)["fund"] == 500 - 55 and g(t)["point"] == 2 and not g(t)["last"]["back"]
+    bet(t, 1, "odds", 10)
+    roll(t)  # 220, the line and the odds
+    assert g(t)["fund"] == 155 and g(t)["last"]["back"] and not g(t)["bets"]
     good(t)
     replay(t.events)
 
@@ -218,6 +368,107 @@ def test_the_bank_is_closed_when_it_has_less_than_one_bet(monkeypatch):
     dice(monkeypatch, (3, 4))
     roll(t)
     assert g(t)["over"]["why"] == "broke" and not t.craps_now and net(t, 1) == 10
+
+
+def test_several_bets_go_together_or_not_at_all(monkeypatch):
+    t = table()
+    numbers = [("place", n, 6) for n in NUMBERS]
+    bets(t, 1, *numbers, ("pass", 10), ("field", 5), ("hard", 6, 5), ("seven", 5), ("small", 2), ("tall", 2), ("all", 1))
+    was = json.dumps(g(t))
+    for wrong, why in (([("place", 6, 12), ("place", 5, 21)], "illegal"), ([("place", 6, 12), ("come", 5)], "illegal"), ([("place", 6, 12), ("place", 6, 6)], "invalid"), ([("place", 6, 12), ("hard", 5, 6)], "invalid"),
+                       ([("place", 6, 12), ("field", 4, 6)], "invalid"), ([("place", 6, 12), ("place", 6)], "invalid"), ([("place", 6, 12), ("small", 3)], "illegal"), ([("odds", 6, 1)], "illegal")):
+        assert code(bets, t, 1, *wrong) == why and json.dumps(g(t)) == was
+    person(t, 1).limit = 1000 + t._held(person(t, 1)) + 10
+    assert code(bets, t, 1, ("place", 6, 12), ("place", 8, 12)) == "own_limit" and json.dumps(g(t)) == was
+    bets(t, 1, ("place", 6, 16), ("place", 8, 0), ("place", 9, 12))  # what comes down pays for what goes up
+    person(t, 1).limit = None
+    replay(t.events)
+    dice(monkeypatch, (2, 2))
+    roll(t)
+    bet(t, 1, "come", 10)
+    # Everything that may come down, and one that does not lie there yet, with the point still on
+    bets(t, 1, *[("place", n, 0) for n in NUMBERS], ("hard", 6, 0), ("come", 0))
+    assert table_of(t, 1) == {"pass": 10, "small": 2, "tall": 2, "all": 1} and g(t)["point"] == 4
+    for x in ("pass", "small", "tall", "all"):
+        assert code(bet, t, 1, x, 0) == "illegal"
+    assert code(bet, t, 2, "all", 1) == "illegal"  # a number has come: too late
+    good(t)
+    replay(t.events)
+
+
+def test_one_bet_goes_as_another_comes_and_the_point_stays(monkeypatch):
+    t = table()
+    bet(t, 1, "pass", 10)
+    dice(monkeypatch, (2, 2), (1, 2), (2, 2), (2, 2), (3, 4))
+    roll(t)
+    bet(t, 2, "come", 10)
+    roll(t)
+    bet(t, 2, "odds", 30, 3)
+    bet(t, 2, "place", 10, 5)
+    roll(t)  # the line is paid
+    assert net(t, 1) == 10 and table_of(t, 2) == {"comes": {"3": {"bet": 10, "odds": 30}}, "place": {"5": 10}} and g(t)["shooter"] == person(t, 1).id  # the come bet itself is never off
+    roll(t)
+    bets(t, 2, ("odds", 3, 0), ("place", 5, 0), ("come", 5))
+    assert g(t)["point"] == 4 and table_of(t, 2) == {"comes": {"3": {"bet": 10}}, "come": 5}
+    replay(t.events)
+    roll(t)
+    assert net(t, 2) == -5 and g(t)["last"]["out"] and last_of(t, 2) == {"won": {"come": 5}, "lost": {"comes": {"3": {"bet": 10}}}}
+    good(t)
+    replay(t.events)
+
+
+def test_the_switch_is_theirs_and_stays(monkeypatch):
+    t = table()
+    assert code(on, t, 0) == "forbidden" and view(t, person(t, 1))["you"]["craps"]["on"] is False
+    on(t, 1)
+    assert view(t, person(t, 1))["you"]["craps"]["on"] and not view(t, person(t, 2))["you"]["craps"]["on"] and g(t)["deadline"] is None
+    for i in (1, 2):
+        bet(t, i, "place", 10, 6)
+    assert [x["bets"] for x in view(t)["craps"]["people"]] == [{"place": {"6": 10}, "on": True}, {"place": {"6": 10}, "on": False}]
+    assert g(t)["shooter"] == person(t, 1).id and g(t)["deadline"]
+    on(t, 1, False)
+    assert g(t)["shooter"] is None and g(t)["deadline"] is None
+    on(t, 1)
+    dice(monkeypatch, (3, 4), (3, 4))
+    roll(t)
+    assert net(t, 1) == -10 and net(t, 2) == 0 and person(t, 1).id in g(t)["on"]
+    send(t, person(t, 0), "craps_close", game=g(t)["id"], at_once=True)
+    assert code(on, t, 1, False) == "stale"
+    replay(t.events)
+
+
+def test_the_clock_leaves_five_seconds_after_a_change():
+    t = table()
+    bet(t, 1, "pass", 10)
+    due = g(t)["deadline"]
+    bet(t, 2, "place", 10, 6, now=due - 20)
+    assert g(t)["deadline"] == due
+    bet(t, 2, "place", 0, 6, now=due - 1)
+    assert g(t)["deadline"] == due + 4
+    on(t, 2, now=due + 3)
+    assert g(t)["deadline"] == due + 8 and g(t)["shooter"] == person(t, 1).id
+
+
+def test_the_dice_stay_until_a_seven_out(monkeypatch):
+    t = table()
+    for i in (3, 1, 2):
+        bet(t, i, "pass", 10)
+    first = g(t)["shooter"]
+    assert first == person(t, 3).id, "a bet of somebody else took the dice away"
+    dice(monkeypatch, (2, 2), (2, 2), (3, 4), (2, 2), (3, 4))
+    roll(t)
+    roll(t)
+    assert g(t)["shooter"] is None and not g(t)["bets"]
+    bet(t, 1, "pass", 10)
+    assert g(t)["shooter"] == first
+    roll(t)
+    bet(t, 1, "pass", 10)
+    roll(t)
+    assert g(t)["shooter"] == first
+    roll(t)
+    bet(t, 3, "pass", 10)
+    bet(t, 1, "pass", 10)
+    assert g(t)["last"]["out"] and g(t)["fresh"]
 
 
 def test_a_limit_counts_what_lies_in_bets_and_the_other_way_round():
@@ -287,6 +538,25 @@ def test_who_leaves_gets_back_what_could_be_taken_down(monkeypatch, how):
     roll(t)
     [gone] = t.gone
     assert gone["bought_in"] == 990 and t.beside_net.get("craps", {})[gone["person"]] == 10
+    replay(t.events)
+
+
+def test_bets_that_have_to_stay_play_on_without_their_owner(monkeypatch):
+    t = table()
+    p = person(t, 1)
+    bets(t, 1, ("pass", 10), ("all", 2), ("small", 2), ("place", 6, 12), ("hard", 6, 5))
+    dice(monkeypatch, (2, 2), (1, 2), (3, 4))
+    roll(t)
+    bets(t, 1, ("come", 10), ("odds", 30))
+    roll(t)
+    bets(t, 1, ("odds", 3, 30), ("come", 5), ("field", 5), ("seven", 5))
+    on(t, 1)
+    send(t, p, "leave")
+    assert g(t)["bets"] == {p.id: {"pass": 10, "comes": {"3": {"bet": 10}}, "small": 2, "all": 2}} and not g(t)["on"] and g(t)["shooter"] is None and g(t)["deadline"]
+    good(t)
+    t.tick(g(t)["deadline"])
+    assert not g(t)["bets"] and t.gone[0]["bought_in"] == 1024
+    good(t)
     replay(t.events)
 
 
@@ -362,6 +632,32 @@ def test_a_restart_keeps_every_bet(monkeypatch):
     balanced(old)
 
 
+def test_a_round_from_before_the_new_rules_goes_on(monkeypatch):
+    t = table()
+    bet(t, 1, "pass", 10)
+    bet(t, 1, "place", 12, 6)
+    dice(monkeypatch, (2, 2), (3, 3), (3, 4))
+    roll(t)
+    old = {k: x for k, x in g(t).items() if k not in ("made", "on", "holder", "rolls")}
+    old = {**old, "fund": 20 * 50, "put": 20 * 50, "last": {**old["last"], "people": [{"person": person(t, 1).id, "name": "P1", "net": 14, "won": [{"bet": "6", "net": 14}]}]}}
+    for x in t.events:
+        if x["event"] == "craps_open":
+            x.pop("rules")
+    for over in (None, {"why": "bank", "net": 0, "back": 0}):
+        t.craps_game = {**old, "over": over}
+        new = Table.load(*json.loads(json.dumps(t.dump())), t.clock, NOW + 5)
+        assert g(new)["bets"] == old["bets"] and g(new)["made"] == [4] and view(new, person(new, 1), NOW + 5)["craps"]["last"]["people"][0]["won"] == {}
+        balanced(new)
+    t.craps_game = old
+    new = Table.load(*json.loads(json.dumps(t.dump())), t.clock, NOW + 5)
+    assert g(new)["shooter"] == person(new, 1).id and code(bet, new, 1, "all", 1) == "illegal"
+    roll(new)
+    roll(new)
+    assert net(new, 1) == 14 - 22 and not g(new)["bets"]
+    good(new)
+    replay(new.events)
+
+
 def test_an_older_version_gives_open_bets_back(monkeypatch):
     t = table()
     bet(t, 1, "pass", 10)
@@ -418,7 +714,10 @@ def test_a_round_through_the_server_and_a_restart_in_the_middle(tmp_path):
         a.wait(lambda m: m["craps"])
         at = {"game": a.state["craps"]["game"], "roll": 0}
         a.do("craps_bet", **at, bet="pass", amount=10)
-        b.do("craps_bet", **at, bet="place", number=6, amount=12)
+        b.do("craps_on", on=True)
+        b.do("craps_bets", **at, bets=[{"bet": "place", "number": 6, "amount": 12}, {"bet": "hard", "number": 8, "amount": 5}, {"bet": "field", "amount": 5}, {"bet": "all", "amount": 1}])
+        assert b.send("craps_bets", **at, bets=[{"bet": "place", "number": 5, "amount": 5}, {"bet": "seven", "amount": 21}])["error"] == "illegal"
+        assert bank.send("craps_on", on=True)["error"] == "forbidden"
         assert bank.send("craps_roll", **at)["error"] == "not_your_turn"
         shooter = next(p for p in players if p.id == p.state["craps"]["shooter"])
         assert shooter is a

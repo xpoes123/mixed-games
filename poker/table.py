@@ -18,7 +18,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationErr
 
 from poker.beside import BesideTable
 from poker.buying import BuyTable
-from poker.craps import CrapsBet, CrapsClose, CrapsOpen, CrapsRoll, CrapsTable
+from poker.craps import CrapsBet, CrapsBets, CrapsClose, CrapsOn, CrapsOpen, CrapsRoll, CrapsTable
 from poker.done import AFTER, WATCH_AFTER, DoneTable, Finish
 from poker.payments import Paid, PaymentsTable, Unpaid
 from poker.redblack import RedBlack, RedBlackTable
@@ -694,6 +694,8 @@ COMMANDS: dict[str, tuple[str, type[Msg]]] = {
     "openface_leave": ("member", FaceLeave),
     "craps_open": ("member", CrapsOpen),
     "craps_bet": ("member", CrapsBet),
+    "craps_bets": ("member", CrapsBets),
+    "craps_on": ("member", CrapsOn),
     "craps_roll": ("member", CrapsRoll),
     "craps_close": ("member", CrapsClose),
     "straddle": ("member", Straddle),

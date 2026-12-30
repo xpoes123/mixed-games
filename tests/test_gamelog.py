@@ -56,7 +56,7 @@ FIELDS = {
     "side_answer": {"person", "terms", "ok"}, "side_on": {"terms", "people"}, "side_off": {"terms"},
     "round": {"kind", "amount", "total", "need", "people"}, "aside_more": {"person", "amount"}, "round_off": {"kind"}, "aside_back": {"why", "back"},
     "side": {"kind", "number", "person", "each", "missing", "aside", "left", "moves"}, "squid": {"number", "person", "stake", "got", "held", "why"},
-    "craps_open": {"person", "max_bet", "fund"}, "craps_bet": {"person", "bet", "number", "amount"}, "craps_closing": {"person"}, "craps_left": {"person", "stays"},
+    "craps_open": {"person", "max_bet", "fund", "rules"}, "craps_on": {"person", "on"}, "craps_bet": {"person", "bet", "number", "amount"}, "craps_closing": {"person"}, "craps_left": {"person", "stays"},
     "craps_roll": {"dice", "was", "point", "shooter", "by", "bank", "bank_net", "back", "players"}, "craps_end": {"bank", "why", "net", "back"},
 }
 INNER = {"players": [{"seat", "person", "name", "stack"}, {"seat", "person", "start", "paid", "won", "refund", "end"}, {"seat", "person", "start", "staked", "end"},

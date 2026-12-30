@@ -505,10 +505,10 @@ def test_it_survives_a_restart_and_becomes_an_ordinary_table_for_an_older_versio
 def test_a_match_and_a_craps_table_do_not_use_the_same_chips_twice():
     t = make(2, craps=True)
     p = person(t, 0)
-    p.limit = 1600
+    p.limit = 2600
     match(t)
     held = t._held(p)
-    left = 600 - held
+    left = 1600 - held
     assert 0 < left and t._purse(p) == left and view(t, p)["you"]["craps"]["offer"]["most"] == left // FUND
     assert code(send, t, p, "craps_open", max_bet=left // FUND + 1) == "own_limit"
     send(t, p, "craps_open", max_bet=1)

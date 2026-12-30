@@ -610,14 +610,34 @@ who is not a member.
 
 ### Craps beside the game
 Crapless craps on a page of its own, for the people at the table. It is off at every table, in every preset and at tables from before, until the host switches it on. At the table it is one line under Games and one notice when somebody opens it: nothing asks anybody to play. `poker/craps.py`, `poker/static/craps.js`; what any game beside the table needs is in `poker/beside.py` and `poker/static/beside.js`.
-- Any player opens it as the bank and says the max bet. On the come-out 7 wins the pass line, every other number becomes the point, 2, 3, 11 and 12 too. There is no don't pass and no other bet.
-- It pays what casinos pay, and the rules on the page say what each bet costs on average: pass line 1 to 1 (5.38 %); numbers 2 and 12 11 to 2 (7.14 %), 3 and 11 11 to 4 (6.25 %), 4 and 10 9 to 5 (6.67 %), 5 and 9 7 to 5 (4.00 %), 6 and 8 7 to 6 (1.52 %).
-  Odds behind the line, up to 3 times it, at what they are worth: 6, 3 and 2 to 1, 3 to 2, 6 to 5. A win is rounded down to a whole chip (or hundredth), the rest stays with the bank.
-- Numbers count on every roll, the come-out too. A won line bet comes back with its win, a number stays up. The line can be bet only on the come-out and not taken back once there is a point; odds and numbers any time.
+- Any player opens it as the bank and says the max bet. On the come-out 7 wins the pass line, every other number becomes the point, 2, 3, 11 and 12 too. There is no don't pass.
+- It plays and pays as American tables do (Maryland's "Crapless Craps Standard Rules" 1.1; where it leaves a choice, what is most common), and the bank has an edge on every bet but the odds, which are even everywhere.
+
+  | bet | pays | the bank keeps |
+  |---|---|---|
+  | pass line, come | 1 to 1 | 5.38 % |
+  | odds behind either, up to 3 times the bet | 2, 12: 6 to 1. 3, 11: 3 to 1. 4, 10: 2 to 1. 5, 9: 3 to 2. 6, 8: 6 to 5 | 0 |
+  | numbers (place bets) | 6, 8: 7 to 6 | 1.52 % |
+  | | 5, 9: 7 to 5 | 4.00 % |
+  | | 3, 11: 11 to 4 | 6.25 % |
+  | | 4, 10: 9 to 5 | 6.67 % |
+  | | 2, 12: 11 to 2 | 7.14 % |
+  | field | 1 to 1, 2 and 12: 2 to 1 | 5.56 % |
+  | hardways | 6, 8: 9 to 1 | 9.09 % |
+  | | 4, 10: 7 to 1 | 11.11 % |
+  | any seven | 4 to 1 | 16.67 % |
+  | All Small, All Tall | 34 to 1 | 7.76 % |
+  | Make 'Em All | 175 to 1 | 7.46 % |
+
+  A win is rounded down to a whole chip (or hundredth), the rest stays with the bank.
+- On a come-out the numbers, the hardways and the odds behind come bets are off: they neither win nor lose. Each player can switch theirs on; it stays so until changed.
+- Numbers and hardways stay up when they win, every other bet comes back with its win. A come bet moves to the number that comes. The line can be bet only on the come-out, a come bet only with a point; neither can be taken back once it has its number. All Small, All Tall and Make 'Em All can be bet only right after a 7 (or before the first roll),
+  up to a tenth of the max bet, and stay until they are decided. All else can be taken down any time.
+- Several bets can go in one message, all of them or none.
 - **Money** comes from the bankroll, never from a stack. A result changes `bought_in`, on the same ledger line, which also says how much of it is craps. What lies in bets is held: it counts as brought in for the player's own limit and the credit line, so it cannot also be a rebuy, and a rebuy that waits cannot also be bet.
-- **The bank** puts up 50 times the max bet, held in the same way, and can lose no more. A bet is taken only if that covers the worst next roll and after it all line bets. When it runs low the numbers go back to their owners. With less than one max bet and nothing open the table closes.
-- **The dice** go round to the left among those with a bet, on after a seven-out. Who has them has 25 seconds, then they roll by themselves and the next one has them; 8 seconds if nobody is there. Without bets nothing runs. After a roll there are 3 seconds to see it, 7 if several play.
-- Who loses the connection keeps all bets. Who leaves, is removed or gets up to watch: a line bet with a point plays on, on their line in the ledger; the rest goes back.
+- **The bank** puts up 120 times the max bet, held in the same way, and can lose no more. A bet is taken only if that covers the worst next roll and after it every bet that has to stay. That is enough for two players with everything at its highest, a point of 2 or 12 with full odds, and a few come bets that have moved. When it runs low the numbers and hardways go back to their owners. With less than one max bet and nothing open the table closes.
+- **The dice** stay with the shooter until a seven-out, then they go round to the left to who has a bet. Who has them has 25 seconds, then they roll by themselves and the next one has them; 8 seconds if nobody is there, and never within 5 seconds after somebody changed a bet. Without bets, or on a come-out with nothing but bets that are off, nothing runs and nobody can roll. After a roll there are 3 seconds to see it, 7 if several play.
+- Who loses the connection keeps all bets. Who leaves, is removed or gets up to watch: a line bet with a point, come bets that have moved and bonus bets that have begun play on, on their line in the ledger; the rest goes back, the odds too.
 - The bank can stop after the next seven-out or at once. It also ends when the bank leaves, the host switches it off, the game is over or the table closes. Whenever it ends, every open bet goes back whole.
 - A restart keeps every bet, the point and the dice, with a little more time to roll. A version of the server from before gives open bets back, and what was won and lost stays.
 - A fault in here closes the craps table and gives the bets back. It never touches a poker hand.

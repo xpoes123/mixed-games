@@ -47,8 +47,8 @@ ALLOWED_KEYS = {
     "face_own": {"open", "match", "turn", "asks", "sent", "wait", "left", "usual", "worst"}, "face_ask": {"ask", "by", "to", "yes", "point", "stop", "jokers", "match", "until"},
     "pay": {"kind", "seat", "person", "name", "each", "missing", "left", "moves"},
     "line": {"person", "name", "bought_in", "stack", "net", "left"},
-    "craps": {"game", "bank", "bank_name", "max_bet", "fund", "put", "point", "roll", "shooter", "from", "deadline", "closing", "last", "over", "people"},
-    "craps_person": {"person", "name", "pass", "odds", "place"}, "craps_last": {"roll", "dice", "was", "point", "out", "shooter", "bank", "back", "people"},
+    "craps": {"game", "bank", "bank_name", "max_bet", "max_bonus", "fund", "put", "point", "made", "roll", "shooter", "from", "deadline", "closing", "last", "rolls", "over", "people"},
+    "craps_person": {"person", "name", "bets", "pass", "odds", "place"}, "craps_bets": {"pass", "odds", "come", "comes", "place", "field", "hard", "seven", "small", "tall", "all"}, "craps_roll": {"roll", "dice", "was", "point", "out"}, "craps_last": {"roll", "dice", "was", "point", "out", "shooter", "bank", "back", "people"},
     "bankroll": {"person", "name", "limit", "at"},
     "rebuy": {"person", "name", "amount", "at", "approved", "limit", "match", "outside"},
 }
@@ -604,10 +604,13 @@ class Referee:
             assert all(set(x) - {"mine"} == ALLOWED_KEYS["line"] for x in m["ledger"])  # nothing of a bankroll, not even what came from one
             assert not any("yours" in (m[k] or {}) for k in ("flip", "run_twice", "choosing")) and "pressed" not in (m["choosing"] or {}) and not (m["house"] or {}).get("most") and not (m["house"] or {}).get("legal")
             assert not any("visible" in c for h in [m["hand"], *m["history"]] if h for p in h["players"] for c in p["cards"])
-        assert set(m["you"].get("craps") or {}) <= {"left", "most", "offer"}
+        assert set(m["you"].get("craps") or {}) <= {"left", "most", "offer", "on"}
         if c := m["craps"]:
             assert set(c) == ALLOWED_KEYS["craps"] and all(set(x) == ALLOWED_KEYS["craps_person"] for x in c["people"]) and set(c["last"] or ALLOWED_KEYS["craps_last"]) == ALLOWED_KEYS["craps_last"] and set(c["over"] or {"why", "net", "back"}) == {"why", "net", "back"}
             assert not c["last"] or c["last"]["roll"] == c["roll"] - 1
+            assert all(set(x["bets"]) - {"on"} <= ALLOWED_KEYS["craps_bets"] for x in c["people"]) and all(set(x) == ALLOWED_KEYS["craps_roll"] and x["roll"] < c["roll"] for x in c["rolls"])
+            for x in (c["last"] or {"people": []})["people"]:
+                assert set(x) == {"person", "name", "net", "won", "lost", "back"} and all(set(x[k]) <= ALLOWED_KEYS["craps_bets"] for k in ("won", "lost", "back"))
         for hand in [m["hand"], *m["history"]]:
             if hand:
                 assert set(hand) <= ALLOWED_KEYS["hand"] | ({"shown", "rabbit", "pays", "squid", "winner"} if hand is not m["hand"] else set())
