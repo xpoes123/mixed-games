@@ -26,7 +26,7 @@ from playwright.sync_api import sync_playwright  # noqa: E402
 from poker.engine import Hand  # noqa: E402
 from poker.games import BOARD, DOUBLE, GAMES, ONCE, READY, SPLITS, game as game_of  # noqa: E402
 from poker.hands import BaccHand, BlackjackHand, FewPointsHand, HoldemTwoHand, Line4Hand, LineBaccHand, LineHand, OwnHighHand, PointsHand, halves, hand_type  # noqa: E402
-from poker.presets import OFF, PRESETS  # noqa: E402
+from poker.presets import LIST  # noqa: E402
 from poker.table import Clock, NewTable, Refused, SeatRequest, Table, digest, parse  # noqa: E402
 
 sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "tests")]
@@ -147,7 +147,7 @@ class Browser:
     def _file(self, route):
         path = route.request.url.split("table.test", 1)[-1].split("?")[0]
         if path == "/api/presets":
-            return route.fulfill(json={"presets": PRESETS, "off": OFF})
+            return route.fulfill(json=LIST)
         if path.startswith("/api/"):
             return route.fulfill(json={"status": self.status, "title": "Friday", "host": "Maya", "watch": True, **self.more})
         f = ROOT / "poker/static" / (path.removeprefix("/static/") if path.startswith("/static/") else "index.html")
@@ -1072,6 +1072,10 @@ def fits(a):
                     p.setting(part=part); look(f"settings {part}", "#panel", 5)
                     for line in g.locator(f"#set-{part.lower()} button.go:visible").evaluate_all("L=>L.map(b=>b.querySelector('b').firstChild.textContent)"):
                         if line in ("Your next game", "Keys", "Move to another device", "Set a PIN", "Change your PIN"): continue  # dialogs, looked at on their own
+                        row = g.locator(f"#set-{part.lower()} button.go", has_text=line).first
+                        if row.is_disabled():  # one game all evening: the line is grey and says what it needs. With dealer's choice it opens
+                            row.inner_text() == "Bomb pots\nOnly with dealer\u2019s choice or random bombs" or bad.append(f"settings {part}: grey, and it says {row.inner_text()!r}")
+                            s.t.command(s.t.host, {"type": "settings", "choice": "hand"}, s.now); p.push(); g.wait_for_timeout(200)
                         p.setting(line, part)
                         if g.locator("dialog[open]").count(): look(f"settings {line}", "dialog[open]", 2); key("Escape"); g.wait_for_timeout(150); continue
                         look(f"settings {line}", "#panel", 2)
@@ -1084,7 +1088,7 @@ def fits(a):
         key("q"); look("emotes", ".talkbar", 9); key("Escape"); g.wait_for_timeout(150)
         key("h"); look("hand history", "#review", 3); key("h")
         # the pages before you sit
-        g.goto("http://table.test/"); look("new table", "#s-create", 6)
+        g.goto("http://table.test/"); look("start page", "#s-create", 5); g.click("#open"); look("new table", "#lay", 6)
         for status, box in (("none", "#s-door"), ("pending", "#s-say"), ("declined", "#s-say")):
             p.status = status; p.more = {"refused": {"why": "removed", "left": 250}} if status == "declined" else {}; g.goto("http://table.test/t/" + "x" * 16); look("page " + status, box)
             if status == "declined" and "You can ask again in 4:" not in g.locator(box).inner_text(): bad.append("page declined: it does not say when")
@@ -1653,18 +1657,18 @@ def money(a):
         def create(route):
             made.append(json.loads(route.request.post_data)); route.fulfill(status=429, json={"error": "slow_down"})
         g.route("**/api/tables", create)
-        g.goto("http://table.test/"); g.wait_for_selector("#create")
+        g.goto("http://table.test/"); g.wait_for_selector("#start"); g.click("#open"); g.get_by_role("button", name="Other").click()
         g.fill("#create [name=name]", "Maya"); g.fill("#create [name=pin]", "123456")
         need(g.input_value("#create [name=stack]") == "1,000", "a new table does not start with 1,000")
         g.fill("#create [name=small]", "0.10"); g.fill("#create [name=big]", "0.20")
         need(g.input_value("#create [name=stack]") == "20", "0.10/0.20 does not start with 20 but " + g.input_value("#create [name=stack]")); shot("create")
-        g.click("#create .btn.white"); g.wait_for_timeout(200)
+        g.click("#create .btn.red"); g.wait_for_timeout(200)
         need(made and made[-1]["stakes"] == {"small_blind": 10, "big_blind": 20} and made[-1]["stack"] == 2000 and made[-1].get("cents") is True, f"0.10 and 0.20 send {made[-1:]}")
-        g.fill("#create [name=stack]", "12.5"); g.fill("#create [name=small]", ".25"); g.fill("#create [name=big]", ".5"); g.click("#create .btn.white"); g.wait_for_timeout(200)
+        g.fill("#create [name=stack]", "12.5"); g.fill("#create [name=small]", ".25"); g.fill("#create [name=big]", ".5"); g.click("#create .btn.red"); g.wait_for_timeout(200)
         need(made[-1]["stack"] == 1250 and made[-1]["stakes"] == {"small_blind": 25, "big_blind": 50}, f"12.5, .25 and .5 send {made[-1:]}")
-        g.fill("#create [name=stack]", "1,000"); g.fill("#create [name=small]", "5"); g.fill("#create [name=big]", "10"); g.click("#create .btn.white"); g.wait_for_timeout(200)
+        g.fill("#create [name=stack]", "1,000"); g.fill("#create [name=small]", "5"); g.fill("#create [name=big]", "10"); g.click("#create .btn.red"); g.wait_for_timeout(200)
         need(made[-1]["stack"] == 1000 and made[-1]["stakes"]["big_blind"] == 10 and "cents" not in made[-1], f"whole blinds send {made[-1:]}")
-        n = len(made); g.fill("#create [name=small]", "0.125"); g.click("#create .btn.white"); g.wait_for_timeout(200); need(len(made) == n, "0.125 is taken for an amount")
+        n = len(made); g.fill("#create [name=small]", "0.125"); g.click("#create .btn.red"); g.wait_for_timeout(200); need(len(made) == n, "0.125 is taken for an amount")
         p.b.close()
 
         p = Browser(pw, name)
@@ -1697,7 +1701,7 @@ def money(a):
             if label == "log": t = text("#view-log .log"); need("joined with 50.20" in t and "rebought 10.25" in t and "\u00a4" not in t, "the log says " + t[-300:])
             if label == "settings":
                 p.setting("Blinds"); blinds = ev("[...document.querySelectorAll('#set-form input[inputmode=decimal]')].filter(i=>i.checkVisibility()).map(i=>i.value)"); need(blinds == ["0.25", "0.50"], f"the settings show blinds of {blinds}"); shot("blinds")
-                g.keyboard.press("p"); flip = g.locator(".quickrow").get_by_role("button", name="Flip"); flip.click(); g.wait_for_timeout(300); flips = ev(FLIPS); need(flips[:3] == ["2.50", "12.50", "25"], f"flips of {flips}"); g.keyboard.type("0.1"); g.keyboard.type("5"); shot("flip"); g.keyboard.press("Enter"); g.wait_for_timeout(200); need(p.sent[-1].get("amount") == 15, f"a flip for 0.15 sends {p.sent[-1:]}"); flip.click(); g.locator("dialog[open]").get_by_role("button", name="Call it off").click(); g.wait_for_timeout(200)
+                g.keyboard.press("p"); flip = g.locator(".quickrow").get_by_role("button", name="Flip"); flip.click(); g.wait_for_timeout(300); flips = ev(FLIPS); need(flips[:3] == ["2.50", "12.50", "25"], f"flips of {flips}"); g.keyboard.type("0.1"); g.keyboard.type("5"); shot("flip"); g.keyboard.press("Enter"); g.wait_for_timeout(200); need(p.sent[-1].get("amount") == 15, f"a flip for 0.15 sends {p.sent[-1:]}"); flip.is_visible() or g.keyboard.press("p"); g.wait_for_timeout(500); flip.click(); g.locator("dialog[open]").get_by_role("button", name="Call it off").click(); g.wait_for_timeout(200)
             g.keyboard.press("Escape"); g.wait_for_timeout(300)
         g.keyboard.press("h"); g.wait_for_timeout(500); shot("hands")
         if phone: g.click("#review li button"); g.wait_for_timeout(300); shot("hand")

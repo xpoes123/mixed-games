@@ -15,7 +15,7 @@ import {auctioning, mountAuction, wantsBid} from './auction.js';
 import {huntable, left, mountDie, setOut, toThrow} from './die.js';
 import {mountSides} from './sides.js';
 import {mountSee, mountSell, seeWords} from './paysee.js';
-import {mountColours} from './redblack.js';
+import {drawPicks, mountColours, pickLine} from './redblack.js';
 import {goes} from './evening.js';
 import {mountCall} from './call.js';
 import {chances, refused} from './chances.js';
@@ -254,7 +254,7 @@ export const art = {back: () => node(backOf(cfg.pat, true)), chip: n => node(chi
 
 const HTML = `
 <div class="stage"><div class="felt"><div class="rail"></div><div class="cloth"></div></div><div class="mark at" aria-hidden="true"><span></span></div><div class="mark at" aria-hidden="true"><span></span></div>
-  <div class="pot at"></div><div class="msg at"><span></span></div><div class="dealer at">D</div><div class="strike at"><i></i></div><div class="strike at over"><i></i></div>
+  <div class="pot at"></div><div class="betson at" aria-hidden="true" hidden></div><div class="msg at"><span></span></div><div class="dealer at">D</div><div class="strike at"><i></i></div><div class="strike at over"><i></i></div>
   <div class="dice at" aria-hidden="true"><div></div><div></div><i></i></div></div>
 <div class="later"><button type="button" aria-pressed="false" hidden><i></i><span>Sit out next hand</span><kbd>⇧O</kbd></button><button type="button" class="mine" hidden><span aria-live="polite"></span><u>Undo</u></button><button type="button" class="owed" hidden><span aria-live="polite"></span><u>OK</u></button><button type="button" class="add" hidden>Add chips<kbd>⇧B</kbd></button></div>
 <div class="made"></div>
@@ -284,6 +284,16 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   const B = {fold: $('.a.fold'), call: $('.a.call'), raise: $('.a.raise')};
   let S = null, H = null, house = null, ofc = null, auction = null; // ofc: a hand of open-face, see ofc.js. house: a round with a player as the bank, see house.js
   let shrink = 1;
+  /* Who has which colour stands small where the flop will lie, until it does. A pick made just now is said once. */
+  const picks = () => S?.hand && !S.hand.done && !auctioning(S.hand) && S.red_black_picks || [], picksEl = $('.betson');
+  let picksDrawn = '', betsTold = []; // betsTold: those in the words that stand there now
+  const picksAt = () => { picksEl.style.width = 5 * g.bw + 4 * (g.big ? 9 : 5) + 'px'; put(picksEl, g.cx, g.board); picksDrawn = ''; showPicks(); };
+  function showPicks() {
+    const L = picks(), key = JSON.stringify(L);
+    if (!L.length && msg.t && msg.hint == 'picks') baseNote(); // the flop comes
+    if (key == picksDrawn || L.length && queue && picksEl.hidden) return; // a new hand: once the cards are dealt
+    picksDrawn = key; picksEl.hidden = !L.length; if (L.length) drawPicks(picksEl, L, S.you.id);
+  }
   const zoom = () => (+getComputedStyle(document.documentElement).getPropertyValue('--zoom') || 1) * shrink; // from the stage's own units to the screen's
 
   /* ---------- how it looks. The controls are in the panel's settings ---------- */
@@ -457,8 +467,8 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     if (lots) { msg.classList.remove('low', 'wide', 'news'); potEl.classList.remove('beside'); msg.style.width = msg.style.marginLeft = ''; msgRoom(); put(potEl, g.cx, lots.top - (g.big ? 24 : 15)); put(msg, g.cx, lots.bottom + (g.big ? 24 : 17)); if (g.big) marks.forEach((m, i) => { const half = m.firstChild.offsetWidth / 2, x = Math.max(Math.abs(g.marks[i][0] - g.cx), lots.half + half + 24); m.style.visibility = x + half > g.seats[5][0] - g.cx + 12 ? 'hidden' : ''; put(m, g.cx + (i ? 1 : -1) * x, g.marks[i][1]); }); return; }
     if (g.big && !square) marks.forEach((m, i) => { m.style.visibility = ''; place(m, ...g.marks[i]); });
     if (!g.big && !square) place(marks[0], g.marks[0][0], g.marks[0][1] - (two && marks[0].classList.contains('lines') ? 7 : 0)); // two lines, clear of the pot over two runs
-    const low = !g.big && msg.hint != 'dice' && (two || square || holding() > 2 || house?.crowded()), top = !two || square ? g.pot : double(H) && !g.big ? bpos({k: 2, run: 2})[1] + g.bw * .5 + (potParts == 'parts' ? 24 : 17) : bpos({k: 2, run: 1})[1] - g.bw * .5 - (g.big ? 26 : 17); // beside big bets there is no room above two boards
-    msg.classList.toggle('low', low); msg.classList.toggle('news', msg.hint == 'news'); msg.classList.toggle('wide', g.big && two);
+    const low = !g.big && !inMiddle() && (two || square || holding() > 2 || house?.crowded()), top = !two || square ? g.pot : double(H) && !g.big ? bpos({k: 2, run: 2})[1] + g.bw * .5 + (potParts == 'parts' ? 24 : 17) : bpos({k: 2, run: 1})[1] - g.bw * .5 - (g.big ? 26 : 17); // beside big bets there is no room above two boards
+    msg.classList.toggle('low', low); msg.classList.toggle('mid', inMiddle()); msg.classList.toggle('news', msg.hint == 'news'); msg.classList.toggle('wide', g.big && two);
     // On a big screen five or six open cards of the top seat may lie below its plate, where the pot is. Then the pot stands under the name on the right, and so it does with two boards all along: a bet of the top seat lies above them.
     const top3 = P.find(p => p.i == 3), side = g.big && !square && (double(H) || top3?.ce.length > 4 && top3.ce[0].open && spot(top3, 0, top3.ce.length, true)[1] > g.seats[3][1] + 30);
     potEl.classList.toggle('beside', !!side);
@@ -473,7 +483,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     if (g.big) { const w = square ? g.side : two ? Math.min(640, g.seats[5][0] - g.seats[1][0] - 160) : 0; msg.style.width = w ? w + 'px' : ''; msg.style.marginLeft = w ? -w / 2 + 'px' : ''; }
     const under = (e, y) => y + e.offsetHeight / 2 + 14 /* the words hang from 12 above their point */, parts = square && g.big && marks[1].classList.contains('made-of') ? under(marks[1].firstChild, marks[1].at[1]) : 0, crowd = duo && !!parts && Math.max(g.msg, parts) + msg.offsetHeight - 12 > g.bets[5][1] - 11 && !!H && !H.done;
     stage.classList.toggle('crowd', crowd); // no room between them and a bet: what the pot is split into goes while something is said
-    if (msg.hint == 'dice' && !(square && g.big)) put(msg, g.cx, g.board); // no board yet, and bets all round it
+    if (inMiddle() && !(square && g.big)) put(msg, g.cx, g.board); // no board yet, and bets all round it
     else put(msg, g.mx - (duo && g.big && !g.aside ? 10 : 0) - (square && g.big && P.some(p => p.i == 5 && p.bet) ? Math.max(0, Math.min(8, g.mx - msg.offsetWidth / 2 - g.cx - (duo ? g.mid / 2 + g.bw * 3 + g.gap * 2 : g.bw * square / 2 + g.gap) - 4)) : 0) /* the amount lies there */, square && g.big ? crowd ? marks[1].at[1] - msg.offsetHeight / 2 + 12 : Math.max(g.msg, parts, wanted.classList.contains('off') ? 0 : under(wanted, wanted.at[1])) : mixing() || msg.hint == 'news' || msg.hint && !choosing(H) /* no bets while everybody picks, but cards held up */ ? g.big ? g.msg - 5 : g.seats[1][1] + 26 /* clear of the bets, which still count */ : low ? H?.done && (square == 4 || duo) && !stage.classList.contains('hush') ? below() : g.seats[1][1] + (P.some(p => p.bet) && !stage.classList.contains('hush') /* a roll: the bar lies right below, and no bets show */ ? selling() ? 15 : 22 : 10) : two && !double(H) ? g.board + g.bw * 1.2 + 24 : g.msg - (S?.see || S?.shown[S.you?.seat]?.some(Boolean) || P.some(p => !p.i && p.ce.some(c => c.pub)) ? g.big ? 6 : 5 : 0) /* your bet is right below, and the card may be up */);
     if (mid) return tellThere();
     if (square == 4 || duo) msgRoom();
@@ -567,7 +577,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
       if (p.chips) { lean(p.chips, p.i); put(p.chips, ...g.bets[p.i]); }
       p.ce.forEach((c, i) => { if (mid?.els.includes(c)) return; size(c, p.i ? g.sw : g.hw); put(c, ...spotOf(p, i)); });
     }
-    if (msg.querySelector('small')) lift(); inform(); put(call.box, g.cx, g.board);
+    if (msg.querySelector('small')) lift(); inform(); put(call.box, g.cx, g.board); picksAt();
     [...bEl, ...rEl].forEach(c => { if (mid?.els.includes(c)) return; size(c, g.bw); put(c, ...bpos(c)); });
     auction?.draw(); mid && gather(mid.r, true); if (H && !H.done) hint(); else if (struck) strike(struck);
     side?.stake(); if ((H || S?.house) && btnSeat != null) put(btn, ...buttonAt(P[btnSeat].i)); if (dice.classList.contains('on')) putDice();
@@ -679,9 +689,10 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   const bidTag = (p, t) => { p.dw.classList.remove('best', 'own'); p.dw.textContent = t || ''; aside(p, true); };
   function rest(p) { clearTimeout(p.tm); p.tm = 0; const t = p.word || p.name; p.nm.textContent = t; p.nm.classList.toggle('say', !!p.word); }
   function speak(p, t, stay) { rest(p); if (!g.big && t.length > 11) t = t.split(' ')[0]; /* a small plate; the chips say how much */ if (stay) p.word = t; p.nm.textContent = t; p.nm.classList.add('say'); if (!stay) p.tm = setTimeout(() => rest(p), 1700); }
+  const inMiddle = () => msg.hint == 'dice' || msg.hint == 'picks'; // words where the board will lie
   let msgBase = '', outcomeText = '', toldFlip = null; // the flip whose winner has been said
   function note(t, ms = 1300) { if (ofc?.on()) ofc.say(t, ms); msg.hint = false; msg.pass = ''; msg.firstChild.textContent = t; msg.classList.add('on'); clearTimeout(msg.t); msg.t = setTimeout(baseNote, ms); }
-  function baseNote() { clearTimeout(msg.t); msg.t = 0; msg.classList.remove('tight'); if (msg.hint == 'dice') { msg.hint = false; if (!msgBase) return msg.classList.remove('on'); words(); } if (msgBase) { const [t, more] = msgBase.split('\n'); msg.firstChild.textContent = t; if (more) { const e = document.createElement('small'); e.textContent = more; msg.firstChild.append(' ', e); lift(); } } msg.classList.toggle('on', !!msgBase); }
+  function baseNote() { clearTimeout(msg.t); msg.t = 0; msg.classList.remove('tight'); if (inMiddle()) { msg.hint = false; if (!msgBase) return msg.classList.remove('on'); words(); } if (msgBase) { const [t, more] = msgBase.split('\n'); msg.firstChild.textContent = t; if (more) { const e = document.createElement('small'); e.textContent = more; msg.firstChild.append(' ', e); lift(); } } msg.classList.toggle('on', !!msgBase); }
   /** With the quiet line there may be three: they go up on a phone as far as they lie on your cards. */
   function lift() { msg.style.setProperty('--lift', 0); msg.style.setProperty('--lift', deep()); }
   /** How far the words lie on your own cards. */
@@ -1672,26 +1683,34 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     if (performance.now() - backingUp < 1500 || performance.now() - playedAt < 400 /* the second half of a double tap */) return; backingUp = performance.now(); sent = ''; buzz(8);
     Promise.resolve(send('take_back', {hand: S.hand.hand, turn: S.hand.turn})).then(() => live('Taken back. Choose again'), () => {}).finally(() => { backingUp = 0; }); // too late: then the cards are on their way, and that is to be seen
   }
-  /* Red or black (redblack.js): the empty board is the way in, and nothing stands there. */
+  /* Red or black (redblack.js): the empty board is the way in. */
   const colours = () => H && !H.done && !auctioning(H) && !mixing() ? S.you.red_black : null, mayColour = () => !queue && !!colours() && !colours().pick, has = x => `You have ${x.pick == 'red' ? 'Red' : 'Black'} for ${fmt(x.amount)}`;
   const boardAt = () => { const r = stage.getBoundingClientRect(), z = zoom(); return [r.left + g.cx * z, r.top + g.board * z, z]; };
-  const colourBox = mountColours(root.parentNode, {send, now: () => S, may: mayColour, spot: boardAt, said: (c, n) => { const t = `${c == 'red' ? 'Red' : 'Black'} for ${n}. Nobody knows until the flop`; note(t, 2600); live(t); }}); bye.signal.addEventListener('abort', colourBox.off);
-  let opens = 0, flopTold = null; // the hand whose flop has been told
-  const toColour = () => { const x = colours(); if (x?.pick && !x.flop) note(has(x), 2200); else colourBox.open(); }; $('.flop').onclick = toColour;
+  const colourBox = mountColours(root.parentNode, {send, now: () => S, may: mayColour, has: () => colours()?.pick && !colours().flop ? has(colours()) : '', picks, spot: () => { const [x, y, z] = boardAt(); return [x, y, y + (g.hero - g.hw * .7 - g.board) * z]; }, said: (c, n, always) => { const t = `${c == 'red' ? 'Red' : 'Black'} for ${n}${always ? ', every hand' : ''}`; betsTold = []; note(t, 2600); msg.hint = 'picks'; words(); live(t); }}); bye.signal.addEventListener('abort', colourBox.off);
+  function tellPicks(L) {
+    betsTold = msg.t && msg.hint == 'picks' ? [...betsTold, ...L] : L; const t = pickLine(betsTold); live(t);
+    if (!msgBase) { note(t, 2600); msg.hint = 'picks'; words(); } // a question stays, and the line in the middle says it too
+  }
+  let opens = 0, everyCost = 0 /* what they said yes to for every hand */, flopTold = null; // the hand whose flop has been told
+  const toColour = () => { const x = colours(); if (!x?.flop && !mixing() && (!queue || x?.pick)) colourBox.open(); }; $('.flop').onclick = toColour;
   on(root, 'pointerdown', () => clearTimeout(opens), {capture: true});
   on(root, 'click', e => {
-    const x = colours(); if (!x || queue || x.flop || tapClosed || e.target.closest('button,a,input,.card,.plate')) return;
+    const x = colours(); if (!x && !S?.you.red_black_every && !picks().length || !H || H.done || queue || x?.flop || H.board?.length || H.boards?.[0]?.length || tapClosed || e.target.closest('button,a,input,.card,.plate')) return;
     const [cx, cy, z] = boardAt(); if (Math.abs(e.clientX - cx) > 2.5 * (bx(1) - bx(0)) * z || Math.abs(e.clientY - cy) > (g.bw * .7 + 6) * z) return;
     clearTimeout(opens); opens = setTimeout(toColour, free() ? 360 : 0); // two taps are a check
   });
   /** One thing at a time: a hint waits until nothing else asks or tells you something. */
   const nothingAsked = () => !intro && !msg.t && !msgBase && !P.some(p => !p.i && p.bet) /* your own chips lie where the words go: another hand will do */ && !document.querySelector('#notices .notice');
   function colourMarks() {
-    colourBox.update(); const can = mayColour(); $('.flop').hidden = !can;
+    const every = S.you.red_black_every, cost = S.table.red_black_amount;
+    if (everyCost && !every && S.table.red_black && cost != everyCost) { const t = `Red or black is ${fmt(cost)} now. Your pick for every hand is off`; note(t, 4000); live(t); }
+    everyCost = every ? cost : 0;
+    colourBox.update(); const can = mayColour(); showPicks(); $('.flop').hidden = !can && !picks().length; $('.flop').textContent = `Red or black flop${picks().length ? `. ${pickLine(picks())}` : ''}`;
     if (!can && msg.t && msg.firstChild.textContent.endsWith('red or black flop')) { clearTimeout(msg.t); baseNote(); } // too late for it
     if (can && nothingAsked()) try { if (!localStorage.getItem('poker-colours')) { localStorage.setItem('poker-colours', 1); note(matchMedia('(hover: none)').matches ? 'Tap the empty board to bet on a red or black flop' : 'Click the empty board, or Shift\u00a0R, to bet on a red or black flop', 5000); } } catch { /* then without */ }
     const x = colours(); if (queue || flopTold == H?.hand || !S.red_black && !x?.flop || H?.done) return;
-    flopTold = H.hand; const t = S.red_black ? colourLine(S.red_black, S.you.id) : `${x.flop == 'red' ? 'Red' : 'Black'}. Nobody took the other side: your ${fmt(x.amount)} stays`; note(t, 3600); live(t);
+    flopTold = H.hand; if (!S.red_black && S.you.red_black_every) return; // every hand: not every time that nobody was against it
+    const t = S.red_black ? colourLine(S.red_black, S.you.id) : `${x.flop == 'red' ? 'Red' : 'Black'}. Nobody took the other side: your ${fmt(x.amount)} stays`; note(t, 3600); live(t);
   }
   function pick(c) {
     if (c && !offering() && mayBackUp()) return backUp();
@@ -2122,6 +2141,8 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
       const mine = news.to == state.you.id, t = mine ? `Only you see ${name(news.from)}'s cards` : `${name(news.to)} can see ${news.from == state.you.id ? 'your' : name(news.from) + '\'s'} cards`;
       note(t, mine ? 3200 : 2200); msg.hint = 'news'; words(); live(t); if (mine) snd.flip(pan(P[state.people.find(x => x.id == news.from).seat]));
     }
+    const bets = same && !fresh && !document.hidden && !auctioning(b) ? (state.red_black_picks || []).filter(x => x.person != state.you.id && !was.red_black_picks?.some(y => y.person == x.person)) : [];
+    if (bets.length) tellPicks(bets);
     if (was?.see && !state.see && same && b.turn == a.turn && !fresh) {
       const {by, to} = was.see, L = (state.shown[state.people.find(x => x.id == to)?.seat] || []), n = L.length - (was.shown[state.people.find(x => x.id == to)?.seat]?.length || 0);
       if (n > 0) note(to == state.you.id ? 'Everybody sees it now' : `${name(to)} shows ${was.see.card != null ? 'a card' : 'all cards'}`, 2200); else if (by == state.you.id) note(`${name(to)} shows nothing`, 2200);

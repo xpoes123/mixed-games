@@ -162,11 +162,8 @@ dialog.news[open] { display: flex; flex-direction: column; overflow: hidden; } /
 #gate section > form { margin-top: 20px; display: grid; gap: 14px; }
 #gate section > h1 + p { margin-top: 8px; font-size: 16px; color: #d5d8dd; }
 #gate section > .note { margin-top: 18px; }
-.start { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
-.start > div { display: flex; gap: 8px; }
 .doors { display: grid; gap: 10px; }
 #s-door .doors { margin-top: 24px; }
-#mine:not([hidden]) + .start { margin-top: 30px; }
 .door { position: relative; display: block; width: 100%; min-height: 68px; padding: 12px 44px 12px 16px; border-radius: 8px; background: var(--surface); text-align: left; }
 .door b { display: block; font-size: 17px; line-height: 1.3; font-weight: 700; overflow-wrap: anywhere; }
 .door small { display: block; }
@@ -336,7 +333,21 @@ nav [aria-expanded=true] { color: #fff; background: var(--surface); }
 .colours .red { background: #a5282d; }
 .colours .black { background: #050506; box-shadow: inset 0 0 0 1px #ffffff40; }
 .colours .btn i { font-style: normal; font-size: 13px; }
+.colours .every { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 4px; font-size: 14px; }
+.colours .two > div { min-width: 0; }
+.colours .two .btn { width: 100%; }
+.colours .who b { display: flex; gap: 6px; padding: 4px 4px 0; font-size: 14px; }
+.colours .who i { font-style: normal; font-size: 13px; }
 .colours small { display: block; padding: 6px 4px 0; color: var(--muted); font-size: 12px; line-height: 1.3; }
+.colours .two small { padding: 4px 4px 0; color: #d5d8dd; overflow-wrap: anywhere; }
+.colours .two small:empty { display: none; }
+@media (max-height: 420px) { /* wide and low, or it lies on your own cards */
+  .colours > div { width: 400px; }
+  .colours > div:has(> .all) { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 12px; }
+  .colours > div > :is(p, .two) { grid-column: 1 / -1; }
+  .colours .every { grid-area: 3 / 2; gap: 8px; }
+  .colours .all { padding-top: 0; }
+}
 /* on somebody who has folded: show them your cards. A line and the heading lie between it and the things, and then it asks */
 .offer, .wish button { width: 192px; min-height: 44px; padding: 0 10px; border-radius: 8px; background: var(--surface-2); font-size: 14px; line-height: 1.2; font-weight: 650; overflow-wrap: anywhere; }
 .offer:disabled { opacity: .45; }
@@ -351,10 +362,16 @@ nav [aria-expanded=true] { color: #fff; background: var(--surface); }
 .wish.cooling kbd { visibility: hidden; }
 .upper:not([hidden]) ~ p { margin-top: 12px; padding-top: 12px; border-top: 1px solid #ffffff1f; }
 .asks { width: 192px; }
+@media (min-height: 431px) and (max-height: 620px) { /* a low phone: two side by side, or the box reaches your cards */
+  .aim > div:has(> .stack:not([hidden]) + .face:not([hidden])) { display: grid; grid-template-columns: 1fr 1fr; column-gap: 6px; max-width: 208px; }
+  .aim > div:has(> .stack:not([hidden]) + .face:not([hidden])) > :not(.stack) { grid-column: 1 / 3; }
+  .aim > div:has(> .stack:not([hidden]) + .face:not([hidden])) > .stack { min-width: 0; padding: 0 4px; font-size: 13px; line-height: 1.2; }
+  .aim > div:has(> .stack:not([hidden]) + .face:not([hidden])) > .stack kbd { display: none; }
+}
 @media (max-height: 430px) { /* a phone on its side: next to the things, or the box would lie on your cards */
   .aim > div:has(> .upper:not([hidden]) ~ p:not([hidden])) { display: grid; grid-template-columns: 112px auto; column-gap: 24px; }
   .aim > div:has(> .upper:not([hidden]) ~ p:not([hidden])) > :is(p, .things) { grid-column: 2; }
-  .aim > div:has(> .upper:not([hidden]) ~ p:not([hidden])) > :is(.upper, .stack) { grid-area: 1 / 1 / 3; width: auto; min-width: 0; padding: 0 6px; line-height: 1.2; }
+  .aim > div:has(> .upper:not([hidden]) ~ p:not([hidden])) > :is(.upper, .stack) { grid-area: 1 / 1 / 4; width: auto; min-width: 0; padding: 0 6px; line-height: 1.2; }
   .aim > div:has(> .upper:not([hidden]) ~ p:not([hidden])) > .upper { align-self: start; }
   .aim > div:has(> .upper:not([hidden]) ~ p:not([hidden])) > .stack { align-self: end; }
   .aim > div:has(> .upper:not([hidden]) ~ p:not([hidden])):has(> .face:not([hidden])) { min-height: 146px; } /* three on top of each other */
@@ -367,6 +384,7 @@ nav [aria-expanded=true] { color: #fff; background: var(--surface); }
   .aim > div:has(> .stack:not([hidden]) + .face:not([hidden])) > .stack kbd { display: none; }
   .upper:not([hidden]) ~ p { margin-top: 0; padding-top: 0; border: 0; }
   .aim .manage { height: 36px; margin-top: 4px; grid-column: 1 / -1; max-width: none; }
+  .aim > div:has(> .upper:not([hidden]) ~ p:not([hidden])) > .manage { grid-column: 2; margin-top: 0; } /* under the things: no higher than the three beside them */
   .wish { padding: 0 !important; } .wish button { padding: 0 6px; gap: 4px; line-height: 1.2; } .wish svg { width: 20px; height: 20px; }
   .asks { width: 264px; }
 }
@@ -386,8 +404,8 @@ div.set.about { cursor: default; } .set.about > span { color: #fff; white-space:
 .set select { flex: none; width: auto; max-width: 55%; }
 .bets { margin-bottom: 16px; } .links { margin-top: 14px; } .links .link { min-height: 44px; }
 .buys { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; margin: 0; padding: 6px 14px; border-radius: 10px; background: #ffffff14; text-align: left; cursor: pointer; } .buys + .buys { margin-top: 8px; } .buys b { flex: 1 1 auto; } .buys small { display: block; } .buys small:empty { display: none; } .buys > span { flex: none; margin-left: auto; color: #fff; font-weight: 700; }
-.view .set { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; margin: 0; padding: 7px 0; border-top: 1px solid #ffffff14; text-align: left; cursor: pointer; }
-.view .set:not(.set:not([hidden]) ~ .set) { border-top: 0; } /* the first that shows */
+:is(.view, .kinds) .set { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; margin: 0; padding: 7px 0; border-top: 1px solid #ffffff14; text-align: left; cursor: pointer; }
+:is(.view, .kinds) .set:not(.set:not([hidden]) ~ .set) { border-top: 0; } /* the first that shows */
 .set b { flex: 1 1 auto; min-width: 0; font-weight: 600; line-height: 1.3; }
 .set small { display: block; } .set small:empty { display: none; }
 .set > span { flex: 0 1 auto; max-width: 62%; color: var(--muted); font-weight: 500; text-align: right; overflow-wrap: anywhere; }
@@ -405,10 +423,14 @@ div.set.about { cursor: default; } .set.about > span { color: #fff; white-space:
 .goback { display: flex; align-items: center; height: 44px; padding: 0 8px 0 2px; border-radius: 8px; color: #d5d8dd; font-weight: 600; font-size: 14px; }
 .goback::before { content: ""; width: 8px; height: 8px; margin: 0 7px 0 3px; border: solid currentColor; border-width: 0 0 2px 2px; rotate: 45deg; }
 .pagehead .goback { position: absolute; left: 0; top: 0; }
-/* the kind of table: the one it is has a tick */
-.seg.ways + *, .ways { margin-bottom: 12px; } .extra .field + fieldset { margin-top: 12px; }
-.seg.ways { grid-auto-columns: minmax(0, 1fr); } #set-host .pair:not([hidden]) { margin-top: 8px; } .view .preset { height: 44px; margin: 0; padding: 0 4px; border-radius: 8px; background: var(--surface-2); color: #d5d8dd; font-weight: 650; } .view .preset[aria-checked=true] { background: #fff; color: #0d0e10; cursor: default; }
-#set-host .pair + div { margin-top: 18px; } #set-host h3 span { float: right; color: #fff; }
+/* the kind of table: two rows of words, the ones it is are white and underlined. On the start page inputs with their words, in the settings buttons */
+.kinds2 { display: grid; } .kinds2 .seg { display: flex; flex-wrap: wrap; gap: 0; margin-left: -10px; }
+.kinds2 .seg span, .kinds2 button { position: relative; display: grid; place-items: center; height: 44px; padding: 0 10px; border-radius: 6px; background: none; color: var(--muted); font-weight: 650; }
+.kinds2 .seg :checked + span, .kinds2 [aria-checked=true] { background: none; color: #fff; }
+.kinds2 :checked + span::after, .kinds2 [aria-checked=true]::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: 5px; height: 2px; border-radius: 1px; background: currentColor; }
+@media (hover: hover) { .kinds2 .seg label:hover span, .kinds2 button:hover { color: #fff; } }
+.extra .field + fieldset { margin-top: 12px; } #set-host .pair:not([hidden]) { margin-top: 8px; } #set-host .kinds2 { margin-bottom: 6px; }
+#set-host .pair + div { margin-top: 18px; }
 .advanced > summary { display: flex; align-items: center; min-height: 48px; color: #d5d8dd; font-weight: 600; cursor: pointer; list-style: none; }
 .advanced > summary { scroll-margin-top: 44px; } /* below You and Host, which stay */
 .advanced > summary::-webkit-details-marker { display: none; }

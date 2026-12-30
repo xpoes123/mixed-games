@@ -8,6 +8,7 @@
 <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/static/icon.png">
 <link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/static/home.css">
 <link rel="stylesheet" href="/static/table.css">
 <link rel="stylesheet" href="/static/house.css">
 <link rel="stylesheet" href="/static/games.css">
@@ -24,23 +25,17 @@
 <div id="gate" hidden>
   <main>
     <section id="s-create" hidden>
-      <div class="doors" id="mine" hidden></div>
-      <div class="start"><h1>New table</h1><div><button type="button" class="btn" id="ofc">Play open-face</button><button type="button" class="btn" id="bots">Play with bots</button></div></div>
-      <form id="create">
-        <label class="field"><span>Your name</span><input name="name" required maxlength="20" autocomplete="nickname"></label>
-        <label class="field"><span>Table name</span><input name="title" required maxlength="40" autocomplete="off"></label>
-        <div id="create-games"></div>
-        <div id="create-blinds"></div>
-        <div class="three">
-          <label class="field"><span>Buy-in</span><input name="stack" required inputmode="decimal" autocomplete="off" maxlength="10" value="1,000"></label>
-          <label class="field"><span>Small blind</span><input name="small" required inputmode="decimal" autocomplete="off" maxlength="10" value="5"></label>
-          <label class="field"><span>Big blind</span><input name="big" required inputmode="decimal" autocomplete="off" maxlength="10" value="10"></label>
-        </div>
-        <p class="note">Everybody sits down with the buy-in. Players can ask for another amount.</p>
-        <label class="field"><span>6-digit PIN</span><input name="pin" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" title="6 digits" autocomplete="off"><small>Your name and this PIN get your seat back on another device.</small></label>
-        <p class="error" role="alert"></p>
-        <button class="btn white wide">Open the table</button>
-      </form>
+      <div class="tables">
+        <div class="tbl run" id="run" hidden></div>
+        <form class="tbl new" id="tonight" aria-label="New table"><span class="felt"></span>
+          <div class="in"><button class="chip" id="start"></button><div class="txt"><h1></h1><button type="button" class="terms v" id="open" aria-haspopup="dialog"></button></div></div>
+          <label class="asks"><input name="name" required maxlength="20" autocomplete="nickname" placeholder="Your name" aria-label="Your name"></label>
+        </form>
+      </div>
+      <div class="under">
+        <div class="list" id="mine"></div>
+        <div class="pair2"><button type="button" class="btn" id="bots">Play bots</button><button type="button" class="btn" id="ofc">Open-face</button></div>
+      </div>
     </section>
     <section id="s-door" hidden>
       <h1 id="door-title"></h1>
@@ -104,6 +99,25 @@
   <section id="review" aria-label="Hand history" hidden></section>
   <div id="shade"></div>
 </div>
+<dialog id="lay" aria-label="New table" tabindex="-1" autofocus>
+  <form id="create">
+    <div class="cloth"><span class="felt"></span>
+      <label class="title"><input name="title" required maxlength="40" autocomplete="off" aria-label="Table name"></label>
+      <div id="create-kind"></div>
+      <div id="create-blinds"></div>
+      <div class="two" id="own-blinds" hidden>
+        <label class="field"><span>Small blind</span><input name="small" required inputmode="decimal" autocomplete="off" maxlength="10" value="5"></label>
+        <label class="field"><span>Big blind</span><input name="big" required inputmode="decimal" autocomplete="off" maxlength="10" value="10"></label>
+      </div>
+      <div class="seat"><label>Your name<input name="name" required maxlength="20" autocomplete="nickname"></label><label>Buy-in<input name="stack" required inputmode="decimal" autocomplete="off" maxlength="10" value="1,000"></label></div>
+    </div>
+    <div class="below">
+      <label class="field"><span>PIN, 6 digits, to get your seat back <i>optional</i></span><input name="pin" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" title="6 digits" autocomplete="off"></label>
+      <div id="create-more"></div>
+    </div>
+    <div class="lay-foot"><p class="error" role="alert"></p><button type="button" class="btn" id="lay-no">Cancel</button><button class="btn red">Start</button></div>
+  </form>
+</dialog>
 <section id="hands" aria-label="Your hands" hidden></section>
 <div id="offline" role="status" hidden>Reconnecting</div>
 <div id="toast" role="status" popover="manual"></div>

@@ -10,7 +10,7 @@ import traceback
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_table import CSP, NAMES, OFF, PRESETS, ROOT, Clock, NewTable, Refused, SeatRequest, Table, digest, mimetypes, parse, sync_playwright  # noqa: E402
+from check_table import CSP, LIST, NAMES, ROOT, Clock, NewTable, Refused, SeatRequest, Table, digest, mimetypes, parse, sync_playwright  # noqa: E402
 
 from poker import craps  # noqa: E402
 
@@ -84,7 +84,7 @@ class Desk:
 
     def file(self, route):
         path = route.request.url.split("table.test", 1)[-1].split("?")[0]
-        if path == "/api/presets": return route.fulfill(json={"presets": PRESETS, "off": OFF})
+        if path == "/api/presets": return route.fulfill(json=LIST)
         if path.startswith("/api/"): return route.fulfill(json={"status": "member", "title": "Friday", "host": NAMES[0], "watch": True})
         f = ROOT / "poker/static" / (path.removeprefix("/static/") if path.startswith("/static/") else "craps.html" if path.endswith("/craps") else "index.html")
         if not f.is_file(): return route.fulfill(status=204)

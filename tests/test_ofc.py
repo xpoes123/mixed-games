@@ -573,3 +573,64 @@ def test_the_page_scores_as_the_server_does():
         c = ofc._chain(hand)
         want = c and [[list(b.value) for b in c], [royalty(i, b.value) for i, b in enumerate(c)], fantasy_for(c[0].value)]
         assert got == want
+
+
+def random_end(rng, n, jokers):
+    """A hand that is over, with everybody's cards: some set well, some as they came, which mostly fouls, some with cards that go together."""
+    d = Deal.new("x", [(s, 10**6) for s in range(n)], 0, 5, jokers, {s: rng.choice((14, 15, 16, 17)) for s in range(n) if rng.random() < .3})
+    rest = list(range(len(d.deck["cards"])))
+    rng.shuffle(rest)
+    for s, b in d.boards.items():
+        some = rest[:]
+        if rng.random() < .5:  # few ranks or few suits: royalties
+            few, k = rng.sample(ofc.RANKS[2:], 5) if rng.random() < .6 else rng.sample("shdc", 2), rng.random()
+            some.sort(key=lambda i: not any(x in d.deck["cards"][i] for x in few) and k)
+        own = some[:13]
+        if rng.random() < .75:
+            own = [own[k] for r in ofcplay.choose([[], [], []], d.codes(own)) for k in r]
+        rest = [i for i in rest if i not in own]
+        b.update(rows=[own[:3], own[3:8], own[8:]], hand=[])
+    d.done, d.to_act = True, None
+    return d
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="needs node")
+def test_the_end_is_told_in_steps_that_add_up():
+    """What the page shows after each step, against the plain scorer, and the time it takes, against what the table waits."""
+    rng = random.Random(8)
+    ends = [random_end(rng, 2 + k % 2, k % 5 == 0) for k in range(240)]
+    script = """
+      import {story} from './poker/static/ofctell.js';
+      let text = ''; for await (const c of process.stdin) text += c;
+      console.log(JSON.stringify(JSON.parse(text).map(h => { return story(h).steps; })));"""
+    views = [d.view() for d in ends]
+    out = subprocess.run(["node", "--input-type=module", "-e", script], input=json.dumps(views), capture_output=True, text=True, cwd=Path(__file__).parent.parent, check=True)
+    seen = set()
+    for d, v, steps in zip(ends, views, json.loads(out.stdout), strict=True):
+        hands = [d.rows(p["seat"]) for p in v["players"]]
+        got = [(x["at"], x["row"], [x["total"][str(p["seat"])] for p in v["players"]]) for x in steps if x["at"] in ("row", "extra", "scoop")]
+        assert got == ofc_simple.told(hands)
+        points = [p["result"]["points"] for p in v["players"]]
+        assert (got[-1][2] if got else [0] * len(points)) == points == [steps[-1]["total"][str(p["seat"])] for p in v["players"]]
+        assert sum(x["s"] for x in steps) == pytest.approx(ofc.show_time(v)) and ofc.show_time(v) <= 7
+        names = [x["at"] for x in steps]
+        assert ("land" in names) == any(p["result"]["next"] for p in v["players"]) and ("why" in names) == any(p["result"]["foul"] for p in v["players"]) and ("worth" in names) == any(points)
+        for x in steps:
+            if x["at"] == "land":  # the row that brings it
+                for s, (row,) in x["focus"].items():
+                    b = d.boards[int(s)]
+                    assert row == (2 if b["fantasy"] and score(d.rows(int(s))).rows[0].value[0] != 3 else 0)
+        seen |= {*names, *("both foul" for _ in [0] if all(p["result"]["foul"] for p in v["players"]))}
+    assert seen == {"open", "why", "foul", "meet", "row", "extra", "scoop", "land", "worth", "chips", "both foul"}
+
+
+def test_a_plain_hand_is_told_in_four_seconds():
+    d = Deal.new("x", [(0, 100), (1, 100)], 0, 5)
+    for s, text in enumerate(("2s 5h 9d | 3s 3h 7d 8c Tc | Ks Kh 4d 6c 9c", "2d 4h Jd | 5s 5d 7h 8h Ts | Qs Qh 4c 6d 9h")):
+        for r, row in enumerate(rows(text)):
+            for i, c in enumerate(row):
+                at = d.deck["cards"].index(c)
+                d.boards[s]["rows"][r].append(at)
+        d.boards[s]["hand"] = []
+    d.done, d.to_act = True, None
+    assert ofc.show_time(d.view()) == pytest.approx(.3 + 3 * .8 + .7 + .6)

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from poker import buying, craps, done, evening, house, ofc, openface, payments
+from poker import buying, craps, done, evening, house, ofc, openface, payments, redblack
 from poker import store as store_mod
 from poker import table as mod
 from poker import waitlist, watch
@@ -42,7 +42,7 @@ FIELDS = {
     "choice": {"person", "game", "bomb", "double", "by"}, "roll": {"number", "person", "call", "roll", "picked"},
     "deal": {"number", "hand", "game", "flip", "bomb", "by_dice", "double", "straddle", "button", "stakes", "players"}, "street": {"number", "name", "run"}, "runs": {"number", "count", "by"},
     "sweat": {"number", "person", "to"}, "sell": {"number", "person", "amount", "cards"}, "show_now": {"number", "person", "cards"}, "see_ask": {"number", "person", "to", "amount", "cards"}, "see": {"number", "person", "payer", "amount", "cards"},
-    "stand_in": {"number", "person", "to"}, "take_back": {"number", "seat", "person"},
+    "red_black": {"number", "person", "colour", "amount"}, "stand_in": {"number", "person", "to"}, "take_back": {"number", "seat", "person"},
     "act": {"number", "seat", "person", "action", "amount", "count", "by"},
     "end": {"number", "hand", "pots", "wins", "rake", "players"}, "void": {"number", "hand"},
     "house_choice": {"person", "game", "max_bet", "sides"}, "house_deal": {"number", "hand", "game", "cap", "max_bet", "sides", "fee", "bank", "players"},
@@ -81,7 +81,7 @@ def recorded(source):
 
 
 def test_every_kind_of_event_is_listed():
-    assert recorded(Path(mod.__file__).read_text()) | recorded(Path(house.__file__).read_text()) | recorded(Path(watch.__file__).read_text()) | recorded(Path(evening.__file__).read_text()) | recorded(Path(buying.__file__).read_text()) | recorded(Path(done.__file__).read_text()) | recorded(Path(waitlist.__file__).read_text()) | recorded(Path(ofc.__file__).read_text()) | recorded(Path(payments.__file__).read_text()) | recorded(Path(openface.__file__).read_text()) | recorded(Path(craps.__file__).read_text()) | {"join"} == set(FIELDS)
+    assert recorded(Path(mod.__file__).read_text()) | recorded(Path(house.__file__).read_text()) | recorded(Path(watch.__file__).read_text()) | recorded(Path(evening.__file__).read_text()) | recorded(Path(buying.__file__).read_text()) | recorded(Path(done.__file__).read_text()) | recorded(Path(waitlist.__file__).read_text()) | recorded(Path(ofc.__file__).read_text()) | recorded(Path(payments.__file__).read_text()) | recorded(Path(openface.__file__).read_text()) | recorded(Path(craps.__file__).read_text()) | recorded(Path(redblack.__file__).read_text()) | {"join"} == set(FIELDS)
 
 
 def cards_in(text: str) -> list[str]:

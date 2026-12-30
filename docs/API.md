@@ -44,6 +44,10 @@ run splits its half of the pot like this.
 `GET /api/t/{code}` answers `{"status", "title", "host", "watch"}` and nothing more, but `sides` at a table with side games, unless declined: `{"cents": false, "games": [<as in state.sides.asked>]}`. Show it to whoever asks for a seat, and send the `terms` of each as `sides` with the request: with the seat they are in. Without it they are asked at the table, and get no cards before. `host` is the host's display name. `watch`: people may watch at this table, so offer it. One exception: the browser of somebody who left with chips also gets `back`: `{"stack", "cents"}`, what
 they will sit down with (`cents`: counted in hundredths), or `stack` `null` while the hand they left in still runs. Then do not ask them for a buy-in.
 When the game is over there is `done` too: `{"at"}`, for a browser that had a seat also `ledger`, `payments`, `cents` and `you` (the `person` of its own lines), and for everybody who was here `next`, the code of the table that came after, if there is one.
+The host's own browser gets `"hosting": true`. Nobody else has that field.
+Whoever is `member` or `watching` at a table that is not over also gets `felt`, for the start page:
+`{"names": ["Leo", "Priya"], "here": 1, "begun": true, "game": "plo", "blinds": [5, 10], "cents": false, "used": 1767000000000}`. `names`: the others at the table, clockwise from their own seat. `here`: how many others are connected.
+`begun`: something was played. `game`: that of the hand that runs or comes next, or `dealer`, `random` or `openface` (nothing but a match). `called`: what this table calls it, for a game put together here. `used`: when somebody last did something there, only in the answer to this `GET`. No chips, no cards.
 
 | status | meaning | show |
 |---|---|---|
@@ -67,7 +71,7 @@ They answer with `POST /api/t/{code}/wait` `{"do": "sit"}`, `"pass"` or, at any 
  "stakes": {"small_bet": 20, "ante": 4, "bring_in": 5, "small_blind": 5, "big_blind": 10}}
 ```
 -> `{"code": "Zk3v9QeXw0aB_c1D"}` and the cookie. The caller is host, in seat 0. Then go to `/t/{code}`.
-- title 1 to 40 characters, name 1 to 20, stack 1 to 10,000,000, pin exactly 6 digits (required for the host).
+- title 1 to 40 characters, name 1 to 20, stack 1 to 10,000,000, pin exactly 6 digits, optional.
 - A name uses letters of one script (Latin, Greek, Cyrillic, Hebrew, Arabic, Devanagari, Thai, Korean, or Chinese and Japanese), plus
   0 to 9, common punctuation, accents and emoji. Mixed scripts, invisible and rare look-alike letters give `invalid`. Same in `request` and `approve`.
 - `games`: at least one, no repeats: keys of games with a name, or of games that somebody put together (docs/MIX.md), at most 40 of those. `names`, optional: what such games are called at this table, `{key: text}`, 1 to 24 characters each. `rotate_every`: hands per game, 1 to 100, default 6.
@@ -81,8 +85,8 @@ They answer with `POST /api/t/{code}/wait` `{"do": "sit"}`, `"pass"` or, at any 
   Only the page makes text of amounts and amounts of text (`static/money.js`).
 
 ### `GET /api/presets`
--> `{"presets": {"simple": {"name": "Simple", "says": "Games in order. No bombs or flips.", "settings": {"games": ["nlhe", "pineapple", "plo"], "choice": "off", "bomb": 0, "flips": false}}, "home": {}, "all": {}}, "off": {"choice": "off", "bomb": 0}}`.
-The same for everybody, from `poker/presets.py`. `settings` is in the words of the command `settings` and of `POST /api/tables`. A table has a preset when its settings are those (the page leaves `games` out of that); of the keys in `off` only on or off counts, `off` is what off means there.
+-> `{"games": {"holdem": "Hold'em", "plo": "PLO", "mixed": "Mixed games"}, "tables": {"normal": "Normal", "home": "Home game"}, "presets": {"holdem_normal": {"games": "holdem", "table": "normal", "settings": {"games": ["nlhe"], "choice": "off", "bomb": 0, "flips": false}}, "holdem_home": {}, "plo_normal": {}, "plo_home": {}, "mixed_normal": {}, "mixed_home": {}}, "off": {"choice": "off", "bomb": 0}}`.
+The same for everybody, from `poker/presets.py`: one preset for each of `games` with each of `tables`. `settings` is in the words of the command `settings` and of `POST /api/tables`. A table has a preset when its settings are those (`kindOf` in `static/lines.js`; of `games` only whether it is Hold'em, PLO or anything else); of the keys in `off` only on or off counts, `off` is what off means there.
 Nothing about presets is stored or sent at a table: the host's page sends what a preset changes with `settings`.
 
 ### `POST /api/practice`
@@ -119,6 +123,12 @@ a picture or the host took it away. Errors: `invalid` (not such a file), `too_bi
 ### `POST /api/t/{code}/again`
 `{}` -> `{"code": "..."}`: a new table with the title, stakes, games and all settings of one whose game is over (`finish`), and the host's name and PIN. Only for its host, else `forbidden`. Everybody else asks for a seat there as always.
 A second press answers with the same table, as long as it is there. The code is made from that of the old table and a seed that is stored, never stored itself: so `state.done.next` only says that there is one, and `GET /api/t/{code}` gives it.
+
+### `GET /api/t/{code}/end`, `POST /api/t/{code}/end`
+The end of a table without opening it, for the list on the start page. Both only for the cookie of somebody who sits or watches there; anybody else gets `not_found`, as for a table that does not exist. Nobody comes online by it.
+`GET` says what it would mean for the caller now. Host, nothing played yet: `{"do": "close", "others": 1, "asking": 0}` (who sits or watches there besides them, who wants in). Host, later: `{"do": "finish", "running": true, "ending": false}` (a hand runs; it was ended already and that hand is the last).
+Anybody else, and at a practice table: `{"do": "leave", "seat": true, "practice": false}`, with a seat also `live` (`"hand"`, `"round"` or `false`: what they are in), `last` (the table closes when they go), `cents`, `match` (they are in an open-face match), `stack` (what they leave with; `null` at a table with nothing but matches), `round` (what goes to a side game's others) and `bankroll` (how much of that is not from the stack).
+`POST` `{"do": "finish"}`, `"close"` or `"leave"`, with `"after": true` once the hand is over: the commands of that name, with their rules and errors. The answer is that of `GET /api/t/{code}`, or `{"status": "closed"}` when the table is gone. Pressed twice: `finish` answers the same, the others `not_found`. `done` when the game is over.
 
 ### Taking a seat back
 The person keeps seat, chips, cards and role. The old device is signed out at once and the table log says "Maya moved to a new device".
@@ -476,7 +486,9 @@ Only while `legal.see` is there. Errors: `stale`, `not_your_turn`, `illegal` (no
 **`sell_off`** `{"id": 19, "type": "sell_off"}`: takes it back.
 **`sell_pay`** `{"id": 20, "type": "sell_pay", "hand": "<hand.hand>", "person": "<id>", "n": 1}`: pay for an offer in `sells`, by its number. Errors: `stale` (gone, or somebody was first), `forbidden` (your own, or you were not dealt in), `own_limit`.
 **`show_now`** `{"id": 21, "type": "show_now", "hand": "<hand.hand>", "card": 1, "changes": 2}`: show the whole table a card of your own, for nothing, at once and for good. `card` as in `sell`; without it, or `null`, a random one. `changes`: `you.sell.changes` as you read it. It comes in `shown`. Nothing of the hand, the turn or the clock changes, and there is no wait; an open offer of yours for that card ends. Errors: `stale` (another hand, your cards have changed since, or somebody offers you money for them), `illegal` and `cards_move` as in `sell`.
-**`red_black`** `{"id": 18, "type": "red_black", "hand": "<hand.hand>", "colour": "red"}`, or `"black"`: only while `you.red_black.pick` is there and `null`, once a hand. Nobody else is told, not even that somebody picked. Errors: `stale` (another hand), `illegal` (the flop lies, folded, picked already, everybody all in, past your own limit, off, or not in this game).
+**`red_black_keep`** `{"id": 19, "type": "red_black_keep", "colour": "red"}`, `"black"`, or `null` to stop: your pick in every hand you are dealt into from the next one on, at the deal. A changed price stops it. Nobody else is told. Errors: `illegal` (red or black is off).
+
+**`red_black`** `{"id": 18, "type": "red_black", "hand": "<hand.hand>", "colour": "red"}`, or `"black"`: only while `you.red_black.pick` is there and `null`, once a hand. Everybody is told at once, see `red_black_picks`. Errors: `stale` (another hand), `illegal` (the flop lies, folded, picked already, everybody all in, past your own limit, off, or not in this game).
 **`move`**: see Taking a seat back.
 **`move_answer`** `{"id": 14, "type": "move_answer", "request": "a1b2c3d4e5f60718", "mine": false}`: answers `you.move_request`,
 "Is this you on a new device?". `false` cancels the host's approval. `true`, or no answer by `until`, lets it stand.
@@ -636,7 +648,9 @@ are used up, also with the right one. `forbidden` at a practice table. 5, then 1
 **`unlock_pin`** `{"id": 31, "type": "unlock_pin", "person": "c96fe4c7b93eb33c"}`: clears a locked PIN, see `pin_locked`.
 
 **`finish`** (host) `{"id": 61, "type": "finish", "on": true}`: ends the game, after the hand that runs and once its end has been seen. Open requests, rebuys and a waiting flip are dropped, chips set aside for a side game go back. Then every other command gives `done`, but `paid`, `unpaid`, `chat`, `move`, `move_answer`, `set_pin` and `unlock_pin`.
-`false` takes it back, also when it is over: the table is then paused. Payments stay. `invalid` before the first start and at practice tables.
+`false` takes it back, also when it is over: the table is then paused. Payments stay. `invalid` at practice tables, and as long as `close` is possible.
+
+**`close`** (host) `{"id": 63, "type": "close"}`: a table where nothing was played, no hand and no open-face match, is gone at once and for everybody. No reply: every socket closes with 4001, and `GET /api/t/{code}` is 404. In `you.can` only while it is possible, `forbidden` from the first hand on.
 
 **`paid`** `{"id": 62, "type": "paid", "payer": "c96fe4c7b93eb33c", "to": "9c40d0b4f9c16bb9", "amount": 120, "seen": 0}`: writes down a payment that was made. `payer` and `to` are the `person` of two ledger lines (`"rake"` is one, once there is some). At any time, also when the game is over. Only the payer, the receiver, the host or the co-host (`forbidden`).
 `amount` up to 1,000,000,000. `seen`: how many payments from this payer to this receiver the page shows; if there are others by now, `payments_changed`, so that two people do not write down the same one. `payments_full`: there are 60. `invalid` at a practice table.
@@ -678,7 +692,7 @@ If your connection is slow, states in between are skipped. For animation and sou
            "games": ["nlhe"], "rotate_every": 6, "run_twice": "ask", "roll": "ask", "peel": "big", "choice": "off", "draw": "game", "even": false, "drawn": null,
            "act_seconds": 30, "pick_seconds": 30, "bank_seconds": 60, "bank_hands": 20, "bomb": 0, "bomb_dice": "off", "double": false, "straddle": false,
            "house": false, "ofc": "off", "ofc_point": 5, "ofc_jokers": false, "openface": true, "craps": false, "house_wait": 3, "side_bets": false, "bounty_card": 0, "hot_streak": 0, "red_black": false, "red_black_amount": 10, "side": "off", "side_amount": 0, "squids": 0, "rake": 0, "rake_cap": 0, "throws": true, "sweat": true, "build": "host", "pay_to_see": true, "watch": true, "flips": true, "credit": 0, "names": {}, "buy_min": 0, "buy_max": 0, "match": true, "game": "nlhe", "next_game": "nlhe", "hands_left": 6},
- "you": {"id": "9c40d0b4f9c16bb9", "seat": 0, "sitting_out": false, "has_pin": true, "limit": null, "credit": null, "pick": null, "pick_next": false, "pick_soon": false, "straddle": false, "runs": null, "going": null, "likes": null, "bounty_card": null, "red_black": null, "sell": null, "top_up": null, "bought": null, "flip_wait": null, "take_back": null, "flip_again": null, "put_out": null, "no_chips": null, "held": 0, "craps": {"left": null, "most": null, "offer": {"most": 200000, "quick": [10, 20, 50, 100], "usual": 20, "times": 50}}, "openface": {"open": true, "match": null, "turn": false, "asks": [], "sent": null, "wait": [], "left": null, "usual": {"point": 5, "stop": 100, "jokers": false}, "worst": [103, 206]},
+ "you": {"id": "9c40d0b4f9c16bb9", "seat": 0, "sitting_out": false, "has_pin": true, "limit": null, "credit": null, "pick": null, "pick_next": false, "pick_soon": false, "straddle": false, "runs": null, "going": null, "likes": null, "bounty_card": null, "red_black": null, "red_black_every": null, "sell": null, "top_up": null, "bought": null, "flip_wait": null, "take_back": null, "flip_again": null, "put_out": null, "no_chips": null, "held": 0, "craps": {"left": null, "most": null, "offer": {"most": 83333, "quick": [10, 20, 50, 100], "usual": 20, "times": 120}}, "openface": {"open": true, "match": null, "turn": false, "asks": [], "sent": null, "wait": [], "left": null, "usual": {"point": 5, "stop": 100, "jokers": false}, "worst": [103, 206]},
          "can": ["act", "roll_offer", "roll_answer", "run_twice", "peel", "peel_turn", "runs", "choose_game", "house_open", "house_bet", "house_act", "ofc_open", "ofc_set", "craps_open", "craps_bet", "craps_bets", "craps_on", "craps_roll", "craps_close", "openface_ask", "openface_answer", "openface_cancel", "openface_set", "openface_leave", "like", "flip_join", "flip_start", "flip_cancel", "sit_out", "sit_in", "leave", "watch", "show", "rabbit", "chat", "throw", "emote", "picture", "sweat", "move", "move_answer", "set_pin", "rebuy", "rebuy_cancel", "side_answer", "bankroll", "approve", "decline",
                  "rebuy_answer", "bankroll_answer", "start", "pause", "put_out", "put_in", "kick", "set_stack", "add_stack", "merge", "unmerge", "settings", "docket", "side_ask", "transfer", "cohost", "lock", "unlock_pin"],
          "sides": [], "move_request": null},
@@ -708,7 +722,7 @@ If your connection is slow, states in between are skipped. For animation and sou
  "legal": {"fold": true, "check": false, "call": 10, "raise": {"kind": "raise", "min": 20, "max": 1000, "pot": 35}, "draw": null, "draw_keep": false, "roll": false},
  "flip": null, "flip_next": null, "flip_by": null, "run_twice": null, "peel": null, "passing": null, "choosing": null,
  "timer": {"seat": 0, "deadline": 1798334260595, "bank_deadline": 1798334320595},
- "sweats": [], "see": null, "sells": [], "red_black": null, "shown": {}, "rabbit": null, "next_hand_at": null, "chat": [], "history": [],
+ "sweats": [], "see": null, "sells": [], "red_black": null, "red_black_picks": [], "shown": {}, "rabbit": null, "next_hand_at": null, "chat": [], "history": [],
  "log": [{"at": 1798334230576, "text": "Leo joined with 1000"}],
  "menu": {"counts": {"nlhe": 21, "plo5": 9}, "usual": ["nlhe", "plo"]},
  "requests": [], "pin_locked": [], "merged": [], "phones": [], "credits": [], "comes_back": [], "docket": ["nlhe"], "likes": {"games": {"tictac": 2}, "names": {}}, "next_settings": {}, "chips_next": []}
@@ -725,7 +739,9 @@ If your connection is slow, states in between are skipped. For animation and sou
 | `you.can` | types you may send at all. `act` is always there; whether it is your turn is `legal` |
 | `news` | `null`, or what the host changed last of what is on, `{"number", "person", "name", "was", "will", "next"}`: `was` and `will` have only the settings that differ, of `side`, `side_amount`, `squids`, `bounty_card`, `hot_streak`, `red_black`, `red_black_amount`, `rake`, `rake_cap`, `bomb`, `double`, `house`, `straddle`, `flips` and `stakes`. `next`: it starts with the next hand. `round`: `side`, `side_amount` and `squids` start when the round that runs has been paid. `number` grows with each; several changes for the same hand, or within 20 seconds, are one. In memory only |
 | `red_black` | `null`, or from the flop to the end of the hand who wins at red or black: `{"colour": "red", "wins": [{"person": <id>, "name": "Leo", "amount": 10}]}`. `null` too when nobody has to pay. After the hand it is in `pays` |
+| `red_black_picks` | until the flop who has which colour, in the order they picked, `[{"person": <id>, "name": "Leo", "colour": "red", "amount": 10}]`, folded or not; else `[]`. Who watches gets it too. One made at the deal by `red_black_keep` is there like any other |
 | `you.red_black` | `null`, or your own pick: `{"amount": 10, "pick": null, "flop": null}`. `pick`: `null` while you may still pick, else `"red"` or `"black"`. `flop`: the colour, once it lies |
+| `you.red_black_every` | `null`, or the colour you have in every hand, `"red"` or `"black"`. `null` again once a pick costs something else |
 | `you.bought` | `null`, or how your last chips came: `{"number", "why", "asked", "amount"}`, `why` `"rebuy"`, `"match"` or `"top_up"`. `amount` may be less than `asked`, also 0. In memory only |
 | `last_round` | `null`, or `{"at", "hands", "over"}`: called at `at`, so many hands after the one that runs. `over`: it has been played, and `table.status` is `"paused"`; the page opens the ledger once. For everybody, also who watches |
 | `done` | `null`, or `{"at", "over", "next"}`: the host has ended the game (`finish`). `over` `false`: the last hand is still played, or its end shown. `true`: since `at` nothing moves any more, `table.status` is `"paused"`, and `you.can` lists what is left. `next`: there is a table after it. |

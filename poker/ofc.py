@@ -360,9 +360,20 @@ class Deal:
                 "rows": [{"name": name(r.value), "royalty": 0 if x.foul else royalty(i, r.value), "stands": list(r.stands)} for i, r in enumerate(x.rows)]}
 
 
+TELL = {"open": .3, "hidden": .9, "why": 1.1, "foul": .4, "meet": .35, "meet3": .45, "row": .45, "tie": .2, "extra": .5, "scoop": .6, "land": .7, "worth": .7, "chips": .6, "most": 7}
+
+
 def show_time(v: dict) -> float:
-    """Seconds that static/ofc.js takes to show the end of a hand, before the chips have moved. See PACE there."""
-    return (.9 if any(p["fantasy"] for p in v["players"]) else .3) + 3 * 1.1 + .9 + .8
+    """Seconds that the page takes to show the end of a hand, until the chips have moved. The same steps as story() in static/ofctell.js: only what happens takes time."""
+    players, pairs = {p["seat"]: p["result"] for p in v["players"]}, v["pairs"]
+    sure = sum(not r["foul"] for r in players.values())
+    t = TELL["hidden" if any(p["fantasy"] for p in v["players"]) else "open"] + (TELL["why"] + TELL["foul"]) * (sure < len(players))
+    for row in range(3) if sure else ():
+        won = any(x["rows"][row] for x in pairs)  # if nobody wins it from anybody, it is a tie
+        extra = len({r["rows"][row]["royalty"] for r in players.values()}) > 1
+        t += (TELL["meet3" if len(players) > 2 else "meet"] if sure > 1 else 0) + TELL["row" if won else "tie"] + TELL["extra"] * extra
+    t += TELL["scoop"] * any(x["scoop"] for x in pairs) + TELL["land"] * any(r["next"] for r in players.values()) + TELL["worth"] * any(r["points"] for r in players.values()) + TELL["chips"]
+    return min(t, TELL["most"])
 
 
 # ---- messages
