@@ -17,7 +17,7 @@ from pokerkit import Automation, Card, Deck, HandHistory, Mode, Opening, Street
 from pokerkit import state as ops
 
 from poker.engine import AUTOMATIONS, LIMITS as STRUCTURES, NUMBERS, Hand, _State, cut_pots, paid, rake_shares
-from poker.games import CAP, GAMES as ENGINE_GAMES, flip_streets, game as game_of, name_of, playable, seats_over
+from poker.games import CAP, GAMES as ENGINE_GAMES, flip_streets, game as game_of, name_of, pot_limit, playable, seats_over
 from poker.recipes import LONGEST, NOW_NAMED
 from poker.hands import describe, halves, hand_type
 
@@ -1482,6 +1482,8 @@ def dump_hand(hand: Hand, seat: int | None = None, names: dict[int, str] | None 
         rules = {**{k: v for k, v in rules.items() if k not in ("lots", "boards")}, "key": f"{hand.game}_flip", "streets": _streets(flip_streets(hand.game))}
     if hand.double and "boards" not in rules:
         rules = {**rules, "key": f"{hand.game}_double", "name": name_of(hand.game, True, hand.name), "boards": 2}
+    if rules["limit"] != hand.rules["limit"]:  # a dice bomb
+        rules = {**rules, "key": f"{rules['key']}_pot", "name": pot_limit(rules["name"]), "limit": hand.rules["limit"]}
     blinds, fixed = rules["forced"] == "blinds", rules["limit"] == "fixed"
     small, sb = stakes["small_bet"], stakes["small_blind"]
     # A flip is written as what it is: a hand in which the ante is everyone's whole stack, or more than that for some. So files need no new words for it.

@@ -1071,6 +1071,8 @@ export function fromRecord(rec) {
     game = { ...rest, key: `${game.key}_flip`, streets: flipStreets(game) };
   }
   if (rec.double && !game.boards) game = { ...game, key: `${game.key}_double`, name: `${game.name}, double board`, boards: 2 };
+  // Dice bombs from before had no limit where the game has none, and do not say so.
+  if (rec.by_dice?.limit === "pot" && game.limit === "no") game = { ...game, key: `${game.key}_pot`, name: game.name.replace("No Limit", "Pot Limit").replace("no limit", "pot limit"), limit: "pot" };
   const complete = rec.complete !== false, me = rec.me ?? null;
   const people = [...rec.players].sort((a, b) => a.seat - b.seat);
   // In a flip the ante is all that a player has in it. Somebody with fewer chips than the others has put in less.

@@ -158,7 +158,7 @@ def test_what_is_refused():
 
 def test_an_older_version_refuses_the_hand():
     """It would deal it on with equal bets. An unknown game is a hand it cancels, and the chips go back."""
-    assert new("both", [(0, 100), (1, 100)], random.Random(1)).dump()["game"] == "nlhe_dice"
+    assert new("both", [(0, 100), (1, 100)], random.Random(1)).dump()["game"] == "nlhe_dicepot"
 
 
 # ---- the hand file and the page's sums
@@ -309,7 +309,7 @@ def test_the_number_of_cards_is_public_and_the_cards_are_not():
         for q in hand["players"]:
             assert len(q["cards"]) == n[q["seat"]]
             assert all(("card" in c) == (q["seat"] == p.seat) for c in q["cards"])
-        assert set(hand["by_dice"]) == {"kind", "seals", "thrown"} and all(set(d) == {"seat", "n", "i", "salt"} for d in hand["by_dice"]["thrown"])
+        assert set(hand["by_dice"]) == {"kind", "limit", "seals", "thrown"} and all(set(d) == {"seat", "n", "i", "salt"} for d in hand["by_dice"]["thrown"])
     text = json.dumps(t.events)
     assert not re.search(r"[0-9a-f]{32}", text.replace(t.hand_id, ""))
 
@@ -377,3 +377,16 @@ def test_bots_play_any_number_of_cards():
             send(t, p, "act", turn_id=view(t, p)["turn_id"], **move)
     assert bots.strength("nlhe", ["Ah"], ["As", "Ad", "2c"]) > bots.strength("nlhe", ["Kh"], ["As", "Ad", "2c"])
     assert bots.strength("nlhe", ["Ah", "2h", "3h", "4h", "5h", "9c"], ["Ks", "Kd", "2c"]) > .9
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_nobody_bets_more_than_the_pot(kind):
+    """Hold'em has no limit, but six cards against one would be all in on the flop."""
+    hand = new(kind, [(i, 1000) for i in range(4)], random.Random(3), numbers={0: 1, 1: 2, 2: 6, 3: 3})
+    pot = hand.view(None)["pot"]
+    assert hand.view(None)["street"] == "flop" and hand.legal()["raise"]["max"] == pot < 900
+    hand.act(hand.to_act, "bet", pot)
+    assert hand.legal()["raise"]["max"] == 4 * pot  # the call, and then what lies there
+    assert "Pot Limit" in hf.dump_hand(hand, 0)["game"]["name"] if hand.done else hand.rules["limit"] == "pot"
+    plain = Hand.new("h", "nlhe", [(i, 1000) for i in range(4)], 0, Stakes(), bomb=10)
+    assert plain.legal()["raise"]["max"] == 990  # an ordinary bomb pot is as it was

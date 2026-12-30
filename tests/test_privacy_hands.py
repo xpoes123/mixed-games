@@ -21,7 +21,7 @@ ALLOWED_KEYS = {
               "history", "log", "peel", "requests", "pin_locked", "merged", "phones", "credits", "sides_said", "comes_back", "next_settings", "chips_next", "passing", "menu", "docket", "likes", "see", "sells", "waitlist", "full", "ofc", "ofc_past", "fantasyland", "openface", "red_black", "craps"},
     "hand": {"hand", "game", "name", "button", "turn", "to_act", "done", "street", "pot", "pots", "board", "boards", "players", "wins",
              "seals", "log", "kind", "roll", "bomb", "double", "rake", "each", "bounty_card", "auction", "dice", "by_dice", "places"},
-    "by_dice": {"kind", "seals", "thrown"}, "by_die": {"seat", "n", "i", "salt"},
+    "by_dice": {"kind", "limit", "seals", "thrown"}, "by_die": {"seat", "n", "i", "salt"},
     "dice": {"seals", "thrown", "out"}, "die": {"n", "i", "salt"},
     "auction": {"phase", "most", "said", "bids", "tied", "lots", "deadline"},
     "player": {"seat", "person", "name", "stack", "bet", "folded", "all_in", "shown", "mucked", "drew", "cards"},

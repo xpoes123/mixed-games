@@ -437,7 +437,7 @@ export const leavePractice = (send) => send("leave").catch(() => {}).finally(() 
 export function askPick(send, now) {
   const small = el("p", { class: "note", role: "status" }); // only the host knows of phones here
   const row = el("div", { class: "doit" }), extra = el("div", { class: "doit" }), what = el("div", { class: "gm-what" }), t = now().table;
-  const always = el("input", { type: "checkbox", onchange: () => set({ always: always.checked })() }), every = el("label", { class: "check" }, always, "Every time I get the button");
+  const always = el("input", { type: "checkbox", onchange: () => set(always.checked ? { always: true } : null)() /* off is "ask me": the game must not come once more */ }), every = el("label", { class: "check" }, always, "Every time I get the button");
   let pick = now().you.pick;
   const set = (change) => async (e) => {
     const next = change && { game: t.games[0], bomb: false, double: false, always: false, ...pick, ...(soon && put), ...change };

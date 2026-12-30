@@ -11,7 +11,7 @@ from dataclasses import asdict
 from pokerkit import Automation, BettingStructure, Card, Deck, Mode, Opening, Pot, RankOrder, State, Street
 from pokerkit import state as ops
 
-from poker.games import CAP, CHANGED, MOST_BID, Stakes, can_straddle, flip_streets, game as game_of, name_of, passing, playable, seats_over
+from poker.games import CAP, CHANGED, MOST_BID, Stakes, can_straddle, flip_streets, game as game_of, name_of, pot_limit, passing, playable, seats_over
 from poker.hands import RANKS, best_lot, describe, halves, hand_type, usual
 
 # PokerKit's warnings can contain cards, and Python prints warnings to stderr.
@@ -21,7 +21,7 @@ MAX_SEATS = 6
 CARDS = [r + s for r in RANKS for s in "cdhs"]
 ACTIONS = ("fold", "check", "call", "bet", "raise", "complete", "draw", "draw_keep", "discard", "split", "pass", "take")
 _STORED = {"auctionplo": "auctionplo_3", "auctionbacc": "o5-draw-bid-five-bacc", "plo8": "o4-low"}  # dump() writes this name: for a few hours on Dec 28 2026 one card was dealt and three picked. A hand of the one kind cannot go on as the other, so both versions refuse it. Auction Drawmabacc was a game that people put together, with that key and the same rules: it goes on in both. So was Omaha Hi-Lo
-BY_DICE = "_dice"  # dump() adds it to the game of a dice bomb: a version that knows no such bombs refuses the hand then, and the chips go back
+BY_DICE = "_dicepot"  # "_dice" were those without a limit. dump() adds it to the game of a dice bomb: a version that knows no such bombs refuses the hand then, and the chips go back
 NUMBERS = ("pay", "cards", "both")
 PICKS = ("discard", "split")  # what a street without new cards asks for (games.py): as many as the game throws away or cuts off
 LIMITS = {"fixed": BettingStructure.FIXED_LIMIT, "pot": BettingStructure.POT_LIMIT, "no": BettingStructure.NO_LIMIT}
@@ -418,6 +418,8 @@ class Hand:
             raise ValueError("bad rake")
         self.rake = tuple(rake) if rake else None
         self.rules = kind.rules | {"name": name_of(game, double, name)} | ({"boards": 2} if self.double else {})
+        if by_dice and self.rules["limit"] == "no":  # six cards against one, all in on the flop: nobody would call
+            self.rules = {**self.rules, "limit": "pot", "name": pot_limit(self.rules["name"])}
         self.straddle = straddle
         if flip:  # nothing to decide, so no draw either: the cards dealt count
             self.rules = {**self.rules, "streets": flip_streets(game)}
@@ -1092,7 +1094,7 @@ class Hand:
             **({"auction": self._auction_view()} if self.auction else {}),
             **({"dice": {"seals": [seal(d["salt"], len(CARDS) + k, f"d{d['n']}") for k, d in enumerate(self.dice)],
                          "thrown": [self._die(k) for k in range(self.thrown)], "out": sorted(s.out)}} if self.dice else {}),
-            **({"by_dice": {"kind": self.by_dice, "seals": [seal(d["salt"], self._at(k), f"d{d['n']}") for k, d in enumerate(self.numbers)],
+            **({"by_dice": {"kind": self.by_dice, "limit": self.rules["limit"], "seals": [seal(d["salt"], self._at(k), f"d{d['n']}") for k, d in enumerate(self.numbers)],
                             "thrown": [{"seat": n, "n": d["n"], "i": self._at(k), "salt": d["salt"]} for k, (n, d) in enumerate(zip(self.seats, self.numbers))]}} if self.by_dice else {}),
             "pots": self._pots_were() if self.done else [{"amount": p.amount, "seats": [self.seats[i] for i in p.player_indices]}
                                                          for p in s.pots],

@@ -112,12 +112,12 @@ const SIDE_BETS = {
 };
 const BOMB = ["Everybody puts in the same amount. There are no blinds.", "Nobody bets before the first board cards."];
 
-const ANY = ["Always No Limit Hold'em, whatever game was picked. The best five of all your cards and the board count.", "Nobody bets before the flop."];
+const ANY = ["Always Pot Limit Hold'em, whatever game was picked. The best five of all your cards and the board count.", "Nobody bets before the flop."];
 const UNEVEN = ["Nobody has to match a bigger number. Who is still in plays for all of it.", "With too few chips for your number you put in what you have, and win no more than that from each."];
 /** Bombs in which everybody's die says something: the setting bomb_dice. */
 const DICED = {
   both: ["Everybody's die is thrown at once, before the deal.", "Your number is how many big blinds you put in, and how many cards you get.", ...UNEVEN, ...ANY],
-  pay: ["Everybody's die is thrown at once, before the deal.", "Your number is how many big blinds you put in.", ...UNEVEN, BOMB[1]],
+  pay: ["Everybody's die is thrown at once, before the deal.", "Your number is how many big blinds you put in.", ...UNEVEN, "Always pot limit, also in a game without a limit.", BOMB[1]],
   cards: ["Everybody puts in the same amount. Then everybody's die is thrown at once.", "Your number is how many cards you get.", ...ANY],
 };
 

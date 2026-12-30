@@ -339,6 +339,8 @@ def chance(pw, size, out):
                 g.locator("dialog[open] .check").click()
                 g.wait_for_timeout(300)
                 p.need(t.people[s.ids[0]].pick == {"game": "random", "bomb": False, "double": True, "always": True}, f"ahead: {t.people[s.ids[0]].pick}")
+                p.g.locator("dialog[open] .check input").last.click(); p.g.wait_for_timeout(400)
+                p.need(t.people[s.ids[0]].pick is None, f"off is not off: {t.people[s.ids[0]].pick}"); p.g.locator("dialog[open]").get_by_role("button", name="Random", exact=True).first.click(); p.g.wait_for_timeout(300); p.g.locator("dialog[open] .check input").last.click(); p.g.wait_for_timeout(300)
                 p.fits("dialog[open]", 4, "random-ahead")
                 g.locator("dialog[open]").get_by_role("button", name="Ask me").click()
                 g.wait_for_timeout(300)

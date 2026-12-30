@@ -235,6 +235,11 @@ def name_of(key: str, double: bool = False, own: str | None = None) -> str:
     return (own or game(key).rules["name"]) + (", double board" if double and not game(key).two else "")
 
 
+def pot_limit(name: str) -> str:
+    """What a game without a limit is called in a dice bomb, which has pot limit whatever the game."""
+    return name.replace("No Limit", "Pot Limit").replace("no limit", "pot limit")
+
+
 def can_straddle(key: str) -> bool:
     rules = game(key).rules
     return rules["forced"] == "blinds" and rules["limit"] != "fixed" and not game(key).team  # whose would it be, in a team?
