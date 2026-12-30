@@ -34,8 +34,8 @@ export function mountColours(root, { send, now, may, has, spot, said }) {
     };
     const pick = (colour, label, suits) => el("button", { type: "button", class: `btn ${colour}`, onclick: () => take(colour) }, el("i", { "aria-hidden": "true" }, suits), label);
     box = el("section", { class: "aim colours", role: "dialog", tabindex: "-1", "aria-label": `Red or black flop, for ${cost}` },
-      el("div", {}, el("p", {}, ...(mine ? [mine] : ["Red or black flop, for ", el("b", {}, cost)])), !mine && el("div", { class: "two" }, pick("red", "Red", "\u2665\ufe0e\u2666\ufe0e"), pick("black", "Black", "\u2660\ufe0e\u2663\ufe0e")),
-        el("label", { class: "every" }, mine && s.you.red_black_every ? `${s.you.red_black_every === "red" ? "Red" : "Black"} every hand` : "Every hand", every), !mine && el("small", {}, s.hand.boards ? "Most of the top flop. Secret until then." : "Most of 3 cards. Secret until then.")));
+      el("div", {}, el("p", {}, ...(mine ? [mine] : [s.hand.boards ? "Red or black, top flop, for " : "Red or black flop, for ", el("b", {}, cost)])), !mine && el("div", { class: "two" }, pick("red", "Red", "\u2665\ufe0e\u2666\ufe0e"), pick("black", "Black", "\u2660\ufe0e\u2663\ufe0e")),
+        el("label", { class: "every" }, mine && s.you.red_black_every ? `${s.you.red_black_every === "red" ? "Red" : "Black"} every hand` : "Every hand", every), !mine && el("small", {}, "Most of 3 cards. Secret until then.")));
     box.addEventListener("keydown", (e) => {
       const colour = !mine && { r: "red", b: "black" }[e.key.toLowerCase()];
       if (colour && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); take(colour); }
