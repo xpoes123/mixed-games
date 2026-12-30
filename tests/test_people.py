@@ -225,7 +225,7 @@ def test_a_joined_line_does_not_take_a_browser_from_who_sits_at_it():
 def test_total_bankroll_counts_the_old_buy_in():
     t = make(3)
     left(t, 1, 0)
-    t.request(digest("1"), parse(SeatRequest, {"name": "Zed", "stack": 1000, "limit": 2500}), None, NOW)
+    t.request(digest("1"), parse(SeatRequest, {"name": "Zed", "stack": 1000, "limit": 2500, "ask": True}), None, NOW)
     host(t, "approve", request=list(t.requests)[-1])
     p = person(t, 1)
     assert money(t, p) == (2000, 1000, -1000)
