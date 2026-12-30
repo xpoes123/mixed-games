@@ -383,7 +383,7 @@ function drawGoal(g, have, nets, total, rest, bank, on) {
     const sleepy = !onoff.hidden, w7 = nets[7], seven = w7 < 0 ? ` !7! loses ${-w7 === total ? "all " : ""}${num(-w7)}.` : w7 > 0 ? ` *7* wins ${num(w7)}.` : "", awake = Object.keys(have).some((k) => /^[nco]\d/.test(k)) && (g.point || on);
     hope = g.last?.back && !rest && g.last.people.some((p) => p.person === s.you.id) ? "The bank is low on chips: some of your bets came back." : bank ? (total ? (w7 > 0 ? `*7* brings you ${num(w7)}.` : w7 < 0 ? `!7! costs you ${num(-w7)}.` : "Their numbers are off this roll.") : "Nobody has bet yet.")
       : rest ? (g.point ? `${g.point} wins the Pass Line, 7 loses it.` : "7 wins the Pass Line, any other number becomes the point.")
-      : !g.point ? (have.pass ? `*7* wins ${num(nets[7] > 0 ? nets[7] : have.pass)}. Any other number ${sleepy ? "sets the" : "becomes your"} point.` : sleepy ? "Bet the Pass Line to roll." : "Bet the Pass Line. *7* wins at once, any other number becomes your point.")
+      : !g.point ? (have.pass ? `*7* wins ${num(nets[7] > 0 ? nets[7] : have.pass)}. Any other number ${sleepy ? "sets the" : "becomes your"} point.` : sleepy ? "Bet the Pass Line to roll." : "Bet the Pass Line. *7* wins at once, any other number must come again before a 7.")
       : have.pass ? `*${g.point}* wins ${num(nets[g.point])}${awake ? ", gold numbers win too" : ""}.${seven}`
       : total ? `Gold numbers win.${seven}` : "Bet a number: it wins each time it comes, until a 7.";
   }

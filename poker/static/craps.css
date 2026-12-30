@@ -27,9 +27,9 @@
 .cr .goal.later { visibility: hidden; } /* the result of the last roll has the word first */
 .cr .goal b { font-weight: 800; }
 .cr .onoff { flex: none; height: 44px; margin: -25px 0 0; padding: 0 10px; display: flex; align-items: end; line-height: 17px; position: relative; gap: 8px; font-size: 14px; font-weight: 700; }
-.cr .onoff i { width: 30px; height: 17px; border-radius: 9px; background: #00000066; box-shadow: inset 0 0 0 1.5px #ffffffa0; position: relative; }
-.cr .onoff i::after { content: ""; position: absolute; left: 3.5px; top: 3.5px; width: 10px; height: 10px; border-radius: 50%; background: #fff; transition: translate .15s; }
-.cr .onoff[aria-checked="true"] i { background: #fff; } .cr .onoff[aria-checked="true"] i::after { translate: 13px 0; background: #0d0e10; }
+.cr .onoff i { width: 2.15em; height: 1.2em; border-radius: 1em; background: #00000066; box-shadow: inset 0 0 0 1.5px #ffffffa0; position: relative; }
+.cr .onoff i::after { content: ""; position: absolute; left: .24em; top: .24em; width: .72em; height: .72em; border-radius: 50%; background: #fff; transition: translate .15s; }
+.cr .onoff[aria-checked="true"] i { background: #fff; } .cr .onoff[aria-checked="true"] i::after { translate: .95em 0; background: #0d0e10; }
 
 /* the layout */
 .cr .pan { display: grid; grid-template-columns: minmax(0, 1fr); clip-path: inset(-400px -14px -20px); }
@@ -130,14 +130,14 @@
   .cr .band span b { display: block; font-size: 13px; }
   .cr .rares { grid-template: repeat(2, calc(var(--cell) / 2)) / 3.5fr 3fr; } .cr .rares > div:last-child b { font-size: 11.5px; letter-spacing: 0; white-space: nowrap; } .cr .rare { gap: 3px; } .cr .rare small { line-height: 14px; } .cr .rare .has { height: 14px; } .cr .rares > div:first-child { grid-column: 1 / -1; } .cr .rares > div:nth-child(2) { border-right: 0; border-bottom-width: var(--w); }
   .cr .goal { font-size: 13px; } .cr .onoff { font-size: 13px; }
-  .cr .desk { align-content: end; grid-template-columns: minmax(0, 1fr); margin: 7px 0; } .cr .purse { height: 36px; align-content: end; } .cr .go .btn { font-size: 16px; white-space: normal; line-height: 1.1; } .cr .stakes { grid-template: 44px 44px / 1fr 1fr 1fr; height: auto; } .cr .stakes label { grid-column: 1 / 3; } .cr .stakes .back { grid-area: 1 / 3; } .cr .stakes > :nth-child(3) { border-left: 0; } .cr .stakes > :nth-child(n + 3) { border-top: 1px solid #3a3e47; }
+  .cr .desk { align-content: end; grid-template-columns: minmax(0, 1fr); margin: 7px 0; } .cr .purse { height: 36px; align-content: end; font-size: 13px; column-gap: 10px; } .cr .go .btn { font-size: 16px; white-space: normal; line-height: 1.1; } .cr .stakes { grid-template: 44px 44px / 1fr 1fr 1fr; height: auto; } .cr .stakes label { grid-column: 1 / 3; } .cr .stakes .back { grid-area: 1 / 3; } .cr .stakes > :nth-child(3) { border-left: 0; } .cr .stakes > :nth-child(n + 3) { border-top: 1px solid #3a3e47; }
   .cr .quick { grid-template-columns: 1fr 1fr; } .cr .quick .btn { font-size: 14px; } .cr .quick .quiet { grid-column: 1 / -1; }
   .cr .close { grid-auto-flow: row; }
 }
 /* Room for everything: all totals in one row, the rare bets under the line. --u is a pixel on a laptop of 1366 by 768 and grows with the window. */
 @media (min-width: 1100px) and (min-height: 600px), (min-width: 700px) and (min-height: 900px) {
-  .cr { --u: clamp(.78px, min(100vw / 1366, 100dvh / 768), 2.4px); --stage: calc(256 * var(--u)); --die: calc(104 * var(--u)); --mid: calc(100 * var(--u)); --say: calc(48 * var(--u)); --cell: calc(168 * var(--u)); --area: calc(92 * var(--u)); --low: calc(70 * var(--u)); --gap: calc(14 * var(--u)); }
-  .cr.open { --stage: calc(178 * var(--u)); --die: calc(78 * var(--u)); --mid: calc(66 * var(--u)); --cell: calc(136 * var(--u)); --area: calc(72 * var(--u)); --low: calc(60 * var(--u)); --row: calc(68 * var(--u)); }
+  .cr { --u: clamp(.78px, min(100vw / 1366, 100dvh / 768), 2.4px); --stage: calc(250 * var(--u)); --die: calc(104 * var(--u)); --mid: calc(100 * var(--u)); --say: calc(54 * var(--u)); --cell: calc(168 * var(--u)); --area: calc(92 * var(--u)); --low: calc(70 * var(--u)); --gap: calc(14 * var(--u)); }
+  .cr.open { --stage: calc(172 * var(--u)); --die: calc(78 * var(--u)); --mid: calc(63 * var(--u)); --cell: calc(136 * var(--u)); --area: calc(72 * var(--u)); --low: calc(60 * var(--u)); --row: calc(68 * var(--u)); }
   .cr .cloth { padding: calc(18 * var(--u)); border-radius: calc(38 * var(--u)); }
   .cr .said { font-size: calc(32 * var(--u)); inset: auto calc(44 * var(--u)) calc(8 * var(--u)); }
   .cr .rolls { width: calc(34 * var(--u)); gap: calc(5 * var(--u)); } .cr .rolls i { width: calc(34 * var(--u)); height: calc(30 * var(--u)); font-size: max(12px, 16 * var(--u)); line-height: calc(31 * var(--u)); }
@@ -165,9 +165,9 @@
   .cr .crowd { display: grid; align-content: start; gap: calc(8 * var(--u)); flex: 1; min-height: 0; overflow: hidden; padding-top: calc(14 * var(--u)); border-top: 1px solid #3a3e47; font-size: calc(17 * var(--u)); font-weight: 650; color: var(--muted); } .cr .crowd > span { display: flex; justify-content: space-between; align-items: center; } .cr .crowd .has { color: #fff; font-size: calc(18 * var(--u)); } .cr .crowd .has svg { width: calc(26 * var(--u)); }
   .cr .purse { display: grid; justify-content: stretch; gap: calc(10 * var(--u)); padding-top: calc(6 * var(--u)); font-size: calc(19 * var(--u)); line-height: 1.2; } .cr .purse span { display: flex; justify-content: space-between; }
   .cr .stakes { grid-template: calc(56 * var(--u)) calc(48 * var(--u)) / 1fr 1fr 1fr; height: auto; } .cr .stakes label { grid-column: 1 / 3; font-size: calc(18 * var(--u)); } .cr .stakes input { font-size: calc(26 * var(--u)); height: calc(54 * var(--u)); } .cr .stakes .chip svg { width: calc(38 * var(--u)); }
-  .cr .stakes .back { grid-area: 1 / 3; } .cr .stakes > :nth-child(3) { border-left: 0; } .cr .stakes > :nth-child(n + 3) { border-top: 1px solid #3a3e47; } .cr .stakes button { font-size: calc(18 * var(--u)); }
+  .cr .stakes .back { grid-area: 1 / 3; } .cr .stakes > :nth-child(3) { border-left: 0; } .cr .stakes > :nth-child(n + 3) { border-top: 1px solid #3a3e47; } .cr .stakes button { font-size: calc(18 * var(--u)); } .cr .stakes .back { font-size: calc(17 * var(--u)); }
   .cr .quick { grid-template-columns: 1fr 1fr; gap: calc(8 * var(--u)); } .cr .quick .btn { min-height: max(44px, 52 * var(--u)); font-size: calc(17 * var(--u)); } .cr .quick .quiet { grid-column: 1 / -1; font-size: calc(16 * var(--u)); }
-  .cr .go, .cr .go .btn { height: calc(72 * var(--u)); } .cr .go .btn { font-size: calc(24 * var(--u)); } .cr .go .btn small { font-size: calc(19 * var(--u)); } .cr .go p { font-size: calc(20 * var(--u)); }
+  .cr .go, .cr .go .btn { height: calc(72 * var(--u)); } .cr .go .btn { font-size: calc(21 * var(--u)); } .cr .go .btn small { font-size: calc(19 * var(--u)); } .cr .go p { font-size: calc(20 * var(--u)); }
   .cr .bankside { gap: calc(16 * var(--u)); } .cr.rest .bankside p:first-child { display: none; } .cr .bankside p { display: grid; height: auto; line-height: 1.2; gap: calc(6 * var(--u)); font-size: calc(18 * var(--u)); } .cr .close { grid-auto-flow: row; } .cr .close .btn { min-height: max(44px, 48 * var(--u)); font-size: calc(16 * var(--u)); }
 }
 @media (prefers-reduced-motion: reduce) { .cr .nums, .cr .rares, .cr .onoff i::after, .cr .spot, .cr .band { transition: none; } }
