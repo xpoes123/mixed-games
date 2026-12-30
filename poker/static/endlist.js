@@ -35,8 +35,8 @@ function leaving(x) {
 /** The button at the right edge of a row. t: {at: the code, title, hosting, off: what a row that is over says about its end}. changed(t, words): draw the list again; `words`: what this row says until the server has done it.
  *  units(): puts the unit of the form below back. */
 export function endButton(t, changed, units) {
-  const off = t.off !== undefined, word = off ? "" : t.hosting ? "End" : "Leave";
-  return el("button", { type: "button", class: off ? "end off" : "end", "aria-label": off ? `Take ${t.title} off this list` : `${word} ${t.title}`, onclick: async (e) => {
+  const off = t.off !== undefined, word = off ? "" : !t.hosting ? "Leave" : t.felt?.begun === false ? "Close" : "End";
+  return el("button", { type: "button", class: off ? "end gone" : "btn redtext end", "aria-label": off ? `Take ${t.title} off this list` : `${word} ${t.title}`, onclick: async (e) => {
     const btn = e.currentTarget;
     btn.disabled = true;
     try { await (off ? askOff(t, changed) : askWhat(t, changed, units)); } catch (x) {

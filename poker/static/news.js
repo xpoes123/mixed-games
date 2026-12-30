@@ -11,12 +11,13 @@ export const NEWS = [
   { id: "2026-12-29u", date: "December 29", lines: [
     "Hosts pick Hold'em, PLO or mixed, as a normal or a home game",
   ] },
+  { id: "2026-12-29s", date: "December 29", lines: [
+    "New start page: one press for your seat, one to start like last time",
+    "End or leave a table from the start page, also one that never started",
+  ] },
   { id: "2026-12-29r", date: "December 29", lines: [
     "A limit you set for yourself no longer asks the host for anything",
     "With a seat you read the most each side game can cost you",
-  ] },
-  { id: "2026-12-29s", date: "December 29", lines: [
-    "End or leave a table from the start page, also one that never started",
   ] },
   { id: "2026-12-29q", date: "December 29", lines: [
     "Omaha Hi-Lo: four cards, half the pot for the best low",

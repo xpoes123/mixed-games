@@ -22,3 +22,25 @@ export const offList = (code, when) => save(all().map((t) => (t.code === code ? 
 export const known = () => all().map((t) => t.code);
 /** What they called themselves last, for the next table. */
 export const lastName = () => all().find((t) => t.name)?.name || "";
+
+// The settings of the last table this browser made or hosted: Start on the start page begins the next one with them. Never the PIN.
+const NEW = "poker.new";
+export const KEPT = ["title", "stakes", "games", "names", "build", "rotate_every", "run_twice", "roll", "peel", "choice", "draw", "even", "act_seconds", "pick_seconds", "bank_seconds", "bank_hands", "bomb", "bomb_dice", "double", "straddle", "house", "ofc", "ofc_point", "ofc_jokers",
+  "house_wait", "side_bets", "flips", "openface", "craps", "throws", "sweat", "pay_to_see", "watch", "buy_min", "buy_max", "match", "side", "side_amount", "squids", "bounty_card", "hot_streak", "red_black", "red_black_amount", "rake", "rake_cap"];
+let told = "";
+/** t: `table` of a state, or what was sent to make one. stack: the buy-in, which only the maker knows; it holds as long as the blinds do. */
+export function keepNew(t, stack) {
+  const was = lastNew(), same = was && !!was.cents === !!t.cents && JSON.stringify(was.stakes) === JSON.stringify(t.stakes);
+  const next = JSON.stringify({ ...Object.fromEntries(KEPT.filter((k) => t[k] !== undefined).map((k) => [k, t[k]])), cents: !!t.cents, stack: stack ?? (same ? was.stack : undefined) });
+  if (next === told) return;
+  told = next;
+  try { localStorage.setItem(NEW, next); } catch { /* blocked */ }
+}
+/** What keepNew kept, or null. The server looks at every value again. */
+export function lastNew() {
+  try {
+    const t = JSON.parse(localStorage.getItem(NEW));
+    return Array.isArray(t?.games) && t.games.length && t.games.every((g) => typeof g === "string") && t.stakes?.big_blind > 0 && t.stakes.small_blind > 0 ? t : null;
+  } catch { return null; }
+}
+export const dropNew = () => { told = ""; try { localStorage.removeItem(NEW); } catch { /* blocked */ } };

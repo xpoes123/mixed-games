@@ -1,6 +1,6 @@
 // Which screen to show, the socket, the top bar, the notices above the table, and the shell's keys.
 import { crapsNews } from "./crapsdoor.js";
-import { connect, createTable, post, status } from "./net.js";
+import { connect, post, status } from "./net.js";
 import { mountChoose } from "./choose.js";
 import { tellStars } from "./likes.js";
 import { entries } from "./families.js";
@@ -14,22 +14,20 @@ import { askPicture, mountPictures } from "./picture.js";
 import { dealtIn, midway, wantsBet } from "./house.js";
 import { rulesOf, showRules } from "./rules.js";
 import { inShort, lastRound, lastWords, mountFirst, timeUp } from "./evening.js";
-import { dayOf, isOver, overPage, ownNet } from "./over.js";
+import { isOver, overPage } from "./over.js";
 import { mountNews } from "./news.js";
-import { askAlone, askMatch, matchNews, matchNotices, pageOf, termWords } from "./facedoor.js";
+import { askMatch, matchNews, matchNotices, pageOf, termWords } from "./facedoor.js";
 import { AUTO, amount, hasCents, num, setCents, signed, SIDE } from "./money.js";
 import { makeClock, makeSync } from "./sync.js";
 import { snd } from "./sound.js";
-import { presetPick } from "./presets.js";
-import { forget, keep, known, lastName, recall, shut } from "./mine.js";
-import { countHands, hideHands, offerHands, openHands } from "./myhands.js";
-import { endButton, isOff } from "./endlist.js";
-import { askBots } from "./withbots.js";
-import { askAdd, boughtWords, limitsForm, mayAdd, usualRebuy } from "./buyin.js";
+import { keep, keepNew, lastName, recall, shut } from "./mine.js";
+import { hideHands, offerHands } from "./myhands.js";
+import { mountHome } from "./home.js";
+import { askAdd, boughtWords, mayAdd, usualRebuy } from "./buyin.js";
 import { notifyTurn, turnSeen, unpack } from "./prefs.js";
 import { newsWords, paidLine } from "./extras.js";
 import * as ux from "./ux.js";
-import { askedAgo, askEnd, askFlip, sideRows, askBankroll, askToo, askGiveSeat, askLeave, nowWatching, askMove, askPick, bankrollAsk, canPick, comesDouble, copyLink, nth, dealersChoice, dialog, el, gameName, gamesForm, blindsRow, hush, icon, mountPanel, MOST, NAME, openBankrolls, openRebuys, run, toast, undrawn,
+import { askedAgo, askEnd, askFlip, sideRows, askBankroll, askToo, askGiveSeat, askLeave, nowWatching, askMove, askPick, bankrollAsk, canPick, comesDouble, copyLink, nth, dealersChoice, dialog, el, gameName, hush, icon, mountPanel, MOST, NAME, openBankrolls, openRebuys, run, toast, undrawn,
   askSide, beyond, rebuyBelow, nameGames, rebuyMore, shortName, leftToBuy, why } from "./panel.js";
 
 const $ = (id) => document.getElementById(id);
@@ -75,6 +73,8 @@ function screen(name) {
   if (code && ["ask", "pin"].includes(name)) $(name).elements.name.value ||= recall(code).name || lastName();
   if (name === "ask") sameStack();
   if (code && ["door", "say", "over"].includes(name)) offerHands($(`s-${name}`), code);
+  document.documentElement.classList.toggle("front", name === "create");
+  if (name === "create") return;
   preview();
   const first = $(`s-${name}`).querySelector("input");
   if (first && matchMedia("(hover:hover)").matches) first.focus();
@@ -270,40 +270,6 @@ function submit(id, work) {
   };
 }
 
-const games = gamesForm("new-", $("create").elements.big);
-/** A point in any amount makes it a table with cents. From here on this page reads and writes all of them so. */
-function typedCents(f) {
-  const on = [f.stack, f.small, f.big, f.low, f.high, games.typed].some(hasCents);
-  setCents(on);
-  return on;
-}
-let ownStack = false; // the buy-in was typed. Until then it is 100 big blinds
-$("create").elements.stack.addEventListener("input", () => { ownStack = true; });
-const kinds = presetPick(games, () => preview());
-$("create-games").replaceWith(kinds.node);
-const limits = limitsForm(() => amount($("create").elements.big.value) || 0);
-games.node.append(el("fieldset", { class: "limits" }, el("legend", {}, "Buy-in limits"), limits.nodes));
-const typed = (f) => ({ ...f, low: limits.inputs[0].value, high: limits.inputs[1].value });
-const usual = blindsRow($("create").elements.small, $("create").elements.big);
-$("create-blinds").replaceWith(usual.node);
-submit("create", async (f) => {
-  const cents = typedCents(typed(f)), stack = amount(f.stack), small = amount(f.small), big = amount(f.big);
-  if (!(stack > 0 && stack <= MOST)) return `Type the buy-in, up to ${num(MOST)}.`;
-  if (cents && Number.isNaN(small + big)) return "Type the blinds like 0.10 and 0.20.";
-  if (big > MOST) return "That big blind is too big.";
-  if (!(small > 0 && big >= small)) return "The small blind cannot be bigger than the big blind.";
-  if (kinds.wrong) return kinds.wrong;
-  if (limits.wrong) return limits.wrong;
-  if (stack < limits.value.buy_min || limits.value.buy_max && stack > limits.value.buy_max) return "The buy-in is outside the limits you set.";
-  const made = await createTable({ title: f.title, name: f.name, stack, pin: f.pin, roll: "off", ...kinds.settings, ...limits.value, ...(games.choice === "random" && { rotate_every: 1, draw: games.draw, even: games.even }),
-    stakes: { small_blind: small, big_blind: big }, ...(cents && { cents }) });
-  kinds.remember();
-  location.href = `/t/${made.code}`;
-});
-$("bots").onclick = () => askBots($("create").elements.name.value.trim());
-$("ofc").onclick = () => askAlone(createTable, $("create").elements.name.value.trim() || lastName());
-const limitToo = askToo("the host", $("ask").elements.limit); // off: a limit is for yourself
-$("ask-limit").after(limitToo.node);
 submit("ask", async (f) => {
   if (toWatch) { await post(code, "request", { name: f.name, watch: true, ...(f.note && { note: f.note }) }); return void await asked("watch", f.name); }
   // Nobody here is told whether the table has cents, so the amounts go as what they are and the server brings them into the table's unit.
@@ -344,63 +310,12 @@ $("to-pin").onclick = () => screen("pin");
 $("to-watch").onclick = () => askFor(true);
 for (const b of document.querySelectorAll("#gate .back")) b.onclick = () => screen("door");
 
-/** The last table that is closed, for 30 days, if this browser still has hands of it. One line and no more: the older ones open from their links. */
-async function lastClosed() {
-  for (const at of known()) {
-    const { shut: when, title } = recall(at);
-    if (!when) continue;
-    const words = Date.now() - when < 30 * 86_400_000 && await countHands(at);
-    if (words && isOff(at, when)) return null; // and not the one before it in its place
-    if (words) return { at, title, words, off: when };
-    forget(at);
-  }
-  return null;
-}
-
-const ending = {}; // table -> what its row says while its last hand, or this person's, is still played
-let look = 0;
-/** Tables where this browser has a seat, or watches: one press on the start page. The server is asked, so nothing old is offered. */
-async function drawMine() {
-  clearTimeout(look);
-  const rows = await Promise.all(known().filter((at) => !recall(at).shut).map(async (at) => {
-    try { return { at, ...await status(at) }; } catch (e) { if (e.message === "not_found") shut(at); return {}; }
-  }));
-  const last = await lastClosed();
-  const row = (t, title, words, cls = "", go = () => { location.href = `/t/${t.at}`; }) => el("div", { class: `entry ${cls}` },
-    el("button", { type: "button", class: "door", onclick: go }, el("b", {}, title), el("small", {}, words)), endButton(t, afterEnd, preview));
-  const own = (d) => { setCents(d.cents); const net = signed(ownNet(d)); preview(); return net; }; // the form below has its own unit
-  const open = rows.filter((t) => ["member", "watching"].includes(t.status) && !t.done);
-  for (const at in ending) if (!open.some((t) => t.at === at)) delete ending[at];
-  $("mine").replaceChildren(...open.map((t, i) =>
-    row(t, `Back to ${t.title}`, ending[t.at] || `${t.status === "member" ? "Your seat is kept" : "You are watching"}. ${t.hosting ? "You are" : `${t.host} is`} hosting.`, i ? "" : "white")),
-    ...rows.filter((t) => t.done && (t.done.ledger || t.hosting) && !isOff(t.at, t.done.at)).sort((a, b) => b.done.at - a.done.at)
-      .map((t) => row({ ...t, off: t.done.at, results: true }, t.title, `Done, ${dayOf(t.done.at)}.${t.done.ledger ? ` You: ${own(t.done)}` : ""}`, "done")),
-    ...(last ? [row(last, last.title, `Closed. ${last.words}`, "done", () => openHands(last.at, drawMine))] : []));
-  $("mine").hidden = !$("mine").children.length;
-  if (Object.keys(ending).length) look = setTimeout(drawMine, 4000);
-}
-/** Something was ended, left or taken off. Whoever uses keys goes on at the row that is there now. */
-async function afterEnd(t, words) {
-  const at = [...document.querySelectorAll("#mine .end")].findIndex((b) => b.getAttribute("aria-label").endsWith(t.title)), d = document.querySelector("dialog[open]");
-  if (words) ending[t.at] = words; else delete ending[t.at];
-  await drawMine();
-  const next = () => ([...document.querySelectorAll("#mine .end")].slice(0, at + 1).at(-1) || $("bots")).focus({ preventScroll: true });
-  d ? d.addEventListener("close", next, { once: true }) : next();
-}
 for (const i of document.querySelectorAll("input[name=pin]")) i.addEventListener("input", () => { i.value = i.value.replace(/\D/g, ""); });
 
-/** The felt beside the form shows the table as it is being typed. */
+/** The words of the form for a seat, and the felt beside the pages before the table. */
 function preview() {
-  const create = !$("s-create").hidden, form = create ? $("create") : !$("s-ask").hidden ? $("ask") : null;
-  const f = form ? Object.fromEntries(new FormData(form)) : {}, stack = $("create").elements.stack;
-  if (create) {
-    typedCents(typed(ownStack ? f : { ...f, stack: "" }));
-    limits.tidy();
-    const start = num(100 * amount(f.big) || 0);
-    usual.tidy();
-    if (!ownStack && start !== "0") f.stack = stack.value = start;
-  } else setCents(info.back ? info.back.cents : hasCents(f.stack));
-  const watch = toWatch;
+  const form = $("s-ask").hidden ? null : $("ask"), f = form ? Object.fromEntries(new FormData(form)) : {}, watch = toWatch;
+  setCents(info.back ? info.back.cents : hasCents(f.stack));
   $("ask-title").textContent = watch ? "Watch" : "Take a seat";
   $("ask-host").textContent = `${info.title}. ${info.host} lets you in.`;
   for (const x of $("ask").querySelectorAll(".seats")) x.hidden = watch || !!info?.only && !x.querySelector("[name=pin]") || !!info?.back && x.contains($("ask").elements.stack); // sameStack
@@ -408,14 +323,10 @@ function preview() {
   limitToo.node.hidden = $("ask-limit").hidden;
   if (info) limitToo.host(info.host);
   $("ask-go").textContent = watch ? "Ask to watch" : "Ask for a seat";
-  games.tidy();
-  if (create) kinds.tidy();
-  const what = dealersChoice(games) ? "Dealer's choice" : games.choice === "random" && games.games.length > 1 ? "Random games" : games.games.length === 1 ? gameName(games.games[0]) : games.games.map(shortName).join(", ");
-  $("print").firstChild.textContent = create ? f.title : info.title;
-  $("print").lastChild.textContent = create ? `${what} ${f.small}/${f.big}` : "";
+  $("print").firstChild.textContent = info.title;
   $("plate").hidden = !form || watch;
   $("plate").firstChild.textContent = f.name || "You";
-  $("plate").lastChild.textContent = f.stack && !Number.isNaN(amount(f.stack)) ? num(amount(f.stack)) : create ? "0" : info.only ? "" : info.back ? info.back.stack ? num(info.back.stack) : "" : "Usual buy-in";
+  $("plate").lastChild.textContent = f.stack && !Number.isNaN(amount(f.stack)) ? num(amount(f.stack)) : info.only ? "" : info.back ? info.back.stack ? num(info.back.stack) : "" : "Usual buy-in";
 }
 
 // ---------- the table ----------
@@ -556,6 +467,7 @@ function onState(state) {
   room.state = state;
   setCents(state.table.cents);
   nameGames(state);
+  if (state.table.host === state.you.id && !state.table.practice && !state.table.only) keepNew(state.table);
   tellStars(room.send, state);
   cool.handOver(room.state);
   for (const [name, part] of [["table", room.table], ["choose", room.choose], ["talk", room.talk], ["throw", room.throws], ["emotes", room.emotes], ["pictures", room.pictures]])
@@ -988,10 +900,8 @@ addEventListener("hashchange", async () => {
 
 (async () => {
   if (!code) {
-    $("create").elements.name.value = lastName();
-    $("create").elements.title.value = `${new Date().toLocaleDateString("en-US", { weekday: "long" })} night`;
     screen("create");
-    return drawMine();
+    return mountHome();
   }
   loadAll();
   await takeMove();
