@@ -12,6 +12,11 @@ export const NEWS = [
     "Dice bombs are pot limit now, also in Hold'em",
     "Turn off Every time I get the button and you are asked again",
   ] },
+  { id: "2026-12-29w", date: "December 29", lines: [
+    "Red or black: turn on Every hand and your colour stays in",
+    "The table now sees each bet at once: who, which colour, how much",
+    "Tap the empty board to take the other side",
+  ] },
   { id: "2026-12-29u", date: "December 29", lines: [
     "Hosts pick Hold'em, PLO or mixed, as a normal or a home game",
   ] },

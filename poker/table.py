@@ -21,7 +21,7 @@ from poker.buying import BuyTable
 from poker.craps import CrapsBet, CrapsClose, CrapsOpen, CrapsRoll, CrapsTable
 from poker.done import AFTER, WATCH_AFTER, DoneTable, Finish
 from poker.payments import Paid, PaymentsTable, Unpaid
-from poker.redblack import RedBlack, RedBlackTable
+from poker.redblack import RedBlack, RedBlackKeep, RedBlackTable
 from poker.evening import EveningTable, LastRound, Leaving
 from poker.engine import CARDS, Hand, IllegalAction
 from poker.games import AUCTIONS, DICE, RANDOM, READY, Stakes, can_straddle, draw_game, game as game_of, name_of, playable, since_teams
@@ -721,6 +721,7 @@ COMMANDS: dict[str, tuple[str, type[Msg]]] = {
     "sell_pay": ("member", SellPay),
     "show_now": ("member", ShowNow),
     "red_black": ("member", RedBlack),
+    "red_black_keep": ("member", RedBlackKeep),
     "move": ("member", Move),
     "move_answer": ("member", MoveAnswer),
     "set_pin": ("member", SetPin),
@@ -2462,6 +2463,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         self.bounty_card, self.hot_streak = min(MAX_CHIPS, self.bounty_card * 100), min(MAX_CHIPS, self.hot_streak * 100)
         self.ofc_point = min(MAX_CHIPS, self.ofc_point * 100)
         self.red_black_amount = min(MAX_CHIPS, self.red_black_amount * 100)
+        self.colours_kept = {pid: [colour, cost * 100] for pid, (colour, cost) in self.colours_kept.items()}
         if self.ofc_next:
             self.ofc_next = {**self.ofc_next, "point": self.ofc_next["point"] * 100}
         same = {terms: self._asks()[game] for game, terms in before.items()}  # the same chips in another unit: nobody is asked again
@@ -3175,11 +3177,13 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         self.hand = hand_class(game).new(self.hand_id, game, [(p.seat, p.stack) for p in players], button, Stakes(**self.stakes),
                              self.run_twice == "ask" and not flip and not double and not game_of(game).once, flip, bomb, straddle, double,
                              (self.rake, self.rake_cap) if self.rake and not flip else None, self.own_names.get(game), self.peel != "off" and not flip and not double and peels(game) and by_dice not in ("cards", "both"), by_dice)  # a flip is a bet between players, like the side games
+        self._keep_colours(players, flip)
         self.hand_number += 1
         self.logged = self.told = 0
         self._record(now, "deal", number=self.hand_number, hand=self.hand_id, game=game, flip=flip, bomb=bomb, by_dice=by_dice, double=double, straddle=straddle,
                      button=button, stakes=self.stakes,
                      players=[{"seat": p.seat, "person": p.id, "name": p.name, "stack": p.stack} for p in players])
+        self._record_colours(now, self.colours)
         self._record_actions(now, "table")
         self._advance(now, moved=True)
         last = self.history[-1] if self.history else None
@@ -4041,7 +4045,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
             "shown": last["shown"] if last else {seat: self._seen_names(seat, self.hand) for seat in self.seen["open"]},
             "see": self._see_view(),
             "sells": self._sells_view(),
-            "red_black": self._colour_view(),
+            "red_black": self._colour_view(), "red_black_picks": self._picks_view(),
             "rabbit": last.get("rabbit") if last else None,
             "pays": last.get("pays", []) if last else [],
             # Who got the squid of the last hand.
@@ -4103,7 +4107,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
                 "bounty_card": self.owed_card["amount"] if self.owed_card and self.owed_card["person"] == me.id else None,
                 "top_up": self.tops.get(me.id) and {"to": self.tops[me.id]["to"], "match": self.tops[me.id]["to"] is None},
                 "bought": self.bought.get(me.id),
-                "red_black": self._my_colour(me),
+                "red_black": self._my_colour(me), "red_black_every": self._my_kept_colour(me),
                 "take_back": {"until": until and _ms(until)} if may_back else None,
                 "flip_wait": self.flip_hands or None if self.flips and not self._allowed(me, "approve", now) else None,
                 "flip_again": self._flip_again(me) if not self._allowed(me, "approve", now) else None,
@@ -4286,7 +4290,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
               "bounty_card", "hot_streak", "named", "streak", "side", "side_amount", "squids", "said", "on", "rake", "rake_cap", "raked", "round", "aside", "side_in", "raises", "throws", "flips", "flip_hands", "flip_more",
               "house", "house_wait", "hosted", "side_bets", "house_next", "house_last", "house_past", "merged", "browsers", "put_out", "quiet", "missed", "sweat", "sweats", "runs", "credit", "credits", "coming", "passing", "chose", "closing", "done", "payments", "leaving", "leaving_hands", "going", "went", "counts", "usual", "likes", "like_names",
               "buy_min", "buy_max", "match", "tops", "pay_to_see", "see", "seen", "pictures", "unpictured", "waitlist", "adding",
-              "ofc", "ofc_point", "ofc_jokers", "ofc_next", "ofc_last", "ofc_past", "ofc_full", "fantasy", "red_black", "red_black_amount", "colours", "beside_net", "openface", "openface_game", "craps", "craps_game", "only")
+              "ofc", "ofc_point", "ofc_jokers", "ofc_next", "ofc_last", "ofc_past", "ofc_full", "fantasy", "red_black", "red_black_amount", "colours", "colours_kept", "beside_net", "openface", "openface_game", "craps", "craps_game", "only")
 
     def dump(self) -> tuple[dict, dict | None]:
         self._tidy_pictures()
@@ -4345,7 +4349,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
                  "merged": [], "browsers": {}, "put_out": {}, "quiet": [], "missed": {}, "sweat": True, "sweats": {}, "runs": {}, "credit": 0, "coming": {}, "passing": None, "chose": {}, "closing": None, "done": None, "payments": [], "leaving": {}, "leaving_hands": {}, "going": {}, "went": {}, "own_names": {}, "build": "host", "counts": t.counts, "usual": t.usual, "likes": t.likes, "like_names": t.like_names, "buy_min": 0, "buy_max": 0, "match": True, "tops": {},
                  "pay_to_see": False, "see": None, "seen": dict(NOTHING_SEEN), "pictures": {}, "unpictured": [], "waitlist": [], "adding": {}, "kicked": [],  # the host of a table from before turns pay to see on
                  "ofc": "off", "ofc_point": 0, "ofc_jokers": False, "ofc_next": None, "ofc_last": None, "ofc_past": [], "ofc_full": False, "fantasy": {},
-                 "red_black": False, "red_black_amount": 0, "colours": {}, "beside_net": {}, "openface": state.get("flips", True), "openface_game": None, "craps": False, "craps_game": None, "only": None,
+                 "red_black": False, "red_black_amount": 0, "colours": {}, "colours_kept": {}, "beside_net": {}, "openface": state.get("flips", True), "openface_game": None, "craps": False, "craps_game": None, "only": None,
                  # Until Dec 28 2026 every limit was one that the host had agreed to.
                  "credits": {p["id"]: p["limit"] for p in state["people"] if p.get("limit")}, **state}
         for key in ("auctions", "sohe5", "dice", "own", "named_since", "teams", "hilo"):  # the longest list last
