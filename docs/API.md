@@ -45,6 +45,9 @@ run splits its half of the pot like this.
 they will sit down with (`cents`: counted in hundredths), or `stack` `null` while the hand they left in still runs. Then do not ask them for a buy-in.
 When the game is over there is `done` too: `{"at"}`, for a browser that had a seat also `ledger`, `payments`, `cents` and `you` (the `person` of its own lines), and for everybody who was here `next`, the code of the table that came after, if there is one.
 The host's own browser gets `"hosting": true`. Nobody else has that field.
+Whoever is `member` or `watching` at a table that is not over also gets `felt`, for the start page:
+`{"names": ["Leo", "Priya"], "here": 1, "begun": true, "game": "plo", "blinds": [5, 10], "cents": false, "used": 1767000000000}`. `names`: the others at the table, clockwise from their own seat. `here`: how many others are connected.
+`begun`: something was played. `game`: that of the hand that runs or comes next, or `dealer`, `random` or `openface` (nothing but a match). `called`: what this table calls it, for a game put together here. `used`: when somebody last did something there. No chips, no cards.
 
 | status | meaning | show |
 |---|---|---|
@@ -68,7 +71,7 @@ They answer with `POST /api/t/{code}/wait` `{"do": "sit"}`, `"pass"` or, at any 
  "stakes": {"small_bet": 20, "ante": 4, "bring_in": 5, "small_blind": 5, "big_blind": 10}}
 ```
 -> `{"code": "Zk3v9QeXw0aB_c1D"}` and the cookie. The caller is host, in seat 0. Then go to `/t/{code}`.
-- title 1 to 40 characters, name 1 to 20, stack 1 to 10,000,000, pin exactly 6 digits (required for the host).
+- title 1 to 40 characters, name 1 to 20, stack 1 to 10,000,000, pin exactly 6 digits, optional.
 - A name uses letters of one script (Latin, Greek, Cyrillic, Hebrew, Arabic, Devanagari, Thai, Korean, or Chinese and Japanese), plus
   0 to 9, common punctuation, accents and emoji. Mixed scripts, invisible and rare look-alike letters give `invalid`. Same in `request` and `approve`.
 - `games`: at least one, no repeats: keys of games with a name, or of games that somebody put together (docs/MIX.md), at most 40 of those. `names`, optional: what such games are called at this table, `{key: text}`, 1 to 24 characters each. `rotate_every`: hands per game, 1 to 100, default 6.

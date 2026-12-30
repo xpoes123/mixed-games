@@ -254,7 +254,7 @@ Must take seconds. All three routes keep seat, chips, cards and host role, and s
    sent in a request line), stored hashed, works once, for 2 minutes. No approval; works mid-hand.
    How the page is set up goes along (static/prefs.js names every key; seats at other tables never). The server holds it in memory for the move, unread, and never stores or logs it. The new page takes only keys and values it knows.
 2. **Lost cookies or phone:** "I already have a seat", then your name and your PIN. Each player sets a 6 digit PIN when
-   asking for a seat (required for the host, optional for others), or later from their seat, under Settings. No approval; works mid-hand.
+   asking for a seat or where a table is made, or later from their seat, under Settings. Nobody has to, the host neither: Start on the start page asks for nothing. No approval; works mid-hand.
    Changing a PIN takes the old one, or an unlocked phone lying about would be enough to take a seat for good. A wrong old PIN counts against the same 5 tries as one from outside.
    PIN is stored with scrypt and a per-person salt. 5 wrong tries lock that PIN for an hour or until the host clears it; also limited per IP.
    Wrong name, wrong PIN, no PIN and locked all give the same answer in the same time.
@@ -264,7 +264,7 @@ Must take seconds. All three routes keep seat, chips, cards and host role, and s
    Who asks gets the same answer whether anybody here has that name or not, and the page says so little too: it tells what was asked, not what the host sees. Only host and co-host read that nobody here has that name.
    A locked table takes no such request either; a PIN and a move link still work there.
 The page keeps in the browser's own storage, for the last 12 tables: the link's code, the table's title, the person's own name, what they asked for, and what they were told when they left. Never a PIN, a cookie or anything of others.
-With it the start page asks the server about those tables and offers "Back to Friday night" where this cookie still has its seat. The server answers no more than it answers for any link.
+With it the start page asks the server about those tables and offers "Back to your seat" where this cookie still has it. Only a browser with a place at a table is told more than any link tells: the names there, the game and the blinds, which it would see from its seat, never chips or cards.
 When a table is closed only its code (which opens nothing any more), its title and the own name are left, and since when.
 - **Your hands after leaving** (`static/myhands.js`). The hand history is kept in the browser and nowhere else; the server has the last 10 hands of a table and no more. So who left, was removed, signed out by another device, or comes back to the link when the table is
   closed finds "Your 212 hands" below the buttons of that page: the same history, with filters, replay, export and Delete all. It needs no PIN, no seat and no connection, and the server is neither asked nor told. It is there only in the browser they played in, only if it still has hands of that table,

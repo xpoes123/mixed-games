@@ -254,3 +254,37 @@ def test_nothing_secret_in_the_question(s):
     for p in (a, b):
         said = json.dumps(what(p))
         assert not any(q.name in said or q.id in said for q in (a, b)) and "card" not in said
+
+
+# --- the start page: what a place at the table shows from there ---
+
+def test_the_felt_shows_names_and_the_game_to_those_with_a_place_there():
+    t = make(4)
+    let_in(t, 7)
+    ask(t, 8)
+    host(t, "start")
+    felt = {"names": ["P2", "P3", "P0"], "here": 3, "begun": True, "game": "nlhe", "blinds": [5, 10], "cents": False}
+    assert t.status_for(digest("1"), NOW)["felt"] | {"here": 3} == felt
+    assert t.status_for(digest("7"), NOW)["felt"]["names"] == ["P0", "P1", "P2", "P3"]
+    for stranger in (None, digest("8"), digest("99")):
+        assert set(t.status_for(stranger, NOW)) == {"status", "title", "host", "watch"}
+    t.set_online(person(t, 0).id, False, NOW)
+    t.set_online(person(t, 2).id, True, NOW)
+    before = t.status_for(digest("1"), NOW)["felt"]["here"]
+    t.set_online(person(t, 2).id, False, NOW)
+    assert t.status_for(digest("1"), NOW)["felt"]["here"] == before - 1
+
+
+def test_the_game_on_the_felt():
+    game = lambda **more: make(2, games=["nlhe", "plo"], **more).status_for(digest("1"), NOW)["felt"]["game"]
+    assert [game(), game(choice="random"), game(choice="hand")] == ["nlhe", "random", "dealer"]
+
+
+def test_a_host_without_a_pin(s):
+    boss = Player(s)
+    r = boss.http("POST", "/api/tables", {"title": "T", "name": "Maya", "stack": 1000, "stakes": {"small_blind": 5, "big_blind": 10}, "games": ["nlhe"]})
+    code_ = r.json()["code"]
+    felt = boss.http("GET", f"/api/t/{code_}").json()["felt"]
+    assert felt["begun"] is False and felt["names"] == [] and felt["used"] > 1e12
+    for pin in ("000000", "123456"):
+        assert Player(s).http("POST", f"/api/t/{code_}/pin", {"name": "Maya", "pin": pin}).json()["error"] == "not_found"

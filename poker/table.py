@@ -218,7 +218,7 @@ class NewTable(Msg):
     title: Title
     name: Name
     stack: Stack
-    pin: Pin
+    pin: Pin | None = None
     stakes: StakesIn
     games: Games
     names: GameNames = {}
@@ -1127,7 +1127,17 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
             out["sides"] = {"cents": self.cents, "games": [_side_item(terms) for terms in asks.values()]}
         if self.over:
             out["done"] = self._done_status(token)
+        elif me:
+            out["felt"] = self._felt(me)
         return out
+
+    def _felt(self, me) -> dict:
+        """For the start page of somebody who has a place here: whom they would see at the table from there, clockwise, and what is played. No chips, no cards."""
+        seat = getattr(me, "seat", 0)
+        others = sorted((p for p in self.people.values() if p.token and p.id != me.id), key=lambda p: (p.seat - seat) % SEATS)
+        game = "openface" if self.only else self.hand.game if self.hand and not self.hand.done else "dealer" if self._dealers_choice else RANDOM if self.choice == RANDOM and len(self.games) > 1 else self.games[self.game_index]
+        return {"names": [p.name for p in others], "here": sum(1 for q in (*others, *self.watchers.values()) if q.id in self.online and q.id != me.id), "begun": self._begun,
+                "game": game, **({"called": self.own_names[game]} if game in self.own_names else {}), "blinds": [self.stakes["small_blind"], self.stakes["big_blind"]], "cents": self.cents}
 
     def _own_back(self, token: str) -> dict | None:
         """Their own chips, and only for the browser that left with them. `stack` None: the hand they left in still runs."""

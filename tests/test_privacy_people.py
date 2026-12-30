@@ -322,7 +322,9 @@ def test_takeover_mid_hand_keeps_everything(s, route):
         r = phone.http("POST", f"/api/t/{host.code}/move", {"secret": host.do("move")["secret"]})
     else:
         r = pin(phone, "maya", "135790")
-    assert r.json() == {"status": "member", "title": "Friday", "host": "Maya", "watch": True, "hosting": True}
+    told = r.json()
+    assert set(told.pop("felt")) == {"names", "here", "begun", "game", "blinds", "cents", "used"}  # no chips, no cards
+    assert told == {"status": "member", "title": "Friday", "host": "Maya", "watch": True, "hosting": True}
     assert wait_for(lambda: host.closed) == 4001 and wait_for(lambda: second_tab.closed) == 4001
     assert host.status().json()["status"] == "none" and refused_ws(host, host.code)[0] == 404
     phone.open()

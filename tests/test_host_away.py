@@ -117,7 +117,8 @@ def test_an_older_version_finds_a_host_with_a_seat():
 def test_every_tool_works_without_a_seat():
     for kind in sorted(HOST_TOOLS):
         t = make(4, flips=True)
-        host(t, "start")
+        if kind != "close":  # only a table that never started
+            host(t, "start")
         w = up(t)
         fields = {**host_messages(person(t, 2).id), "flip_start": {"amount": 5}}.get(kind, {})
         try:

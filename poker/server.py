@@ -744,6 +744,8 @@ class Server:
         self.limit("status", request)
         table, token = self.room(code).table, self.token(request)
         out = table.status_for(token, time.time())
+        if felt := out.get("felt"):
+            felt["used"] = int(self.room(code).active * 1000)
         if table.over and table.done["next"] and table._was_here(token) and digest(new := next_code(code, table.done["next"])) in self.rooms:
             out["done"]["next"] = new
         return self.answer(out)
