@@ -4247,7 +4247,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
             **({"roll": self.rolled} if self.rolled else {}),
             **({"auction": self._auction_view(v["auction"])} if "auction" in v else {}),
             **({"dice": {"seals": list(v["dice"]["seals"]), "thrown": [_die(d) for d in v["dice"]["thrown"]], "out": list(v["dice"]["out"])}} if "dice" in v else {}),
-            **({"by_dice": {"kind": v["by_dice"]["kind"], "seals": list(v["by_dice"]["seals"]), "thrown": [{"seat": d["seat"], **_die(d)} for d in v["by_dice"]["thrown"]]}} if "by_dice" in v else {}),
+            **({"by_dice": {"kind": v["by_dice"]["kind"], "limit": v["by_dice"]["limit"], "seals": list(v["by_dice"]["seals"]), "thrown": [{"seat": d["seat"], **_die(d)} for d in v["by_dice"]["thrown"]]}} if "by_dice" in v else {}),
             "seals": [list(deck) for deck in v["seals"]],
             "log": [{k: e[k] for k in ("type", "seat", "amount", "count", "name", "deck", "run", "pot", "half", "open", "keep", "card", "to", "n", "of") if k in e} for e in v["log"]],
         }
