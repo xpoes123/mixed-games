@@ -478,7 +478,7 @@ Only while `legal.see` is there. Errors: `stale`, `not_your_turn`, `illegal` (no
 **`show_now`** `{"id": 21, "type": "show_now", "hand": "<hand.hand>", "card": 1, "changes": 2}`: show the whole table a card of your own, for nothing, at once and for good. `card` as in `sell`; without it, or `null`, a random one. `changes`: `you.sell.changes` as you read it. It comes in `shown`. Nothing of the hand, the turn or the clock changes, and there is no wait; an open offer of yours for that card ends. Errors: `stale` (another hand, your cards have changed since, or somebody offers you money for them), `illegal` and `cards_move` as in `sell`.
 **`red_black_keep`** `{"id": 19, "type": "red_black_keep", "colour": "red"}`, `"black"`, or `null` to stop: your pick in every hand you are dealt into from the next one on, at the deal. A changed price stops it. Nobody else is told. Errors: `illegal` (red or black is off).
 
-**`red_black`** `{"id": 18, "type": "red_black", "hand": "<hand.hand>", "colour": "red"}`, or `"black"`: only while `you.red_black.pick` is there and `null`, once a hand. Nobody else is told, not even that somebody picked. Errors: `stale` (another hand), `illegal` (the flop lies, folded, picked already, everybody all in, past your own limit, off, or not in this game).
+**`red_black`** `{"id": 18, "type": "red_black", "hand": "<hand.hand>", "colour": "red"}`, or `"black"`: only while `you.red_black.pick` is there and `null`, once a hand. Everybody is told at once, see `red_black_picks`. Errors: `stale` (another hand), `illegal` (the flop lies, folded, picked already, everybody all in, past your own limit, off, or not in this game).
 **`move`**: see Taking a seat back.
 **`move_answer`** `{"id": 14, "type": "move_answer", "request": "a1b2c3d4e5f60718", "mine": false}`: answers `you.move_request`,
 "Is this you on a new device?". `false` cancels the host's approval. `true`, or no answer by `until`, lets it stand.
@@ -687,7 +687,7 @@ If your connection is slow, states in between are skipped. For animation and sou
  "legal": {"fold": true, "check": false, "call": 10, "raise": {"kind": "raise", "min": 20, "max": 1000, "pot": 35}, "draw": null, "draw_keep": false, "roll": false},
  "flip": null, "flip_next": null, "flip_by": null, "run_twice": null, "peel": null, "passing": null, "choosing": null,
  "timer": {"seat": 0, "deadline": 1798334260595, "bank_deadline": 1798334320595},
- "sweats": [], "see": null, "sells": [], "red_black": null, "shown": {}, "rabbit": null, "next_hand_at": null, "chat": [], "history": [],
+ "sweats": [], "see": null, "sells": [], "red_black": null, "red_black_picks": [], "shown": {}, "rabbit": null, "next_hand_at": null, "chat": [], "history": [],
  "log": [{"at": 1798334230576, "text": "Leo joined with 1000"}],
  "menu": {"counts": {"nlhe": 21, "plo5": 9}, "usual": ["nlhe", "plo"]},
  "requests": [], "pin_locked": [], "merged": [], "phones": [], "credits": [], "comes_back": [], "docket": ["nlhe"], "likes": {"games": {"tictac": 2}, "names": {}}, "next_settings": {}, "chips_next": []}
@@ -704,6 +704,7 @@ If your connection is slow, states in between are skipped. For animation and sou
 | `you.can` | types you may send at all. `act` is always there; whether it is your turn is `legal` |
 | `news` | `null`, or what the host changed last of what is on, `{"number", "person", "name", "was", "will", "next"}`: `was` and `will` have only the settings that differ, of `side`, `side_amount`, `squids`, `bounty_card`, `hot_streak`, `red_black`, `red_black_amount`, `rake`, `rake_cap`, `bomb`, `double`, `house`, `straddle`, `flips` and `stakes`. `next`: it starts with the next hand. `round`: `side`, `side_amount` and `squids` start when the round that runs has been paid. `number` grows with each; several changes for the same hand, or within 20 seconds, are one. In memory only |
 | `red_black` | `null`, or from the flop to the end of the hand who wins at red or black: `{"colour": "red", "wins": [{"person": <id>, "name": "Leo", "amount": 10}]}`. `null` too when nobody has to pay. After the hand it is in `pays` |
+| `red_black_picks` | until the flop who has which colour, in the order they picked, `[{"person": <id>, "name": "Leo", "colour": "red", "amount": 10}]`, folded or not; else `[]`. Who watches gets it too. One made at the deal by `red_black_keep` is there like any other |
 | `you.red_black` | `null`, or your own pick: `{"amount": 10, "pick": null, "flop": null}`. `pick`: `null` while you may still pick, else `"red"` or `"black"`. `flop`: the colour, once it lies |
 | `you.red_black_every` | `null`, or the colour you have in every hand, `"red"` or `"black"`. `null` again once a pick costs something else |
 | `you.bought` | `null`, or how your last chips came: `{"number", "why", "asked", "amount"}`, `why` `"rebuy"`, `"match"` or `"top_up"`. `amount` may be less than `asked`, also 0. In memory only |

@@ -1,4 +1,4 @@
-"""Red or black: a pick before the flop, told to nobody, paid when the hand is over from the stack and then the bankroll."""
+"""Red or black: a pick before the flop, told to everybody at once, paid when the hand is over from the stack and then the bankroll."""
 import json
 import random
 
@@ -7,6 +7,7 @@ import pytest
 from poker.games import SINGLES
 from poker.redblack import flop_colour, one_flop
 from poker.table import Clock, Table
+from poker.watch import Watcher
 from test_flip_roll import flip, reload, send, view
 from test_table import NOW, all_pass, code, host, make, move, person, through
 
@@ -312,18 +313,58 @@ def told(t):
     return {pid: json.dumps(t.state_for(pid, NOW)) for pid in [*t.people, *t.watchers]}
 
 
+def seen(t, i, colour, amount=10):
+    return {"person": person(t, i).id, "name": person(t, i).name, "colour": colour, "amount": amount}
+
+
 @pytest.mark.parametrize("game", ["nlhe", "pass49", "auction"])
-def test_a_pick_changes_nothing_that_anybody_else_is_sent(game):
+def test_everybody_learns_who_which_colour_and_for_how_much_and_nothing_else(game):
     t = table(4, games=[game])
+    t.watchers["w"] = Watcher("w", "Wes", "tok")
+    want, clock = [], (t.turn_id, t.deadline, t.next_event(NOW))
     for i, colour in ((0, "red"), (2, "black"), (3, "red")):
         me, before, events, log = person(t, i).id, told(t), len(t.events), len(t.log)
         send(t, person(t, i), "red_black", hand=t.hand_id, colour=colour)
-        after = told(t)
-        assert {pid for pid in after if after[pid] != before[pid]} == {me}
-        assert len(t.events) == events and len(t.log) == log
-        a, b = json.loads(before[me]), json.loads(after[me])
-        assert a["you"].pop("red_black") == {"amount": 10, "pick": None, "flop": None} and b["you"].pop("red_black") == {"amount": 10, "pick": colour, "flop": None} and a == b
-    assert "colour" not in json.dumps(t.public_view(NOW))
+        want.append(seen(t, i, colour))
+        for pid, text in told(t).items():
+            a, b = json.loads(before[pid]), json.loads(text)
+            assert a.pop("red_black_picks") == want[:-1] and b.pop("red_black_picks") == want
+            assert b["log"].pop()["text"] == f"P{i} bets {colour.capitalize()}, 10"
+            a["log"], b["log"] = a["log"][-len(b["log"]):], b["log"]
+            if pid == me:
+                assert a["you"].pop("red_black") == {"amount": 10, "pick": None, "flop": None} and b["you"].pop("red_black") == {"amount": 10, "pick": colour, "flop": None}
+            assert a == b
+        assert len(t.log) == log + 1 and [{k: v for k, v in e.items() if k not in ("seq", "at")} for e in t.events[events:]] == [{"event": "red_black", "number": 1, "person": me, "colour": colour, "amount": 10}]
+    assert (t.turn_id, t.deadline, t.next_event(NOW)) == clock
+
+
+def test_the_picks_go_with_the_flop():
+    t = table(4)
+    pick(t, 0), pick(t, 1, "black")
+    move(t, "fold")
+    assert t.public_view(NOW)["red_black_picks"] == [seen(t, 0, "red"), seen(t, 1, "black")]  # folded or not
+    to_flop(t)
+    assert t.public_view(NOW)["red_black_picks"] == []
+    to_end(t)
+    assert t.public_view(NOW)["red_black_picks"] == []
+
+
+def test_whether_somebody_may_pick_is_told_to_them_alone():
+    """Their own limit does not let them: nobody else gets a word of it, also not when they try."""
+    t = table()
+    a = person(t, 0)
+    before = {pid: x for pid, x in told(t).items() if pid != a.id}
+    a.limit = a.bought_in + 9
+    assert code(pick, t, 0) == "illegal" and view(t, a)["you"]["red_black"] is None
+    assert {pid: x for pid, x in told(t).items() if pid != a.id} == before
+
+
+def test_who_is_away_does_not_come_back_by_a_pick():
+    t = table(4)
+    p = next(x for x in t.people.values() if x is not t._actor())
+    p.sitting_out = p.timed_out = True
+    send(t, p, "red_black", hand=t.hand_id, colour="red")
+    assert t.colours and p.sitting_out and p.timed_out
 
 
 def test_after_the_flop_the_winners_are_told_and_who_pays_only_when_they_do(monkeypatch):
@@ -372,7 +413,7 @@ def test_a_restart_in_between(flop):
     if flop:
         to_flop(t)
     again = reload(t)
-    assert again.colours == t.colours and all(again.state_for(p, NOW)[k] == t.state_for(p, NOW)[k] for p in t.people for k in ("you", "red_black"))
+    assert again.colours == t.colours and all(again.state_for(p, NOW)[k] == t.state_for(p, NOW)[k] for p in t.people for k in ("you", "red_black", "red_black_picks"))
     to_end(again)
     assert sorted(nets(again).values()) == [-10, 10] and ledger_sum(again) == 0
 
@@ -497,17 +538,19 @@ def test_who_leaves_takes_their_colour_along():
     assert not t.colours_kept and not t.colours
 
 
-def test_nobody_else_can_tell_a_colour_for_every_hand():
+def test_nobody_is_told_that_a_pick_is_one_for_every_hand():
     t = table()
-    other = person(t, 1)
     before, log, events = told(t), len(t.log), len(t.events)
     keep(t, 0)
     after = told(t)
     assert {pid for pid in after if after[pid] != before[pid]} == {person(t, 0).id} and len(t.log) == log and len(t.events) == events
     to_end(t)
+    log = len(t.log)
     next_hand(t)
-    seen = json.dumps(view(t, other))
-    assert t.colours and '"pick": "red"' not in seen and view(t, other)["you"]["red_black_every"] is None
+    other = view(t, person(t, 1))
+    assert other["red_black_picks"] == [seen(t, 0, "red")] and other["you"]["red_black_every"] is None and "every" not in json.dumps(other["red_black_picks"])
+    assert not any("bets Red" in x["text"] for x in t.log[log:])  # not a line in each hand
+    assert [e["event"] for e in t.events].count("red_black") == 1
 
 
 def test_every_hand_needs_the_game_to_be_on():

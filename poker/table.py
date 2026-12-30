@@ -3171,6 +3171,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         self._record(now, "deal", number=self.hand_number, hand=self.hand_id, game=game, flip=flip, bomb=bomb, by_dice=by_dice, double=double, straddle=straddle,
                      button=button, stakes=self.stakes,
                      players=[{"seat": p.seat, "person": p.id, "name": p.name, "stack": p.stack} for p in players])
+        self._record_colours(now, self.colours)
         self._record_actions(now, "table")
         self._advance(now, moved=True)
         last = self.history[-1] if self.history else None
@@ -4027,7 +4028,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
             "shown": last["shown"] if last else {seat: self._seen_names(seat, self.hand) for seat in self.seen["open"]},
             "see": self._see_view(),
             "sells": self._sells_view(),
-            "red_black": self._colour_view(),
+            "red_black": self._colour_view(), "red_black_picks": self._picks_view(),
             "rabbit": last.get("rabbit") if last else None,
             "pays": last.get("pays", []) if last else [],
             # Who got the squid of the last hand.

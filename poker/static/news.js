@@ -10,6 +10,8 @@ const HOST = "host", PLAYERS = "players";
 export const NEWS = [
   { id: "2026-12-29w", date: "December 29", lines: [
     "Red or black: turn on Every hand and your colour stays in",
+    "The table now sees each bet at once: who, which colour, how much",
+    "Tap the empty board to take the other side",
   ] },
   { id: "2026-12-29r", date: "December 29", lines: [
     "A limit you set for yourself no longer asks the host for anything",

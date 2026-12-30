@@ -34,9 +34,9 @@ def flop_colour(view: dict) -> str | None:
 class RedBlackTable:
     def _red_black(self) -> None:
         self.red_black, self.red_black_amount = False, 0
-        # SECRET until the flop, and then only what the result says: person id -> colour, for the hand that is played.
+        # Person id -> colour, for the hand that is played. Everybody is told at once.
         self.colours: dict[str, str] = {}
-        # As SECRET: person id -> [colour, what a pick cost when they said it]. It is their pick in every hand they are dealt into, until they stop it or the price is another.
+        # SECRET: person id -> [colour, what a pick cost when they said it]. It is their pick in every hand they are dealt into, until they stop it or the price is another.
         self.colours_kept: dict[str, list] = {}
 
     def _red_black_worth(self) -> int:
@@ -55,15 +55,21 @@ class RedBlackTable:
         return flop_colour(view) is None and any(s["seat"] == p.seat and not s["folded"] for s in view["players"]) and (left is None or left >= self._red_black_worth())
 
     def _do_red_black(self, p, m: RedBlack, now: float) -> None:
-        """Nobody else is told, not even that somebody has: no log, no change of anything they are sent, and nobody comes back from being away by it."""
+        """Everybody is told who, which colour and for how much. Nobody comes back from being away by it."""
         if not self.hand or m.hand != self.hand_id:
             raise self.no("stale")
         if not self._colours_open(p):
             raise self.no("illegal")
         self.colours = {**self.colours, p.id: m.colour}
+        self._record_colours(now, [p.id])
+        self._say(now, f"{p.name} bets {m.colour.capitalize()}, ¤", self._red_black_worth())
+
+    def _record_colours(self, now: float, ids) -> None:
+        for pid in ids:
+            self._record(now, "red_black", number=self.hand_number, person=pid, colour=self.colours[pid], amount=self._red_black_worth())
 
     def _do_red_black_keep(self, p, m: RedBlackKeep, now: float) -> None:
-        """From the next hand on: what is picked for this one stands. Nobody else is told, as for a pick."""
+        """From the next hand on: what is picked for this one stands. Nobody else is told."""
         if m.colour and not self.red_black:
             raise self.no("illegal")
         self.colours_kept = {pid: x for pid, x in self.colours_kept.items() if pid != p.id} | ({p.id: [m.colour, self._red_black_worth()]} if m.colour else {})
@@ -95,6 +101,12 @@ class RedBlackTable:
 
     def _colour_wins(self, result: dict) -> list[dict]:
         return [{"person": pid, "name": self.people[pid].name, "amount": n} for pid, n in result["wins"]]
+
+    def _picks_view(self) -> list[dict]:
+        """For everybody, until the flop lies: who has which colour, for how much. Not whether it is one for every hand."""
+        if not self.colours or not self.hand or flop_colour(self.hand.view(None)):
+            return []
+        return [{"person": pid, "name": self.people[pid].name, "colour": colour, "amount": self._red_black_worth()} for pid, colour in self.colours.items()]
 
     def _colour_view(self) -> dict | None:
         """For everybody, while the hand runs on: who wins what. Who pays it is said when they do, and what goes back is only said to whose it is."""

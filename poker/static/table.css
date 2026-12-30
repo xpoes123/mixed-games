@@ -51,7 +51,7 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   .gamecall>*{display:block;font-style:normal;zoom:calc(1/var(--small,1))}.gamecall small{color:inherit;font-size:15px;font-weight:600;line-height:20px}.gamecall b{font-size:32px;font-weight:800;line-height:36px}.gamecall i{font-size:15px;font-weight:700;line-height:20px}.gamecall span{font-size:14px;font-weight:600;line-height:18px;margin:2px auto 0;max-width:250px}
   &:not(.large) .gamecall b.long{font-size:26px}
   &.large .gamecall small{font-size:20px;line-height:26px}&.large .gamecall b{font-size:54px;line-height:58px}&.large .gamecall i{font-size:18px;line-height:24px}&.large .gamecall span{font-size:17px;line-height:22px;max-width:420px}
-  &.calling :is(.pot,.msg,.wanted){visibility:hidden!important}&.calling .slot{opacity:.25}&.calling .mark{visibility:hidden!important}
+  &.calling :is(.pot,.msg,.betson,.wanted){visibility:hidden!important}&.calling .slot{opacity:.25}&.calling .mark{visibility:hidden!important}
   &:not(.large) .mark.long span{font-size:calc(15px*var(--fit,1));letter-spacing:.04em} /* SOHE Omahabac ×2, Drawmabacc ×2: clear of open fans */
   .stage>.at{position:absolute;left:0;top:0;will-change:transform;pointer-events:none}
 
@@ -203,6 +203,10 @@ html.zoomed,html.zoomed *{touch-action:pan-x pan-y pinch-zoom!important}
   .pot.beside.many{display:grid;grid-template-rows:auto auto;grid-auto-flow:column;justify-content:center;gap:0 16px;font-size:18px;line-height:22px}.pot.beside.many small{margin:0;line-height:18px}
   .pot.beside.many:has(small:nth-of-type(3)){font-size:16px;gap:0 10px} /* clear of the cards of the right seat */
   .pot.beside.many:has(small:nth-of-type(5)){font-size:14px;gap:0 6px} .pot.beside.many:has(small:nth-of-type(5)) small{font-size:12px}
+  .betson{z-index:4;translate:-50% -50%;display:grid;justify-content:center;justify-items:start;gap:3px;font-size:calc(13px/var(--small,1));line-height:1.3;color:#ffffffc4;transition:opacity .2s;&[hidden]{display:none}}
+  .betson div{display:flex;align-items:center;gap:6px;min-width:0;max-width:100%}.betson b{font-weight:700}.betson span{min-width:0;overflow:hidden;white-space:nowrap;font-weight:500}
+  .betson i{flex:none;width:.8em;height:.8em;border-radius:3px;background:#c8353b;box-shadow:0 0 0 1px #ffffff73}.betson .black{background:#0b0b0d}
+  .stage:has(.msg.on.mid) .betson,.stage.hush .betson{opacity:0} /* the words lie there */
   .msg{z-index:26;width:320px;margin:-12px 0 0 -160px;text-align:center;font-weight:700;font-size:16px;opacity:0;transition:opacity .2s;text-wrap:balance}
   .msg.on{opacity:1}.msg b{display:block;font-size:1.12em;font-weight:750}
   .msg small{display:block;font-size:.82em;font-weight:500;opacity:.75}

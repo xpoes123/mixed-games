@@ -48,7 +48,7 @@ Safari, Firefox, a real phone, sound (listen to it), and how motion feels.
 - Run `tools/check_watch.py`: the page of somebody who watches, at five sizes: every phase of poker and of a round, nobody called "You", no buttons for players.
 - `tools/check_table.py --only sweats`: showing your cards to somebody who has folded: where the cards lie with bets out, and the button and question. `tools/check_sweat.py`: the same with three pages on a real server.
 - `tools/check_table.py --only sees`: money to see a card: a tap on each card of the other, the box beside them, the question to the owner, the card for everybody, and the payment after the hand. Then selling a look: a tap on each of your cards, the box, and the card of every seat, in the hand and folded. Look at the pictures. `tools/check_sell.py`: the same with five pages on a real server: the notice, who pays, and holding a card down. `--only free`: showing one for nothing during the hand, its two presses, and that a double tap or a flick shows nothing.
-- Run `tools/check_redblack.py`: red or black, from the hint to the payment, by tap and by key, at seven sizes.
+- Run `tools/check_redblack.py`: red or black, from the hint to the payment, by tap and by key, what others see of a pick, one to nine of them, at seven sizes.
 - Run `tools/check_payments.py`: who already paid whom, in Settle up and when the game is over, for the host, a player and who watches.
 - Run `tools/check_rake.py`: the form, the end of a hand, the ledger, Settle up, the rules and the hand read again, with rake.
 - Run `tools/check_auction.py`: bids, picks, the five seconds and the cards turned over, at five sizes, and that no face of a card that was turned over is left in the page. Look at the pictures.

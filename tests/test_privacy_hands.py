@@ -18,7 +18,7 @@ CARD = re.compile(r"(?:[2-9TJQKA][cdhs]|X[12])")  # X1 and X2: the jokers of ope
 HEX32, HEX64 = re.compile(r"[0-9a-f]{32}"), re.compile(r"[0-9a-f]{64}")
 ALLOWED_KEYS = {
     "state": {"boot", "release", "updating", "last_round", "done", "payments", "news", "turn_id", "flip", "flip_next", "flip_by", "rabbit", "run_twice", "choosing", "rebuy_wait", "bid", "ledger", "rebuys", "bankrolls", "sweats", "type", "version", "now", "table", "you", "people", "watchers", "hand", "legal", "timer", "shown", "next_hand_at", "chat", "pays", "round", "squid", "winner", "sides", "streak", "house", "house_past",
-              "history", "log", "peel", "requests", "pin_locked", "merged", "phones", "credits", "sides_said", "comes_back", "next_settings", "chips_next", "passing", "menu", "docket", "likes", "see", "sells", "waitlist", "full", "ofc", "ofc_past", "fantasyland", "openface", "red_black", "craps"},
+              "history", "log", "peel", "requests", "pin_locked", "merged", "phones", "credits", "sides_said", "comes_back", "next_settings", "chips_next", "passing", "menu", "docket", "likes", "see", "sells", "waitlist", "full", "ofc", "ofc_past", "fantasyland", "openface", "red_black", "red_black_picks", "craps"},
     "hand": {"hand", "game", "name", "button", "turn", "to_act", "done", "street", "pot", "pots", "board", "boards", "players", "wins",
              "seals", "log", "kind", "roll", "bomb", "double", "rake", "each", "bounty_card", "auction", "dice", "by_dice", "places"},
     "by_dice": {"kind", "seals", "thrown"}, "by_die": {"seat", "n", "i", "salt"},
@@ -623,9 +623,12 @@ class Referee:
         for x in m["sells"]:  # what is on offer: a place at most. Which card it is only its owner knows
             assert set(x) - ({"yours"} if x["person"] == m["you"]["id"] else {"pay"}) == {"person", "n", "amount", "card"} and type(x["card"]) in (int, type(None)) and type(x.get("yours")) in (int, type(None))
         assert m["you"].get("sell") is None or set(m["you"]["sell"]) == {"no", "at", "cards", "changes"} and type(m["you"]["sell"]["changes"]) is int and all(type(k) is int for k in m["you"]["sell"]["cards"])
-        # Red or black: only your own pick, and of the others who won, once the flop lies.
+        # Red or black: until the flop who has which colour, then who won. Never that a pick is one for every hand, or that somebody may not make one.
         flop = m["hand"] and not m["hand"]["done"] and len(m["hand"]["board"]) >= 3
         assert m["red_black"] is None or flop and set(m["red_black"]) == {"colour", "wins"} and all(set(x) == {"person", "name", "amount"} for x in m["red_black"]["wins"])
+        assert all(set(x) == {"person", "name", "colour", "amount"} for x in m["red_black_picks"]) and not (m["red_black_picks"] and (flop or not m["hand"] or m["hand"]["done"]))
+        mine = m["you"].get("red_black") or {}
+        assert flop or [x["colour"] for x in m["red_black_picks"] if x["person"] == m["you"]["id"]] == [mine.get("pick")] * bool(mine.get("pick"))
         assert m["you"].get("red_black") is None or set(m["you"]["red_black"]) == {"amount", "pick", "flop"} and bool(m["you"]["red_black"]["flop"]) <= bool(flop)
         assert "see" not in m.get("legal", {}) or set(m["legal"]["see"]) == {"person", "most"}
         assert m["passing"] is None or set(m["passing"]) == {"waiting"} and all(set(x) == {"seat", "deadline", "bank_deadline"} for x in m["passing"]["waiting"]) \
@@ -730,13 +733,13 @@ def play_hand(ref, players, mood, rng, draw=None):
             return
         views = [neutral(st, st["you"]["seat"]) for st in states]
         assert all(v == views[0] for v in views), f"two players were told different things: {sorted(set().union(*(differing(views[0], v) for v in views)))}"
-        for q in players:  # red or black: nobody else gets so much as a message
+        for q in players:  # red or black: everybody learns the pick. Of one for every hand nobody else gets so much as a message
             if (x := q.state["you"]["red_black"]) and x["pick"] is None and rng.random() < .3:
-                was = [o.state["version"] for o in players if o is not q]
-                r = q.send("red_black", hand=hand["hand"], colour=rng.choice(["red", "black"]))
+                r = q.send("red_black", hand=hand["hand"], colour=(colour := rng.choice(["red", "black"])))
                 assert r.get("ok") or r["error"] in ("stale", "illegal")
-                assert not r.get("ok") or hand["to_act"] is None or [o.state["version"] for o in players if o is not q] == was
-            elif q.state["table"]["red_black"] and rng.random() < .05:  # the same for a colour in every hand
+                if r.get("ok") and hand["to_act"] is not None:
+                    wait_for(lambda: all([x["colour"] for x in o.state["red_black_picks"] if x["person"] == q.state["you"]["id"]] == [colour] for o in players))
+            elif q.state["table"]["red_black"] and rng.random() < .05:
                 was = [o.state["version"] for o in players if o is not q]
                 assert q.send("red_black_keep", colour=rng.choice(["red", "black", None])).get("ok")
                 assert hand["to_act"] is None or [o.state["version"] for o in players if o is not q] == was
