@@ -192,3 +192,49 @@ def test_what_a_player_sets_stays_until_they_take_it_back(kind, dealt):
     send(t, t.people[p.id], kind, now, **off)
     t = back(t, now)
     assert not mine() or mine() == was or mine() == "ask"
+
+
+# --- switched in the middle of the game, as the two were that evening ---
+
+def test_craps_switched_off_in_a_hand_runs_to_its_end_gives_the_bets_back_and_opens_again():
+    t = make(4)
+    host(t, "settings", craps=True)
+    host(t, "start")
+    bank, p = person(t, 2), person(t, 1)
+    send(t, bank, "craps_open", max_bet=10)
+    bet = lambda: send(t, p, "craps_bet", game=t.craps_game["id"], roll=t.craps_game["roll"], bet="pass", amount=10)  # noqa: E731
+    host(t, "settings", craps=False)
+    t = back(t)
+    bank, p = person(t, 2), person(t, 1)
+    bet()
+    assert view(t, p)["craps"]["people"][0]["pass"] == 10
+    fold_out(t)
+    assert view(t, p)["craps"] is None and t.craps_game["over"]["back"] == 10 and t.off_balance() == 0
+    before = p.stack, p.bought_in
+    host(t, "settings", craps=True)
+    send(t, bank, "craps_open", max_bet=10)
+    bet()
+    assert view(t, p)["craps"]["over"] is None and (p.stack, p.bought_in) == before
+
+
+def test_red_or_black_switched_off_in_a_hand_still_pays_that_flop_and_no_later_one():
+    t, now = make(3), NOW
+    host(t, "settings", red_black=True)
+    host(t, "start")
+    for i, colour in enumerate(("red", "black", "black")):
+        send(t, person(t, i), "red_black", hand=t.hand_id, colour=colour)
+        send(t, person(t, i), "red_black_keep", colour=colour)
+    host(t, "settings", red_black=False)
+    t = back(t)
+    while t.hand:
+        move(t, "check" if t.hand.legal()["check"] else "call")
+        due(t)
+    pays = t.history[-1]["pays"]
+    assert [x["kind"] for x in pays] == ["colour"] and not t.colours and t.off_balance() == 0
+    for _ in range(2):  # and when it is on again nobody has a pick they did not make
+        while not t.hand:
+            now = max(now + .1, t.next_event(now) or 0)
+            t.tick(now)
+        assert not t.colours and all(view(t, p, now)["you"]["red_black_every"] is None for p in t.people.values())
+        host(t, "settings", now, red_black=True)
+        fold_out(t, now)
