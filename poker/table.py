@@ -3788,6 +3788,8 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
                 setattr(self, key, new[key])
         if self.choosing and "pick_seconds" in new:  # also for who is picking now: without a limit they may be who everybody waits for
             self.choosing = {**self.choosing, "deadline": self.pick_seconds and now + self.pick_seconds}
+        if self.house_next and not self.house or self.ofc_next and self.ofc == "off":
+            self.house_next = self.ofc_next = self.chooser = None  # what they chose is not there any more: they are asked again
         self.own_names = _named({**self.own_names, **new.get("names", {})}, self.games)
         self._listed(had)
         if (self.rake, self.rake and self.rake_cap) != raked:  # nobody pays it without having been told

@@ -114,3 +114,21 @@ def test_a_new_time_to_pick_the_game_counts_for_who_is_picking_now():
     assert not t.hand
     due(t, NOW + 20)
     assert t.hand and t.hand.game == "plo"
+
+
+@pytest.mark.parametrize("game", ["blackjack", "baccarat", "ofc"])
+def test_switched_off_after_it_was_chosen_the_button_picks_again(game):
+    t = make(3)
+    host(t, "settings", games=["nlhe", "plo"], choice="hand", house=True, ofc="on")
+    host(t, "start")
+    p = t.people[t.choosing["person"]]
+    if game == "ofc":
+        send(t, p, "ofc_open", point=1)
+    else:
+        send(t, p, "house_open", game=game, max_bet=10)
+    assert not t.choosing and t.chooser == p.id
+    host(t, "settings", **({"ofc": "off"} if game == "ofc" else {"house": False}))
+    assert t.choosing["person"] == p.id and view(t, p)["choosing"]["yours"]
+    send(t, p, "choose_game", game="plo")
+    due(t, NOW + 60)
+    assert t.hand.game == "plo"
