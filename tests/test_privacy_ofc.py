@@ -9,7 +9,7 @@ import pytest
 from poker import bots
 from poker.table import Clock
 from test_gamelog import cards_in
-from test_privacy_hands import Referee, differing, neutral
+from test_privacy_hands import Referee, blind_rows, differing, neutral
 from test_server_helpers import Player, site, table, wait_for
 from test_watch import watch
 
@@ -38,6 +38,8 @@ def test_hands_never_leak_a_card(tmp_path, monkeypatch, jokers):
                 states = wait_for(lambda: settled(ref, ps))
                 views = [neutral(x, x["you"]["seat"]) for x in states]
                 assert all(v == views[0] for v in views), f"told different things: {sorted(set().union(*(differing(views[0], v) for v in views)))}"
+                rows = [r for x in states if (r := blind_rows(json.loads(json.dumps(x["ofc"]))))]
+                assert all(r == rows[0] for r in rows), "different rows"
                 looked += 1
                 h = states[0]["ofc"]
                 if h["phase"] == "done":

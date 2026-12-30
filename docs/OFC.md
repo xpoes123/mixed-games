@@ -58,7 +58,7 @@ same hand without one. Royalties and Fantasyland count. What each was is shown o
 
 ### How it looks (static/ofc.js)
 - One table, the felt and rail picked for poker. Everybody's rows lie on it as a pyramid, 3 over 5 over 5, yours large, with your hand on the table's edge below them. A table with corners that round has room for two others side by side on a phone, so there the oval is squarer.
-- One card is always lifted, so a tap on a row sets it: three cards are two taps and Set. A tap on a card set this round takes it back, but not in its first 0.9 seconds, when a second tap on the same row is meant. With all set and the one left over lifted, a tap on a set card makes them change places.
+- A card is set by a tap on it and one on a box, in either order: a picked card is lifted, a picked box has a white edge (always the next free one of its row). Nothing is picked by itself. A second tap lets go. A tap on a card set this round takes it back, but not in its first 0.9 seconds, when a second tap on the same row is meant. With all set and the one left over picked, a tap on a set card makes them change places.
 - Set appears only when it can be pressed, where the hand was. The card left over says "Goes away".
 - Nothing on the table changes its place or size from the first card of a hand to its end, also when the match is over: `layout()` keeps the room for the result, and for the buttons of a match (`under`), free from the start. Fantasyland has its sizes for the whole hand too.
 - A tag lies in the gap below its row and never over a rank or a suit; 11 px at least on a phone, 13 on a large screen. Both are measured by the checks.
@@ -81,6 +81,7 @@ Several hands in a row for two or three, beside the poker game and on a page of 
 - A table with nothing but matches is a table like any other: same link, approval by the host, cookies, ledger, 30 days of results. There is no limit but the stop loss unless somebody sets one.
 
 ## Privacy
+- Who is setting cards in Fantasyland is sent no row of anybody else until they have set theirs, so waiting for the others tells them nothing.
 - The cards somebody has to set, what they threw away, and all of Fantasyland until the end are in that person's state only, and never in an error or a log. When it is over, the first two are in nobody's.
 - That somebody in Fantasyland has set their cards changes nothing for the others, so they are sent nothing. It shows only once the others are done, by who is waited for. The game log says that such a hand was dealt, not when it was set.
 - The deck is sealed as in every game: `seals` before the first card, 52 or 54 of them, and the page checks every card it is shown. A thrown away card stays sealed.

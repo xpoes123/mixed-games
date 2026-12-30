@@ -45,6 +45,7 @@
 .slot3 { position: relative; flex: none; width: var(--w); height: calc(var(--w) * 1.15); border-radius: calc(var(--w) * .085); background: #0000001a; transition: background .2s, box-shadow .2s; }
 .mine3 .slot3 { height: calc(var(--w) * 1.4); }
 .lifted3 .mine3 .row3.open .slot3 { background: #00000038; box-shadow: inset 0 0 0 1px #ffffff24; }
+.mine3 .slot3.here3 { background: #ffffff1f; box-shadow: inset 0 0 0 2px #fff; }
 .slot3:has(.card) { background: none !important; box-shadow: none !important; }
 .over3 .slot3 { background: none; }
 .mine3 .row3[data-name]:not([data-name=""])::after { content: attr(data-name); position: absolute; inset: 0; display: grid; place-items: center; font-size: 15px; font-weight: 650; color: #ffffff9c; pointer-events: none; }
@@ -123,6 +124,7 @@
 .foot3 button { position: relative; min-height: 0; padding: 0; background: none; font: inherit; color: #ffffff9c; white-space: nowrap; }
 .foot3 button::before { content: ""; position: absolute; inset: -12px -8px -6px; }
 .suits3 { grid-column: 3; justify-self: end; text-decoration: underline; text-underline-offset: 3px; }
+.wide3 .suits3 { position: absolute; grid-column: auto; left: var(--cx); margin-left: 8.2em; } /* beside the words under your cards, not in the far corner */
 .out3 { grid-column: 1; justify-self: start; display: flex; align-items: center; gap: 6px; }
 .out3 i { width: 13px; height: 13px; border: 1.5px solid currentColor; border-radius: 3px; }
 .foot3 .out3[aria-pressed=true] { color: #fff; } .out3[aria-pressed=true] i { background: #fff; box-shadow: inset 0 0 0 2px var(--room); }

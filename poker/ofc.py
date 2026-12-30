@@ -237,10 +237,15 @@ class Deal:
     def rows(self, seat: int) -> list[list[str]]:
         return [self.codes(r) for r in self.boards[seat]["rows"]]
 
+    def blind(self, seat: int | None) -> bool:
+        """Still setting in Fantasyland: that is done without a look at what the others set, or waiting would pay."""
+        own = self.boards.get(seat)
+        return bool(own and own["fantasy"] and own["hand"] and not self.done)
+
     def seen_by(self, seat: int) -> list[str]:
         """What lies open elsewhere, and what this seat threw away."""
         own = self.boards[seat]
-        return self.codes([*own["dead"], *(i for s, b in self.boards.items() if s != seat and (self.done or not b["fantasy"]) for r in b["rows"] for i in r)])
+        return self.codes([*own["dead"], *(i for s, b in self.boards.items() if s != seat and (self.done or not b["fantasy"] and not self.blind(seat)) for r in b["rows"] for i in r)])
 
     # ---- the hand
 
@@ -327,7 +332,8 @@ class Deal:
 
     def view(self, seat: int | None = None) -> dict:
         """The rows lie open, those from Fantasyland when all is over. What a seat has to set and what it threw away is for that seat alone, and
-        for nobody once it is over. That somebody in Fantasyland is done shows only in who is waited for."""
+        for nobody once it is over. That somebody in Fantasyland is done shows only in who is waited for. Until they are, they see no row of anybody."""
+        blind = self.blind(seat)
         over, stacks = self.done, self.stacks()
         won, missing = self.settled() if over else ({}, {})
         points, debts = (self.points(), self.debts()) if over else ({}, {})
@@ -336,14 +342,14 @@ class Deal:
             "hand": self.id, "game": "ofc", "name": "Open-face Chinese", "phase": "done" if over else "play", "round": self.round, "turn": self.turn,
             "to_act": self.to_act, "button": self.button, "point": self.point, "jokers": self.jokers,
             "players": [{"seat": s, "stack": stacks[s], "fantasy": b["fantasy"], "waits": 0 if over or b["fantasy"] else len(b["hand"]),
-                         "rows": [[self._face(i) for i in r] for r in b["rows"]] if over or not b["fantasy"] else [[], [], []],
+                         "rows": [[self._face(i) for i in r] for r in b["rows"]] if over or not b["fantasy"] and not blind else [[], [], []],
                          **({"result": {**self._result(s), "points": points[s], "net": won[s], "missing": missing.get(s, 0), "bankroll": debts.get(s, 0)}} if over else {})}
                         for s, b in self.boards.items()],
             "pairs": self.pairs() if over else None,
             "mine": mine and {"round": self.round_of(seat), "now": bool(mine["hand"]) and (bool(mine["fantasy"]) or seat == self.to_act),
                               "cards": [self._face(i) for i in mine["hand"]], "dead": [self._face(i) for i in mine["dead"]],
                               "rows": [[self._face(i) for i in r] for r in mine["rows"]] if mine["fantasy"] else None},
-            "log": [{"seat": e["seat"], "round": e["round"], "rows": [list(r) for r in e["rows"]]} for e in self.log],
+            "log": [{"seat": e["seat"], "round": e["round"], "rows": [[], [], []] if blind else [list(r) for r in e["rows"]]} for e in self.log],
             "seals": [seal(salt, i, card) for i, (salt, card) in enumerate(zip(self.deck["salts"], self.deck["cards"]))],
         }
 

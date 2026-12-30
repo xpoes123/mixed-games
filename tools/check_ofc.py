@@ -152,6 +152,11 @@ def live(pw, size, out):
                 if abs(two["x"] - one["x"] - (z[0] - a[0]) / 2) > 2 or abs(two["y"] - one["y"] - (z[1] - a[1]) / 2) > 2:
                     bad.append(f"{size} live: the card does not go with the pointer")
                 g.mouse.up()
+            elif how == "box":
+                g.mouse.click(*z)
+                if g.locator(f".mine3 [data-row='{row}'] .here3").count() != 1:
+                    bad.append(f"{size} live: a tap on a box does not pick it")
+                g.mouse.click(*a)
             else:
                 if not lifted():
                     g.wait_for_timeout(330)  # the hand has moved together
@@ -170,7 +175,9 @@ def live(pw, size, out):
             continue
         want = bots.ofc_set(s.view(0), rng, 6)
         cards = [f["card"] for f in s.view(0)["ofc"]["mine"]["cards"]]
-        how = ("tap", "drag", "keys")[rounds % 3]
+        how = ("tap", "drag", "keys", "box")[rounds % 4]
+        if g.locator(".hand3 .picked, .here3").count():
+            bad.append(f"{size} live: something is picked before a tap")
         for row, name in enumerate(("front", "middle", "back")):
             for k in want[name]:
                 labels = g.eval_on_selector_all(".hand3 .card", "L => L.map(e => e.code)")

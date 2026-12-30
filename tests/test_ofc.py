@@ -350,6 +350,21 @@ def test_fantasyland_has_its_own_time_and_nobody_hears_when_it_is_set():
     assert not t.deal_now and not next(p for p in view(t, now=now)["ofc"]["players"] if p["seat"] == 1)["result"]["foul"]
 
 
+def test_in_fantasyland_you_see_no_other_row_until_you_have_set():
+    t = table(3)
+    host(t, "pause")
+    t = play(t)
+    p, q = person(t, 2), person(t, 0)
+    t.fantasy = {p.id: 15}
+    host(t, "start", NOW + 100)
+    now = next_hand(t, NOW + 100)
+    t.command(t._actor().id, bots.ofc_set(view(t, t._actor(), now), random, 2), now)
+    rows = lambda who: [r for x in (view(t, who, now)["ofc"][k] for k in ("players", "log")) for e in x for r in e["rows"] if r]
+    assert rows(q) and rows(p) == [] and t.deal_now.seen_by(2) == []
+    t.command(p.id, bots.ofc_set(view(t, p, now), random, 2), now)
+    assert rows(p) == rows(q)
+
+
 def test_somebody_leaves():
     """Their hand is set for them and counts. Fantasyland is gone with them."""
     t = table(3)

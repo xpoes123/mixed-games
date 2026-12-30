@@ -372,7 +372,7 @@ All five in round 1, two of three later, 13 in Fantasyland. Errors: `stale`, `fo
   At the end also `"result": {"foul", "next": Fantasyland cards for the next hand or 0, "rows": [{"name", "royalty", "stands": [the card each joker is]}], "points", "net": chips, "bankroll": of it from the bankroll, "missing": not paid, beyond the own limit}`.
 - `pairs`, at the end: `{"a", "b", "rows": [1, 0 or -1 for a], "scoop", "royalties", "points"}`.
 - `mine`, only yours and only until the end: `{"round", "now": may you set, "cards", "dead": thrown away, "rows": in Fantasyland what you set, else null}`.
-- `log`: `{"seat", "round", "rows": places in the deck}`. Fantasyland comes in it at the end. `passing.waiting` says who is waited for when only Fantasyland is left.
+- `log`: `{"seat", "round", "rows": places in the deck}`. Fantasyland comes in it at the end. Until you have set your own cards in Fantasyland, `rows` of all others are empty, here and in `players`. `passing.waiting` says who is waited for when only Fantasyland is left.
 
 `state.fantasyland`: `[{"person", "cards"}]`, who has it in their next hand of open-face. `state.ofc_past`: the last 10 hands, `{"hand", "at", "point", "jokers", "button", "pairs", "players": [{"seat", "person", "name", "fantasy", "result"}], "steps": [{"seat", "round", "rows": [cards]}]}`.
 

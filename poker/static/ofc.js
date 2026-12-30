@@ -70,16 +70,19 @@ export function mountOfc(k) {
   k.root.append(root);
   let h = null, S = null, key = "", news = false, told = true, queue = [], timer = 0, ticker = 0, asked = "", since = 0;
   let seen = { open: true, rows: 3, sum: true }; // how much of the end is shown
-  let mark = "", put = [], order = [], sel = null, sent = "", suited = false; // your cards: which row each is in, in what order they were put there, and the one you hold
+  let mark = "", put = [], order = [], sel = null, spot = null, picked = 0, sent = "", suited = false; // your cards: which row each is in, in what order they were put there, the one you picked, or the row you picked, and when
   let set_ = new Map(), words = "", wordsTill = 0, boards = new Map(), cards = new Map(), full = new Map(), drag = null;
 
   const mine = () => h?.mine, main = () => h.players.find((p) => p.seat === S.you.seat && p.person === S.you.id) || h.players[0], isMe = (p) => p.seat === S.you.seat && p.person === S.you.id;
   const nameOf = (seat) => { const p = h.players.find((x) => x.seat === seat); return isMe(p) ? "You" : p.name; };
   const need = () => (!mine().round ? 13 : mine().round === 1 ? 5 : 2), many = () => put.filter((r) => r !== null).length;
-  /** Always one card is lifted, so that a tap on a row is enough. */
-  function lift() {
-    if (!free() || sel !== null && put[sel] === null) return;
-    sel = many() < need() ? sorted().find((n) => put[n] === null) ?? null : null;
+  const room3 = (row) => main().rows[row].length + put.filter((r) => r === row).length < ROOM[row];
+  /** First the card and then the box, or first the box and then the card. Nothing is picked by itself, and a second tap lets go again. */
+  function pick(n, row) {
+    if ((n !== null ? sel === n : spot === row) && performance.now() - picked < TWICE / 3) return; // one press too many
+    picked = performance.now();
+    [sel, spot] = n !== null ? [sel === n ? null : n, null] : [null, spot === row ? null : row];
+    render();
   }
   const free = () => !!mine()?.cards.length && sent !== mark && h.phase === "play";
   /** Your rows without what you are setting now, and with it. */
@@ -88,7 +91,7 @@ export function mountOfc(k) {
   // ---------- setting cards ----------
 
   function move(n, row) {
-    sel = null;
+    sel = spot = null;
     if (row === null) { put[n] = null; order = order.filter((x) => x !== n); return render(); }
     if (put[n] === row) return render();
     const there = order.filter((x) => put[x] === row), from = put[n];
@@ -106,7 +109,8 @@ export function mountOfc(k) {
     render();
   }
   function tap(n) {
-    if (put[n] === null) { sel = n; return render(); }
+    if (spot !== null && put[n] !== spot) return move(n, spot);
+    if (put[n] === null) return pick(n);
     const row = put[n];
     if (performance.now() - (set_.get(n) || 0) < TWICE) { if (sel !== null) move(sel, row); return; }
     const x = sel; // the one left over, lifted before: they change places
@@ -115,14 +119,14 @@ export function mountOfc(k) {
     sel = n;
     render();
   }
-  const back = () => { const n = order.at(-1); if (n === undefined) return; put[n] = null; order.pop(); sel = n; render(); };
+  const back = () => { const n = order.at(-1); if (n === undefined) return; put[n] = null; order.pop(); sel = spot = null; render(); };
   const ready = () => free() && mine().now && many() === need();
   async function send() {
     if (!ready() || performance.now() - since < EARLY) return;
     const was = mark, at = (row) => order.filter((n) => put[n] === row);
     sent = mark;
     if (!hinted) { hinted = true; try { localStorage.setItem("poker.ofc", "1"); } catch { /* storage blocked */ } }
-    sel = null;
+    sel = spot = null;
     render();
     try { await k.send("ofc_set", { hand: h.hand, round: mine().round, front: at(0), middle: at(1), back: at(2) }); }
     catch (e) {
@@ -160,7 +164,7 @@ export function mountOfc(k) {
       drag.card.classList.remove("picked");
       const b = drag.card.getBoundingClientRect();
       drag.x -= a.left - b.left; drag.y -= a.top - b.top;
-      drag.on = true; sel = drag.n; root.querySelectorAll(".picked").forEach((c) => c.classList.remove("picked")); drag.card.classList.add("held"); root.classList.add("lifted3"); }
+      drag.on = true; sel = drag.n; spot = null; root.querySelectorAll(".picked").forEach((c) => c.classList.remove("picked")); drag.card.classList.add("held"); root.classList.add("lifted3"); }
     drag.card.style.transform = `translate(${(e.clientX - drag.x) / scale()}px, ${(e.clientY - drag.y) / scale()}px) scale(1.05)`;
     aim(under(e.clientX, e.clientY));
   });
@@ -175,7 +179,9 @@ export function mountOfc(k) {
       return to === null || to === "tray" ? move(n, to === null ? put[n] : null) : move(n, to);
     }
     if (n !== null) return tap(n);
-    if (sel !== null && free() && row !== null) move(sel, row);
+    if (row === null) return;
+    if (sel !== null) move(sel, row);
+    else if (room3(row) && ![...set_].some(([x, at]) => put[x] === row && performance.now() - at < TWICE / 3)) pick(null, row); // not the second half of a double tap
   }
   root.addEventListener("pointerup", (e) => letGo(e));
   root.addEventListener("pointercancel", (e) => letGo(e, true));
@@ -191,21 +197,22 @@ export function mountOfc(k) {
   const lay = (slot, c) => { if (!c) { if (slot.firstChild) slot.replaceChildren(); } else if (slot.firstChild !== c || slot.childNodes.length > 1) slot.replaceChildren(c); };
   function render(still = false) {
     if (!h || root.hidden) return;
-    lift();
+    if (!free()) sel = spot = null;
     const before = still || calm.matches || document.hidden ? null : rects(), had = new Set([...cards].filter(([, c]) => c.isConnected).map(([i]) => i));
     const over = h.phase === "done", first = main(), used = new Set();
     root.classList.toggle("over3", over);
     root.classList.toggle("watch3", !h.players.some(isMe));
     root.classList.toggle("lifted3", free() && sel !== null);
-    const wrong = free() && many() ? fouls(with_()) : [], early = !over && (mine()?.round ?? h.log.at(-1)?.round ?? 1) <= 1;
+    const wrong = free() && many() ? fouls(with_()) : [], blind = !over && !!mine()?.rows && mine().now, early = !over && (mine()?.round ?? h.log.at(-1)?.round ?? 1) <= 1;
     for (const p of h.players) {
-      const b = p === first ? own : boards.get(p.seat), hid = p.fantasy && !p.rows.some((r) => r.length) || over && p.fantasy && !seen.open && !isMe(p);
+      const b = p === first ? own : boards.get(p.seat), hid = blind && !isMe(p) || p.fantasy && !p.rows.some((r) => r.length) || over && p.fantasy && !seen.open && !isMe(p);
       const last = !over && h.log.findLast((e) => e.seat === p.seat), fresh = new Set(last && last.round === lately(p) ? last.rows.flat() : []);
       p.rows.forEach((faces, row) => {
         const mineNow = p === first && free() ? order.filter((n) => put[n] === row) : [], laid = mine()?.rows && isMe(p) ? mine().rows[row] : hid ? [] : faces;
         const list = [...laid.map((f) => [f]), ...mineNow.map((n) => [mine().cards[n], n])];
         b.rows[row].slots.forEach((slot, i) => {
           const [f, n] = list[i] || [];
+          slot.classList.toggle("here3", p === first && spot === row && i === list.length);
           if (!f) return lay(slot, null);
           const c = cardOf(f);
           used.add(f.i);
@@ -229,7 +236,7 @@ export function mountOfc(k) {
       });
       b.veil.hidden = !hid || isMe(p) && !over;
       b.el.classList.toggle("hid", !b.veil.hidden);
-      if (hid) b.veil.textContent = `${p.fantasy} cards, hidden until the end`;
+      if (hid) b.veil.textContent = p.fantasy ? `${p.fantasy} cards, hidden until the end` : "Hidden until you set yours";
       head(b, p);
     }
     trayCards(used);
@@ -323,7 +330,7 @@ export function mountOfc(k) {
     else if (foul && !lost) t = "A foul: back must beat middle, middle front";
     else if (full3 && left) t = m.now ? "" : `${turn} sets`;
     else if (lost) t = "Fouled. Set the rest";
-    else if (open && !hinted && m.round < 2) t = many() || !m.now && m.round ? "Back must beat middle, middle front" : "Tap a row to set the lifted card";
+    else if (open && !hinted && m.round < 2) t = many() || !m.now && m.round ? "Back must beat middle, middle front" : "Tap a card, then a box";
     else if (open && !m.now) t = `${turn} sets. Place yours ahead`;
     else if (open) t = full3 ? "" : !m.round ? `Set 13 of ${m.cards.length}` : m.round === 1 ? "Set all five" : "Set two, one goes away";
     else t = turn ? (turn === "You" ? "" : `${turn} sets`) : wait.length ? `Waiting for ${wait.join(" and ")}` : "";
@@ -497,11 +504,11 @@ export function mountOfc(k) {
     const c = e.key.toLowerCase();
     if (c === "enter") { if (e.target !== document.body && !root.contains(e.target)) return false; send(); return true; }
     if (!free()) return c in KEYS;
-    if (c in KEYS) { if (sel !== null) { const n = sel; move(n, KEYS[c]); set_.delete(n); } return true; }
+    if (c in KEYS) { if (sel !== null) { const n = sel; move(n, KEYS[c]); set_.delete(n); } else if (room3(KEYS[c])) pick(null, KEYS[c]); return true; }
     if (c === "backspace") { back(); return true; }
     if (c === "arrowleft" || c === "arrowright") {
       const list = sorted().filter((n) => put[n] === null), i = list.indexOf(sel);
-      if (list.length) sel = list[(i + (c === "arrowright" ? 1 : i < 0 ? 0 : -1) + list.length) % list.length];
+      if (list.length) [sel, spot] = [list[(i + (c === "arrowright" ? 1 : i < 0 ? 0 : -1) + list.length) % list.length], null];
       render();
       return true;
     }
@@ -530,7 +537,7 @@ export function mountOfc(k) {
       if (news && v.phase === "done") wordsTill = 0;
       if (news) { told = still || v.phase !== "done"; seen = v.phase === "done" && !told ? { open: false, rows: 0, sum: false } : { open: true, rows: 3, sum: true }; }
       const m = v.mine, id = m ? `${v.hand}/${m.round}/${m.cards.length}` : "";
-      if (id !== mark) { mark = id; put = (m?.cards || []).map(() => null); order = []; set_ = new Map(); sel = null; sent = ""; }
+      if (id !== mark) { mark = id; put = (m?.cards || []).map(() => null); order = []; set_ = new Map(); sel = spot = null; sent = ""; }
       if (told || v.phase !== "done") return state;
       const net = new Map(v.players.map((p) => [p.person, p.result.net]));
       return { ...state, people: state.people.map((p) => (net.has(p.id) ? { ...p, stack: Math.max(0, p.stack - net.get(p.id)) } : p)) };

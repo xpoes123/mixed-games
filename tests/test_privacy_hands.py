@@ -350,6 +350,9 @@ class Referee:
         over = h["phase"] == "done"
         assert set(h) == ALLOWED_KEYS["ofc"] and all(set(p) == ALLOWED_KEYS["ofc_player"] | ({"result"} if over else set()) for p in h["players"])
         sent = [c for p in h["players"] for r in p["rows"] for c in r]
+        if h["mine"] and h["mine"]["rows"] is not None and h["mine"]["now"]:  # still setting in Fantasyland: nothing of the others, anywhere
+            assert not any(r for e in h["log"] for r in e["rows"])
+            open_ = set()
         assert {c["salt"] for c in sent} == open_ and (h["pairs"] is None) == (not over)
         assert all(not any(p["rows"]) for p in h["players"] if p["fantasy"] and not over)
         assert (h["mine"] is not None) == (not over and me in dealt)
@@ -661,6 +664,17 @@ class Referee:
         assert not [x["salt"] for dice, _ in self.dice.values() for x in dice if x["salt"] in text and x["salt"] not in ok_dice]
 
 
+def blind_rows(h):
+    """Who still sets in Fantasyland is sent no row of anybody. The rows are taken out of h: what the others see is returned, None for who is blind."""
+    if not h:
+        return None
+    rows = [[p.pop("rows") for p in h["players"]], [x.pop("rows") for x in h["log"]]]
+    if h["mine"] and h["mine"]["rows"] is not None and h["mine"]["now"]:
+        assert not any(r for x in rows for three in x for r in three), "a look at the others from Fantasyland"
+        return None
+    return rows
+
+
 def neutral(state, seat):
     """What is left after removing everything that is meant to differ between viewers."""
     s = json.loads(json.dumps(state))
@@ -671,9 +685,9 @@ def neutral(state, seat):
         (s["see"] or {}).pop(key, None)
     for x in s["sweats"]:
         x.pop("cards", None)
-    (s["ofc"] or {}).pop("mine", None)
-    for x in (s["openface"] or {"matches": []})["matches"]:
-        (x["hand"] or {}).pop("mine", None)
+    for h in (s["ofc"], *(x["hand"] for x in (s["openface"] or {"matches": []})["matches"])):
+        blind_rows(h)
+        (h or {}).pop("mine", None)
     if s["hand"]:
         for p in s["hand"]["players"]:
             p.pop("passed", None), p.pop("passing", None)
