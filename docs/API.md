@@ -503,7 +503,7 @@ Beside the poker game, on a page of its own (`/t/{code}/craps`, the same socket 
   | `small`, `tall`, `all` | | only while `made` is empty; then it stays until it is decided | `max_bonus` | comes back | 34 to 1, 34 to 1, 175 to 1 |
 
   Errors: `illegal` (too much, or not possible now), `invalid` (a number is missing or too many, or a bet twice), `own_limit`, `craps_full` (the bank cannot cover all of it), `forbidden` (you are the bank).
-- **`craps_bet`** `{"id": 61, "type": "craps_bet", "game", "roll", "bet", "number", "amount"}`: one bet, for pages from before `craps_bets`.
+- **`craps_bet`** `{"id": 61, "type": "craps_bet", "game": "5b0c9f7e21d4a836", "roll": 3, "bet": "place", "number": 6, "amount": 12}`: one bet, for pages from before `craps_bets`.
 - **`craps_on`** `{"id": 64, "type": "craps_on", "on": true}`: on a come-out roll `place` and `hard` bets and the odds behind come bets are off: they neither win nor lose (odds whose come bet is decided then come back). This switches yours on. It stays so at this craps table until changed; off at first, also without a bet. Every other bet always counts. Errors: `stale` (no craps table), `forbidden` (the bank).
 - **`craps_roll`** `{"id": 62, "type": "craps_roll", "game": "5b0c9f7e21d4a836", "roll": 3}`: only `craps.shooter`, not before `craps.from`. Errors: `stale`, `not_your_turn`, `illegal` (too early).
 - **`craps_close`** `{"id": 63, "type": "craps_close", "game": "5b0c9f7e21d4a836", "at_once": false}`: only the bank. After the next seven-out, or at once with every open bet given back. Without bets always at once.
