@@ -1072,6 +1072,10 @@ def fits(a):
                     p.setting(part=part); look(f"settings {part}", "#panel", 5)
                     for line in g.locator(f"#set-{part.lower()} button.go:visible").evaluate_all("L=>L.map(b=>b.querySelector('b').firstChild.textContent)"):
                         if line in ("Your next game", "Keys", "Move to another device", "Set a PIN", "Change your PIN"): continue  # dialogs, looked at on their own
+                        row = g.locator(f"#set-{part.lower()} button.go", has_text=line).first
+                        if row.is_disabled():  # one game all evening: the line is grey and says what it needs. With dealer's choice it opens
+                            row.inner_text() == "Bomb pots\nOnly with dealer\u2019s choice or random bombs" or bad.append(f"settings {part}: grey, and it says {row.inner_text()!r}")
+                            s.t.command(s.t.host, {"type": "settings", "choice": "hand"}, s.now); p.push(); g.wait_for_timeout(200)
                         p.setting(line, part)
                         if g.locator("dialog[open]").count(): look(f"settings {line}", "dialog[open]", 2); key("Escape"); g.wait_for_timeout(150); continue
                         look(f"settings {line}", "#panel", 2)
@@ -1697,7 +1701,7 @@ def money(a):
             if label == "log": t = text("#view-log .log"); need("joined with 50.20" in t and "rebought 10.25" in t and "\u00a4" not in t, "the log says " + t[-300:])
             if label == "settings":
                 p.setting("Blinds"); blinds = ev("[...document.querySelectorAll('#set-form input[inputmode=decimal]')].filter(i=>i.checkVisibility()).map(i=>i.value)"); need(blinds == ["0.25", "0.50"], f"the settings show blinds of {blinds}"); shot("blinds")
-                g.keyboard.press("p"); flip = g.locator(".quickrow").get_by_role("button", name="Flip"); flip.click(); g.wait_for_timeout(300); flips = ev(FLIPS); need(flips[:3] == ["2.50", "12.50", "25"], f"flips of {flips}"); g.keyboard.type("0.1"); g.keyboard.type("5"); shot("flip"); g.keyboard.press("Enter"); g.wait_for_timeout(200); need(p.sent[-1].get("amount") == 15, f"a flip for 0.15 sends {p.sent[-1:]}"); flip.click(); g.locator("dialog[open]").get_by_role("button", name="Call it off").click(); g.wait_for_timeout(200)
+                g.keyboard.press("p"); flip = g.locator(".quickrow").get_by_role("button", name="Flip"); flip.click(); g.wait_for_timeout(300); flips = ev(FLIPS); need(flips[:3] == ["2.50", "12.50", "25"], f"flips of {flips}"); g.keyboard.type("0.1"); g.keyboard.type("5"); shot("flip"); g.keyboard.press("Enter"); g.wait_for_timeout(200); need(p.sent[-1].get("amount") == 15, f"a flip for 0.15 sends {p.sent[-1:]}"); flip.is_visible() or g.keyboard.press("p"); g.wait_for_timeout(500); flip.click(); g.locator("dialog[open]").get_by_role("button", name="Call it off").click(); g.wait_for_timeout(200)
             g.keyboard.press("Escape"); g.wait_for_timeout(300)
         g.keyboard.press("h"); g.wait_for_timeout(500); shot("hands")
         if phone: g.click("#review li button"); g.wait_for_timeout(300); shot("hand")
