@@ -8,6 +8,11 @@ import { button, dialog, el, run } from "./panel.js";
 
 const HOST = "host", PLAYERS = "players";
 export const NEWS = [
+  { id: "2026-12-29y", date: "December 29", lines: [
+    "Craps as in Vegas: Come, Field, Hardways and All Small, Tall, All",
+    "Every number says what it wins or loses you on the next roll",
+    "All numbers, Same bets and full odds are one press each",
+  ] },
   { id: "2026-12-29x", date: "December 29", lines: [
     "Dice bombs are pot limit now, also in Hold'em",
     "Turn off Every time I get the button and you are asked again",

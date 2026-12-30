@@ -641,7 +641,8 @@ Crapless craps on a page of its own, for the people at the table. It is off at e
 - The bank can stop after the next seven-out or at once. It also ends when the bank leaves, the host switches it off, the game is over or the table closes. Whenever it ends, every open bet goes back whole.
 - A restart keeps every bet, the point and the dice, with a little more time to roll. A version of the server from before gives open bets back, and what was won and lost stays.
 - A fault in here closes the craps table and gives the bets back. It never touches a poker hand.
-- Tests: `tests/test_craps.py`, the page: `tools/check_craps.py`.
+- **The page** shows every total from 2 to 12 with what it does to you on the next roll: what it wins, and under the 7 what it loses. One line says what to hope for now. A tap on a place bets the chosen amount there, the next tap takes it down, holding it says what it needs and pays and offers any other amount. Come, field, hardways, any seven and the bonus bets are behind "More bets", which stays as each person left it. All numbers, Same bets and full odds are one press each, and Undo takes back the last one. What cannot be changed says why, and a press while the dice are in the air says so. Nothing moves between the states of a round. The bank sees the same amounts with its own sign, who has how much, and what each roll brought. Prices, edges and what a total does are worked out in `poker/static/crapsbets.js`, and `tests/test_craps_page.py` holds them to `poker/craps.py`.
+- Tests: `tests/test_craps.py`, `tests/test_craps_page.py`, the page: `tools/check_craps.py`.
 
 ## Practice
 One person against bots, to try the table. Everything works as at a real table, and the bots run inside the server.
