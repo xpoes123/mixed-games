@@ -12,7 +12,7 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path += [str(p) for p in ROOT.glob(".venv/lib/python3*/site-packages")]  # the server's packages, next to this venv's Playwright
-from poker.presets import OFF, PRESETS  # noqa: E402
+from poker.presets import LIST, PRESETS  # noqa: E402
 
 STATIC, OUT = ROOT / "poker/static", Path.home() / "data/mixed-games/shots/home"
 SIZES = ["360x560", "390x664", "740x360", "820x1100", "1366x768", "1920x1080", "2560x1440"]
@@ -40,7 +40,7 @@ WORLDS = {
     "watch": [table("Mixed Mondays", ["Leo", "Priya"], 2, status="watching", hosting=False, blinds=(25, 50), cents=True, game="random")],
     "idle": [over("Sunday night", 1240, 2 * DAY), over("Game night", -310, 9 * DAY)],
 }
-LAST = {"title": "Tuesday night", **PRESETS["simple"]["settings"], "stakes": {"small_blind": 25, "big_blind": 50}, "cents": True, "stack": 7500, "act_seconds": 45, "side_amount": 250, "games": ["plo", "nlhe", "r-own"], "names": {"r-own": "Our game"}, "watch": False, "buy_min": 1000, "buy_max": 0}
+LAST = {"title": "Tuesday night", **PRESETS["mixed_normal"]["settings"], "stakes": {"small_blind": 25, "big_blind": 50}, "cents": True, "stack": 7500, "act_seconds": 45, "side_amount": 250, "games": ["plo", "nlhe", "r-own"], "names": {"r-own": "Our game"}, "watch": False, "buy_min": 1000, "buy_max": 0}
 
 LOOK = """(form)=>{const E=[],box=e=>e.getBoundingClientRect(),root=document.querySelector(form?'#lay':'#s-create'),seen=e=>e.checkVisibility({visibilityProperty:true})&&box(e).width>0;
  const name=e=>(e.getAttribute('aria-label')||e.innerText||e.name||e.className).slice(0,40);
@@ -77,7 +77,7 @@ def one(pw, size, out):
             path = route.request.url.split("table.test", 1)[1].split("?")[0]
             if path.startswith("/static/"):
                 return route.fulfill(body=(STATIC / path[8:]).read_bytes(), content_type=TYPES[path.rsplit(".", 1)[1]])
-            if path == "/api/presets": return route.fulfill(json={"presets": PRESETS, "off": OFF})
+            if path == "/api/presets": return route.fulfill(json=LIST)
             if path == "/api/tables":
                 posted.append(route.request.post_data_json)
                 return route.fulfill(**(answer(posted) if answer else {"json": {"code": "new"}}))
@@ -130,7 +130,7 @@ def one(pw, size, out):
         g.keyboard.press("Enter")
         g.wait_for_url("**/t/new")
         body = posted[0]
-        need(len(posted) == 1 and body["name"] == "Maya" and "pin" not in body and body["games"] == PRESETS["home"]["settings"]["games"] and body["stack"] == 1000 and body["stakes"] == {"small_blind": 5, "big_blind": 10} and "cents" not in body, f"the first table is {body}")
+        need(len(posted) == 1 and body["name"] == "Maya" and "pin" not in body and body["games"] == PRESETS["mixed_home"]["settings"]["games"] and body["stack"] == 1000 and body["stakes"] == {"small_blind": 5, "big_blind": 10} and "cents" not in body, f"the first table is {body}")
         g.goto("http://table.test/")
         kept = g.evaluate("localStorage.getItem('poker.new')")
         need(kept and "pin" not in json.loads(kept) and "name" not in json.loads(kept), "a PIN or a name in what is kept")
@@ -148,12 +148,18 @@ def one(pw, size, out):
         g.context.close()
 
         # settings the server does not know any more
-        g, posted = page("idle", {**LAST, "bomb_dice": "gone"}, lambda p: {"status": 400, "json": {"error": "invalid"}} if len(p) == 1 else {"json": {"code": "new"}})
+        g, posted = page("idle", {**LAST, "squids": "many"}, lambda p: {"status": 400, "json": {"error": "invalid"}} if len(p) == 1 else {"json": {"code": "new"}})
         g.locator("#start").click()
         g.get_by_text("Something from last time").wait_for()
         g.locator("#create .btn.red").click()
         g.wait_for_url("**/t/new")
         need(posted[-1]["choice"] == "hand", "the usual settings are not back")
+        g.context.close()
+
+        g, posted = page("idle", {**LAST, "bomb_dice": "gone"})  # nor this page
+        g.locator("#start").click()
+        g.wait_for_url("**/t/new")
+        need(posted[0]["choice"] == "hand" and posted[0]["bomb_dice"] == "both", "an unknown value is not replaced by the usual ones")
         g.context.close()
 
         # the form

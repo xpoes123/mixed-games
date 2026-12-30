@@ -19,7 +19,7 @@ const NIGHT = `${new Date().toLocaleDateString("en-US", { weekday: "long" })} ni
 
 let kept = lastNew(), ownStack = false; // ownStack: the buy-in was typed. Until then it is 100 big blinds
 const games = gamesForm("new-", f.big), kinds = presetPick(games, () => preview()), limits = limitsForm(() => amount(f.big.value) || 0), blinds = blindsRow(f.small, f.big);
-const other = el("button", { type: "button", onclick: () => { own(true); f.small.focus(); f.small.select(); } }, "Other");
+const other = el("button", { type: "button", onclick: () => { own(true); preview(); f.small.focus(); f.small.select(); } }, "Other");
 const own = (on) => { $("own-blinds").hidden = !on; };
 const AMOUNTS = ["side_amount", "ofc_point", "red_black_amount", "bounty_card", "hot_streak", "rake_cap"]; // of last time, and not in this form
 
@@ -41,7 +41,7 @@ function preview() {
   other.ariaPressed = String(!$("own-blinds").hidden);
   if (!$("own-blinds").hidden) for (const b of blinds.node.querySelectorAll("[aria-pressed]")) if (b !== other) b.ariaPressed = "false";
   if (!ownStack && start !== "0") f.stack.value = start;
-  const list = kinds.settings.games, what = kinds.called || (dealersChoice(games) ? "Dealer's choice" : games.choice === "random" && list.length > 1 ? "Random games" : list.length === 1 ? shortName(list[0]) : `${list.length} games`);
+  const list = kinds.settings.games, what = kinds.called?.replace(/( games)?, home/, " home") || (dealersChoice(games) ? "Dealer's choice" : games.choice === "random" && list.length > 1 ? "Random games" : list.length === 1 ? shortName(list[0]) : `${list.length} games`);
   const title = f.title.value.trim() || "New table";
   text($("tonight").querySelector("h1"), title);
   $("tonight").classList.toggle("long", title.length > 16);
@@ -49,16 +49,22 @@ function preview() {
   $("open").setAttribute("aria-label", `${$("open").textContent}. Change the settings`);
   $("start").setAttribute("aria-label", `Start ${title}`);
 }
+/** What was kept does not work here: the usual ones after all. */
+function again() {
+  dropNew();
+  kept = null;
+  kinds.reset();
+}
 /** The settings of last time, or the usual ones. */
 function fill() {
+  if (kept) nameGames({ table: { names: kept.names } });
+  try { if (kept) kinds.load({ ...kept, bomb: kept.bomb || 0 }); } catch { again(); } // a value from another version of this page
   const t = kept;
   f.name.value = lastName();
   f.title.value = t?.title && !NIGHTLY.test(t.title) ? t.title : NIGHT;
   if (!t) return;
   setCents(t.cents);
   [f.small.value, f.big.value] = [num(t.stakes.small_blind), num(t.stakes.big_blind)];
-  nameGames({ table: { names: t.names } });
-  kinds.load({ ...t, bomb: t.bomb || 0 });
   limits.set({ buy_min: t.buy_min, buy_max: t.buy_max, match: t.match ?? true });
   if (t.stack && t.stack !== 100 * t.stakes.big_blind) { ownStack = true; f.stack.value = num(t.stack); }
 }
@@ -93,13 +99,12 @@ async function start(btn) {
     if (typeof body === "string") return open(body);
     const { code } = await createTable(body);
     keepNew(body, body.stack);
+    kinds.remember();
     location.href = `/t/${code}`;
   } catch (e) {
     if (e.message !== "invalid") return lay.open ? void (form.querySelector(".error").textContent = why(e)) : toast(why(e));
     if (!kept) return open(NAME); // the rest was checked before it was sent
-    dropNew(); // from another version of this page
-    kept = null;
-    kinds.reset();
+    again();
     preview();
     open("Something from last time does not work any more. Look at the settings and your name, and press Start.");
   } finally {
@@ -108,10 +113,9 @@ async function start(btn) {
 }
 
 function mountNew() {
-  const [kind, more] = kinds.node.children;
-  $("create-kind").replaceWith(kind);
+  $("create-kind").replaceWith(kinds.choices);
   $("create-blinds").replaceWith(blinds.node);
-  $("create-more").replaceWith(more);
+  $("create-more").replaceWith(el("div", { class: "kinds" }, kinds.lines, kinds.more));
   blinds.node.querySelector(".blinds").append(other);
   games.node.append(el("fieldset", { class: "limits" }, el("legend", {}, "Buy-in limits"), limits.nodes));
   blinds.node.addEventListener("click", (e) => { if (e.target !== other && e.target.closest("button")) { own(false); preview(); } });
