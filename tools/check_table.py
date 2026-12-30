@@ -2397,7 +2397,9 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", default=str(Path.home() / "data/mixed-games/shots/check-table")); ap.add_argument("--only"); ap.add_argument("--part", help="3/20: the third of twenty equal parts, together they are everything"); ap.add_argument("--size", choices={**SIZES, **MORE}); ap.add_argument("--own", action="store_true", help="games that people put together: their ends and live hands"); ap.add_argument("--game", help="only the checks of this game"); ap.add_argument("--seed", default="1", help="other cards, to look for what these do not show. The list of known problems is for the usual ones"); ap.add_argument("--workers", type=int, default=max(6, (os.cpu_count() or 6) * 2 // 3))
     if os.environ.get("PYTHONHASHSEED") != "0": os.execve(sys.executable, [sys.executable, "-u", *sys.argv], {**os.environ, "PYTHONHASHSEED": "0"})  # the order of sets decides what is played too
-    o = ap.parse_args(); Path(o.out).mkdir(parents=True, exist_ok=True); start = time.time()
+    o = ap.parse_args(); kinds = set(re.findall(r'"(\w+)"', " ".join(re.findall(r'o\.only (?:!=|==|in) (?:\([^)]*\)|"\w+")', Path(__file__).read_text()))))
+    if o.only and o.only not in kinds: ap.error(f"--only knows {', '.join(sorted(kinds))}")  # another word once ran something else, and said it was fine
+    Path(o.out).mkdir(parents=True, exist_ok=True); start = time.time()
     [f.unlink() for f in Path(o.out).glob("*-BAD.png")]
     jobs = [(play, (n, o.out, game)) for n in ("iphone", "laptop", "desktop") for game in ("nlhe", "plo", Two("plo"), "tictac", "tesseract", "auction", "auctionplo", "crayfish")] * (o.only != "layout")
     jobs += [(layout, (n, o.out, panel, square)) for square in (False, "tictac", "tesseract") for n in SIZES for panel in (False, True) if not panel or SIZES[n][0] >= 1200] * (o.only != "play")
