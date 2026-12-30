@@ -125,6 +125,9 @@ def test_every_tool_works_without_a_seat():
             say(t, w, kind, **fields)
         except Refused as e:
             assert e.code not in ("forbidden", "unknown_type"), kind
+        if t.closed:
+            assert kind == "close"
+            continue
         t.state_for(t.host, NOW)
         t.dump()
     assert {"settings", "kick", "approve", "pause", "set_stack", "transfer", "finish", "rebuy_answer"} <= HOST_TOOLS and not {"act", "bid", "show", "peel", "rebuy"} & HOST_TOOLS

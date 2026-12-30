@@ -47,7 +47,7 @@ When the game is over there is `done` too: `{"at"}`, for a browser that had a se
 The host's own browser gets `"hosting": true`. Nobody else has that field.
 Whoever is `member` or `watching` at a table that is not over also gets `felt`, for the start page:
 `{"names": ["Leo", "Priya"], "here": 1, "begun": true, "game": "plo", "blinds": [5, 10], "cents": false, "used": 1767000000000}`. `names`: the others at the table, clockwise from their own seat. `here`: how many others are connected.
-`begun`: something was played. `game`: that of the hand that runs or comes next, or `dealer`, `random` or `openface` (nothing but a match). `called`: what this table calls it, for a game put together here. `used`: when somebody last did something there. No chips, no cards.
+`begun`: something was played. `game`: that of the hand that runs or comes next, or `dealer`, `random` or `openface` (nothing but a match). `called`: what this table calls it, for a game put together here. `used`: when somebody last did something there, only in the answer to this `GET`. No chips, no cards.
 
 | status | meaning | show |
 |---|---|---|
