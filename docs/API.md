@@ -44,6 +44,10 @@ run splits its half of the pot like this.
 `GET /api/t/{code}` answers `{"status", "title", "host", "watch"}` and nothing more, but `sides` at a table with side games, unless declined: `{"cents": false, "games": [<as in state.sides.asked>]}`. Show it to whoever asks for a seat, and send the `terms` of each as `sides` with the request: with the seat they are in. Without it they are asked at the table, and get no cards before. `host` is the host's display name. `watch`: people may watch at this table, so offer it. One exception: the browser of somebody who left with chips also gets `back`: `{"stack", "cents"}`, what
 they will sit down with (`cents`: counted in hundredths), or `stack` `null` while the hand they left in still runs. Then do not ask them for a buy-in.
 When the game is over there is `done` too: `{"at"}`, for a browser that had a seat also `ledger`, `payments`, `cents` and `you` (the `person` of its own lines), and for everybody who was here `next`, the code of the table that came after, if there is one.
+The host's own browser gets `"hosting": true`. Nobody else has that field.
+Whoever is `member` or `watching` at a table that is not over also gets `felt`, for the start page:
+`{"names": ["Leo", "Priya"], "here": 1, "begun": true, "game": "plo", "blinds": [5, 10], "cents": false, "used": 1767000000000}`. `names`: the others at the table, clockwise from their own seat. `here`: how many others are connected.
+`begun`: something was played. `game`: that of the hand that runs or comes next, or `dealer`, `random` or `openface` (nothing but a match). `called`: what this table calls it, for a game put together here. `used`: when somebody last did something there, only in the answer to this `GET`. No chips, no cards.
 
 | status | meaning | show |
 |---|---|---|
@@ -67,7 +71,7 @@ They answer with `POST /api/t/{code}/wait` `{"do": "sit"}`, `"pass"` or, at any 
  "stakes": {"small_bet": 20, "ante": 4, "bring_in": 5, "small_blind": 5, "big_blind": 10}}
 ```
 -> `{"code": "Zk3v9QeXw0aB_c1D"}` and the cookie. The caller is host, in seat 0. Then go to `/t/{code}`.
-- title 1 to 40 characters, name 1 to 20, stack 1 to 10,000,000, pin exactly 6 digits (required for the host).
+- title 1 to 40 characters, name 1 to 20, stack 1 to 10,000,000, pin exactly 6 digits, optional.
 - A name uses letters of one script (Latin, Greek, Cyrillic, Hebrew, Arabic, Devanagari, Thai, Korean, or Chinese and Japanese), plus
   0 to 9, common punctuation, accents and emoji. Mixed scripts, invisible and rare look-alike letters give `invalid`. Same in `request` and `approve`.
 - `games`: at least one, no repeats: keys of games with a name, or of games that somebody put together (docs/MIX.md), at most 40 of those. `names`, optional: what such games are called at this table, `{key: text}`, 1 to 24 characters each. `rotate_every`: hands per game, 1 to 100, default 6.
@@ -119,6 +123,12 @@ a picture or the host took it away. Errors: `invalid` (not such a file), `too_bi
 ### `POST /api/t/{code}/again`
 `{}` -> `{"code": "..."}`: a new table with the title, stakes, games and all settings of one whose game is over (`finish`), and the host's name and PIN. Only for its host, else `forbidden`. Everybody else asks for a seat there as always.
 A second press answers with the same table, as long as it is there. The code is made from that of the old table and a seed that is stored, never stored itself: so `state.done.next` only says that there is one, and `GET /api/t/{code}` gives it.
+
+### `GET /api/t/{code}/end`, `POST /api/t/{code}/end`
+The end of a table without opening it, for the list on the start page. Both only for the cookie of somebody who sits or watches there; anybody else gets `not_found`, as for a table that does not exist. Nobody comes online by it.
+`GET` says what it would mean for the caller now. Host, nothing played yet: `{"do": "close", "others": 1, "asking": 0}` (who sits or watches there besides them, who wants in). Host, later: `{"do": "finish", "running": true, "ending": false}` (a hand runs; it was ended already and that hand is the last).
+Anybody else, and at a practice table: `{"do": "leave", "seat": true, "practice": false}`, with a seat also `live` (`"hand"`, `"round"` or `false`: what they are in), `last` (the table closes when they go), `cents`, `match` (they are in an open-face match), `stack` (what they leave with; `null` at a table with nothing but matches), `round` (what goes to a side game's others) and `bankroll` (how much of that is not from the stack).
+`POST` `{"do": "finish"}`, `"close"` or `"leave"`, with `"after": true` once the hand is over: the commands of that name, with their rules and errors. The answer is that of `GET /api/t/{code}`, or `{"status": "closed"}` when the table is gone. Pressed twice: `finish` answers the same, the others `not_found`. `done` when the game is over.
 
 ### Taking a seat back
 The person keeps seat, chips, cards and role. The old device is signed out at once and the table log says "Maya moved to a new device".
@@ -613,7 +623,9 @@ are used up, also with the right one. `forbidden` at a practice table. 5, then 1
 **`unlock_pin`** `{"id": 31, "type": "unlock_pin", "person": "c96fe4c7b93eb33c"}`: clears a locked PIN, see `pin_locked`.
 
 **`finish`** (host) `{"id": 61, "type": "finish", "on": true}`: ends the game, after the hand that runs and once its end has been seen. Open requests, rebuys and a waiting flip are dropped, chips set aside for a side game go back. Then every other command gives `done`, but `paid`, `unpaid`, `chat`, `move`, `move_answer`, `set_pin` and `unlock_pin`.
-`false` takes it back, also when it is over: the table is then paused. Payments stay. `invalid` before the first start and at practice tables.
+`false` takes it back, also when it is over: the table is then paused. Payments stay. `invalid` at practice tables, and as long as `close` is possible.
+
+**`close`** (host) `{"id": 63, "type": "close"}`: a table where nothing was played, no hand and no open-face match, is gone at once and for everybody. No reply: every socket closes with 4001, and `GET /api/t/{code}` is 404. In `you.can` only while it is possible, `forbidden` from the first hand on.
 
 **`paid`** `{"id": 62, "type": "paid", "payer": "c96fe4c7b93eb33c", "to": "9c40d0b4f9c16bb9", "amount": 120, "seen": 0}`: writes down a payment that was made. `payer` and `to` are the `person` of two ledger lines (`"rake"` is one, once there is some). At any time, also when the game is over. Only the payer, the receiver, the host or the co-host (`forbidden`).
 `amount` up to 1,000,000,000. `seen`: how many payments from this payer to this receiver the page shows; if there are others by now, `payments_changed`, so that two people do not write down the same one. `payments_full`: there are 60. `invalid` at a practice table.

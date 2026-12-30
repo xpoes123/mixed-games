@@ -12,6 +12,7 @@ import { changed, coming, halfBlind, LINES, MENUS, relevant, says, SIDE_KEYS, SW
 import { allowNotify, BETS, canNotify, goodBets, USUAL } from "./prefs.js";
 import { kindRows } from "./presets.js";
 import { snd } from "./sound.js";
+import { closeHere } from "./endlist.js";
 import { isOver } from "./over.js";
 import { seen } from "./ux.js";
 import { ask, askEnd, askFlip, askLeave, askMove, askPick, askPin, blindsRow, button, canPick, CHIPS, chipsSay, dealersChoice, el, field, GAMES, gamesForm, menu, myself, openBankrolls, openRebuys, run, shortName, text, toast, twice as doubles, why, WHY } from "./panel.js";
@@ -231,7 +232,7 @@ export function settingsView(send, now, go, keysOpen) {
   // ----- the lines of the host -----
   const play = button("", (e) => cmd(now().table.status === "playing" ? "pause" : "start")(e), "btn wide");
   const lastOn = (s) => !!s.last_round && !s.last_round.over;
-  const round = button("", (e) => cmd("last_round", { on: !lastOn(now()) })(e), "btn wide"), end = button("", (e) => (now().done ? cmd("finish", { on: false })(e) : askEnd(send, now())), "btn wide"), ends = el("div", { class: "pair" }, round, end), controls = el("div", {}, play, ends);
+  const round = button("", (e) => cmd("last_round", { on: !lastOn(now()) })(e), "btn wide"), end = button("", (e) => (now().done ? cmd("finish", { on: false })(e) : now().you.can.includes("close") ? closeHere(send, now()) : askEnd(send, now())), "btn wide"), ends = el("div", { class: "pair" }, round, end), controls = el("div", {}, play, ends);
   const line = Object.fromEntries(Object.entries(PAGES).map(([id, [label]]) => [id, row(label, () => open(id))]));
   line.games = row("Games tonight", () => go("games", true));
   /** One key of the settings as a switch. `sure`: a question first, before it goes off. */
@@ -448,9 +449,9 @@ export function settingsView(send, now, go, keysOpen) {
     }
     text(play, { waiting: "Start the game", playing: "Pause after this hand", paused: "Resume" }[s.table.status]);
     round.hidden = practice || s.table.status === "waiting" || !!s.last_round?.over || !!s.done;
-    end.hidden = !can("finish") || practice || s.table.status === "waiting";
+    end.hidden = !can("finish") || practice;
     ends.hidden = round.hidden && end.hidden;
-    text(end, isOver(s) ? "Open the game again" : s.done ? "Let the game go on" : "End the game");
+    text(end, isOver(s) ? "Open the game again" : s.done ? "Let the game go on" : can("close") ? "Close the table" : "End the game");
     play.hidden = lines.hidden = isOver(s); // nothing of it counts any more
     text(round, lastOn(s) ? "Take it back" : "Last round");
     round.setAttribute("aria-label", lastOn(s) ? "Take the last round back" : "Last round");

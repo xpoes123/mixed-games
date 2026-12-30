@@ -110,12 +110,12 @@ export function matchDoor() {
 /** On the first page: a table with nothing but such a match. create(body) opens it and gives {code}. */
 export function askAlone(create, name) {
   setCents(false);
-  const who = el("input", { name: "name", required: true, maxlength: 20, autocomplete: "nickname", value: name }), pin = el("input", { ...PIN, required: true }), form = termsForm({ point: 1, stop: 100, jokers: false });
+  const who = el("input", { name: "name", required: true, maxlength: 20, autocomplete: "nickname", value: name }), pin = el("input", PIN), form = termsForm({ point: 1, stop: 100, jokers: false });
   form.point.addEventListener("input", () => { setCents(hasCents(form.point.value)); form.tell(); });
   ask({ title: "Play open-face", body: "For 2 or 3 players, without a poker game.", ok: "Open the table", onOk: async () => {
     const only = form.value(), cents = hasCents(form.point.value);
     if (!only) throw wrong("Check the two numbers.");
     const big = Math.max(2, 2 * only.point);
-    location.href = `/t/${(await create({ title: "Open-face", name: who.value.trim(), pin: pin.value, stack: 100 * big, stakes: { small_blind: big / 2, big_blind: big }, games: ["nlhe"], only, ...(cents && { cents }) })).code}`;
-  }, fields: [el("label", { class: "field" }, el("span", {}, "Your name"), who), ...form.nodes, el("label", { class: "field" }, el("span", {}, "6-digit PIN"), pin, el("small", {}, "Your name and this PIN get your seat back on another device."))] });
+    location.href = `/t/${(await create({ title: "Open-face", name: who.value.trim(), ...(pin.value && { pin: pin.value }), stack: 100 * big, stakes: { small_blind: big / 2, big_blind: big }, games: ["nlhe"], only, ...(cents && { cents }) })).code}`;
+  }, fields: [el("label", { class: "field" }, el("span", {}, "Your name"), who), ...form.nodes, el("label", { class: "field" }, el("span", {}, "6-digit PIN ", el("i", {}, "optional")), pin, el("small", {}, "Your name and this PIN get your seat back on another device."))] });
 }

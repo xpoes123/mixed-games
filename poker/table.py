@@ -218,7 +218,7 @@ class NewTable(Msg):
     title: Title
     name: Name
     stack: Stack
-    pin: Pin
+    pin: Pin | None = None
     stakes: StakesIn
     games: Games
     names: GameNames = {}
@@ -755,6 +755,7 @@ COMMANDS: dict[str, tuple[str, type[Msg]]] = {
     "lock": ("host", Lock),
     "last_round": ("host", LastRound),
     "finish": ("host", Finish),
+    "close": ("host", Empty),  # only while nothing was played, see _may_close
     "paid": ("member", Paid),  # payer, receiver, host or co-host
     "unpaid": ("member", Unpaid),
     "unlock_pin": ("host", Target),
@@ -1112,7 +1113,8 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
             status = "pending"
         elif token and self._refused(token, now):
             status = "declined"
-        out = {"status": status, "title": self.title, "host": self._asks_whom(now), "watch": self._may_watch(), **({"only": self.only} if self.only else {})}
+        me = self.who(token)
+        out = {"status": status, "title": self.title, "host": self._asks_whom(now), "watch": self._may_watch(), **({"only": self.only} if self.only else {}), **({"hosting": True} if me and me.id == self.host else {})}
         if status == "declined":
             out["refused"] = {"why": "removed" if token in self.kicked else "declined", "left": math.ceil(self.declined[token][1] - now)}
         if status in ("none", "pending") and token and (back := self._own_back(token)):
@@ -1125,7 +1127,17 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
             out["sides"] = {"cents": self.cents, "games": [_side_item(terms) for terms in asks.values()]}
         if self.over:
             out["done"] = self._done_status(token)
+        elif me:
+            out["felt"] = self._felt(me)
         return out
+
+    def _felt(self, me) -> dict:
+        """For the start page of somebody who has a place here: whom they would see at the table from there, clockwise, and what is played. No chips, no cards."""
+        seat = getattr(me, "seat", 0)
+        others = sorted((p for p in self.people.values() if p.token and p.id != me.id), key=lambda p: (p.seat - seat) % SEATS)
+        game = "openface" if self.only else self.hand.game if self.hand and not self.hand.done else "dealer" if self._dealers_choice else RANDOM if self.choice == RANDOM and len(self.games) > 1 else self.games[self.game_index]
+        return {"names": [p.name for p in others], "here": sum(1 for q in (*others, *self.watchers.values()) if q.id in self.online and q.id != me.id), "begun": self._begun,
+                "game": game, **({"called": self.own_names[game]} if game in self.own_names else {}), "blinds": [self.stakes["small_blind"], self.stakes["big_blind"]], "cents": self.cents}
 
     def _own_back(self, token: str) -> dict | None:
         """Their own chips, and only for the browser that left with them. `stack` None: the hand they left in still runs."""
@@ -3592,13 +3604,18 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         self.round = None
         self._set_free(list(self.aside), "over", now)
 
+    def _leaving_costs(self, p: Person) -> int:
+        """What leaving now would set aside, see _leave_round."""
+        if not self.round or self.round["people"].get(p.id) != 0:
+            return 0
+        n = max(0, self.round.get("need", 0) - self.aside.get(p.id, 0))
+        return n if "total" in self.round else min(n, p.stack + self._bankroll_left(p))
+
     def _leave_round(self, p: Person, now: float) -> None:
         """They go before they have won. The most that anybody could lose is set aside for the end of the round: leaving must not be cheaper than losing."""
         if not self.round or self.round["people"].get(p.id) != 0:
             return
-        n = max(0, self.round.get("need", 0) - self.aside.get(p.id, 0))
-        if "total" not in self.round:
-            n = min(n, p.stack + self._bankroll_left(p))
+        n = self._leaving_costs(p)
         if extra := max(0, n - p.stack):
             self._from_bankroll(p, extra, now)
         if n:

@@ -1,0 +1,102 @@
+/* The start page: the room from above, every game is a table. Its own warm colours, also for the questions it asks. The table's room colour is set in the page, hence !important. */
+.front { --room: #120e0b !important; --surface: #1f1914; --surface-2: #332b24; --muted: #b3aaa0; --line: #ffffff1c; --rim: #2b2520; }
+.front .btn.white, .front :checked + span { color: #120e0b; }
+.front #show { display: none; }
+.front #gate { display: block; }
+.front #gate main { width: auto; max-width: 1280px; min-height: 100%; margin: 0 auto; padding: 20px 16px calc(12px + env(safe-area-inset-bottom)); display: grid; }
+@media (min-width: 800px) and (min-height: 500px) { .front #gate main { padding: 32px; } }
+:is(#s-create, #lay) .felt { position: absolute; inset: 0; border-radius: 999px; background: url(grain.svg), radial-gradient(95% 80% at 50% 36%, var(--felt-hi), var(--felt) 70%, color-mix(in srgb, var(--felt), #000 12%)); background-blend-mode: soft-light, normal;
+  box-shadow: inset 0 3px 14px #0007, 0 0 0 8px var(--rim), 0 0 0 9px #4d443b, 0 16px 32px #0008; }
+#s-create {
+  & { display: grid; align-content: start; gap: 16px; min-width: 0; }
+  > * { margin: 0; }
+  &.wait { visibility: hidden; }
+  a { color: inherit; text-decoration: none; }
+  .tables, .under { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+
+  .tbl { position: relative; height: 176px; margin: 8px 8px 16px; }
+  .tbl > a { position: absolute; inset: 0; border-radius: 999px; }
+  .in { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; text-align: center; padding: 0 44px 8px; }
+  .in :is(h1, .t) { font-size: 24px; line-height: 1.15; font-weight: 750; letter-spacing: -.015em; overflow-wrap: anywhere; text-wrap: balance; }
+  .long .in :is(h1, .t) { font-size: 18px; }
+  .in .s { color: #e1eee7; font-weight: 600; text-wrap: balance; }
+  .pl { position: absolute; translate: -50% -50%; min-width: 66px; max-width: 84px; padding: 5px 8px; border-radius: 6px; background: #241d18; text-align: center; font-size: 13px; font-weight: 600; line-height: 1.2; box-shadow: 0 2px 6px #0006; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .t1 { left: 21%; top: 2%; } .t2 { left: 30%; top: 0; } .t3 { left: 50%; top: 0; } .t4 { left: 70%; top: 0; } .t5 { left: 79%; top: 2%; } .t1, .t5, .t3:not(:nth-child(3)) { min-width: 0; max-width: 27%; } .left, .right { top: 50%; translate: 0 -50%; max-width: 78px; } .left { left: -10px; } .right { right: -10px; }
+  .run .in { padding: 0 70px 8px; }
+  .tbl .me { left: 50%; top: 100%; max-width: none; background: #fff; color: #120e0b; font-size: 16px; font-weight: 700; padding: 12px 18px; }
+  .run a:active .me { scale: .97; }
+  .tbl .end { position: absolute; min-width: 44px; right: -8px; bottom: -20px; padding: 0 8px; background: none; font-size: 14px; }
+  .new { cursor: pointer; }
+  .new .in { grid-template-columns: auto minmax(0, auto); gap: 0 16px; align-items: center; justify-items: start; text-align: left; padding: 0 24px; }
+  .terms { width: auto; line-height: 1.25; min-height: 44px; padding: 0; border: 0; color: #e1eee7; font-weight: 600; text-align: left; }
+  .v::after { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 2px 3px 9px; border: solid currentColor; border-width: 0 2px 2px 0; rotate: 45deg; }
+  .chip { width: 88px; height: 90px; padding: 0; border-radius: 50%; transition: transform .12s; } .chip svg { display: block; width: 100%; font-family: var(--font); }
+  .chip:active { transform: translateY(2px) scale(.96); } .chip:disabled { opacity: .6; }
+  @media (hover: hover) { .chip:hover { transform: translateY(-2px); } .run a:hover .felt { filter: brightness(1.1); } }
+
+  .list { display: grid; align-self: start; }
+  .row { display: flex; align-items: center; gap: 12px; min-height: 56px; border-top: 1px solid var(--line); } .row:first-child { border: 0; }
+  .row .go { flex: 1; min-width: 0; min-height: 56px; padding: 4px 0; display: grid; align-content: center; text-align: left; }
+  .row b { font-size: 17px; line-height: 1.25; font-weight: 700; overflow-wrap: anywhere; } .row small { font-size: 14px; }
+  .row .net { font-size: 17px; font-weight: 700; }
+  .end.gone { position: relative; flex: none; width: 44px; height: 44px; margin: 0 -12px 0 -8px; border-radius: 8px; color: var(--muted); }
+  .end.gone::before, .end.gone::after { content: ""; position: absolute; left: 50%; top: 50%; width: 13px; height: 2px; margin: -1px 0 0 -6.5px; background: currentColor; rotate: 45deg; } .end.gone::after { rotate: -45deg; }
+  .alone { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-self: start; }
+
+  /* Nobody plays: only tonight's table. The first time it asks for a name. */
+  .asks { position: absolute; left: 50%; bottom: 0; translate: -50% 50%; width: 208px; }
+  .asks input:not([type=checkbox]) { height: 52px; background: #fff; color: #120e0b; text-align: center; font-size: 17px; box-shadow: 0 3px 10px #0007; } .asks input::placeholder { color: #645b52; }
+  .asks input:focus-visible { outline: 3px solid #ff6a72; }
+  &.one { align-content: center !important; gap: 40px !important; }
+  &.one .new { height: 208px; margin-top: 0; } &.first .new .in { padding-bottom: 20px; }
+
+  @media (min-width: 800px) {
+    & { align-content: center; gap: 44px; } .tables, .under { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 64px; }
+    .tbl { height: 328px; margin: 24px 8px; }
+    .in, .run .in { padding: 0 72px 8px; } .left, .right { max-width: 108px; } .left { left: -14px; } .right { right: -14px; } .run.long .in { padding: 0 100px 8px; } .in :is(h1, .t) { font-size: 32px; } .long .in :is(h1, .t) { font-size: 24px; } .in .s, .new .terms { font-size: 17px; }
+    .pl { font-size: 15px; min-width: 88px; max-width: 132px; padding: 9px 12px; } .tbl .me { font-size: 17px; padding: 14px 22px; } .tbl .end { right: 0; bottom: -8px; font-size: 15px; }
+    .new .in { gap: 0 24px; padding: 0 40px; } .chip { width: 120px; height: 123px; }
+    .alone .btn { min-height: 56px; font-size: 17px; }
+    &.one { gap: 48px !important; } &.one :is(.tables, .under) { grid-template-columns: minmax(0, 1fr); } &.one .tables { width: 672px; margin: auto !important; } &.one .under { width: 672px; margin: 0 auto !important; gap: 24px; } &.first .under { width: 384px; }
+    &.one .new { height: 336px; } &.one .new:not(.long) h1 { font-size: 40px; } &.one .new .in { gap: 0 32px; } &.one .chip { width: 144px; height: 147px; }
+    .asks { width: 256px; } .asks input:not([type=checkbox]) { height: 60px; }
+  }
+  /* a tablet held up: beside each other they would be circles */
+  @media (min-width: 800px) and (max-width: 1023px) and (min-height: 500px) {
+    .tables, .under { grid-template-columns: minmax(0, 1fr); width: 100%; max-width: 672px; margin: 0 auto; gap: 40px; } .under { gap: 24px; } .tbl { height: 272px; margin-block: 16px; }
+  }
+  /* a phone on its side: the two tables beside each other */
+  @media (max-height: 499px) and (min-width: 560px) {
+    & { gap: 16px; } .tables, .under { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; } .tbl, &.one .new { height: 176px; margin: 8px 8px 16px; } &.one { gap: 20px !important; }
+    &.one .tables { grid-template-columns: minmax(0, 480px); justify-content: center; width: auto; max-width: none; margin: 0 auto !important; } &.one .new { width: 464px; max-width: 100%; } &.one .under { grid-template-columns: minmax(0, 480px); justify-content: center; } .new .in { padding: 0 20px; gap: 0 12px; } .in :is(h1, .t) { font-size: 22px; } &.one .new:not(.long) h1 { font-size: 26px; }
+    &.one .chip, .chip { width: 80px; height: 82px; } .pl { font-size: 13px; min-width: 66px; max-width: 84px; padding: 5px 8px; } .left, .right { max-width: 78px; } .run .in, .run.long .in { padding: 0 72px 8px; } .tbl .me { font-size: 16px; padding: 12px 18px; } .alone .btn { min-height: 44px; }
+  }
+}
+
+/* Laying the table: all of its settings, on the cloth and below it */
+#lay {
+  & { width: 100vw; width: calc(100vw / var(--grow)); max-width: none; height: calc(100dvh / var(--grow)); max-height: none; margin: 0; padding: 16px; border-radius: 0; background: var(--room); outline: 0; }
+  form { max-width: 800px; min-height: 100%; margin: auto; align-content: center; gap: 18px; }
+  .cloth { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 13px; justify-items: center; margin: 8px 8px 26px; padding: 18px 18px 50px; }
+  .felt { border-radius: 76px; }
+  .cloth > :not(.felt) { position: relative; width: 100%; max-width: 528px; }
+  .cloth legend { position: absolute; clip-path: inset(50%); }
+  .cloth input:not([type=checkbox], [type=radio]) { background: #0003; box-shadow: inset 0 0 0 1px #ffffff80; } .cloth input:not([type=radio]):focus-visible { box-shadow: inset 0 0 0 2px #fff; }
+  .cloth .title { max-width: 240px !important; } .cloth .title input:not([type=radio]) { height: 48px; border-radius: 0; background: none; box-shadow: 0 1px #ffffff90; text-align: center; font-size: 24px; font-weight: 750; }
+  .cloth .title input:focus-visible { box-shadow: 0 2px #fff !important; }
+  .cloth :is(.kinds2 .seg span, .blinds button) { background: color-mix(in srgb, var(--felt), #000 32%); color: #fff; white-space: nowrap; }
+  .cloth :is(.kinds2 .seg :checked + span, .blinds [aria-pressed=true]) { background: #fff; color: #120e0b; }
+  .cloth :is(.note, .field > span) { color: #e1eee7; } .cloth .note { text-align: center; }
+  .cloth .kinds2 { gap: 13px; margin: 0; } .cloth .kinds2 .seg { display: grid; margin: 0; grid-auto-columns: minmax(max-content, 1fr); gap: 5px; } .cloth .kinds2 span { padding: 0 2px; border-radius: 8px; } .cloth .kinds2 span::after { display: none; }
+  .cloth .blinds { grid-template-columns: 1.15fr 1.15fr 1fr 1fr 1.05fr; gap: 5px; margin: 0; } .cloth .blinds button { font-size: 14px; }
+  .cloth .seat { position: absolute; left: 50%; bottom: 0; translate: -50% 50%; width: 272px; display: grid; grid-template-columns: 1fr 1fr; gap: 1px; border-radius: 8px; overflow: hidden; background: #c9c2ba; box-shadow: 0 3px 10px #0007; }
+  .seat label { padding-top: 7px; background: #fff; color: #5b524a; font-size: 13px; font-weight: 600; line-height: 1; text-align: center; } .seat label:focus-within { box-shadow: inset 0 0 0 2px var(--accent); border-radius: 8px; }
+  .cloth .seat input:not([type=radio]) { height: 36px; background: none; box-shadow: none !important; color: #120e0b; text-align: center; font-size: 17px; font-weight: 750; }
+  .below { display: grid; gap: 6px; } :is(.below, .lay-foot) { width: 100%; max-width: 528px; margin: 0 auto; }
+  .lay-foot { position: sticky; bottom: -16px; z-index: 2; display: grid; grid-template-columns: 1fr 2fr; gap: 8px; padding: 8px 0 16px; margin-bottom: -16px; background: var(--room); box-shadow: 0 0 0 100vw var(--room); clip-path: inset(0 -100vw); } .lay-foot .error { grid-column: 1 / -1; }
+  .below input:not(:checked) + span { background: var(--surface-2); color: #ddd6ce; } .advanced > .games { padding-bottom: 8px; } .advanced .set { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  @media (min-width: 800px) and (min-height: 600px) {
+    .cloth, .cloth .kinds2 { gap: 20px; } .cloth { padding: 44px 32px 68px; } .felt { border-radius: 999px; } form { gap: 26px; } .lay-foot .btn { min-height: 52px; }
+    .cloth .title { max-width: 352px !important; } .cloth .title input:not([type=radio]) { height: 60px; font-size: 36px; } .cloth .blinds button { font-size: 15px; } .cloth .seat { width: 352px; }
+  }
+}

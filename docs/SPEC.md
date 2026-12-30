@@ -92,6 +92,7 @@ A street on which you only pick from your own cards adds a key, only then: `"pic
    Down cards are `{"down": true}`. In a game for teams your partner is like anybody else there: their cards come at the showdown, not before. Opponents' discards are a count, and no order or place of a card tells more. The one exception is a card drawn open: everybody saw it.
 2. At showdown only hands the rules require to be shown are sent. Mucked and folded hands stay private, in history too.
 3. Pending, declined and unknown visitors get the four fields above, a declined one also why and for how long. No players, stacks, chat, game or seat count, nor whether anybody watches. Two exceptions: a browser whose person left with chips is told that one number, its own; and at a table with side games everybody is told which, their amounts and the most they cost, and whether it has cents, because taking a seat is the yes to them. Not whether they are played now. A third: who is on the wait list and does not watch is told their own place and when they are asked, nothing about the others. Nobody is told that a table is full before the host has let them in.
+   Whether the caller hosts is told to the host's own browser alone (`hosting`). What the end of a table would mean, and the end itself (`/end`), only to who sits or watches there: the same 404 for all others.
 4. Unknown table, malformed code and not permitted all give the same 404.
 5. Identity is a 256-bit random `__Host-` cookie: HttpOnly, Secure, SameSite=Lax. Only its SHA-256 is stored. People are
    referred to by a per-table random id that grants nothing.
@@ -253,7 +254,7 @@ Must take seconds. All three routes keep seat, chips, cards and host role, and s
    sent in a request line), stored hashed, works once, for 2 minutes. No approval; works mid-hand.
    How the page is set up goes along (static/prefs.js names every key; seats at other tables never). The server holds it in memory for the move, unread, and never stores or logs it. The new page takes only keys and values it knows.
 2. **Lost cookies or phone:** "I already have a seat", then your name and your PIN. Each player sets a 6 digit PIN when
-   asking for a seat (required for the host, optional for others), or later from their seat, under Settings. No approval; works mid-hand.
+   asking for a seat or where a table is made, or later from their seat, under Settings. Nobody has to, the host neither: Start on the start page asks for nothing. No approval; works mid-hand.
    Changing a PIN takes the old one, or an unlocked phone lying about would be enough to take a seat for good. A wrong old PIN counts against the same 5 tries as one from outside.
    PIN is stored with scrypt and a per-person salt. 5 wrong tries lock that PIN for an hour or until the host clears it; also limited per IP.
    Wrong name, wrong PIN, no PIN and locked all give the same answer in the same time.
@@ -263,7 +264,9 @@ Must take seconds. All three routes keep seat, chips, cards and host role, and s
    Who asks gets the same answer whether anybody here has that name or not, and the page says so little too: it tells what was asked, not what the host sees. Only host and co-host read that nobody here has that name.
    A locked table takes no such request either; a PIN and a move link still work there.
 The page keeps in the browser's own storage, for the last 12 tables: the link's code, the table's title, the person's own name, what they asked for, and what they were told when they left. Never a PIN, a cookie or anything of others.
-With it the start page asks the server about those tables and offers "Back to Friday night" where this cookie still has its seat. The server answers no more than it answers for any link.
+It also keeps the settings and the buy-in of the last table it made or hosted, so that Start begins the next one with them in one press. Never the PIN: a table made that way has a host without one.
+Their seat comes back in the same browser or with "Move to another device". Without both, somebody at the table takes over after 24 hours (see "A day without the host"). They can set a PIN in the settings at any time.
+With it the start page asks the server about those tables and offers "Back to your seat" where this cookie still has it. Only a browser with a place at a table is told more than any link tells: the names there, the game and the blinds, which it would see from its seat, never chips or cards.
 When a table is closed only its code (which opens nothing any more), its title and the own name are left, and since when.
 - **Your hands after leaving** (`static/myhands.js`). The hand history is kept in the browser and nowhere else; the server has the last 10 hands of a table and no more. So who left, was removed, signed out by another device, or comes back to the link when the table is
   closed finds "Your 212 hands" below the buttons of that page: the same history, with filters, replay, export and Delete all. It needs no PIN, no seat and no connection, and the server is neither asked nor told. It is there only in the browser they played in, only if it still has hands of that table,
@@ -573,6 +576,9 @@ who is not a member.
   In place of the table everybody has "Game over": the result of each person, who pays whom, Copy. Payments are ticked off and added there too, see Payments. The hand history shows what it showed before, the server's last 10 hands after a reload.
   Who had a seat and left before the end finds the same page behind the link, to read only. Who watched, and strangers, are told only that it is over. The host can open the game again as long as the table exists; the payments stay.
   "Play again at a new table" makes one with the same title, games and settings and only the host in it. Those who were here find the way to it on the old page, and ask for a seat as always.
+  A table where nothing was played (no hand, no open-face match, no craps) has no results: in the same place it says "Close the table", and after the question, which names who is there or wants in, it is gone for everybody.
+  Each row of the home page's list has the same at its right edge: "End" for the host, which closes a table that never started, "Leave" for anybody else, each with its question. What it means is asked of the server at the press.
+  A row that is over has an x: it goes off this browser's list and nothing else changes, so results and saved hands stay behind the link, and the question says so.
   The results stay 30 days, 100 tables at most. Such tables do not count as open: not for the limit, in `healthz` (`done`), or in the message about new tables. The home page lists them below the open ones with the date and one's own result.
   said; who sits down later is not counted, who leaves or sits out is not waited for. Then the table pauses, and each page opens the ledger with Settle up, once in a browser. A flip that was asked for is played first. The host can take it back, or play on after it.
 - Leaving in 15, 30 or 60 minutes, from the dialog of Leave: the others see the minutes at the seat, then "Leaving". When the time is over only that person is asked, Leave or Stay. Nobody is ever sat out or removed by it.

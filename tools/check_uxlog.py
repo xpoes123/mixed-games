@@ -171,11 +171,12 @@ def main():
                 people = [Person(browser, i, a.cost == "off") for i in range(6)]
                 g = people[0].g
                 g.goto(base + "/")
+                g.locator("#open").click()
                 f = g.locator("#create")
                 f.get_by_label("Your name", exact=True).fill(NAMES[0])
                 f.get_by_label("Table name").fill("Velvet Room")
-                f.get_by_label("6-digit PIN").fill("135790")
-                f.locator("button.white").click()
+                f.locator("[name=pin]").fill("135790")
+                f.locator("button.red").click()
                 g.wait_for_url("**/t/*")
                 for p in people[1:]:
                     p.g.goto(g.url)

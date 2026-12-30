@@ -39,9 +39,9 @@ with tempfile.TemporaryDirectory(dir=out) as d:
         with sync_playwright() as p:
             b = p.chromium.launch(); page = b.new_context(viewport={"width": 390, "height": 664} if a.phone else {"width": 1280, "height": 720}, device_scale_factor=2 if a.phone else 1, has_touch=a.phone, is_mobile=a.phone).new_page()
             page.on("pageerror", lambda e: bad.append(str(e)[:200])); page.on("console", lambda m: m.type == "error" and bad.append(m.text[:200]))
-            page.goto(base + "/"); page.wait_for_timeout(400); snap("start"); f = page.locator("#create")
-            f.get_by_label("Your name", exact=True).fill("David"); f.get_by_label("Table name").fill("Friday night"); f.get_by_label("6-digit PIN").fill("135790"); f.get_by_text("Normal", exact=True).click(); snap("filled")
-            f.locator("button.white").click(); page.wait_for_url("**/t/*"); page.wait_for_timeout(900); snap("empty-table")
+            page.goto(base + "/"); page.wait_for_timeout(400); snap("start"); page.locator("#open").click(); f = page.locator("#create")
+            f.get_by_label("Your name", exact=True).fill("David"); f.get_by_label("Table name").fill("Friday night"); f.locator("[name=pin]").fill("135790"); f.get_by_text("Normal", exact=True).click(); snap("filled")
+            f.locator("button.red").click(); page.wait_for_url("**/t/*"); page.wait_for_timeout(900); snap("empty-table")
             bots = subprocess.Popen([py, "tools/bots.py", page.url, "-n", str(a.bots), "--pace", "0.6", "1.6", "--timeouts", "0"], cwd=ROOT, stdout=log, stderr=log)
             ok = page.locator(".notice").get_by_role("button", name="Approve"); ok.first.wait_for(timeout=9000); page.wait_for_timeout(1200); snap("requests")
             for i in range(a.bots):

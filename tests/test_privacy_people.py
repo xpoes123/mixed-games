@@ -16,14 +16,14 @@ MEMBER = {"craps_open", "craps_bet", "craps_roll", "craps_close", "side_answer",
           "roll_offer", "roll_answer", "choose_game", "mark_game", "flip_join", "flip_start", "flip_cancel"}
 APPROVER = {"approve", "wait_first", "wait_off", "flip_ok", "decline", "rebuy_answer", "bankroll_answer"}
 PAUSER = {"start", "pause", "put_out", "put_in"}
-HOST = {"side_ask", "credit", "buy_in", "merge", "unmerge", "kick", "unpicture", "set_stack", "add_stack", "settings", "docket", "transfer", "cohost", "lock", "last_round", "finish", "unlock_pin"}
+HOST = {"side_ask", "credit", "buy_in", "merge", "unmerge", "kick", "unpicture", "set_stack", "add_stack", "settings", "docket", "transfer", "cohost", "lock", "last_round", "finish", "close", "unlock_pin"}
 
 
 def host_messages(target, request="0" * 16):
     return {"approve": {"request": request}, "decline": {"request": request}, "wait_first": {"request": request}, "wait_off": {"request": request}, "flip_ok": {}, "start": {}, "pause": {}, "take_host": {},
             "put_out": {"person": target}, "put_in": {"person": target}, "merge": {"line": target, "into": target}, "unmerge": {"line": target},
             "kick": {"person": target}, "unpicture": {"person": target}, "set_stack": {"person": target, "stack": 5}, "add_stack": {"person": target, "amount": 5}, "settings": {"title": "Mine"}, "docket": {"games": ["plo"], "on": True},
-            "transfer": {"person": target}, "cohost": {"person": target}, "lock": {"locked": True}, "last_round": {"on": True}, "finish": {"on": True},
+            "transfer": {"person": target}, "cohost": {"person": target}, "lock": {"locked": True}, "last_round": {"on": True}, "finish": {"on": True}, "close": {},
             "unlock_pin": {"person": target}, "credit": {"person": target, "limit": 5000}, "side_ask": {"terms": "card:5:0"}, "buy_in": {"line": target, "free": True}, "rebuy_answer": {"person": target, "ok": True}, "bankroll_answer": {"person": target, "ok": True, "limit": 5000}}
 
 
@@ -322,7 +322,9 @@ def test_takeover_mid_hand_keeps_everything(s, route):
         r = phone.http("POST", f"/api/t/{host.code}/move", {"secret": host.do("move")["secret"]})
     else:
         r = pin(phone, "maya", "135790")
-    assert r.json() == {"status": "member", "title": "Friday", "host": "Maya", "watch": True}
+    told = r.json()
+    assert set(told.pop("felt")) == {"names", "here", "begun", "game", "blinds", "cents"}  # no chips, no cards
+    assert told == {"status": "member", "title": "Friday", "host": "Maya", "watch": True, "hosting": True}
     assert wait_for(lambda: host.closed) == 4001 and wait_for(lambda: second_tab.closed) == 4001
     assert host.status().json()["status"] == "none" and refused_ws(host, host.code)[0] == 404
     phone.open()
