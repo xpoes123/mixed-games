@@ -406,7 +406,7 @@ div.set.about { cursor: default; } .set.about > span { color: #fff; white-space:
 .goback::before { content: ""; width: 8px; height: 8px; margin: 0 7px 0 3px; border: solid currentColor; border-width: 0 0 2px 2px; rotate: 45deg; }
 .pagehead .goback { position: absolute; left: 0; top: 0; }
 /* the kind of table: two rows of words, the ones it is are white and underlined. On the start page inputs with their words, in the settings buttons */
-.kinds2 { display: grid; margin: 0 -10px; } .kinds2 .seg { display: flex; flex-wrap: wrap; gap: 0; }
+.kinds2 { display: grid; } .kinds2 .seg { display: flex; flex-wrap: wrap; gap: 0; margin-left: -10px; }
 .kinds2 .seg span, .kinds2 button { position: relative; display: grid; place-items: center; height: 44px; padding: 0 10px; border-radius: 6px; background: none; color: var(--muted); font-weight: 650; }
 .kinds2 .seg :checked + span, .kinds2 [aria-checked=true] { background: none; color: #fff; }
 .kinds2 :checked + span::after, .kinds2 [aria-checked=true]::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: 5px; height: 2px; border-radius: 1px; background: currentColor; }
