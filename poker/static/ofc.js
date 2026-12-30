@@ -370,7 +370,7 @@ export function mountOfc(k) {
     out.setAttribute("aria-pressed", String(!!S.you.sitting_out));
     const said = over && !seen.chips ? running() : "";
     sums.hidden = !over || !seen.chips && !said;
-    if (said) { const extra = brings(); if (sums.textContent !== said + extra) { sums.replaceChildren(el("b", {}, said), el("span", {}, extra)); if (!quick && seen.at !== "meet") bump(sums.firstChild); } }
+    if (said) { const extra = brings(); if (sums.textContent !== said + extra) { sums.replaceChildren(el("b", {}, said), el("span", { class: "also3" }, extra)); if (!quick && seen.at !== "meet") bump(sums.firstChild); } }
     else if (!sums.hidden) sums.replaceChildren(el("b", { class: outcome().length > 36 ? "long" : "" }, outcome()), el("span", {}, extras(), el("i", {}, "Points")));
   }
   /** Where the result will stand: your points so far, and then what they are worth. For who watches only that, of who won the most. */
@@ -591,7 +591,7 @@ export function mountOfc(k) {
     }
     return false;
   }
-  const unlook = onLook(layout);
+  const unlook = onLook(() => { layout(); render(true); }); // also the faces, which may come after the first cards
   const watch = new ResizeObserver(layout);
   watch.observe(root);
 

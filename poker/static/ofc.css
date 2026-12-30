@@ -116,6 +116,7 @@
 .sums3 b.long { font-size: 13px; line-height: 16px; }
 .wide3:not(.big3) .sums3 b.long + span { display: none; } /* no room for three lines */
 .sums3 span { font-size: 13px; line-height: 17px; font-weight: 600; color: #ffffffc0; }
+.ofc:not(.wide3) .also3 { display: none; } /* there your plate is beside your rows and says it */
 .sums3 i { font-style: normal; text-decoration: underline; text-underline-offset: 3px; margin-left: 8px; }
 .big3 .sums3 b { font-size: 24px; line-height: 30px; } .big3 .sums3 b.long { font-size: 17px; line-height: 21px; } .big3 .sums3 span { font-size: 16px; line-height: 21px; }
 .points3 table { width: 100%; border-collapse: collapse; font-size: 15px; line-height: 28px; }
