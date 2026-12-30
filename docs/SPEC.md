@@ -666,8 +666,9 @@ One person against bots, to try the table. Everything works as at a real table, 
   | their limit or less (or they set none), and there is no credit line | the host or co-host is asked, every time |
   | the host's own rebuy, up to their own limit | the chips come without asking |
 
-  - At a table without a credit line whoever sets a limit asks the host at the same time whether they may buy up to it without asking (with the seat, a rebuy or by itself). A yes is a credit line for that person, a no leaves
-    their limit. At a table with one the host has said it already, and nobody is asked.
+  - Setting a limit asks the host for nothing: it is there to protect whoever sets it. Beside it, off to start, is a choice of its own: "Ask Nora to let me rebuy up to this without asking" (`ask`: with the seat, a rebuy or by itself, at a table without a credit line).
+    A yes is a credit line for that person, a no leaves their limit. A line that was granted stays when only the limit changes. The page says "Your limit" everywhere a player reads of it.
+    Older tables: open questions wait on, a seat request from before asks for no line, and who is on the wait list has the host's yes to it already. At a table with one the host has said it already, and nobody is asked.
   - A line that is raised lets through what was waiting and now fits.
   - Debts from side games and the bank do not ask for the credit line and those of side games go past the player's own limit, those with a bank never come to it. See Debts under Side games.
 - **The host's limits**, in the settings under Buy-in, off to start: the least to sit down with or have after buying when broke, and the most a stack may be bought up to. They limit what is bought and never what is won: who has more cannot add, and loses nothing.

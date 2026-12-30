@@ -19,8 +19,8 @@ const and = (l) => (l.length > 1 ? `${l.slice(0, -1).join(", ")} and ${l.at(-1)}
 export const names = (list) => and(list.map((p) => p.name));
 /** "5 a point, stop loss 100 points (500)": the same words wherever terms are read. */
 export const termWords = (t) => `${num(t.point)} a point, stop loss ${t.stop} points${t.point === 1 ? "" : ` (${num(t.stop * t.point)})`}${t.jokers ? ", two jokers" : ""}`;
-export const OVER = "The last hand is paid in full, so it can cost more than the stop loss, also past your own limit.";
-const REFUSED = { own_limit: "That is past your own limit. Change it in the ledger, or agree on less.", illegal: "That is not possible now.", stale: "That challenge is over." };
+export const OVER = "The last hand is paid in full, so it can cost more than the stop loss, also past your limit.";
+const REFUSED = { own_limit: "That is past your limit. Change it in the ledger, or agree on less.", illegal: "That is not possible now.", stale: "That challenge is over." };
 
 const WORST = 206; // as in poker/openface.py: the most points one hand can cost
 /** Fields for what a point is worth and the rest. value() gives null when something is wrong. */

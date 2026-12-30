@@ -101,7 +101,7 @@ function after(m, telling) {
   if (shape !== footed) {
     footed = shape;
     const terms = { point: m.point, stop: m.stop, jokers: m.jokers }, ids = others.map((p) => p.person), off = (b) => { b.disabled = !can; return b; };
-    const again = (e) => run(send("openface_ask", { to: ids, terms }), e.currentTarget, null, { own_limit: "Your bankroll does not reach that far any more.", illegal: "That is not possible now." });
+    const again = (e) => run(send("openface_ask", { to: ids, terms }), e.currentTarget, null, { own_limit: "That is past your limit. You can change it in the ledger.", illegal: "That is not possible now." });
     const now = `${num(m.point)} a point, ${m.jokers ? "two" : "no"} jokers`; // what Play again plays: whoever wants it otherwise sees that here, and Other terms begins with the same
     foot.replaceChildren(...(m.over ? [free && off(el("button", { type: "button", class: "btn white again", title: termWords(terms), onclick: again }, "Play again", el("small", {}, now))), free && off(button("Other terms", () => askMatch(send, s, others, terms))), button("Close", () => { past = m.match; looking = ""; draw(); })]
       : [el("p"), own && button("Leave the match", () => leave(m))]).filter(Boolean));

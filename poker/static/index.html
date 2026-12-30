@@ -60,7 +60,7 @@
         <div id="ask-sides" class="note" hidden></div>
         <details id="ask-more"><summary>More options</summary>
           <label class="field seats"><span>Buy-in <i>optional</i></span><input name="stack" inputmode="decimal" autocomplete="off" maxlength="10" placeholder="Table's usual buy-in"><small>The host can change it.</small></label>
-          <label class="field seats"><span>Your limit <i>optional</i></span><input name="limit" inputmode="decimal" autocomplete="off" maxlength="10" placeholder="No limit set"><small>The most chips you bring in all. Only a side game you say yes to can go past it.</small></label>
+          <label class="field seats" id="ask-limit"><span>Your limit <i>optional</i></span><input name="limit" inputmode="decimal" autocomplete="off" maxlength="10" placeholder="No limit set"><small>The most chips you bring in all. Only a side game you say yes to can go past it.</small></label>
           <label class="field"><span>Note to the host <i>optional</i></span><input name="note" maxlength="140" autocomplete="off"></label>
           <label class="field seats"><span>6-digit PIN <i>optional</i></span><input name="pin" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" title="6 digits" autocomplete="off"><small>Your name and this PIN get your seat back on another device.</small></label>
         </details>
@@ -79,7 +79,7 @@
         <button type="button" class="btn wide" id="no-pin" hidden></button>
       </form>
       <button type="button" class="btn wide back">Back</button>
-      <p class="note">Old device still on? There: Settings (on a phone: Table, Settings), You, Move to another device. Scan the code with this one.</p>
+      <p class="note">Old device still on? There, open <b>Settings</b> (on a phone <b>Table</b>, then <b>Settings</b>) and press <b>Move to another device</b>, under <b>Your seat</b>. As the host, open <b>You</b> first. Scan the code with this one.</p>
     </section>
     <section id="s-over" class="ended" hidden></section>
     <section id="s-say" hidden>

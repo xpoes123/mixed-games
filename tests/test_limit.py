@@ -3,15 +3,16 @@ import json
 
 import pytest
 
-from poker.table import Approve, Refused, SeatRequest, Table, parse
+from poker.table import Refused, SeatRequest, Table, Wait, parse
 from test_flip_roll import view
 from test_table import NOW, code, digest, fold_out, host, make
 
 
-def guest(t, limit=None, answer=None, stack=1000):
-    t.request(digest("g"), parse(SeatRequest, {"name": "Gus", "stack": stack, **({"limit": limit} if limit else {})}), None, NOW)
+def guest(t, limit=None, answer=None, stack=1000, asks=True):
+    """With a limit they also ask to buy up to it without asking each time, unless `asks` is false."""
+    t.request(digest("g"), parse(SeatRequest, {"name": "Gus", "stack": stack, **({"limit": limit, "ask": asks} if limit else {})}), None, NOW)
     r = view(t)["requests"][0]
-    assert r["limit"] == limit
+    assert r["limit"] == limit and r["ask"] is bool(limit and asks)
     host(t, "approve", request=r["id"], **(answer or {}))
     p = t.person(digest("g"))
     t.set_online(p.id, True, NOW)
@@ -151,7 +152,7 @@ def test_with_a_line_a_limit_asks_nobody():
     assert p.limit == 5000 and t.credits == {} and view(t, p)["you"]["credit"] == 2000
     bankroll(t, p, 9000)
     assert p.limit == 9000 and t.raises == {}
-    assert ask(t, p, 1001, limit=8000) == "asked" and p.limit == 8000 and t.credits == {}
+    assert ask(t, p, 1001, limit=8000, ask=True) == "asked" and p.limit == 8000 and t.credits == {}
 
 
 def test_only_the_host_gives_it_and_only_the_two_see_it():
@@ -191,14 +192,14 @@ def test_the_host_has_the_last_word_on_what_needs_no_asking(answer, free):
 def test_a_limit_counts_at_once_and_the_host_says_what_needs_no_asking():
     t = make(3)
     p = guest(t)
-    rebuy(t, p, 100, limit=4000)
+    rebuy(t, p, 100, limit=4000, ask=True)
     assert not p.rebuy["approved"] and p.limit == 4000
     host(t, "rebuy_answer", person=p.id, ok=False)
     assert p.limit == 4000 and t.credits == {}
-    rebuy(t, p, 100, limit=4500)
+    rebuy(t, p, 100, limit=4500, ask=True)
     host(t, "rebuy_answer", person=p.id, ok=True)
     assert (p.limit, p.stack, t.credits[p.id]) == (4500, 1100, 4500)
-    rebuy(t, p, 100, limit=9000)  # the chips are covered, the rest is asked
+    rebuy(t, p, 100, limit=9000, ask=True)  # the chips are covered, the rest is asked
     assert (p.limit, p.stack) == (9000, 1200) and [r["limit"] for r in view(t)["bankrolls"]] == [9000]
     rebuy(t, p, 100, limit=2000)
     assert (p.limit, p.stack) == (2000, 1300) and view(t)["bankrolls"] == []
@@ -219,8 +220,8 @@ def test_it_is_kept_and_old_tables_load():
 
 # --- their own limit by itself, without buying ---
 
-def bankroll(t, p, limit, now=NOW):
-    t.command(p.id, {"type": "bankroll", "limit": limit}, now)
+def bankroll(t, p, limit, now=NOW, asks=True):
+    t.command(p.id, {"type": "bankroll", "limit": limit, **({"ask": True} if asks else {})}, now)
 
 
 def answer(t, p, limit, ok=True, by=None):
@@ -256,7 +257,7 @@ def test_a_no_leaves_the_limit_and_a_yes_is_for_the_number_that_was_seen():
     bankroll(t, p, 4000)
     bankroll(t, p, 9000)
     assert [r["limit"] for r in view(t)["bankrolls"]] == [9000] and code(answer, t, p, 4000) == "no_request" and t.credits[p.id] == 2000
-    bankroll(t, p, 9000)  # taking the question back is to say the same again
+    bankroll(t, p, 9000, asks=False)  # taking the question back is to say the same without it
     assert view(t)["bankrolls"] == [] and p.limit == 9000
 
 
@@ -283,14 +284,14 @@ def test_together_with_a_rebuy_the_newer_word_counts():
     p = guest(t)
     host(t, "start")
     t.tick(t.next_event(NOW) or NOW)
-    rebuy(t, p, 100, limit=5000)
+    rebuy(t, p, 100, limit=5000, ask=True)
     host(t, "rebuy_answer", person=p.id, ok=True)
     bankroll(t, p, 3000)  # changed again before the chips are there
     assert p.limit == 3000 and view(t)["bankrolls"] == []
     fold_out(t)
     assert (p.limit, p.bought_in) == (3000, 1100)
     bankroll(t, p, 6000)
-    rebuy(t, p, 4000, limit=8000)
+    rebuy(t, p, 4000, limit=8000, ask=True)
     assert view(t)["bankrolls"] == [] and view(t)["rebuys"][0]["limit"] == 8000
 
 
@@ -316,6 +317,94 @@ def test_cents_come_in_while_it_waits():
     t = make(3)
     p, q = guest(t, 2000), next(x for x in t.people.values() if x.name == "P1")
     bankroll(t, p, 3000)
-    rebuy(t, q, 500, limit=4000)
+    rebuy(t, q, 500, limit=4000, ask=True)
     host(t, "settings", cents=True, stakes={"small_blind": 50, "big_blind": 100})
     assert t.raises[p.id]["limit"] == 300_000 and q.rebuy["limit"] == 400_000 and p.limit == 300_000 and t.credits == {p.id: 200_000}
+
+
+# --- a limit only sets a limit. To be let up to it without asking is a question of its own ---
+
+@pytest.mark.parametrize("how", ["seat", "watcher", "alone", "rebuy"])
+@pytest.mark.parametrize("asks", [False, True])
+def test_a_limit_asks_the_host_for_nothing_unless_they_say_so(how, asks):
+    t, ask_ = make(3), {"ask": True} if asks else {}
+    if how == "seat":
+        p = guest(t, 3000, asks=asks)
+    elif how == "watcher":
+        t.request(digest("g"), parse(SeatRequest, {"name": "Gus", "watch": True}), None, NOW)
+        host(t, "approve", request=view(t)["requests"][0]["id"])
+        t.watch_command(t.watcher(digest("g")).id, {"type": "ask_seat", "limit": 3000, **ask_}, NOW)
+        assert view(t)["requests"][0]["ask"] is asks
+        host(t, "approve", request=view(t)["requests"][0]["id"])
+        p = t.person(digest("g"))
+    else:
+        p = guest(t)
+        if how == "alone":
+            bankroll(t, p, 3000, asks=asks)
+            assert [r["limit"] for r in view(t)["bankrolls"]] == [3000] * asks
+            if asks:
+                answer(t, p, 3000)
+        else:
+            rebuy(t, p, 1, limit=3000, **ask_)
+            assert view(t)["rebuys"][0]["limit"] == (3000 if asks else None)
+            host(t, "rebuy_answer", person=p.id, ok=True)
+    assert p.limit == 3000 and t.credits == ({p.id: 3000} if asks else {}) and t.raises == {}
+    assert ask(t, p, 1) == ("yes" if asks else "asked") and ask(t, p, 3000) == "own_limit"
+
+
+def test_the_same_limit_can_ask_later_and_a_new_one_without_it_takes_the_question_back():
+    t = make(3)
+    p = guest(t)
+    bankroll(t, p, 3000, asks=False)
+    bankroll(t, p, 3000)
+    assert [r["limit"] for r in view(t)["bankrolls"]] == [3000]
+    bankroll(t, p, 2000, asks=False)
+    assert view(t)["bankrolls"] == [] and p.limit == 2000 and t.credits == {}
+    bankroll(t, p, None)  # no number, nothing to ask for
+    assert view(t)["bankrolls"] == [] and p.limit is None
+
+
+def test_what_the_host_has_granted_stays_when_only_the_limit_changes():
+    t = make(3)
+    p = guest(t, 3000)
+    for limit in (5000, 2000, None, 3000):
+        bankroll(t, p, limit, asks=False)
+        assert t.credits == {p.id: 3000} and t.raises == {}
+    assert ask(t, p, 2000) == "yes"
+
+
+def test_the_host_may_give_a_line_of_their_own_to_who_did_not_ask():
+    t = make(3)
+    p = guest(t, 3000, {"limit": 2000}, asks=False)
+    assert (p.limit, t.credits) == (3000, {p.id: 2000})
+
+
+def test_requests_of_an_older_version():
+    """Its form said nothing of asking, so what waits for an answer asks for no line. Who is on the wait list has the host's yes to it already."""
+    t = make(3)
+    t.request(digest("g"), parse(SeatRequest, {"name": "Gus", "limit": 3000, "ask": True}), None, NOW)
+    state, hand = json.loads(json.dumps(t.dump()))
+    for r in state["requests"].values():
+        del r["ask"]
+    old = Table.load(state, hand, t.clock, NOW)
+    r = view(old)["requests"][0]
+    assert r["limit"] == 3000 and r["ask"] is False
+    host(old, "approve", request=r["id"])
+    p = old.person(digest("g"))
+    assert p.limit == 3000 and old.credits == {}
+
+
+def test_the_wait_list_keeps_the_question():
+    for asks, older in ((True, False), (False, False), (True, True)):
+        t = make(6)
+        t.request(digest("g"), parse(SeatRequest, {"name": "Gus", "limit": 3000, "ask": asks}), None, NOW)
+        host(t, "approve", request=view(t)["requests"][0]["id"])
+        state, hand = json.loads(json.dumps(t.dump()))
+        if older:
+            [x.pop("ask") for x in state["waitlist"]]
+        t = Table.load(state, hand, t.clock, NOW)
+        host(t, "kick", person=next(x.id for x in t.people.values() if x.name == "P3"))
+        t.tick(NOW)
+        t.wait_says(digest("g"), Wait(do="sit"), NOW)
+        p = t.person(digest("g"))
+        assert p.limit == 3000 and t.credits == ({p.id: 3000} if asks else {})

@@ -115,7 +115,8 @@ dialog.flip:has(> .game) h2 { margin-right: 176px; }
 .stacks :disabled + span { opacity: .4; cursor: default; }
 .seg :focus-visible + span, .stacks :focus-visible + span, .picks :focus-visible + span { outline: 3px solid #fff; outline-offset: 2px; }
 .check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 600; cursor: pointer; }
-.check small { display: block; }
+.check small { display: block; } .asktoo { font-size: 14px; line-height: 18px; } .asktoo.off { color: var(--muted); cursor: default; }
+.yourlimit .link { min-height: 40px; }
 .check input { flex: none; width: 20px; height: 20px; accent-color: #fff; margin: 0; }
 
 /* dialog */
@@ -186,7 +187,8 @@ dialog.news[open] { display: flex; flex-direction: column; overflow: hidden; } /
 .sidelines details { border-bottom: 1px solid #ffffff14; }
 .sidelines summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; font-weight: 600; cursor: pointer; list-style: none; }
 .sidelines summary::-webkit-details-marker { display: none; }
-.sidelines summary .num { color: var(--muted); font-weight: 500; }
+.sidelines summary .num { margin-left: auto; text-align: right; font-size: 15px; color: var(--muted); font-weight: 500; }
+.sidelines summary .chev { width: 7px; height: 7px; margin: -4px 4px 0 0; transform: rotate(135deg); } .sidelines [open] summary .chev { margin-top: 4px; transform: rotate(-45deg); }
 .sidelines p { margin: 0 0 12px; font-size: 14px; color: var(--muted); }
 #show { display: none; }
 @media (min-width: 900px) {
@@ -377,6 +379,7 @@ nav [aria-expanded=true] { color: #fff; background: var(--surface); }
 
 /* a line that says what it is set to: it opens a page (.go) or is a switch */
 .view .block { margin: 0; }
+.beside { display: flex; align-items: center; gap: 12px; } .beside > .set { flex: 1; min-width: 0; }
 div.set.about { cursor: default; } .set.about > span { color: #fff; white-space: nowrap; }
 .extra { padding: 4px 0 12px; border-top: 1px solid #ffffff1f; } .extra .set { cursor: pointer; } .extra .field { margin: 4px 0 0; } .extra div.set { cursor: default; } .extra .seg { margin: 4px 0 10px; }
 .quicks:empty { display: none; }

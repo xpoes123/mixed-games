@@ -28,7 +28,7 @@ import { askAdd, boughtWords, limitsForm, mayAdd, usualRebuy } from "./buyin.js"
 import { notifyTurn, turnSeen, unpack } from "./prefs.js";
 import { newsWords, paidLine } from "./extras.js";
 import * as ux from "./ux.js";
-import { askedAgo, askEnd, askFlip, sideRows, askBankroll, askGiveSeat, askLeave, nowWatching, askMove, askPick, bankrollAsk, canPick, comesDouble, copyLink, nth, dealersChoice, dialog, el, gameName, gamesForm, blindsRow, hush, icon, mountPanel, MOST, NAME, openBankrolls, openRebuys, run, toast, undrawn,
+import { askedAgo, askEnd, askFlip, sideRows, askBankroll, askToo, askGiveSeat, askLeave, nowWatching, askMove, askPick, bankrollAsk, canPick, comesDouble, copyLink, nth, dealersChoice, dialog, el, gameName, gamesForm, blindsRow, hush, icon, mountPanel, MOST, NAME, openBankrolls, openRebuys, run, toast, undrawn,
   askSide, beyond, rebuyBelow, nameGames, rebuyMore, shortName, leftToBuy, why } from "./panel.js";
 
 const $ = (id) => document.getElementById(id);
@@ -300,6 +300,8 @@ submit("create", async (f) => {
 });
 $("bots").onclick = () => askBots($("create").elements.name.value.trim());
 $("ofc").onclick = () => askAlone(createTable, $("create").elements.name.value.trim() || lastName());
+const limitToo = askToo("the host", $("ask").elements.limit); // off: a limit is for yourself
+$("ask-limit").after(limitToo.node);
 submit("ask", async (f) => {
   if (toWatch) { await post(code, "request", { name: f.name, watch: true, ...(f.note && { note: f.note }) }); return void await asked("watch", f.name); }
   // Nobody here is told whether the table has cents, so the amounts go as what they are and the server brings them into the table's unit.
@@ -307,7 +309,7 @@ submit("ask", async (f) => {
   if (f.stack && !(stack > 0 && stack <= MOST)) return "Type a number of chips, or leave it empty.";
   const limit = amount(f.limit, cents);
   if (f.limit && !(limit >= (stack || 1) && limit <= MOST)) return "Your limit cannot be less than the buy-in.";
-  await post(code, "request", { name: f.name, ...(f.stack && { stack }), ...(f.limit && { limit }), ...(cents && { cents }), ...(f.note && { note: f.note }), ...(f.pin && { pin: f.pin }), ...(info.sides && { sides: info.sides.games.map((x) => x.terms) }) });
+  await post(code, "request", { name: f.name, ...(f.stack && { stack }), ...(f.limit && { limit, ...(limitToo.on && { ask: true }) }), ...(cents && { cents }), ...(f.note && { note: f.note }), ...(f.pin && { pin: f.pin }), ...(info.sides && { sides: info.sides.games.map((x) => x.terms) }) });
   await asked("seat", f.name);
 });
 const asked = (what, name) => { keep(code, { asked: what, name }); return refresh(); };
@@ -384,6 +386,8 @@ function preview() {
   $("ask-host").textContent = `${info.title}. ${info.host} lets you in.`;
   for (const x of $("ask").querySelectorAll(".seats")) x.hidden = watch || !!info?.only && !x.querySelector("[name=pin]") || !!info?.back && x.contains($("ask").elements.stack); // sameStack
   $("ask-back").hidden = watch || !info?.back;
+  limitToo.node.hidden = $("ask-limit").hidden;
+  if (info) limitToo.host(info.host);
   $("ask-go").textContent = watch ? "Ask to watch" : "Ask for a seat";
   games.tidy();
   if (create) kinds.tidy();
@@ -727,12 +731,12 @@ function noticesFor(s, lines) {
   const playing = s.people.filter((p) => !p.left && !p.sitting_out && p.stack).length, side = (terms) => s.sides.asked.find((x) => x.terms === terms), names = (ids) => and(ids.map((id) => s.people.find((p) => p.id === id)?.name));
   for (const { terms, ask } of s.you.sides || []) {
     const x = side(terms), up = x.most && Math.min(x.most, x.squids || x.game === "card" ? x.most : x.amount * (Math.max(3, playing) + (x.game === "squid" ? AUTO : -1)));
-    if (ask) add(`side-${terms}`, `${SIDE[x.game]}: ${x.game === "streak" ? `${num(x.amount)} and more` : `you can lose ${num(up)}`}. Are you in?`, ["Look", () => askSide(send, () => room.state, terms), "white"]);
+    if (ask) add(`side-${terms}`, `${SIDE[x.game]}: ${x.game === "streak" ? "no limit to what you can lose" : `you can lose ${num(up)}`}. Are you in?`, ["Look", () => askSide(send, () => room.state, terms), "white"]);
   }
   if (can("approve")) for (const r of s.requests || []) {
     if (r.replaces) continue;
     const old = askedAgo(r.at, room.clock.now()), add = (key, words, ...actions) => out.push({ key, words: old + words, actions });
-    const line = !s.table.credit && r.limit > r.stack ? `, and asks for a credit line of ${num(r.limit)}` : "";
+    const line = !s.table.credit && r.ask && r.limit > r.stack ? `, and asks for a credit line of ${num(r.limit)}` : "";
     const twin = s.people.find((p) => p.id === r.same_name_as), no = r.twice ? ["Same person", go("decline", { request: r.id, same: true }), "", "no"] : ["Decline", go("decline", { request: r.id }), "", "no"]; // the first of two requests under one name: the later one stays
     const more = [r.outside && `That is ${beyond(r.outside, s.table)}.`, r.note && `"${r.note}"`, r.back?.with ? "" : r.back ? `Was here before and left with ${num(r.back.stack)}.` : r.played_before && "Has played here before.",
       !r.back && r.near?.length && `Is it ${s.ledger.find((x) => x.person === r.near[0])?.name}, who left?`].filter(Boolean).join(" ");
@@ -771,7 +775,7 @@ function noticesFor(s, lines) {
   const inHand = dealtIn(s);
   if (me && !mine && !me.stack && !inHand && !rebuyBelow(s)) {
     const left = leftToBuy(s), amount = usualRebuy(s);
-    if (left === 0) add("broke", `You are out of chips and at your own limit of ${num(s.you.limit)}.`, ["Change your limit", () => askBankroll(send, () => room.state)]);
+    if (left === 0) add("broke", `You are out of chips and at your limit of ${num(s.you.limit)}.`, ["Change your limit", () => askBankroll(send, () => room.state)]);
     else if (can("rebuy")) add("broke", "You are out of chips.", ["Other amount", () => askAdd(send, () => room.state)], [`Rebuy ${num(amount)}`, go("rebuy", { amount }), "white"]);
     else if (can("set_stack")) add("broke", "You are out of chips.", ["Add chips", () => room.panel.manage(s.you.id), "white"]);
     else add("broke", "You are out of chips. Ask the host for more.");

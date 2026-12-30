@@ -22,9 +22,7 @@
 .mood div, .mood svg { display: block; width: 100%; height: 100%; overflow: visible; }
 
 /* the list of players: what one person sends, hidden for you */
-.mutes { flex: none; width: 40px; height: 40px; margin: 0 -8px; display: grid; place-items: center; border-radius: 8px; color: #7d828b; }
-.mutes svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.mutes[aria-pressed=false] svg + svg, .mutes[aria-pressed=true] svg:first-child { display: none; }
+.mutes { flex: none; width: 48px; height: 44px; margin-right: -3px; border-radius: 8px; font-size: 12px; line-height: 14px; font-weight: 600; color: var(--muted); } /* in two lines */
 .mutes[aria-pressed=true] { color: #fff; }
 @media (hover: hover) { .mutes:hover { color: #fff; } }
 

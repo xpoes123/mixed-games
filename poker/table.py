@@ -292,7 +292,8 @@ class NewPractice(Msg):
 class SeatRequest(Msg):
     name: Name
     stack: Stack | None = None  # the table's starting stack
-    limit: Stack | None = None  # the most they will bring in all: with the seat the host approves every rebuy up to it
+    limit: Stack | None = None  # the most they will bring in all
+    ask: bool = False  # and they ask the host to let them buy up to it without asking each time
     note: _text(140) | None = None
     pin: Pin | None = None
     cents: bool = False  # stack and limit are in hundredths of a chip, else in chips: who asks is not told which kind of table it is
@@ -310,6 +311,7 @@ class SeatRequest(Msg):
 class AskSeat(Msg):  # from somebody who watches, and so knows the table's unit
     stack: Stack | None = None
     limit: Stack | None = None
+    ask: bool = False
     note: _text(140) | None = None
     sides: SideTerms = []
 
@@ -569,11 +571,13 @@ class AddStack(Msg):
 class Rebuy(Msg):
     amount: Stack
     match: bool = False  # to the largest stack: `amount` is what the page said it takes, and never more is bought
-    limit: Stack | None = None  # a new limit of their own. What the host allows goes up to it with a yes to the chips
+    limit: Stack | None = None  # a new limit of their own
+    ask: bool = False  # with a yes to the chips the host also lets them buy up to it without asking
 
 
 class Bankroll(Msg):
     limit: Stack | None  # the most they will bring in all. None: take it away
+    ask: bool = False  # and the host is asked to let them buy up to it without asking each time. Never by itself: who sets a limit protects themselves
 
 
 class TopUp(Msg):
@@ -1139,10 +1143,10 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
             raise Refused("already_member")
         if self.over or (self.locked or m.watch and not self._may_watch()) and not self._request_of(token) and not self._wait_of(token) and not self._refused(token, now):
             raise Refused("closed")
-        self._ask(token, m.name, self._asked_for(m.stack, m.cents), self._asked_for(m.limit, m.cents), m.note, pin, now, m.watch, m.back, m.sides)
+        self._ask(token, m.name, self._asked_for(m.stack, m.cents), self._asked_for(m.limit, m.cents), m.note, pin, now, m.watch, m.back, m.sides, m.ask)
 
     def _ask(self, token: str, name: str, stack: int | None, limit: int | None, note: str | None, pin: list[str] | None, now: float, watch: bool = False,
-             wants_back: bool = False, sides: list[str] = ()) -> None:
+             wants_back: bool = False, sides: list[str] = (), ask: bool = False) -> None:
         if self._request_of(token) or self._wait_of(token):
             return  # a double click
         if self._refused(token, now):
@@ -1152,7 +1156,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         rid, stack = secrets.token_hex(8), stack or self._usual()
         # replaces: the seat the host said this person may take back. ask_until: when the old
         # device's time to object runs out, None while it has not been connected.
-        self.requests[rid] = {"id": rid, "token": token, "name": name, "stack": stack, "limit": limit, "note": note, "pin": pin,
+        self.requests[rid] = {"id": rid, "token": token, "name": name, "stack": stack, "limit": limit, "ask": bool(ask and limit), "note": note, "pin": pin,
                               "at": now, "replaces": None, "ask_until": None, "refused": False, "sides": list(sides), **({"watch": True} if watch else {}), **({"wants_back": True} if wants_back else {})}
         self._record(now, "request", request=rid, name=name, stack=stack, limit=limit, watch=watch)
 
@@ -2093,7 +2097,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         if left:
             self.coming = {**self.coming, new.id: True}
         new.limit = r.get("limit")  # their own
-        if limit := (m.limit or not self.credit and new.limit) if by else r.get("credit"):  # with a credit line the host has said how far anybody goes
+        if limit := (m.limit or not self.credit and r.get("ask") and new.limit) if by else r.get("credit"):  # with a credit line the host has said how far anybody goes
             self.credits = {**self.credits, new.id: limit}
         self._record_join(new, now, by=by or new.id, resumes=self._resume_line(new, now))
         if yes := [terms for terms in self._asks().values() if terms in r.get("sides", [])]:  # they were told, and taking the seat is their yes
@@ -2259,7 +2263,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
             raise Refused("buy_range")  # they can set a stack by hand, and everybody reads that
         if self._past_limit(p, amount, m.limit):
             raise Refused("own_limit")
-        free, asks = self._free_to(p), m.limit if m.limit != p.limit and not self.credit else None
+        free, asks = self._free_to(p), m.limit if m.ask and not self.credit else None
         within, asks = p.bought_in + self._held(p) + amount <= free and not outside, asks if asks and asks > free else None
         if m.limit:
             self._set_limit(p, m.limit)
@@ -2304,13 +2308,13 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
             self._land_rebuy(target, now)
 
     def _do_bankroll(self, p: Person, m: Bankroll, now: float) -> None:
-        """Their own limit, so it counts at once, up and down. The host is asked only whether they may buy up to it without asking.
-        With a credit line that is said already. It changes what may be bought later, never chips, so also in the middle of a hand."""
+        """Their own limit, so it counts at once, up and down. Only with `ask` is the host asked whether they may buy up to it without asking;
+        without it a question that waits is taken back. With a credit line that is said already. It changes what may be bought later, never chips, so also in the middle of a hand."""
         if m.limit and m.limit < p.bought_in and m.limit != p.limit:
             raise Refused("below_bought_in")
         if p.rebuy and m.limit and m.limit != p.limit and self._past_limit(p, p.rebuy["amount"], m.limit):
             raise Refused("rebuy_waits")
-        asks = bool(m.limit) and m.limit != p.limit and not self.credit and m.limit > self._free_to(p)  # the same number again only takes the question back
+        asks = m.ask and bool(m.limit) and not self.credit and m.limit > self._free_to(p)
         self._set_limit(p, m.limit)
         self.raises.pop(p.id, None)
         if p.rebuy:
@@ -4163,7 +4167,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         view = {}
         if self._lets_in(me, now):
             view["requests"] = [
-                {"id": r["id"], "name": r["name"], "note": r["note"], "stack": back and back["with"] or r["stack"], "limit": r.get("limit"), "at": _ms(r["at"]),
+                {"id": r["id"], "name": r["name"], "note": r["note"], "stack": back and back["with"] or r["stack"], "limit": r.get("limit"), "ask": bool(r.get("ask")), "at": _ms(r["at"]),
                  "played_before": r["token"] in self.played,
                  "same_name_as": next((p.id for p in self.people.values()
                                        if p.token and same_name(p.name, r["name"])), None),
@@ -4336,6 +4340,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
             state["new_settings"] = {**state["new_settings"], "names": state["names_next"]}
         if state.get("flip") and "flip_game" in state:
             state["flip"] = {**state["flip"], "game": state["flip_game"]}
+        state["waitlist"] = [{"ask": x.get("by") is not None, **x} for x in state["waitlist"]]  # until Dec 29 2026 the host's yes was one to their limit too
         state["seen"] = {**NOTHING_SEEN, **state["seen"]}
         now_random, next_random = state.get("random", (False, False))
         if now_random:

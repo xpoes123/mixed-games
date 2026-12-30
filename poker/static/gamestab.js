@@ -3,13 +3,20 @@ import { extras } from "./extras.js";
 import { matchDoor } from "./facedoor.js";
 import { crapsDoor } from "./crapsdoor.js";
 import { gamesView } from "./gameslist.js";
-import { askPick, button, canPick, el, keyed, sideRow } from "./panel.js";
+import { askFlip, askPick, button, canPick, el, keyed, sideRow } from "./panel.js";
 
 export function gamesTab(send, now, settings) {
   const pick = button("Pick your game", () => askPick(send, now), "btn wide"), more = el("div", { class: "block" }), games = gamesView(send, now), match = matchDoor(), craps = crapsDoor();
   const extra = el("div", {}, el("h3", {}, "Extras"), more), change = button("Change the extras", () => settings("extras"), "btn wide"), head = el("h3", {}, "Games"), ask = el("p", { class: "note" }, "Something you miss? Ask the host.");
-  /** A line of what is on. For the host it opens the setting, and Back leads here again. */
-  const about = (open) => { const name = document.createTextNode(""), says = el("small"), price = el("span"); return { node: el(open ? "button" : "div", open ? { type: "button", class: "set go about", onclick: open } : { class: "set about" }, el("b", {}, name, says), price), set(x) { name.data = x.name; says.textContent = x.says; price.textContent = x.price; } }; };
+  /** A line of what is on. For the host it opens the setting, and Back leads here again. A flip is started right here. */
+  const about = (open, key) => {
+    const name = document.createTextNode(""), says = el("small"), price = el("span"), start = key === "flips" && button("", () => askFlip(send, now), "btn small");
+    const row = el(open ? "button" : "div", open ? { type: "button", class: "set go about", onclick: open } : { class: "set about" }, el("b", {}, name, says), price, !open && start);
+    return { node: open && start ? el("div", { class: "beside" }, row, start) : row, set(x) {
+      if (start) { start.hidden = !now().you.can.includes("flip_start"); start.textContent = now().you.can.includes("flip_ok") ? "Start one" : "Propose one"; }
+      name.data = x.name; says.textContent = x.says; price.textContent = x.price;
+    } };
+  };
   return {
     node: el("div", {}, pick, match.node, extra, change, head, games.node, ask, craps.node),
     update(s) {
@@ -19,7 +26,7 @@ export function gamesTab(send, now, settings) {
       extra.hidden = !on.length;
       change.hidden = !host;
       ask.hidden = host;
-      keyed(more, on, (x) => x.key + (host ? "!" : ""), (x) => { const m = mine(x), open = host && (() => settings(x.game || x.key)); if (!m) return about(open); const row = sideRow(send, now, m.terms, open); return { node: row.node, set: (y) => row.set(mine(y)) }; });
+      keyed(more, on, (x) => x.key + (host ? "!" : ""), (x) => { const m = mine(x), open = host && (() => settings(x.game || x.key)); if (!m) return about(open, x.key); const row = sideRow(send, now, m.terms, open); return { node: row.node, set: (y) => row.set(mine(y)) }; });
       games.update(s);
       match.update(s);
       craps.update(s);

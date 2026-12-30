@@ -17,7 +17,7 @@ class Wait(BaseModel):
 
 class WaitTable:
     def _waiting(self) -> None:
-        # In their order: {"id", "token", "name", "pin", "stack", "limit", "sides": as in the request, "terms": {"stack", "limit", "line"} of the host's yes, "by": who gave it, None if they had a seat tonight and asked nobody, "credit": the line that seat had,
+        # In their order: {"id", "token", "name", "pin", "stack", "limit", "ask", "sides": as in the request, "terms": {"stack", "limit", "line"} of the host's yes, "by": who gave it, None if they had a seat tonight and asked nobody, "credit": the line that seat had,
         # "until": a seat is kept for them and they are asked, "missed": how often they did not answer, "passed": not asked again before the table was full again}
         self.waitlist: list[dict] = []
 
@@ -42,7 +42,7 @@ class WaitTable:
         self._name_for(name, r["token"], now)
         del self.requests[r["id"]]
         self.declined.pop(r["token"], None)
-        self.waitlist = [*self.waitlist, {**{k: r.get(k) for k in ("id", "token", "pin", "stack", "limit", "credit")}, "name": name, "sides": r.get("sides", []),
+        self.waitlist = [*self.waitlist, {**{k: r.get(k) for k in ("id", "token", "pin", "stack", "limit", "ask", "credit")}, "name": name, "sides": r.get("sides", []),
                                           "terms": {"stack": m.stack, "limit": m.limit, "line": m.line}, "by": p and p.id, "until": None, "missed": 0, "passed": False}]
         self._record(now, "wait", request=r["id"], name=name, stack=m.stack or (r["stack"] if p else 0), by=p and p.id)
         self._say(now, f"{name} is on the wait list")

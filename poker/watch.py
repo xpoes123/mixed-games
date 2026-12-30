@@ -151,7 +151,7 @@ class WatchTable:
     def _watcher_ask_seat(self, w: Watcher, m, now: float) -> None:
         """The normal request. Also at a locked table: that keeps strangers out, and this one was let in. The host's needs nobody's yes."""
         from poker.table import Approve, Refused
-        self._ask(w.token, w.name, m.stack, m.limit, m.note, w.pin, now)
+        self._ask(w.token, w.name, m.stack, m.limit, m.note, w.pin, now, ask=m.ask)
         if w.id == self.host:
             if not (r := self._request_of(w.token)):
                 return  # in line already

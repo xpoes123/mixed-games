@@ -58,10 +58,10 @@ def check(pw, name, out, mode):
         need(ev(on) == "PLO6" and g.is_visible("dialog[open] .flips"), "after a number of cards: " + ev(on)); g.keyboard.press("Escape"); g.wait_for_timeout(200)
     else: g.keyboard.press("Shift+F"); g.wait_for_timeout(300); need(not ev("!!document.querySelector('dialog[open] .game')"), "a choice of one game"); g.keyboard.press("Escape"); g.wait_for_timeout(200)
 
-    # The dialog: the amounts as before, nothing else chosen by itself, my stack first.
+    # The dialog: the amounts as before, the stacks below them, and none of those chosen by itself.
     g.keyboard.press("Shift+F"); g.wait_for_timeout(400); fits("dialog"); shot("0-dialog")
-    cells = ev(CELLS); need(len(cells) == 6 and cells[0][0] == "My stack" and cells[0][2] == vote and not any(c[2] or c[3] for c in cells[1:]), f"the stacks: {cells}")
-    need([c[0] for c in cells[1:]] == names[1:], f"the names: {cells}"); need(vote or ev(FLIPS)[4], "no amount is chosen"); need(not g.is_visible("dialog[open] .again"), "a flip again before the first")
+    cells = ev(CELLS); need(len(cells) == 6 and cells[0][0] == "My stack" and not any(c[2] for c in cells) and not any(c[3] for c in cells[1:]), f"the stacks: {cells}")
+    need([c[0] for c in cells[1:]] == names[1:], f"the names: {cells}"); need(ev(FLIPS)[4], "no amount is chosen"); need(not g.is_visible("dialog[open] .again"), "a flip again before the first")
     g.locator("dialog[open] .flips label", has_text="Other").click(); fits("dialog with an own amount"); shot("1-other")
     g.locator("dialog[open] .stacks label").nth(1).click(); need(ev(CELLS)[1][2] and ev(FLIPS)[4:] in ([None], []), f"one tap: {ev(CELLS)} {ev(FLIPS)}"); fits("a stack chosen"); shot("2-stack")
     has = next(x["stack"] for x in s.view()["people"] if x["id"] == s.ids[1]); need(cells[1][1].replace(",", "").replace(".", "") == str(has) or cents, f"another number: {cells[1]} {has}")
@@ -80,14 +80,14 @@ def check(pw, name, out, mode):
     g.keyboard.press("Escape"); g.wait_for_timeout(200)
 
     # Started in a hand: who, and what they have now. Then the question, with the number of after the hand.
-    s.t.command(s.ids[0], {"type": "flip_start", "amount": 500 * k}, s.now); p.push(); g.wait_for_timeout(350); v = s.view(); plain = names_of(ev(SAME, v) + ev(MEASURE, v))
+    s.t.command(s.ids[2], {"type": "flip_start", "amount": 500 * k}, s.now); p.push(); g.wait_for_timeout(350); v = s.view(); plain = names_of(ev(SAME, v) + ev(MEASURE, v))
     s.t.command(s.t.host, {"type": "flip_cancel"}, s.now); s.t.flip_hands = 0; p.push(); g.wait_for_timeout(2600)
     g.keyboard.press("Shift+F"); g.wait_for_timeout(300); g.locator("dialog[open] .stacks label").nth(1).click()
     if many: g.click("dialog[open] .game"); g.click("dialog[open] .games button%s" % (":has-text('Random')" if game == "random" else f"[data-id={game}]")); g.wait_for_timeout(100); need(ev(CELLS)[1][2], "picking a game forgets the stack"); shot("g-picked")
     g.keyboard.press("Enter"); g.wait_for_timeout(350); word = msg(); settled("who, later", plain); g.wait_for_timeout(2100)
     m = p.sent[-1] if p.sent else {}; need(m.get("type") == "flip_start" and m.get("of") == s.ids[1] and m.get("game") == game, f"sends {m}")
-    called = {"tictacbacc": "Tic Tac Draw Bacc", "random": "a random game"}.get(game, ""); f = called and called + " "; cap = lambda t: t[0].upper() + t[1:]
-    need(word == ("You propose a flip" if vote else "Flip") + " after this hand" and re.search(rf"^{cap(f + 'for')} {re.escape(first(names[1]))}'s stack" + ("$" if f else r", now [\d,.]+( BB)?$"), msg()), f"the word about it: {word}, {msg()}"); settled("later", plain); shot("4-later")
+    called = {"tictacbacc": "Tic Tac Draw Bacc", "random": "a random game"}.get(game, ""); f = called and called + " "
+    tell = ev("document.querySelector('#toast').textContent"); need(tell == f"Flip for {names[1]}'s stack{' proposed' * bool(vote)}. Asked after this hand." and (not f or word == f"For {first(names[1])}'s stack, {called}"), f"the word about it: {tell} {word}"); settled("later", plain); shot("4-later")
     p.sent.clear()
     while s.t.hand: s.act("fold") if s.t._actor().id != s.ids[1] or not s.t.hand.legal()["check"] else s.passive()
     s.t.tick(s.now); p.push(); g.wait_for_timeout(3600); s.now += 3; p.push(); g.wait_for_timeout(400)
@@ -120,7 +120,7 @@ def check(pw, name, out, mode):
         s.t.flip_hands = 1; p.push(); g.wait_for_timeout(200); need(b.inner_text() == "Flip in 1 hand", "one hand: " + b.inner_text())
         s.t.flip_hands = 0; p.push(); g.wait_for_timeout(200); need(ev(QUICK) == at and b.count() == 0, f"the row moves: {at} {ev(QUICK)}"); g.keyboard.press("p"); g.wait_for_timeout(3500)
     g.keyboard.press("Shift+F"); g.wait_for_timeout(400); need(g.is_visible("dialog[open] .again"), "flip again in the dialog"); fits("dialog with a flip again"); shot("c-again")
-    if vote: need(ev(CELLS)[0][2], "my stack is not chosen first")
+    if vote: need(not any(c[2] for c in ev(CELLS)) and ev(FLIPS)[4], "a stack is chosen first")
     g.locator("dialog[open] .flips label", has_text="Other").click(); fits("the same with an own amount"); g.keyboard.press("Escape"); g.wait_for_timeout(200); need(not p.sent, f"looking at it sends {p.sent}")
     if not vote: g.click(".again"); g.wait_for_timeout(300); m = p.sent[-1] if p.sent else {}; need(m.get("type") == "flip_start" and {x: m.get(x) for x in want} == want and s.t.flip and not g.is_visible(".again"), f"again sends {m}, not {want}"); s.t.command(s.t.host, {"type": "flip_cancel"}, s.now)
     s.t.flip_hands = 0; p.push(); g.wait_for_timeout(2600)  # what is said about it goes away

@@ -63,7 +63,7 @@ export function mountChoose(table, { send, now, done = () => {} }) {
     list.node, el("div", { class: "gm-side" }, list.told, what, el("div", { class: "doit" }, bombs, cost, deal)));
 
   const allow = el("label", { class: "check", title: "On pairs and 21+3" }, sides, "Side bets");
-  /** A bank: side bets as the last time and at first none, as they make its worst case much worse. Not when your own limit would not allow this max bet then. */
+  /** A bank: side bets as the last time and at first none, as they make its worst case much worse. Not when your limit would not allow this max bet then. */
   const pick = (id) => {
     game = id;
     if (bank()) {

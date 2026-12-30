@@ -12,7 +12,7 @@ const PLACE = { 2: "11 to 2", 3: "11 to 4", 4: "9 to 5", 5: "7 to 5", 6: "7 to 6
 const ODDS = { 2: "6 to 1", 3: "3 to 1", 4: "2 to 1", 5: "3 to 2", 6: "6 to 5", 8: "6 to 5", 9: "3 to 2", 10: "2 to 1", 11: "3 to 1", 12: "6 to 1" };
 const COST = [["Pass line", "1 to 1", "5.38"], ["Odds, behind it", "true odds", "nothing"], ["6 or 8", PLACE[6], "1.52"], ["5 or 9", PLACE[5], "4.00"], ["3 or 11", PLACE[3], "6.25"], ["4 or 10", PLACE[4], "6.67"], ["2 or 12", PLACE[2], "7.14"]];
 const CHIPS = [1, 5, 25, 100, 500, 1000, 5000, 25000, 100000];
-const WORDS = { craps_full: "The bank cannot cover more on that.", illegal: "That bet is not possible now.", not_your_turn: "Somebody else has the dice.", own_limit: "That is past your own limit. You can change it in the ledger." };
+const WORDS = { craps_full: "The bank cannot cover more on that.", illegal: "That bet is not possible now.", not_your_turn: "Somebody else has the dice.", own_limit: "That is past your limit. You can change it in the ledger." };
 
 let s = null, shown = null, busy = 0, chip = null, off = false, want = {}, note = "", noted = 0, mineBefore = false;
 
@@ -170,7 +170,7 @@ function drawDoor() {
   }
   if (!on) parts.push(el("p", {}, "The host has switched craps off."));
   else if (!mayOpen) parts.push(el("p", {}, "Nobody runs a craps table now."));
-  else if (!offer) parts.push(el("p", {}, "Nobody runs a craps table now. Being the bank takes more than your own limit leaves you."));
+  else if (!offer) parts.push(el("p", {}, "Nobody runs a craps table now. Being the bank takes more than your limit leaves you."));
   else {
     size = offer.quick.includes(size) ? size : offer.usual;
     const lose = el("p", { class: "note" }), own = el("input", { type: "text", inputmode: keys(), autocomplete: "off", maxlength: 10, "aria-label": "Another max bet", placeholder: "Another amount" });
@@ -195,7 +195,7 @@ function showRules() {
     el("table", { class: "crprices" }, el("tr", {}, el("th", {}, "Bet"), el("th", {}, "Pays"), el("th", {}, "Of 100 you lose")), COST.map((r) => el("tr", {}, r.map((x) => el("td", {}, x))))),
     li("Odds go behind a pass line bet once there is a point, up to 3 times that bet. They pay 6 to 1 on 2 and 12, 3 to 1 on 3 and 11, 2 to 1 on 4 and 10, 3 to 2 on 5 and 9, 6 to 5 on 6 and 8.",
       "A number wins each time it comes and stays up, until a 7 takes it. Numbers count on every roll, the come-out too.", `Wins are rounded down to ${s?.table.cents ? "a whole cent" : "a whole chip"}. On 6 and 8, bets of 6, 12 or 18 lose nothing.`),
-    el("h3", {}, "Money"), li("Bets and wins go to and from your bankroll, never your stack. What lies in bets counts toward your own limit.", "The bank puts up 50 times the max bet and cannot lose more. It takes no bet above that. If it runs low, bets on numbers go back.",
+    el("h3", {}, "Money"), li("Bets and wins go to and from your bankroll, never your stack. What lies in bets counts toward your limit.", "The bank puts up 50 times the max bet and cannot lose more. It takes no bet above that. If it runs low, bets on numbers go back.",
       "You can take back odds and numbers any time, a pass line bet only before there is a point."),
     el("h3", {}, "The dice"), li("They are drawn at the roll, when no bet can be changed any more.", "You have 25 seconds to roll. Then they roll by themselves, and the next player has them.", "Leave the table, and your pass line bet with a point plays on. All else comes back. Lose the connection, and all bets stay.", "The bank can close at any time: every open bet goes back."),
     matchMedia("(hover: hover)").matches ? el("p", { class: "note" }, "Keys: R rolls, W opens these rules.") : ""));

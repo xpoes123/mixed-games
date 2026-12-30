@@ -100,7 +100,7 @@ def check(size, out):
         for status, what in (("none", "join"), ("pending", "wait")):
             q = Browser(pw, size, status=status, seated=False, more={"sides": games})
             if status == "none": q.g.click("#to-ask"); q.g.wait_for_timeout(300)
-            told = " ".join(q.g.locator("#gate").inner_text().split()); need("With a seat you are in: Squid: 8 squids, 50 each. You can lose up to 400 in a round" in told, f"{what}: {told}")
+            told = " ".join(q.g.locator("#gate").inner_text().split()); need("With a seat you are in: Squid 50 a squid, up to 400 a round" in told, f"{what}: {told}")
             q.g.screenshot(path=f"{out}/{size}-{what}.png"); bad += [f"{what}: {x}" for x in q.g.evaluate(FITS)] + ["page error: " + e for e in q.errs]; q.b.close()
     return bad
 

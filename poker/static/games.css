@@ -176,8 +176,8 @@ div.foot > :first-child:has(+ [hidden]) { grid-column: 1 / -1; }
 .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
 .grid .kind { display: contents; }
 .grid h4 { display: none; }
-.grid button.tile { justify-items: center; gap: 0; height: 40px; padding: 0 2px; text-align: center; }
-.grid .tile b { font-size: 14px; white-space: normal; text-wrap: balance; }
+.grid button.tile { justify-items: center; gap: 0; height: 40px; padding: 0 4px; text-align: center; }
+.grid .tile b { font-size: 13px; letter-spacing: -.01em; white-space: normal; text-wrap: balance; }
 .grid .tile.long { grid-column: span 2; }
 .grid .tile small { white-space: nowrap; letter-spacing: -.01em; font-size: 11.5px; line-height: 13px; font-weight: 600; color: inherit; opacity: .7; }
 .grid .tile:disabled { color: #82878f; cursor: default; }
@@ -193,14 +193,14 @@ div.foot > :first-child:has(+ [hidden]) { grid-column: 1 / -1; }
 .allgames kbd { display: none; margin: 0; }
 @media (hover: hover) { .allgames:hover { background: #ffffff0d; } }
 .grid .tile .liked { top: 4px; right: 4px; bottom: auto; width: 9px; height: 9px; }
-@media (max-width: 379px) { .grid .tile b { font-size: 13px; } }
+@media (max-width: 379px) { .grid .tile b { font-size: 12px; letter-spacing: -.02em; } }
 @media (min-width: 700px) and (min-height: 561px) {
   .grid .tile kbd { display: block; top: 50%; translate: 0 -50%; }
   .grid:not(.few) { gap: 5px; grid-template-columns: minmax(0, 1fr); }
   .grid:not(.few) .kind { display: grid; grid-template-columns: 74px repeat(4, minmax(0, 1fr)); gap: 5px; margin: 0; }
   .grid:not(.few) .kind > :nth-child(4n + 6) { grid-column: 2; } /* the fifth and ninth go under the first */
   .grid:not(.few) h4 { display: block; padding: 0; grid-row: 1; margin: 0; font-size: 13px; line-height: 40px; font-weight: 600; color: var(--muted); }
-  .grid .tile b { font-size: 15px; }
+  .grid .tile b { font-size: 15px; letter-spacing: 0; }
   .grid:not(.few) .allgames { margin-left: 79px; }
   .allgames kbd { display: block; }
   .grid button.tile:has(kbd) { padding: 0 16px; }

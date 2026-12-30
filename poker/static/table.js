@@ -256,7 +256,7 @@ const HTML = `
 <div class="stage"><div class="felt"><div class="rail"></div><div class="cloth"></div></div><div class="mark at" aria-hidden="true"><span></span></div><div class="mark at" aria-hidden="true"><span></span></div>
   <div class="pot at"></div><div class="msg at"><span></span></div><div class="dealer at">D</div><div class="strike at"><i></i></div><div class="strike at over"><i></i></div>
   <div class="dice at" aria-hidden="true"><div></div><div></div><i></i></div></div>
-<div class="later"><button type="button" aria-pressed="false" hidden><i></i><span>Sit out next hand</span><kbd>⇧O</kbd></button><button type="button" class="mine" hidden><span aria-live="polite"></span><u>Take it back</u></button><button type="button" class="owed" hidden><span aria-live="polite"></span><u>OK</u></button><button type="button" class="add" hidden>Add chips<kbd>⇧B</kbd></button></div>
+<div class="later"><button type="button" aria-pressed="false" hidden><i></i><span>Sit out next hand</span><kbd>⇧O</kbd></button><button type="button" class="mine" hidden><span aria-live="polite"></span><u>Undo</u></button><button type="button" class="owed" hidden><span aria-live="polite"></span><u>OK</u></button><button type="button" class="add" hidden>Add chips<kbd>⇧B</kbd></button></div>
 <div class="made"></div>
 <div class="pills"><button class="join" hidden><span></span><kbd>1</kbd></button><button class="pass" hidden>Not this one<kbd>2</kbd></button><button class="unflip" hidden><span></span><kbd>2</kbd></button><button class="letflip" title="They may flip without a majority, and you are not in it" hidden>Let them flip<kbd>3</kbd></button><button class="dr" hidden><span></span><kbd>C</kbd></button><button class="dn" hidden>Face down<kbd>D</kbd></button><button class="keep" hidden>Keep it<kbd>1</kbd></button><button class="swap" hidden>Swap, face down<kbd>2</kbd></button><button class="once" hidden>Run it once<kbd>1</kbd></button><button class="twice" hidden>Run it twice<kbd>2</kbd></button><button class="peelit" hidden>Peel the river<kbd>Z</kbd></button><span class="bends" hidden></span><button class="sell" hidden><span></span><kbd>C</kbd></button><button class="nosell" hidden>No<kbd>F</kbd></button><button class="buy" hidden><span></span><kbd>1</kbd></button><button class="much" hidden>Other amount<kbd>2</kbd></button><button class="show" hidden><span>Show cards</span><kbd>\u21e7C</kbd></button><button class="rabbit" hidden>Rabbit hunt<kbd>R</kbd></button><button class="again" hidden><span></span></button><button class="sit" hidden><span></span><kbd>⇧O</kbd></button><button class="only" hidden>Leave the seat and watch</button><button class="seatme" hidden><small></small><span></span><kbd>1</kbd></button><button class="unwatch" hidden><span></span><kbd>2</kbd></button></div>
 <div class="choose"></div>
@@ -1560,7 +1560,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     const busy = queue || house.busy() || ofc.busy(), flip = !busy && invited(); $('.join').hidden = $('.pass').hidden = !flip;
     if (flip) $('.join span').textContent = `Flip for ${fmt(S.flip.share ?? S.flip.amount)}${S.flip.share < S.flip.amount && S.flip.share == S.people.find(x => x.id == S.you.id).stack ? ', all I have' : ''}`;
     const lets = !busy && letting(); $('.letflip').hidden = !lets;
-    if ((flip || lets) && asked != S.flip.deadline) { asked = S.flip.deadline; live(flipWords()); if (!quiet) { snd.turn(); buzz([12, 60, 12]); } }
+    if ((flip || lets) && asked != S.flip.deadline) { asked = S.flip.deadline; clearTimeout(msg.t); msg.t = 0; /* no hint over the question */ live(flipWords()); if (!quiet) { snd.turn(); buzz([12, 60, 12]); } }
     $('.unflip span').textContent = mineToTake() ? 'Take it back' : 'Call it off';
     $('.unflip').hidden = !!busy || !(mineToTake() || lets) || flip; // to a stack that has changed since, whoever proposed it has not said yes yet
     const buys = (!busy || lostAll()) && rebuyBelow(S) && !lets, broke = !busy && justBroke(S) && !S.rebuys?.some(r => r.person == S.you.id) && (S.hand || S.house || S.ofc)?.hand; if (buys && $('.buy').hidden) buysAt = performance.now();
@@ -2057,7 +2057,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     // While you play a hand: only the next one is meant, so it stays within reach and can be taken back.
     const next = $('.later button'); next.hidden = !(live || inRound(S)) || flipped() || !S.you.can.includes(away ? 'sit_in' : 'sit_out'); next.setAttribute('aria-pressed', String(!!away));
     // Chips you asked for: a quiet line beside your seat, for as long as they are on their way.
-    const due = S.rebuys?.find(r => r.person == S.you.id), line = $('.later .mine'), words = due ? due.approved ? `+${fmt(due.amount)} next hand` : `Asked for ${fmt(due.amount)}` : '';
+    const due = S.rebuys?.find(r => r.person == S.you.id), line = $('.later .mine'), words = due ? due.approved ? `+${fmt(due.amount)} next` : `Asked ${fmt(due.amount).length > 7 ? '' : 'for '}${fmt(due.amount)}` : '';
     if (line.hidden == !!due) { line.hidden = !due; if (g && btnSeat != null) put(btn, ...buttonAt(P[btnSeat].i)); } if (due && line.firstChild.textContent != words) { line.firstChild.textContent = words; } if (!due) line.firstChild.textContent = '';
     // What came from your bankroll in the hand or round that just ended: there until you press it or the next one begins.
     const no = S.you.no_chips, sum = queue || house.busy() || ofc.busy() ? 0 : fromBankroll(S, S.you.id), id = sum ? `${(S.house || S.ofc || S.hand)?.hand} ${sum}` : 'no ' + JSON.stringify(no), bill = $('.later .owed'), told = id == owedSeen ? '' : no && !sum ? `${no.by || 'The host'} said no to ${fmt(no.amount)} more.` : sum ? `${fmt(sum)} came from your bankroll. Bought in: ${fmt(S.ledger?.find(r => r.person == S.you.id)?.bought_in ?? 0)}.` : '';
@@ -2103,8 +2103,8 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   const proposer = s => !s.flip_by?.vote ? 'F' : s.flip_by.person == s.you.id ? 'You propose a f' : `${byWhom(s)} proposes a f`;
   /** A flip for a stack or in a game that was picked, started in a hand: who, then the game, whose stack and what they have now. One after the other, as there is no room for both over the bets. */
   function later(s, hand) {
-    const first = `${proposer(s)}lip after this ${hand ? 'hand' : 'round'}`; note(first, 2000);
-    setTimeout(() => { if (bye.signal.aborted || !S?.flip_next || msg.firstChild.textContent != first) return; const has = S.people.find(x => x.id == S.flip_by.of)?.stack; const whose = stackOf(S), game = flipOf(S), t = `${game} for ${whose ? whose + (game ? '' : `, ${has ? 'now\u00a0' + fmt(has) : 'all\u00a0in'}`) : fmt(S.flip_next)}`.trim(); /* two lines at most, or it lies on the bets: with a game the number is left to the seat */ note(t[0].toUpperCase() + t.slice(1), 2600); }, 1900);
+    const first = `${proposer(s)}lip after this ${hand ? 'hand' : 'round'}`, own = s.flip_by.person == s.you.id; if (!own) note(first, 2000); // who starts it has just read that: askFlip
+    setTimeout(() => { if (bye.signal.aborted || !S?.flip_next || !own && msg.firstChild.textContent != first) return; const has = S.people.find(x => x.id == S.flip_by.of)?.stack; const whose = stackOf(S), game = flipOf(S), t = `${whose ? 'For' : 'Flip for'}\u00a0${whose ? whose + (game ? '' : `, ${has ? 'now\u00a0' + fmt(has) : 'all\u00a0in'}`) : fmt(S.flip_next)}${game && `, ${game}`}`; /* two lines at most, or it lies on the bets: with a game the number is left to the seat */ note(t, 2600); }, own ? 0 : 1900);
   }
   const flipOff = s => { const why = s.log.findLast(l => /^No flip: |^The flip is off$| took the flip back$/.test(l.text))?.text || 'The flip is off'; return [why, why.length > 20 ? 3200 : 2000]; }; // in the words of the log
   function update(state, {fresh = false} = {}) {
@@ -2113,7 +2113,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     if (!fresh) {
       const me = b && !b.done && b.players.find(x => x.person == state.you.id && !x.folded), away = state.you.sitting_out;
       if (inRound(state) && away != was.you.sitting_out) note(away ? outWords(state) : 'You stay in', 2000);
-      else if (state.flip_next && state.flip_next != was.flip_next && midway(state)) stackOf(state) || flipOf(state) ? later(state, b) : note(`${proposer(state)}lip for ${fmt(state.flip_next)} after this ${b ? 'hand' : 'round'}`, state.flip_by?.vote ? 3000 : 2200);
+      else if (state.flip_next && state.flip_next != was.flip_next && midway(state)) state.flip_by?.person == state.you.id && !flipOf(state) ? 0 : stackOf(state) || flipOf(state) ? later(state, b) : note(`${proposer(state)}lip for ${fmt(state.flip_next)} after this ${b ? 'hand' : 'round'}`, state.flip_by?.vote ? 3000 : 2200);
       else if ((was.flip || was.flip_next) && !state.flip && !state.flip_next && (!b || same)) note(...flipOff(state));
       else if (away != was.you.sitting_out && (me || !away)) note(me ? away ? outWords(state) : 'You stay in' : 'You are in from the next hand', 2000);
     }

@@ -1,6 +1,6 @@
 // Buying chips: the sheet behind "Add chips", topping up by itself, and the host's limits, on their settings page and on the page for a new table.
 import { amount, num } from "./money.js";
-import { ask, boughtIn, button, CHIPS, chipsSay, el, field, free, leftToBuy, MOST, myself, run, text, toast, usualStack } from "./panel.js";
+import { ask, askBankroll, boughtIn, button, CHIPS, chipsSay, el, field, free, leftToBuy, limitWords, MOST, myself, run, text, toast, usualStack } from "./panel.js";
 
 const say = (message) => Object.assign(new Error("say"), { say: message });
 const others = (s) => s.people.filter((p) => p.id !== s.you.id && !p.left);
@@ -34,19 +34,21 @@ export function askAdd(send, now) {
   const input = el("input", { ...CHIPS, required: false, "aria-label": "Other amount", placeholder: "Other amount" }), about = el("p", { class: "note", role: "status" });
   const tell = () => {
     const n = amount(input.value), out = n > 0 && outside(s, n);
-    text(about, short ? `The least here is ${num(s.table.buy_min)}, and your own limit leaves ${num(left)}. Raise it in the ledger, or ask the host for less.`
+    text(about, short ? `The least here is ${num(s.table.buy_min)}, and your limit leaves ${num(left)}. Raise it below, or ask the host for less.`
       : out && mine ? `That is ${out} than your limits for this table allow. Set a stack by hand under Players.` : out ? `That is ${out} than the table allows, so the host is asked.` : n > 0 && asks(n) ? "The host is asked." : "");
     about.hidden = !about.textContent;
   };
   input.oninput = tell;
   tell();
   const line = [limits(s.table) && `${limits(s.table)} here.`, s.hand && !s.hand.done || s.house || s.ofc ? "They come with the next hand." : ""].filter(Boolean).join(" ");
+  // Last and quiet: your limit, and the way to change it. After it this sheet comes back, with what may be bought then.
+  const change = el("p", { class: "note yourlimit" }, `${limitWords(s)}. `, el("button", { type: "button", class: "link", "aria-label": "Change your limit", onclick: () => { d.close(); askBankroll(send, now, () => mayAdd(now()) && askAdd(send, now)); } }, "Change"));
   const d = ask({
-    title: "Add chips", ok: "Add", body: line, fields: [el("div", { class: "block quicks" }, quick), input, about, left !== null && el("p", { class: "note" }, `Your own limit leaves ${num(left)}.`)].filter(Boolean),
+    title: "Add chips", ok: "Add", body: line, fields: [el("div", { class: "block quicks" }, quick), input, about, s.you.can.includes("bankroll") && change].filter(Boolean),
     onOk: async () => {
       const n = amount(input.value);
       if (!(n > 0 && n <= MOST)) throw say(chipsSay());
-      if (left !== null && n > left) throw say(`That makes ${num(boughtIn(s) + n)} in all, more than your limit. You can change it in the ledger.`);
+      if (left !== null && n > left) throw say(`That makes ${num(boughtIn(s) + n)} in all, more than your limit. You can change it below.`);
       if (mine && outside(s, n)) throw say(about.textContent);
       await send("rebuy", { amount: n });
     },
