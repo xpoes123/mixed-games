@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 TOOLS = Path(__file__).parent.parent / "tools"
-MOST = 15  # as many lines as there are. Lower it when one is repaired. To raise it is to let a new fault in
+MOST = 13  # as many lines as there are. Lower it when one is repaired. To raise it is to let a new fault in
 
 
 def test_the_list_only_gets_shorter():
