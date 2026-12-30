@@ -75,7 +75,7 @@ def play(pw, name, out, game, vote=False, of=False, cents=False, scoop=False):
         if g.is_visible(".seat.win") and i > 60 and not s.t.hand: break
         g.wait_for_timeout(100)
         while s.t.hand and s.t.hand.waiting == "throw" and i > 60: s.now = s.t.next_event(s.now); s.t.tick(s.now); p.push()
-    g.wait_for_timeout(400); settled("won"); shot("7-won"); sides = ("left", "right") if game.startswith("tictac") else ("top", "bottom")
+    g.wait_for_timeout(400); settled("won"); shot("7-won"); sides = ("left", "right") if any("left: " in t.lower() for t in held) else ("top", "bottom")  # Random may draw a game with a left and a right board
     for x in sides: need(any(x in t.lower() for t in held), f"nobody is said to win the {x} board: {held}")
     wins = {w["seat"] for w in s.view()["hand"]["wins"]}; last = msg(); need(("scoop" in last) == (len(wins) == 1), f"at the end it says {last}, winners {len(wins)}"); print(f"     {name} {game}: {held} / {last}", flush=True)
     if game in ("nlhe", "omahabac"):  # in Hands it is a flip on two boards, and both lie there
