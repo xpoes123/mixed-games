@@ -582,7 +582,7 @@ TALES = {
 }
 SEEN = """() => Object.fromEntries([...document.querySelectorAll('.ofc .board3')].map(b => [b.querySelector('header b').textContent, { says: b.querySelector('header').hidden ? null : b.querySelector('header span').textContent, tag: b.querySelector('header em').textContent,
   rows: [...b.querySelectorAll('.row3')].map(r => ({ tags: [...r.querySelectorAll('p b')].map(e => e.textContent), name: r.querySelector('p span')?.textContent ?? '', dim: r.classList.contains('dusk'), lit: r.classList.contains('lit') })) }]))"""
-END = """() => { const e = document.querySelector('.ofc').cloneNode(true); e.querySelectorAll('.chip3').forEach(x => x.remove()); e.querySelectorAll('[class]').forEach(x => x.setAttribute('class', [...x.classList].sort().join(' '))); const say = x => x.nodeType === 3 ? x.data : `<${x.nodeName} ${[...x.attributes].filter(a => a.value || a.name === 'hidden').map(a => `${a.name}=${a.value}`).sort().join(' ')}>${[...x.childNodes].map(say).join('')}`; return [...e.childNodes].map(say).join('\\n'); }"""
+END = """() => { const e = document.querySelector('.ofc').cloneNode(true); e.querySelectorAll('.chip3').forEach(x => x.remove()); e.querySelectorAll('.veil[hidden]').forEach(x => x.replaceChildren()); e.querySelectorAll('[class]').forEach(x => x.setAttribute('class', [...x.classList].sort().join(' '))); const say = x => x.nodeType === 3 ? x.data : `<${x.nodeName} ${[...x.attributes].filter(a => a.value || a.name === 'hidden').map(a => `${a.name}=${a.value}`).sort().join(' ')}>${[...x.childNodes].map(say).join('')}`; return [...e.childNodes].map(say).join('\\n'); }"""
 number = lambda t: int(re.sub(r"[^\d-]", "", t.replace("\u2212", "-")) or 0)
 
 
