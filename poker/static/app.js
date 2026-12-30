@@ -270,6 +270,8 @@ function submit(id, work) {
   };
 }
 
+const limitToo = askToo("the host", $("ask").elements.limit); // off: a limit is for yourself
+$("ask-limit").after(limitToo.node);
 submit("ask", async (f) => {
   if (toWatch) { await post(code, "request", { name: f.name, watch: true, ...(f.note && { note: f.note }) }); return void await asked("watch", f.name); }
   // Nobody here is told whether the table has cents, so the amounts go as what they are and the server brings them into the table's unit.
