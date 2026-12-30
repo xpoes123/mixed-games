@@ -3796,7 +3796,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
                     "house", "house_wait", "side_bets", "bounty_card", "hot_streak", "side", "side_amount", "squids", "rake", "rake_cap", "throws", "sweat", "pay_to_see", "credit", "build", "flips", "openface", "craps", "buy_min", "buy_max", "match", "ofc", "ofc_point", "ofc_jokers", "red_black", "red_black_amount"):
             if key in new:
                 setattr(self, key, new[key])
-        if self.choosing and "pick_seconds" in new:  # also for who is picking now: without a limit they may be who everybody waits for
+        if self.choosing and self.choosing["deadline"] is None and "pick_seconds" in new:  # who picks now without a limit may be who everybody waits for. A time that runs stays
             self.choosing = {**self.choosing, "deadline": self.pick_seconds and now + self.pick_seconds}
         if self.house_next and not self.house or self.ofc_next and self.ofc == "off":
             self.house_next = self.ofc_next = self.chooser = None  # what they chose is not there any more: they are asked again

@@ -270,7 +270,7 @@ def test_to_pick_without_a_limit():
     t = reload(t, NOW + 99999)
     assert t.choosing == {"person": p.id, "deadline": None} and not t.hand
     host(t, "settings", NOW + 99999, pick_seconds=20)
-    assert t.choosing["deadline"] is None
+    assert t.choosing["deadline"] == NOW + 99999 + 20
     choose(t, "plo", NOW + 99999)
     due(t, NOW + 99999)
     assert t.hand.game == "plo"
