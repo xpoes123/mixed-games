@@ -264,6 +264,8 @@ Must take seconds. All three routes keep seat, chips, cards and host role, and s
    Who asks gets the same answer whether anybody here has that name or not, and the page says so little too: it tells what was asked, not what the host sees. Only host and co-host read that nobody here has that name.
    A locked table takes no such request either; a PIN and a move link still work there.
 The page keeps in the browser's own storage, for the last 12 tables: the link's code, the table's title, the person's own name, what they asked for, and what they were told when they left. Never a PIN, a cookie or anything of others.
+It also keeps the settings and the buy-in of the last table it made or hosted, so that Start begins the next one with them in one press. Never the PIN: a table made that way has a host without one.
+Their seat comes back in the same browser or with "Move to another device". Without both, somebody at the table takes over after 24 hours (see "A day without the host"). They can set a PIN in the settings at any time.
 With it the start page asks the server about those tables and offers "Back to your seat" where this cookie still has it. Only a browser with a place at a table is told more than any link tells: the names there, the game and the blinds, which it would see from its seat, never chips or cards.
 When a table is closed only its code (which opens nothing any more), its title and the own name are left, and since when.
 - **Your hands after leaving** (`static/myhands.js`). The hand history is kept in the browser and nowhere else; the server has the last 10 hands of a table and no more. So who left, was removed, signed out by another device, or comes back to the link when the table is

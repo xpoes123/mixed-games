@@ -288,3 +288,13 @@ def test_a_host_without_a_pin(s):
     assert felt["begun"] is False and felt["names"] == [] and felt["used"] > 1e12
     for pin in ("000000", "123456"):
         assert Player(s).http("POST", f"/api/t/{code_}/pin", {"name": "Maya", "pin": pin}).json()["error"] == "not_found"
+
+
+def test_what_the_start_page_keeps_is_what_a_new_table_takes():
+    """static/mine.js KEPT: every setting of a table, or Start would begin with a part of last time. Never the PIN or a name."""
+    import re
+    from poker.server import STATIC
+    from poker.table import NewTable, Settings
+    kept = set(re.findall(r'"(\w+)"', re.search(r"export const KEPT = \[(.*?)\];", (STATIC / "mine.js").read_text(), re.S)[1]))
+    assert kept == set(NewTable.model_fields) & set(Settings.model_fields) - {"cents"} - {k for k, f in Settings.model_fields.items() if f.exclude}
+    assert not kept & {"pin", "name", "only"}
