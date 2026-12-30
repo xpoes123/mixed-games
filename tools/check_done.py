@@ -196,7 +196,8 @@ def check_list(pw, size, base):
         ok or bad.append(what)
 
     def person():
-        g = browser.new_context(viewport={"width": w, "height": h}, has_touch=w < 900, is_mobile=w < 900, device_scale_factor=2 if w < 900 else 1, reduced_motion="reduce").new_page()
+        g = browser.new_context(viewport={"width": w, "height": h}, has_touch=w < 900, is_mobile=w < 900, device_scale_factor=2 if w < 900 else 1, reduced_motion="reduce",
+                                extra_http_headers={"X-Forwarded-For": f"10.0.{w % 250}.{h % 250}"}).new_page()  # new tables are counted per address
         g.set_default_timeout(20000)
         g.on("pageerror", lambda e: errs.append(str(e)[:200]))
         g.goto(base)

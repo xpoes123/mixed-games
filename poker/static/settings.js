@@ -232,7 +232,7 @@ export function settingsView(send, now, go, keysOpen) {
   // ----- the lines of the host -----
   const play = button("", (e) => cmd(now().table.status === "playing" ? "pause" : "start")(e), "btn wide");
   const lastOn = (s) => !!s.last_round && !s.last_round.over;
-  const round = button("", (e) => cmd("last_round", { on: !lastOn(now()) })(e), "btn wide"), end = button("", (e) => (now().done ? cmd("finish", { on: false })(e) : can("close") ? closeHere(send, now()) : askEnd(send, now())), "btn wide"), ends = el("div", { class: "pair" }, round, end), controls = el("div", {}, play, ends);
+  const round = button("", (e) => cmd("last_round", { on: !lastOn(now()) })(e), "btn wide"), end = button("", (e) => (now().done ? cmd("finish", { on: false })(e) : now().you.can.includes("close") ? closeHere(send, now()) : askEnd(send, now())), "btn wide"), ends = el("div", { class: "pair" }, round, end), controls = el("div", {}, play, ends);
   const line = Object.fromEntries(Object.entries(PAGES).map(([id, [label]]) => [id, row(label, () => open(id))]));
   line.games = row("Games tonight", () => go("games", true));
   /** One key of the settings as a switch. `sure`: a question first, before it goes off. */
