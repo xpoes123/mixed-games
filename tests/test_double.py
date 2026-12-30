@@ -231,8 +231,7 @@ def test_which_games_can():
     for game in set(READY) - DOUBLE | {"lhe"}:
         with pytest.raises(ValueError):
             Hand.new("h", game, [(1, 100), (2, 100)], 1, Stakes(), double=True)
-    with pytest.raises(ValueError, match="bad double"):
-        Hand.new("h", "plo", [(1, 100), (2, 100)], 1, Stakes(), flip=5, double=True)
+    assert Hand.new("h", "plo", [(1, 100), (2, 100)], 1, Stakes(), flip=5, double=True).double  # see test_flip_double.py
     assert all(SEATS[g] >= 6 for g in DOUBLE)
 
 
