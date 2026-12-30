@@ -190,6 +190,15 @@ def new_table(pw, size, out):
     p._file(late[0])
     g.wait_for_selector("#create .kinds2 input", state="attached")
     p.need(name("Random").locator("xpath=ancestor::label").locator("input").is_checked() and chosen()[0] == "mixed", "a late list of presets throws away what was set")
+    # What the start page uses to begin with the settings of the last table: they come back as they were, own games and all, and a press leaves them.
+    got = g.evaluate("""async ([mine]) => {
+      const { presetPick } = await import("/static/presets.js"), { gamesForm } = await import("/static/panel.js"), { el } = await import("/static/panel.js");
+      const kind = presetPick(gamesForm("x-", el("input", { value: "10" })), () => kind.tidy()); kind.load(mine); await kind.ready; kind.tidy();
+      const out = { same: kind.settings, id: kind.id, called: kind.called ?? null, lines: kind.lines.innerText || kind.lines.textContent, wrong: kind.wrong };
+      kind.set("plo_normal"); return { ...out, plo: kind.settings, name: kind.called, home: (kind.set("mixed_home"), kind.called), none: kind.lines.hidden };
+    }""", [mine := {**PRESETS["mixed_home"]["settings"], "games": ["plo", "h2-9", "nlhe"], "straddle": True, "bounty_card": 20, "act_seconds": 45, "rotate_every": 3, "run_twice": "off", "choice": "orbit", "bomb": 7.5}])
+    p.need(got["same"] == mine and not got["id"] and got["called"] is None and not got["wrong"], f"last time's settings come back as {got}")
+    p.need({k: got["plo"][k] for k in PRESETS["plo_normal"]["settings"]} == PRESETS["plo_normal"]["settings"] and got["name"] == "PLO" and got["home"] == "Mixed games, home game", f"after a press: {got}")
     p.errs = [e for e in p.errs if "WebSocket" not in e]
     return p.end()
 

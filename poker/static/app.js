@@ -291,7 +291,7 @@ submit("create", async (f) => {
   if (cents && Number.isNaN(small + big)) return "Type the blinds like 0.10 and 0.20.";
   if (big > MOST) return "That big blind is too big.";
   if (!(small > 0 && big >= small)) return "The small blind cannot be bigger than the big blind.";
-  if (games.wrong) return games.wrong;
+  if (kinds.wrong) return kinds.wrong;
   if (limits.wrong) return limits.wrong;
   if (stack < limits.value.buy_min || limits.value.buy_max && stack > limits.value.buy_max) return "The buy-in is outside the limits you set.";
   const made = await createTable({ title: f.title, name: f.name, stack, pin: f.pin, roll: "off", ...kinds.settings, ...limits.value, ...(games.choice === "random" && { rotate_every: 1, draw: games.draw, even: games.even }),
