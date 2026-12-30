@@ -1066,7 +1066,7 @@ def fits(a):
         for k, tab in (("p", "players"), ("l", "ledger"), ("a", "games"), ("t", "chat"), ("e", "log"), ("s", "settings")):
             key(k); look(tab, "#panel", 5)
             if tab == "players":
-                g.locator("#panel .person button.small").nth(1).click(); look("manage a player", "#panel", 8); g.locator("#panel .tools:not([hidden]) button", has_text="Set chips").first.click(); look("set chips", "dialog[open]", 3); key("Escape"); g.wait_for_timeout(150)
+                g.locator("#panel .person button.small").nth(1).click(); look("manage a player", "#panel", 8); g.locator("#panel .tools:not([hidden]) button", has_text="Chips").first.click(); look("chips", "dialog[open]", 3); key("Escape"); g.wait_for_timeout(150)
             if tab == "settings":
                 for part in ("You", "Host"):
                     p.setting(part=part); look(f"settings {part}", "#panel", 5)

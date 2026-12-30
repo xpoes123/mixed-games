@@ -446,7 +446,8 @@ export function askPick(send, now) {
   }
   draw();
   const d = dialog("Your next game", el("div", { class: "ahead" }, el("p", {}, "Nobody sees it before you get the button."), row, list.node, list.told, what, extra, small, every,
-    button("Rules", () => showRules({ open: !pick || pick.game === RANDOM ? t.game : pick.game, ...rulesOf(now()) }), "btn wide")));
+    button("Rules", () => showRules({ open: !pick || pick.game === RANDOM ? t.game : pick.game, ...rulesOf(now()) }), "btn wide"),
+    toBlinds && now().you.can.includes("settings") && button("Change blinds", () => { d.close(); toBlinds(); }, "link"))); // beside the title, and last for the keys
   d.classList.add("menu");
   addEventListener("stars", draw);
   d.addEventListener("close", () => { removeEventListener("stars", draw); if (soon) set(put)(); });
@@ -651,6 +652,7 @@ function askPaid(now, send) {
   });
 }
 let drawSettle = null; // while it is open
+let toBlinds = null; // the host's way there, from the name of the game on the table
 export const redrawSettle = () => drawSettle?.(); // for a page without the panel
 export function showSettle(now, send) {
   let shape;
@@ -684,8 +686,8 @@ export function mountPanel(root, { send, code, keys }) {
   let state, tab = "players", seenChat = null, seenWishes = 0, shut = true, seals = "";
   const now = () => state;
   const views = {
-    players: playersView(send, code, now, () => open("log")), ledger: ledgerView(send, now, () => open("log")), games: gamesTab(send, now, () => { open("settings"); views.settings.open("extras"); }),
-    settings: settingsView(send, now, (id) => open(id), keys), chat: chatView(send), log: logView(),
+    players: playersView(send, code, now, () => open("log")), ledger: ledgerView(send, now, () => open("log")), games: gamesTab(send, now, (what) => { const at = views.games.node.scrollTop; open("settings"); views.settings.visit(what, () => { open("games"); views.games.node.scrollTop = at; }); }),
+    settings: settingsView(send, now, (id, list) => { open(id); if (list) views.games.list(); }, keys), chat: chatView(send), log: logView(),
   };
   const tabs = {};
   const bar = el("div", { role: "tablist", class: "tabs", "aria-label": "Table panel" }, TABS.map(([id, label, key]) =>
@@ -698,7 +700,8 @@ export function mountPanel(root, { send, code, keys }) {
     open(list[(i + step + list.length) % list.length][0]);
     tabs[tab].focus();
   };
-  const back = button("Your turn. Back to the table", () => close(), "btn white turn");
+  toBlinds = () => { open("settings"); views.settings.open("blinds"); };
+  const back = button("Your turn. Back to the table", () => close(), "btn white turn"); // beside the panel, where a press closes it anyway: it comes in the middle of whatever is done here, so nothing may move
   const grip = el("div", { class: "grip" }), name = el("h2");
   const up = button("Back", () => open("ledger"), "goback"); // from the log
   const shutter = button("", () => close(), "icon");
@@ -776,13 +779,15 @@ export function mountPanel(root, { send, code, keys }) {
     },
     update(next) { state = next; setCents(next.table.cents); skew = next.now - Date.now(); draw(); drawSettle?.(); },
     settle: () => showSettle(now, send),
+    /** The host's tools for one person. */
+    manage(id, key) { open("players"); views.players.unfold(id, key); },
     open, close, unread,
     /** The last lines were read elsewhere. */
     read() { seenChat = state?.chat.at(-1)?.at || seenChat; draw(); },
     toggle(id) { if (!shut && tab === id) close(); else open(id); },
     get tab() { return shut ? null : tab; },
     setSeals(line) { seals = line; if (tab === "log") draw(); },
-    destroy() { views.settings.destroy(); root.replaceChildren(); root.classList.remove("open"); shut = true; },
+    destroy() { toBlinds = null; views.settings.destroy(); root.replaceChildren(); root.classList.remove("open"); shut = true; },
   };
 }
 
@@ -806,6 +811,11 @@ function quickRow(send, code, now) {
     leave.title = s.you.watching ? "Stop watching" : "Leave table";
   } };
 }
+
+/** Is somebody in the hand or round that runs? Their chips change when it is over. */
+const playing = (s, id) => midway(s) && (s.hand || s.house || s.ofc).players.some((p) => p.person === id);
+/** What the host gave somebody and is not there yet. */
+const chipsNext = (x) => x && `${[x.set !== null && num(x.set), x.add > 0 && `+${num(x.add)}`].filter(Boolean).join(" ")} next hand`;
 
 function playersView(send, code, now, log) {
   const waiting = el("div", { class: "rows" }), people = el("div", { class: "rows" });
@@ -900,6 +910,24 @@ function playersView(send, code, now, log) {
     };
   }
 
+  /** Adding is what is wanted most, so it comes first. A total is for putting something right. */
+  function askChips(p) {
+    const waits = now().chips_next?.find((x) => x.person === p.id), you = p.id === now().you.id, who = you ? "You" : p.name;
+    const kinds = [["add", "Add"], ["set", "Set to"]].map(([value, label]) => [el("input", { type: "radio", name: "chips-how", value, checked: value === "add", onchange: () => { input.value = num(add() ? usualStack(now()) : p.stack); d.querySelector(".pair .white").textContent = add() ? "Add" : "Set"; input.select(); } }), label]), add = () => kinds[0][0].checked;
+    const input = el("input", { ...CHIPS, value: num(usualStack(now())), "aria-label": "Chips" });
+    const undo = waits && el("p", { class: "note" }, `${chipsNext(waits)}. `, button("Take it back", async (e) => { if (await run(send("add_stack", { person: p.id, amount: null }), e.currentTarget)) d.close(); }, "link"));
+    const d = ask({ title: you ? "Your chips" : `${p.name}'s chips`, ok: "Add", fields: [el("div", { class: "seg", role: "group", "aria-label": "Add or set" }, kinds.map(([r, label]) => el("label", {}, r, el("span", {}, label)))), input, undo].filter(Boolean),
+      onOk: async () => {
+        const n = amount(input.value), more = add();
+        if (!(n >= (more ? 1 : 0) && n <= MOST)) throw say(chipsSay());
+        const later = playing(now(), p.id), had = now().people.find((x) => x.id === p.id)?.stack ?? 0;
+        try { await send(more ? "add_stack" : "set_stack", { person: p.id, ...(more ? { amount: n } : { stack: n }) }); } catch (e) { throw e.message === "own_limit" && !you ? say(`That is past the limit ${p.name} set. Only they can change it.`) : e; }
+        toast(more && later ? `${who} ${you ? "get" : "gets"} ${num(n)} after this hand.` : `${who} ${you ? "have" : "has"} ${num(more ? had + n : n)} ${later ? "after this hand" : "now"}.`);
+      } });
+    input.focus(); input.select(); // not the first of the two choices
+  }
+  const rows = new Map();
+
   function person(first) {
     let p = first;
     const name = el("b"), tags = el("small"), stack = el("span", { class: "num" });
@@ -908,16 +936,7 @@ function playersView(send, code, now, log) {
     const unlock = act("Unlock PIN", (e) => run(send("unlock_pin", { person: p.id }), e.currentTarget, "PIN unlocked."));
     const sit = act("", (e) => run(send(p.sitting_out ? "put_in" : "put_out", { person: p.id }), e.currentTarget));
     const tools = el("div", { class: "tools", hidden: true }, sit,
-      act("Set chips", () => {
-        const input = el("input", { ...CHIPS, value: num(p.stack) });
-        ask({ title: `Set ${p.name}'s chips`, ok: "Set", fields: [field("Chips", input)],
-          body: "It counts as chips bought or handed back, and waits for the end of the hand.",
-          onOk: async () => {
-            const n = amount(input.value);
-            if (!(n >= 0 && n <= MOST)) throw say(chipsSay());
-            await send("set_stack", { person: p.id, stack: n });
-          } });
-      }),
+      act("Chips", () => askChips(p)),
       act("Credit line", () => {
         const s = now(), had = s.credits?.find((x) => x.person === p.id)?.limit, input = el("input", { ...CHIPS, required: false, placeholder: s.table.credit ? num(s.table.credit) : "None", value: had ? num(had) : "" });
         ask({ title: `Credit line for ${p.name}`, ok: "Save", fields: [field("Chips", input, s.table.credit ? `Empty: ${num(s.table.credit)}, like everybody.` : "Empty: you are asked every time.")],
@@ -935,35 +954,40 @@ function playersView(send, code, now, log) {
       act("Remove", () => ask({ title: `Remove ${p.name}?`, ok: "Remove", danger: true,
         body: "They lose the seat. They can ask again after 5 minutes.", onOk: () => send("kick", { person: p.id }) }), "btn redtext"));
     const phone = el("span", { class: "phone", role: "img", "aria-label": "On a phone", title: "On a phone" }, icon("phone"));
-    const more = button("", () => { tools.hidden = !tools.hidden; more.setAttribute("aria-expanded", !tools.hidden); }, "icon small unfold");
+    const fold = (shut) => { tools.hidden = shut; more.setAttribute("aria-expanded", !shut); }, more = button("", () => fold(!tools.hidden), "icon small unfold");
     more.setAttribute("aria-expanded", "false");
     const face = pic(null), noPic = act("Remove picture", (e) => run(send("unpicture", { person: p.id }), e.currentTarget));
     tools.append(noPic);
     const eyeBtn = el("button", { type: "button", class: "mutes", onclick: () => { const on = !isHidden(p.id); hide(p.id, on); paint(); setPic(face, picOf(p)); toast(on ? `${p.name}'s emotes, throws and picture are hidden for you.` : `${p.name}'s emotes, throws and picture are back.`); } }, icon("eye"), icon("noeye"));
     const paint = () => { const on = isHidden(p.id); eyeBtn.setAttribute("aria-pressed", String(on)); eyeBtn.title = `${on ? "Show" : "Hide"} emotes, throws and picture`; eyeBtn.setAttribute("aria-label", `Hide ${p.name}'s emotes, throws and picture`); };
-    return {
-      node: el("div", { class: "person" }, el("div", { class: "line" }, face, el("div", { class: "who" }, name, phone, tags), stack, eyeBtn, more), tools),
+    // The whole line opens it. The arrow is the button for keys and screen readers.
+    const top = el("div", { class: "line", onclick: (e) => { if (!more.hidden && !e.target.closest("button")) more.click(); } }, face, el("div", { class: "who" }, name, phone, tags), stack, eyeBtn, more);
+    const row = {
+      node: el("div", { class: "person" }, top, tools),
+      unfold(key) { if (more.hidden) return; fold(false); row.node.scrollIntoView({ block: "nearest" }); if (key) more.focus({ preventScroll: true }); },
       set(next) {
         p = next;
         const s = now(), self = p.id === s.you.id, locked = (s.pin_locked || []).includes(p.id);
         text(name, p.name);
         text(tags, [self && "You", p.bot && "Bot", p.id === s.table.host && "Host", p.id === s.table.cohost && "Co-host", p.left && "Left",
-          !p.left && !p.connected && "Offline", p.away ? "Away" : p.sitting_out && "Sitting out", locked && "PIN locked"].filter(Boolean).join(", "));
+          !p.left && !p.connected && "Offline", p.away ? "Away" : p.sitting_out && "Sitting out", locked && "PIN locked", chipsNext(s.chips_next?.find((x) => x.person === p.id))].filter(Boolean).join(", "));
         phone.hidden = !s.phones?.includes(p.id);
         setPic(face, picOf(p));
         eyeBtn.hidden = self || p.left || !s.table.throws; paint();
         text(stack, num(p.stack));
         const all = s.you.can.includes("set_stack"), can = (all || s.you.can.includes("put_out") && !self) && !p.left && !s.table.practice; // a stand-in can only sit people out
-        more.hidden = !can;
+        more.hidden = !can; top.classList.toggle("unfolds", can);
         more.setAttribute("aria-label", `Manage ${p.name}`);
-        if (!can) tools.hidden = true;
-        [...tools.children].forEach((b, i) => { b.hidden = i > 1 && self || i > 0 && !all || i === 0 && self; }); // Set chips is also for yourself
+        if (!can) fold(true);
+        [...tools.children].forEach((b, i) => { b.hidden = i > 1 && self || i > 0 && !all || i === 0 && self; }); // Chips are also for yourself
         unlock.hidden = !locked;
         noPic.hidden = !all || self || !p.picture;
         text(sit, p.sitting_out ? "Deal in" : "Sit out next hand");
         text(cohost, p.id === s.table.cohost ? "Remove co-host" : "Make co-host");
       },
     };
+    rows.set(p.id, row);
+    return row;
   }
   function watcher(first) {
     let w = first;
@@ -1000,6 +1024,8 @@ function playersView(send, code, now, log) {
   }
   return {
     node,
+    /** The tools of one person, open and in sight. */
+    unfold(id, key) { rows.get(id)?.unfold(key); },
     update(s) {
       text(lineHead, `Waiting: ${s.waitlist.length}`);
       lineHead.hidden = !s.waitlist.length;
@@ -1214,7 +1240,7 @@ export function gamesForm(prefix, big, every) {
   bomb.onchange = () => { sizes(); if (!own.hidden) own.focus(); };
   const house = el("input", { type: "checkbox" }), houseField = field("", null);
   houseField.className = "check";
-  houseField.replaceChildren(house, "The button may be the bank for blackjack or baccarat");
+  houseField.replaceChildren(house, "The button may be the bank for blackjack or baccarat, and sets the max bet");
   const chip = (input, label, title) => el("label", { title }, input, el("span", {}, label));
   // One box for a family of games, and one for each game in it.
   const whichOf = (e) => (e.what === "Cards" ? `Cards in ${e.name}` : `${e.name} ${e.what.toLowerCase()}`);
@@ -1317,8 +1343,8 @@ export function askSide(send, now, terms) {
 }
 const sideText = (s, x, mine) => sideWords(x, { players: s.people.filter((p) => !p.left && !p.sitting_out && p.stack).length, over: mine.over, limit: s.you.limit }).slice(SIDE[x.game].length + 2).replace(/^./, (c) => c.toUpperCase());
 
-/** In a side game or not. It can be changed here at any time, and counts from the next round. */
-export function sideRow(send, now, terms) {
+/** In a side game or not. It can be changed here at any time, and counts from the next round. `open`: the host's way to its setting. */
+export function sideRow(send, now, terms, open) {
   const about = el("small"), radios = [[true, "In"], [false, "Not in"]].map(([ok, label]) => [el("input", { type: "radio", name: `side-${terms}`, onchange: async () => { await run(send("side_answer", { terms, ok })); set(now().you.sides.find((x) => x.terms === terms) || {}); } }), ok, label]);
   const name = document.createTextNode(""), seg = el("div", { class: "seg", role: "group" }, radios.map(([r, , label]) => el("label", {}, r, el("span", {}, label)))), set = (mine) => {
     const s = now(), x = s.sides.asked.find((g) => g.terms === terms); if (!x) return;
@@ -1328,7 +1354,7 @@ export function sideRow(send, now, terms) {
     text(about, `${sideText(s, x, mine)} ${
       x.later ? "It starts after this round, once everybody is in." : !on ? "It starts once everybody is in." : mine.answer === false ? `It stops for everybody after this ${round ? "round" : "hand"}.` : ""}`.trim());
   };
-  return { node: el("div", { class: "extra" }, el("div", { class: "set about" }, el("b", {}, name, about)), seg), set };
+  return { node: el("div", { class: "extra" }, open ? el("button", { type: "button", class: "set go about", onclick: open }, el("b", {}, name, about)) : el("div", { class: "set about" }, el("b", {}, name, about)), seg), set };
 }
 
 /** A one-time link and its QR code. The secret lives in this closure and the picture, nowhere else. */

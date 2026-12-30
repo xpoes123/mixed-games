@@ -18,7 +18,7 @@ CARD = re.compile(r"(?:[2-9TJQKA][cdhs]|X[12])")  # X1 and X2: the jokers of ope
 HEX32, HEX64 = re.compile(r"[0-9a-f]{32}"), re.compile(r"[0-9a-f]{64}")
 ALLOWED_KEYS = {
     "state": {"boot", "release", "updating", "last_round", "done", "payments", "news", "turn_id", "flip", "flip_next", "flip_by", "rabbit", "run_twice", "choosing", "rebuy_wait", "bid", "ledger", "rebuys", "bankrolls", "sweats", "type", "version", "now", "table", "you", "people", "watchers", "hand", "legal", "timer", "shown", "next_hand_at", "chat", "pays", "round", "squid", "winner", "sides", "streak", "house", "house_past",
-              "history", "log", "peel", "requests", "pin_locked", "merged", "phones", "credits", "sides_said", "comes_back", "next_settings", "passing", "menu", "docket", "likes", "see", "sells", "waitlist", "full", "ofc", "ofc_past", "fantasyland", "openface", "red_black", "craps"},
+              "history", "log", "peel", "requests", "pin_locked", "merged", "phones", "credits", "sides_said", "comes_back", "next_settings", "chips_next", "passing", "menu", "docket", "likes", "see", "sells", "waitlist", "full", "ofc", "ofc_past", "fantasyland", "openface", "red_black", "craps"},
     "hand": {"hand", "game", "name", "button", "turn", "to_act", "done", "street", "pot", "pots", "board", "boards", "players", "wins",
              "seals", "log", "kind", "roll", "bomb", "double", "rake", "each", "bounty_card", "auction", "dice", "by_dice", "places"},
     "by_dice": {"kind", "seals", "thrown"}, "by_die": {"seat", "n", "i", "salt"},
@@ -52,7 +52,7 @@ ALLOWED_KEYS = {
     "bankroll": {"person", "name", "limit", "at"},
     "rebuy": {"person", "name", "amount", "at", "approved", "limit", "match", "outside"},
 }
-PLAYERS_ONLY = {"bid", "rebuys", "bankrolls", "legal", "requests", "pin_locked", "merged", "phones", "credits", "sides_said", "comes_back", "docket", "likes", "next_settings"}  # of "state": never sent to somebody who watches
+PLAYERS_ONLY = {"bid", "rebuys", "bankrolls", "legal", "requests", "pin_locked", "merged", "phones", "credits", "sides_said", "comes_back", "docket", "likes", "next_settings", "chips_next"}  # of "state": never sent to somebody who watches
 
 
 def two_boards(deals):
@@ -678,7 +678,7 @@ def blind_rows(h):
 def neutral(state, seat):
     """What is left after removing everything that is meant to differ between viewers."""
     s = json.loads(json.dumps(state))
-    for key in ("version", "now", "you", "bid", "legal", "requests", "pin_locked", "merged", "phones", "credits", "sides_said", "comes_back", "docket", "likes", "next_settings"):
+    for key in ("version", "now", "you", "bid", "legal", "requests", "pin_locked", "merged", "phones", "credits", "sides_said", "comes_back", "docket", "likes", "next_settings", "chips_next"):
         s.pop(key, None)
     (s["run_twice"] or {}).pop("yours", None)
     for key in ("no", "yours"):

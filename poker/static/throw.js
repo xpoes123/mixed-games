@@ -74,8 +74,8 @@ const MOVES = {
   rise: (e, dx, dy, i) => [[{ ...t("translate(0,30px) scale(.2)"), opacity: 0 }, { ...t("translate(0,0) scale(1)"), opacity: 1, offset: .4 }, { ...t("translate(0,-34px) scale(.9)"), opacity: 0 }], 1050, i * 80],
 };
 
-/** table: the element the table is in. busy(): the page still shows how a hand ends. react(): your own seat was tapped. flip(id): ask about a flip for their stack. allIn(): who is all in while cards are to come. */
-export function mountThrows(root, table, { send, busy, react, flip, match, allIn = () => [] }) {
+/** table: the element the table is in. busy(): the page still shows how a hand ends. react(): your own seat was tapped. flip(id): ask about a flip for their stack. manage(id): the host's tools for them. allIn(): who is all in while cards are to come. */
+export function mountThrows(root, table, { send, busy, react, flip, match, manage, allIn = () => [] }) {
   const stage = table.querySelector(".stage"), seats = [...table.querySelectorAll(".seat")];
   let state = null, aim = null, flying = 0, asking = 0; // asking: since when the question is up, 0 when it is not
   const layer = el("div", { class: "throws", "aria-hidden": "true" }), there = el("div", { class: "throws there", "aria-hidden": "true" }); // what flies, and what has landed: over the plates, under open cards
@@ -86,6 +86,7 @@ export function mountThrows(root, table, { send, busy, react, flip, match, allIn
   const flippable = (p) => !!state && !!flip && !state.flip_by && !state.you.flip_wait && state.you.can.includes("flip_start") && flipStacks(state).some((x) => x.id === p.id);
   const askable = (p) => !!state && !!match && mayAsk(state, p);
   const lucky = (p) => !!state?.table.throws && !state.you.watching && allIn().includes(p.id);
+  const managed = () => !!state && !!manage && !state.table.practice && ["set_stack", "put_out"].some((c) => state.you.can.includes(c)); // what there is to do under Players
   /** May I show this person my cards: I am still in, nobody sees them yet, and they have folded. The server checks it all again. */
   function showable(p) {
     const h = state?.hand, of = (id) => h.players.find((x) => x.person === id);
@@ -93,14 +94,14 @@ export function mountThrows(root, table, { send, busy, react, flip, match, allIn
     const me = of(state.you.id), they = of(p.id);
     return !!me && !me.folded && !me.shown && !!they?.folded && !state.sweats.some((x) => x.from === state.you.id && x.to === p.id);
   }
-  const others = () => state && !state.ofc /* there the plates are away */ ? state.people.filter((p) => !p.left && p.id !== state.you.id && (throwing() || showable(p) || flippable(p) || askable(p) || lucky(p))).sort((a, b) => (a.seat - state.you.seat + 6) % 6 - (b.seat - state.you.seat + 6) % 6) : [];
+  const others = () => state && !state.ofc /* there the plates are away */ ? state.people.filter((p) => !p.left && p.id !== state.you.id && (throwing() || showable(p) || flippable(p) || askable(p) || lucky(p) || managed())).sort((a, b) => (a.seat - (state.you.seat ?? 0) + 6) % 6 - (b.seat - (state.you.seat ?? 0) + 6) % 6) : [];
 
   /* ---------- a seat to tap, and the choice ---------- */
   const still = (e) => e.preventDefault(); // no focus: the keys stay with the table
   const spots = seats.map((seat, i) => {
     const b = el("button", { type: "button", class: "spot", tabindex: "-1", hidden: true, onmousedown: still, onclick: () => {
       const who = state.people.find((p) => p.seat === i);
-      if (who?.id === state.you.id) { open(null); react(); } else if (who && lucky(who) && !throwing() && !flippable(who) && !askable(who)) wish(who.id); else if (who) open(aim === who.id ? null : who.id);
+      if (who?.id === state.you.id) { open(null); react(); } else if (who && lucky(who) && !throwing() && !flippable(who) && !askable(who) && !managed()) wish(who.id); else if (who && managed() && !lucky(who) && !throwing() && !showable(who) && !flippable(who) && !askable(who)) manage(who.id); else if (who) open(aim === who.id ? null : who.id);
     } });
     seat.append(b);
     return b;
@@ -120,7 +121,8 @@ export function mountThrows(root, table, { send, busy, react, flip, match, allIn
   const asked = el("b"), yes = btn("btn white", () => reveal(), "Show cards", el("kbd", {}, "\u21b5")), ask = el("div", { class: "asks" }, el("p", {}, asked, el("small", {}, "Only they see them, until this hand is over. You can't take it back.")), el("div", {}, btn("btn", () => question(false), "Back"), yes));
   const stack = el("button", { type: "button", class: "stack", onmousedown: still, onclick: () => { const id = aim; open(null); flip(id); } }, "Flip for this stack", el("kbd", {}, "\u21e7F"));
   const face = btn("stack face", () => { const id = aim; open(null); match(id); }, "Challenge to open-face");
-  const box = el("section", { class: "aim", hidden: true }, el("div", {}, offer, luckBox, at, things, ask, stack, face));
+  const tools = btn("manage", (e) => { const id = aim; open(null); manage(id, !e.detail); }, el("span"), el("kbd", {}, "M"));
+  const box = el("section", { class: "aim", hidden: true }, el("div", {}, offer, luckBox, at, things, ask, stack, face, tools));
   root.append(box);
   const away = (e) => { if (aim && !box.contains(e.target) && !e.target.closest?.(".spot")) open(null); };
   const moved = () => open(null);
@@ -131,10 +133,10 @@ export function mountThrows(root, table, { send, busy, react, flip, match, allIn
     const who = on && state.people.find((p) => p.id === aim);
     if (on && !(who && showable(who))) return;
     const whom = state.people.find((p) => p.id === aim);
-    if (!on && asking && !throwing() && !flippable(whom) && !askable(whom)) return open(null);
+    if (!on && asking && !throwing() && !flippable(whom) && !askable(whom) && !managed()) return open(null);
     asking = on ? performance.now() : 0;
     asked.textContent = on ? `Show ${who.name} your cards?` : "";
-    ask.hidden = !on; luckBox.hidden = on || !lucky(whom); offer.hidden = on || !showable(whom); stack.hidden = on || !flippable(whom); face.hidden = on || !askable(whom); at.hidden = things.hidden = on || !throwing();
+    ask.hidden = !on; luckBox.hidden = on || !lucky(whom); offer.hidden = on || !showable(whom); stack.hidden = on || !flippable(whom); face.hidden = on || !askable(whom); at.hidden = things.hidden = on || !throwing(); tools.hidden = on || !managed();
   }
   function reveal() {
     if (!asking || performance.now() - asking < 400) return;
@@ -148,22 +150,24 @@ export function mountThrows(root, table, { send, busy, react, flip, match, allIn
     seats.forEach((s, i) => s.classList.toggle("aimed", who?.seat === i));
     if (!who) { if (box.contains(document.activeElement)) document.activeElement.blur(); return; }
     title.textContent = who.name;
-    showTo.textContent = `Show ${who.name} my cards`; luckTo.textContent = `Good luck, ${who.name}`;
+    showTo.textContent = `Show ${who.name} my cards`; luckTo.textContent = `Good luck, ${who.name}`; tools.firstChild.textContent = `Manage ${who.name}`;
     box.setAttribute("aria-label", words(who));
-    stack.disabled = face.disabled = false; question(!throwing() && !flippable(who) && !askable(who) && !lucky(who)); put(); // when there is nothing else here the tap can only have meant this
+    stack.disabled = face.disabled = false; question(!throwing() && !flippable(who) && !askable(who) && !lucky(who) && !managed()); put(); // when there is nothing else here the tap can only have meant this
   }
-  const words = (who) => { const all = [lucky(who) && `Wish ${who.name} good luck`, showable(who) && `Show ${who.name} your cards`, throwing() && `Throw something at ${who.name}`, flippable(who) && `Flip for ${who.name}'s stack`, askable(who) && `Challenge ${who.name} to open-face`].filter(Boolean).join(", or "); return all.replace(/, or (.)/g, (_, c) => `, or ${c.toLowerCase()}`); };
+  const words = (who) => { const all = [lucky(who) && `Wish ${who.name} good luck`, showable(who) && `Show ${who.name} your cards`, throwing() && `Throw something at ${who.name}`, flippable(who) && `Flip for ${who.name}'s stack`, askable(who) && `Challenge ${who.name} to open-face`, managed() && `Manage ${who.name}`].filter(Boolean).join(", or "); return all.replace(/, or (.)/g, (_, c) => `, or ${c.toLowerCase()}`); };
   /** Beside the seat, where it lies on the least that has to be read, and never on the buttons. */
   function put() {
     const p = seats[state.people.find((x) => x.id === aim).seat].querySelector(".plate").getBoundingClientRect(), b = box.getBoundingClientRect(), gap = 10;
     const floor = table.querySelector(".made").getBoundingClientRect().top - 4, fit = (v, lo, hi) => Math.max(lo, Math.min(hi, v)), mid = p.left + p.width / 2 - b.width / 2, side = p.top + p.height / 2 - b.height / 2;
     const taken = [...stage.querySelectorAll(".card,.chips svg,.amt,.plate,.pot:not(.off),.total span,.cap b")].map((e) => [e.getBoundingClientRect(), e.matches(".mine") ? 6 : e.matches(".plate,.amt") ? 3 : 1]);
-    const own = Math.min(...[...stage.querySelectorAll(".card.mine")].map((e) => e.getBoundingClientRect().top), floor) - 4 - b.height; // beside the seat, but above your cards
-    const ways = [[mid, p.bottom + gap], [mid, p.top - gap - b.height], [p.right + gap, side], [p.left - gap - b.width, side], [p.right + gap, own], [p.left - gap - b.width, own]].map(([x, y]) => {
+    const mine = [...stage.querySelectorAll(".card.mine")].map((e) => e.getBoundingClientRect()), own = Math.min(...mine.map((r) => r.top), floor) - 4 - b.height; // beside the seat, but above your cards
+    const past = mine.length ? [[Math.max(...mine.map((r) => r.right)) + 8, side], [Math.min(...mine.map((r) => r.left)) - 8 - b.width, side]] : []; // or beside your cards, where a phone on its side has no room above them
+    const ways = [[mid, p.bottom + gap], [mid, p.top - gap - b.height], [p.right + gap, side], [p.left - gap - b.width, side], [p.right + gap, own], [p.left - gap - b.width, own]];
+    const rate = ([x, y]) => {
       const l = fit(x, 8, innerWidth - 8 - b.width), o = fit(y, 52, floor - b.height), over = (r) => Math.max(0, Math.min(r.right, l + b.width) - Math.max(r.left, l)) * Math.max(0, Math.min(r.bottom, o + b.height) - Math.max(r.top, o));
-      return [taken.reduce((n, [r, k]) => n + over(r) * k, over(p) * 20), l, o];
-    }).sort((x, y) => x[0] - y[0]);
-    box.style.left = `${ways[0][1]}px`; box.style.top = `${ways[0][2]}px`;
+      return [taken.reduce((n, [r, k]) => n + over(r) * k, over(p) * 20), l, o, mine.some((r) => over(r) && o + b.height > r.top + r.height / 2)];
+    }, best = (list) => list.map(rate).sort((x, y) => x[0] - y[0])[0], near = best(ways), [, left, top] = near[3] ? best([...ways, ...past]) : near;
+    box.style.left = `${left}px`; box.style.top = `${top}px`;
   }
 
   /* ---------- on the way, and there ---------- */
@@ -226,6 +230,7 @@ export function mountThrows(root, table, { send, busy, react, flip, match, allIn
     else if (aim && !offer.hidden) offer.disabled = !showable(who);
     if (aim && !stack.hidden) stack.disabled = !flippable(who);
     if (aim && !face.hidden) face.disabled = !askable(who);
+    if (aim && !tools.hidden) tools.disabled = !managed();
   }
   const quiet = onLook((k) => { if (k !== "throws") return; if (!cfg.throws) { layer.replaceChildren(); there.replaceChildren(); table.querySelectorAll(".mess").forEach((e) => e.remove()); } spotsNow(); });
 
@@ -258,6 +263,7 @@ export function mountThrows(root, table, { send, busy, react, flip, match, allIn
       else if (step) { const on = asking; open(L.at((i + step + L.length) % L.length).id); if (on) { question(true); put(); } }
       else if (asking) { if (e.key === "Enter") reveal(); else if (!pick[e.key - 1]) return false; }
       else if (e.key === "Enter" && !luckBox.hidden) luck.click();
+      else if (e.key.toLowerCase() === "m" && !tools.hidden) tools.click();
       else if (pick[e.key - 1] && throwing()) pick[e.key - 1].click();
       else return false;
       return true;

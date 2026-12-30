@@ -278,6 +278,7 @@ nav [aria-expanded=true] { color: #fff; background: var(--surface); }
     & #notices { margin-bottom: var(--low); }
     & .notice { width: min(200px, 50% - 208px); margin: 0 0 0 6px; padding: 5px 6px; gap: 3px; font-size: 12px; line-height: 15px; }
     & .notice p { -webkit-line-clamp: 2; } & .notice.first { display: block; margin-bottom: -14px; line-height: 13px; font-size: 11.5px; } & .notice.first p { display: inline; } & .notice.first p + p::before { content: " "; } & .notice .btn { height: 32px; font-size: 12px; line-height: 14px; }
+    & .notice[id^=n-said-] .picknext { border-width: 0; min-height: 32px; } /* no higher than its buttons, or it lies on the plate above */
     & .notice[id^=n-side-] { flex-direction: row; align-items: center; } & .notice[id^=n-side-] p { flex: 1; -webkit-line-clamp: 3; } & .notice[id^=n-side-] div { width: 56px; flex: none; } /* low, so that the mark and the dealer button above stay in sight */
     & .notice::after { content: none; } & .notice:not([data-more=""]) p { padding-right: 0; } /* no room to count: the dot on Players says it */
   }
@@ -306,7 +307,10 @@ nav [aria-expanded=true] { color: #fff; background: var(--surface); }
 .things svg { width: 32px; height: 32px; }
 .things kbd { position: absolute; right: 3px; bottom: 1px; font-size: 10px; }
 .aim .stack { display: block; width: 100%; min-width: 192px; height: 44px; margin-top: 6px; padding: 0 10px; border-radius: 8px; background: var(--surface-2); font-size: 14px; font-weight: 650; }
-.aim .stack:disabled { opacity: .4; }
+.aim .stack:disabled, .aim .manage:disabled { opacity: .4; }
+.aim .manage { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; max-width: 208px; height: 44px; margin-top: 6px; padding: 0 10px; border-radius: 8px; color: #d5d8dd; font-size: 14px; font-weight: 650; }
+.aim .manage:not(:first-child) { box-shadow: 0 -1px #ffffff1f; border-radius: 0 0 8px 8px; } .aim .manage[hidden] { display: none; }
+.aim .manage span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* what you pay to see a card of the other, beside their cards */
 .aim > form { zoom: var(--grow); width: 256px; display: grid; gap: 8px; padding: 10px; border-radius: 12px; background: var(--surface); box-shadow: 0 0 0 1px #ffffff14, 0 8px 30px #000c; }
 .aim > form p { max-width: none; padding: 0; }
@@ -360,6 +364,7 @@ nav [aria-expanded=true] { color: #fff; background: var(--surface); }
   .aim > div:has(> .stack:not([hidden]) + .face:not([hidden])) > .stack { min-width: 0; padding: 0 4px; font-size: 13px; line-height: 1.2; }
   .aim > div:has(> .stack:not([hidden]) + .face:not([hidden])) > .stack kbd { display: none; }
   .upper:not([hidden]) ~ p { margin-top: 0; padding-top: 0; border: 0; }
+  .aim .manage { height: 36px; margin-top: 4px; grid-column: 1 / -1; max-width: none; }
   .wish { padding: 0 !important; } .wish button { padding: 0 6px; gap: 4px; line-height: 1.2; } .wish svg { width: 20px; height: 20px; }
   .asks { width: 264px; }
 }
@@ -372,7 +377,7 @@ nav [aria-expanded=true] { color: #fff; background: var(--surface); }
 
 /* a line that says what it is set to: it opens a page (.go) or is a switch */
 .view .block { margin: 0; }
-.set.about { cursor: default; } .set.about > span { color: #fff; white-space: nowrap; }
+div.set.about { cursor: default; } .set.about > span { color: #fff; white-space: nowrap; }
 .extra { padding: 4px 0 12px; border-top: 1px solid #ffffff1f; } .extra .set { cursor: pointer; } .extra .field { margin: 4px 0 0; } .extra div.set { cursor: default; } .extra .seg { margin: 4px 0 10px; }
 .quicks:empty { display: none; }
 .set select { flex: none; width: auto; max-width: 55%; }
@@ -389,7 +394,8 @@ nav [aria-expanded=true] { color: #fff; background: var(--surface); }
 .switch { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 42px; height: 26px; margin: 0; border-radius: 13px; background: #484d57; cursor: pointer; transition: background .15s; }
 .switch::after { content: ""; position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: #cdd1d8; transition: translate .15s, background .15s; }
 .switch:checked { background: #fff; } .switch:checked::after { translate: 16px 0; background: #0d0e10; }
-.switch:disabled { opacity: .5; }
+.switch:disabled { opacity: .5; } .view .set.barred { cursor: default; } .set.barred b { color: var(--muted); } .set.barred > :not(b) { opacity: .4; } .set.barred.go::after { opacity: 0; }
+.ahead > .link { position: absolute; top: 9px; right: 16px; }
 .set .vol { flex: 0 1 180px; height: 30px; }
 .pagehead { position: relative; display: grid; place-items: center; min-height: 44px; }
 .pagehead h2 { margin: 0; padding: 0 78px; font-size: 17px; text-align: center; outline: 0; }
@@ -401,13 +407,14 @@ nav [aria-expanded=true] { color: #fff; background: var(--surface); }
 .seg.ways { grid-auto-columns: minmax(0, 1fr); } #set-host .pair:not([hidden]) { margin-top: 8px; } .view .preset { height: 44px; margin: 0; padding: 0 4px; border-radius: 8px; background: var(--surface-2); color: #d5d8dd; font-weight: 650; } .view .preset[aria-checked=true] { background: #fff; color: #0d0e10; cursor: default; }
 #set-host .pair + div { margin-top: 18px; } #set-host h3 span { float: right; color: #fff; }
 .advanced > summary { display: flex; align-items: center; min-height: 48px; color: #d5d8dd; font-weight: 600; cursor: pointer; list-style: none; }
+.advanced > summary { scroll-margin-top: 44px; } /* below You and Host, which stay */
 .advanced > summary::-webkit-details-marker { display: none; }
 .advanced > summary::after { content: ""; width: 7px; height: 7px; margin: -4px 0 0 10px; border: solid var(--muted); border-width: 0 2px 2px 0; rotate: 45deg; } .advanced[open] > summary::after { rotate: 225deg; margin-top: 4px; }
 #set-host .advanced { border-top: 1px solid #ffffff14; margin-top: 0; } #set-host .advanced > summary + h3 { margin-top: 8px; }
 .kinds > details > .games { margin-top: 4px; }
 .changes { margin: 0; } .changes div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid #ffffff14; } .changes div:first-child { border: 0; }
 .changes dt { font-weight: 600; } .changes dd { margin: 0; text-align: right; } .changes s { margin-right: 8px; color: var(--muted); }
-.view .page { margin-top: -8px; } .view .page > * + *, #set-form > div > * + * { margin-top: 12px; } #set-form legend:has(+ .blinds) { display: none; }
+.view .page { margin-top: -8px; } .view .page > * + *, #set-form > div > * + * { margin-top: 12px; } #set-form legend:has(+ :is(.blinds, .how)) { display: none; }
 #view-settings .sections:not([hidden]) ~ section { margin-top: 16px; } #view-settings section > div { margin-top: 0; }
 #view-settings section h3 { margin: 22px 0 2px; } #view-settings section h3:first-child, #view-settings section [hidden]:first-child + h3 { margin-top: 0; } #view-games h3 { margin: 22px 0 2px; } #view-games [hidden]:first-child + h3 { margin-top: 0; }
 /* on top of the players */
@@ -516,7 +523,8 @@ nav [aria-expanded=true] { color: #fff; background: var(--surface); }
 .tabs button { position: relative; display: flex; align-items: center; justify-content: center; flex: 1 1 auto; height: 44px; padding: 0 6px; min-width: 44px; color: var(--muted); font-weight: 650; font-size: 14px; border-bottom: 2px solid #0000; }
 .tabs [aria-selected=true] { color: #fff; border-color: #fff; }
 .tabs .dot { position: absolute; right: 1px; top: 9px; width: 7px; height: 7px; margin: 0; } /* takes no width, or three of them would push the row apart */
-.turn { margin: 10px 14px 0; }
+/* over the panel, or beside it: outside, so that nothing in it moves when your turn comes */
+.turn { position: absolute; left: 14px; right: 14px; bottom: calc(100% + 10px); }
 .view { flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }
 .view > * + *, .view > div > * + *, .view section > :not(h3) + *, .view section > div > :not(h3) + *, .card > * + *, .view form > * + * { margin-top: 12px; }
 .view > h3:not(:first-child), .view > div > h3, .view section > :is(h3:not(:first-child), div) { margin-top: 24px; }
@@ -532,6 +540,7 @@ nav [aria-expanded=true] { color: #fff; background: var(--surface); }
 .person { border-top: 1px solid #ffffff14; padding: 6px 0; margin: 0 !important; }
 .person:first-child { border-top: 0; }
 .line { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.line.unfolds { cursor: pointer; } @media (hover: hover) { .line.unfolds:hover .unfold::after { border-color: #fff; } }
 .who { flex: 1; min-width: 0; }
 .who b { display: block; overflow-wrap: anywhere; line-height: 1.2; }
 .who b:has(+ .phone:not([hidden])) { display: inline; }
@@ -602,6 +611,7 @@ tr.mine div { display: flex; align-items: center; justify-content: space-between
   #top { min-height: 44px; padding-top: 0; padding-bottom: 0; }
   #panel { inset: 0 0 0 auto; width: min(380px, 60vw); height: auto; border-radius: 12px 0 0 12px; animation-name: side; }
   .grip { display: none; }
+  .turn { left: auto; right: calc(100% + 14px); bottom: 14px; width: max-content; padding: 0 16px; }
   @keyframes side { from { translate: 100% 0; } }
 }
 @media (max-width: 499px) { #game.long b { font-size: 11.5px; letter-spacing: -.02em; } }

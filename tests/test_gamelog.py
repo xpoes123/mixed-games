@@ -36,7 +36,7 @@ FIELDS = {
     "timeout": {"person", "connected"}, "device": {"person", "via"}, "device_approve": {"person", "by"},
     "device_answer": {"person", "mine"}, "host": {"person", "by"}, "cohost": {"person", "by"}, "lock": {"locked", "by"}, "last_round": {"on", "by"}, "finish": {"on", "by"}, "paid": {"person", "to", "amount", "by"}, "unpaid": {"person", "to", "amount", "by"}, "leaving": {"person", "minutes", "hands"},
     "unlock_pin": {"person", "by"}, "set_pin": {"person"}, "start": {"by"}, "pause": {"by"},
-    "set_stack": {"person", "stack", "by"}, "rebuy": {"person", "amount", "limit"}, "rebuy_cancel": {"person"}, "top_up": {"person", "to", "match"}, "bankroll": {"person", "limit", "asks"}, "credit": {"person", "limit", "by"}, "buy_in": {"person", "free", "by"}, "bankroll_answer": {"person", "ok", "limit", "by"},
+    "set_stack": {"person", "stack", "by"}, "add_stack": {"person", "amount", "by"}, "rebuy": {"person", "amount", "limit"}, "rebuy_cancel": {"person"}, "top_up": {"person", "to", "match"}, "bankroll": {"person", "limit", "asks"}, "credit": {"person", "limit", "by"}, "buy_in": {"person", "free", "by"}, "bankroll_answer": {"person", "ok", "limit", "by"},
     "rebuy_answer": {"person", "ok", "amount", "by"}, "chips": {"person", "why", "change", "stack", "bought_in"},
     "flip": {"amount", "by", "vote", "of", "game"}, "flip_ask": {"amount", "of"}, "flip_ok": {"by"}, "flip_join": {"person", "yes"}, "flip_off": {"by"},
     "choice": {"person", "game", "bomb", "double", "by"}, "roll": {"number", "person", "call", "roll", "picked"},

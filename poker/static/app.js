@@ -440,7 +440,7 @@ async function enter() {
   const allIn = () => r.table.allIn?.() || [];
   r.talk = mountTalk($("room"), $("table"), { send, now: clock.now, chat: () => r.panel.open("chat"), read: () => { r.panel.read(); dot("chat", r.panel.unread()); }, picture: () => askPicture(send, () => r.state), allIn });
   r.pictures = mount((_, args) => mountPictures($("table"), args), null, code);
-  r.throws = mount((_, args) => mountThrows($("room"), $("table"), args), null, { send, busy: () => r.sync.behind(), react: () => r.talk.open(), flip: (id) => askFlip(send, () => r.state, id), match: (id) => askMatch(send, r.state, r.state.people.filter((p) => p.id === id)), allIn });
+  r.throws = mount((_, args) => mountThrows($("room"), $("table"), args), null, { send, busy: () => r.sync.behind(), react: () => r.talk.open(), flip: (id) => askFlip(send, () => r.state, id), match: (id) => askMatch(send, r.state, r.state.people.filter((p) => p.id === id)), manage: (id, key) => r.panel.manage(id, key), allIn });
   r.news = mountNews(send, { busy: () => document.querySelector("dialog[open]") || !$("review").hidden || innerWidth < 900 && r.panel.tab || document.activeElement?.matches("input, textarea"), redraw: () => room === r && r.told && drawNotices(r.told) });
   r.emotes = mount((_, args) => mountEmotes($("table"), args), null, { busy: () => r.sync.behind() });
   r.review = mount(review.mountReview, $("review"), { code, art: table.art, unit: () => cfg.unit, entries, short: shortName }, "Hand history is not available yet.");
@@ -773,7 +773,7 @@ function noticesFor(s, lines) {
     const left = leftToBuy(s), amount = usualRebuy(s);
     if (left === 0) add("broke", `You are out of chips and at your own limit of ${num(s.you.limit)}.`, ["Change your limit", () => askBankroll(send, () => room.state)]);
     else if (can("rebuy")) add("broke", "You are out of chips.", ["Other amount", () => askAdd(send, () => room.state)], [`Rebuy ${num(amount)}`, go("rebuy", { amount }), "white"]);
-    else if (can("set_stack")) add("broke", "You are out of chips.", ["Set chips", () => room.panel.open("players"), "white"]);
+    else if (can("set_stack")) add("broke", "You are out of chips.", ["Add chips", () => room.panel.manage(s.you.id), "white"]);
     else add("broke", "You are out of chips. Ask the host for more.");
   }
 
@@ -796,10 +796,11 @@ function noticesFor(s, lines) {
   else if (s.table.status === "paused" && can("start")) add("paused", midway(s) ? "Pausing after this hand." : "The game is paused.", ["Resume", go("start"), "white"]);
   else if (s.table.status === "paused") paused();
   else if (s.table.status === "playing" && !s.table.practice && ready < 2 && !midway(s)) add("few", "Dealing needs 2 players with chips.", copy);
-  for (const { terms, no, open } of s.sides_said || []) { // for the host: why a game they turned on is not played
+  for (const { terms, no, open } of s.sides_said || []) { // for the host: why a game they turned on is not played. How many, and a tap says who: all the names have no room on a phone
+    const count = (ids) => (ids.length === 1 && names(ids).length <= 12 ? names(ids) : String(ids.length)), who = (ids, words) => () => dialog(SIDE[game], el("p", {}, `${words}: ${names(ids)}.`));
     const { game, later } = side(terms), on = s.sides.on.includes(game) && !later, off = go("settings", game === "card" ? { bounty_card: 0 } : game === "streak" ? { hot_streak: 0 } : { side: "off" });
-    if (no.length) add(`said-${terms}`, `${SIDE[game]} ${on ? "stops" : "does not start"}: ${names(no)} ${no.length > 1 ? "are" : "is"} not in.`, ["Turn it off", off], ["Ask again", go("side_ask", { terms }), "white"]);
-    else if (open.length && !on) add(`said-${terms}`, `${SIDE[game]} starts when ${names(open)} ${open.length > 1 ? "have" : "has"} said yes.`);
+    if (no.length) add(`said-${terms}`, `${SIDE[game]} ${on ? "stops" : "does not start"}: ${count(no)} not in`, ["Turn it off", off], ["Ask again", go("side_ask", { terms }), "white"]), out.at(-1).tap = who(no, "Not in");
+    else if (open.length && !on) add(`said-${terms}`, `${SIDE[game]} waits for ${count(open)}`), out.at(-1).tap = who(open, "Still to say yes");
   }
   sells(false); // not for them to pay: whatever asks something of them goes first
   if (soon) {
@@ -876,7 +877,7 @@ const KEYS = [
   ["You", [["1 2", "Sit down or pass, when you waited and a seat is free"], ["Shift O", "Sit out, or back in"], ["Shift B", "Add chips"], ["Shift F", "Start or propose a flip"], ["Shift M", "Move to another device"], ["Shift X", "Leave"]]],
   ["Hand history", [["\u2191 \u2193", "Hand above or below"], ["\u2190 \u2192", "Step by step"], ["F", "Filters"]]],
   ["Look and sound", [["M", "Sound on or off"], ["G B X", "Felt, card back, card style"], ["Shift G", "Felt colour"], ["D", "Two or four suit colours"], ["U", "Chips or big blinds"]]],
-  ["Host", [["Shift A", "Approve the first request"], ["Shift D", "Decline it"], ["Shift S", "Start, pause or resume"]]],
+  ["Host", [["Shift A", "Approve the first request"], ["Shift D", "Decline it"], ["Shift S", "Start, pause or resume"], ["M", "Manage a player: Shift T, then M"]]],
 ];
 /** Keys of what the host has switched off are not in the list. */
 const KEY_OFF = { "Shift F": () => !can("flip_start"), "Shift T": (t) => t.throws === false, "O ": (t) => t.roll === "off", Z: (t) => t.peel === "off", "Shift P": (t) => !t.pay_to_see, "Shift R": (t) => !t.red_black, "Shift K": (t) => !t.pay_to_see, "Shift Y": (t) => !t.pay_to_see, "Tap ": (t) => !t.pay_to_see, "J K": (t) => !t.house, B: (t) => !t.bomb };

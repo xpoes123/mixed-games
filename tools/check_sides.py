@@ -51,9 +51,9 @@ def check(size, out):
         s = fresh(3000, me=0, **squid)
         for i in (1, 2, 3, 5): say(s, i)
         p.still(s.view()); g.wait_for_timeout(300); name = s.t.people[s.ids[4]].name
-        need(f"Squid starts when {name} has said yes." in words("#notices"), "the host reads " + words("#notices")); shot("host-waits", s.view())
-        say(s, 4, False); p.push(); g.wait_for_timeout(600); need(f"Squid does not start: {name} is not in." in words("#notices"), "the host reads " + words("#notices")); shot("host-one-missing", s.view())
-        g.click(".notice button:has-text('Ask again')"); g.wait_for_timeout(300); need(p.sent[-1].get("type") == "side_ask" and "starts when" in words("#notices"), "asked again: " + words("#notices"))
+        need(f"Squid waits for {name}" in words("#notices"), "the host reads " + words("#notices")); shot("host-waits", s.view())
+        say(s, 4, False); p.push(); g.wait_for_timeout(600); need(f"Squid does not start: {name} not in" in words("#notices"), "the host reads " + words("#notices")); shot("host-one-missing", s.view())
+        g.click(".notice button:has-text('Ask again')"); g.wait_for_timeout(300); need(p.sent[-1].get("type") == "side_ask" and "waits for" in words("#notices"), "asked again: " + words("#notices"))
         # The host's form.
         s = fresh(4000, me=0); s.t.people[s.ids[0]].limit = 2100; p.still(s.view()); p.setting("Extras"); g.locator("#set-form .seg label:has-text('Squid')").first.click()
         g.get_by_label("Per squid").fill("50"); need("At most 400 each with 6 players" in g.locator("#set-form").inner_text(), "Auto does not say the most"); g.get_by_label("Squids in a round").select_option("8")

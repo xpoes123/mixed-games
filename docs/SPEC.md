@@ -70,7 +70,7 @@ WebSocket `/api/t/{code}/ws`. Client sends `{id, type, ...}`, gets `{re: id, ok}
 - Player: `run_twice {turn_id, yes}` and `flip_join {yes}`, only while it is asked. `flip_start {amount, of?, game?}`: from the host or co-host an offer, from anybody else a proposal that needs a majority. `flip_cancel`: whoever started it, the host or co-host. `roll_offer {turn_id, call}` in place of `act`: it rolls at once. `choose_game {game, bomb?, double?}` when it is your choice
 - Player: `set_pin {pin, old?}`. `watch`, to give up the seat and go on watching. Who watches: `chat {text}`, `ask_seat {stack?, limit?, note?}`, `move`, `leave`, and nothing else
 - Player: `rebuy {amount}`, `rebuy_cancel`, `bankroll {limit}`. Host: `credit {person, limit}`. Host and co-host: `rebuy_answer {person, ok, amount?}`, `bankroll_answer {person, ok, limit}`
-- Host: `approve {request, stack, seat, replaces?}`, `decline {request}`, `kick`, `set_stack`, `start`, `pause`, `settings`, `transfer`
+- Host: `approve {request, stack, seat, replaces?}`, `decline {request}`, `kick`, `set_stack`, `add_stack {person, amount}`, `start`, `pause`, `settings`, `transfer`
 - A table with cents: the host types blinds, chips or a bomb size with a point, like 0.10. The host can also switch in the settings until the first hand. From then on it keeps whole numbers of hundredths, for good. Nothing uses
   floats for money. Whole amounts show no decimals, all others two: 20, 0.20, 1,234.75. Somebody asking for a seat is not told which kind it is: a
   request says in which unit it is meant, and the server brings it into the table's, rounding down where there are no cents.
@@ -200,7 +200,9 @@ none -> pending -> member, or declined. Host sees name and requested stack, may 
   Which one a table has goes by what is on, not by its games, and is never stored: anything else reads "Custom". Every other setting is under "Advanced". A new table starts as Home game; tables from before keep what they have.
 - Each line says what it is set to. A switch and the usual blinds count at once, any other line opens a page with its own Save. A page sends only what was changed on it, so two pages of the host's never undo each other. What starts with the next hand
   is shown already, and marked, from `next_settings`, which only the host is sent.
-- What costs chips outside the pot has one page, Extras. Games tonight, Blinds and Extras stand before "Advanced", which has four groups: Buy-in and chips, The deal, All in and showdown, Table and people. A new setting goes into one of them, at most seven to a group.
+- What costs chips outside the pot has one page, Extras. Games tonight, Blinds, Time to act and Extras stand before "Advanced", which has four groups: Buy-in and chips, The deal, All in and showdown, Table and people. A new setting goes into one of them, at most seven to a group.
+- A line that the way of picking the next game leaves no room for (bomb pots, dice bombs, double board, the bank) stays in its place, grey, and says what it needs. The name of the game leads the host to the blinds, a line under Extras in Games to its own setting, and Back leads to where one was.
+- The host's box at a seat ends in "Manage" and the name: Players, with that person's line open. There "Chips" adds (first) or sets the stack (second), and the line shows what waits for the end of the hand.
 - What is on is said to everybody: under the game's name when it costs chips outside the pot, and in full under Games, with what each costs and the most one can lose. When the host changes any of it, or the blinds, everybody else gets one notice (`news`), which also says that it starts with the next hand.
 - **The host without a seat.** Whoever is host stays host until they press "Make host" for somebody else, a player or somebody who watches: not by leaving the seat, closing the page, running out of time or chips, or a restart. Who gives up the seat to watch keeps
   all the host's tools, and sees what a watcher sees plus what the tools need (requests, rebuys, the ledger, next settings); never a card. Who leaves the table altogether is kept as a watcher who is not there, does not count against the 10 and keeps their name.
@@ -638,7 +640,7 @@ One person against bots, to try the table. Everything works as at a real table, 
   These do not count as real tables, and `/healthz` counts them apart. Practice is in no game log and no backup, but a restart keeps it.
 
 ## Ledger and rebuys
-- Chips enter or leave only by joining, an approved rebuy or `set_stack`. The nets in the ledger sum to 0 in every state.
+- Chips enter or leave only by joining, an approved rebuy, `add_stack` or `set_stack`. The nets in the ledger sum to 0 in every state.
   A table stored on Dec 28 2026 may break that: one line counted twice. At the start the server puts it right from the game log, and says so in the table's log.
 - People who leave, are kicked or are away stay in the ledger. Same browser: same line, whatever the name. Otherwise a new one, which
   the host can join with the old one, and take apart again. The server never decides that by a name, and the table is never told that two names share a browser.
@@ -653,7 +655,7 @@ One person against bots, to try the table. Everything works as at a real table, 
   - Sitting out, being put away or losing the connection is not leaving.
 - How far somebody may buy in again. Two numbers, both count all the chips somebody has brought in, the first buy-in included:
   - **Your limit** is the player's own word, for themselves. It counts at once, up and down, but not below what they have bought in or have asked for. Nobody gets past it with a rebuy, not even with the host's yes,
-    and the host has to keep to their own as well. They change it on their own line of the ledger. (`set_stack` and "same person" are corrections of the book, not rebuys: they may go past it.)
+    and the host has to keep to their own as well. They change it on their own line of the ledger. "Add" under Players is a buy-in too, made by the host, and stops there. (`set_stack` and "same person" are corrections of the book, not rebuys: they may go past it.)
   - **The credit line** is the host's: up to it nobody has to ask. One number for the table in the settings (0: off), and one for a person under Players, Manage. Of the two the higher one counts.
 
   | The rebuy brings them to | what happens |
@@ -681,7 +683,7 @@ One person against bots, to try the table. Everything works as at a real table, 
 ## Game log
 So that chips can always be accounted for, whatever happens to a table. `gamelog.db`, next to the main database, mode 0600.
 - Kept, with server times: table settings and every change to them, requests for a seat or to watch, joining, who watched from when to when and why it ended, leaving, kicks, who sat whom out, lines joined and taken apart, moving to another device (only that
-  it happened, and how), roles, buy-ins, rebuys, `set_stack`, limits, credit lines and the answers to them, all with who did it. Flips, whether they needed a majority, and who said yes or no. Rolls: who rolled,
+  it happened, and how), roles, buy-ins, rebuys, `set_stack`, `add_stack`, limits, credit lines and the answers to them, all with who did it. Flips, whether they needed a majority, and who said yes or no. Rolls: who rolled,
   the percent, the number and what was played. Dealer's choices: who, which game, bomb or not,
   and whether they, the clock, chance or their being away decided. Per hand: number, game, blinds, button, seats, names,
   starting stacks, every action with its amount and whether the player, the clock, a roll or their leaving did it, whose partner took over in a game for teams, pots, refunds, whether it ran twice, who won how

@@ -585,7 +585,10 @@ their hand is still running), `invalid` (a line with itself).
 **`unpicture`** `{"id": 25, "type": "unpicture", "person": "c96fe4c7b93eb33c"}`: takes somebody's picture away. They can choose another.
 **`kick`** `{"id": 25, "type": "kick", "person": "c96fe4c7b93eb33c"}`: signed out at once, folded when their turn comes. Also for somebody in `watchers`.
 **`set_stack`** `{"id": 26, "type": "set_stack", "person": "c96fe4c7b93eb33c", "stack": 1500}`: 0 allowed. Waits for the hand to end if they are in it.
-In the ledger it changes `bought_in`, not `net`. If a rebuy is waiting too, the stack is set first and the rebuy added.
+In the ledger it changes `bought_in`, not `net`. If a rebuy is waiting too, the stack is set first and the rebuy added. It takes the place of what `add_stack` still has waiting.
+**`add_stack`** (host) `{"id": 47, "type": "add_stack", "person": "c96fe4c7b93eb33c", "amount": 1000}`: so many chips more. In a hand they come when it is over, on top of whatever the stack is then, so `bought_in` grows by exactly `amount`; a second one adds to
+the first, and `state.chips_next` has the sum. `"amount": null` takes back what waits, a `set_stack` too. It is a buy-in that the host makes for them: `own_limit` when it goes past the player's own limit (not even the host may), `too_many_chips` as for a rebuy. A debt or a win in that hand
+that leaves less room before one of the two counts first, and only the rest is added. Like a rebuy, nobody else is told before it is there. Order when a hand is over: `set_stack`, `add_stack`, rebuy.
 **`like`** `{"id": 61, "type": "like", "games": ["plo", "tictac"], "names": {}}`: all the games this player has starred, 60 at most, in place of what was said before. By any player at any time; the page sends what its browser keeps when
 it comes to a table, and after every change. A game of a family counts as its first (`plo5` as `plo`). A mix goes by its key (docs/MIX.md), with a name of at most 24 characters in `names`; the first name stays, and the host reads it. Nobody learns who likes what:
 the host gets numbers in `state.likes`, and nothing is written to a log.
@@ -652,7 +655,7 @@ If your connection is slow, states in between are skipped. For animation and sou
            "house": false, "ofc": "off", "ofc_point": 5, "ofc_jokers": false, "openface": true, "craps": false, "house_wait": 3, "side_bets": false, "bounty_card": 0, "hot_streak": 0, "red_black": false, "red_black_amount": 10, "side": "off", "side_amount": 0, "squids": 0, "rake": 0, "rake_cap": 0, "throws": true, "sweat": true, "build": "host", "pay_to_see": true, "watch": true, "flips": true, "credit": 0, "names": {}, "buy_min": 0, "buy_max": 0, "match": true, "game": "nlhe", "next_game": "nlhe", "hands_left": 6},
  "you": {"id": "9c40d0b4f9c16bb9", "seat": 0, "sitting_out": false, "has_pin": true, "limit": null, "credit": null, "pick": null, "pick_next": false, "pick_soon": false, "straddle": false, "runs": null, "going": null, "likes": null, "bounty_card": null, "red_black": null, "sell": null, "top_up": null, "bought": null, "flip_wait": null, "take_back": null, "flip_again": null, "put_out": null, "no_chips": null, "held": 0, "craps": {"left": null, "most": null, "offer": {"most": 200000, "quick": [10, 20, 50, 100], "usual": 20, "times": 50}}, "openface": {"open": true, "match": null, "turn": false, "asks": [], "sent": null, "wait": [], "left": null, "usual": {"point": 5, "stop": 100, "jokers": false}, "worst": [103, 206]},
          "can": ["act", "roll_offer", "roll_answer", "run_twice", "peel", "peel_turn", "runs", "choose_game", "house_open", "house_bet", "house_act", "ofc_open", "ofc_set", "craps_open", "craps_bet", "craps_roll", "craps_close", "openface_ask", "openface_answer", "openface_cancel", "openface_set", "openface_leave", "like", "flip_join", "flip_start", "flip_cancel", "sit_out", "sit_in", "leave", "watch", "show", "rabbit", "chat", "throw", "emote", "picture", "sweat", "move", "move_answer", "set_pin", "rebuy", "rebuy_cancel", "side_answer", "bankroll", "approve", "decline",
-                 "rebuy_answer", "bankroll_answer", "start", "pause", "put_out", "put_in", "kick", "set_stack", "merge", "unmerge", "settings", "docket", "side_ask", "transfer", "cohost", "lock", "unlock_pin"],
+                 "rebuy_answer", "bankroll_answer", "start", "pause", "put_out", "put_in", "kick", "set_stack", "add_stack", "merge", "unmerge", "settings", "docket", "side_ask", "transfer", "cohost", "lock", "unlock_pin"],
          "sides": [], "move_request": null},
  "people": [{"id": "9c40d0b4f9c16bb9", "name": "Maya", "seat": 0, "stack": 1000, "picture": null, "sitting_out": false, "away": false, "connected": true, "left": false, "bank": 60},
             {"id": "c96fe4c7b93eb33c", "name": "Leo", "seat": 1, "stack": 995, "picture": null, "sitting_out": false, "away": false, "connected": true, "left": false, "bank": 60},
@@ -683,7 +686,7 @@ If your connection is slow, states in between are skipped. For animation and sou
  "sweats": [], "see": null, "sells": [], "red_black": null, "shown": {}, "rabbit": null, "next_hand_at": null, "chat": [], "history": [],
  "log": [{"at": 1798334230576, "text": "Leo joined with 1000"}],
  "menu": {"counts": {"nlhe": 21, "plo5": 9}, "usual": ["nlhe", "plo"]},
- "requests": [], "pin_locked": [], "merged": [], "phones": [], "credits": [], "comes_back": [], "docket": ["nlhe"], "likes": {"games": {"tictac": 2}, "names": {}}, "next_settings": {}}
+ "requests": [], "pin_locked": [], "merged": [], "phones": [], "credits": [], "comes_back": [], "docket": ["nlhe"], "likes": {"games": {"tictac": 2}, "names": {}}, "next_settings": {}, "chips_next": []}
 ```
 
 | Field | Notes |
@@ -773,6 +776,7 @@ If your connection is slow, states in between are skipped. For animation and sou
 | `requests` | **host and co-host only**: `{"id", "name", "note", "stack", "limit", "at", "played_before", "same_name_as", "twice", "wants_back", "back", "near", "replaces", "refused", "watch", "watching"}`. `watch`: wants to watch, not to play. `watching`: is watching now and wants a seat. `back`: `{"bought_in", "stack", "with", "waits"}` this browser left with, or `null`; the line goes on when they are approved. `with`: the stack they will sit down with, `null` if it can be chosen; `approve` with another `stack` is `comes_back`. `waits`: the hand they left in still runs, and they get what is left after it. `near` (host only, else `[]`): `person` of lines that left under a name like this one, only as a question to the host. `played_before`: this browser was seated here once. `same_name_as`: the seated person whose name this is or looks like. `twice`: another open request has the same name |
 | `phones` | **host and co-host only**: ids of who is here on a phone, in seat order, see Screen. Always `[]` at a practice table. `choosing.small` is `true` for whoever picks the game while this list is not empty, and missing otherwise and for everybody else |
 | `next_settings` | **host only**: what was set with `settings` during this hand and starts with the next one, with the keys of that command. `side`, `side_amount` and `squids` stay here, also between hands, until the round in `state.round` has been paid; setting them back takes them away. `{}` when nothing waits. So every page of the host's shows it, and can set one thing without sending the others |
+| `chips_next` | **host only**: `[{"person", "add", "set"}]`, the chips that `set_stack` (`set`, else `null`) and `add_stack` (`add`, else 0) bring when the hand is over |
 | `pin_locked` | **host only**: ids of people whose PIN is locked after 5 wrong tries |
 
 Your own cards stay in `hand` until the next deal after a hand, while you may show them. Then your own mucked or folded cards are erased
@@ -802,9 +806,9 @@ Host settings, also in `POST /api/tables`. Play chips that nobody at the table g
 - `net = stack - bought_in`: what they have won or lost by playing. It adds up to 0 over the ledger in every state, mid-hand too.
 - `stack`: chips now, or what they left with. **During a hand it is what they started the hand with**, because chips bet still count as
   theirs until the hand is over. So it differs from `people[].stack`, which has the bets taken off.
-- `bought_in`: chips brought (first stack, rebuys, `set_stack` upwards) minus chips taken away (`set_stack` downwards). It can be negative.
+- `bought_in`: chips brought (first stack, rebuys, `add_stack`, `set_stack` upwards) minus chips taken away (`set_stack` downwards). It can be negative.
 - Leaving, being kicked: `left` turns true at once. Someone with chips in the pot keeps the pre-hand `stack` until the hand ends, then
-  what they really left with: bets lost, or won if they were all in. A `set_stack` or rebuy still waiting is dropped.
+  what they really left with: bets lost, or won if they were all in. A `set_stack`, `add_stack` or rebuy still waiting is dropped.
 - Coming back in the same browser continues the line, under whatever name they use now: what they took away last time comes off `bought_in`. Bought 1000,
   left with 400, back with 1000: `bought_in` 1600, `stack` 1000, `net` -600. `person` is new. They may come back with fewer chips than they left with, if the host approves it. Nobody but the host and
   co-host is told that it is the same browser. A browser the seat was moved away from (link, PIN) counts as theirs too.

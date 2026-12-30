@@ -12,7 +12,7 @@ from test_server_helpers import Player, join, site, table, wait_for
 from test_table import NOW, code, fold_out, host, make, move, person
 from test_watch import SERVER, ask, let_in, say
 
-TOOLS = {"ledger", "rebuys", "bankrolls", "requests", "phones", "comes_back", "docket", "sides_said", "likes", "credits", "merged", "next_settings", "pin_locked"}
+TOOLS = {"ledger", "rebuys", "bankrolls", "requests", "phones", "comes_back", "docket", "sides_said", "likes", "credits", "merged", "next_settings", "chips_next", "pin_locked"}
 PIN = ["00" * 16, "ab" * 32]
 
 

@@ -31,7 +31,7 @@ def random_games(pw, size, out):
     top, how = (lambda: g.locator("#game").inner_text()), (lambda name: g.locator(FORM).get_by_text(name, exact=True))
     g.wait_for_timeout(500)
     p.need(g.locator(".question").is_visible(), "dealer's choice does not ask")
-    p.setting("Who picks")
+    p.setting("Next game")
     form = g.locator(FORM)
     every, bomb = g.get_by_label("Hands before the game changes"), form.get_by_label("Bomb pots")
     how("Random").scroll_into_view_if_needed()
@@ -68,7 +68,7 @@ def random_games(pw, size, out):
     on = list(t.games)
     def host(**f): t.command(t.host, {"type": "settings", **f}, s.now); p.push(); g.wait_for_timeout(150)
     host(choice="off", games=["sodraw", "sodrawbacc"])
-    p.setting("Who picks")
+    p.setting("Next game")
     how("Random").click()
     drawn.select_option("double_bombs")
     p.sent.clear()
@@ -240,8 +240,8 @@ def roles(pw, size, out):
     tells = ["Notice when it is your turn"] if g.evaluate("typeof Notification==='function'&&!/Android/.test(navigator.userAgent)&&Notification.permission!=='denied'") else []
     MINE = ["Your next game", "Straddle when I can", "Top up by itself", "Sit out from the next hand", "Appearance", "Amounts in big blinds", "Bet buttons", "When all in, show", *(["Buttons for the left hand"] if p.w < 900 else []), "Messages and emotes at the seats", "Things people throw",
             *(["Keys"] if p.w >= 900 else []), "Sound", "Volume", "Emote sounds", "Your picture", *tells, "Move to another device", "Change your PIN", "What\u2019s new", "Leave table", "Share how I use the page"]
-    HOST = ["Games tonight", "Blinds", "Extras", "Buy-in", "Credit line", "Rake", "Build a game", "Who picks", "Bomb pots", "Dice bombs", "Double board", "Straddles", "Blackjack and baccarat", "Bank again for the same player", "The bank may allow side bets", "Open-face Chinese", "Challenges to open-face beside the game", "Craps beside the game", "Run it twice", "Peel cards", "Roll for the last call",
-            "Show cards to who has folded", "Pay to see cards", "Table name", "Timers", "Lock the table", "Let people watch", "Emotes, pictures, throwing things"]
+    HOST = ["Games tonight", "Blinds", "Time to act", "Extras", "Buy-in", "Credit line", "Rake", "Build a game", "Next game", "Bomb pots", "Dice bombs", "Double board", "Straddles", "Blackjack and baccarat", "Bank again for the same player", "The bank may allow side bets", "Open-face Chinese", "Challenges to open-face beside the game", "Craps beside the game", "Run it twice", "Peel cards", "Roll for the last call",
+            "Show cards to who has folded", "Pay to see cards", "Table name", "Lock the table", "Let people watch", "Emotes, pictures, throwing things"]
     g.keyboard.press("s")
     g.wait_for_timeout(400)
     kinds(p, view)
@@ -278,7 +278,7 @@ def roles(pw, size, out):
 
     for line, do, want, says in (
             ("Table name", lambda f: f.get_by_label("Table name").fill("Saturday"), {"title": "Saturday"}, "Saturday"),
-            ("Timers", timers, {"act_seconds": 45, "pick_seconds": 90, "bank_seconds": 0}, "45 s, no bank, pick 90 s"),
+            ("Time to act", timers, {"act_seconds": 45, "pick_seconds": 90, "bank_seconds": 0}, "45 s, no bank, pick 90 s"),
             ("Credit line", lambda f: f.get_by_label("Credit line").fill("5000"), {"credit": 5000}, "5,000"),
             ("Extras", lambda f: (f.locator(".extra", has_text="Bounty card").locator(".switch").click(), f.locator(".extra", has_text="Bounty card").locator(".field input").fill("50")), {"bounty_card": 50}, None),
             ("Bomb pots", lambda f: f.get_by_label("Bomb pots").first.select_option(label="200 each"), {"bomb": 10}, "200 each"),
@@ -297,7 +297,7 @@ def roles(pw, size, out):
         got = value(line)
         p.need((says is None or got[-1] == says) and "Starts with the next hand" in got, f"{line}: afterwards it says {got}")
     p.need(t.hand and t.title == "Friday" and {"title", "act_seconds", "pick_seconds", "bank_seconds", "credit", "bounty_card", "bomb", "stakes", "rake", "hot_streak"} == set(t.new_settings), f"waiting: {t.new_settings}")
-    p.need("Starts with the next hand" not in value("Who picks"), "a bomb that waits marks Who picks too")
+    p.need("Starts with the next hand" not in value("Next game"), "a bomb that waits marks Next game too")
     view("host-waiting")
     # A switch counts at once, and can be taken back before the hand is over.
     for want in (False, True):

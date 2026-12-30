@@ -17,7 +17,7 @@ def neutral(states):
     out = []
     for s in states:
         s = json.loads(json.dumps(s))
-        for k in ("version", "now", "you", "requests", "pin_locked", "merged", "credits", "sides_said", "comes_back", "docket", "likes", "phones", "next_settings"):  # the last seven are for the host
+        for k in ("version", "now", "you", "requests", "pin_locked", "merged", "credits", "sides_said", "comes_back", "docket", "likes", "phones", "next_settings", "chips_next"):  # the last seven are for the host
             s.pop(k, None)
         for k in ("most", "legal", "own", "funds"):
             s["house"].pop(k, None)

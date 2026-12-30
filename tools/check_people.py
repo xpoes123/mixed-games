@@ -73,7 +73,7 @@ def check(pw, size):
         need(not t.people[ids[2]].sitting_out, "Priya is not back in")
         me = g.locator(".person", has_text="You")
         me.get_by_role("button", name="Manage").click()
-        need(me.locator(".tools .btn:visible").all_inner_texts() == ["Set chips"], "own tools are wrong")
+        need(me.locator(".tools .btn:visible").all_inner_texts() == ["Chips"], "own tools are wrong")
 
         g.keyboard.press("l")
         g.locator("#view-ledger .sub:visible", has_text="Same person").first.scroll_into_view_if_needed()

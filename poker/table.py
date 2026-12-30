@@ -561,6 +561,11 @@ class SetStack(Msg):
     stack: Annotated[int, Field(ge=0, le=MAX_CHIPS)]
 
 
+class AddStack(Msg):
+    person: Id
+    amount: Stack | None  # None: what still waits for the hand to end is taken back
+
+
 class Rebuy(Msg):
     amount: Stack
     match: bool = False  # to the largest stack: `amount` is what the page said it takes, and never more is bought
@@ -733,6 +738,7 @@ COMMANDS: dict[str, tuple[str, type[Msg]]] = {
     "kick": ("host", Target),
     "unpicture": ("host", Target),
     "set_stack": ("host", SetStack),
+    "add_stack": ("host", AddStack),
     "credit": ("host", Credit),
     "side_ask": ("host", SideAsk),
     "buy_in": ("host", BuyIn),
@@ -901,6 +907,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         self.gone: list[dict] = []  # ledger lines of people who left, oldest first
         self.watchers: dict[str, Watcher] = {}
         self.merged: list[dict] = []  # {"line": as it was in `gone`, "into": person id, "added"}: put together by the host, who may undo it
+        self.adding: dict[str, int] = {}  # person id -> chips the host gives them when the hand is over, on top of what they have then. Not a field of Person: an older version could not load it
         self.coming: dict[str, bool] = {}  # person id -> True: back before the hand they left in is over, and gets the stack they left with when it is
         self.browsers: dict[str, list[str]] = {}  # person id -> more tokens that are known to be theirs. SECRET, like every token
         self.quiet: list[str] = []  # who ran out of time in this hand and has not been heard of since
@@ -2129,12 +2136,37 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
     def _do_set_stack(self, p: Person, m: SetStack, now: float) -> None:
         target = self._target(m.person)
         self.coming, self.no_chips = _without(self.coming, target.id), _without(self.no_chips, target.id)  # the host's word
+        self.adding = _without(self.adding, target.id)  # the total is the later word
         self._record(now, "set_stack", person=target.id, stack=m.stack, by=p.id)
         if self._in_hand(target):
             target.new_stack = m.stack
         else:
             self._set_chips(target, m.stack, now, "set_stack")
         self._say(now, f"Host set {target.name}'s stack to ¤", m.stack)
+
+    def _do_add_stack(self, p: Person, m: AddStack, now: float) -> None:
+        """So many chips more, whatever they win or lose until they come. A buy-in the host makes for them, so their own limit holds."""
+        target = self._target(m.person)
+        if m.amount:
+            self._check_room(target, m.amount)
+            if self._past_limit(target, m.amount + self._promised(target) + (target.rebuy["amount"] if target.rebuy and target.rebuy["approved"] else 0)):
+                raise Refused("own_limit")
+        self._record(now, "add_stack", person=target.id, amount=m.amount, by=p.id)
+        if m.amount is None:
+            self.adding, target.new_stack = _without(self.adding, target.id), None
+            return
+        self.no_chips = _without(self.no_chips, target.id)
+        self.adding = {**self.adding, target.id: self.adding.get(target.id, 0) + m.amount}
+        if not self._in_hand(target) and target.id not in self.coming:  # who is back before their last hand is over gets what they left with first
+            self._land_added(target, now)
+
+    def _land_added(self, p: Person, now: float) -> None:
+        """Nothing about it is public before this. What they won, or a debt, may leave less room than there was."""
+        amount = int(min(self.adding.get(p.id, 0), MAX_CHIPS - p.stack, self._bankroll_left(p)))
+        self.adding = _without(self.adding, p.id)
+        if amount > 0:
+            self._set_chips(p, p.stack + amount, now, "added")
+            self._say(now, f"Host added ¤ to {p.name}'s stack", amount)
 
     def _do_merge(self, p: Person, m: Merge, now: float) -> None:
         """Two lines of one person. The server cannot know that they are, so the host says so. No chips move at the table."""
@@ -2186,7 +2218,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
 
     def _past_limit(self, p: Person, amount: int, limit: int | None = None) -> bool:
         limit = limit or p.limit
-        return bool(limit) and p.bought_in + self._held(p) + amount > limit
+        return bool(limit) and p.bought_in + self._held(p) + self.adding.get(p.id, 0) + amount > limit
 
     def _bankroll_left(self, p: Person) -> float:
         """What a debt may still bring in: nothing stops it but their own limit."""
@@ -2202,12 +2234,12 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         self.side_in = {**self.side_in, p.id: self.side_in.get(p.id, 0) + amount}
 
     def _promised(self, p: Person) -> int:
-        """What their bankroll already stands behind: a bet or the bank in the round that runs, or money for cards they saw or on a colour. Side games they have said yes to, whatever their limit."""
+        """What their bankroll already stands behind, besides what the host adds after the hand: a bet or the bank in the round that runs, or money for cards they saw or on a colour. Side games they have said yes to, whatever their limit."""
         r = self.round_now
         return max(0, r.at_stake(p.seat) - p.stack) if r and r.purses and self._in_hand(p) else self._see_owed(p)
 
     def _set_limit(self, p: Person, limit: int | None) -> None:
-        if limit and limit < (p.limit or float("inf")) and limit < p.bought_in + self._held(p) + self._promised(p):
+        if limit and limit < (p.limit or float("inf")) and limit < p.bought_in + self._held(p) + self.adding.get(p.id, 0) + self._promised(p):
             raise Refused("limit_in_play")
         if self.deal_now and self._in_hand(p) and (limit or float("inf")) < (p.limit or float("inf")):
             raise Refused("limit_in_play")  # what they lose is only known at the end, and may need all of it
@@ -2469,7 +2501,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         return p
 
     def _check_room(self, p: Person, amount: int) -> None:
-        if (p.stack if p.new_stack is None else p.new_stack) + amount > MAX_CHIPS:
+        if (p.stack if p.new_stack is None else p.new_stack) + self.adding.get(p.id, 0) + amount > MAX_CHIPS:
             raise Refused("too_many_chips")
 
     def _set_chips(self, p: Person, stack: int, now: float, why: str) -> None:
@@ -2661,6 +2693,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         p.was, p.token = p.token, None
         self._each("leaves", p, now)
         p.rebuy = p.new_stack = None
+        self.adding = _without(self.adding, p.id)
         self.raises.pop(p.id, None)
         self.tops, self.bought = _without(self.tops, p.id), _without(self.bought, p.id)
         self.credits, self.coming = _without(self.credits, p.id), _without(self.coming, p.id)
@@ -3668,6 +3701,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
             if p.new_stack is not None:
                 self._set_chips(p, p.new_stack, now, "set_stack")
                 p.new_stack = None
+            self._land_added(p, now)
             self._land_rebuy(p, now)
             if dealt and self.dealt.get(p.seat) == p.id and p.id in self.online and not p.sitting_out:
                 p.bank = min(self.bank_seconds, p.bank + self.bank_seconds / self.bank_hands)
@@ -4156,6 +4190,8 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
                               for x in self._undoable()]
             # What was set and starts with the next hand, or after the round of stand-up or squid, so that a second page of the host's shows it and changes nothing back.
             view["next_settings"] = self.new_settings
+            # And the chips the host has given somebody who is in the hand that runs: `set` a new total, `add` what comes on top.
+            view["chips_next"] = [{"person": p.id, "add": self.adding.get(p.id, 0), "set": p.new_stack} for p in sorted(self.people.values(), key=lambda p: p.seat) if p.new_stack is not None or p.id in self.adding]
             view["pin_locked"] = [p.id for p in self.people.values() if now < p.pin_locked_until]
         return view
 
@@ -4228,7 +4264,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
               "act_seconds", "pick_seconds", "bank_seconds", "bank_hands", "bomb", "bomb_dice", "bombing", "double", "doubling", "practice", "bots", "asleep", "cents", "straddle",
               "bounty_card", "hot_streak", "named", "streak", "side", "side_amount", "squids", "said", "on", "rake", "rake_cap", "raked", "round", "aside", "side_in", "raises", "throws", "flips", "flip_hands", "flip_more",
               "house", "house_wait", "hosted", "side_bets", "house_next", "house_last", "house_past", "merged", "browsers", "put_out", "quiet", "missed", "sweat", "sweats", "runs", "credit", "credits", "coming", "passing", "chose", "closing", "done", "payments", "leaving", "leaving_hands", "going", "went", "counts", "usual", "likes", "like_names",
-              "buy_min", "buy_max", "match", "tops", "pay_to_see", "see", "seen", "pictures", "unpictured", "waitlist",
+              "buy_min", "buy_max", "match", "tops", "pay_to_see", "see", "seen", "pictures", "unpictured", "waitlist", "adding",
               "ofc", "ofc_point", "ofc_jokers", "ofc_next", "ofc_last", "ofc_past", "ofc_full", "fantasy", "red_black", "red_black_amount", "colours", "beside_net", "openface", "openface_game", "craps", "craps_game", "only")
 
     def dump(self) -> tuple[dict, dict | None]:
@@ -4286,7 +4322,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
                  "bounty_card": 0, "hot_streak": 0, "named": None, "streak": None, "side": "off", "side_amount": 0, "squids": 0, "said": {}, "on": {}, "rake": 0, "rake_cap": 0, "raked": 0, "round": None, "aside": {}, "side_in": {}, "raises": {}, "throws": True, "flips": True, "flip_hands": 0, "flip_more": False,
                  "house": False, "house_wait": 3, "hosted": {}, "side_bets": False, "house_next": None, "house_last": None, "house_past": [],
                  "merged": [], "browsers": {}, "put_out": {}, "quiet": [], "missed": {}, "sweat": True, "sweats": {}, "runs": {}, "credit": 0, "coming": {}, "passing": None, "chose": {}, "closing": None, "done": None, "payments": [], "leaving": {}, "leaving_hands": {}, "going": {}, "went": {}, "own_names": {}, "build": "host", "counts": t.counts, "usual": t.usual, "likes": t.likes, "like_names": t.like_names, "buy_min": 0, "buy_max": 0, "match": True, "tops": {},
-                 "pay_to_see": False, "see": None, "seen": dict(NOTHING_SEEN), "pictures": {}, "unpictured": [], "waitlist": [], "kicked": [],  # the host of a table from before turns pay to see on
+                 "pay_to_see": False, "see": None, "seen": dict(NOTHING_SEEN), "pictures": {}, "unpictured": [], "waitlist": [], "adding": {}, "kicked": [],  # the host of a table from before turns pay to see on
                  "ofc": "off", "ofc_point": 0, "ofc_jokers": False, "ofc_next": None, "ofc_last": None, "ofc_past": [], "ofc_full": False, "fantasy": {},
                  "red_black": False, "red_black_amount": 0, "colours": {}, "beside_net": {}, "openface": state.get("flips", True), "openface_game": None, "craps": False, "craps_game": None, "only": None,
                  # Until Dec 28 2026 every limit was one that the host had agreed to.

@@ -16,13 +16,13 @@ MEMBER = {"craps_open", "craps_bet", "craps_roll", "craps_close", "side_answer",
           "roll_offer", "roll_answer", "choose_game", "mark_game", "flip_join", "flip_start", "flip_cancel"}
 APPROVER = {"approve", "wait_first", "wait_off", "flip_ok", "decline", "rebuy_answer", "bankroll_answer"}
 PAUSER = {"start", "pause", "put_out", "put_in"}
-HOST = {"side_ask", "credit", "buy_in", "merge", "unmerge", "kick", "unpicture", "set_stack", "settings", "docket", "transfer", "cohost", "lock", "last_round", "finish", "unlock_pin"}
+HOST = {"side_ask", "credit", "buy_in", "merge", "unmerge", "kick", "unpicture", "set_stack", "add_stack", "settings", "docket", "transfer", "cohost", "lock", "last_round", "finish", "unlock_pin"}
 
 
 def host_messages(target, request="0" * 16):
     return {"approve": {"request": request}, "decline": {"request": request}, "wait_first": {"request": request}, "wait_off": {"request": request}, "flip_ok": {}, "start": {}, "pause": {}, "take_host": {},
             "put_out": {"person": target}, "put_in": {"person": target}, "merge": {"line": target, "into": target}, "unmerge": {"line": target},
-            "kick": {"person": target}, "unpicture": {"person": target}, "set_stack": {"person": target, "stack": 5}, "settings": {"title": "Mine"}, "docket": {"games": ["plo"], "on": True},
+            "kick": {"person": target}, "unpicture": {"person": target}, "set_stack": {"person": target, "stack": 5}, "add_stack": {"person": target, "amount": 5}, "settings": {"title": "Mine"}, "docket": {"games": ["plo"], "on": True},
             "transfer": {"person": target}, "cohost": {"person": target}, "lock": {"locked": True}, "last_round": {"on": True}, "finish": {"on": True},
             "unlock_pin": {"person": target}, "credit": {"person": target, "limit": 5000}, "side_ask": {"terms": "card:5:0"}, "buy_in": {"line": target, "free": True}, "rebuy_answer": {"person": target, "ok": True}, "bankroll_answer": {"person": target, "ok": True, "limit": 5000}}
 
@@ -85,8 +85,8 @@ def test_host_commands_from_everyone_else(s):
     assert json.dumps(s.room(host.code).table.dump(), sort_keys=True) == before
     assert not set(leo.state["you"]["can"]) & (HOST | APPROVER | PAUSER)
     assert set(priya.state["you"]["can"]) == (MEMBER | APPROVER) - {"rabbit"}  # no hand yet, so nothing to hunt
-    assert "requests" not in leo.state and "pin_locked" not in leo.state and not {"merged", "credits", "comes_back"} & set(leo.state) and "merged" in host.state
-    assert "requests" in priya.state and "pin_locked" not in priya.state and not {"merged", "credits", "comes_back"} & set(priya.state)
+    assert "requests" not in leo.state and "pin_locked" not in leo.state and not {"merged", "credits", "comes_back", "chips_next"} & set(leo.state) and "merged" in host.state
+    assert "requests" in priya.state and "pin_locked" not in priya.state and not {"merged", "credits", "comes_back", "chips_next"} & set(priya.state)
     # and the co-host's do work (rebuy_answer: see test_ledger.py)
     assert priya.do("approve", request=request)
     Player(s, "Zoe").ask(host.code)

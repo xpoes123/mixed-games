@@ -20,7 +20,7 @@ const CONTROLS = {
   "card": "card", "seat": "seat", "chips": "chips", "pot": "pot", "dealer": "dealer-button"
 };
 /** The tabs of the panel, the pages of the settings, the hand history, and any dialog. */
-const PLACES = ["players", "ledger", "games", "settings", "chat", "log", "who", "bomb", "blinds", "time", "credit", "rake", "extras", "buyin", "name", "look", "runs", "topup", "bets", "hands", "dialog", "ofc"];
+const PLACES = ["players", "ledger", "games", "settings", "chat", "log", "who", "bomb", "blinds", "time", "credit", "rake", "extras", "buyin", "name", "one", "look", "runs", "topup", "bets", "hands", "dialog", "ofc"];
 /** Of these settings (looks.js) only that they were changed. */
 const SETTINGS = ["cloth", "felt", "rail", "room", "pat", "back", "face", "chips", "plate", "moving", "deck", "unit", "vol", "mute", "talk", "moods", "throws", "runs", "bets", "odds", "left", "notify", "outs", "peel", "usage"];
 

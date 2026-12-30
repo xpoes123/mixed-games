@@ -12,7 +12,15 @@ export const NEWS = [
     "Omaha Hi-Lo: four cards, half the pot for the best low",
   ] },
   { id: "2026-12-29p", date: "December 29", lines: [
+    "Open-face: tap a card then a box, or a box then a card",
+    "In Fantasyland you see the other boards once yours is set",
     "Open-face: cards stay put at the end, Play again says what it plays",
+  ] },
+  { id: "2026-12-29o", date: "December 29", lines: [
+    "When your turn comes, the menu you are in no longer moves",
+  ], host: [
+    "Tap a player, then Manage: Add gives exactly that many chips",
+    "Time to act now stands under the blinds, before Advanced",
   ] },
   { id: "2026-12-29n", date: "December 29", lines: [
     "Stand-up: the biggest share of the main pot sits down, or all in a tie",
@@ -123,7 +131,7 @@ export const NEWS = [
     ] },
     { title: "New for hosts", for: HOST, rows: [
       ["You stay the host", "also while you only watch, until you hand it on"],
-      ["Any time you like", "to act and to pick: Settings, Host, Timers"],
+      ["Any time you like", "to act and to pick: Settings, Host, Time to act"],
     ] },
   ] },
   { id: "2026-12-28b", date: "December 28", lines: [

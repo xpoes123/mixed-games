@@ -39,7 +39,7 @@ class BesideTable:
 
     def _purse(self, p) -> float:
         """How much more they can bind. SECRET, as it tells their limit. What they asked to buy is not here either."""
-        return max(0, self._bankroll_left(p) - self._promised(p) - (p.rebuy["amount"] if p.rebuy else 0))
+        return max(0, self._bankroll_left(p) - self._promised(p) - self.adding.get(p.id, 0) - (p.rebuy["amount"] if p.rebuy else 0))
 
     def _beside_line(self, pid: str) -> str:
         return pid if pid in self.people or any(g["person"] == pid for g in self.gone) else "earlier"

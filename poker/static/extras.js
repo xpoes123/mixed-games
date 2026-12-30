@@ -21,7 +21,7 @@ export function extras(t, n = 6) {
     t.bomb && t.choice !== "off" && !(t.choice === "random" && t.draw === "game") && { key: "bomb", name: "Bomb pots", price: `${pot(t)} each`, says: `${dealer(t) ? "The button may ask for one. " : ""}Everybody puts this in, and betting starts on the flop.` },
     t.bomb && t.bomb_dice !== "off" && t.choice !== "off" && !(t.choice === "random" && t.draw === "game") && { key: "bomb_dice", name: "Dice bombs", price: "", says: DICE[t.bomb_dice] },
     t.double && t.choice !== "random" && { key: "double", name: "Double board", price: "", says: `${dealer(t) ? "The button may ask for it. " : ""}Half the pot on each board.` },
-    t.house && dealer(t) && { key: "house", name: "Blackjack and baccarat", price: "", says: "The button may be the bank." },
+    t.house && dealer(t) && { key: "house", name: "Blackjack and baccarat", price: "", says: "The button may be the bank and sets the max bet." },
     (t.ofc === "only" || t.ofc === "on" && dealer(t)) && { key: "ofc", name: "Open-face Chinese", price: `${num(t.ofc_point || Math.max(1, Math.floor(t.stakes.big_blind / 2)))} a point`, says: `${t.ofc === "only" ? "Every hand, with 2 or 3 players." : "The button may pick it, with 2 or 3 players."}${t.ofc_jokers ? " With two jokers." : ""}` },
     t.straddle && { key: "straddle", name: "Straddles", price: `${num(t.stakes.big_blind * 2)}`, says: "Left of the big blind you may put in twice as much, and act last before the flop." },
     t.flips && { key: "flips", name: "Flips", price: "", says: "Who wants to puts in the same, and the cards decide." },
