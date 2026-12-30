@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from poker.table import Settings
+from poker.table import Settings, digest
 from test_flip_roll import due, reload, send, view
 from test_table import NOW, by_host, host, make, move, person
 
@@ -146,3 +146,49 @@ def test_a_game_taken_off_the_list_after_it_was_chosen_is_not_replaced_without_a
     send(t, p, "choose_game", game="drawmaha")
     due(t, NOW + 60)
     assert t.hand.game == "drawmaha"
+
+
+# --- what a player sets for themselves, both ways ---
+
+MINE = {  # what is sent for on, where it is seen, what is sent for off
+    "pick_game": ({"game": "plo", "always": True}, "pick", {"game": None}),
+    "straddle": ({"on": True}, "straddle", {"on": False}),
+    "runs": ({"always": "once"}, "runs", {"always": "ask"}),
+    "top_up": ({"to": 1500}, "top_up", {}),
+    "red_black_keep": ({"colour": "red"}, "red_black_every", {"colour": None}),
+    "bankroll": ({"limit": 5000}, "limit", {"limit": None}),
+    "like": ({"games": ["plo"]}, "likes", {"games": []}),
+}
+
+
+@pytest.mark.parametrize("kind", MINE)
+@pytest.mark.parametrize("dealt", [False, True])
+def test_what_a_player_sets_stays_until_they_take_it_back(kind, dealt):
+    """After a restart, with a new host, on another device and in the next hands."""
+    on, key, off = MINE[kind]
+    t, now = make(4), NOW
+    host(t, "settings", games=["nlhe", "plo"], choice="hand" if kind == "pick_game" else "off", straddle=True, red_black=True, run_twice="ask")
+    p = person(t, 1)
+    mine = lambda: view(t, t.people[p.id], now)["you"][key]  # noqa: E731
+    if dealt:
+        host(t, "start")
+        while not t.hand:
+            send(t, t.people[t.choosing["person"]], "choose_game", now, game="nlhe") if t.choosing and t.choosing["person"] != p.id else None
+            now = max(now + .1, t.next_event(now) or 0)
+            t.tick(now)
+    was = mine()
+    send(t, p, kind, now, **on)
+    has = mine()
+    assert has and has != was
+    t = back(t, now)
+    by_host(t, "transfer", now, person=person(t, 2).id)
+    secret = send(t, t.people[p.id], "move", now)["secret"]
+    t.move_here(secret, "elsewhere", now)
+    assert t.people[p.id].token == "elsewhere" and mine() == has
+    while dealt and t.hand:
+        move(t, "fold", now)
+    t = back(t, now)
+    assert mine() == has
+    send(t, t.people[p.id], kind, now, **off)
+    t = back(t, now)
+    assert not mine() or mine() == was or mine() == "ask"
