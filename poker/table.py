@@ -2382,7 +2382,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         if self.closing and self.closing["over"]:
             self.closing = None  # they play on
         self._record(now, "start", by=p.id)
-        if not self.hand and not self.held:
+        if not self.hand and not self.held and not self.flip:  # a flip that is still asked comes first
             self._deal(now)
         self._schedule(now)
 
