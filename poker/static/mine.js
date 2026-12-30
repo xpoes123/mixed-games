@@ -15,7 +15,9 @@ export const recall = (code) => all().find((t) => t.code === code) || {};
 export const keep = (code, what) => save([{ ...recall(code), code, ...what }, ...all().filter((t) => t.code !== code)]);
 export const forget = (code) => save(all().filter((t) => t.code !== code));
 /** The table is closed for good. Its title stays, so that the start page can offer the hands this browser kept of it. */
-export const shut = (code) => { const { title, name, shut } = recall(code); if (title) save(all().map((t) => (t.code === code ? { code, title, name, shut: shut || Date.now() } : t))); else forget(code); };
+export const shut = (code) => { const { title, name, shut, off } = recall(code); if (title) save(all().map((t) => (t.code === code ? { code, title, name, shut: shut || Date.now(), ...(off && { off: true }) } : t))); else forget(code); };
+/** Not in the list on the start page any more, in its place among the others. `when`: which end of the table was taken off, for it can be opened and ended again. */
+export const offList = (code, when) => save(all().map((t) => (t.code === code ? { ...t, off: when } : t)));
 /** Every table it knows, the last one first. */
 export const known = () => all().map((t) => t.code);
 /** What they called themselves last, for the next table. */

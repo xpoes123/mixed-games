@@ -34,7 +34,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
 
 from poker import bots
-from poker.done import KEPT, next_code
+from poker.done import KEPT, End, next_code
 from poker.games import READY
 from poker.photo import MAX_PHOTO, clean
 from poker.peel import place
@@ -63,7 +63,7 @@ HEADERS = {
     "X-Robots-Tag": "noindex, nofollow",
 }
 # burst, then this many per second. Everything is per IP except message, chat, picture, set_pin, ping, screen, peel_at and ux, which are per person.
-LIMITS = {"status": (60, 5), "create": (10, 1 / 360), "practice": (6, 1 / 60), "request": (10, 1 / 30), "wait": (10, 1 / 3), "takeover": (10, 1 / 60),
+LIMITS = {"status": (60, 5), "create": (10, 1 / 360), "practice": (6, 1 / 60), "request": (10, 1 / 30), "wait": (10, 1 / 3), "end": (10, 1 / 3), "takeover": (10, 1 / 60),
           "connect": (30, 1), "message": (20, 5), "chat": (5, 0.5), "picture": (5, 1 / 30), "photo": (90, 3), "set_pin": (5, 1 / 30), "ping": (40, 5), "screen": (6, 0.2), "peel_at": (6, 12), "ux": (6, .2)}
 # Emotes and throws, per person, each of the two counted by itself: seconds between two, and a longer pause after `many` that came `within` so many seconds.
 COOL = {"gap": 5, "many": 3, "within": 30, "pause": 20}
@@ -772,6 +772,47 @@ class Server:
             self._tell(old, now)
             return self.answer({"code": new})
 
+    async def ending(self, request: Request, code: str) -> JSONResponse:
+        """What `end` would mean for the caller now. Nobody but who sits or watches there learns that the table exists."""
+        self.limit("status", request)
+        table, token = self.room(code).table, self.token(request)
+        if not table.who(token):
+            raise Refused("not_found")
+        if table.over:
+            raise Refused("done")
+        return self.answer(table.ending(token, time.time()))
+
+    async def end(self, request: Request, code: str) -> JSONResponse:
+        """From the list on the start page, without opening the table: the commands `finish`, `close` and `leave`, with their own rules. Nobody comes online by it."""
+        self.check_origin(request)
+        self.limit("end", request)
+        m = parse(End, await read_json(request))
+        room, token = self.room(code), self.token(request)
+        async with room.turn() as now:
+            self._alive(room)
+            if not room.table.who(token):
+                raise Refused("not_found")
+            wrong = None
+            try:
+                room.table.tick(now)
+                if not (p := room.table.who(token)):
+                    raise Refused("not_found")
+                watches = p.id in room.table.watchers
+                raw = {"type": m.do, **({"on": True} if m.do == "finish" else {"after": m.after} if m.do == "leave" and not watches else {})}
+                (room.table.watch_command if watches else room.table.command)(p.id, raw, now)
+            except Refused as e:
+                wrong = e  # what was due has happened all the same
+            except Exception:
+                await self._undo(room, now)
+                raise
+            await self._save(room, now)
+            if room.key not in self.rooms:
+                return self.answer({"status": "closed"})
+            self._tell(room, now)
+            if wrong:
+                raise wrong
+            return self.answer(room.table.status_for(token, now))
+
     async def ask(self, request: Request, code: str) -> JSONResponse:
         self.check_origin(request)
         self.limit("request", request)
@@ -1252,6 +1293,14 @@ def create_app(config: Config) -> Harden:
     @app.post("/api/t/{code}/again")
     async def again(request: Request, code: str):
         return await app.state.server.again(request, code)
+
+    @app.get("/api/t/{code}/end")
+    async def ending(request: Request, code: str):
+        return await app.state.server.ending(request, code)
+
+    @app.post("/api/t/{code}/end")
+    async def end(request: Request, code: str):
+        return await app.state.server.end(request, code)
 
     @app.post("/api/t/{code}/request")
     async def ask(request: Request, code: str):

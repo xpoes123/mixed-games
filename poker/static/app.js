@@ -23,6 +23,7 @@ import { snd } from "./sound.js";
 import { presetPick } from "./presets.js";
 import { forget, keep, known, lastName, recall, shut } from "./mine.js";
 import { countHands, hideHands, offerHands, openHands } from "./myhands.js";
+import { endButton, isOff } from "./endlist.js";
 import { askBots } from "./withbots.js";
 import { askAdd, boughtWords, limitsForm, mayAdd, usualRebuy } from "./buyin.js";
 import { notifyTurn, turnSeen, unpack } from "./prefs.js";
@@ -237,7 +238,7 @@ function ended(why) {
     if (me) info = { ...info, seat: state.waitlist?.length ? "line" : "free", sides: asked.length ? { cents: state.table.cents, games: asked } : undefined };
     return tell("You left the table", `${words} ${line}${hosts && why.why === "left" ? " You are still the host." : ""}`.trim(), hosts && why.why === "left" ? HOSTS : me ? againSeat() : ASK, NEW);
   }
-  if (why.why === "gone") return tell("The table is closed", "Everyone has left, or nobody played for 2 days.", NEW);
+  if (why.why === "gone") return tell("The table is closed", "The host closed it, everyone has left, or nobody played for 2 days.", NEW);
   if (why.status === "declined") return refused(why, row ? " Your line in the ledger is kept." : "");
   if (why.status === "pending") return refresh();
   if (watched) return tell("You are not watching any more", "The host ended watching, or you went on in another browser.", ASK);
@@ -349,25 +350,42 @@ async function lastClosed() {
     const { shut: when, title } = recall(at);
     if (!when) continue;
     const words = Date.now() - when < 30 * 86_400_000 && await countHands(at);
-    if (words) return { at, title, words };
+    if (words && isOff(at, when)) return null; // and not the one before it in its place
+    if (words) return { at, title, words, off: when };
     forget(at);
   }
   return null;
 }
 
+const ending = {}; // table -> what its row says while its last hand, or this person's, is still played
+let look = 0;
 /** Tables where this browser has a seat, or watches: one press on the start page. The server is asked, so nothing old is offered. */
 async function drawMine() {
+  clearTimeout(look);
   const rows = await Promise.all(known().filter((at) => !recall(at).shut).map(async (at) => {
     try { return { at, ...await status(at) }; } catch (e) { if (e.message === "not_found") shut(at); return {}; }
   }));
   const last = await lastClosed();
-  const door = (t, title, words, cls = "door", go = () => { location.href = `/t/${t.at}`; }) => el("button", { type: "button", class: cls, onclick: go }, el("b", {}, title), el("small", {}, words));
+  const row = (t, title, words, cls = "", go = () => { location.href = `/t/${t.at}`; }) => el("div", { class: `entry ${cls}` },
+    el("button", { type: "button", class: "door", onclick: go }, el("b", {}, title), el("small", {}, words)), endButton(t, afterEnd, preview));
   const own = (d) => { setCents(d.cents); const net = signed(ownNet(d)); preview(); return net; }; // the form below has its own unit
-  $("mine").replaceChildren(...rows.filter((t) => ["member", "watching"].includes(t.status) && !t.done).map((t, i) =>
-    door(t, `Back to ${t.title}`, `${t.status === "member" ? "Your seat is kept" : "You are watching"}. ${t.host} is hosting.`, i ? "door" : "door white")),
-    ...rows.filter((t) => t.done?.ledger).sort((a, b) => b.done.at - a.done.at).map((t) => door(t, t.title, `Done, ${dayOf(t.done.at)}. You: ${own(t.done)}`, "door done")),
-    ...(last ? [door(last, last.title, `Closed. ${last.words}`, "door done", () => openHands(last.at, drawMine))] : []));
+  const open = rows.filter((t) => ["member", "watching"].includes(t.status) && !t.done);
+  for (const at in ending) if (!open.some((t) => t.at === at)) delete ending[at];
+  $("mine").replaceChildren(...open.map((t, i) =>
+    row(t, `Back to ${t.title}`, ending[t.at] || `${t.status === "member" ? "Your seat is kept" : "You are watching"}. ${t.hosting ? "You are" : `${t.host} is`} hosting.`, i ? "" : "white")),
+    ...rows.filter((t) => t.done && (t.done.ledger || t.hosting) && !isOff(t.at, t.done.at)).sort((a, b) => b.done.at - a.done.at)
+      .map((t) => row({ ...t, off: t.done.at, results: true }, t.title, `Done, ${dayOf(t.done.at)}.${t.done.ledger ? ` You: ${own(t.done)}` : ""}`, "done")),
+    ...(last ? [row(last, last.title, `Closed. ${last.words}`, "done", () => openHands(last.at, drawMine))] : []));
   $("mine").hidden = !$("mine").children.length;
+  if (Object.keys(ending).length) look = setTimeout(drawMine, 4000);
+}
+/** Something was ended, left or taken off. Whoever uses keys goes on at the row that is there now. */
+async function afterEnd(t, words) {
+  const at = [...document.querySelectorAll("#mine .end")].findIndex((b) => b.getAttribute("aria-label").endsWith(t.title)), d = document.querySelector("dialog[open]");
+  if (words) ending[t.at] = words; else delete ending[t.at];
+  await drawMine();
+  const next = () => ([...document.querySelectorAll("#mine .end")].slice(0, at + 1).at(-1) || $("bots")).focus({ preventScroll: true });
+  d ? d.addEventListener("close", next, { once: true }) : next();
 }
 for (const i of document.querySelectorAll("input[name=pin]")) i.addEventListener("input", () => { i.value = i.value.replace(/\D/g, ""); });
 

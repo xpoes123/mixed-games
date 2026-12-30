@@ -1,8 +1,9 @@
-"""The game is over for good: the host has ended it. Chips, seats and settings stand still from then on, and everybody who was there finds the
+"""The end of a table. One where nothing was ever played is closed, and gone. Else the game is over for good: the host has ended it. Chips, seats and settings stand still from then on, and everybody who was there finds the
 results behind the same link for a month. The host can open it again, or go on at a new table with the same settings."""
 import base64
 import hashlib
 import secrets
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
@@ -16,6 +17,13 @@ WATCH_AFTER = {"chat", "move", "leave"}
 class Finish(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     on: bool
+
+
+class End(BaseModel):
+    """From the list of tables on the start page, see Server.end."""
+    model_config = ConfigDict(extra="forbid", strict=True)
+    do: Literal["finish", "close", "leave"]
+    after: bool = False  # with "leave": after the hand they are in
 
 
 def next_code(code: str, seed: str) -> str:
@@ -35,11 +43,42 @@ class DoneTable:
     def _do_finish(self, p, m: Finish, now: float) -> None:
         if m.on == bool(self.done):
             return
-        if m.on and (self.practice or self.status == "waiting" and not self.only):
+        if m.on and (self.practice or not self._begun and not self.only):
             raise self.no("invalid")
         was, self.done = self.over, {"at": now, "over": False, "next": None} if m.on else None
         self._record(now, "finish", on=m.on, by=p.id)
         self._say(now, (f"{p.name} ended the game" + (". This hand is the last" if self.hand else "")) if m.on else f"{p.name} opened the game again" if was else f"{p.name} lets the game go on")
+
+    @property
+    def _begun(self) -> bool:
+        """Is there anything to keep? Matches beside the game can be played before its first hand."""
+        return bool(self.status != "waiting" or self.beside_net or self.craps_now or (self.openface_game or {}).get("matches"))
+
+    @property
+    def _may_close(self) -> bool:
+        return not (self._begun or self.practice or self.done)
+
+    def _do_close(self, p, m, now: float) -> None:
+        """Nothing was played here: gone at once, for everybody, also who sits here or wants in. `_shut` refuses it once something was."""
+        self.close(now, "host")
+        self.people, self.watchers, self.requests, self.waitlist = {}, {}, {}, []  # and so `closed`
+
+    def ending(self, token: str, now: float) -> dict:
+        """What the button in the list on the start page would do, for the question it asks. Only for who sits or watches here, and nothing the table does not show them."""
+        me, seat = self.who(token), self.person(token)
+        if me.id == self.host and not self.practice:
+            others = sum(bool(q.token) and q is not me for q in self.people.values()) + sum(w is not me for w in self.watchers.values())
+            return {"do": "close", "others": others, "asking": len(self.requests)} if self._may_close else {"do": "finish", "running": bool(self.hand or any(m["deal"] for m in (self.openface_game or {}).get("matches", []))), "ending": bool(self.done)}
+        out = {"do": "leave", "seat": bool(seat), "practice": self.practice}
+        if seat and not self.practice:
+            live = self._plays(seat)
+            owed = 0 if live else self._leaving_costs(seat)
+            debt = max(0, owed - seat.stack)
+            aside = self.aside.get(seat.id, 0) if not live and self.round and self.round["people"].get(seat.id) == 0 else 0
+            match = self._face_of(seat.id)
+            out |= {"live": live and ("hand" if self.round_now is None else "round"), "last": not self._others(seat), "cents": self.cents, "match": bool(match),
+                    "stack": None if self.only else seat.stack - owed + debt, "round": aside + owed, "bankroll": debt}
+        return out
 
     def _end_game(self, now: float) -> None:
         """No hand runs any more. When its end has been seen, for until then somebody may still show a card that pays a bounty, everything stands still."""

@@ -1,4 +1,5 @@
 """The end of a game, with a server and real pages: the host ends it, what host, guest, who left, who watches and a stranger see, ticks, open again, the new table, and the list on the home page.
+`--only list`: ending, closing, leaving and taking off the list from the home page, and closing a table that never started in its settings.
   ~/code/games/games/venv/bin/python tools/check_done.py [--size WxH] [--port N]   Pictures in ~/data/mixed-games/shots/done. Get 0 problems, then LOOK at them."""
 import argparse
 import os
@@ -167,8 +168,8 @@ def check(pw, size, base):
             g.locator("#mine .done").wait_for()
             shot(g, name)
             need("Done" in g.locator("#mine .done").inner_text(), "the home page does not say Done")
-        need(host.locator("#mine .door").count() == 2 and "Back to" in host.locator("#mine .door").first.inner_text(), "the open table is not first")
-        host.locator("#mine .done").click()
+        need(host.locator("#mine .entry").count() == 2 and "Back to" in host.locator("#mine .door").first.inner_text(), "the open table is not first")
+        host.locator("#mine .done .door").click()
         host.locator("#over .nets").wait_for()
     except Exception as e:  # noqa: BLE001
         for g, n in ((host, "host"), (guest, "guest"), (left, "left")):
@@ -178,11 +179,141 @@ def check(pw, size, base):
     return bad + errs
 
 
+ROWS = """()=>{const E=[],box=e=>e.getBoundingClientRect(),all=[...document.querySelectorAll('#mine .entry')];
+ for(const x of all){const d=box(x.querySelector('.door')),e=box(x.querySelector('.end')),n=x.innerText;
+  if(e.width<44||e.height<44)E.push('small button: '+n);if(e.left<d.right-1)E.push('they overlap: '+n);if(e.right>innerWidth)E.push('off the screen: '+n);
+  if(d.height>100)E.push('a tall row: '+n);if(!x.querySelector('.end').getAttribute('aria-label'))E.push('no name: '+n);
+  for(const t of x.querySelectorAll('b,small'))if(t.scrollWidth>t.clientWidth+1)E.push('cut off: '+n)}
+ if(document.documentElement.scrollWidth>innerWidth)E.push('scrolls sideways');return E}"""
+
+
+def check_list(pw, size, base):
+    bad, errs = [], []
+    w, h = map(int, size.split("x"))
+    browser = pw.chromium.launch()
+
+    def need(ok, what):
+        ok or bad.append(what)
+
+    def person():
+        g = browser.new_context(viewport={"width": w, "height": h}, has_touch=w < 900, is_mobile=w < 900, device_scale_factor=2 if w < 900 else 1, reduced_motion="reduce").new_page()
+        g.set_default_timeout(20000)
+        g.on("pageerror", lambda e: errs.append(str(e)[:200]))
+        g.goto(base)
+        g.wait_for_selector("#create")
+        return g
+
+    def shot(g, name):
+        g.wait_for_timeout(400)
+        for wrong in g.evaluate(ROWS) if g.locator("#mine").is_visible() else []: need(False, f"{name}: {wrong}")
+        need(not (cut := g.evaluate(CUT)), f"{name}: cut off {cut}")
+        g.screenshot(path=OUT / f"{size}-list-{name}.png")
+
+    def new(g, title, name="Maya"):
+        code = g.evaluate(POST, ["/api/tables", {"title": title, "name": name, "stack": 1000, "act_seconds": 15, "bank_seconds": 0, "pin": "135790", "games": ["nlhe"], "stakes": {"small_blind": 5, "big_blind": 10}}])[1]["code"]
+        g.goto(f"{base}/t/{code}")
+        g.wait_for_selector("#room:not([hidden])")
+        return code
+
+    def ask(g, code, name, yes=None):
+        g.evaluate(POST, [f"/api/t/{code}/request", {"name": name}])
+        if yes:
+            yes.wait_for_function("w=>document.body.innerText.includes(w)", arg=name)
+            yes.wait_for_timeout(600)
+            yes.locator(".notice [data-role=yes]").first.click(delay=30)
+            g.goto(f"{base}/t/{code}")
+            g.wait_for_selector("#room:not([hidden])")
+
+    def row(title): return me.locator("#mine .entry", has_text=title)
+
+    def press(title, button, name):
+        row(title).locator(".end").click()
+        me.locator("dialog[open]").wait_for()
+        shot(me, name)
+        words = me.locator("dialog[open]").inner_text()
+        me.locator("dialog[open]").get_by_role("button", name=button, exact=True).click()
+        me.locator("dialog[open]").wait_for(state="detached")
+        return words
+
+    me, leo = person(), person()
+    try:
+        ended, played = new(me, "Friday night"), None
+        for title in ("Friday night", "Mixed Mondays"):
+            if title != "Friday night": played = new(me, title)
+            ask(leo, played or ended, "Leo", me)
+            me.locator(".notice").get_by_role("button", name="Start").click(delay=30)
+            if not played:
+                for _ in range(100):
+                    f = next((b for g in (me, leo) if (b := g.locator("section.bar[aria-label='Your action']:not(.wait) .a.fold")).count() and b.first.is_enabled()), None)
+                    if f: break
+                    me.wait_for_timeout(100)
+                f.first.click()
+                me.wait_for_timeout(1500)
+                me.evaluate(POST, [f"/api/t/{ended}/end", {"do": "finish"}])
+                me.locator("#over").wait_for(timeout=20000)
+        theirs = new(leo, "Table of a friend with a long name", "Leo")
+        ask(me, theirs, "Maya", leo)
+        never = new(me, "ofc test")
+        ask(leo, never, "Leo")
+        me.goto(base)
+        me.wait_for_function("()=>document.querySelectorAll('#mine .entry').length===4")
+        need("You are hosting" in row("ofc test").inner_text() and "Leo is hosting" in row("a friend").inner_text(), "who hosts is not said")
+        shot(me, "rows")
+        row("Mixed Mondays").locator(".end").focus()
+        me.keyboard.press("Enter")
+        me.locator("dialog[open]").wait_for()
+        me.keyboard.press("Escape")
+        need(me.locator("#mine .entry").count() == 4, "Escape ended something")
+        words = press("ofc test", "Close the table", "close")
+        need("1 person wants to come in" in words, "nobody is told that somebody waits")
+        need(row("ofc test").count() == 0, "the closed table is still in the list")
+        leo.goto(f"{base}/t/{never}")
+        leo.wait_for_function("()=>/closed|does not work/.test(document.body.innerText)")
+        words = press("Mixed Mondays", "End the game", "end")
+        need("30 days" in words and "played first" in words, "the question is not the one of the table")
+        need("It ends when this hand is over" in row("Mixed Mondays").inner_text(), "the row says nothing of the last hand")
+        shot(me, "ending")
+        me.wait_for_function("()=>[...document.querySelectorAll('#mine .entry.done')].some(e=>e.innerText.includes('Mixed Mondays'))", timeout=120000)
+        need("You:" in row("Mixed Mondays").inner_text(), "no result in the row")
+        words = press("a friend", "Leave", "leave")
+        need("1,000" in words and row("a friend").count() == 0, "left, and still in the list, or the chips are not said")
+        words = press("Friday night", "Take it off", "off")
+        need("Nothing is deleted" in words and "hand" in words and "results" in words, "what stays is not said")
+        me.reload()
+        me.wait_for_function("()=>document.querySelectorAll('#mine .entry').length===1")
+        need(row("Friday night").count() == 0, "back after a reload")
+        shot(me, "after")
+        me.goto(f"{base}/t/{ended}")
+        me.locator("#over .nets").wait_for()
+        me.locator("#nav-hands").click()
+        need(me.locator("#review").is_visible(), "the hands are gone")
+        new(me, "Alone")
+        settings(me)
+        me.get_by_role("tab", name="Host").click()
+        shut = me.locator("#set-host").get_by_role("button", name="Close the table")
+        shut.scroll_into_view_if_needed()
+        shot(me, "settings")
+        shut.click()
+        shot(me, "settings-question")
+        me.locator("dialog[open]").get_by_role("button", name="Close the table").click()
+        me.wait_for_url(base + "/")
+        me.wait_for_function("()=>document.querySelectorAll('#mine .entry').length===1")
+        need(row("Alone").count() == 0, "closed in the settings, and still in the list")
+    except Exception as e:  # noqa: BLE001
+        for g, n in ((me, "me"), (leo, "leo")): g.screenshot(path=OUT / f"{size}-list-FAIL-{n}.png")
+        bad.append(f"{type(e).__name__} {str(e)[:500]}")
+    browser.close()
+    return bad + errs
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--size")
+    ap.add_argument("--only", choices=("end", "list"))
+    ap.add_argument("--out", type=Path)
     ap.add_argument("--port", type=int, default=free_port())
     a = ap.parse_args()
+    OUT = a.out or OUT
     OUT.mkdir(parents=True, exist_ok=True)
     base, wrong = f"http://localhost:{a.port}", 0
     with tempfile.TemporaryDirectory() as d:
@@ -197,7 +328,7 @@ if __name__ == "__main__":
                     time.sleep(.1)
             with sync_playwright() as pw:
                 for size in [a.size] if a.size else SIZES:
-                    bad = check(pw, size, base)
+                    bad = [x for name, do in (("end", check), ("list", check_list)) if a.only in (None, name) for x in do(pw, size, base)]
                     wrong += len(bad)
                     print(size, "ok" if not bad else "\n  ".join(["", *bad]), flush=True)
         finally:
