@@ -496,8 +496,8 @@ Beside the poker game, on a page of its own (`/t/{code}/craps`, the same socket 
   | `odds` | none: behind the pass line | with a line bet and a point | 3 times the line bet | comes back | 2, 12: 6 to 1. 3, 11: 3 to 1. 4, 10: 2 to 1. 5, 9: 3 to 2. 6, 8: 6 to 5 |
   | `odds` | 2 to 12: behind your come bet on that number | any time | 3 times that come bet | comes back | the same |
   | `come` | | only with a point. The next roll decides it (7 wins) or moves it to its number, where it stays until decided | max bet | comes back | 1 to 1 |
-  | `place` | 2 to 12 | any time | max bet | stays up | 2, 12: 5 to 1. 3, 11: 13 to 5. 4, 10: 9 to 5. 5, 9: 7 to 5. 6, 8: 7 to 6 |
-  | `field` | | any time, for one roll | max bet | comes back | 3, 4, 9, 10, 11: 1 to 1. 2: 2 to 1. 12: 3 to 1 |
+  | `place` | 2 to 12 | any time | max bet | stays up | 2, 12: 11 to 2. 3, 11: 11 to 4. 4, 10: 9 to 5. 5, 9: 7 to 5. 6, 8: 7 to 6 |
+  | `field` | | any time, for one roll | max bet | comes back | 3, 4, 9, 10, 11: 1 to 1. 2, 12: 2 to 1 |
   | `hard` | 4, 6, 8, 10 | any time | max bet | stays up | 4, 10: 7 to 1. 6, 8: 9 to 1 |
   | `seven` | | any time, for one roll | max bet | comes back | 4 to 1 |
   | `small`, `tall`, `all` | | only while `made` is empty; then it stays until it is decided | `max_bonus` | comes back | 31 to 1, 31 to 1, 160 to 1 |
