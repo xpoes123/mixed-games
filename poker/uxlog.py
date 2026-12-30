@@ -25,7 +25,7 @@ WAITING = 5000  # rows in memory until the next write; more are dropped
 TIMES = (0, 10, 20, 30, 50, 75, 100, 150, 200, 300, 500, 750, 1000, 1500, 2000, 3000, 4000, 5000, 7000, 10_000, 15_000, 20_000, 30_000, 45_000, 60_000, 90_000,
          120_000, 300_000, 600_000, 1_800_000, 3_600_000)  # ms
 COUNTS = (*range(21), 30, 50, 100, 200)
-SECRET = {"like", "see_answer", "red_black"}  # these are in no log, privacy rules 26, 29 and 32
+SECRET = {"like", "see_answer", "red_black", "red_black_keep"}  # these are in no log, privacy rules 26, 29 and 32
 CODES = set("""already_member below_bought_in busy buy_full buy_range cards_move cents_late closed comes_back craps_full craps_open declined done flip_nobody flip_open flip_short flip_too_big flip_wait forbidden
  illegal invalid last_game limit_in_play line_full name_taken need_players no_double no_flip no_line no_match no_person no_rebuy no_request no_wait not_found not_your_turn offline
  own_choice own_limit pin_locked rebuy_open rebuy_waits seat_gone seat_taken server side_stale slow_down stale table_full too_big too_late too_many_chips too_soon too_many_players

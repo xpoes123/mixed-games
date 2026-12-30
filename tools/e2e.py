@@ -194,6 +194,8 @@ class Player:
             extra = set(got) - {"status", "title", "host", "watch", "code", "error", "back", "seat", "sides", "only", "done"} | set(got.get("back") or {}) - {"stack", "cents"}
             if got.get("status") == "declined":  # why, and for how long: only to who was declined or removed
                 extra = extra - {"refused"} | set(got.get("refused") or {}) - {"why", "left"}
+            if got.get("status") in ("member", "watching"):  # only with a place at the table: what is seen from there anyway
+                extra = extra - {"hosting", "felt"} | set(got.get("felt") or {}) - {"names", "here", "begun", "game", "called", "blinds", "cents", "used"}
         except Exception:
             return  # the page moved on before the body was read
         if extra:
@@ -381,11 +383,12 @@ async def join(w: World) -> str:
     host, guest = await asyncio.gather(w.person("Maya"), w.person("Leo", PHONE))
     p = host.page
     await p.goto("/")
+    await p.locator("#open").click()
     await p.locator("#create").get_by_label("Your name", exact=True).fill("Maya")
     await p.locator("#create").get_by_label("Table name").fill("Friday")
-    await p.locator("#create").get_by_label("6-digit PIN").fill("135790")
-    await p.locator("#create").get_by_text("Simple", exact=True).click()
-    await p.locator("#create button.white").click()
+    await p.locator("#create [name=pin]").fill("135790")
+    await p.locator("#create").get_by_text("Normal", exact=True).click()
+    await p.locator("#create button.red").click()
     await p.wait_for_url("**/t/*")
     w.code = p.url.rsplit("/", 1)[1]
     await host.until("the first state", lambda s: s["table"]["title"] == "Friday")

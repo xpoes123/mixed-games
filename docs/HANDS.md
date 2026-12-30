@@ -216,7 +216,7 @@ its `ante` must be 0. Only in games with blinds and a board. It cannot be writte
 - `"pay"`: a seat's `ante` is its number times `bomb`. `"cards"`: everybody's `ante` is `bomb`, and a seat is dealt as many cards as its number. `"both"`: both.
 - Unequal antes are nobody's bet: they lie in the main pot, nobody has to match them, and everybody still in plays for all of it. Only a seat with too few chips for its number wins from each other seat at most as
   much as it put in; the rest is a side pot. What only one player could win is not put in at all, so the `ante` of the biggest number can be less than its number says, and there is no `return` for it.
-- With `"cards"` and `"both"` the game is No Limit Hold'em, on one board or two, and the best five of all a seat's cards and the board count.
+- With `"cards"` and `"both"` the game is Hold'em, on one board or two, and the best five of all a seat's cards and the board count.
 
 **A straddle** is `{"type": "straddle", "seat": 4, "amount": 20}` after both blinds. Only the third seat from the button, only twice the big blind, with three players or more, in a game with
 blinds and no fixed limit, never in a bomb pot. The first street then opens left of the straddle, a call costs its amount, and the smallest raise adds as much again. Later streets are as ever.

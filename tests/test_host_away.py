@@ -117,13 +117,17 @@ def test_an_older_version_finds_a_host_with_a_seat():
 def test_every_tool_works_without_a_seat():
     for kind in sorted(HOST_TOOLS):
         t = make(4, flips=True)
-        host(t, "start")
+        if kind != "close":  # only a table that never started
+            host(t, "start")
         w = up(t)
         fields = {**host_messages(person(t, 2).id), "flip_start": {"amount": 5}}.get(kind, {})
         try:
             say(t, w, kind, **fields)
         except Refused as e:
             assert e.code not in ("forbidden", "unknown_type"), kind
+        if t.closed:
+            assert kind == "close"
+            continue
         t.state_for(t.host, NOW)
         t.dump()
     assert {"settings", "kick", "approve", "pause", "set_stack", "transfer", "finish", "rebuy_answer"} <= HOST_TOOLS and not {"act", "bid", "show", "peel", "rebuy"} & HOST_TOOLS

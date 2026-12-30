@@ -112,12 +112,12 @@ const SIDE_BETS = {
 };
 const BOMB = ["Everybody puts in the same amount. There are no blinds.", "Nobody bets before the first board cards."];
 
-const ANY = ["Always No Limit Hold'em, whatever game was picked. The best five of all your cards and the board count.", "Nobody bets before the flop."];
+const ANY = ["Always Pot Limit Hold'em, whatever game was picked. The best five of all your cards and the board count.", "Nobody bets before the flop."];
 const UNEVEN = ["Nobody has to match a bigger number. Who is still in plays for all of it.", "With too few chips for your number you put in what you have, and win no more than that from each."];
 /** Bombs in which everybody's die says something: the setting bomb_dice. */
 const DICED = {
   both: ["Everybody's die is thrown at once, before the deal.", "Your number is how many big blinds you put in, and how many cards you get.", ...UNEVEN, ...ANY],
-  pay: ["Everybody's die is thrown at once, before the deal.", "Your number is how many big blinds you put in.", ...UNEVEN, BOMB[1]],
+  pay: ["Everybody's die is thrown at once, before the deal.", "Your number is how many big blinds you put in.", ...UNEVEN, "Always pot limit, also in a game without a limit.", BOMB[1]],
   cards: ["Everybody puts in the same amount. Then everybody's die is thrown at once.", "Your number is how many cards you get.", ...ANY],
 };
 
@@ -134,8 +134,8 @@ const SIDES = {
     "The card must be seen: if everybody folded, press Show before the next deal. Thrown away it does not count.", "It stays in the deck, so nobody may have it. What your stack does not cover comes from your bankroll. Not in flips or rounds with a bank."]],
   "hot_streak": ["Hot streak", ["Win three hands in a row and everybody else dealt in pays you this. The fourth pays twice as much, the fifth three times, and so on.",
     "Who gets more than half of the main pot wins the hand. If nobody does and you get a part of it, your streak waits. Get nothing, or see somebody else win the hand, and it is over.", "It is also over when you leave the table. What your stack does not cover comes from your bankroll. Flips and rounds with a bank do not count."]],
-  "red_black": ["Red or black", ["Before the flop, tap the empty board (or press Shift R) and pick red or black. Once a hand, also when it is not your turn.",
-    "The colour of most of the flop's three cards wins: hearts and diamonds are red, spades and clubs black, also with four suit colours. Winners share what the others pay. Odd chips go one by one to the winners left of the button.", "Your pick is secret until the flop, and folding keeps it. With no flop, or nobody on the other side, nobody pays.",
+  "red_black": ["Red or black", ["Before the flop, tap the empty board (or press Shift R) and pick red or black. Once a hand, also when it is not your turn. With Every hand on, your colour goes in at each deal, in bomb pots too, until you turn it off the same way or the price changes.",
+    "The colour of most of the flop's three cards wins: hearts and diamonds are red, spades and clubs black, also with four suit colours. Winners share what the others pay. Odd chips go one by one to the winners left of the button.", "Everybody sees your pick at once, and folding keeps it. With no flop, or nobody on the other side, nobody pays.",
     "Paid when the hand is over, never from the pot. What your stack does not cover comes from your bankroll, never past your limit.", "With two boards, or run twice, the first flop counts: the top one. Not once everybody is all in, not in the Tic Tac games, Crayfish or a flip, and in a bomb pot only if you choose cards before the flop."]],
   "stand": ["Stand-up", ["Everybody dealt in starts standing. Win the biggest share of the main pot to sit down.", "All parts, boards and runs count together, side pots do not. If some win as much, they all sit down, unless nobody would be left standing.", "The last one standing pays this to each other player. Then a new round starts.",]],
   "squid": ["Squid", ["Each hand has one squid. Win more than half of the main pot to get it. You can win many.", "All parts, boards and runs count together, side pots do not. With exactly half it stays, and the next hand is for one more.", "The host sets how many a round has, or it is two more than players.", "The round ends when all are gone, or when only one player has none. Everybody without one pays every other player this much for each of their squids. Then a new round starts.", "If everybody has one by then, nobody pays."]],

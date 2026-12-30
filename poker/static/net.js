@@ -17,6 +17,8 @@ async function http(path, options) {
 
 /** {status, title, host}. Rejects with Error(code); code "offline" when nothing answered. */
 export const status = (code) => http(base(code));
+/** What `end` would mean for us now: docs/API.md */
+export const ending = (code) => http(`${base(code)}/end`);
 /** {presets: {id: {name, says, settings}}, off}: poker/presets.py */
 export const presets = () => http("/api/presets");
 export const createTable = (body) => http("/api/tables", { method: "POST", body: JSON.stringify(body) });

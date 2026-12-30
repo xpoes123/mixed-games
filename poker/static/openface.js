@@ -36,7 +36,7 @@ const leave = (m) => run(send("openface_leave", { match: m.match, on: !m.people.
 
 /** The match as ofc.js knows a hand at the table. What stands beside a name is where they stand in the match. */
 function asTable(m) {
-  const me = m.hand.players.find((p) => p.person === s.you.id), own = m.people.find((p) => p.person === s.you.id), net = (id) => m.people.find((p) => p.person === id)?.net ?? 0;
+  const me = m.hand.players.find((p) => p.person === s.you.id), own = m.people.find((p) => p.person === s.you.id), net = (id) => m.people.find((p) => p.person === id)?.net;
   return { people: m.hand.players.map((p) => s.people.find((x) => x.id === p.person) || { id: p.person, name: p.name, left: true }), timer: null,
     you: { id: s.you.id, seat: me?.seat ?? 0, sitting_out: !!own?.leaving, can: own && !m.over ? [own.leaving ? "sit_in" : "sit_out"] : [] },
     passing: { waiting: m.waiting.map((w) => ({ seat: m.hand.players.find((p) => p.person === w.person)?.seat, deadline: w.deadline, bank_deadline: w.deadline })) },

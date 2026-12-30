@@ -91,7 +91,7 @@ def test_nothing_private_gets_in_through_any_field(s):
 
 
 def test_what_is_told_to_nobody_is_not_here_either():
-    assert SECRET == {"like", "see_answer", "red_black"} and not SECRET & COMMAND
+    assert SECRET == {"like", "see_answer", "red_black", "red_black_keep"} and not SECRET & COMMAND
     assert not checked(["did", "like", "", 1]) and not checked(["no", "see_answer", "stale", 1])
     said = {x for x in CONTROLS if re.search("fold|call|raise|check|yes|no$|keep|swap|once|twice$", x)}
     assert said <= {"run-twice"}, "one answer to a question, or one action, told apart from the others"

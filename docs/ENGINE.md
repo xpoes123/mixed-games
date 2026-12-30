@@ -184,7 +184,7 @@ Streets with a draw are left out, so in the Drawmaha games the five cards dealt 
 `Hand.new(..., bomb=50)`: everyone antes 50, or their whole stack. No blinds; the first street only deals, so the first decision is on the flop, left of the button. `stakes.big_blind`
 is still the smallest bet. `view()["bomb"]` is the amount, `null` in every other hand. Not together with `flip`, and only in games with a board: `ValueError("bad bomb")`.
 
-`Hand.new(..., bomb=10, by_dice="both")`: a dice bomb. Everybody's die is drawn with `secrets` before the deal and sealed behind the game's own dice. `"pay"`: each antes their number times `bomb`; `"cards"`: each gets as many cards as their number;
+`Hand.new(..., bomb=10, by_dice="both")`: a dice bomb, pot limit even where the game has no limit. Everybody's die is drawn with `secrets` before the deal and sealed behind the game's own dice. `"pay"`: each antes their number times `bomb`; `"cards"`: each gets as many cards as their number;
 `"both"`. The last two only in `nlhe`: `ValueError`. `view()["by_dice"]` has the kind, the seals and all dice from the start. PokerKit trims unequal antes to what others match and makes side pots of them, or with
 `ante_trimming_status=False` puts all of them into one main pot, also for somebody all in with one chip. We use the second, take the parts that only one player could win out before (`paid`), and cut the pots ourselves for those who were short (`cut_pots`).
 
@@ -197,7 +197,7 @@ every hand still in face up for good: `view()` gives their cards to everyone, al
 ## dump() / load(d)
 SECRET: holds every card. `{"v": 1, "id", "game", "seats": [[seat, stack]], "button", "stakes": {...},
 "ask_runs": false, "flip": null, "bomb": null, "straddle": false, "decks": [{"cards": [52], "salts": [52 hex], "order": [52 ints]}], "actions": [[seat, action, amount, cards]]}`, with the `flag` as a fifth item if there was one.
-A dice bomb also has `"by_dice": "both", "numbers": [{"n": 6, "salt": "…"}]`, and `_dice` behind its `game`, so that an older version refuses it. `actions` also holds `[null, "runs", 1 or 2, null]` , `[null, "deal", null, null]` and `[null, "open", null, null]`. Dumps without `ask_runs`, `flip`, `bomb` or `straddle` load as false and null.
+A dice bomb also has `"by_dice": "both", "numbers": [{"n": 6, "salt": "…"}]`, and `_dicepot` behind its `game`, so that an older version refuses it. `actions` also holds `[null, "runs", 1 or 2, null]` , `[null, "deal", null, null]` and `[null, "open", null, null]`. Dumps without `ask_runs`, `flip`, `bomb` or `straddle` load as false and null.
 `load` replays the actions, so a dump must not outlive a rules change: finish live hands before deploying one.
 When `done`, store `view(None)` as history and delete the dump. `view(None)` holds no salt or card beyond what was shown.
 Engine exceptions never carry cards. `RuntimeError("engine: ...")` means a bug: reload the hand from the last stored dump.

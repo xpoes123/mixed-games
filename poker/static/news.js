@@ -8,8 +8,27 @@ import { button, dialog, el, run } from "./panel.js";
 
 const HOST = "host", PLAYERS = "players";
 export const NEWS = [
+  { id: "2026-12-29x", date: "December 29", lines: [
+    "Dice bombs are pot limit now, also in Hold'em",
+    "Turn off Every time I get the button and you are asked again",
+  ] },
+  { id: "2026-12-29w", date: "December 29", lines: [
+    "Red or black: turn on Every hand and your colour stays in",
+    "The table now sees each bet at once: who, which colour, how much",
+    "Tap the empty board to take the other side",
+  ] },
   { id: "2026-12-29v", date: "December 29", lines: [
     "A flip can be dealt on two boards, half the pot on each",
+  ] },
+  { id: "2026-12-29u", date: "December 29", lines: [
+    "Hosts pick Hold'em, PLO or mixed, as a normal or a home game",
+  ] },
+  { id: "2026-12-29t", date: "December 29", lines: [
+    "Open-face: the end is told row by row, until the points become chips",
+  ] },
+  { id: "2026-12-29s", date: "December 29", lines: [
+    "New start page: one press for your seat, one to start like last time",
+    "End or leave a table from the start page, also one that never started",
   ] },
   { id: "2026-12-29r", date: "December 29", lines: [
     "A limit you set for yourself no longer asks the host for anything",

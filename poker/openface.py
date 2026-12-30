@@ -86,7 +86,7 @@ class FaceLeave(Msg):
 
 # All that can be done at a table that has nothing but matches, see Table.only.
 ONLY = {"openface_ask", "openface_answer", "openface_cancel", "openface_set", "openface_leave", "leave", "watch", "chat", "emote", "move", "move_answer", "set_pin", "bankroll",
-        "approve", "decline", "kick", "transfer", "cohost", "lock", "finish", "paid", "unpaid", "unlock_pin", "merge", "unmerge", "take_host"}
+        "approve", "decline", "kick", "transfer", "cohost", "lock", "finish", "close", "paid", "unpaid", "unlock_pin", "merge", "unmerge", "take_host"}
 
 
 def _ms(t: float) -> int:
@@ -120,7 +120,7 @@ class FaceTable:
         return bool(self.only or self.openface and not self.practice)  # with bots only where there is nothing else
 
     def _shut(self, kind: str) -> bool:
-        return bool(self.only) and kind not in ONLY
+        return bool(self.only) and kind not in ONLY or kind == "close" and not self._may_close
 
     # ---- the state
 

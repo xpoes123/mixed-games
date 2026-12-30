@@ -11,7 +11,5 @@ layout desktop with cents | side pots won twice, 6 cards, bb: cards hide the nam
 layout desktop with cents | side pots won, 6 cards, bb: cards hide the name at seat 0
 live iphone pass49 | step 29: cards drawn 2 over dealer button by 18x6
 live wide o6-16-pass-bid-most | step 47: wrong active plate: false instead of true
-low-phone showing | the choice for seat 3 covers your cards
 sides-cents sideways | shared nlhe squid: plate 1 over notice by 29x3
 sides-cents sideways | shared sohe squid: plate 1 over notice by 29x3
-tiny showing | the choice for seat 3 covers your cards
