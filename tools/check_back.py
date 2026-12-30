@@ -64,7 +64,7 @@ def walk(p, size, d):
     try:
         time.sleep(1.5)
         host = person(); host.goto(base + "/"); need(not host.locator("#mine").is_visible(), "a way back for somebody who never played")
-        f = host.locator("#create"); f.locator("[name=name]").fill("Maya"); f.locator("[name=title]").fill("Friday night"); f.locator("[name=pin]").fill("135790"); f.get_by_text("Simple", exact=True).click(); f.locator("button.white").click()
+        f = host.locator("#create"); f.locator("[name=name]").fill("Maya"); f.locator("[name=title]").fill("Friday night"); f.locator("[name=pin]").fill("135790"); f.get_by_text("Normal", exact=True).click(); f.locator("button.white").click()
         host.wait_for_url("**/t/*"); url = host.url; seated(host)
         g = person(); g.goto(url); says(g, "Friday night"); snap(g, "link"); press(g, "Take a seat"); snap(g, "take-a-seat"); press(g, "Back"); press(g, "Watch"); snap(g, "watch")
         g.evaluate("document.getElementById('ask-more').open=true"); need(not g.locator("#ask [name=stack]").is_visible(), "a buy-in for somebody who watches"); press(g, "Back"); says(g, "Friday night"); g.close()

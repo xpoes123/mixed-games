@@ -84,7 +84,7 @@ def walk(p, size, d):
                 if not x.connect_ex(("127.0.0.1", a.port)): break
             time.sleep(.2)
         host = person(); host.goto(base + "/"); none(host, "the start page of somebody new")
-        f = host.locator("#create"); f.locator("[name=name]").fill("Maya"); f.locator("[name=title]").fill("Friday night"); f.locator("[name=pin]").fill("135790"); f.get_by_text("Simple", exact=True).click(); f.locator("[name=stack]").fill("50,000"); f.locator("button.white").click()
+        f = host.locator("#create"); f.locator("[name=name]").fill("Maya"); f.locator("[name=title]").fill("Friday night"); f.locator("[name=pin]").fill("135790"); f.get_by_text("Normal", exact=True).click(); f.locator("[name=stack]").fill("50,000"); f.locator("button.white").click()
         host.wait_for_url("**/t/*"); url = host.url; seated(host)
         g = person(); g.goto(url); says(g, "Friday night"); none(g, "the first visit")
         no = person("Object.defineProperty(window,'localStorage',{get(){throw new DOMException('no','SecurityError')}})"); no.goto(url); says(no, "Friday night"); none(no, "a browser without storage"); no.close()

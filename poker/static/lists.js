@@ -1,10 +1,10 @@
 // A whole night's games with one press, for the host: ready lists, what people here like, and lists of one's own, which stay in this browser. A list changes the games and nothing else.
 import { factsFor, ownOf, playersOf, recipeOf } from "./mix.js";
-import { button, dialog, el, run } from "./panel.js";
+import { button, dialog, el, GAMES, run } from "./panel.js";
 import { nowNamed } from "./recipes.js";
 
 const READY = [["Hold'em only", ["nlhe"]], ["Omaha night", ["plo", "plo5", "plo6"]], ["Split pots", ["drawmaha", "drawmaha49", "drawmabacc", "sohe"]], ["Crazy", ["tictac", "tesseract", "crayfish", "auction", "auctionplo"]]];
-const KEEP = "poker.lists", MOST = 10, LONGEST = 24, LIKED = 8;
+const ALL = "All games", KEEP = "poker.lists", MOST = 10, LONGEST = 24, LIKED = 8;
 const same = (a, b) => a.length === b.length && a.every((g) => b.includes(g));
 /** What is read back is checked: a game that is none any more is left out. */
 function saved() {
@@ -20,7 +20,7 @@ const keep = (L) => { try { localStorage.setItem(KEEP, JSON.stringify(L.slice(0,
 /** All lists for this table, without the games that have too few cards for who is here. */
 export function lists(s) {
   const n = s.people.filter((p) => !p.left).length, liked = Object.entries(s.likes?.games || {}).filter(([, k]) => k > 1).slice(0, LIKED).map(([g]) => g);
-  return [...READY.map(([name, games]) => ({ name, games })), ...(liked.length ? [{ name: "Favourites", games: liked, title: "What more than one person here has starred" }] : []), ...saved()]
+  return [{ name: ALL, games: Object.keys(GAMES) }, ...READY.map(([name, games]) => ({ name, games })), ...(liked.length ? [{ name: "Favourites", games: liked, title: "What more than one person here has starred" }] : []), ...saved()]
     .map((x) => ({ ...x, games: x.games.filter((g) => playersOf(recipeOf(g)) >= n) })).filter((x) => x.games.length);
 }
 /** What the games that are on are called, or nothing. */
@@ -53,7 +53,7 @@ export function mountLists(send, now, changed) {
       e.preventDefault();
       const said = name.value.trim();
       if (!said) return;
-      if (READY.some(([n]) => n === said) || said === "Favourites") { error.textContent = "There is a list with that name."; return; }
+      if (READY.some(([n]) => n === said) || said === ALL || said === "Favourites") { error.textContent = "There is a list with that name."; return; }
       if (!keep([...saved().filter((x) => x.name !== said), { name: said, games, names }])) { error.textContent = "This browser does not keep it."; return; }
       d.close(); changed();
     };

@@ -62,7 +62,7 @@ def test_the_ready_lists_hold_games_that_exist_and_can_be_dealt_to_who_is_here()
         out({{ two: L.lists(at(2, [])), six: L.lists(at(6, [])), name: [["plo6", "plo", "plo5"], ["plo", "nlhe"], ["plo5"]].map((g) => L.listName(at(2, g))), stars: K.stars() }});"""
     got = node(code)
     two, six = ({x["name"]: x["games"] for x in got[k]} for k in ("two", "six"))
-    assert list(two) == ["Hold'em only", "Omaha night", "Split pots", "Crazy", "Favourites", "Ours"]
+    assert list(two) == ["All games", "Hold'em only", "Omaha night", "Split pots", "Crazy", "Favourites", "Ours"]
     assert {g for games in two.values() for g in games} <= set(READY)
     assert two["Favourites"] == ["tictac"] and two["Ours"] == ["plo", "nlhe"]  # one star alone is no favourite of the table
     assert all(game(g).seats >= 6 for games in six.values() for g in games)

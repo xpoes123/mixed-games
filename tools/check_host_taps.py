@@ -130,7 +130,7 @@ def settings(p):
     t = s.t
     # Time to act and the blinds: without Advanced, and without scrolling on a phone that stands.
     p.panel("settings")
-    p.need(g.locator("#set-host .block").first.locator(".set:visible > b").evaluate_all("L=>L.map(b=>b.firstChild.textContent)") == ["Games tonight", "Blinds", "Time to act", "Extras"], "the first lines of the host are others")
+    p.need(g.locator("#set-host .block").first.locator(".set:visible > b").evaluate_all("L=>L.map(b=>b.firstChild.textContent)") == ["Blinds", "Buy-in", "Time to act"], "the first lines of the host are others")
     p.shot("host")
     p.tap(p.line("Time to act"))
     p.fits("#panel", 4, "time")

@@ -38,7 +38,7 @@ from poker.done import KEPT, next_code
 from poker.games import READY
 from poker.photo import MAX_PHOTO, clean
 from poker.peel import place
-from poker.presets import OFF, PRESETS
+from poker.presets import LIST
 from poker.store import GameLog, Store
 from poker.table import (Clock, MoveTakeover, NewPractice, NewTable, PinTakeover, Refused, SeatRequest, SetPin, Table, TakeSeat, Thing, digest, hash_pin,
                          parse, same_name)
@@ -1239,7 +1239,7 @@ def create_app(config: Config) -> Harden:
 
     @app.get("/api/presets")
     async def presets():
-        return {"presets": PRESETS, "off": OFF}
+        return LIST
 
     @app.post("/api/practice")
     async def practice(request: Request):
