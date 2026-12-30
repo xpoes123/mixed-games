@@ -1675,23 +1675,27 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
   /* Red or black (redblack.js): the empty board is the way in, and nothing stands there. */
   const colours = () => H && !H.done && !auctioning(H) && !mixing() ? S.you.red_black : null, mayColour = () => !queue && !!colours() && !colours().pick, has = x => `You have ${x.pick == 'red' ? 'Red' : 'Black'} for ${fmt(x.amount)}`;
   const boardAt = () => { const r = stage.getBoundingClientRect(), z = zoom(); return [r.left + g.cx * z, r.top + g.board * z, z]; };
-  const colourBox = mountColours(root.parentNode, {send, now: () => S, may: mayColour, spot: boardAt, said: (c, n) => { const t = `${c == 'red' ? 'Red' : 'Black'} for ${n}. Nobody knows until the flop`; note(t, 2600); live(t); }}); bye.signal.addEventListener('abort', colourBox.off);
-  let opens = 0, flopTold = null; // the hand whose flop has been told
-  const toColour = () => { const x = colours(); if (x?.pick && !x.flop) note(has(x), 2200); else colourBox.open(); }; $('.flop').onclick = toColour;
+  const colourBox = mountColours(root.parentNode, {send, now: () => S, may: mayColour, has: () => colours()?.pick && !colours().flop ? has(colours()) : '', spot: boardAt, said: (c, n, always) => { const t = `${c == 'red' ? 'Red' : 'Black'} for ${n}${always ? ', every hand' : ''}. Nobody knows until the flop`; note(t, 2600); live(t); }}); bye.signal.addEventListener('abort', colourBox.off);
+  let opens = 0, everyCost = 0 /* what they said yes to for every hand */, flopTold = null; // the hand whose flop has been told
+  const toColour = () => { if (!colours()?.flop) colourBox.open(); }; $('.flop').onclick = toColour;
   on(root, 'pointerdown', () => clearTimeout(opens), {capture: true});
   on(root, 'click', e => {
-    const x = colours(); if (!x || queue || x.flop || tapClosed || e.target.closest('button,a,input,.card,.plate')) return;
+    const x = colours(); if (!x && !S?.you.red_black_every || !H || H.done || queue || x?.flop || H.board?.length || H.boards?.[0]?.length || tapClosed || e.target.closest('button,a,input,.card,.plate')) return;
     const [cx, cy, z] = boardAt(); if (Math.abs(e.clientX - cx) > 2.5 * (bx(1) - bx(0)) * z || Math.abs(e.clientY - cy) > (g.bw * .7 + 6) * z) return;
     clearTimeout(opens); opens = setTimeout(toColour, free() ? 360 : 0); // two taps are a check
   });
   /** One thing at a time: a hint waits until nothing else asks or tells you something. */
   const nothingAsked = () => !intro && !msg.t && !msgBase && !P.some(p => !p.i && p.bet) /* your own chips lie where the words go: another hand will do */ && !document.querySelector('#notices .notice');
   function colourMarks() {
+    const every = S.you.red_black_every, cost = S.table.red_black_amount;
+    if (everyCost && !every && S.table.red_black && cost != everyCost) { const t = `Red or black is ${fmt(cost)} now. Your pick for every hand is off`; note(t, 4000); live(t); }
+    everyCost = every ? cost : 0;
     colourBox.update(); const can = mayColour(); $('.flop').hidden = !can;
     if (!can && msg.t && msg.firstChild.textContent.endsWith('red or black flop')) { clearTimeout(msg.t); baseNote(); } // too late for it
     if (can && nothingAsked()) try { if (!localStorage.getItem('poker-colours')) { localStorage.setItem('poker-colours', 1); note(matchMedia('(hover: none)').matches ? 'Tap the empty board to bet on a red or black flop' : 'Click the empty board, or Shift\u00a0R, to bet on a red or black flop', 5000); } } catch { /* then without */ }
     const x = colours(); if (queue || flopTold == H?.hand || !S.red_black && !x?.flop || H?.done) return;
-    flopTold = H.hand; const t = S.red_black ? colourLine(S.red_black, S.you.id) : `${x.flop == 'red' ? 'Red' : 'Black'}. Nobody took the other side: your ${fmt(x.amount)} stays`; note(t, 3600); live(t);
+    flopTold = H.hand; if (!S.red_black && S.you.red_black_every) return; // every hand: not every time that nobody was against it
+    const t = S.red_black ? colourLine(S.red_black, S.you.id) : `${x.flop == 'red' ? 'Red' : 'Black'}. Nobody took the other side: your ${fmt(x.amount)} stays`; note(t, 3600); live(t);
   }
   function pick(c) {
     if (c && !offering() && mayBackUp()) return backUp();

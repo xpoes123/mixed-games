@@ -2,6 +2,7 @@
   ~/code/games/games/venv/bin/python tools/check_redblack.py [--only size]   Pictures in ~/data/mixed-games/shots/redblack"""
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -10,7 +11,7 @@ from check_table import SIZES, Browser, Sim, sync_playwright
 from poker.redblack import flop_colour
 from poker.table import Table
 
-OUT = Path.home() / "data/mixed-games/shots/redblack"
+OUT = Path(os.environ.get("OUT") or Path.home() / "data/mixed-games/shots/redblack")
 MINE = {"360x560": (360, 560), "360x640": (360, 640), "390x664": (390, 664), "740x360": (740, 360), "820x1100": (820, 1100), "1366x768": (1366, 768), "1920x1080": (1920, 1080)}
 SIZES.update(MINE)
 WORDS = "()=>{const m=document.querySelector('.msg');return m&&m.classList.contains('on')?m.textContent:''}"
@@ -83,8 +84,10 @@ def check(pw, size):
         p.g.locator(f".colours .{colour}").click(); p.g.wait_for_timeout(500)
         need([m["type"] for m in p.sent[n:]] == ["red_black"] and s.t.colours == {s.ids[0]: colour}, f"sent {p.sent[n:]}")
         words("Nobody knows until the flop", "the pick"); shot("picked")
-        p.g.wait_for_timeout(2700); tap(); words("You have", "a second tap")
-        need(not p.g.locator(".colours").count(), "a second pick is offered")
+        p.g.wait_for_timeout(2700); tap(); p.g.wait_for_timeout(600); need("You have" in p.g.locator(".colours").inner_text(), "a second tap does not say what you have")
+        need(not p.g.locator(".colours .two").count() and p.g.locator(".colours .every").count() == 1, "a second pick is offered"); shot("mine")
+        bad.extend(f"mine: {x}" for x in p.g.evaluate(LIES))
+        p.g.keyboard.press("Escape")
         pick(s, 1, colour); pick(s, 2, other[colour])
         to_flop(s); words(f"{colour.capitalize()}. You and Leo win 5 each", "after the flop"); shot("flop")
         while s.t.hand: s.passive(); p.push(); p.g.wait_for_timeout(300)
@@ -95,6 +98,19 @@ def check(pw, size):
         p.g.keyboard.press("Shift+R"); p.g.wait_for_timeout(500); p.g.keyboard.press("r" if colour == "red" else "b"); p.g.wait_for_timeout(300)
         need(s.t.colours == {s.ids[0]: colour}, "the keys do not pick")
         to_flop(s); words(f"{colour.capitalize()}. Nobody took the other side: your 12.50 stays", "nobody else"); shot("back")
+
+        s = table()  # every hand: switched on with the pick, there at the next deal, off with one press, and another price stops it
+        p.g.keyboard.press("Shift+R"); p.g.wait_for_timeout(500); p.g.locator(".colours .every").click(); shot("every-on"); p.g.locator(".colours .black").click()
+        words("every hand", "the pick for every hand")
+        need(s.t.colours_kept.get(s.ids[0], [None])[0] == "black", "the pick is not kept")
+        while s.t.hand: s.act("fold")
+        s.next(); p.push(); p.g.wait_for_timeout(3500)
+        need(s.t.colours == {s.ids[0]: "black"}, "it is not in the next hand")
+        p.g.keyboard.press("Shift+R"); p.g.wait_for_timeout(500); need("Black every hand" in p.g.locator(".colours").inner_text(), "the box does not say it"); shot("every")
+        bad.extend(f"every: {x}" for x in p.g.evaluate(LIES))
+        p.g.locator(".colours .switch").click(); p.g.wait_for_timeout(300); need(not s.t.colours_kept, "it does not go off")
+        p.g.locator(".colours .switch").click(); p.g.wait_for_timeout(300); need(s.t.colours_kept.get(s.ids[0], [None])[0] == "black", "it does not go on again"); p.g.keyboard.press("Escape")
+        s.t.red_black_amount = 25; p.push(); words("Red or black is 25 now", "another price"); shot("price")
 
         s = table(double=True)
         p.g.keyboard.press("Shift+R"); p.g.wait_for_timeout(400)

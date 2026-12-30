@@ -422,3 +422,95 @@ def test_whatever_happens_it_adds_up(seed):
         paid += any(x["kind"] == "colour" for h in t.history[-1:] for x in h["pays"])
         assert ledger_sum(t) == 0 and all(p.stack >= 0 for p in t.people.values())
     assert paid
+
+
+# --- every hand ---
+
+def keep(t, i, colour="red", now=NOW):
+    return send(t, person(t, i), "red_black_keep", now, colour=colour)
+
+
+def next_hand(t, now=NOW):
+    while not t.hand:
+        now = max(now, t.next_event(now) or now)
+        t.tick(now)
+
+
+def test_a_colour_for_every_hand_goes_in_at_each_deal_until_it_is_stopped():
+    t = table()
+    me = person(t, 0)
+    keep(t, 0, "black")
+    assert not t.colours and view(t, me)["you"]["red_black_every"] == "black"  # this hand is still theirs to choose
+    for _ in range(2):
+        to_end(t)
+        next_hand(t)
+        assert t.colours == {me.id: "black"} and view(t, me)["you"]["red_black"]["pick"] == "black"
+        assert code(pick, t, 0, "red") == "illegal"
+    t = reload(t)
+    keep(t, 0, None)
+    assert t.colours == {me.id: "black"} and view(t, person(t, 0))["you"]["red_black_every"] is None  # what is in stands
+    to_end(t)
+    next_hand(t)
+    assert not t.colours
+
+
+def test_another_price_stops_it():
+    t = table()
+    keep(t, 0)
+    host(t, "settings", red_black_amount=500)
+    to_end(t)
+    next_hand(t)
+    assert not t.colours and not t.colours_kept and view(t, person(t, 0))["you"]["red_black_every"] is None
+
+
+def test_every_hand_never_goes_past_their_own_limit():
+    t = table()
+    me = person(t, 0)
+    keep(t, 0)
+    me.limit = me.bought_in + 9  # a pick is 10
+    to_end(t)
+    next_hand(t)
+    assert not t.colours and t.colours_kept
+    me.limit += 1
+    to_end(t)
+    next_hand(t)
+    assert t.colours == {me.id: "red"}
+
+
+def test_every_hand_counts_in_a_bomb_pot_and_not_in_a_flip(monkeypatch):
+    t = table()
+    keep(t, 0, "red"), keep(t, 1, "black")
+    flop_of(t, monkeypatch, "red")
+    for how, want in (({"bomb": 20}, {"P0": 10, "P1": -10}), ({"flip": 20}, {})):
+        to_end(t)
+        t._begin(NOW, list(t.people.values()), "nlhe", 0, **how)
+        to_end(t)
+        assert nets(t) == want and t.colours_kept and ledger_sum(t) == 0
+
+
+def test_who_leaves_takes_their_colour_along():
+    t = table(4)
+    keep(t, 1)
+    send(t, person(t, 1), "leave")
+    to_end(t)
+    next_hand(t)
+    assert not t.colours_kept and not t.colours
+
+
+def test_nobody_else_can_tell_a_colour_for_every_hand():
+    t = table()
+    other = person(t, 1)
+    before, log, events = told(t), len(t.log), len(t.events)
+    keep(t, 0)
+    after = told(t)
+    assert {pid for pid in after if after[pid] != before[pid]} == {person(t, 0).id} and len(t.log) == log and len(t.events) == events
+    to_end(t)
+    next_hand(t)
+    seen = json.dumps(view(t, other))
+    assert t.colours and '"pick": "red"' not in seen and view(t, other)["you"]["red_black_every"] is None
+
+
+def test_every_hand_needs_the_game_to_be_on():
+    t = make(3)
+    host(t, "start")
+    assert code(keep, t, 0) == "illegal"

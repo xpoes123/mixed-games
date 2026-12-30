@@ -15,6 +15,11 @@ class RedBlack(BaseModel):
     colour: Colour
 
 
+class RedBlackKeep(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    colour: Colour | None  # None: no more from the next hand on
+
+
 def one_flop(game: str) -> bool:
     """Does the first of the board come as three cards? Not on the squares, and not in Crayfish."""
     return next((street[2] for street in game_of(game).rules["streets"] if street[2]), 0) == 3
@@ -31,6 +36,8 @@ class RedBlackTable:
         self.red_black, self.red_black_amount = False, 0
         # SECRET until the flop, and then only what the result says: person id -> colour, for the hand that is played.
         self.colours: dict[str, str] = {}
+        # As SECRET: person id -> [colour, what a pick cost when they said it]. It is their pick in every hand they are dealt into, until they stop it or the price is another.
+        self.colours_kept: dict[str, list] = {}
 
     def _red_black_worth(self) -> int:
         """What a pick costs. It cannot change in a hand: settings wait for its end."""
@@ -54,6 +61,24 @@ class RedBlackTable:
         if not self._colours_open(p):
             raise self.no("illegal")
         self.colours = {**self.colours, p.id: m.colour}
+
+    def _do_red_black_keep(self, p, m: RedBlackKeep, now: float) -> None:
+        """From the next hand on: what is picked for this one stands. Nobody else is told, as for a pick."""
+        if m.colour and not self.red_black:
+            raise self.no("illegal")
+        self.colours_kept = {pid: x for pid, x in self.colours_kept.items() if pid != p.id} | ({p.id: [m.colour, self._red_black_worth()]} if m.colour else {})
+
+    def _keep_colours(self, players, flip) -> None:
+        """At the deal, before anybody has seen a card, so in a bomb pot too. Who cannot pay for it sits this one out and keeps their colour."""
+        self.colours_kept = {pid: x for pid, x in self.colours_kept.items() if self.red_black and pid in self.people and x[1] == self._red_black_worth()}
+        if self.colours_kept and not flip and one_flop(self.hand.game):
+            able = [p.id for p in players if (left := self._surely(p)) is None or left >= self._red_black_worth()]
+            self.colours = {pid: self.colours_kept[pid][0] for pid in able if pid in self.colours_kept}
+
+    def _my_kept_colour(self, me) -> str | None:
+        """None too once the price is another: they said yes to the old one."""
+        colour, cost = self.colours_kept.get(me.id, (None, 0))
+        return colour if self.red_black and cost == self._red_black_worth() else None
 
     def _colour_result(self, hand) -> dict | None:
         """{"colour", "wins": [(person id, amount)], "losers": [person ids]} once the flop lies and there is somebody on both sides. Everybody by seat from the left of the

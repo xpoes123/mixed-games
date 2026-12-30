@@ -736,6 +736,10 @@ def play_hand(ref, players, mood, rng, draw=None):
                 r = q.send("red_black", hand=hand["hand"], colour=rng.choice(["red", "black"]))
                 assert r.get("ok") or r["error"] in ("stale", "illegal")
                 assert not r.get("ok") or hand["to_act"] is None or [o.state["version"] for o in players if o is not q] == was
+            elif q.state["table"]["red_black"] and rng.random() < .05:  # the same for a colour in every hand
+                was = [o.state["version"] for o in players if o is not q]
+                assert q.send("red_black_keep", colour=rng.choice(["red", "black", None])).get("ok")
+                assert hand["to_act"] is None or [o.state["version"] for o in players if o is not q] == was
         if states[0]["passing"]:  # everybody still in, all at once
             assert {q.state["you"]["seat"] for q in players if "legal" in q.state} == {s["seat"] for s in hand["players"] if not s["folded"]}
             draw(None)

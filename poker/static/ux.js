@@ -26,7 +26,7 @@ const SETTINGS = ["cloth", "felt", "rail", "room", "pat", "back", "face", "chips
 
 const EVERY = 10_000, MOST = 200, ROOM = 3800, HOUR = 3_600_000; // ROOM: characters of one message; the server takes 4096
 const COUNTED = new Set(["press", "dead", "did", "no", "set"]);
-const SECRET = new Set(["like", "see_answer", "red_black"]); // told to nobody, so not here either. The box for red or black has no name above for the same reason
+const SECRET = new Set(["like", "see_answer", "red_black", "red_black_keep"]); // told to nobody, so not here either. The box for red or black has no name above for the same reason
 const THINGS = new Set(["card", "seat", "chips", "pot", "dealer-button"]); // no buttons: pressed, and nothing may happen
 const ANSWERS = { act: "act", ofc_set: "act", roll_offer: "act", house_act: "act", bid: "bet", house_bet: "bet", choose_game: "game", house_open: "game" }; // what ends which kind of turn
 const NEAR = 1500; // so soon after a press it was the press
