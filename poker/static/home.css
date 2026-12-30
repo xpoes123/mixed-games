@@ -19,7 +19,7 @@
   .in { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; text-align: center; padding: 0 44px 8px; }
   .in :is(h1, .t) { font-size: 24px; line-height: 1.15; font-weight: 750; letter-spacing: -.015em; overflow-wrap: anywhere; text-wrap: balance; }
   .long .in :is(h1, .t) { font-size: 18px; }
-  .in .s { color: #e1eee7; font-weight: 600; }
+  .in .s { color: #e1eee7; font-weight: 600; text-wrap: balance; }
   .pl { position: absolute; translate: -50% -50%; min-width: 66px; max-width: 84px; padding: 5px 8px; border-radius: 6px; background: #241d18; text-align: center; font-size: 13px; font-weight: 600; line-height: 1.2; box-shadow: 0 2px 6px #0006; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .t1 { left: 21%; top: 2%; } .t2 { left: 30%; top: 0; } .t3 { left: 50%; top: 0; } .t4 { left: 70%; top: 0; } .t5 { left: 79%; top: 2%; } .t1, .t5, .t3:not(:nth-child(3)) { min-width: 0; max-width: 27%; } .left, .right { top: 50%; translate: 0 -50%; max-width: 78px; } .left { left: -10px; } .right { right: -10px; }
   .run .in { padding: 0 70px 8px; }

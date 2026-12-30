@@ -197,7 +197,7 @@ async function draw() {
   }));
   const last = await lastClosed();
   if (mine !== turn) return; // asked again meanwhile
-  const open = rows.filter((t) => t.felt).sort((a, b) => !!b.felt.here - !!a.felt.here || b.felt.used - a.felt.used);
+  const open = rows.filter((t) => t.felt).sort((a, b) => !!b.felt.here - !!a.felt.here || b.felt.begun - a.felt.begun || b.felt.used - a.felt.used);
   for (const at in ending) if (!open.some((t) => t.at === at)) delete ending[at];
   const run = open.find((t) => t.felt.here || t.felt.begun);
   $("run").replaceChildren(...(run ? felt(run) : []));

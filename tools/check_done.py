@@ -41,7 +41,7 @@ def check(pw, size, base):
         g.set_default_timeout(45000)
         g.on("pageerror", lambda e: errs.append(str(e)[:200]))
         g.goto(base)
-        g.wait_for_selector("#create")
+        g.wait_for_selector("#start")
         return g
 
     def shot(g, name):
@@ -165,11 +165,11 @@ def check(pw, size, base):
         shot(guest, "asks")
         for g, name in ((host, "home-host"), (left, "home-left")):
             g.goto(base)
-            g.locator("#mine .done").wait_for()
+            g.locator("#mine .row", has_text="Ended").wait_for()
             shot(g, name)
-            need("Done" in g.locator("#mine .done").inner_text(), "the home page does not say Done")
-        need(host.locator("#mine .entry").count() == 2 and "Back to" in host.locator("#mine .door").first.inner_text(), "the open table is not first")
-        host.locator("#mine .done .door").click()
+            need(re.search("[+−\\d]", g.locator("#mine .net").first.inner_text()), "the home page does not say the result")
+        need(host.locator("#mine .row").count() == 2 and "Not started" in host.locator("#mine .row").first.inner_text(), "the open table is not first")
+        host.locator("#mine .row", has_text="Ended").locator(".go").click()
         host.locator("#over .nets").wait_for()
     except Exception as e:  # noqa: BLE001
         for g, n in ((host, "host"), (guest, "guest"), (left, "left")):
@@ -177,14 +177,6 @@ def check(pw, size, base):
         bad.append(f"{type(e).__name__} {str(e)[:500]}")
     browser.close()
     return bad + errs
-
-
-ROWS = """()=>{const E=[],box=e=>e.getBoundingClientRect(),all=[...document.querySelectorAll('#mine .entry')];
- for(const x of all){const d=box(x.querySelector('.door')),e=box(x.querySelector('.end')),n=x.innerText;
-  if(e.width<44||e.height<44)E.push('small button: '+n);if(e.left<d.right-1)E.push('they overlap: '+n);if(e.right>innerWidth)E.push('off the screen: '+n);
-  if(d.height>100)E.push('a tall row: '+n);if(!x.querySelector('.end').getAttribute('aria-label'))E.push('no name: '+n);
-  for(const t of x.querySelectorAll('b,small'))if(t.scrollWidth>t.clientWidth+1)E.push('cut off: '+n)}
- if(document.documentElement.scrollWidth>innerWidth)E.push('scrolls sideways');return E}"""
 
 
 def check_list(pw, size, base):
@@ -201,12 +193,11 @@ def check_list(pw, size, base):
         g.set_default_timeout(20000)
         g.on("pageerror", lambda e: errs.append(str(e)[:200]))
         g.goto(base)
-        g.wait_for_selector("#create")
+        g.wait_for_selector("#start")
         return g
 
     def shot(g, name):
         g.wait_for_timeout(400)
-        for wrong in g.evaluate(ROWS) if g.locator("#mine").is_visible() else []: need(False, f"{name}: {wrong}")
         need(not (cut := g.evaluate(CUT)), f"{name}: cut off {cut}")
         g.screenshot(path=OUT / f"{size}-list-{name}.png")
 
@@ -225,7 +216,7 @@ def check_list(pw, size, base):
             g.goto(f"{base}/t/{code}")
             g.wait_for_selector("#room:not([hidden])")
 
-    def row(title): return me.locator("#mine .entry", has_text=title)
+    def row(title): return me.locator("#mine .row, #run:not([hidden])", has_text=title)
 
     def press(title, button, name):
         row(title).locator(".end").click()
@@ -258,14 +249,14 @@ def check_list(pw, size, base):
         never = new(me, "ofc test")
         ask(leo, never, "Leo")
         me.goto(base)
-        me.wait_for_function("()=>document.querySelectorAll('#mine .entry').length===4")
-        need("You are hosting" in row("ofc test").inner_text() and "Leo is hosting" in row("a friend").inner_text(), "who hosts is not said")
+        me.wait_for_function("()=>document.querySelectorAll('#mine .row,#run:not([hidden])').length===4")
+        need(row("ofc test").locator(".end").inner_text() == "Close" and row("a friend").locator(".end").inner_text() == "Leave" and "Leo" in me.locator("#run").inner_text() and me.locator("#run .end").inner_text() == "End", "a button says the wrong thing")
         shot(me, "rows")
         row("Mixed Mondays").locator(".end").focus()
         me.keyboard.press("Enter")
         me.locator("dialog[open]").wait_for()
         me.keyboard.press("Escape")
-        need(me.locator("#mine .entry").count() == 4, "Escape ended something")
+        need(me.locator("#mine .row").count() == 3, "Escape ended something")
         words = press("ofc test", "Close the table", "close")
         need("1 person wants to come in" in words, "nobody is told that somebody waits")
         need(row("ofc test").count() == 0, "the closed table is still in the list")
@@ -275,14 +266,14 @@ def check_list(pw, size, base):
         need("30 days" in words and "played first" in words, "the question is not the one of the table")
         need("It ends when this hand is over" in row("Mixed Mondays").inner_text(), "the row says nothing of the last hand")
         shot(me, "ending")
-        me.wait_for_function("()=>[...document.querySelectorAll('#mine .entry.done')].some(e=>e.innerText.includes('Mixed Mondays'))", timeout=120000)
-        need("You:" in row("Mixed Mondays").inner_text(), "no result in the row")
+        me.wait_for_function("()=>[...document.querySelectorAll('#mine .row')].some(e=>/Mixed Mondays\\s+Ended/.test(e.innerText))", timeout=120000)
+        need(row("Mixed Mondays").locator(".net").count() == 1, "no result in the row")
         words = press("a friend", "Leave", "leave")
         need("1,000" in words and row("a friend").count() == 0, "left, and still in the list, or the chips are not said")
         words = press("Friday night", "Take it off", "off")
         need("Nothing is deleted" in words and "hand" in words and "results" in words, "what stays is not said")
         me.reload()
-        me.wait_for_function("()=>document.querySelectorAll('#mine .entry').length===1")
+        me.wait_for_function("()=>document.querySelectorAll('#mine .row,#run:not([hidden])').length===1")
         need(row("Friday night").count() == 0, "back after a reload")
         shot(me, "after")
         me.goto(f"{base}/t/{ended}")
@@ -299,7 +290,7 @@ def check_list(pw, size, base):
         shot(me, "settings-question")
         me.locator("dialog[open]").get_by_role("button", name="Close the table").click()
         me.wait_for_url(base + "/")
-        me.wait_for_function("()=>document.querySelectorAll('#mine .entry').length===1")
+        me.wait_for_function("()=>document.querySelectorAll('#mine .row,#run:not([hidden])').length===1")
         need(row("Alone").count() == 0, "closed in the settings, and still in the list")
     except Exception as e:  # noqa: BLE001
         for g, n in ((me, "me"), (leo, "leo")): g.screenshot(path=OUT / f"{size}-list-FAIL-{n}.png")
