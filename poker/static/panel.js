@@ -233,11 +233,11 @@ function flipMost(s) {
   return here.length > 1 && (offersFlips(s) || has(myself(s)) > 0) ? Math.max(...here) : 0;
 }
 
-/** The last flip of this table, to have it once more: its amount and its game, from the last ten hands. For the host and co-host, and right after it for who was in it. Null when that is not possible now. */
+/** The last flip of this table, to have it once more: its amount, its game and its boards, from the last ten hands. For the host and co-host, and right after it for who was in it. Null when that is not possible now. */
 export function lastFlip(s) {
   if (!offersFlips(s)) return !s.flip_by && s.you.can.includes("flip_start") && s.you.flip_again?.amount <= flipMost(s) ? s.you.flip_again : null;
   const h = s.history.findLast((x) => x.kind === "flip"), sum = h?.each;
-  return sum && !s.flip_by && s.you.can.includes("flip_start") && (s.table.games.includes(h.game) || h.game === flipGame(s)) && sum <= flipMost(s) ? { amount: sum, game: s.table.games.includes(h.game) ? h.game : null } : null;
+  return sum && !s.flip_by && s.you.can.includes("flip_start") && (s.table.games.includes(h.game) || h.game === flipGame(s)) && sum <= flipMost(s) ? { amount: sum, game: s.table.games.includes(h.game) ? h.game : null, ...(h.double && { double: true }) } : null;
 }
 export const flipAgain = (send, last) => send("flip_start", last);
 /** May this person let the proposal that is on go on without a majority. */
@@ -262,7 +262,7 @@ function playedLast(s) {
 }
 
 /** The games of the table to pick one from, in place of the rest of the dialog `d` while it is open. A button beside the title says which one is on. */
-function flipGames(d, now, moved) {
+function flipGames(d, now, moved, doubled) {
   const form = d.querySelector("form");
   const list = mountBuilder({ pick: (o, r, how) => pick(o.game, how) }), random = button("Random", () => pick(RANDOM, "whole"));
   random.title = "Any game that is on tonight, drawn when the flip is dealt";
@@ -281,7 +281,7 @@ function flipGames(d, now, moved) {
     random.setAttribute("aria-pressed", String(on() === RANDOM));
     tell();
   }
-  function tell() { text(name, shortName(on())); open.setAttribute("aria-label", `Game: ${gameName(on())}. Change`); }
+  function tell() { text(name, shortName(on(), doubled())); open.setAttribute("aria-label", `Game: ${gameName(on(), doubled())}. Change`); }
   function show(yes) {
     view.hidden = !yes;
     form.hidden = yes;
@@ -292,7 +292,7 @@ function flipGames(d, now, moved) {
   d.querySelector("h2").after(open);
   d.append(view);
   tell();
-  return { get game() { return now().table.games.includes(on()) || picked ? on() : null; }, tell }; // null: PLO where it is not on tonight
+  return { on, get game() { return now().table.games.includes(on()) || picked ? on() : null; }, tell }; // null: PLO where it is not on tonight
 }
 
 let putAway = () => {}; // the panel, where it covers the table: set by mountPanel
@@ -312,7 +312,7 @@ export function askFlip(send, now, of) {
     return ask({ title: "Call off the flip?", ok: "Call it off", danger: true, onOk: () => send("flip_cancel") });
   }
   /** The panel goes, so that the table is in sight, and it is said what comes now. The question itself says the rest when nothing is running. */
-  const said = (what) => { const later = midway(now()); return () => { putAway(); if (later || !offer) toast(`Flip for ${what}${offer ? "" : " proposed"}.${later ? ` Asked after this ${now().hand ? "hand" : "round"}.` : ""}`); }; };
+  const said = (what, two) => { const later = midway(now()); return () => { putAway(); if (later || !offer) toast(`Flip for ${what}${offer ? "" : " proposed"}${two ? ", double board" : ""}.${later ? ` Asked after this ${now().hand ? "hand" : "round"}.` : ""}`); }; };
   if (s.you.flip_wait) return toast(`${flipIn(s)}. ${WHY.flip_wait}`);
   const sizes = flipSizes(s), most = flipMost(s);
   if (!most) return toast(offer || myself(s).stack ? WHY.flip_too_big : "You have no chips for a flip.");
@@ -337,12 +337,19 @@ export function askFlip(send, now, of) {
     return x;
   });
   const wholes = el("div", { class: "stacks", role: "radiogroup", "aria-label": "Or a whole stack" }, el("p", {}, "Or a whole stack"), stacks.map((x) => x.node));
+  // Off each time: only "Flip again" repeats it. On the line above the stacks, so that the dialog is no bigger for it.
+  const two = el("input", { type: "checkbox", class: "switch", onchange: tidy }), boards = el("label", { class: "boards", title: "Two boards, half the pot on each" }, "Double board", two);
+  const may = () => canDouble(games ? games.on() : flipGame(now()), now().table.games), doubled = () => two.checked && may(); // not up to the host's switch for hands: who is in it has said yes to it
   const body = el("span");
+  let games = null;
   function tidy() {
+    boards.hidden = !may();
+    games?.tell();
+    const wins = doubled() ? "each board wins half" : "best hand wins";
     const x = stacks.find((y) => y.r.checked), then = midway(now()) ? `after this ${now().hand ? "hand" : "round"}` : "";
     ownField.hidden = !radios[3].checked;
-    text(body, x ? `Everyone in puts in what ${x.mine ? "you have" : `${x.name} has`}${then && ` ${then}`}, or all they have. No betting, best hand wins.${offer ? "" : ` More than half must say yes, or the host${then && ". You are asked too"}.`}`
-      : `Everyone puts in this, or all they have. No betting, best hand wins.${offer ? then && ` It is asked ${then}.` : ` You are in. ${then ? `A${then.slice(1)} more` : "More"} than half must agree, or the host.`}`);
+    text(body, x ? `Everyone in puts in what ${x.mine ? "you have" : `${x.name} has`}${then && ` ${then}`}, or all they have. No betting, ${wins}.${offer ? "" : ` More than half must say yes, or the host${then && ". You are asked too"}.`}`
+      : `${doubled() ? "All put" : "Everyone puts"} in this, or all they have. No betting, ${wins}.${offer ? then && ` It is asked ${then}.` : ` You are in. ${then ? `A${then.slice(1)} more` : "More"} than half must agree, or the host.`}`);
   }
   const other = (typed) => { radios[3].checked = true; tidy(); if (typed) own.value = typed; own.focus(); if (!typed) own.select(); };
   // A tap opens the phone's keys at once; the arrow keys only move the choice. A digit is the start of an amount.
@@ -352,24 +359,24 @@ export function askFlip(send, now, of) {
   const start = of ? stacks.find((x) => x.id === of).r : pick === 3 || fits < 0 ? radios[3] : radios[Math.min(pick, fits)];
   start.checked = true;
   tidy();
-  const before = !of && lastFlip(s), again = before && button(["Flip again: ", el("b", {}, `${s.table.games.length > 1 ? `${shortName(before.game || flipGame(s))}, ` : ""}${num(before.amount)}`)], async () => { const tell = said(num(before.amount)); if (await run(flipAgain(send, before), again)) { d.close(); tell(); } }, "btn wide again");
+  const before = !of && lastFlip(s), again = before && button(["Flip again: ", el("b", {}, `${s.table.games.length > 1 ? `${shortName(before.game || flipGame(s), before.double)}, ` : before.double ? "double board, " : ""}${num(before.amount)}`)], async () => { const tell = said(num(before.amount), before.double); if (await run(flipAgain(send, before), again)) { d.close(); tell(); } }, "btn wide again");
   const d = ask({
-    title: offer ? "Start a flip" : "Propose a flip", ok: offer ? "Start" : "Propose", fields: [again, row, ownField, wholes].filter(Boolean), body,
+    title: offer ? "Start a flip" : "Propose a flip", ok: offer ? "Start" : "Propose", fields: [again, row, ownField, el("div", { class: "wholes" }, wholes, boards)].filter(Boolean), body,
     onOk: async () => {
-      const x = stacks.find((y) => y.r.checked), game = games && { game: games.game };
-      if (x) { const tell = said(x.mine ? "your stack" : `${x.name}'s stack`); await send("flip_start", { of: x.id, amount: Math.max(1, x.has), ...game }); return tell(); } // what they have now, as shown. The server keeps who
+      const x = stacks.find((y) => y.r.checked), both = doubled(), game = { ...(games && { game: games.game }), ...(both && { double: true }) };
+      if (x) { const tell = said(x.mine ? "your stack" : `${x.name}'s stack`, both); await send("flip_start", { of: x.id, amount: Math.max(1, x.has), ...game }); return tell(); } // what they have now, as shown. The server keeps who
       const i = radios.findIndex((r) => r.checked), chips = i === 3 ? amount(own.value) : sizes[i], top = flipMost(now());
       if (!(chips > 0)) throw say(chipsSay());
       if (chips > top) throw say(`At most ${num(top)} now. Nobody has more.`);
-      const tell = said(num(chips));
+      const tell = said(num(chips), both);
       await send("flip_start", { amount: chips, ...game });
       tell();
       try { localStorage.setItem(FLIP, JSON.stringify({ ...last, pick: i === 3 ? "own" : i, ...(i === 3 && { [unit]: chips }) })); } catch { /* storage blocked */ }
     },
   });
   d.classList.add("flip");
-  const games = s.table.games.length > 1 && flipGames(d, now, () => (radios.find((r) => r.checked) || stacks.find((x) => x.r.checked)?.r)?.focus());
-  const fresh = setInterval(() => (d.isConnected && now() ? (stacks.forEach((x) => x.set()), tidy(), games && games.tell()) : clearInterval(fresh)), 500);
+  games = s.table.games.length > 1 ? flipGames(d, now, () => (tidy(), radios.find((r) => r.checked) || stacks.find((x) => x.r.checked)?.r)?.focus(), doubled) : null;
+  const fresh = setInterval(() => (d.isConnected && now() ? (stacks.forEach((x) => x.set()), tidy()) : clearInterval(fresh)), 500);
   start.focus();
 }
 export const usualStack = (s) => (s.table.stakes.big_blind || 10) * 100;

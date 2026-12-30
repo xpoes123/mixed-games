@@ -129,11 +129,11 @@ export function against(r, players = null) {
 const sum = (L) => L.reduce((a, b) => a + b, 0), facts = new Map();
 /** The parts as in wins[].half. With a low the best Omaha hand is the high one. */
 const halvesOf = (r) => r.parts.map((p) => (p === "omaha" && r.parts.includes("low") ? "high" : PARTS[p].half));
-/** What the page needs to know of a game, by its key: that of a game with a name, of any recipe, or one in a hand file, with _flip or _double behind it. Null for any other.
+/** What the page needs to know of a game, by its key: that of a game with a name, of any recipe, or one in a hand file, with _flip, _flip2 or _double behind it. Null for any other.
  *  split: the equal parts of the pot, as in wins[].half, null when there is one. cut: how many cards everybody picks for Hold'em. side: cards to a side of the square, 0 for a row. full: cards of a whole board. */
 export function gameOf(key) {
   if (typeof key !== "string") return null;
-  key = nowNamed(key.replace(/(_flip|_double)+$/, ""));
+  key = nowNamed(key.replace(/_(flip2?|double)$/, ""));
   if (!facts.has(key)) {
     const r = recipeOf(key), b = r && BOARDS[r.board], has = (x) => r.steps.includes(x);
     if (facts.size > 500) facts.clear();

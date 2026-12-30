@@ -205,6 +205,7 @@ It checks fixed-limit games with a cap of 4 only.
 **A flip** needs no new words: the version its game has, `stakes.ante` is the flip's amount, every `stack` in `seats` is that amount too, or less for who had less, and `results` are what is left of
 it. The chips a player did not put in are not in the file. A flip has no draw,
 so in a game with one it is a variant: key `drawmaha_flip`, the rules of `drawmaha` without the `draw` street. The same for `drawmaha49_flip`, `drawmabacc_flip`, `drawmajack_flip` and `tictacbacc_flip`. In `pineapple_flip` everybody gets two cards, in `sohe_flip` six, the first two for Hold'em, and in those of its sisters seven, the first ones as if picked.
+On two boards the key ends in `_flip2` where it would end in `_flip`, and else in `_double` as in any hand: `drawmaha_flip2`, `plo_double`. The name ends in ", double board" and `boards` is 2.
 **A roll** needs none either: the call or fold it picked is an ordinary one, and the hands it opened are shown cards.
 
 **A bomb pot** has `"bomb": 50`. Then every seat posts an `ante` of that much, or its whole stack; there is no `blind`; and nobody acts on the first street, which is there

@@ -434,6 +434,7 @@ class FlipStart(Msg):
     amount: Stack  # with `of`: what the page showed for them
     of: Id | None = None  # for this person's whole stack, whatever it is when everybody is asked
     game: GameOrRandom | None = None  # None: that of the hand before
+    double: bool = False  # on two boards. Not up to the host's `double`: who is in it has said yes to it
 
 
 class FlipJoin(Msg):
@@ -1507,9 +1508,9 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         if self.flip:
             raise Refused("flip_open")
         vote = not self._allowed(p, "approve", now)
-        if vote and self.flip_hands and not (not m.of and (last := self._flip_again(p)) and (m.amount, m.game) == (last["amount"], last["game"])):
+        if vote and self.flip_hands and not (not m.of and (last := self._flip_again(p)) and (m.amount, m.game, m.double) == (last["amount"], last["game"], last.get("double", False))):
             raise Refused("flip_wait")
-        if m.game and (m.game not in (*self.games, RANDOM) or m.game != RANDOM and game_of(m.game).team):
+        if m.game and (m.game not in (*self.games, RANDOM) or m.game != RANDOM and game_of(m.game).team) or m.double and m.game and not self._flip_doubles(m.game):
             raise Refused("illegal")
         of = self.people.get(m.of) if m.of else None
         if m.of and not (of and of.token and of.id in self.online and of.stack):
@@ -1523,12 +1524,13 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         self._present(p, now)
         # But not to a stack that may still change, or is not what they saw: then they are asked like everybody else.
         sure = vote and (not of or not self.hand and m.amount == amount)
-        self.flip = {"amount": amount, "by": p.id, "deadline": None, "answers": {p.id: True} if sure else {}, "vote": vote, "game": m.game, "shares": {}, **({"of": of.id, "name": of.name} if of else {})}
+        self.flip = {"amount": amount, "by": p.id, "deadline": None, "answers": {p.id: True} if sure else {}, "vote": vote, "game": m.game, "shares": {}, **({"of": of.id, "name": of.name} if of else {}), **({"double": True} if m.double else {})}
         self.next_at = None
-        self._record(now, "flip", amount=amount, by=p.id, vote=vote, of=of and of.id, game=m.game)
+        self._record(now, "flip", amount=amount, by=p.id, vote=vote, of=of and of.id, game=m.game, double=m.double)
         if sure:
             self._record(now, "flip_join", person=p.id, yes=True)
-        does, what = f"{p.name} {'proposes' if vote else 'offers'} a flip for", f": {'a random game' if m.game == RANDOM else self._game_name(m.game)}" if m.game else ""
+        what = ", ".join([*(["a random game" if m.game == RANDOM else self._game_name(m.game)] if m.game else []), *(["double board"] if m.double else [])])
+        does, what = f"{p.name} {'proposes' if vote else 'offers'} a flip for", what and f": {what}"
         if of:  # the amount is said when everybody is asked
             self._say(now, f"{does} {'their own' if of is p else of.name + chr(39) + 's'} stack{what}")
         else:
@@ -3024,6 +3026,8 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         opens, game = self.flip["deadline"] is None, self.flip.get("game")
         if game and game not in (*self.games, RANDOM):  # the host has changed the list since
             return self._flip_off(now, words=f"No flip: {self._game_name(game)} is no longer on the list")
+        if game and self.flip.get("double") and not self._flip_doubles(game):  # a random one, and the host has taken off all that can
+            return self._flip_off(now, words="No flip: no game on the list can have two boards")
         if opens and (of := self.flip.get("of")):  # now is when their stack counts. From here on the amount is fixed, and they are asked like the others
             who = self.people.get(of)
             if not who or not who.token or not who.stack:
@@ -3047,36 +3051,40 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         # What nobody else in it can match stays with its owner.
         if self.flip.get("game") not in (None, RANDOM) and self.flip["by"] not in self.bots:
             self._like([self.flip["game"]])
-        amount, game, self.flip = min(self.flip["amount"], sorted(p.stack for p in players)[-2]), self._flip_game(), None
+        amount, game, double, self.flip = min(self.flip["amount"], sorted(p.stack for p in players)[-2]), self._flip_game(), self.flip.get("double", False), None
         self.flip_more = next((n for n, h in enumerate(reversed(self.history)) if h.get("kind") != "flip"), len(self.history)) + 1 < FLIPS
         if game == RANDOM:
-            game = draw_game([g for g in self.games if game_of(g).takes(len(players)) and not game_of(g).team] or ["plo"], None, self._weights())
-            self._say(now, f"Random game for the flip: {self._game_name(game)}")
+            game = draw_game([g for g in self.games if game_of(g).takes(len(players)) and not game_of(g).team and (not double or game_of(g).double)] or ["plo"], None, self._weights())
+            self._say(now, f"Random game for the flip: {self._game_name(game, double)}")
         # The button stays where it is for the next hand. If nobody sits there now, the last one before it stands in.
         button = max((p.seat for p in players if p.seat <= self.button), default=players[-1].seat)
         self._flip_rest()
-        self._begin(now, players, game, button, amount)
+        self._begin(now, players, game, button, amount, double=double)
 
     def _flip_again(self, p: Person) -> dict | None:
-        """The flip that was just played, for somebody who was in it and may propose it once more. It has the same amount and game, and needs a majority like any other."""
+        """The flip that was just played, for somebody who was in it and may propose it once more. It has the same amount, game and boards, and needs a majority like any other."""
         last = self.history[-1] if self.history else {}
         if not self.flips or not self.flip_more or self.hand or self.flip or last.get("kind") != "flip" or last.get("hand") != self.hand_id or p.id not in self.dealt.values() or not p.stack:
             return None
-        return {"amount": last["each"], "game": last["game"] if last["game"] in self.games else None}  # none: PLO in place of a game that is no good for it, see _flip_game
+        return {"amount": last["each"], "game": last["game"] if last["game"] in self.games else None, **({"double": True} if last.get("double") else {})}  # none: PLO in place of a game that is no good for it, see _flip_game
 
     def _flip_rest(self) -> None:
         """After a flip, or a proposal that came to nothing: first an orbit of hands, as many as people were dealt in, at least 3."""
         last = next((h["players"] for h in reversed(self.history) if h.get("kind") != "flip"), None)
         self.flip_hands = max(3, len(self.dealt if self.hand else last or self._ready()))
 
+    def _flip_doubles(self, game: str) -> bool:
+        """Can a flip of it be on two boards? Not one that has two of its own, nor a square of sixteen. A random one if any on the list can: it is then drawn from those."""
+        return any(self._flip_doubles(g) for g in self.games) if game == RANDOM else game_of(game).double
+
     def _flip_game(self) -> str:
-        """The one picked for the flip, or that of the hand before, or the one chosen since: PLO in place of one in which people decide about their cards. A flip changes neither
+        """The one picked for the flip, or that of the hand before, or the one chosen since: PLO in place of one in which people decide about their cards, or that cannot have the two boards asked for. A flip changes neither
         the rotation nor the choice, and is no hand before for the next flip."""
         if self.flip and self.flip.get("game"):
             return self.flip["game"]
         last = next((h["game"] for h in reversed(self.history) if h.get("kind") != "flip"), None)
         game = last if self.choice == "off" and last in self.games else self.games[self.game_index]
-        return game if game_of(game).flips else "plo"
+        return game if game_of(game).flips and not (self.flip and self.flip.get("double") and not game_of(game).double) else "plo"
 
     def _flip_off(self, now: float, by: str | None = None, words: str = "The flip is off") -> None:
         flip, self.flip, self.flip_more = self.flip, None, False
@@ -4044,7 +4052,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
                      "eligible": self._flippers()}
                     if self.flip and self.flip["deadline"] is not None else None,
             "flip_next": self.flip["amount"] if self.flip and self.flip["deadline"] is None else None,
-            "flip_by": {"person": self.flip["by"], "vote": self.flip.get("vote", False), **{k: self.flip[k] for k in ("of", "game", "ok") if self.flip.get(k)}} if self.flip else None,
+            "flip_by": {"person": self.flip["by"], "vote": self.flip.get("vote", False), **{k: self.flip[k] for k in ("of", "game", "double", "ok") if self.flip.get(k)}} if self.flip else None,
             "run_twice": self.asked and {"seats": sorted(self.people[pid].seat for pid in self.asked), "deadline": _ms(self.deadline),
                                          "twice": sorted(self.people[pid].seat for pid, yes in self.asked.items() if yes)},
             # The river waits for somebody to peel it, or is being peeled: from then on the card is there, and nothing that came of it.

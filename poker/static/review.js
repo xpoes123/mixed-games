@@ -29,7 +29,7 @@ const known = (cards) => cards.filter((c) => c !== "??").length;
 
 /** Until Dec 28 2026 three of the games of SOHE with seven cards split them in another way, and a hand from then has no `v`. */
 const SEVEN = ["sobacc", "sojack", "sodraw", "sodrawbacc"], older = (rec) => SEVEN.includes(rec.game) && !rec.v;
-const ownKey = (game) => game.key.replace(/(_flip|_double)+$/, "");
+const ownKey = (game) => game.key.replace(/_(flip2?|double)$/, "");
 /** One hand as it stands in one state. Hands from `state.history` have no log, so they give the result only. */
 export function capture(hand, state, shown = {}, rabbit = null, pays = [], squid = null) {
   const rules = GAMES.get(hand.game), facts = factsOf(hand.game), me = hand.players.find((p) => p.person === state.you.id);

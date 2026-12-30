@@ -20,7 +20,7 @@
   so it cannot hold one cap for the hand. `wins[]` are after rake, `view()["pot"]` is before it. `rake_of` and `rake_shares` exist a second time in static/ending.js.
 
 ## Two boards all along: `double`
-- `Hand.new(..., double=True)`, for the games in `games.DOUBLE` (all but `tesseract`, whose board is too big for two, and `sodraw` and `sodrawbacc`, where two flops would leave the last to draw too few cards but their own discards) and never in a flip: else `ValueError("bad double")`. `view()["double"]` is true then, and missing in every other hand. In the dump as `double`; dumps without it load as false.
+- `Hand.new(..., double=True)`, for the games in `games.DOUBLE` (all but `tesseract`, whose board is too big for two, and `sodraw` and `sodrawbacc`, where two flops would leave the last to draw too few cards but their own discards), in a flip too: else `ValueError("bad double")`. `view()["double"]` is true then, and missing in every other hand. In the dump as `double`; dumps without it load as false.
 - PokerKit's `starting_board_count` is 2. Each street is dealt to the first board, then the second. `view()["boards"]` is always there, `wins[]` have `run` as after `run_twice`.
 - `waiting` is never `"runs"`. Each half of a pot is split into its parts as in a hand run twice, so the five cards you hold count once for each half: one part in all.
 - Enough cards: six players hold 30 and the flops take 6, so 16 are left for the draw, and then the discards of the others come back. A test has everybody throw all five away.

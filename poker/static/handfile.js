@@ -1070,7 +1070,7 @@ export function fromRecord(rec) {
     const { lots, boards: two, ...rest } = game;
     game = { ...rest, key: `${game.key}_flip`, streets: flipStreets(game) };
   }
-  if (rec.double && !game.boards) game = { ...game, key: `${game.key}_double`, name: `${game.name}, double board`, boards: 2 };
+  if (rec.double && !game.boards) game = { ...game, key: game.key + (game.key.endsWith("_flip") ? "2" : "_double"), name: `${game.name}, double board`, boards: 2 };
   const complete = rec.complete !== false, me = rec.me ?? null;
   const people = [...rec.players].sort((a, b) => a.seat - b.seat);
   // In a flip the ante is all that a player has in it. Somebody with fewer chips than the others has put in less.

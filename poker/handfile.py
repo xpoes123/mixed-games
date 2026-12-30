@@ -1481,7 +1481,7 @@ def dump_hand(hand: Hand, seat: int | None = None, names: dict[int, str] | None 
     if hand.flip and ("lots" in rules or "boards" in rules or any(s["draw"] and s["draw"] != "die" for s in rules["streets"])):  # other rules than the game's own, so another key
         rules = {**{k: v for k, v in rules.items() if k not in ("lots", "boards")}, "key": f"{hand.game}_flip", "streets": _streets(flip_streets(hand.game))}
     if hand.double and "boards" not in rules:
-        rules = {**rules, "key": f"{hand.game}_double", "name": name_of(hand.game, True, hand.name), "boards": 2}
+        rules = {**rules, "key": rules["key"] + ("2" if rules["key"].endswith("_flip") else "_double"), "name": name_of(hand.game, True, hand.name), "boards": 2}
     blinds, fixed = rules["forced"] == "blinds", rules["limit"] == "fixed"
     small, sb = stakes["small_bet"], stakes["small_blind"]
     # A flip is written as what it is: a hand in which the ante is everyone's whole stack, or more than that for some. So files need no new words for it.
