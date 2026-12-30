@@ -27,6 +27,9 @@ const against = (h, seat) => h.pairs.filter((x) => x.a === seat || x.b === seat)
   return { seat: k > 0 ? x.b : x.a, rows: k * x.rows.reduce((a, b) => a + b), scoop: k * x.scoop, royalties: k * x.royalties, points: k * x.points };
 });
 
+/** A number that has just changed. */
+const bump = (e) => { if (!calm.matches && !document.hidden) e.animate([{ transform: "scale(1.16)" }, { transform: "none" }], { duration: 260, easing: "cubic-bezier(.2,.9,.25,1)" }); };
+
 function makeCard(code, place) {
   const e = el("div", { class: "card up flat", role: "img" });
   e.innerHTML = '<div class="in"><div class="f"></div></div>';
@@ -308,13 +311,14 @@ export function mountOfc(k) {
     b.el.dataset.seat = p.seat;
     const over = h.phase === "done", who = S.people.find((x) => x.id === p.person), paid = over && seen.chips, net = paid ? p.result.net : 0, points = over && !paid ? seen.total?.[p.seat] : undefined;
     b.name.textContent = isMe(p) ? "You" : p.name;
-    const chips = paid ? (net ? signed(net) : "Even") : points !== undefined ? `${plus(points)} pts` : (k.stands || k.fmt)(over ? p.stack - p.result.net - p.result.bankroll : p.stack);
+    const chips = paid ? (net ? signed(net) : "Even") : points !== undefined ? `${plus(points)} pts` : p.stack === undefined ? "" /* out of the match with this hand */ : (k.stands || k.fmt)(over ? p.stack - p.result.net - p.result.bankroll : p.stack);
     if (b.says !== chips) {
       const run = over && !quick && !calm.matches && !document.hidden;
+      const was = b.says?.endsWith(" pts");
       b.says = chips;
       b.chips.run = null;
       if (run && seen.at === "chips" && net) count(b.chips, seen.total[p.seat], net, signed);
-      else { b.chips.textContent = chips; if (run && points) pop(b.chips, .8); }
+      else { b.chips.textContent = chips; if (run && points !== undefined && was) bump(b.chips); }
     }
     b.dealer.hidden = h.button !== p.seat;
     const scoop = over && seen.at === "scoop" ? scooped(h, p.seat) : 0, tag = b.tag.textContent;
@@ -366,7 +370,7 @@ export function mountOfc(k) {
     out.setAttribute("aria-pressed", String(!!S.you.sitting_out));
     const said = over && !seen.chips ? running() : "";
     sums.hidden = !over || !seen.chips && !said;
-    if (said) sums.replaceChildren(el("b", {}, said));
+    if (said) { if (sums.textContent !== said) { sums.replaceChildren(el("b", {}, said)); if (!quick && seen.at !== "meet") bump(sums.firstChild); } }
     else if (!sums.hidden) sums.replaceChildren(el("b", { class: outcome().length > 36 ? "long" : "" }, outcome()), el("span", {}, extras(), el("i", {}, "Points")));
   }
   /** Where the result will stand: your points so far, and then what they are worth. For who watches only that, of who won the most. */

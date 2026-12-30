@@ -556,7 +556,7 @@ def ending(hands, land=None, jokers=False, point=5, stop=100, watch=False):
     last["hand"] = [last["rows"][1].pop(), last["rows"][2].pop(), 51] if d.to_act == 0 else [*(i for r in last["rows"] for i in r), 51]
     if d.to_act is None:
         last["rows"] = [[], [], []]
-    m["deal"], m["until"] = d.dump(), {ids[0]: s.now + 60}
+    m["deal"], m["until"], m["acted"] = d.dump(), {ids[0]: s.now + 60}, ids[:n]
     out = {}
     for moment in ("first", "end"):
         s.version += 1
@@ -572,13 +572,13 @@ TALES = {
     "foul": dict(hands=["6s 6h Ad | 2s 3h 4d 5c 6c | Kh Jh 8h 5h 2h", "Ks Kd 4c | 9s 9d 7c Td Jc | As Ac Qd Qc 3c"]),
     "own-foul": dict(hands=["Ks Kd 4c | 9s 9d 7c Td Jc | 8s 8c Qd Jd 3c", "6s 6h Ad | 2s 3h 4d 5c 6c | Kh Jh 8h 5h 2h"]),
     "both-foul": dict(hands=["Ks Kd 4c | 9s 9d 7c Td Jc | 8s 8c Qd Jd 3c", "As Ad 4h | 2s 3h 4d 5c 7h | Th Jh 8h 5h 2d"]),
-    "three": dict(hands=["7s 7h Ad | 4s 4h 4d 9c 9h | Kh Jh 8h 5h 2h", "8s 8d Kc | 5s 6s 7d 8c 9d | Qs Qh Qd 3c 3h", "2c 6h Jd | Ts Th 5d 5c Ks | As Ac Jc Js 6d"]),
+    "three": dict(hands=["7s 7h Ad | 4s 4h 9c 9h Tc | Kh Jh 8h 5h 2h", "8s 8d Kc | 5s 6s 7d 8c 9d | Qs Qh Qd 3c 3h", "2c 6h Jd | Ts Th 5d 5c Ks | As Ac Jc Js 6d"]),
     "land": dict(hands=["Qs Qh 5d | Ks Kh 7d 7c Tc | Ad Jd 9d 6d 3d", "2s 4h Jh | 5s 5c 8h 8d Ts | Ah Ac 4c 6s 9h"]),
     "stay": dict(hands=["9s 9h 9d | Ks Kh Kd 7c Tc | 3s 4s 5s 6s 7s", "Qd 4h Jh | 5c 5h 8h 8d Ts | Ah Ac 4c 6d 9c"], land={0: 14}),
     "tie-3": dict(hands=["Qs 5h 5d | 3s 3h 7d 7c Tc | Ks Kh 4d 6c 9c", "Qh 5s 5c | 3d 3c 7s 7h Th | Kd Kc 4s 6d 9d", "2s 4h Jd | Ts Js Ad 8h 2d | Qd Qc 6s 9h Ah"]),
     "jokers-3": dict(hands=["Ks X1 7h | As Ah 8d 8c 2c | Td Th Tc 4s 4d", "3s 3d Js | 6s 6h 7d Jc 2h | 9s 9h 9d 5c X2", "Ad Qh Qc | Jd Jh 4c 8s 2s | 5s 5h 5d 7c 9c"], jokers=True, land={2: 15}),
     "stop": dict(hands=["2s 4h Jd | 5s 5c 8h 8d Ts | Qh Qc Jc Js 9h", "As Ah 6h | Ks Kh Kd 7c Tc | 3s 4s 6s 7s 9s"], stop=10, point=1000),
-    "watched": dict(hands=["7s 7h Ad | 4s 4h 4d 9c 9h | Kh Jh 8h 5h 2h", "8s 8d Kc | 5s 6s 7d 8c 9d | Qs Qh Qd 3c 3h"], watch=True),
+    "watched": dict(hands=["7s 7h Ad | 4s 4h 9c 9h Tc | Kh Jh 8h 5h 2h", "8s 8d Kc | 5s 6s 7d 8c 9d | Qs Qh Qd 3c 3h"], watch=True),
 }
 SEEN = """() => Object.fromEntries([...document.querySelectorAll('.ofc .board3')].map(b => [b.querySelector('header b').textContent, { says: b.querySelector('header').hidden ? null : b.querySelector('header span').textContent, tag: b.querySelector('header em').textContent,
   rows: [...b.querySelectorAll('.row3')].map(r => ({ tags: [...r.querySelectorAll('p b')].map(e => e.textContent), name: r.querySelector('p span')?.textContent ?? '', dim: r.classList.contains('dusk'), lit: r.classList.contains('lit') })) }]))"""
