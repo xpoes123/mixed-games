@@ -38,7 +38,7 @@ BONUS_PART = 10  # a bonus bet may be this part of the max bet, as it pays so mu
 FUND = 120
 MOST = 10_000_000  # table.MAX_CHIPS
 
-SHOWN, TALK = 3.0, 7.0  # seconds from one throw to the next at least: what the page takes to show it, and time for the others to bet
+SHOWN, TALK = 3.0, 4.5  # seconds from one throw to the next at least: what the page takes to show it, and time for the others to bet
 AWAY = 8.0  # until the dice go by themselves when nobody is there to throw them
 CALM = 5.0  # they never go by themselves so soon after somebody changed a bet
 KEPT = 12  # rolls in `rolls`

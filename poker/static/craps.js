@@ -367,7 +367,7 @@ function drawSpot(x, g, have, m, rest, on, nets) {
   const others = rest ? [] : alsoOn(x);
   const shape = others.join("|") + roomy.matches + innerWidth;
   if (x.whose !== shape) { x.whose = shape; x.who.replaceChildren(...(others.length ? [el("i", {}, art.chip(others.reduce((a, o) => a + o[1], 0)), [...others[0][0]].slice(0, k === "pass" && x.node.clientWidth > 250 ? 8 : !roomy.matches ? 2 : innerWidth < 1300 ? 3 : 6).join("") + (others.length > 1 ? "+" : ""))] : [])); }
-  const label = `${nameOf(k, g.point)}${k === "odds" ? (g.point ? `, pays ${price(`o${g.point}`)}` : "") : `, pays ${price(k)}`}${n ? `, ${rest ? "bets of" : "you have"} ${num(n)}` : ""}${n && asleep ? ", off this roll" : ""}${line ? `, come bet ${num(line)}${behind ? ` with odds ${num(behind)}` : ""}` : ""}${x.n && g.point === x.n ? ", the point" : ""}${others.map(([p, a]) => `, ${p} ${num(a)}`).join("")}`;
+  const label = `${nameOf(k, g.point)}${k === "odds" ? (g.point ? `. Pays ${price(`o${g.point}`)}` : "") : `. Pays ${price(k)}`}${n ? `, ${rest ? "bets of" : "you have"} ${num(n)}` : ""}${n && asleep ? ", off this roll" : ""}${line ? `, come bet ${num(line)}${behind ? ` with odds ${num(behind)}` : ""}` : ""}${x.n && g.point === x.n ? ", the point" : ""}${others.map(([p, a]) => `, ${p} ${num(a)}`).join("")}`;
   if (x.label !== label) { x.label = label; x.node.setAttribute("aria-label", label); }
 }
 function drawBand(g, w, total, rest, have) {
