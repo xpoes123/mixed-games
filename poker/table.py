@@ -3786,6 +3786,8 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
                     "house", "house_wait", "side_bets", "bounty_card", "hot_streak", "side", "side_amount", "squids", "rake", "rake_cap", "throws", "sweat", "pay_to_see", "credit", "build", "flips", "openface", "craps", "buy_min", "buy_max", "match", "ofc", "ofc_point", "ofc_jokers", "red_black", "red_black_amount"):
             if key in new:
                 setattr(self, key, new[key])
+        if self.choosing and "pick_seconds" in new:  # also for who is picking now: without a limit they may be who everybody waits for
+            self.choosing = {**self.choosing, "deadline": self.pick_seconds and now + self.pick_seconds}
         self.own_names = _named({**self.own_names, **new.get("names", {})}, self.games)
         self._listed(had)
         if (self.rake, self.rake and self.rake_cap) != raked:  # nobody pays it without having been told

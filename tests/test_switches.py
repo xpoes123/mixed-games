@@ -99,3 +99,18 @@ def test_a_setting_changed_in_a_hand_counts_from_the_next_one_and_stays(key):
         assert t._settings()[key] == value and seen() != before and all(x == seen()[0] for x in seen())
         by_host(t, "transfer", now, person=next(p.id for p in t.people.values() if p.id != t.host))
         assert t._settings()[key] == value
+
+
+def test_a_new_time_to_pick_the_game_counts_for_who_is_picking_now():
+    t = make(3)
+    host(t, "settings", games=["nlhe", "plo"], choice="hand", pick_seconds=None)
+    host(t, "start")
+    assert t.choosing and t.choosing["deadline"] is None and t.next_event(NOW) is None  # nothing goes on until they pick
+    who = t.choosing["person"]
+    send(t, t.people[who], "mark_game", game="plo")
+    host(t, "settings", pick_seconds=10)
+    assert t.choosing == {"person": who, "deadline": NOW + 10, "pressed": t.choosing["pressed"]}
+    due(t, NOW + 9)
+    assert not t.hand
+    due(t, NOW + 20)
+    assert t.hand and t.hand.game == "plo"
