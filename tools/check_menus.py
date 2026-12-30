@@ -248,6 +248,7 @@ def games_list(p, label, games):
             p.fits("#view-games", 4, f"list-{label}-night"); tidy(p, "#view-games", f"list-{label}-night")
             line.get_by_role("button", name="Undo").click(); g.wait_for_timeout(300)
             p.need(set(s.t.docket_view()) == set(was), "Undo does not")
+            if line.inner_text().startswith("All games"): switch.click(); g.wait_for_timeout(250); g.evaluate("document.querySelector('#view-games').scrollTop=0")  # that list has a name
             line.get_by_role("button", name="Save this list").click()
             g.keyboard.type("Our Friday"); p.fits("dialog[open]", 2, f"list-{label}-save"); g.keyboard.press("Enter"); g.wait_for_timeout(200)
             p.need(nights.last.inner_text().startswith("Our Friday") and nights.last.get_attribute("aria-pressed") == "true", "the list is not saved")
