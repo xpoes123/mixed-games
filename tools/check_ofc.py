@@ -266,6 +266,7 @@ def keys(pw, out):
     g = b.g
     g.locator(".hand3 .card").first.wait_for()
     g.wait_for_timeout(1200)
+    g.keyboard.press("ArrowRight")  # nothing is picked by itself
     g.keyboard.press(next(str(r + 1) for r in (1, 2, 0) if len(s.t.deal_now.boards[0]["rows"][r]) < (3, 5, 5)[r]))
     try:
         g.wait_for_function("() => document.querySelectorAll('.mine3 .card.move').length === 1", timeout=5000)  # a busy machine is slower
@@ -293,12 +294,15 @@ def foul(pw, size, out):
     b.push()
     g = b.g
     g.wait_for_timeout(1000)
-    for row in (0, 0, 0, 1, 1):
+    for code, row in zip(top, (0, 0, 0, 1, 1)):
+        g.locator(".hand3 .card").nth(g.eval_on_selector_all(".hand3 .card", "L => L.map(e => e.code)").index(code)).click(position={"x": 10, "y": 20})
         g.locator(f".mine3 [data-row='{row}'] .slot3:not(:has(.card))").first.click()
         g.wait_for_timeout(230)
     words, label = g.inner_text(".say3"), g.text_content(".set3")
     g.screenshot(path=out / f"foul-{size}.png")
     bad = [f"{size} foul: {x}" for x in g.evaluate(CHECK) + b.errs]
+    if g.locator(".mine3 .card.move").count() != 5:
+        bad.append(f"{size} foul: the five cards are not all in their rows")
     if "foul" in words or "foul" in label:
         bad.append(f"{size} foul: three aces in front can still be beaten by a better middle, and it says foul")
     found = None
