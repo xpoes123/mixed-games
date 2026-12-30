@@ -45,7 +45,7 @@ LAST = {"title": "Tuesday night", **PRESETS["mixed_normal"]["settings"], "stakes
 LOOK = """(form)=>{const E=[],box=e=>e.getBoundingClientRect(),root=document.querySelector(form?'#lay':'#s-create'),seen=e=>e.checkVisibility({visibilityProperty:true})&&box(e).width>0;
  const name=e=>(e.getAttribute('aria-label')||e.innerText||e.name||e.className).slice(0,40);
  for(const e of [...root.querySelectorAll('button,a,input,select,summary')].filter(seen)){const r=box(e);if(e.matches('[type=radio],[type=checkbox]'))continue;
-  if(r.width<43.5||r.height<(e.closest('.seat')?35:43.5))E.push(`small, ${r.width|0}x${r.height|0}: ${name(e)}`);if(r.left<-1||r.right>innerWidth+1)E.push('off the side: '+name(e));
+  if(r.width<43.5||r.height<(e.closest('.sits')?35:43.5))E.push(`small, ${r.width|0}x${r.height|0}: ${name(e)}`);if(r.left<-1||r.right>innerWidth+1)E.push('off the side: '+name(e));
   if(!form&&!(e.getAttribute('aria-label')||e.innerText.trim()))E.push('no name: '+e.outerHTML.slice(0,80))}
  for(const e of [...root.querySelectorAll('h1,b,small,span,button,p,legend')].filter(seen)){if(e.closest('svg')||e.matches('.felt,.in'))continue;const r=box(e);if(r.width<3)continue;
   if(getComputedStyle(e).display!=='inline'&&e.scrollWidth>e.clientWidth+1&&!e.matches('.pl'))E.push('cut off: '+name(e));if(r.left<-1||r.right>innerWidth+1)E.push('off the side: '+name(e))}

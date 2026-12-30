@@ -114,7 +114,7 @@ def walk(p, size, d):
         # the start page, then the seat again; another device signs this one out, and is removed itself
         press(g, "Take your seat again"); seated(g); have = len(g.evaluate(KEPT)); play(g, lambda: len(g.evaluate(KEPT)) >= have + 2)
         new = person(); new.goto(url); press(new, "I already have a seat"); new.fill("#pin [name=name]", "Leo"); new.fill("#pin [name=pin]", "864209"); press(new, "Get my seat back"); seated(new); says(g, "Signed out here"); offered(g, "signed out"); fair(g, "signed out"); snap(g, "signed-out")
-        play(new, lambda: len(new.evaluate(KEPT)) >= 2); host.keyboard.press("Escape"); host.locator("#nav-players:visible, #nav-table:visible").first.click(); r = host.locator("#panel .person", has_text="Leo"); r.locator("button.small").click(); r.get_by_role("button", name=re.compile("^Remove")).click(); press(host, "Remove")
+        play(new, lambda: len(new.evaluate(KEPT)) >= 2); host.keyboard.press("Escape"); host.locator("#nav-players:visible, #nav-table:visible").first.click(); r = host.locator("#panel .person").filter(has=host.get_by_role("button", name="Manage Leo", exact=True)); r.locator("button.small").click(); r.get_by_role("button", name=re.compile("^Remove")).click(); press(host, "Remove")
         says(new, "You were removed"); offered(new, "removed"); fair(new, "removed"); snap(new, "removed")
         g.goto(url); g.locator(".kept").wait_for(); snap(g, "link-later"); all_ = offered(g, "the link later")
         # the game was ended while they were gone: as the server says it (tools/check_done.py plays it)

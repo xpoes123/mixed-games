@@ -275,6 +275,27 @@ def test_the_felt_shows_names_and_the_game_to_those_with_a_place_there():
     assert t.status_for(digest("1"), NOW)["felt"]["here"] == before - 1
 
 
+def test_the_felt_during_a_hand_that_is_no_poker():
+    """Open-face and a round against the bank have the place of the hand, and not all that a hand has."""
+    from test_house import open_bank, table as bank
+    from test_flip_roll import due
+    from test_ofc import table as open3
+    t = open3()
+    game = lambda t: next(t.status_for(p.token, NOW)["felt"]["game"] for p in t.people.values())
+    assert t.deal_now and game(t) == "openface"
+    t.hand = None
+    assert game(t) == "openface"
+    t = open3(ofc="on", choice="off")
+    assert game(t) in ("nlhe", "plo")
+    t.hand = open3().hand
+    assert game(t) == "openface"
+    t = bank()
+    host(t, "start")
+    due(t)
+    open_bank(t)
+    assert game(t) == "blackjack"
+
+
 def test_the_game_on_the_felt():
     game = lambda **more: make(2, games=["nlhe", "plo"], **more).status_for(digest("1"), NOW)["felt"]["game"]
     assert [game(), game(choice="random"), game(choice="hand")] == ["nlhe", "random", "dealer"]
