@@ -241,6 +241,7 @@ def check_list(pw, size, base):
         for title in ("Friday night", "Mixed Mondays"):
             if title != "Friday night": played = new(me, title)
             ask(leo, played or ended, "Leo", me)
+            me.wait_for_timeout(1000)  # a press right after the notice has changed was meant for what stood there before
             me.locator(".notice").get_by_role("button", name="Start").click(delay=30)
             if not played:
                 for _ in range(100):

@@ -14,6 +14,7 @@ Names, titles, notes and chat are other people's text: `textContent` only.
 | `emotes.js`, `moods.js`, `cool.js`, `moodclips.js`, `picture.js`, `hide.js`, `emotes.css` | emotes with their sounds and the wait between two (also for throws), pictures of the players, and what one hides of somebody |
 | `review.js`, `review.css` | hand history, step-by-step replay, session stats |
 | `myhands.js` | the hand history for who is not at the table any more: the button on the pages before the table, and the page over them |
+| `endlist.js` | ending, closing and leaving a table from the list on the start page, and closing one that never started |
 | `review-filters.js` | the filters and the order of the hand history |
 | `poker/*.py`, `docs/API.md` | server |
 | `deploy/`, `tools/` | service, proxy, bots, end-to-end test |
