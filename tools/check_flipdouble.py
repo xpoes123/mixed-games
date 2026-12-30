@@ -12,7 +12,7 @@ FOUR = {"360x560": (360, 560), "390x664": (390, 664), "740x360": (740, 360), "13
 SIZES.update(FOUR)
 check_table.PHONES |= {"360x560", "390x664", "740x360"}
 FITS = """()=>{const d=document.querySelector('dialog[open]'),r=d.getBoundingClientRect(),E=[],b=d.querySelector('.boards'),q=b.getBoundingClientRect();if(d.scrollHeight>d.clientHeight+1)E.push('scrolls by '+(d.scrollHeight-d.clientHeight));if(d.scrollWidth>d.clientWidth)E.push('too wide');if(r.top<0||r.bottom>innerHeight+1)E.push('off the screen');
-  if(b.offsetWidth){if(q.height<34)E.push('the switch is '+q.height+' high');for(const e of [...d.querySelectorAll('h2,.flips span,.stacks p,.stacks label,.again,.game,form>p,.field')]){if(!e.offsetWidth)continue;let t=e.getBoundingClientRect();if(e.matches('p')){const n=document.createRange();n.selectNodeContents(e);t=n.getBoundingClientRect()}if(Math.min(t.right,q.right)-Math.max(t.left,q.left)>1&&Math.min(t.bottom,q.bottom)-Math.max(t.top,q.top)>4)E.push('the switch lies on '+e.textContent)}}
+  if(b.offsetWidth){if(q.height<34)E.push('the switch is '+q.height+' high');for(const e of [...d.querySelectorAll('h2,.flips span,.stacks p,.stacks label,.again,.game,form>p,.field')]){if(!e.offsetWidth)continue;let t=e.getBoundingClientRect();if(e.matches('p,h2')){const n=document.createRange();n.selectNodeContents(e);t=n.getBoundingClientRect()}if(Math.min(t.right,q.right)-Math.max(t.left,q.left)>1&&Math.min(t.bottom,q.bottom)-Math.max(t.top,q.top)>4)E.push('the switch lies on '+e.textContent)}}
   const g=d.querySelector('.game');if(g&&g.scrollWidth>g.clientWidth+1)E.push('cut: '+g.textContent);return E}"""
 HEIGHT = "document.querySelector('dialog[open]').getBoundingClientRect().height"
 
@@ -79,7 +79,7 @@ def play(pw, name, out, game, vote=False, of=False, cents=False, scoop=False):
     for x in sides: need(any(x in t.lower() for t in held), f"nobody is said to win the {x} board: {held}")
     wins = {w["seat"] for w in s.view()["hand"]["wins"]}; last = msg(); need(("scoop" in last) == (len(wins) == 1), f"at the end it says {last}, winners {len(wins)}"); print(f"     {name} {game}: {held} / {last}", flush=True)
     if game in ("nlhe", "omahabac"):  # in Hands it is a flip on two boards, and both lie there
-        g.keyboard.press("h"); [g.wait_for_timeout(200) for _ in range(20) if "flip" not in (text := g.inner_text("#hands").lower())]; need("flip, double board" in text, "Hands does not say it"); shot("9-hands")
+        g.keyboard.press("h"); [g.wait_for_timeout(200) for _ in range(20) if "flip" not in (text := g.inner_text("#review").lower())]; need("flip, double board" in text, "Hands does not say it"); shot("9-hands")
         g.keyboard.press("h"); g.wait_for_timeout(400)
     want = {"amount": s.t.history[-1]["each"], "game": s.t.history[-1]["game"], "double": True}
     if s.t.people[s.ids[0]].stack:
