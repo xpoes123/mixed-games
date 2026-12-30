@@ -1001,13 +1001,14 @@ def ends(a):
 # Everything there to read or press: inside the screen, and on top where it is pressed. What scrolls may go on below, as long as the scrolling box itself is on the screen.
 OUTSIDE = r"""([where,least])=>{const bad=new Set(),root=document.querySelector(where);if(!root||!root.checkVisibility({visibilityProperty:true,opacityProperty:true}))return[where+' is not there'];let n=0;
   const name=e=>(e.getAttribute('aria-label')||e.textContent||e.placeholder||e.className||e.tagName).toString().trim().slice(0,30),scrolls=(e,k)=>{for(let p=e.parentElement;p;p=p.parentElement){const c=getComputedStyle(p);if(/auto|scroll/.test(c['overflow'+k])&&(k=='Y'?p.scrollHeight>p.clientHeight+1:p.scrollWidth>p.clientWidth+1))return p}};
+  const under=(h,y)=>{for(let p=h;p&&p!=y;p=p.parentElement)if(getComputedStyle(p).position=='sticky')return true}; // the row of buttons that stays while a form scrolls below it
   for(const e of[root,...root.querySelectorAll('button,input,textarea,select,a,h1,h2,h3,p,b,dt,dd,label,canvas,img,.track,.knob,.left')]){
     if(!e.checkVisibility({visibilityProperty:true,opacityProperty:true}))continue;const r=e.getBoundingClientRect();if(r.width<2||r.height<2)continue;n++;
     const y=scrolls(e,'Y'),x=scrolls(e,'X'),at=`${name(e)} (${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)})`;
     if(!x&&(r.left<-1||r.right>innerWidth+1))bad.add('over the side: '+at);if(!y&&(r.top<-1||r.bottom>innerHeight+1))bad.add('over the top or bottom: '+at);
     if(y){const q=y.getBoundingClientRect();if(q.top<-1||q.bottom>innerHeight+1)bad.add('scrolls outside the screen: '+at);if(r.bottom>q.bottom||r.top<q.top)continue}
     if(x){const q=x.getBoundingClientRect(),m=(r.left+r.right)/2;if(m>q.right||m<q.left)continue}
-    if(e.matches('button,input:not([type=range]),select,textarea,.track')&&!e.disabled&&getComputedStyle(e).pointerEvents!='none'){const h=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);if(!h||!(e.contains(h)||h.contains(e)||h.closest('.track')==e))bad.add('covered: '+at+' by '+(h?.className||h?.tagName))}}
+    if(e.matches('button,input:not([type=range]),select,textarea,.track')&&!e.disabled&&getComputedStyle(e).pointerEvents!='none'){const h=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);if(!h||!(e.contains(h)||h.contains(e)||h.closest('.track')==e||y&&under(h,y)))bad.add('covered: '+at+' by '+(h?.className||h?.tagName))}}
   if(n<least)bad.add(where+' shows only '+n+' things');return[...bad]}"""
 
 
