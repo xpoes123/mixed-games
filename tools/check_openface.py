@@ -633,7 +633,7 @@ async def tale(browser, only: str = "") -> str:
     from poker.ofc import show_time
     steps_seen, took = 0, []
     for name, how in TALES.items():
-        if only and name != only:
+        if only and name not in only.split(","):
             continue
         states = ending(**how)
         table = next(m for m in states["end"]["openface"]["matches"])
@@ -784,7 +784,7 @@ async def main(a) -> int:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("steps", nargs="*", metavar="rows[:scene]|tale[:hand]|table|three|alone")
+    ap.add_argument("steps", nargs="*", metavar="rows[:scene]|tale[:hand,hand]|table|three|alone")
     ap.add_argument("--out", default=str(Path.home() / "data/mixed-games/shots/ofc/side"))
     ap.add_argument("--port", type=int, default=free_port())
     args = ap.parse_args()
