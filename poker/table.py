@@ -1136,7 +1136,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         """For the start page of somebody who has a place here: whom they would see at the table from there, clockwise, and what is played. No chips, no cards."""
         seat = getattr(me, "seat", 0)
         others = sorted((p for p in self.people.values() if p.token and p.id != me.id), key=lambda p: (p.seat - seat) % SEATS)
-        game = "openface" if self.only else self.hand.game if self.hand and not self.hand.done else "dealer" if self._dealers_choice else RANDOM if self.choice == RANDOM and len(self.games) > 1 else self.games[self.game_index]
+        game = "openface" if self.only or self.ofc == "only" else getattr(self.hand, "game", "openface") if self.hand and not self.hand.done else "dealer" if self._dealers_choice else RANDOM if self.choice == RANDOM and len(self.games) > 1 else self.games[self.game_index]
         return {"names": [p.name for p in others], "here": sum(1 for q in (*others, *self.watchers.values()) if q.id in self.online and q.id != me.id), "begun": self._begun,
                 "game": game, **({"called": self.own_names[game]} if game in self.own_names else {}), "blinds": [self.stakes["small_blind"], self.stakes["big_blind"]], "cents": self.cents}
 
