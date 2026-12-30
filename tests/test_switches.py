@@ -1,17 +1,24 @@
 """What an audit of every switch, and of an evening with everything on, found."""
 import json
-import random
 
 import pytest
 
-from poker.table import Table
+from poker.table import Settings
 from test_flip_roll import due, reload, send, view
-from test_table import NOW, by_host, code, host, make, move, person
+from test_table import NOW, by_host, host, make, move, person
 
 
 def fold_out(t, now=NOW):
     while t.hand:
         move(t, "fold", now)
+
+
+def back(t, now=NOW):
+    """After a restart of the server, with everybody there again."""
+    t = reload(t, now)
+    for p in t.people.values():
+        t.set_online(p.id, True, now)
+    return t
 
 
 # --- the table goes on by itself ---
@@ -56,3 +63,39 @@ def test_somebody_who_comes_back_broke_is_topped_up_and_two_are_dealt_in(way):
     assert p.stack == 1000
     due(t, NOW + 120)
     assert t.hand
+
+
+# --- every setting of the host, both ways ---
+
+OTHER = {"title": "Two", "stakes": {"small_blind": 10, "big_blind": 20, "small_bet": 40, "ante": 8, "bring_in": 10}, "games": ["nlhe", "plo"], "build": "all", "rotate_every": 2, "run_twice": "ask", "roll": "off", "peel": "any", "choice": "hand", "draw": "all",
+         "even": True, "act_seconds": None, "pick_seconds": None, "bank_seconds": 0, "bank_hands": 50, "bomb": 5, "bomb_dice": "both", "double": True, "straddle": True, "house": True, "house_wait": 0, "side_bets": True, "ofc": "on",
+         "ofc_point": 7, "ofc_jokers": True, "bounty_card": 5, "hot_streak": 5, "red_black": True, "red_black_amount": 7, "side": "squid", "side_amount": 5, "squids": 6, "throws": False, "watch": False, "flips": False,
+         "openface": False, "craps": True, "rake": 5, "rake_cap": 9, "sweat": False, "pay_to_see": False, "credit": 5000, "buy_min": 100, "buy_max": 9000, "match": False}
+
+
+def test_the_list_has_every_setting():
+    old = {"names", "bounty", "side_cap", "cents"}  # names of games, what only older pages send, and what is never turned back
+    assert set(OTHER) == set(Settings.model_fields) - old
+
+
+@pytest.mark.parametrize("key", [k for k in OTHER if k not in ("side", "side_amount", "squids")])  # those wait for the end of a round: test_sides.py
+def test_a_setting_changed_in_a_hand_counts_from_the_next_one_and_stays(key):
+    """There and back again: for everybody, with a restart in the middle of the hand and after it, and with another host."""
+    t, now = make(3), NOW
+    host(t, "settings", **{"rake_cap": {"rake": 5}, "red_black_amount": {"red_black": True}}.get(key, {"title": "T"}))
+    host(t, "start")
+    first = t._settings()[key]
+    seen = lambda: [view(t, p, now)["table"][key] for p in t.people.values()]  # noqa: E731
+    for value in (OTHER[key], first):
+        while not t.hand:
+            now = max(now + .1, t.next_event(now) or 0)
+            t.tick(now)
+        before = seen()
+        by_host(t, "settings", now, **{key: value})
+        t = back(t, now)
+        assert seen() == before and view(t, None, now)["next_settings"][key] == value
+        fold_out(t, now)
+        t = back(t, now)
+        assert t._settings()[key] == value and seen() != before and all(x == seen()[0] for x in seen())
+        by_host(t, "transfer", now, person=next(p.id for p in t.people.values() if p.id != t.host))
+        assert t._settings()[key] == value
