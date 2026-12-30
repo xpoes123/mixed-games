@@ -159,14 +159,14 @@ export function mountThrows(root, table, { send, busy, react, flip, match, manag
   function put() {
     const p = seats[state.people.find((x) => x.id === aim).seat].querySelector(".plate").getBoundingClientRect(), b = box.getBoundingClientRect(), gap = 10;
     const floor = table.querySelector(".made").getBoundingClientRect().top - 4, fit = (v, lo, hi) => Math.max(lo, Math.min(hi, v)), mid = p.left + p.width / 2 - b.width / 2, side = p.top + p.height / 2 - b.height / 2;
-    const taken = [...stage.querySelectorAll(".card,.chips svg,.amt,.plate,.pot:not(.off),.total span,.cap b")].map((e) => [e.getBoundingClientRect(), e.matches(".mine") ? 6 : e.matches(".plate,.amt") ? 3 : 1]);
+    const flat = innerHeight <= 430, taken = [...stage.querySelectorAll(".card,.chips svg,.amt,.plate,.pot:not(.off),.total span,.cap b"), ...(flat ? document.querySelectorAll("#top button") : [])].map((e) => [e.getBoundingClientRect(), e.closest("#top") ? 20 : e.matches(".mine") ? 6 : e.matches(".plate,.amt") ? 3 : 1]); // a phone on its side needs the height: there the box may stand between the buttons at the top
     const mine = [...stage.querySelectorAll(".card.mine")].map((e) => e.getBoundingClientRect()), own = Math.min(...mine.map((r) => r.top), floor) - 4 - b.height; // beside the seat, but above your cards
     const past = mine.length ? [[Math.max(...mine.map((r) => r.right)) + 8, side], [Math.min(...mine.map((r) => r.left)) - 8 - b.width, side]] : []; // or beside your cards, where a phone on its side has no room above them
     const ways = [[mid, p.bottom + gap], [mid, p.top - gap - b.height], [p.right + gap, side], [p.left - gap - b.width, side], [p.right + gap, own], [p.left - gap - b.width, own]];
     const rate = ([x, y]) => {
-      const l = fit(x, 8, innerWidth - 8 - b.width), o = fit(y, 52, floor - b.height), over = (r) => Math.max(0, Math.min(r.right, l + b.width) - Math.max(r.left, l)) * Math.max(0, Math.min(r.bottom, o + b.height) - Math.max(r.top, o));
-      return [taken.reduce((n, [r, k]) => n + over(r) * k, over(p) * 20), l, o, mine.some((r) => over(r) && o + b.height > r.top + r.height / 2)];
-    }, best = (list) => list.map(rate).sort((x, y) => x[0] - y[0])[0], near = best(ways), [, left, top] = near[3] ? best([...ways, ...past]) : near;
+      const l = fit(x, 8, innerWidth - 8 - b.width), o = fit(y, flat ? 8 : 52, floor - b.height), over = (r) => Math.max(0, Math.min(r.right, l + b.width) - Math.max(r.left, l)) * Math.max(0, Math.min(r.bottom, o + b.height) - Math.max(r.top, o));
+      return [taken.reduce((n, [r, k]) => n + over(r) * k, over(p) * 20), l, o, Math.max(0, ...mine.map((r) => (over(r) ? o + b.height - r.top : 0)))];
+    }, best = (list) => list.map(rate).sort((x, y) => x[3] - y[3] || x[0] - y[0])[0] /* as little as can be on your cards */, near = best(ways), [, left, top] = near[3] ? best([...ways, ...past]) : near;
     box.style.left = `${left}px`; box.style.top = `${top}px`;
   }
 
