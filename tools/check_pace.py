@@ -49,7 +49,7 @@ def ending(game, end, seed):
         s = Sim(n, game, stacks=[2000, 900, 400, 400][:n] if end == "stack flip" else [200] * n if "all in" in end or twice == "ask" else [2000] * n, run_twice=twice, roll="ask" if end.startswith("roll") else "off", now=1_000_000.0 + seed)
         t, before = s.t, None
         if end in ("flip", "stack flip"):  # for a stack: with side pots, each told on its own
-            t.command(t.host, {"type": "flip_start", "amount": 100, **({"of": s.ids[0]} if end == "stack flip" else {})}, s.now)
+            t.command(t.host, {"type": "flip_start", "amount": 100, **({"of": s.ids[0]} if end == "stack flip" else {}), **({"double": True, "game": game[:]} if isinstance(game, Two) else {})}, s.now)
             while t.hand: move(s, False)
             s.now = t.own_until + .01; t.tick(s.now)
             before = s.view()

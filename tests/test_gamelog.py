@@ -38,7 +38,7 @@ FIELDS = {
     "unlock_pin": {"person", "by"}, "set_pin": {"person"}, "start": {"by"}, "pause": {"by"},
     "set_stack": {"person", "stack", "by"}, "add_stack": {"person", "amount", "by"}, "rebuy": {"person", "amount", "limit"}, "rebuy_cancel": {"person"}, "top_up": {"person", "to", "match"}, "bankroll": {"person", "limit", "asks"}, "credit": {"person", "limit", "by"}, "buy_in": {"person", "free", "by"}, "bankroll_answer": {"person", "ok", "limit", "by"},
     "rebuy_answer": {"person", "ok", "amount", "by"}, "chips": {"person", "why", "change", "stack", "bought_in"},
-    "flip": {"amount", "by", "vote", "of", "game"}, "flip_ask": {"amount", "of"}, "flip_ok": {"by"}, "flip_join": {"person", "yes"}, "flip_off": {"by"},
+    "flip": {"amount", "by", "vote", "of", "game", "double"}, "flip_ask": {"amount", "of"}, "flip_ok": {"by"}, "flip_join": {"person", "yes"}, "flip_off": {"by"},
     "choice": {"person", "game", "bomb", "double", "by"}, "roll": {"number", "person", "call", "roll", "picked"},
     "deal": {"number", "hand", "game", "flip", "bomb", "by_dice", "double", "straddle", "button", "stakes", "players"}, "street": {"number", "name", "run"}, "runs": {"number", "count", "by"},
     "sweat": {"number", "person", "to"}, "sell": {"number", "person", "amount", "cards"}, "show_now": {"number", "person", "cards"}, "see_ask": {"number", "person", "to", "amount", "cards"}, "see": {"number", "person", "payer", "amount", "cards"},

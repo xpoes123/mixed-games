@@ -1,4 +1,4 @@
-"""A flip for somebody's whole stack, on the real page: the dialog, the way in from a seat, the question with its number, and side pots.
+"""A flip for somebody's whole stack, on the real page: the dialog, the way in from a seat, the question with its number, and side pots. And one on two boards: check_flipdouble.py.
   ~/code/games/games/venv/bin/python tools/check_flipstack.py [--out DIR] [--size 360x560]
 Ends with 0 problems. Then look at the pictures."""
 import argparse
@@ -6,6 +6,7 @@ import re
 import sys
 from pathlib import Path
 
+import check_flipdouble
 import check_table
 import check_watch
 from check_table import FLIPS, MEASURE, READY, SAME, SIZES, Browser, Sim, sync_playwright
@@ -201,11 +202,11 @@ def let(pw, name, out):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--out", default=str(Path.home() / "data/mixed-games/shots/flipstack")); ap.add_argument("--size", choices=FIVE); ap.add_argument("--mode", choices=("vote", "host", "cents", "bb", "let"))
+    ap.add_argument("--out", default=str(Path.home() / "data/mixed-games/shots/flipstack")); ap.add_argument("--size", choices=FIVE); ap.add_argument("--mode", choices=("vote", "host", "cents", "bb", "let", "double"))
     o = ap.parse_args(); Path(o.out).mkdir(parents=True, exist_ok=True); total = 0
     with sync_playwright() as pw:
         for name in [o.size] if o.size else FIVE:
-            for mode in [o.mode] if o.mode else ("vote", "host", "let") if name != "390x664" else ("vote", "host", "cents", "bb", "let"):
-                bad = let(pw, name, o.out) if mode == "let" else check(pw, name, o.out, mode); total += len(bad)
+            for mode in [o.mode] if o.mode else ("vote", "host", "let", *(["double"] if name in check_flipdouble.FOUR else [])) if name != "390x664" else ("vote", "host", "cents", "bb", "let", "double"):
+                bad = let(pw, name, o.out) if mode == "let" else check_flipdouble.double(pw, name, o.out) if mode == "double" else check(pw, name, o.out, mode); total += len(bad)
                 print(("FAIL " if bad else "ok   ") + f"{name} {mode}", *bad, sep="\n       " if bad else "", flush=True)
     print(f"{total} problems, pictures in {o.out}"); sys.exit(bool(total))

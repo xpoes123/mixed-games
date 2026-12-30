@@ -1070,7 +1070,7 @@ export function fromRecord(rec) {
     const { lots, boards: two, ...rest } = game;
     game = { ...rest, key: `${game.key}_flip`, streets: flipStreets(game) };
   }
-  if (rec.double && !game.boards) game = { ...game, key: `${game.key}_double`, name: `${game.name}, double board`, boards: 2 };
+  if (rec.double && !game.boards) game = { ...game, key: game.key + (game.key.endsWith("_flip") ? "2" : "_double"), name: `${game.name}, double board`, boards: 2 };
   // Dice bombs from before had no limit where the game has none, and do not say so.
   if (rec.by_dice?.limit === "pot" && game.limit === "no") game = { ...game, key: `${game.key}_pot`, name: game.name.replace("No Limit", "Pot Limit").replace("no limit", "pot limit"), limit: "pot" };
   const complete = rec.complete !== false, me = rec.me ?? null;

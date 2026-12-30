@@ -22,6 +22,9 @@ export const NEWS = [
     "The table now sees each bet at once: who, which colour, how much",
     "Tap the empty board to take the other side",
   ] },
+  { id: "2026-12-29v", date: "December 29", lines: [
+    "A flip can be dealt on two boards, half the pot on each",
+  ] },
   { id: "2026-12-29u", date: "December 29", lines: [
     "Hosts pick Hold'em, PLO or mixed, as a normal or a home game",
   ] },

@@ -542,7 +542,7 @@ def runs(a):
             if legal.get("draw"): s.act("draw", cards=[6 if game_of(game).cut else 0], open=True)
             elif legal.get("draw_keep"): s.act("draw_keep", keep=len(early) % 4 == 0)
             else: s.act(k["kind"], amount=k["max"]) if k else s.passive()
-        percent = "[...document.querySelectorAll('.seat:not(.empty)')].sort((a,b)=>a.dataset.slot-b.dataset.slot).map(e=>e.querySelector('.st').textContent)"
+        percent = "[...document.querySelectorAll('#table .seat:not(.empty)')].sort((a,b)=>a.dataset.slot-b.dataset.slot).map(e=>e.querySelector('.st').textContent)"
         text = "document.querySelector('.msg').textContent"
         hands = lambda v: [[c["card"] for c in x["cards"]] for x in sorted(v["hand"]["players"], key=lambda x: x["seat"])]
         def right(want, near, when):
@@ -662,7 +662,7 @@ def dice(a):
             p.push(); g.wait_for_timeout(3500)
             for n in (0, 1):
                 want, hand = fair(s.t.hand), s.t.hand
-                got = ev("Object.fromEntries([...document.querySelectorAll('.seat:not(.empty)')].map(e=>[e.dataset.slot,e.querySelector('.st').textContent]))")
+                got = ev("Object.fromEntries([...document.querySelectorAll('#table .seat:not(.empty)')].map(e=>[e.dataset.slot,e.querySelector('.st').textContent]))")
                 for q in hand.view(None)["players"]:
                     if not q["folded"]: need(abs(chips(got[str(q["seat"])]) - want.get(q["seat"], 0)) < 1.01 and "EV" in got[str(q["seat"])], f"{numbers}, before die {n + 1}: seat {q['seat']} says {got[str(q['seat'])]}, should be {want.get(q['seat'], 0):.1f}")
                 need(ev("document.querySelectorAll('.stage>.card.out').length") == len(hand.view(None)["dice"]["out"]) * len(hand.view(None).get("boards", [0])), f"{numbers}: something is out before its die")
@@ -696,7 +696,7 @@ def extras(a):
             need(re.match(r"Flip for 500\? \d+$", msg()), "no countdown: " + msg()); settled("asked"); shot("0-ask")
             g.keyboard.press("1"); g.wait_for_timeout(200); need(p.sent[-1].get("type") == "flip_join" and p.sent[-1]["yes"] is True and not g.is_visible(".join"), "key 1 does not join")
             for i, yes in ((1, True), (2, False), (3, True)): s.t.command(s.ids[i], {"type": "flip_join", "yes": yes}, s.now)
-            p.push(); g.wait_for_timeout(200); names = lambda: ev("[...document.querySelectorAll('.seat')].sort((a,b)=>a.dataset.slot-b.dataset.slot).map(e=>e.querySelector('.n').textContent)")
+            p.push(); g.wait_for_timeout(200); names = lambda: ev("[...document.querySelectorAll('#table .seat')].sort((a,b)=>a.dataset.slot-b.dataset.slot).map(e=>e.querySelector('.n').textContent)")
             need([i for i, x in enumerate(names()) if x == "In"] == [0, 1, 3], f"who is in: {names()}"); shot("1-in"); where = ev("(()=>{const r=document.querySelector('.dealer').getBoundingClientRect();return[r.x,r.y]})()")
             for i in (4, 5): s.t.command(s.ids[i], {"type": "flip_join", "yes": False}, s.now)
             while not s.t.hand_id or s.view()["hand"].get("kind") != "flip": p.catch_up(); s.now = max(s.now, s.t.next_event(s.now)); s.t.tick(s.now)
@@ -851,7 +851,7 @@ KIND = {"High card": "high", "One pair": "pair of", "Two pair": " and ", "Three 
 
 def told_all(g):
     """Until the end of the hand has been told: only then the winners' plates are lit."""
-    g.wait_for_timeout(700); g.wait_for_function("()=>document.querySelector('.seat.win')", timeout=30000); g.wait_for_timeout(1200)
+    g.wait_for_timeout(700); g.wait_for_function("()=>document.querySelector('#table .seat.win')", timeout=30000); g.wait_for_timeout(1200)
 
 
 def certain(mine, board):
@@ -926,7 +926,7 @@ def split(a):
     return f"{game} {name}", bad
 
 
-SEATS = "[...document.querySelectorAll('.seat:not(.empty)')].map(e=>[+e.dataset.slot,e.querySelector('.net').textContent,[...e.querySelectorAll('.pips i')].map(i=>i.v)])"
+SEATS = "[...document.querySelectorAll('#table .seat:not(.empty)')].map(e=>[+e.dataset.slot,e.querySelector('.net').textContent,[...e.querySelectorAll('.pips i')].map(i=>i.v)])"
 OVER_ROW = """async()=>{const Z=()=>[...document.querySelectorAll('.telling .card.lit')].filter(e=>getComputedStyle(e).zIndex=='28');
   await Promise.all(Z().flatMap(e=>e.getAnimations()).filter(a=>isFinite(a.effect.getComputedTiming().endTime)).map(a=>a.finished.catch(()=>0))); // on a slow machine they still fly, over whatever is on their way
   const R=e=>e.getBoundingClientRect(),lines=e=>{const d=document.createRange();d.selectNodeContents(e);return[...d.getClientRects()]},shows=e=>{for(;e;e=e.parentElement){const s=getComputedStyle(e);if(s.visibility=='hidden'||s.opacity<.1)return false}return true};
@@ -969,7 +969,7 @@ def ends(a):
                     g.screenshot(path=f"{out}/{name}-ends-{game}-{n}-{len(seen)}.png")
                     if len(seen) == 1 and n == 1 and not still:  # another size in the middle of it
                         w, hh = {**SIZES, **MORE}[name]; g.set_viewport_size({"width": w - 20, "height": hh - 10}); g.wait_for_timeout(120); bad += [f"another size, {t}: {x}" for x in ev(OVER_ROW)]; g.set_viewport_size({"width": w, "height": hh})
-                if ev("!!document.querySelector('.seat.win')"): late += 1
+                if ev("!!document.querySelector('#table .seat.win')"): late += 1
                 if late > 8: break
                 g.wait_for_timeout(100)
             g.wait_for_timeout(400); need(seen, f"{n}: nothing was told"); found = ev(SAME, v) + [x for x in ev(MEASURE, v) if "over notice" not in x]; bad += [f"{n}, after it: {x}" for x in found]
@@ -990,7 +990,7 @@ def ends(a):
             end = ev(look); g.screenshot(path=f"{out}/{name}-ends-{game}-{n}-end{'-BAD' * bool(found)}.png")
             if n == 0:  # somebody who paid leaves: the empty seat keeps no result, the others keep theirs
                 gone = next(i for i in range(1, 6) if i in paid); s.t.command(s.ids[gone], {"type": "leave"}, s.now); p.give({**s.view(), "next_hand_at": int(at * 1000) + 120000}); g.wait_for_timeout(500)
-                need(not ev("[...document.querySelectorAll('.seat.empty .under *')].some(e=>e.textContent&&e.checkVisibility())"), "a seat somebody left has a result"); need({x[0]: x[1:] for x in ev(SEATS) if x[0] != gone and x[1]} == {x[0]: x[1:] for x in end[2] if x[0] != gone and x[1]}, "somebody left, and the results of the others changed"); g.screenshot(path=f"{out}/{name}-ends-{game}-left.png")
+                need(not ev("[...document.querySelectorAll('#table .seat.empty .under *')].some(e=>e.textContent&&e.checkVisibility())"), "a seat somebody left has a result"); need({x[0]: x[1:] for x in ev(SEATS) if x[0] != gone and x[1]} == {x[0]: x[1:] for x in end[2] if x[0] != gone and x[1]}, "somebody left, and the results of the others changed"); g.screenshot(path=f"{out}/{name}-ends-{game}-left.png")
             errs = p.errs; p.b.close(); p = Browser(pw, name); p.version = 1; p.still(before); g = p.g  # comes back in the middle of it
             p.give({**v, "now": int(p.last[1] + 2000), "next_hand_at": int(at * 1000) + 120000}); g.wait_for_timeout(2600); g.evaluate("window.__still=true;document.dispatchEvent(new Event('visibilitychange'))"); g.wait_for_timeout(50); g.evaluate("window.__still=false"); g.wait_for_timeout(500)
             other = g.evaluate(look); broke = any("out of chips" in (x[1] or "") for x in (end, other)); need(all(abs(a - b) < 3 for x, y in zip(end[3], other[3]) for a, b in zip(x[1:], y[1:])) and [end[0], broke or end[1], end[2]] == [other[0], broke or other[1], other[2]], f"{n}: a page that went away in the middle shows {other[:3]}, the others {end[:3]}")
@@ -1152,7 +1152,7 @@ def shares(a):
         v = s.view(); h = v["hand"]; need(h["game"] == game, "another game"); rows = [[c["card"] for c in b] for b in h.get("boards", [h["board"]])]; two = len(rows); board = sum(rows, [])
         hands = {q["seat"]: [c["card"] for c in v["shown"].get(str(q["seat"]), q["cards"])] for q in h["players"] if not q["folded"]}
         p.still(before); g.wait_for_timeout(800); need("EV" not in ev("[...document.querySelectorAll('.st')].map(e=>e.textContent).join()"), "an EV before anybody is all in")
-        ev("""()=>{window.__t=[];let was='';setInterval(()=>{const up=[...document.querySelectorAll('.card.up')].map(e=>e.code).filter(Boolean),st=[...document.querySelectorAll('.seat:not(.empty)')].sort((a,b)=>a.dataset.slot-b.dataset.slot).map(e=>e.querySelector('.st').textContent),x=JSON.stringify([up,st]);if(x!=was)__t.push([was=x,performance.now()])},25)}""")
+        ev("""()=>{window.__t=[];let was='';setInterval(()=>{const up=[...document.querySelectorAll('.card.up')].map(e=>e.code).filter(Boolean),st=[...document.querySelectorAll('#table .seat:not(.empty)')].sort((a,b)=>a.dataset.slot-b.dataset.slot).map(e=>e.querySelector('.st').textContent),x=JSON.stringify([up,st]);if(x!=was)__t.push([was=x,performance.now()])},25)}""")
         s.now += 1; p.push(); g.wait_for_timeout(5000); g.screenshot(path=f"{out}/{name}-shares-{what}-{game}.png"); g.wait_for_timeout(16000)
         T = [(*json.loads(x), t) for x, t in ev("__t")]; streets = {}
         for (up, st, t), (*_, t2) in zip(T, T[1:]):
@@ -1323,7 +1323,7 @@ def rolls(a):
                 m = msg()
                 if not seen or seen[-1][0] != m: seen.append((m, time.time() - t))
                 if m.startswith("Calling") and not opened:
-                    opened = True; net = m; g.wait_for_timeout(350); shot(f"5-{picked}-odds"); need(lit(), "no bar"); need(ev("(()=>{const r=document.createRange();r.selectNodeContents(document.querySelector('.msg'));const a=r.getBoundingClientRect(),b=document.querySelector('.dice').getBoundingClientRect(),c=Math.max(...[...document.querySelectorAll('.card.up:not(.mine)')].map(e=>e.getBoundingClientRect()).filter(e=>e.right>a.left&&e.left<a.right&&e.top<a.top).map(e=>e.bottom),0);return a.bottom<=b.top+3&&a.top>=c-3})()"), "the bar or a card covers the words: " + msg()); check(picked + " odds", {**v, "timer": None}, MEASURE); need(ev("[...document.querySelectorAll('.card.up:not(.mine)')].length") >= 5 + 2 * (len(ev("[...new Set([...document.querySelectorAll('.seat:not(.empty)')].map(e=>e.dataset.slot))]")) > 2), "the hands are not open"); need(not re.search(r"\d+: ", msg()), "the result is told too early")
+                    opened = True; net = m; g.wait_for_timeout(350); shot(f"5-{picked}-odds"); need(lit(), "no bar"); need(ev("(()=>{const r=document.createRange();r.selectNodeContents(document.querySelector('.msg'));const a=r.getBoundingClientRect(),b=document.querySelector('.dice').getBoundingClientRect(),c=Math.max(...[...document.querySelectorAll('.card.up:not(.mine)')].map(e=>e.getBoundingClientRect()).filter(e=>e.right>a.left&&e.left<a.right&&e.top<a.top).map(e=>e.bottom),0);return a.bottom<=b.top+3&&a.top>=c-3})()"), "the bar or a card covers the words: " + msg()); check(picked + " odds", {**v, "timer": None}, MEASURE); need(ev("[...document.querySelectorAll('.card.up:not(.mine)')].length") >= 5 + 2 * (len(ev("[...new Set([...document.querySelectorAll('#table .seat:not(.empty)')].map(e=>e.dataset.slot))]")) > 2), "the hands are not open"); need(not re.search(r"\d+: ", msg()), "the result is told too early")
                     need(str(r["roll"]) + ": " not in ev("document.querySelector('.live').textContent"), "the reader tells the result too early")
                 if re.match(r"\d+: ", m) and len(seen) and seen[-1][0] == m and not any(x[0] == "shot" for x in seen): seen.append(("shot", 0)); seen.append((m, time.time() - t)); shot(f"6-{picked}-rolled"); at = ev("(()=>{const d=document.querySelector('.dice'),r=d.getBoundingClientRect(),i=d.querySelector('i').getBoundingClientRect();return(i.left-r.left)/r.width*100})()"); need(abs(at - r["roll"] + .5) < 1, f"the marker is at {at:.1f}, the roll was {r['roll']}")
                 if re.search("wins? ", m) and not m.startswith("Calling") or "plit" in m: break
@@ -1519,7 +1519,7 @@ def passes(a):
         s = p.sim = Sim(game="pass49"); me = s.ids[0]
         far = lambda n: setattr(s.t, "hand", Hand.load(s.t.hand.dump() | {"places": n}))  # as chance might have it
         def whom(n, when):  # the button and the mark say who gets them
-            to = s.t.people[s.t.dealt[s.t.hand.next_to(0)]].name; said, marks = g.inner_text(".dr span"), ev("[...document.querySelectorAll('.seat')].filter(e=>e.querySelector('.drew').textContent.match(/^(Gets|Swap) /)).map(e=>[e.querySelector('.n').textContent,e.querySelector('.drew').textContent])")
+            to = s.t.people[s.t.dealt[s.t.hand.next_to(0)]].name; said, marks = g.inner_text(".dr span"), ev("[...document.querySelectorAll('#table .seat')].filter(e=>e.querySelector('.drew').textContent.match(/^(Gets|Swap) /)).map(e=>[e.querySelector('.n').textContent,e.querySelector('.drew').textContent])")
             need(said == f"Pass {n} to {to}", f"{when}: the button says {said!r}, not to {to}"); need([m[1] for m in marks] in ([f"Gets {n}"], [f"Swap {n}"]) and (marks[0][0] == to or marks[0][0] in ("Ready", "All in") or to.startswith(marks[0][0].rstrip("\u2026"))), f"{when}: marked is {marks}, not {to}")
             need(ev("(()=>{const b=document.querySelector('.dr'),r=document.createRange();r.selectNodeContents(b);const R=r.getBoundingClientRect(),B=b.getBoundingClientRect();return R.left>=B.left&&R.right<=B.right&&R.top>=B.top&&R.bottom<=B.bottom})()"), f"{when}: the words leave the button")
             return to
@@ -1743,7 +1743,7 @@ def straddles(a):
             while s.t.hand: s.act("fold")
         # dealt while looking: the chips go in, and the plate says what they are
         s.next(); p.push(); seen = []
-        for _ in range(40): seen += ev("[...document.querySelectorAll('.seat .n')].map(e=>e.textContent)"); g.wait_for_timeout(50)
+        for _ in range(40): seen += ev("[...document.querySelectorAll('#table .seat .n')].map(e=>e.textContent)"); g.wait_for_timeout(50)
         need("Straddle" in seen, "no plate says Straddle"); g.wait_for_timeout(3000); v = s.view(); p.still(v); bad += ev(SAME, v)
         while s.t.hand: s.act("fold")
         p.push(); g.wait_for_timeout(2600); g.keyboard.press("h"); g.wait_for_timeout(500)
@@ -1843,7 +1843,7 @@ def sides(a):
                 if says and kind == "stand": s.t.round["people"] = {pid: int(s.t.people[pid].seat not in s.t.history[-1]["winner"]["most"]) for pid in s.t.round["people"]}  # as if only these had been standing
                 what = f"{'won' if won else 'shared'} {game} {kind}"
                 p.still(before); g.wait_for_timeout(200); p.catch_up(); p.give({**s.view(), "rebuy_wait": None}); result = lambda: ev("document.querySelector('.msg.on span')?.innerText||''")
-                try: g.wait_for_function("()=>document.querySelector('.seat.win')", timeout=25000)
+                try: g.wait_for_function("()=>document.querySelector('#table .seat.win')", timeout=25000)
                 except Exception: bad.append(what + ": the end never came")
                 g.wait_for_timeout(1500); told, v = result(), {**s.view(), "rebuy_wait": None}; found = [x for x in ev(MEASURE, v) if "result" not in x] + ev(SAME, v) + ev(UNDER); bad += [f"{what}: {x}" for x in found]; shot(what.replace(" ", "-"))
                 need((line in told) == says, f"{what}: the table says {told}")
@@ -2035,11 +2035,11 @@ def throws(args):
         g.emulate_media(reduced_motion="reduce"); ev(CALM); p.throw(1, 4, "egg"); flies, frames = ev("window.calm")  # in pictures the browser drew and not in time: a slow machine draws fewer
         need(not flies, "with little motion it flies"); need(frames <= 30, f"with little motion nothing is seen for {frames} frames"); need(ev("[...document.querySelectorAll('.mess')].every(e=>getComputedStyle(e).opacity<.5)"), "with little motion it hides the text of the plate"); shot("calm"); g.wait_for_timeout(1500); need(ev(LEFT) == 0, "with little motion it stays"); g.emulate_media(reduced_motion="no-preference")
         # Switched off by this person, then by the host.
-        p.setting(part="You"); g.get_by_label("Things people throw").uncheck(); shot("settings"); p.throw(1, 4, "egg"); g.wait_for_timeout(100); need(ev(LEFT) == 0, "switched off, and still there"); ev("document.querySelectorAll('.seat .spot')[1].click()"); g.wait_for_timeout(60); need(g.is_visible(".aim .stack") and not g.is_visible(".things"), "switched off, a seat has more than the flip for its stack"); g.keyboard.press("Escape")
+        p.setting(part="You"); g.get_by_label("Things people throw").uncheck(); shot("settings"); p.throw(1, 4, "egg"); g.wait_for_timeout(100); need(ev(LEFT) == 0, "switched off, and still there"); ev("document.querySelectorAll('#table .seat .spot')[1].click()"); g.wait_for_timeout(60); need(g.is_visible(".aim .stack") and not g.is_visible(".things"), "switched off, a seat has more than the flip for its stack"); g.keyboard.press("Escape")
         g.get_by_label("Things people throw").check(); need(ev("document.querySelectorAll('.spot:not([hidden])').length") == 6, "switched on again, and no seat to tap")
         p.sent.clear(); p.setting(); p.switch("Throwing things").click(); g.wait_for_timeout(200); need(p.sent and p.sent[-1].get("throws") is False, f"the host's switch sends {p.sent}")
         while s.t.hand: s.passive()
-        p.push(); g.wait_for_timeout(300); ev("document.querySelectorAll('.seat .spot')[1].click()"); g.wait_for_timeout(60); need(not g.is_visible(".things") and (g.keyboard.press("Escape"), p.setting(part="You"), not g.get_by_label("Things people throw").is_visible())[2], "off for the table, and still offered")
+        p.push(); g.wait_for_timeout(300); ev("document.querySelectorAll('#table .seat .spot')[1].click()"); g.wait_for_timeout(60); need(not g.is_visible(".things") and (g.keyboard.press("Escape"), p.setting(part="You"), not g.get_by_label("Things people throw").is_visible())[2], "off for the table, and still offered")
         bad.update(p.errs); p.b.close()
     return f"{name} throws", sorted(bad)
 
@@ -2198,7 +2198,7 @@ def teams(args):
         def look(k, state, mark=True):
             g.screenshot(path=f"{out}/{name}-teams{n}{'-cents' if cents else ''}-{k}.png"); bad.update(f"{k}: {x}" for x in ev(MEASURE, state) + ev(SAME, state))
             pairs = {frozenset((x["seat"], x["partner"])) for x in state["hand"]["players"]}
-            lines = ev("()=>Object.fromEntries([...document.querySelectorAll('.seat[data-team]')].map(e=>[e.dataset.slot,e.dataset.team]))")
+            lines = ev("()=>Object.fromEntries([...document.querySelectorAll('#table .seat[data-team]')].map(e=>[e.dataset.slot,e.dataset.team]))")
             me = state["you"]["seat"]; need(len({lines.get(str((a - me) % 6)) for a, b in pairs} - {None}) == n // 2 and all(lines.get(str((a - me) % 6)) == lines.get(str((b - me) % 6)) for a, b in pairs), f"{k}: the lines of the teams are {lines}")
             if not state["hand"]["done"] and (mate := next(x for x in state["hand"]["players"] if x["seat"] == next(y for y in state["hand"]["players"] if y["seat"] == me)["partner"])) and not mate["folded"] and state["hand"]["to_act"] is not None:
                 tag = text(f'.seat[data-slot="{(mate["seat"] - me) % 6}"] .tag'); need(tag == (("Partner decides" if ev("!!document.querySelector('.ptable.large')") else "Decides") if mate["decides"] else "Partner"), f"{k}: your partner has the tag {tag!r}")
@@ -2244,7 +2244,7 @@ def teams(args):
         s = fresh(7000)
         while s.t.hand and not s.t.hand.done and s.t.hand.waiting != "runs" and s.t.hand.to_act is not None:
             before, k = s.view(), s.t.hand.legal(); s.act(k["raise"]["kind"], amount=k["raise"]["max"]) if k["raise"] else s.passive()
-        after = s.view(); p.still(before); ev("()=>{window.__ev=[];setInterval(()=>{const L=[...document.querySelectorAll('.seat[data-team]')].map(e=>[e.dataset.team,e.querySelector('.st').textContent]).filter(x=>x[1].startsWith('EV'));L.length&&__ev.push(L)},100)}")
+        after = s.view(); p.still(before); ev("()=>{window.__ev=[];setInterval(()=>{const L=[...document.querySelectorAll('#table .seat[data-team]')].map(e=>[e.dataset.team,e.querySelector('.st').textContent]).filter(x=>x[1].startsWith('EV'));L.length&&__ev.push(L)},100)}")
         p.push(); g.wait_for_function("()=>__ev.length>3", timeout=9000); g.screenshot(path=f"{out}/{name}-teams{n}{'-cents' if cents else ''}-allin.png"); need(not text('.seat[data-slot="3"] .tag'), "all in: your partner still has a tag"); g.wait_for_timeout(16000)
         got = ev("__ev"); need(bool(got), "no EV for an all in"); need(all(len({v for t2, v in L if t2 == t}) == 1 for L in got[2:-2] for t, _ in L), "partners have different EV"); look("allin-end", s.view())
         bad |= {"page error: " + e for e in p.errs}
@@ -2271,7 +2271,7 @@ def lows(args):
                 t = ev("document.querySelector('.msg.on')?.textContent||''")
                 if t and t not in told: told.append(t); g.wait_for_timeout(750); g.screenshot(path=f"{out}/{name}-{game}-{k}-{len(told)}.png")
                 if name not in ("portrait", "wide") and ev("[...document.querySelectorAll('.ptable:not(.large) .telling .made-of')].some(e=>+getComputedStyle(e).opacity>0&&!e.getAnimations().length)"): bad.add(f"{k}: the words on the cloth show behind the result")
-                if len(told) > 1 and not ev("!!document.querySelector('.telling')") and ev("!!document.querySelector('.seat.win')"): break
+                if len(told) > 1 and not ev("!!document.querySelector('.telling')") and ev("!!document.querySelector('#table .seat.win')"): break
                 g.wait_for_timeout(100)
             g.wait_for_timeout(4000); bad.update(f"{k}, end: {x}" for x in ev(SAME, v) + ev(MEASURE, v)); g.screenshot(path=f"{out}/{name}-{game}-{k}-end.png")
             words = [t for t in told if "low" in t.lower()]
@@ -2325,7 +2325,7 @@ def showing(args):
         spot(i).click(); g.locator(".offer").click(); g.locator(".asks .white").click(); g.wait_for_timeout(60); need(not sent(), "too quick, and it went through"); g.wait_for_timeout(500); g.locator(".asks .white").click(); g.wait_for_timeout(200)
         need([{k: v for k, v in m.items() if k not in ("id", "key")} for m in p.sent] == [{"type": "sweat", "person": s.ids[i], "hand": s.t.hand_id}], f"sent {p.sent}")
         need(not g.is_visible(".aim") and ev("document.querySelector('.msg span').textContent") == f"{NAMES[i]} can see your cards", "nothing says it was done"); shot("done")
-        need(ev(f"document.querySelectorAll('.seat')[{i}].querySelector('.tag').textContent") == "Sees yours", "no mark at the seat"); spot(i).click(); g.wait_for_timeout(50); need(not g.is_visible(".offer"), "offered again"); g.keyboard.press("Escape")
+        need(ev(f"document.querySelectorAll('#table .seat')[{i}].querySelector('.tag').textContent") == "Sees yours", "no mark at the seat"); spot(i).click(); g.wait_for_timeout(50); need(not g.is_visible(".offer"), "offered again"); g.keyboard.press("Escape")
         # By key: Shift C, the arrows change who, Enter; Esc and digits show nothing.
         p.sent.clear(); g.keyboard.press("Shift+C"); g.wait_for_timeout(500); who = lambda: ev("document.querySelector('.asks b').textContent"); need(g.is_visible(".asks"), "Shift C does nothing"); was = who(); g.keyboard.press("ArrowLeft"); need(who() != was and "cards?" in who(), "the arrows do not change who")
         for k in "123456": g.keyboard.press(k)

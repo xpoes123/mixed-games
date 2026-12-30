@@ -347,7 +347,7 @@ class Hand:
         """`flip`: everyone puts in this much before the deal, or all they have, and there is nothing to decide. Two must have that much.
         `bomb`: everyone antes this much, or all they have. No blinds, and the betting starts on the flop.
         `straddle`: the player left of the big blind puts in twice as much before the deal, and acts last on the first street.
-        `double`: two boards all along, for games that can (Game.double). It is never run twice. Always so in a game that has two; but a flip has one, whatever the game.
+        `double`: two boards all along, for games that can (Game.double). It is never run twice. Always so in a game that has two; but a flip of such a game has one.
         `rake`: percent and the most for one hand (0: no cap), taken from the pots before they are paid, if there was a flop.
         `name`: what the table calls a game that somebody put together.
         `hold`: with everybody all in the last card of the board waits for deal_next(), if there is one board, dealt once.
@@ -410,7 +410,7 @@ class Hand:
         self.by_dice, self.numbers = by_dice, [dict(d) for d in rolls]  # in the order of play, left of the button first. Everybody sees them from the start
         self.id, self.game, self.button, self.stakes = hand_id, game, button, stakes
         self.start = [tuple(s) for s in seats]
-        if double and (not (kind.double or kind.two) or flip):
+        if double and not (kind.double or kind.two and not flip):
             raise ValueError("bad double")
         self.double = double or kind.two and not flip
         self.name, self.hold = name, hold
