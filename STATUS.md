@@ -1,23 +1,19 @@
 # Status
 
 ## Now
-- Real tables run at poker.djiang.xyz. 28 games, mixes people build themselves, and a bank (blackjack, baccarat, craps; craps only once the host turns it on). The rest is in docs/SPEC.md.
-- Live since 29 Dec 08:25: Team PLO, Big O, Irish (all off in the usual list), craps, and a log of what people press (no cards, chat or amounts; `poker/uxlog.py`).
-- Open-face is a side game: challenge somebody at the table, or play it alone from the start page. It has its own tab.
-- Live since 29 Dec 10:25: speed fixes from the session of 28 Dec (picking a game, waits, one pause for all side payments), red or black, selling a look at a card (host setting "Pay to see cards").
-- Live since 29 Dec 18:25: stand-up by share of the main pot, a second reminder of your turn, first-hand line, take back a pass or discard, flip again (3 in a row), play with 1 to 5 bots, your hands after leaving, show a card for free, shorter game list.
-- Live since 29 Dec 23:11: Omaha Hi-Lo, open-face by tapping card and box, Manage and Add at a player's seat, your own limit asks nobody, dice bombs pot limit, "Every time I get the button" really turns off.
-- In work, together in the next release (branch merge90, plus flip2 and crapspage): new start page, presets (Hold'em, PLO, Mixed; Normal or Home game), open-face scoring shown row by row, red or black told to the table and "Every hand", flips on two boards, craps by Las Vegas rules with a new page.
-- Updates: `tools/release.sh`, push main and the tag, `deploy/deploy.sh` on the server (deploy/README.md). On a game night: deploy/GAMENIGHT.md.
+- **Finished for now (David, 30 Dec): nothing more is being built.** The site keeps running by itself.
+- Real tables run at poker.djiang.xyz: 28 games, mixes people build themselves, open-face as a side game, and a bank (blackjack, baccarat, craps once the host turns it on). The rest is in docs/SPEC.md.
+- Last release, 30 Dec: new start page, presets (Hold'em, PLO, Mixed; Normal or Home game), open-face scoring row by row, red or black told to the table and "Every hand", flips on two boards, craps by Las Vegas rules with a new page, the 7 repairs of the audit.
+- Updates: `tools/release.sh`, push main and the tag, `deploy/deploy.sh` on the server (deploy/README.md). On a game night: deploy/GAMENIGHT.md. The big screen check: push a commit to the branch `screens`.
+- The site copies its data every day on the server (`poker-backup.timer`); the desktop's `vps-archive` timer takes a copy to the home server.
 
-## Next
-1. Audit after the game of 29 Dec (David): play such an evening again, turn every switch off and see that it is off. Read the press log.
-2. To decide (David): cut the usual list to the 14 games people picked; does a hot streak end when its holder wins nothing.
-3. Before the repo goes private: a read-only deploy key on the server, checks moved off GitHub Actions.
-4. Repeat the two cold tests of 29 Dec (host, player) after the settings work and compare the taps.
-5. Real phones and real Safari: only the Firefox and WebKit engines were tested.
-6. Tables for eight (branch `seats`).
+## Next, if it goes on
+1. Mark your own cards before your turn: 940 such taps did nothing on 29 Dec. The branch `premark` only has a countdown on the Sell button, not reviewed.
+2. Craps switched off by the host gives open line bets back too: a way out of a losing bet.
+3. "Every time" is lost when that game cannot be dealt and another is picked once. Auto rebuy without a credit line does nothing and does not say so.
+4. To decide (David): the usual list of 14 games; does a hot streak end when its holder wins nothing; no limit for who gets two cards in a dice bomb; a new design for players.
+5. Before the repo goes private: a read-only deploy key on the server, checks moved off GitHub Actions.
 
 ## Parked
+- Tables for eight (branch `seats`). Real phones and real Safari: only the Firefox and WebKit engines were tested.
 - Load figures for many tables; memory limits in poker.service are guesses.
-- Backups are on the same disk as the data.
