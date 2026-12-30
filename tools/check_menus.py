@@ -60,8 +60,9 @@ def ask(p, label, games):
                 if id in ("sodrawbacc", "auctionbacc"): p.shot(f"ask-{label}-{id}")
             g.locator(f".question .told [data-t={head}]").click()
         g.locator(".question .tile[data-id=nlhe]").click()
-    out = g.evaluate("(()=>{const q=document.querySelector('.question .builder'),b=q.getBoundingClientRect();return{side:[...q.querySelectorAll('*')].some(e=>e.scrollWidth>e.clientWidth+1&&e.clientWidth&&/auto|scroll/.test(getComputedStyle(e).overflowX)),hidden:[...q.querySelectorAll('.tile')].filter(e=>{const r=e.getBoundingClientRect();return r.bottom>b.bottom+1||r.top<b.top-1||r.left<b.left-1||r.right>b.right+1}).map(e=>e.textContent),sizes:[...new Set([...q.querySelectorAll('.tile:not(.long)')].map(e=>[Math.round(e.offsetWidth/4),e.offsetHeight].join('x')))]}})()")
-    p.need(not out["side"] and not out["hidden"] and len(out["sizes"]) == 1, f"ask-{label}: not every game in sight at once and as big: {out}")
+    # The others share one line where there is room: narrower than the rest, but never under 100.
+    out = g.evaluate("(()=>{const q=document.querySelector('.question .builder'),b=q.getBoundingClientRect();return{side:[...q.querySelectorAll('*')].some(e=>e.scrollWidth>e.clientWidth+1&&e.clientWidth&&/auto|scroll/.test(getComputedStyle(e).overflowX)),hidden:[...q.querySelectorAll('.tile')].filter(e=>{const r=e.getBoundingClientRect();return r.bottom>b.bottom+1||r.top<b.top-1||r.left<b.left-1||r.right>b.right+1}).map(e=>e.textContent),sizes:[...new Set([...q.querySelectorAll('.tile:not(.long)')].map(e=>[e.closest('.others')&&innerWidth>=700&&e.offsetWidth>=100?'line':Math.round(e.offsetWidth/4),e.offsetHeight].join('x')))]}})()")
+    p.need(not out["side"] and not out["hidden"] and len({x.split("x")[1] for x in out["sizes"]}) == 1 and len(set(out["sizes"]) - {"linex40"}) == 1, f"ask-{label}: not every game in sight at once and as big: {out}")
     for i, b in enumerate(g.locator(".question .tile:not(.own, [disabled])").all()):
         b.scroll_into_view_if_needed()
         b.click()
