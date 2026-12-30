@@ -44,7 +44,7 @@ same hand without one. Royalties and Fantasyland count. What each was is shown o
 - Read in search results only, as the pages did not load: [TonyBet](https://tonybetpoker.com/rules/specific-game-rules/fantasyland) and [Khelo365](https://www.khelo365.com/poker-online/open-face-chinese/progressive-pineapple), both 14 cards for who stays
 
 ## At our table
-- `ofc`: `off`, `on` (with dealer's choice whoever has the button may pick it, one hand each time) or `only` (every hand). It is on in the presets Home game and Everything, off in Simple. The host sets it with what a point is worth (`ofc_point`, 0 is half a big blind) and `ofc_jokers`.
+- `ofc`: `off`, `on` (with dealer's choice whoever has the button may pick it, one hand each time) or `only` (every hand). It is off in every kind of table until the host switches it on. The host sets it with what a point is worth (`ofc_point`, 0 is half a big blind) and `ofc_jokers`.
   Whoever picks it may take another value, up to 5 big blinds or the usual value if that is more, and the jokers or not.
 - Two or three players. With more its tile is dim where games are picked and says "2 or 3 players", as a bank that has to wait does. At an `only` table the poker games are dealt then, and the log says so once; the fourth player waits for the next hand. If too many are there by the time it
   is dealt, the log says so and a poker game comes. At a practice table one of the bots sits the hand out.
@@ -65,8 +65,8 @@ same hand without one. Royalties and Fantasyland count. What each was is shown o
 - The end is told from the back row to the front one, as `PACE` says. The table of points opens with a tap on the result.
 
 ## Matches
-The usual way to play open-face here. At the poker table itself (host setting `ofc`) it is off in a new table and in all three presets, and the host may switch it on.
-Several hands in a row for two or three, beside the poker game and on a page of their own: `poker/openface.py`, host setting `openface` (on in Home game and Everything, off in Simple; a table from before has it where it had flips on).
+The usual way to play open-face here. At the poker table itself (host setting `ofc`) it is off in a new table of any kind, and the host may switch it on.
+Several hands in a row for two or three, beside the poker game and on a page of their own: `poker/openface.py`, host setting `openface` (on in every home game, off at a normal table; a table from before has it where it had flips on).
 - Who challenges says what a point is worth (at first half a big blind) and the stop loss in points (at first 100). Everybody sees both before the yes, and neither changes in the match. A challenge lapses after 2 minutes, as a no. After a no the same person cannot ask them again for 5 minutes, after taking it back for one. One open challenge per person.
 - The match is over for all, also with three, after the hand in which somebody is down by the stop loss or more. That hand is paid in full: 95 down, loses 30, pays 125. The most one hand can cost is 103 points against one other player and 206 against two (three rows, all three of them, 22 + 50 + 25 royalties), and a point can only be worth so much that the stop loss and that hand stay below the most chips there can be.
 - Money comes from the bankroll, never from the stack. The stop loss has to fit into the own limit and is held from the challenge or the yes on, together with what was won since: so it cannot also be a rebuy. What the last hand costs beyond it goes on the ledger line even past the limit; the page says so before the yes. A limit that is too small is told to that person alone: for the others it is a challenge without an answer.

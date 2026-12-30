@@ -81,8 +81,8 @@ They answer with `POST /api/t/{code}/wait` `{"do": "sit"}`, `"pass"` or, at any 
   Only the page makes text of amounts and amounts of text (`static/money.js`).
 
 ### `GET /api/presets`
--> `{"presets": {"simple": {"name": "Simple", "says": "Games in order. No bombs or flips.", "settings": {"games": ["nlhe", "pineapple", "plo"], "choice": "off", "bomb": 0, "flips": false}}, "home": {}, "all": {}}, "off": {"choice": "off", "bomb": 0}}`.
-The same for everybody, from `poker/presets.py`. `settings` is in the words of the command `settings` and of `POST /api/tables`. A table has a preset when its settings are those (the page leaves `games` out of that); of the keys in `off` only on or off counts, `off` is what off means there.
+-> `{"games": {"holdem": "Hold'em", "plo": "PLO", "mixed": "Mixed games"}, "tables": {"normal": "Normal", "home": "Home game"}, "presets": {"holdem_normal": {"games": "holdem", "table": "normal", "settings": {"games": ["nlhe"], "choice": "off", "bomb": 0, "flips": false}}, "holdem_home": {}, "plo_normal": {}, "plo_home": {}, "mixed_normal": {}, "mixed_home": {}}, "off": {"choice": "off", "bomb": 0}}`.
+The same for everybody, from `poker/presets.py`: one preset for each of `games` with each of `tables`. `settings` is in the words of the command `settings` and of `POST /api/tables`. A table has a preset when its settings are those (`kindOf` in `static/lines.js`; of `games` only whether it is Hold'em, PLO or anything else); of the keys in `off` only on or off counts, `off` is what off means there.
 Nothing about presets is stored or sent at a table: the host's page sends what a preset changes with `settings`.
 
 ### `POST /api/practice`
