@@ -294,6 +294,12 @@ def test_the_felt_during_a_hand_that_is_no_poker():
     due(t)
     open_bank(t)
     assert game(t) == "blackjack"
+    from test_craps import bets, table as craps
+    t = craps()
+    bets(t, 1, ("pass", 20), ("place", 6, 20))
+    assert game(t) == "nlhe" and t.craps_now  # craps runs beside the poker game, before a hand and during one
+    host(t, "start")
+    assert t.hand and t.craps_now and game(t) == "nlhe"
 
 
 def test_the_game_on_the_felt():
