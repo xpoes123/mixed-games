@@ -8,6 +8,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_picks import FIVE, Page  # noqa: E402
 from check_table import Sim  # noqa: E402
+from poker.presets import PRESETS  # noqa: E402
 from playwright.sync_api import sync_playwright  # noqa: E402
 
 ONLY = lambda m: {k: v for k, v in m.items() if k not in ("id", "key")}  # noqa: E731
@@ -126,11 +127,21 @@ def chips(p):
 
 
 def settings(p):
-    g, s = p.g, p.fresh()
+    g = p.g
+    for id, kind in PRESETS.items():  # the blinds and the time, in three taps at every kind of table, and nothing to scroll for on a phone that stands
+        for line in ("Blinds", "Time to act"):
+            s = p.fresh(**kind["settings"])
+            p.panel("settings")
+            seen = p.line(line).first.evaluate(SEEN)
+            p.need(seen or p.h < 600, f"{id}: {line} is below the fold")
+            p.tap(p.line(line))
+            p.need(p.taps <= 3 and g.locator("#set-form").is_visible(), f"{id}: {line} takes {p.taps} taps")
+        p.told[f"{id}, blinds or time"] = p.taps
+    s = p.fresh()
     t = s.t
     # Time to act and the blinds: without Advanced, and without scrolling on a phone that stands.
     p.panel("settings")
-    p.need(g.locator("#set-host .block").first.locator(".set:visible > b").evaluate_all("L=>L.map(b=>b.firstChild.textContent)") == ["Blinds", "Buy-in", "Time to act"], "the first lines of the host are others")
+    p.need(g.locator("#set-host .block").first.locator(".set:visible > b").evaluate_all("L=>L.map(b=>b.firstChild.textContent)")[:3] == ["Blinds", "Buy-in", "Time to act"], "the first lines of the host are others")
     p.shot("host")
     p.tap(p.line("Time to act"))
     p.fits("#panel", 4, "time")

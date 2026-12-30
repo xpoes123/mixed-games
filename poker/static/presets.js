@@ -10,10 +10,12 @@
 //   kind.node      all three
 // Pick, read, set, remember:
 //   kind.id        "holdem_normal", "mixed_home", ... and "" when it was put together by hand
-//   kind.set(id)   as a press would. The name of a kind for a line of text: kind.name, like "Hold'em" or "Mixed games, home game"
-//   kind.settings  everything to send with POST /api/tables, but for the stakes, the names and the buy-in
-//   kind.tidy()    after any change on the form. The first call fetches the list and picks what this browser made last, or mixed games as a home game
+//   kind.set(id)   as a press would
+//   kind.called    the name for a line of text, "Hold'em" or "Mixed games, home game", and undefined when it was put together by hand
+//   kind.settings  everything to send with POST /api/tables, but for the stakes, the names and the buy-in. kind.wrong: what is wrong with it, or nothing
+//   kind.tidy()    after any change on the form. The first call fetches the list and picks what this browser made last, or mixed games as a home game. kind.ready: a promise for that
 //   kind.remember() when the table is made: the next one starts with the same choices
+//   kind.load(s)   start with these settings, all of them as a table has them, and not with a kind. kind.reset(): a kind after all
 //
 // IN THE HOST'S SETTINGS:  kindRows(words, use, custom), used by settings.js
 import { gamesOf, kindOf, MENUS, pressed, SWITCHES } from "./lines.js";
@@ -25,7 +27,6 @@ let data = null;
 const load = async () => (data ||= await presets().catch(() => null));
 const ROWS = [["games", "Games"], ["tables", "Table"]], KEY = "poker.kind", FIRST = "mixed_home";
 const ORDER = ["flips", "red_black", "openface", "straddle", "bomb_dice", "side_bets", "ofc", "craps", "build", "peel", "roll", "pay_to_see", "run_twice", "sweat", "throws"]; // of what a new table has beside its games
-const nameOf = (games, table) => (table === "normal" ? data.games[games] : `${data.games[games]}, ${data.tables[table].toLowerCase()}`);
 
 /** The host's: a press asks first and says what would change. `words(t)`: {key: [label, what it says]}. `use(settings)` sends them. `custom()`: to where it was put together. */
 export function kindRows(words, use, custom) {
@@ -71,24 +72,27 @@ export function presetPick(games, moved) {
     return { key, label, node: el("label", { class: "set" }, el("b", {}, label), input), get value() { return input.checked ? on : off; }, set value(v) { input.checked = v === on; } };
   });
   const menus = ["build", "bomb_dice", "peel", "ofc"].map((key) => { const [label, ...values] = MENUS[key], pick = menu(values); return { key, label, node: el("label", { class: "set" }, el("b", {}, label), pick.node), get value() { return pick.value; }, set value(v) { pick.value = v; } }; });
-  const time = menu([[15, "15 seconds"], [30, "30 seconds"], [60, "1 min"], [null, "No limit"]]), all = [...menus, ...switches], by = Object.fromEntries(all.map((x) => [x.key, x]));
+  const time = menu([[15, "15 seconds"], [30, "30 seconds"], [60, "1 min"], [null, "No limit"]], (n) => `${n} seconds`), all = [...menus, ...switches], by = Object.fromEntries(all.map((x) => [x.key, x]));
   time.value = 30;
   const every = button("All games", () => { games.games = Object.keys(GAMES); touched = true; moved(); }, "link");
   const rest = el("div", { class: "block", hidden: true }, el("label", { class: "set" }, el("b", {}, "Time to act"), time.node), ORDER.map((k) => by[k].node));
   const more = el("details", { open: true, class: "advanced" }, el("summary", {}, "Advanced"), every, games.node, rest);
   const line = (label, to) => { const value = el("span"); return { value, node: el("button", { type: "button", class: "set go", hidden: true, onclick: () => { more.open = true; to().scrollIntoView({ block: "start" }); } }, el("b", {}, label), value) }; };
   const list = line("Games", () => more), on = line("Also on", () => (dealersChoice(games) ? games.node.lastElementChild.previousElementSibling : rest)), lines = el("div", { class: "block" }, list.node, on.node);
-  let from = {}, asked = false, touched = false, last = FIRST;
+  let from = {}, asked = null, touched = false, loaded = false, last = FIRST, own = []; // own: games of the table before that were put together there. This form has no boxes for them, so they stay until other games are picked
   more.addEventListener("change", () => { touched = true; moved(); });
-  const picked = () => ({ ...from, ...(data && Object.fromEntries(all.map((x) => [x.key, x.value]))), games: games.games, choice: games.choice, bomb: games.bomb || 0, double: games.double, house: games.house });
+  const chosen = () => { const now = [...games.games, ...own]; return from.games?.length === now.length && now.every((g) => from.games.includes(g)) ? from.games : now; }; // unchanged: in its own order
+  const picked = () => ({ ...from, ...(data && Object.fromEntries(all.map((x) => [x.key, x.value]))), games: chosen(), choice: games.choice, bomb: games.bomb || 0, double: games.double, house: games.house });
   function put(s, late) {
     from = { ...from, ...s };
     const t = { ...picked(), ...s };
     for (const x of all) if (x.key in t) x.value = t[x.key];
-    if (!late) games.set(t.games, t.choice, t.bomb, t.double, t.house, games.draw, games.even);
+    if (!late) games.set(t.games, t.choice, t.bomb, t.double, t.house, s.draw ?? games.draw, s.even ?? games.even);
+    if (s.games) own = late ? [] : s.games.filter((g) => !games.games.includes(g));
+    if ("act_seconds" in s) time.value = s.act_seconds;
     moved();
   }
-  const full = () => ({ ...picked(), games: games.games.length ? games.games : ["nlhe"] });
+  const full = () => ({ ...picked(), games: chosen().length ? chosen() : ["nlhe"] });
   const press = (to) => { last = to.games ? `${to.games}_${kindOf(data, full()).near}` : `${gamesOf(full())}_${to.table}`; put(pressed(data, full(), to)); };
   const start = () => load().then((got) => {
     if (!got) return;
@@ -100,26 +104,32 @@ export function presetPick(games, moved) {
     if (Object.hasOwn(got.presets, known || "")) last = known;
     rest.hidden = false;
     if (!touched) more.open = false;
+    if (loaded) return moved();
     put(got.presets[last].settings, touched); // the list came late, and what was set by hand stays
   });
   const kind = {
     choices, lines, more, node: el("div", { class: "kinds" }, choices, lines, more),
     get id() { if (!data) return ""; const { games: g, table } = kindOf(data, full()); return table ? `${g}_${table}` : ""; },
-    get name() { if (!data) return ""; const { games: g, table } = kindOf(data, full()); return nameOf(g, table || "normal"); },
+    get called() { if (!kind.id) return undefined; const { games: g, table } = kindOf(data, full()); return table === "normal" ? data.games[g] : `${data.games[g]}, ${data.tables[table].toLowerCase()}`; },
+    get ready() { return asked ||= start(); },
+    get wrong() { return own.length && !games.games.length ? "" : games.wrong; },
+    load(s) { loaded = true; from = {}; put(s); },
+    reset() { loaded = false; from = {}; time.value = 30; if (data) put(data.presets[last].settings); },
     set(id) { if (data?.presets[id]) { last = id; put(data.presets[id].settings); } },
     get settings() { return { ...picked(), act_seconds: time.value }; },
     remember() { try { localStorage.setItem(KEY, kind.id || last); } catch { /* storage blocked: the next one starts as the first did */ } },
     tidy() {
-      if (!asked) { asked = true; start(); }
+      asked ||= start();
       const t = full(), dealer = dealersChoice(games), many = t.games.length > 1;
-      by.bomb_dice.node.hidden = !dealer || !t.bomb; by.side_bets.node.hidden = !t.house; by.ofc.node.hidden = by.build.node.hidden = !dealer;
-      if (!data) return;
+      by.bomb_dice.node.hidden = !dealer || !t.bomb; by.side_bets.node.hidden = !t.house; by.build.node.hidden = !dealer && by.build.value === "off";
+      if (!data || choices.hidden) return;
       const { games: g, table } = kindOf(data, t);
       for (const r of rows[0].querySelectorAll("input")) r.checked = r.value === g;
       for (const r of rows[1].querySelectorAll("input")) r.checked = r.value === (table || "");
       rows[1].lastChild.hidden = !!table;
       // What is on beside plain poker. What every table has unless somebody says no is left out.
       const plain = data.presets[`${g}_normal`].settings, names = [t.choice === "random" ? "Random games" : dealer && "Dealer\u2019s choice", t.bomb && t.choice !== "off" && "bomb pots", t.double && "two boards", t.house && "the bank",
+        { stand: "stand-up", squid: "squid" }[t.side], t.bounty_card && "bounty card", t.hot_streak && "hot streak", t.rake && "rake", // only from a table before: they have no field here, and pressing a kind ends all but the rake
         ...ORDER.map((k) => by[k]).filter((x) => !x.node.hidden && x.value !== plain[x.key]).map((x) => ({ openface: "open-face", craps: "craps", roll: "roll for the call", bomb_dice: "dice bombs", straddle: "straddles", side_bets: "side bets", run_twice: "never run twice", sweat: "folded see no cards", throws: "no emotes" }[x.key] || x.label.toLowerCase()))].filter(Boolean);
       const first = (words) => words.replace(/^./, (c) => c.toUpperCase());
       list.node.hidden = g !== "mixed"; on.node.hidden = !names.length; lines.hidden = list.node.hidden && on.node.hidden;
