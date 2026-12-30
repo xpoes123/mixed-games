@@ -1691,7 +1691,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     betsTold = msg.t && msg.hint == 'picks' ? [...betsTold, ...L] : L; const t = pickLine(betsTold); live(t);
     if (!msgBase) { note(t, 2600); msg.hint = 'picks'; words(); } // a question stays, and the line in the middle says it too
   }
-  let opens = 0, everyCost = 0 /* what they said yes to for every hand */, flopTold = null; // the hand whose flop has been told
+  let opens = 0, everyCost = 0 /* what they said yes to for every hand */, flopTold; // the hand whose flop has been told
   const toColour = () => { const x = colours(); if (!x?.flop && !mixing() && (!queue || x?.pick)) colourBox.open(); }; $('.flop').onclick = toColour;
   on(root, 'pointerdown', () => clearTimeout(opens), {capture: true});
   on(root, 'click', e => {
@@ -1708,6 +1708,7 @@ export function mountTable(root, {send, bend = () => {}, now: serverNow, idle = 
     colourBox.update(); const can = mayColour(); showPicks(); $('.flop').hidden = !can && !picks().length; $('.flop').textContent = `Red or black flop${picks().length ? `. ${pickLine(picks())}` : ''}`;
     if (!can && msg.t && msg.firstChild.textContent.endsWith('red or black flop')) { clearTimeout(msg.t); baseNote(); } // too late for it
     if (can && nothingAsked()) try { if (!localStorage.getItem('poker-colours')) { localStorage.setItem('poker-colours', 1); note(matchMedia('(hover: none)').matches ? 'Tap the empty board to bet on a red or black flop' : 'Click the empty board, or Shift\u00a0R, to bet on a red or black flop', 5000); } } catch { /* then without */ }
+    flopTold ??= H?.board?.length || H?.boards?.[0]?.length ? H.hand : ''; // the page was loaded with the flop on the table: it has been told before
     const x = colours(); if (queue || flopTold == H?.hand || !S.red_black && !x?.flop || H?.done) return;
     flopTold = H.hand; if (!S.red_black && S.you.red_black_every) return; // every hand: not every time that nobody was against it
     const t = S.red_black ? colourLine(S.red_black, S.you.id) : `${x.flop == 'red' ? 'Red' : 'Black'}. Nobody took the other side: your ${fmt(x.amount)} stays`; note(t, 3600); live(t);

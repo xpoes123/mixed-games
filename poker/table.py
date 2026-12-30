@@ -2386,7 +2386,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         if self.closing and self.closing["over"]:
             self.closing = None  # they play on
         self._record(now, "start", by=p.id)
-        if not self.hand and not self.held:
+        if not self.hand and not self.held and not self.flip:  # a flip that is still asked comes first
             self._deal(now)
         self._schedule(now)
 
@@ -2653,8 +2653,8 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         return old and old["person"]
 
     def off_balance(self) -> int:
-        """What all lines sum to. Always 0, but for tables where the fault below happened."""
-        return sum(p.stack + self.aside.get(p.id, 0) - p.bought_in for p in self.people.values()) + sum(g["stack"] - g["bought_in"] for g in self.gone)
+        """What all lines and the rake sum to. Always 0, but for tables where the fault below happened."""
+        return self.raked + sum(p.stack + self.aside.get(p.id, 0) - p.bought_in for p in self.people.values()) + sum(g["stack"] - g["bought_in"] for g in self.gone)
 
     def mend(self, events: list[dict], now: float) -> bool:
         """The version of Dec 28 2026 could leave a line standing after somebody went on with it, when the browser had two: its result counted
@@ -2796,10 +2796,11 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
                 r["ask_until"] = now + ASK_SECONDS
         self.watch(now)
         p = self.people[person_id]
-        if not here or not p.dropped:
+        if not here or not p.dropped and (p.stack or p.id not in self.tops):
             return False
-        self._back_in(p, now)
-        self._record(now, "sit_in", person=p.id)
+        if p.dropped:
+            self._back_in(p, now)
+            self._record(now, "sit_in", person=p.id)
         self._schedule(now)
         return True
 
@@ -2829,6 +2830,8 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
             return self.watch(now)
         self._close_round(now)
         self._sides_stop(now)
+        if not self.hand and not self.flip and len(self._ready()) < 2:  # nothing will be dealt, so it is now or never
+            self._top_ups(now)
         if self.status == "playing" and not self.hand and not self.flip and self.next_at is None and len(self._ready()) >= 2:
             self.next_at = at or max(now + self.clock.between_hands, self.own_until or 0)
         self._ask_choice(now)
@@ -3793,6 +3796,10 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
                     "house", "house_wait", "side_bets", "bounty_card", "hot_streak", "side", "side_amount", "squids", "rake", "rake_cap", "throws", "sweat", "pay_to_see", "credit", "build", "flips", "openface", "craps", "buy_min", "buy_max", "match", "ofc", "ofc_point", "ofc_jokers", "red_black", "red_black_amount"):
             if key in new:
                 setattr(self, key, new[key])
+        if self.choosing and "pick_seconds" in new:  # also for who is picking now: without a limit they may be who everybody waits for
+            self.choosing = {**self.choosing, "deadline": self.pick_seconds and now + self.pick_seconds}
+        if self.house_next and not self.house or self.ofc_next and self.ofc == "off":
+            self.house_next = self.ofc_next = self.chooser = None  # what they chose is not there any more: they are asked again
         self.own_names = _named({**self.own_names, **new.get("names", {})}, self.games)
         self._listed(had)
         if (self.rake, self.rake and self.rake_cap) != raked:  # nobody pays it without having been told
@@ -3815,8 +3822,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
             self.game_index = self.games.index(current)
         else:
             self.game_index = self.hands_in_game = 0
-            if self.chooser == RANDOM:  # drawn, and then taken off the list
-                self.chooser = None
+            self.chooser = self.orbit = None  # drawn or chosen, and then taken off the list: drawn or asked again
         self.hands_in_game = min(self.hands_in_game, self.rotate_every - 1)
         if new:
             self._record(now, "settings_now", **self._settings())

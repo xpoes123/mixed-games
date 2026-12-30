@@ -76,7 +76,7 @@ They answer with `POST /api/t/{code}/wait` `{"do": "sit"}`, `"pass"` or, at any 
   0 to 9, common punctuation, accents and emoji. Mixed scripts, invisible and rare look-alike letters give `invalid`. Same in `request` and `approve`.
 - `games`: at least one, no repeats: keys of games with a name, or of games that somebody put together (docs/MIX.md), at most 40 of those. `names`, optional: what such games are called at this table, `{key: text}`, 1 to 24 characters each. `rotate_every`: hands per game, 1 to 100, default 6.
 - `act_seconds`: time for a decision, 5 to 600, or `null` for no limit. Default 30.
-- `pick_seconds`: time to pick the game with dealer's choice, also to say the max bet as the bank, 10 to 300, or `null` for no limit. Default 30.
+- `pick_seconds`: time to pick the game with dealer's choice, also to say the max bet as the bank, 10 to 300, or `null` for no limit. Default 30. Changed while somebody is picking, it counts for them too, from then on.
 - `bank_seconds`: the most a time bank holds, 0 (none) to 600. Default 60. `bank_hands`: hands that fill an empty one, 2 to 200. Default 20.
 - `stakes`: any key left out takes the value above. NLHE and PLO use only the two blinds. `small_blind` may not exceed `big_blind`.
   `small_bet` at least 2 and above `bring_in`, even if unused.

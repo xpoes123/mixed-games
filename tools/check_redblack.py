@@ -149,6 +149,7 @@ def check(pw, size):
         p.g.keyboard.press("Shift+R"); p.g.wait_for_timeout(500); p.g.keyboard.press("r" if colour == "red" else "b"); p.g.wait_for_timeout(300)
         need(s.t.colours == {s.ids[0]: colour}, "the keys do not pick")
         to_flop(s); words(f"{colour.capitalize()}. Nobody took the other side: your 12.50 stays", "nobody else"); shot("back")
+        p.g.reload(); p.g.wait_for_timeout(1500); said = [p.g.wait_for_timeout(100) or p.g.evaluate(WORDS) for _ in range(20)]; need(not any("Nobody took" in x for x in said), "told again after a reload")
 
         s = table()  # every hand: switched on with the pick, there at the next deal, off with one press, and another price stops it
         p.g.keyboard.press("Shift+R"); p.g.wait_for_timeout(500); p.g.locator(".colours .every").click(); shot("every-on"); p.g.locator(".colours .black").click()
