@@ -17,8 +17,8 @@ _PICKED = {"choice": "hand", "bomb": 5, "bomb_dice": "both", "double": True, "ho
 
 def _settings(games: str, table: str) -> dict:
     if table == "normal":
-        return {**_NORMAL, "games": GAMES[games][1]}
-    return {**_AT_HOME, "games": _HOME, **_PICKED} if games == "mixed" else {**_AT_HOME, "games": GAMES[games][1]}
+        return {"games": GAMES[games][1], **_NORMAL}
+    return {"games": _HOME, **_AT_HOME, **_PICKED} if games == "mixed" else {"games": GAMES[games][1], **_AT_HOME}
 
 
 PRESETS = {f"{g}_{t}": {"games": g, "table": t, "settings": _settings(g, t)} for g in GAMES for t in TABLES}
