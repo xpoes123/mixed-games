@@ -1,10 +1,10 @@
-"""Simple, Home game, Everything: one list in poker/presets.py. And what the host has switched off cannot be reached by a message either."""
+"""The kinds of table, Hold'em, PLO or mixed games, normal or as a home game: one list in poker/presets.py. And what the host has switched off cannot be reached by a message either."""
 import json
 
 import pytest
 
 from poker.games import DOUBLE, READY
-from poker.presets import LEFT, OFF, PAID, PRESETS
+from poker.presets import GAMES, LEFT, LIST, OFF, PAID, PRESETS, TABLES
 from poker.table import COMMANDS, NewTable, Settings, Table, _undrawable
 from test_flip_roll import send, view
 from test_server_helpers import Player, site
@@ -20,10 +20,21 @@ def test_every_setting_has_a_place():
     for name, preset in PRESETS.items():
         got = set(preset["settings"])
         assert not got & LEFT and got <= fields, name
-        assert fields - got - LEFT <= (PAID if name == "all" else set()), f"{name} says nothing of {fields - got - LEFT}: a new setting goes into every preset, or into LEFT"
+        assert fields - got - LEFT <= set(), f"{name} says nothing of {fields - got - LEFT}: a new setting goes into every preset, or into LEFT"
         assert got <= set(NewTable.model_fields), f"{name}: not all of it can be set where a table is made"
-        assert all(preset["settings"].get(k, OFF.get(k, 0)) in (0, "off") for k in PAID)
-    assert LEFT <= fields and set(OFF) <= set(PRESETS["simple"]["settings"])
+        assert all(preset["settings"][k] in (0, "off") for k in PAID), f"{name} starts what costs money by itself"
+    assert LEFT <= fields and set(OFF) <= set(PRESETS["mixed_home"]["settings"])
+    assert list(PRESETS) == [f"{g}_{t}" for g in GAMES for t in TABLES]
+
+
+def test_one_game_has_nothing_to_pick_and_a_normal_table_nothing_but_poker():
+    for id, p in PRESETS.items():
+        s = p["settings"]
+        if len(s["games"]) == 1:
+            assert s["choice"] == s["bomb_dice"] == s["build"] == "off" and not (s["bomb"] or s["house"] or s["double"]), id
+        if id.endswith("_normal"):
+            assert all(s[k] in (0, "off", False) for k in s if k not in ("games", "throws", "sweat", "run_twice", "match")), id
+    assert PRESETS["holdem_home"]["settings"]["games"] == ["nlhe"] and PRESETS["plo_normal"]["settings"]["games"] == ["plo"] and len(PRESETS["mixed_normal"]["settings"]["games"]) == 4
 
 
 @pytest.mark.parametrize("name", PRESETS)
@@ -129,5 +140,5 @@ def test_flips_go_off_with_the_next_hand_and_a_waiting_one_with_them():
 def test_the_page_gets_the_list(tmp_path):
     with site(tmp_path / "p.db") as s:
         got = Player(s, "Maya").http("GET", "/api/presets").json()
-    assert got == {"presets": json.loads(json.dumps(PRESETS)), "off": OFF}
+    assert got == json.loads(json.dumps(LIST)) and set(got) == {"games", "tables", "presets", "off"}
     assert COMMANDS["settings"][0] == "host"

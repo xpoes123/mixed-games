@@ -101,7 +101,7 @@ def test_the_history_of_an_evening(game, seed, monkeypatch):
 @pytest.mark.parametrize("game", GAMES)
 def test_it_is_not_on_unless_somebody_says_so(game):
     """And a version from before it does not find it in a stored table."""
-    assert [p["name"] for p in PRESETS.values() if game in p["settings"]["games"]] == ["Everything"]
+    assert [id for id, p in PRESETS.items() if game in p["settings"]["games"]] == (["mixed_normal"] if game == "plo8" else [])
     assert since_teams(game) and since_teams("o4-low-nl") and not since_teams("plo5")
     assert game_of(game).seats == {5: 9, 4: 11}[GAMES[game]] and game_of(game).double and hand_type("OmahaEightOrBetterLowHand")
 

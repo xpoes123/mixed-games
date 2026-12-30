@@ -31,7 +31,7 @@ def add(pw, size, out):
     bad = []
     for name, over in {"simple": {}, "everything": {"games": list(READY), "choice": "hand", "house": True, "bomb": 5, "double": True, "straddle": True, "flips": True, **EVERY}}.items():
         for game in ("nlhe", "plo6"):
-            s = Sim(5, game, stacks=[2000, 3450, 1200, 2600, 900], sides={**PRESETS["simple"]["settings"], "run_twice": "off", **over, "games": [game], "choice": "off"})
+            s = Sim(5, game, stacks=[2000, 3450, 1200, 2600, 900], sides={**PRESETS["mixed_normal"]["settings"], "run_twice": "off", **over, "games": [game], "choice": "off"})
             p = page(pw, size, out, s)
             g, t = p.g, s.t
             while t.hand and s.who() != s.ids[0]: s.passive()

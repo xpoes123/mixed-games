@@ -296,6 +296,7 @@ submit("create", async (f) => {
   if (stack < limits.value.buy_min || limits.value.buy_max && stack > limits.value.buy_max) return "The buy-in is outside the limits you set.";
   const made = await createTable({ title: f.title, name: f.name, stack, pin: f.pin, roll: "off", ...kinds.settings, ...limits.value, ...(games.choice === "random" && { rotate_every: 1, draw: games.draw, even: games.even }),
     stakes: { small_blind: small, big_blind: big }, ...(cents && { cents }) });
+  kinds.remember();
   location.href = `/t/${made.code}`;
 });
 $("bots").onclick = () => askBots($("create").elements.name.value.trim());
