@@ -257,6 +257,7 @@ export function mountOfc(k) {
   const lately = (p) => h.log.findLast((e) => e.seat === p.seat)?.round;
   function glide(before, had) {
     const z = scale();
+    const apart = Math.min(45, 500 / ([...cards.keys()].filter((i) => !had.has(i)).length || 1)); // many at once, after Fantasyland, take no longer
     let n = 0;
     for (const [i, c] of cards) {
       if (c.classList.contains("held")) { c.classList.remove("held"); c.style.transform = ""; }
@@ -266,7 +267,7 @@ export function mountOfc(k) {
         if (Math.hypot(dx, dy) > 2) c.animate([{ transform: `translate(${dx}px, ${dy}px) scale(${a.width / b.width})`, transformOrigin: "0 0", zIndex: 5 }, { transform: "none", transformOrigin: "0 0", zIndex: 5 }], { duration: 300, easing: "cubic-bezier(.2,.9,.25,1)" });
       } else {
         if (c.fresh) c.querySelector(".f").animate([{ boxShadow: "0 0 0 2px #fff, 0 0 18px 6px #ffe9a8" }, { boxShadow: "0 0 0 1px #fff8, 0 0 14px 4px #ffe9a899", offset: .5 }, { boxShadow: "0 0 0 .5px #0006, 0 2px 6px #0006" }], { duration: 1900, easing: "ease-out" });
-        c.animate([{ opacity: 0, transform: "translateY(-14px)" }, { opacity: 1, transform: "none" }], { duration: 260, delay: 45 * n++, fill: "backwards", easing: "cubic-bezier(.2,.9,.25,1)" });
+        c.animate([{ opacity: 0, transform: "translateY(-14px)" }, { opacity: 1, transform: "none" }], { duration: 260, delay: apart * n++, fill: "backwards", easing: "cubic-bezier(.2,.9,.25,1)" });
       }
     }
   }
@@ -507,6 +508,7 @@ export function mountOfc(k) {
     queue = [];
     again = false;
     if (!h) return;
+    for (const c of cards.values()) c.getAnimations().forEach((a) => a instanceof CSSTransition || a.cancel());
     seen = TOLD;
     if (told) render(true); else settle();
   }
