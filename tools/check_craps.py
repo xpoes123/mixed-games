@@ -137,7 +137,7 @@ def tap(g, where, **k):
     g.wait_for_timeout(120)
 
 
-def spot(name): return f'.spot[aria-label^="{name},"], .spot[aria-label="{name}"]'
+def spot(name): return ', '.join(f'.spot[aria-label{x}"]' for x in (f'^="{name},', f'^="{name}.', f'="{name}'))
 
 
 def many(d, i, bets):
