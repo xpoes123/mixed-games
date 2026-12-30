@@ -32,3 +32,27 @@ def test_resume_deals_nothing_over_a_flip_that_is_still_asked():
         now = max(now, t.next_event(now))  # there is always a next step
         t.tick(now)
     assert t.hand
+
+
+@pytest.mark.parametrize("way", ["online", "sits"])
+def test_somebody_who_comes_back_broke_is_topped_up_and_two_are_dealt_in(way):
+    t = make(2)
+    host(t, "settings", credit=5000)
+    p = person(t, 1)
+    send(t, p, "top_up", to=1000)
+    host(t, "start")
+    if way == "online":
+        t.set_online(p.id, False, NOW)
+    else:
+        send(t, p, "sit_out")
+    host(t, "set_stack", person=p.id, stack=0)
+    fold_out(t)
+    due(t, NOW + 60)
+    assert not p.stack and not t.hand
+    if way == "online":
+        t.set_online(p.id, True, NOW + 60)
+    else:
+        send(t, p, "sit_in", NOW + 60)
+    assert p.stack == 1000
+    due(t, NOW + 120)
+    assert t.hand

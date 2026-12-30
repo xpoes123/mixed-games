@@ -2792,10 +2792,11 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
                 r["ask_until"] = now + ASK_SECONDS
         self.watch(now)
         p = self.people[person_id]
-        if not here or not p.dropped:
+        if not here or not p.dropped and (p.stack or p.id not in self.tops):
             return False
-        self._back_in(p, now)
-        self._record(now, "sit_in", person=p.id)
+        if p.dropped:
+            self._back_in(p, now)
+            self._record(now, "sit_in", person=p.id)
         self._schedule(now)
         return True
 
@@ -2825,6 +2826,8 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
             return self.watch(now)
         self._close_round(now)
         self._sides_stop(now)
+        if not self.hand and not self.flip and len(self._ready()) < 2:  # nothing will be dealt, so it is now or never
+            self._top_ups(now)
         if self.status == "playing" and not self.hand and not self.flip and self.next_at is None and len(self._ready()) >= 2:
             self.next_at = at or max(now + self.clock.between_hands, self.own_until or 0)
         self._ask_choice(now)
