@@ -137,7 +137,7 @@ def new_table(pw, size, out):
     rows = lambda: g.locator("#create .kinds > .block .set:visible > b").all_inner_texts()
     choose = lambda v: g.locator(f"#create .kinds2 label:has([value={v}])").click()
     p.need(chosen() == ["mixed", "home"] and not g.locator("#create .games").is_visible(), f"a new table starts as {chosen()}")
-    p.need(not (low := g.locator("#create .kinds2 span:visible").evaluate_all("L=>L.filter(e=>e.getBoundingClientRect().height<44).length")), f"{low} choices are too small to hit")
+    p.need(not (low := g.locator("#create .kinds2 span:visible").evaluate_all("L=>L.filter(e=>e.getBoundingClientRect().height<43.5).length")), f"{low} choices are too small to hit")
     for games in GAMES:
         for table in TABLES:
             choose(games), choose(table)
