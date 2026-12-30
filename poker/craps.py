@@ -17,6 +17,7 @@ import copy
 import secrets
 from collections.abc import Collection, Iterator
 from fractions import Fraction
+from functools import cache
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -60,6 +61,7 @@ def edges() -> dict:
     line = Fraction(6, 36) + sum(Fraction(WAYS[n], 36) * beats[n] for n in NUMBERS)
     worth = lambda win, rate: -100 * (win * Fraction(*rate) - (1 - win))  # noqa: E731
 
+    @cache  # without it all 10! orders, 20 seconds at every start of the server
     def made(left: frozenset) -> Fraction:  # all of these before a 7. A total that is not among them changes nothing
         return Fraction(1) if not left else sum(WAYS[n] * made(left - {n}) for n in left) / (6 + sum(WAYS[n] for n in left))
 
