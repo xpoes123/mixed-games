@@ -194,6 +194,8 @@ class Player:
             extra = set(got) - {"status", "title", "host", "watch", "code", "error", "back", "seat", "sides", "only", "done"} | set(got.get("back") or {}) - {"stack", "cents"}
             if got.get("status") == "declined":  # why, and for how long: only to who was declined or removed
                 extra = extra - {"refused"} | set(got.get("refused") or {}) - {"why", "left"}
+            if got.get("status") in ("member", "watching"):  # only with a place at the table: what is seen from there anyway
+                extra = extra - {"hosting", "felt"} | set(got.get("felt") or {}) - {"names", "here", "begun", "game", "called", "blinds", "cents", "used"}
         except Exception:
             return  # the page moved on before the body was read
         if extra:
