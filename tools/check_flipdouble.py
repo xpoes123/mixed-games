@@ -68,16 +68,19 @@ def play(pw, name, out, game, vote=False, of=False, cents=False, scoop=False):
         p.catch_up(); s.now = max(s.now, s.t.next_event(s.now)); s.t.tick(s.now)
     p.push(); h = s.view()["hand"]; need(h.get("double") is True and h["name"].endswith(", double board"), "it has one board")
     held, words = [], []  # what is said at the end
-    for i in range(170):
+    for i in range(320):
         t = msg(); t in words or words.append(t)
         if i in (12, 24, 34, 44, 54): shot(f"5-run{i}")
         if any(x in t.lower() for x in ("top", "left", "bottom", "right")) and t not in held: held.append(t); g.wait_for_timeout(300); shot(f"6-part{len(held)}")
         if g.is_visible(".seat.win") and i > 60 and not s.t.hand: break
         g.wait_for_timeout(100)
-        while s.t.hand and s.t.hand.waiting == "throw" and i > 100: s.now = s.t.next_event(s.now); s.t.tick(s.now); p.push()
+        while s.t.hand and s.t.hand.waiting == "throw" and i > 60: s.now = s.t.next_event(s.now); s.t.tick(s.now); p.push()
     g.wait_for_timeout(400); settled("won"); shot("7-won"); sides = ("left", "right") if game.startswith("tictac") else ("top", "bottom")
     for x in sides: need(any(x in t.lower() for t in held), f"nobody is said to win the {x} board: {held}")
     wins = {w["seat"] for w in s.view()["hand"]["wins"]}; last = msg(); need(("scoop" in last) == (len(wins) == 1), f"at the end it says {last}, winners {len(wins)}"); print(f"     {name} {game}: {held} / {last}", flush=True)
+    if game in ("nlhe", "omahabac"):  # in Hands it is a flip on two boards, and both lie there
+        g.keyboard.press("h"); g.wait_for_timeout(900); text = g.inner_text("#hands"); need("double board" in text.lower() and "flip" in text.lower(), "Hands does not say it"); shot("9-hands")
+        g.keyboard.press("h"); g.wait_for_timeout(400)
     want = {"amount": s.t.history[-1]["each"], "game": s.t.history[-1]["game"], "double": True}
     if s.t.people[s.ids[0]].stack:
         need(g.is_visible(".again"), "no button for the same again"); p.sent.clear(); g.keyboard.press("Shift+F"); g.wait_for_timeout(400)
