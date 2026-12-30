@@ -1,5 +1,5 @@
 """The settings: how the next game is picked (in order, random, dealer's choice) and random games at the table, what the host, a co-host and a player find there, and who hears of phones at the table.
-  ~/code/games/games/venv/bin/python tools/check_settings.py [--out DIR] [--only random|new|roles|phones] [--size WxH]
+  ~/code/games/games/venv/bin/python tools/check_settings.py [--out DIR] [--only random|new|kinds|roles|phones] [--size WxH]
 Get 0 problems, then LOOK at the pictures."""
 import argparse
 import sys
@@ -9,17 +9,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_picks import FIVE, Page  # noqa: E402
 from check_table import Sim  # noqa: E402
 from poker.games import READY  # noqa: E402
-from poker.presets import PRESETS  # noqa: E402
+from poker.presets import GAMES, PRESETS, TABLES  # noqa: E402
+from poker.table import Settings  # noqa: E402
 from playwright.sync_api import sync_playwright  # noqa: E402
 
 FORM = "#set-form"
 ONLY = lambda m: {k: v for k, v in m.items() if k not in ("id", "key", "type")}  # what a page sent
-CUT = """(root)=>[...document.querySelectorAll(root+' :is(.seg span,.sections button,.preset,legend,.btn,.set b,.set>span,.pagehead *,.goback)')].filter(e=>e.checkVisibility()&&(e.scrollWidth>e.clientWidth+1||e.closest('.view')?.scrollWidth>e.closest('.view')?.clientWidth+1)).map(e=>e.textContent)"""
+CUT = """(root)=>[...document.querySelectorAll(root+' :is(.seg span,.sections button,.kinds2 button,.kinds2 span,legend,.btn,.set b,.set>span,.pagehead *,.goback)')].filter(e=>e.checkVisibility()&&(e.scrollWidth>e.clientWidth+1||e.closest('.view')?.scrollWidth>e.closest('.view')?.clientWidth+1)).map(e=>e.textContent)"""
 
 
 def gameshort(t):
     """The name of the game as the felt has it, as far as it is the same on every screen."""
-    return {"nlhe": "HOLD'EM", "sohe": "SOHE", "sobacc": "SOHE OMAHABAC", "sojack": "SOHE OMAHAJACK", "sodraw": "SOHE DRAWMAHA", "sodrawbacc": "SOHE DRAWMABACC", "tictac": "TIC TAC", "pass49": "PASS 49", "auctionplo": "AUCTION PLO", "tictacbacc": "TIC TAC BACC", "plo": "PLO", "plo5": "PLO", "plo6": "PLO", "drawmaha49": "49", "pass49": "49", "auctionplo": "AUCTION", "auctionbacc": "AUCTION"}.get(g := t.games[t.game_index], g.upper())
+    return {"nlhe": "HOLD'EM", "sohe": "SOHE", "sobacc": "SOHE OMAHABAC", "sojack": "SOHE OMAHAJACK", "sodraw": "SOHE DRAWMAHA", "sodrawbacc": "SOHE DRAWMABACC", "tictac": "TIC TAC", "pass49": "PASS 49", "auctionplo": "AUCTION PLO", "tictacbacc": "TIC TAC", "plo": "PLO", "plo5": "PLO", "plo6": "PLO", "drawmaha49": "49", "pass49": "49", "auctionplo": "AUCTION", "auctionbacc": "AUCTION", "bigo": "BIG O", "plo8": "HI-LO", "teamplo": "TEAM"}.get(g := t.games[t.game_index], g.upper())
 
 
 def random_games(pw, size, out):
@@ -131,28 +132,53 @@ def new_table(pw, size, out):
     ctx.route("**/*", p._file)
     ctx.route("**/api/tables", lambda r: (posted.append(r.request.post_data_json), r.fulfill(json={"code": "x" * 16})))
     g.goto("http://table.test/")
-    g.wait_for_selector("#create [name=kind]:checked", state="attached")
-    p.need(g.locator("#create [name=kind]:checked").input_value() == "home" and not g.locator("#create .games").is_visible(), "a new table does not start as Home game")
-    p.shot("new-kinds")
-    for v in ("simple", "all"):
-        g.locator(f"#create label:has([name=kind][value={v}])").click()
-        p.need(PRESETS[v]["says"] in g.locator("#create .kinds").inner_text(), f"{v}: no line that says what it is")
+    g.wait_for_selector("#create .kinds2 :checked", state="attached")
+    chosen = lambda: g.locator("#create .kinds2 :checked").evaluate_all("L=>L.map(e=>e.value)")
+    rows = lambda: g.locator("#create .kinds > .block .set:visible > b").all_inner_texts()
+    choose = lambda v: g.locator(f"#create .kinds2 label:has([value={v}])").click()
+    p.need(chosen() == ["mixed", "home"] and not g.locator("#create .games").is_visible(), f"a new table starts as {chosen()}")
+    p.need(not (low := g.locator("#create .kinds2 span:visible").evaluate_all("L=>L.filter(e=>e.getBoundingClientRect().height<44).length")), f"{low} choices are too small to hit")
+    for games in GAMES:
+        for table in TABLES:
+            choose(games), choose(table)
+            p.need(chosen() == [games, table] and rows() == ["Games"] * (games == "mixed") + ["Also on"] * (table == "home"), f"{games} {table}: {chosen()}, {rows()}")
+            p.need(not (cut := g.evaluate(CUT, "#create")), f"{games} {table}: cut off: {cut}")
+            p.shot(f"new-{games}-{table}")
+    fill = lambda: [g.locator(f"#create [name={k}]").fill(v) for k, v in (("title", "Friday"), ("name", "Maya"), ("pin", "135790"))]
+    # Just Hold'em, and nobody has seen Advanced. The next table starts as this one.
+    choose("holdem"), choose("normal"), fill()
+    g.locator("#create button:not([type=button])").last.click()
+    g.wait_for_timeout(400)
+    want = PRESETS["holdem_normal"]["settings"]
+    p.need(posted and {k: posted[0].get(k) for k in want} == want and posted[0]["act_seconds"] == 30, f"the new table is {posted}")
+    g.goto("http://table.test/")
+    g.wait_for_selector("#create .kinds2 :checked", state="attached")
+    p.need(chosen() == ["holdem", "normal"], f"the next one starts as {chosen()}")
+    # A home game with something of one's own: Custom, still seen with Advanced shut, and one press goes back.
+    choose("mixed"), choose("home")
+    g.locator("#create .kinds > .block .set", has_text="Also on").click()
+    g.locator("#create .set", has_text="Straddles").click()
     g.locator("#create .advanced > summary").click()
-    name = lambda x: g.locator("#create").get_by_text(x, exact=True)
+    p.need(chosen() == ["mixed", ""] and "Custom" in g.locator("#create .kinds2").inner_text(), f"with straddles it is {chosen()}")
+    p.shot("new-custom")
+    choose("normal")
+    p.need(chosen() == ["mixed", "normal"] and rows() == ["Games"], f"back to Normal: {chosen()}, {rows()}")
+    choose("home")
+    posted.clear()
+    g.locator("#create .advanced > summary").click()
+    name = lambda x: g.locator("#create .advanced").get_by_text(x, exact=True)
     p.need(not g.get_by_label("Hands before the game changes").count(), "a field too many")
-    for x in ("PLO", "Omaha", "SOHE"):
-        if name(x).count(): name(x).first.click()
+    name("All games").click()
     name("Random").click()
     name("Random").scroll_into_view_if_needed()
     p.need("A random game every hand" in g.locator("#create").inner_text(), "no word about random")
     p.need(not (cut := g.evaluate(CUT, "#create")), f"cut off: {cut}")
     p.shot("new")
-    for k, v in (("title", "Friday"), ("name", "Maya"), ("pin", "135790")):
-        g.locator(f"#create [name={k}]").fill(v)
+    fill()
     g.locator("#create button:not([type=button])").last.click()
     g.wait_for_timeout(400)
-    want = {"choice": "random", "draw": "game", "even": False, "rotate_every": 1, "house": False, "straddle": True, "flips": True}
-    p.need(posted and {k: posted[0].get(k) for k in want} == want and len(posted[0]["games"]) > 1, f"the new table is {posted}")
+    want = {"choice": "random", "draw": "game", "even": False, "rotate_every": 1, "house": False, "straddle": False, "flips": True}
+    p.need(posted and {k: posted[0].get(k) for k in want} == want and len(posted[0]["games"]) == len(READY), f"the new table is {posted}")
     late = []  # the list of presets comes late: what was set by hand by then stays
     ctx.route("**/api/presets", lambda r: late.append(r))
     g.goto("http://table.test/")
@@ -162,54 +188,143 @@ def new_table(pw, size, out):
         if late: break
         g.wait_for_timeout(50)
     p._file(late[0])
-    g.wait_for_selector("#create [name=kind]", state="attached")
-    p.need(name("Random").locator("xpath=ancestor::label").locator("input").is_checked() and not g.locator("#create [name=kind]:checked").count(), "a late list of presets throws away what was set")
+    g.wait_for_selector("#create .kinds2 input", state="attached")
+    p.need(name("Random").locator("xpath=ancestor::label").locator("input").is_checked() and chosen()[0] == "mixed", "a late list of presets throws away what was set")
+    # What the start page uses to begin with the settings of the last table: they come back as they were, own games and all, and a press leaves them.
+    got = g.evaluate("""async ([mine]) => {
+      const { presetPick } = await import("/static/presets.js"), { gamesForm } = await import("/static/panel.js"), { el } = await import("/static/panel.js");
+      const kind = presetPick(gamesForm("x-", el("input", { value: "10" })), () => kind.tidy()); kind.load(mine); await kind.ready; kind.tidy();
+      const out = { same: kind.settings, id: kind.id, called: kind.called ?? null, lines: kind.lines.innerText || kind.lines.textContent, wrong: kind.wrong };
+      kind.set("plo_normal"); return { ...out, plo: kind.settings, name: kind.called, home: (kind.set("mixed_home"), kind.called), none: kind.lines.hidden };
+    }""", [mine := {**PRESETS["mixed_home"]["settings"], "games": ["plo", "h2-9", "nlhe"], "straddle": True, "bounty_card": 20, "act_seconds": 45, "rotate_every": 3, "run_twice": "off", "choice": "orbit", "bomb": 7.5}])
+    p.need(got["same"] == mine and not got["id"] and got["called"] is None and not got["wrong"], f"last time's settings come back as {got}")
+    p.need({k: got["plo"][k] for k in PRESETS["plo_normal"]["settings"]} == PRESETS["plo_normal"]["settings"] and got["name"] == "PLO" and got["home"] == "Mixed games, home game", f"after a press: {got}")
     p.errs = [e for e in p.errs if "WebSocket" not in e]
     return p.end()
 
 
-def kinds(p, view):
-    """Simple, Home game, Everything: the first thing the host sees, done in two presses, and it says what it changes."""
-    g, t = p.g, p.sim.t
-    row, on = g.locator("#set-host .preset"), lambda: g.locator("#set-host .preset[aria-checked=true]").all_inner_texts()
-    head = lambda: g.locator("#set-host h3").first.inner_text()
-    p.need(row.count() == 3 and not on() and "Custom" in head() and not g.locator("#set-host .advanced").evaluate("e=>e.open"), f"at first {row.count()} kinds, {on()}, {head()!r}")
-    was = t._settings()
-    view("kinds-custom")
-    for name, id in (("Home game", "home"), ("Everything", "all"), ("Simple", "simple")):
-        before, n = t._settings(), len(p.sent)
-        row.filter(has_text=PRESETS[id]["name"]).click()
-        d = g.locator("dialog[open]")
-        p.need(len(p.sent) == n and d.locator(".changes div").count() > 0, f"{name}: no word about what changes")
-        p.need(not (cut := g.evaluate(CUT, "dialog[open]")), f"{name}: cut off: {cut}")
-        p.shot(f"kinds-ask-{id}")
-        d.get_by_role("button", name=f"Use {name}").click()
-        g.wait_for_timeout(300)
-        now, want = {**t._settings(), **t.new_settings}, PRESETS[id]["settings"]
-        p.need(len(p.sent) == n + 1 and set(ONLY(p.sent[-1])) <= set(want) and on() == [name] and "Custom" not in head(), f"{name}: sends {p.sent[n:]}, then {on()}, {head()!r}")
-        p.need(all(now[k] == want[k] or k == "bomb" for k in want) and all(now[k] == before[k] for k in before if k not in want), f"{name}: the table has {now}")
-    view("kinds-simple")
-    t.command(t.host, {"type": "settings", "games": ["plo", "plo5"]}, p.sim.now)  # another list of games with the same extras
-    p.push()
-    g.wait_for_timeout(200)
-    p.need(on() == ["Simple"] and "Custom" not in head(), f"two other games, and it reads {on()} {head()!r}")
-    row.filter(has_text=PRESETS["simple"]["name"]).click()
-    p.need(g.locator("dialog[open] dt").all_inner_texts() == ["Games tonight"], "no way back to its own games")
-    g.locator("dialog[open]").get_by_role("button", name="Use Simple").click()
-    g.wait_for_timeout(300)
-    n = len(p.sent)
-    row.filter(has_text=PRESETS["simple"]["name"]).click()
-    p.need(len(p.sent) == n and not g.locator("dialog[open]").count(), "the one it is asks or sends again")
-    p.setting()
+# Every setting: the line it has, what is on its page (for a switch or a menu the line is all), and what must be on for it to mean anything.
+AT = {"title": ("Table name", "Table name"), "stakes": ("Blinds", "Big blind"), "games": ("Games tonight", None), "names": ("Games tonight", None), "build": ("Build a game", ""), "rotate_every": ("Next game", "Hands before the game changes", {"games": ["nlhe", "plo"], "choice": "random"}), "run_twice": ("Run it twice", ""), "roll": ("Roll for the last call", ""), "peel": ("Peel cards", ""),
+      "choice": ("Next game", "Random"), "draw": ("Next game", "What is drawn", {"choice": "random"}), "even": ("Next game", "All games equally often", {"choice": "random"}), "act_seconds": ("Time to act", "Time to act"), "pick_seconds": ("Time to act", "Time to pick the game", {"games": ["nlhe", "plo"], "choice": "hand"}), "bank_seconds": ("Time to act", "Time bank"), "bank_hands": ("Time to act", "Full again after"),
+      "bomb": ("Bomb pots", "Bomb pots", {"games": ["nlhe", "plo"], "choice": "hand"}), "bomb_dice": ("Dice bombs", "", {"games": ["nlhe", "plo"], "choice": "hand", "bomb": 5}), "double": ("Double board", ""), "straddle": ("Straddles", ""), "house": ("Blackjack and baccarat", "", {"games": ["nlhe", "plo"], "choice": "hand"}),
+      "house_wait": ("Bank again for the same player", "", {"games": ["nlhe", "plo"], "choice": "hand", "house": True}), "side_bets": ("The bank may allow side bets", "", {"games": ["nlhe", "plo"], "choice": "hand", "house": True}), "ofc": ("Open-face Chinese", ""), "ofc_point": ("What a point is worth", "A point is worth", {"ofc": "only"}), "ofc_jokers": ("Two jokers in open-face", "", {"ofc": "only"}),
+      "bounty_card": ("Extras", "Bounty card"), "hot_streak": ("Extras", "Hot streak"), "red_black": ("Extras", "Red or black"), "red_black_amount": ("Extras", "For a pick", {"red_black": True}), "side": ("Extras", "Squid"), "side_amount": ("Extras", "Per squid", {"side": "squid", "side_amount": 20}), "squids": ("Extras", "Squids in a round", {"side": "squid", "side_amount": 20}), "flips": ("Extras", "Flips"),
+      "throws": ("Emotes, pictures, throwing things", ""), "watch": ("Let people watch", ""), "openface": ("Challenges to open-face beside the game", ""), "craps": ("Craps beside the game", ""), "rake": ("Rake", "Rake"), "rake_cap": ("Rake", "Most for one hand", {"rake": 5}), "sweat": ("Show cards to who has folded", ""), "pay_to_see": ("Pay to see cards", ""), "credit": ("Credit line", "Credit line"),
+      "buy_min": ("Buy-in", "Minimum"), "buy_max": ("Buy-in", "Maximum"), "match": ("Buy-in", "Match"), "cents": ("Blinds", "Small blind")}
+BASIC = ["Blinds", "Buy-in", "Time to act"]
+SHOWN = {"holdem_normal": [], "mixed_normal": ["Games tonight", "Next game"], "holdem_home": ["Extras", "Challenges to open-face beside the game", "Peel cards", "Roll for the last call", "Pay to see cards"],
+         "mixed_home": ["Games tonight", "Next game", "Extras", "Bomb pots", "Dice bombs", "Double board", "Blackjack and baccarat", "Challenges to open-face beside the game", "Build a game", "Peel cards", "Roll for the last call", "Pay to see cards"]}
+SHOWN |= {"plo_normal": SHOWN["holdem_normal"], "plo_home": SHOWN["holdem_home"]}
+
+
+def kinds(pw, size, out):
+    """Hold'em, PLO, Mixed games; Normal, Home game: what a press says it changes and sends, which lines are there then, Custom and the way back, and that every setting can be reached at every kind."""
+    p = Page(pw, size, out, int(size.split("x")[0]) < 1000)
+    g = p.g
+    s = p.sim = Sim(4, sides={**PRESETS["holdem_normal"]["settings"], "rotate_every": 1})
+    t = s.t
+    p.still(s.view())
+    on = lambda: g.locator("#set-host .kinds2 [aria-checked=true]").all_inner_texts()
+    lines = lambda: g.locator("#set-host .set:visible > b").evaluate_all("L=>L.map(b=>b.firstChild.textContent)")
+    choice = lambda words: g.locator("#set-host .kinds2").get_by_text(words, exact=True)
+    set_ = lambda name: g.locator("#set-host .set:visible", has=g.locator("b", has_text=name)).first
+    asked, now = g.locator("dialog[open]"), lambda: {**t._settings(), **t.new_settings}
+    named = lambda id: [GAMES[id.split("_")[0]][0], TABLES[id.split("_")[1]]]
+    advanced = lambda yes: g.locator("#set-host .advanced").evaluate("(e,on)=>{if(e.open!==on)e.querySelector('summary').click()}", yes)
+
+    def host(**f):
+        t.command(t.host, {"type": "settings", **f}, s.now); p.push(); g.wait_for_timeout(120)
+
+    def again():
+        g.keyboard.press("Escape"); g.wait_for_timeout(300); g.keyboard.press("s"); g.wait_for_timeout(400)
+
+    g.keyboard.press("s")
+    g.wait_for_timeout(400)
+    for id in ("holdem_home", "mixed_home", "plo_home", "plo_normal", "mixed_normal", "holdem_normal"):
+        before = now()
+        for words in named(id):
+            n, was, had = len(p.sent), now(), on()
+            choice(words).click()
+            g.wait_for_timeout(150)
+            if words in had:
+                p.need(len(p.sent) == n and not asked.count(), f"{id}: {words}, which it is, asks or sends again")
+                continue
+            p.need(len(p.sent) == n and asked.locator(".changes div").count() > 0, f"{id}: no word about what {words} changes")
+            p.need(not (cut := g.evaluate(CUT, "dialog[open]")), f"{id}: cut off: {cut}")
+            if id == "mixed_home" and words == "Mixed games": p.fits("dialog[open]", 3, "kinds-ask")
+            asked.get_by_role("button", name=f"Use {words}").click()
+            g.wait_for_timeout(300)
+            p.need(len(p.sent) == n + 1 and all(was[k] != v for k, v in ONLY(p.sent[-1]).items()), f"{id}: {words} sends {p.sent[n:]}")
+        want = PRESETS[id]["settings"]
+        p.need(all(now()[k] == want[k] for k in want) and all(now()[k] == before[k] for k in before if k not in want), f"{id}: the table has {now()}")
+        p.need(on() == named(id) and lines() == BASIC + SHOWN[id], f"{id}: it reads {on()} and shows {lines()}")
+        p.need(not (cut := g.evaluate(CUT, "#panel")), f"{id}: cut off: {cut}")
+        g.locator("#view-settings").evaluate("e=>{e.scrollTop=0}")
+        p.shot(f"kinds-{id}")
+        advanced(True)
+        g.wait_for_timeout(150)
+        p.need(lines()[:3] == BASIC and len(set(lines())) == len(lines()) and set(SHOWN[id]) < set(lines()), f"{id}: with Advanced open {lines()}")
+        advanced(False)
+        g.wait_for_timeout(100)
+        p.need(lines() == BASIC + SHOWN[id], f"{id}: Advanced shut again, and {lines()}")
+    p.told = {id: 3 + len(x) for id, x in SHOWN.items()}
+    # By hand: it says Custom, the line is there without Advanced, stays while one looks at it, and one press goes back.
+    advanced(True)
     p.switch("Straddles").click()
     g.wait_for_timeout(200)
-    p.need(not on() and "Custom" in head(), "one switch, and it is still called Simple")
-    row.first.click()
-    p.need(g.locator("dialog[open] .changes div").all_inner_texts() == ["Straddles\nOn Off"], f"the way back: {g.locator('dialog[open] .changes div').all_inner_texts()}")
+    advanced(False)
+    g.wait_for_timeout(100)
+    p.need(on() == ["Hold'em", "Custom"] and lines() == [*BASIC, "Straddles"], f"straddles by hand: {on()} {lines()}")
+    p.shot("kinds-custom")
+    choice("PLO").click()
+    p.need(asked.locator("dt").all_inner_texts() == ["Games tonight"], "another game would change more than the game")
     g.keyboard.press("Escape")
-    t.command(t.host, {"type": "settings", "games": list(READY), "choice": "hand", "house": True, "bomb": 5, "double": True, "straddle": True, "flips": True, "run_twice": was["run_twice"], "roll": was["roll"]}, p.sim.now)
-    p.push()
+    g.wait_for_timeout(300)
+    choice("Normal").click()
+    p.need(asked.locator(".changes div").all_inner_texts() == ["Straddles\nOn Off"], f"the way back: {asked.locator('.changes div').all_inner_texts()}")
+    g.keyboard.press("Escape")
+    g.wait_for_timeout(300)
+    p.switch("Straddles").click()
     g.wait_for_timeout(200)
+    p.need(on() == ["Hold'em", "Normal"] and lines() == [*BASIC, "Straddles"], f"switched off again: {on()} {lines()}")
+    again()
+    p.need(lines() == BASIC, f"opened again: {lines()}")
+    choice("Hold'em").click()
+    host(rake=5, credit=1000, games=["sohe"])
+    p.need(on() == ["Mixed games", "Normal"] and lines() == [*BASIC, "Games tonight", "Credit line", "Rake"], f"set elsewhere: {on()} {lines()}")
+    # Its own list of games stays with the other table, and "Mixed games" brings back the usual ones.
+    choice("Home game").click()
+    p.need("Games tonight" not in asked.locator("dt").all_inner_texts(), "a list of the host's own is taken away")
+    g.keyboard.press("Escape")
+    g.wait_for_timeout(300)
+    choice("Mixed games").click()
+    p.need(asked.locator("dt").all_inner_texts() == ["Games tonight"], "no way back to the usual games")
+    g.keyboard.press("Escape")
+    g.wait_for_timeout(300)
+    # Custom leads to what it is made of.
+    host(rake=0, credit=0, craps=True)
+    choice("Custom").click()
+    g.wait_for_timeout(200)
+    p.need(g.locator("#set-host .advanced").evaluate("e=>e.open"), "Custom does not open Advanced")
+    # Every setting, at every kind.
+    p.need(set(AT) == {k for k, f in Settings.model_fields.items() if not f.exclude}, f"settings without a place: {set(AT) ^ {k for k, f in Settings.model_fields.items() if not f.exclude}}")
+    plain = {**PRESETS["holdem_normal"]["settings"], "rotate_every": 1, "draw": "game", "rake": 0}
+    for id in PRESETS:
+        last = None
+        for key, (line, field, *needs) in sorted(AT.items(), key=lambda x: str(x[1][2:])):
+            if needs != last:
+                host(**{**plain, **PRESETS[id]["settings"], **(needs[0] if needs else {})})
+                last = needs
+            row = set_(line)
+            p.need(row.count() and not row.evaluate("e=>e.matches('.barred')"), f"{id}: {key} cannot be reached: {lines()}")
+            if field and row.count():
+                row.click()
+                g.wait_for_timeout(60)
+                p.need(field in g.locator(FORM).inner_text() or g.locator(FORM).get_by_label(field).first.is_visible(), f"{id}: {line} has no {field} for {key}")
+                g.locator("#view-settings .goback").click()
+                g.wait_for_timeout(40)
+    print(size, "lines at each kind:", p.told, flush=True)
+    return p.end()
 
 
 def roles(pw, size, out):
@@ -222,7 +337,7 @@ def roles(pw, size, out):
     seen = lambda name: g.locator("#view-settings").get_by_role("button", name=name, exact=True).is_visible()
     text = lambda: g.locator("#view-settings").inner_text()
     tab = lambda name: (g.locator("#panel .sections").get_by_role("tab", name=name).click(), g.wait_for_timeout(150))
-    lines = lambda: g.locator("#view-settings .set:not(.preset):visible > b").evaluate_all("L=>L.map(b=>b.firstChild.textContent)")
+    lines = lambda: g.locator("#view-settings .set:visible > b").evaluate_all("L=>L.map(b=>b.firstChild.textContent)")
     value = lambda name: g.locator("#set-host button.go", has_text=name).first.inner_text().split("\n")
 
     def view(name):
@@ -240,15 +355,14 @@ def roles(pw, size, out):
     tells = ["Notice when it is your turn"] if g.evaluate("typeof Notification==='function'&&!/Android/.test(navigator.userAgent)&&Notification.permission!=='denied'") else []
     MINE = ["Your next game", "Straddle when I can", "Top up by itself", "Sit out from the next hand", "Appearance", "Amounts in big blinds", "Bet buttons", "When all in, show", *(["Buttons for the left hand"] if p.w < 900 else []), "Messages and emotes at the seats", "Things people throw",
             *(["Keys"] if p.w >= 900 else []), "Sound", "Volume", "Emote sounds", "Your picture", *tells, "Move to another device", "Change your PIN", "What\u2019s new", "Leave table", "Share how I use the page"]
-    HOST = ["Games tonight", "Blinds", "Time to act", "Extras", "Buy-in", "Credit line", "Rake", "Build a game", "Next game", "Bomb pots", "Dice bombs", "Double board", "Straddles", "Blackjack and baccarat", "Bank again for the same player", "The bank may allow side bets", "Open-face Chinese", "Challenges to open-face beside the game", "Craps beside the game", "Run it twice", "Peel cards", "Roll for the last call",
+    HOST = ["Blinds", "Buy-in", "Time to act", "Games tonight", "Extras", "Credit line", "Rake", "Build a game", "Next game", "Bomb pots", "Dice bombs", "Double board", "Straddles", "Blackjack and baccarat", "Bank again for the same player", "The bank may allow side bets", "Open-face Chinese", "Challenges to open-face beside the game", "Craps beside the game", "Run it twice", "Peel cards", "Roll for the last call",
             "Show cards to who has folded", "Pay to see cards", "Table name", "Lock the table", "Let people watch", "Emotes, pictures, throwing things"]
     g.keyboard.press("s")
     g.wait_for_timeout(400)
-    kinds(p, view)
     p.setting()
     p.need(tabs() == ["You", "Host"] and lines() == HOST and seen("Pause after this hand") and seen("Last round"), f"the host has {tabs()} {lines()}")
     view("host")
-    for i, name in enumerate(("Buy-in and chips", "The deal", "Table and people")):
+    for i, name in enumerate(("Chips", "The deal", "Table and people")):
         g.locator("#set-host h3").get_by_text(name, exact=True).evaluate("e=>e.scrollIntoView({block:'start'})")
         p.shot(f"host-{i + 1}")
     tab("You")  # I am being asked for the game right now, so there is no next one to pick
@@ -453,7 +567,7 @@ def phones(pw, size, out):
     return p.end()
 
 
-PARTS = {"random": random_games, "new": new_table, "roles": roles, "phones": phones}
+PARTS = {"random": random_games, "new": new_table, "kinds": kinds, "roles": roles, "phones": phones}
 
 
 def main():

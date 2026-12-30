@@ -26,7 +26,7 @@ from playwright.sync_api import sync_playwright  # noqa: E402
 from poker.engine import Hand  # noqa: E402
 from poker.games import BOARD, DOUBLE, GAMES, ONCE, READY, SPLITS, game as game_of  # noqa: E402
 from poker.hands import BaccHand, BlackjackHand, FewPointsHand, HoldemTwoHand, Line4Hand, LineBaccHand, LineHand, OwnHighHand, PointsHand, halves, hand_type  # noqa: E402
-from poker.presets import OFF, PRESETS  # noqa: E402
+from poker.presets import LIST  # noqa: E402
 from poker.table import Clock, NewTable, Refused, SeatRequest, Table, digest, parse  # noqa: E402
 
 sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "tests")]
@@ -147,7 +147,7 @@ class Browser:
     def _file(self, route):
         path = route.request.url.split("table.test", 1)[-1].split("?")[0]
         if path == "/api/presets":
-            return route.fulfill(json={"presets": PRESETS, "off": OFF})
+            return route.fulfill(json=LIST)
         if path.startswith("/api/"):
             return route.fulfill(json={"status": self.status, "title": "Friday", "host": "Maya", "watch": True, **self.more})
         f = ROOT / "poker/static" / (path.removeprefix("/static/") if path.startswith("/static/") else "index.html")

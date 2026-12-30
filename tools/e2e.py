@@ -384,7 +384,7 @@ async def join(w: World) -> str:
     await p.locator("#create").get_by_label("Your name", exact=True).fill("Maya")
     await p.locator("#create").get_by_label("Table name").fill("Friday")
     await p.locator("#create").get_by_label("6-digit PIN").fill("135790")
-    await p.locator("#create").get_by_text("Simple", exact=True).click()
+    await p.locator("#create").get_by_text("Normal", exact=True).click()
     await p.locator("#create button.white").click()
     await p.wait_for_url("**/t/*")
     w.code = p.url.rsplit("/", 1)[1]

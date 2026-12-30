@@ -1,29 +1,35 @@
 """What the lines of the host's settings say (static/lines.js), and that a page sends only what was changed on it."""
 import json
+import random
 import subprocess
 from pathlib import Path
 
-from poker.presets import OFF, PRESETS
+from poker.games import DOUBLE, READY
+from poker.presets import LIST, OFF, PRESETS
+from poker.table import Settings
 from test_flip_roll import send, view
 from test_table import host, make
 
 STATIC = Path(__file__).parents[1] / "poker" / "static"
 ASK = """
-import { changed, coming, presetOf, says, turns, waits } from "file://%s/lines.js";
+import { changed, coming, kindOf, LINES, pressed, relevant, says, waits } from "file://%s/lines.js";
+import { extras } from "file://%s/extras.js";
 import { setCents } from "file://%s/money.js";
 import { readFileSync } from "node:fs";
 const { states, changes, data, tables } = JSON.parse(readFileSync(0, "utf8"));
 console.log(JSON.stringify({
   says: states.map((s) => { setCents(s.table.cents); return says(coming(s), 21, (id) => id.toUpperCase()); }),
   waits: states.map((s) => ["stakes", "straddle", "title"].filter((k) => waits(s, [k]))),
-  kinds: tables.map((t) => [presetOf(data, t) ?? null, Object.fromEntries(Object.keys(data.presets).map((id) => [id, turns(data, id, t)]))]),
+  kinds: tables.map((t) => { const { games, table = null, near, differs } = kindOf(data, t); return { games, table, near, lines: relevant(t, differs), on: extras(t).map((x) => x.key),
+    press: Object.fromEntries([...Object.keys(data.games).map((x) => [x, pressed(data, t, { games: x })]), ...Object.keys(data.tables).map((x) => [x, pressed(data, t, { table: x })])]) }; }),
+  all: LINES,
   sent: changes.map(([a, b, keys]) => changed(a, b, keys)),
 }));
-""" % (STATIC, STATIC)
+""" % (STATIC, STATIC, STATIC)
 
 
 def ask(states=(), changes=(), tables=()):
-    p = subprocess.run(["node", "--input-type=module", "-e", ASK], input=json.dumps({"states": list(states), "changes": list(changes), "tables": list(tables), "data": {"presets": PRESETS, "off": OFF}}), capture_output=True, text=True, timeout=60)
+    p = subprocess.run(["node", "--input-type=module", "-e", ASK], input=json.dumps({"states": list(states), "changes": list(changes), "tables": list(tables), "data": LIST}), capture_output=True, text=True, timeout=60)
     assert p.returncode == 0, p.stderr[-2000:]
     return json.loads(p.stdout)
 
@@ -61,14 +67,86 @@ def test_a_page_sends_what_was_changed_and_two_pages_do_not_undo_each_other():
     assert t.new_settings["stakes"]["big_blind"] == 500 and t.new_settings["hot_streak"] == 50
 
 
-def test_a_preset_changes_only_what_differs_and_keeps_the_hosts_amounts():
-    home = {**make(3)._settings(), **PRESETS["home"]["settings"]}
-    more = [home, {**home, "bomb": 12.5, "choice": "orbit", "games": ["plo"]}, {**home, "flips": False}, {**home, "side": "squid", "side_amount": 100, "straddle": True, "side_bets": True}]
-    same, own, off, squid = ask(tables=more)["kinds"]
-    assert same[0] == "home" and same[1]["home"] == {} and set(same[1]["all"]) == {"games", "straddle", "side_bets"}
-    assert own[0] == "home" and own[1]["home"] == {"games": PRESETS["home"]["settings"]["games"]}  # 12.5 big blinds and once around are the host's own
-    assert off[0] is None and off[1]["home"] == {"flips": True}
-    assert squid[0] == "all" and "side" not in squid[1]["all"] and squid[1]["home"] == {"side": "off", "straddle": False, "side_bets": False}  # Everything ends no side game
-    for t in more:
-        for id, turn in ask(tables=[t])["kinds"][0][1].items():
-            assert ask(tables=[{**t, **turn}])["kinds"][0][0] == id
+BASE = {k: v for k, v in make(3)._settings().items()}
+KIND = {id: {**BASE, **p["settings"]} for id, p in PRESETS.items()}
+# At tables from before: the three there were until 29 December.
+_SOME = {"throws": True, "sweat": True, "run_twice": "ask", "match": True, "ofc": "off", "craps": False, "side": "off", "bounty_card": 0, "hot_streak": 0}
+_HOME = {**_SOME, "games": ["nlhe", "pineapple", "plo", "plo5", "plo6", "sohe", "tictac", "drawmaha", "omahabac", "omahajack", "drawmabacc", "drawmajack"], "choice": "hand", "bomb": 5, "bomb_dice": "both", "double": True, "house": True, "side_bets": False, "build": "host",
+         "flips": True, "openface": True, "roll": "ask", "peel": "big", "pay_to_see": True, "straddle": False, "red_black": True}
+OLD = {"simple": {**_SOME, "games": ["nlhe", "pineapple", "plo"], "choice": "off", "bomb": 0, "bomb_dice": "off", "double": False, "house": False, "side_bets": False, "build": "off", "flips": False, "openface": False, "roll": "off", "peel": "off", "pay_to_see": False, "straddle": False, "red_black": False},
+       "home": _HOME, "all": {**_HOME, "games": list(READY), "side_bets": True, "straddle": True}}
+
+
+def kinds(*tables):
+    return ask(tables=tables)["kinds"]
+
+
+def pair(k):
+    return k["games"], k["table"]
+
+
+def test_a_table_from_before_is_shown_as_its_pair_or_as_custom():
+    simple, home, everything, only, one = kinds(*[{**BASE, **OLD[x]} for x in OLD], {**BASE, **OLD["simple"], "games": ["nlhe"]}, {**BASE, **OLD["home"], "games": ["nlhe"]})
+    assert pair(simple) == ("mixed", "normal") and pair(home) == ("mixed", "home") and pair(everything) == ("mixed", None) and pair(only) == ("holdem", "normal") and pair(one) == ("holdem", None)
+    assert simple["press"]["normal"] == {} and home["press"]["home"] == {} and everything["press"]["home"] == {"side_bets": False, "straddle": False}  # its own list of games stays
+
+
+def test_every_press_leads_there_and_changes_nothing_else():
+    ids = list(KIND)
+    for id, k in zip(ids, kinds(*KIND.values())):
+        assert "_".join(pair(k)) == id
+        for press, change in k["press"].items():
+            want = [press, k["table"]] if press in LIST["games"] else [k["games"], press]
+            after = {**KIND[id], **change}
+            assert after == KIND["_".join(want)] and all(KIND[id][key] != change[key] for key in change), (id, press)
+
+
+def test_what_the_host_chose_stays():
+    home, normal = KIND["mixed_home"], KIND["holdem_normal"]
+    own, off, flips, alone = kinds({**home, "bomb": 12.5, "choice": "orbit", "games": ["plo", "sohe"]}, {**home, "flips": False}, {**normal, "flips": True, "side": "squid", "side_amount": 100}, {**home, "games": ["sohe"]})
+    assert pair(own) == ("mixed", "home") and own["press"]["home"] == {}  # 12.5 big blinds, once around and the list are the host's own
+    assert own["press"]["mixed"] == {"games": home["games"]} and "games" not in own["press"]["normal"] and own["press"]["holdem"]["choice"] == "off" and own["press"]["holdem"]["bomb"] == 0
+    assert pair(off) == ("mixed", None) and off["near"] == "home" and off["press"]["home"] == {"flips": True} and "flips" not in off["press"]["plo"]
+    assert pair(flips) == ("holdem", None) and flips["press"]["normal"] == {"flips": False, "side": "off"} and flips["press"]["plo"] == {"games": ["plo"]}
+    assert flips["lines"] == ["extras"] and "extras" in off["lines"] and pair(alone) == ("mixed", "home") and "games" in alone["lines"]
+
+
+def test_what_shows_at_each_kind():
+    got = {id: k["lines"] for id, k in zip(KIND, kinds(*KIND.values()))}
+    assert got["holdem_normal"] == got["plo_normal"] == [] and got["mixed_normal"] == ["games", "who"]
+    assert got["holdem_home"] == got["plo_home"] == ["extras", "openface", "peel", "roll", "pay_to_see"]
+    assert got["mixed_home"] == ["games", "who", "extras", "bomb", "bomb_dice", "double", "house", "openface", "build", "peel", "roll", "pay_to_see"]
+
+
+ANY = {"games": None, "choice": ["off", "random", "hand", "orbit"], "draw": ["game", "all", "bombs"], "bomb": [0, 5, 7.5], "bomb_dice": ["off", "both", "pay", "cards"], "double": [False, True], "house": [False, True], "side_bets": [False, True], "straddle": [False, True],
+       "ofc": ["off", "on", "only"], "ofc_jokers": [False, True], "build": ["off", "host", "all"], "side": ["off", "stand", "squid"], "side_amount": [5], "bounty_card": [0, 20], "hot_streak": [0, 20], "red_black": [False, True], "flips": [False, True], "openface": [False, True], "craps": [False, True],
+       "roll": ["off", "ask"], "peel": ["off", "big", "any"], "pay_to_see": [False, True], "run_twice": ["off", "ask"], "sweat": [False, True], "throws": [False, True], "rake": [0, 5], "credit": [0, 5000], "locked": [False, True], "match": [False, True]}
+# Where each thing that extras.js says is on has its line.
+LINE = {"side": "extras", "bounty_card": "extras", "hot_streak": "extras", "red_black": "extras", "flips": "extras"}
+
+
+def test_nothing_that_is_on_is_hidden():
+    """Any settings at all, a thousand times. The other witness is extras.js, which tells the players what is on."""
+    rnd, tables = random.Random(29), []
+    for _ in range(1000):
+        few = rnd.random() < .5  # one or two things by hand at a kind of table, or anything
+        t = {**rnd.choice(list(KIND.values()))} if few else {**BASE}
+        for k in rnd.sample(list(ANY), 2) if few else ANY:
+            t[k] = rnd.sample(READY, rnd.choice([1, 1, 2, 5])) if k == "games" else rnd.choice(ANY[k])
+        tables.append(t)
+    for t, k in zip(tables, kinds(*tables)):
+        lines = set(k["lines"])
+        assert {LINE.get(x, x) for x in k["on"]} <= lines, (t, k)
+        assert all((key in lines) for key in ("openface", "craps", "straddle", "pay_to_see") if t[key]) and all(key in lines for key in ("roll", "peel", "build", "ofc") if t[key] != "off")
+        assert all(line in lines for line, on in (("credit", t["credit"]), ("rake", t["rake"]), ("lock", t.get("locked")), ("games", t["games"] not in (["nlhe"], ["plo"])), ("who", t["choice"] != "off")) if on)
+        assert k["table"] or lines or not t["match"], f"Custom, and nothing says why: {t}"
+        assert all(x in (0, "off", False) or key in ("games", "throws", "sweat", "run_twice", "match") for key, x in k["press"]["normal"].items())
+
+
+def test_every_setting_has_its_line_in_advanced():
+    """Each field of the settings is on one of the host's pages or a switch or menu of its own, whatever the kind. That each can be reached there: tools/check_settings.py."""
+    page = (STATIC / "settings.js").read_text() + (STATIC / "lines.js").read_text()
+    for key, f in Settings.model_fields.items():
+        if not f.exclude and key not in ("names", "cents"):  # those come with the games and the blinds
+            assert f'"{key}"' in page or f"  {key}: [" in page or f", {key}: [" in page, key
+    assert set(ask()["all"]) >= {"games", "who", "extras", "bomb", "rake", "credit", "lock"}
