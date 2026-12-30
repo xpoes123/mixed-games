@@ -22,9 +22,9 @@
   .in .s { color: #e1eee7; font-weight: 600; text-wrap: balance; }
   .pl { position: absolute; translate: -50% -50%; min-width: 66px; max-width: 84px; padding: 5px 8px; border-radius: 6px; background: #241d18; text-align: center; font-size: 13px; font-weight: 600; line-height: 1.2; box-shadow: 0 2px 6px #0006; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .t1 { left: 21%; top: 2%; } .t2 { left: 30%; top: 0; } .t3 { left: 50%; top: 0; } .t4 { left: 70%; top: 0; } .t5 { left: 79%; top: 2%; } .t1, .t5, .t3:not(:nth-child(3)) { min-width: 0; max-width: 27%; } .left, .right { top: 50%; translate: 0 -50%; max-width: 78px; } .left { left: -10px; } .right { right: -10px; }
-  .run .in { padding: 0 70px 8px; }
+  .going .in { padding: 0 70px 8px; }
   .tbl .me { left: 50%; top: 100%; max-width: none; background: #fff; color: #120e0b; font-size: 16px; font-weight: 700; padding: 12px 18px; }
-  .run a:active .me { scale: .97; }
+  .going a:active .me { scale: .97; }
   .tbl .end { position: absolute; min-width: 44px; right: -8px; bottom: -20px; padding: 0 8px; background: none; font-size: 14px; }
   .new { cursor: pointer; }
   .new .in { grid-template-columns: auto minmax(0, auto); gap: 0 16px; align-items: center; justify-items: start; text-align: left; padding: 0 24px; }
@@ -32,7 +32,7 @@
   .v::after { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 2px 3px 9px; border: solid currentColor; border-width: 0 2px 2px 0; rotate: 45deg; }
   .chip { width: 88px; height: 90px; padding: 0; border-radius: 50%; transition: transform .12s; } .chip svg { display: block; width: 100%; font-family: var(--font); }
   .chip:active { transform: translateY(2px) scale(.96); } .chip:disabled { opacity: .6; }
-  @media (hover: hover) { .chip:hover { transform: translateY(-2px); } .run a:hover .felt { filter: brightness(1.1); } }
+  @media (hover: hover) { .chip:hover { transform: translateY(-2px); } .going a:hover .felt { filter: brightness(1.1); } }
 
   .list { display: grid; align-self: start; }
   .row { display: flex; align-items: center; gap: 12px; min-height: 56px; border-top: 1px solid var(--line); } .row:first-child { border: 0; }
@@ -53,7 +53,7 @@
   @media (min-width: 800px) {
     & { align-content: center; gap: 44px; } .tables, .under { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 64px; }
     .tbl { height: 328px; margin: 24px 8px; }
-    .in, .run .in { padding: 0 72px 8px; } .left, .right { max-width: 108px; } .left { left: -14px; } .right { right: -14px; } .run.long .in { padding: 0 100px 8px; } .in :is(h1, .t) { font-size: 32px; } .long .in :is(h1, .t) { font-size: 24px; } .in .s, .new .terms { font-size: 17px; }
+    .in, .going .in { padding: 0 72px 8px; } .left, .right { max-width: 108px; } .left { left: -14px; } .right { right: -14px; } .going.long .in { padding: 0 100px 8px; } .in :is(h1, .t) { font-size: 32px; } .long .in :is(h1, .t) { font-size: 24px; } .in .s, .new .terms { font-size: 17px; }
     .pl { font-size: 15px; min-width: 88px; max-width: 132px; padding: 9px 12px; } .tbl .me { font-size: 17px; padding: 14px 22px; } .tbl .end { right: 0; bottom: -8px; font-size: 15px; }
     .new .in { gap: 0 24px; padding: 0 40px; } .chip { width: 120px; height: 123px; }
     .pair2 .btn { min-height: 56px; font-size: 17px; }
@@ -69,7 +69,7 @@
   @media (max-height: 499px) and (min-width: 560px) {
     & { gap: 16px; } .tables, .under { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; } .tbl, &.one .new { height: 176px; margin: 8px 8px 16px; } &.one { gap: 20px !important; }
     &.one .tables { grid-template-columns: minmax(0, 480px); justify-content: center; width: auto; max-width: none; margin: 0 auto !important; } &.one .new { width: 464px; max-width: 100%; } &.one .under { grid-template-columns: minmax(0, 480px); justify-content: center; } .new .in { padding: 0 20px; gap: 0 12px; } .in :is(h1, .t) { font-size: 22px; } &.one .new:not(.long) h1 { font-size: 26px; }
-    &.one .chip, .chip { width: 80px; height: 82px; } .pl { font-size: 13px; min-width: 66px; max-width: 84px; padding: 5px 8px; } .left, .right { max-width: 78px; } .run .in, .run.long .in { padding: 0 72px 8px; } .tbl .me { font-size: 16px; padding: 12px 18px; } .pair2 .btn { min-height: 44px; }
+    &.one .chip, .chip { width: 80px; height: 82px; } .pl { font-size: 13px; min-width: 66px; max-width: 84px; padding: 5px 8px; } .left, .right { max-width: 78px; } .going .in, .going.long .in { padding: 0 72px 8px; } .tbl .me { font-size: 16px; padding: 12px 18px; } .pair2 .btn { min-height: 44px; }
   }
 }
 
