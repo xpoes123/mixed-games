@@ -13,7 +13,7 @@ import { art } from "./table.js";
 const WORDS = { craps_full: "The bank cannot cover all of that.", illegal: "That bet is not possible now.", not_your_turn: "Somebody else has the dice.", own_limit: "That is past your own limit. You can change it in the ledger.", stale: "Too late, the dice were thrown. Nothing changed." };
 const roomy = matchMedia("(min-width: 1100px) and (min-height: 600px), (min-width: 700px) and (min-height: 900px)"); // the rare bets have a place of their own there, see craps.css
 
-let s = null, busy = 0, stake = 0, off = false, want = {}, note = "", noted = 0, mineBefore = false, undo = [], said = null, over = null;
+let s = null, busy = 0, stake = 0, off = false, want = {}, note = "", noted = 0, mineBefore = false, undo = [], said = null, over = null, told = 0;
 const keep = { get(k) { try { return localStorage[k]; } catch { return null; } }, set(k, v) { try { localStorage[k] = v; } catch { /* no storage */ } } };
 
 // ---------- what always stays ----------
@@ -30,8 +30,8 @@ function spot(keys, cls, ...inside) {
 }
 const numbers = NUMBERS.map((n) => {
   const x = spot([`n${n}`, `c${n}`, `o${n}`], "num", el("b", {}, n));
-  x.n = n; x.came = el("span", { class: "came has" });
-  x.node.append(x.came);
+  x.n = n;
+  x.node.classList.toggle("tens", n > 9);
   return x;
 });
 const pass = spot(["pass"], "area pass", el("b", {}, "PASS LINE")), odds = spot(["odds"], "area odds", el("b", {}, "ODDS"));
@@ -77,14 +77,16 @@ const everybody = (x = s) => x.craps.people.reduce((f, p) => add(f, flat(p.bets)
 function onState(next) {
   const old = s, g = next.craps, last = g?.last, same = old?.craps?.game === g?.game, rolled = same && last && last.roll !== old.craps.last?.roll;
   s = next;
-  if (!same) { want = {}; undo = []; note = ""; said = null; clearTimeout(busy); busy = 0; board.classList.remove("flying"); air.replaceChildren(); dice.clear(); recall(); }
+  if (!same) { want = {}; undo = []; note = ""; said = null; clearTimeout(told); clearTimeout(busy); busy = 0; board.classList.remove("flying"); air.replaceChildren(); dice.clear(); recall(); }
   if (rolled) {
     remember(old, last);
     want = {}; undo = []; note = "";
     closeTune();
     clearTimeout(busy); busy = 0;
     air.replaceChildren();
-    said = null;
+    said = outcome(last);
+    clearTimeout(told);
+    told = setTimeout(() => { said = null; draw(); }, 3600); // then the next roll is what counts
     if (document.hidden || calm.matches || body.firstChild !== board) dice.clear();
     else {
       dice.lay(last.dice, `${g.game} ${last.roll}`, true);
@@ -219,7 +221,7 @@ const near = (k) => { const m = /^[co](\d+)$/.exec(k); return m ? spots[`n${m[1]
 const mid = (node) => { const r = node.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
 /** Where chips of this bet lie. What is out of sight is behind "More bets". */
 function lies(k) {
-  const x = near(k), e = /^[co]\d/.test(k) ? x.came : x.has;
+  const x = near(k), e = x.has;
   return mid(x.node.closest("[inert]") ? more : e.firstElementChild || x.node);
 }
 const spotAt = ([x, y]) => `translate(${x}px,${y}px) translate(-50%,-50%)`, SLIDE = "cubic-bezier(.3,.1,.2,1)";
@@ -246,8 +248,8 @@ function landed(old) {
   const paid = i ? 620 : 200;
   if (was.come && !lost.come && !won.come) { // it goes to its number
     const x = spots[`n${total}`];
-    gone(fly(was.come, places.come, mid(x.node.closest("[inert]") ? more : x.came), 150, 420), 560);
-    x.came.animate([{ opacity: 0 }, { opacity: 0 }], { duration: 560 });
+    gone(fly(was.come, places.come, mid(x.node.closest("[inert]") ? more : x.has), 150, 420), 560);
+    if (!was[`n${total}`]) x.has.animate([{ opacity: 0 }, { opacity: 0 }], { duration: 560 });
   }
   i = 0;
   for (const [k, n] of Object.entries(won)) {
@@ -291,11 +293,11 @@ function draw() {
   if (!stake || stake > g.max_bet) { const kept = +keep.get("crapsStake"); stake = Math.min(kept >= 1 ? kept : s.table.stakes.big_blind, g.max_bet); own.value = num(stake); own.inputMode = keys(); }
   const last = g.last;
   board.classList.toggle("rest", idle());
-  if (!dice.lie) dice.lay(last ? last.dice : [3, 4], `${g.game} ${last?.roll}`, false); // before the first throw they lie ready
+  if (!dice.lie) dice.lay(last ? last.dice : [5, 3], `${g.game} ${last?.roll}`, false);
+  stage.classList.toggle("ready", !last); // nobody has thrown them yet
   drawPuck(g);
   const L = (g.rolls || []).map((r) => r.dice[0] + r.dice[1]).reverse();
   if (rolls.shape !== `${L}`) { rolls.shape = `${L}`; rolls.replaceChildren(...L.map((n) => el("i", { class: n === 7 ? "seven" : "" }, n))); rolls.setAttribute("aria-label", `Last rolls, newest first: ${L.join(", ")}`); }
-  said ??= outcome(last);
   drawBets();
   drawGo(g);
 }
@@ -307,7 +309,9 @@ function drawBets() {
   if (!g || g.over || busy || board.parentNode !== body) return;
   const rest = idle(), bank = isBank(), have = rest ? everybody() : mine(), m = most(), on = !!s.you.craps?.on, total = sum(have);
   const nets = {};
-  for (let n = 2; n <= 12; n++) nets[n] = bank ? -g.people.reduce((x, p) => x + net(flat(p.bets), g.point, p.bets.on, n, g.made), 0) || 0 : rest ? 0 : net(have, g.point, on, n, g.made);
+  // A number says what the bets on it bring, and the point what the line brings with its odds. The 7 is about everything.
+  const about = (f, n) => (n === 7 ? f : Object.fromEntries(Object.entries(f).filter(([k]) => /^[nco]\d/.test(k) ? +k.slice(1) === n : g.point === n && (k === "pass" || k === "odds"))));
+  for (let n = 2; n <= 12; n++) nets[n] = bank ? -g.people.reduce((x, p) => x + net(about(flat(p.bets), n), g.point, p.bets.on, n, g.made), 0) || 0 : rest ? 0 : net(about(have, n), g.point, on, n, g.made);
   text(words, off ? "No connection. Your bets stay." : note || said || (g.point ? `The point is ${g.point}` : !g.shooter ? "New round" : g.shooter === s.you.id ? "Your roll" : `${nameOfPerson(g.shooter)} rolls`));
   for (const x of Object.values(spots)) drawSpot(x, g, have, m, rest, on, nets);
   drawBand(g, nets[7], total, rest, have, on);
@@ -315,7 +319,7 @@ function drawBets() {
   drawHas(more.lastChild, rare.inert ? away : 0);
   const sleepy = !rest && !g.point && Object.keys(have).some(sleeps);
   onoff.hidden = !sleepy;
-  text(onoff.firstChild, `Your numbers are ${on ? "on" : "off"}`);
+  text(onoff.firstChild, on ? "Numbers are on: a 7 takes them" : "Numbers are off: no win, no loss");
   onoff.setAttribute("aria-checked", String(on));
   drawGoal(g, have, nets, total, rest, bank, on);
   drawPurse(g, total, bank, rest);
@@ -336,37 +340,37 @@ function drawBets() {
 function outcome(last) {
   if (!last) return "";
   const own = last.people.find((p) => p.person === s.you.id), n = isBank() ? last.bank : own?.net || 0;
-  return call(last) + (n ? `. You ${n > 0 ? "win" : "lose"} ${num(Math.abs(n))}` : "");
+  const all = (k) => (isBank() ? last.people : own ? [own] : []).reduce((a, p) => a + sum(flat(p[k])), 0), [won, lost] = isBank() ? [all("lost"), all("won")] : [all("won"), all("lost")];
+  return call(last) + (won && lost ? `. Won ${num(won)}, lost ${num(lost)}` : n ? `. You ${n > 0 ? "win" : "lose"} ${num(Math.abs(n))}` : "");
 }
 const setTells = (x, words, cls) => { text(x.tells, words); if (x.tells.className !== cls) x.tells.className = cls; };
 function drawSpot(x, g, have, m, rest, on, nets) {
   const k = x.key, n = have[k] || 0, line = x.n ? have[x.keys[1]] || 0 : 0, behind = x.n ? have[x.keys[2]] || 0 : 0, asleep = !rest && !g.point && !on && sleeps(k);
   const open = !rest && (m[k] ?? null) !== null || !rest && k === "odds" && Object.keys(m).some((q) => /^o\d/.test(q));
-  drawHas(x.has, n, asleep);
+  drawHas(x.has, n + line + behind, asleep && !line); // a come bet and its odds count into its number, holding it lists them
   if (x.n) {
-    drawHas(x.came, line + behind);
     const w = nets[x.n], point = g.point === x.n;
     x.node.classList.toggle("point", point);
-    setTells(x, w ? signed(w).length > (roomy.matches ? 7 : 6) ? (w > 0 ? "+" : "\u2212") + short(Math.abs(w)) : signed(w) : rest || n ? "" : `wins ${short(pays(k, stake))}`, w > 0 ? "up" : w < 0 ? "down" : "");
+    setTells(x, w ? signed(w).length > (roomy.matches ? 7 : 6) ? (w > 0 ? "+" : "\u2212") + short(Math.abs(w)) : signed(w) : rest || n + line ? "" : `wins ${short(pays(k, stake))}`, w > 0 ? "up" : w < 0 ? "down" : "");
   } else {
     const a = k === "odds" ? m.odds || 0 : SETS[k] ? Math.min(stake, g.max_bonus) : stake;
     setTells(x, n || rest || !open || !a ? "" : k === "pass" || k === "odds" ? `bet ${short(a)}, win ${short(pays(k === "odds" ? `o${g.point}` : k, a))}` : `wins ${short(pays(k, a))}`, "");
   }
   if (SETS[k]) for (const i of x.node.querySelectorAll(".made i")) if (i.dataset.n) i.classList.toggle("yes", g.made.includes(+i.dataset.n)); else text(i, `${g.made.length} of 10`);
-  x.node.classList.toggle("on", n > 0);
+  x.node.classList.toggle("on", n + line > 0);
   x.node.classList.toggle("dim", !open && !n && !rest);
   x.node.classList.toggle("next", k === "pass" && !rest && !g.point && !have.pass);
   x.node.setAttribute("aria-disabled", String(!open));
   const others = rest ? [] : alsoOn(x);
   const shape = others.join("|") + roomy.matches;
-  if (x.whose !== shape) { x.whose = shape; x.who.replaceChildren(...(others.length ? [el("i", {}, [...others[0][0]].slice(0, roomy.matches ? 6 : 2).join("") + (others.length > 1 ? "+" : ""))] : [])); }
+  if (x.whose !== shape) { x.whose = shape; x.who.replaceChildren(...(others.length ? [el("i", {}, art.chip(others.reduce((a, o) => a + o[1], 0)), [...others[0][0]].slice(0, roomy.matches ? 6 : 2).join("") + (others.length > 1 ? "+" : ""))] : [])); }
   const label = `${nameOf(k, g.point)}${k === "odds" ? (g.point ? `, pays ${price(`o${g.point}`)}` : "") : `, pays ${price(k)}`}${n ? `, ${rest ? "bets of" : "you have"} ${num(n)}` : ""}${n && asleep ? ", off this roll" : ""}${line ? `, come bet ${num(line)}${behind ? ` with odds ${num(behind)}` : ""}` : ""}${x.n && g.point === x.n ? ", the point" : ""}${others.map(([p, a]) => `, ${p} ${num(a)}`).join("")}`;
   if (x.label !== label) { x.label = label; x.node.setAttribute("aria-label", label); }
 }
 function drawBand(g, w, total, rest, have) {
   const e = band.lastChild, all = w < 0 && -w === total;
   e.className = w > 0 ? "up" : w < 0 ? "down" : "";
-  const parts = w ? [w > 0 ? "wins " : all ? "loses all " : "loses ", num(Math.abs(w))] : g.point ? ["ends the round", ""] : ["wins the Pass Line", ""];
+  const parts = w ? [w > 0 ? "wins " : all ? "loses all " : "loses ", band.clientWidth < 80 ? short(Math.abs(w)) : num(Math.abs(w))] : g.point ? ["ends the round", ""] : [band.clientWidth < 80 ? "wins the line" : "wins the Pass Line", ""];
   if (e.shape !== `${parts}`) { e.shape = `${parts}`; e.replaceChildren(el("span", {}, parts[0]), el("b", {}, parts[1])); }
 }
 /** One line for what to hope for now. *8* is gold, !7! is red. Under a mouse it tells about the bet it is on. */
@@ -376,11 +380,12 @@ function drawGoal(g, have, nets, total, rest, bank, on) {
     const sleepy = !onoff.hidden, w7 = nets[7], seven = w7 < 0 ? ` !7! loses ${-w7 === total ? "all " : ""}${num(-w7)}.` : w7 > 0 ? ` *7* wins ${num(w7)}.` : "", awake = Object.keys(have).some((k) => /^[nco]\d/.test(k)) && (g.point || on);
     hope = g.last?.back && !rest && g.last.people.some((p) => p.person === s.you.id) ? "The bank is low on chips: some of your bets came back." : bank ? (total ? (w7 > 0 ? `*7* brings you ${num(w7)}.` : w7 < 0 ? `!7! costs you ${num(-w7)}.` : "Their numbers are off this roll.") : "Nobody has bet yet.")
       : rest ? (g.point ? `${g.point} wins the Pass Line, 7 loses it.` : "7 wins the Pass Line, any other number becomes the point.")
-      : !g.point ? (have.pass ? `*7* wins ${num(have.pass)}. Any other number becomes ${sleepy ? "the" : "your"} point.` : sleepy ? "Bet the Pass Line to roll, or switch them on." : "Bet the Pass Line. *7* wins at once, any other number becomes your point.")
+      : !g.point ? (have.pass ? `*7* wins ${num(nets[7] > 0 ? nets[7] : have.pass)}. ${sleepy ? "Others become the" : "Any other number becomes your"} point.` : sleepy ? "Bet the Pass Line to roll." : "Bet the Pass Line. *7* wins at once, any other number becomes your point.")
       : have.pass ? `*${g.point}* wins ${num(nets[g.point])}${awake ? ", gold numbers win too" : ""}.${seven}`
       : total ? `Gold numbers win.${seven}` : "Bet a number: it wins each time it comes, until a 7.";
   }
   if (!s?.craps || s.craps.over) return;
+  goal.classList.toggle("later", !!said && /\d$/.test(said) && !over && !busy);
   const x = over, a = x && (mine()[x.key] || (x.key === "odds" ? most().odds : SETS[x.key] ? Math.min(stake, s.craps.max_bonus) : stake) || stake), words = x && !busy ? tells(x.key, a, s.craps.point, num) : hope;
   if (goal.shape === words) return;
   goal.shape = words;
@@ -434,7 +439,7 @@ function drawGo(g) {
   if (kind === "roll") {
     const b = go.firstChild, can = !off && !wait && me && !!g.deadline;
     text(b.firstChild, g.deadline ? "Roll" : g.point ? "Bet to roll" : "Bet the Pass Line to roll");
-    text(b.lastChild, can ? `${secs} s` : "");
+    text(b.lastChild, can ? `${secs} s` : me && wait ? `in ${Math.ceil((g.from - now) / 1000)} s` : "");
     b.disabled = !can;
     if (can && !mineBefore) snd.knock(0.5, 0.6);
     if (can || !me) mineBefore = can;
