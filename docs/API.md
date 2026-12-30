@@ -500,7 +500,7 @@ Beside the poker game, on a page of its own (`/t/{code}/craps`, the same socket 
   | `field` | | any time, for one roll | max bet | comes back | 3, 4, 9, 10, 11: 1 to 1. 2, 12: 2 to 1 |
   | `hard` | 4, 6, 8, 10 | any time | max bet | stays up | 4, 10: 7 to 1. 6, 8: 9 to 1 |
   | `seven` | | any time, for one roll | max bet | comes back | 4 to 1 |
-  | `small`, `tall`, `all` | | only while `made` is empty; then it stays until it is decided | `max_bonus` | comes back | 31 to 1, 31 to 1, 160 to 1 |
+  | `small`, `tall`, `all` | | only while `made` is empty; then it stays until it is decided | `max_bonus` | comes back | 34 to 1, 34 to 1, 175 to 1 |
 
   Errors: `illegal` (too much, or not possible now), `invalid` (a number is missing or too many, or a bet twice), `own_limit`, `craps_full` (the bank cannot cover all of it), `forbidden` (you are the bank).
 - **`craps_bet`** `{"id": 61, "type": "craps_bet", "game", "roll", "bet", "number", "amount"}`: one bet, for pages from before `craps_bets`.
