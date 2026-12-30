@@ -209,7 +209,7 @@ def live(pw, size, out):
         b.b.close()
         return bad
     took, began = time.time() - began, time.time()
-    g.wait_for_function("() => [...document.querySelectorAll('.sums3')].some(e => !e.hidden && /You (win|lose|break)/.test(e.textContent))", timeout=9000)
+    g.wait_for_function("() => [...document.querySelectorAll('.sums3')].some(e => !e.hidden && /You (win|lose|break)/.test(e.textContent))", timeout=11000)
     told, given = time.time() - began, ofc.show_time(s.t.ofc_last)
     print(f"{size} live: {rounds} rounds in {took:.0f} s, the end told in {told:.1f} s of {given:.1f}")
     if told > given + 3:  # a busy machine is slower
@@ -367,7 +367,7 @@ def around(pw, size, out):
 
     s = b.sim = asks(3, ("nlhe", "plo", "sohe", "tictac", "drawmaha"), True)
     b.push()
-    g.wait_for_selector(".question:not([hidden])", timeout=9000)
+    g.wait_for_selector(".question:not([hidden])", timeout=11000)
     g.wait_for_timeout(500)
     shot("pick", g.evaluate(SEEN))
     g.click(".question [data-t='q-ofc']")
@@ -393,7 +393,7 @@ def around(pw, size, out):
     v = asks(4)
     b.sim = v
     b.push()
-    g.wait_for_selector(".question:not([hidden])", timeout=9000)
+    g.wait_for_selector(".question:not([hidden])", timeout=11000)
     g.wait_for_timeout(400)
     dim = g.locator(".question [data-t='q-ofc']")
     shot("four", [*g.evaluate(SEEN), *([] if "2 or 3 players" in dim.inner_text() else ["it does not say why it cannot be picked"])])

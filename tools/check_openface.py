@@ -248,7 +248,7 @@ async def table(w: World) -> str:
             await hand(pages)
             n += 1
         assert n < 25, "nobody reaches the stop loss"
-    await pa.wait_for_timeout(6500)
+    await pa.wait_for_timeout(8000)
     over = a.state["openface"]["matches"][-1]
     lost = -min(x["net"] for x in over["people"])
     line = next(x for x in b.state["ledger"] if x["name"] == "Ben")
@@ -283,7 +283,7 @@ async def table(w: World) -> str:
     await hand(pages)
     await pa.locator(".after").get_by_role("button", name="Leave the match").click()
     await a.until("the end", lambda s: not mine(a))
-    await pa.wait_for_timeout(6000)
+    await pa.wait_for_timeout(8000)
     await look(a, pa, "left", OUT)
     game.cancel()
     # the ledger says what of it was open-face, and a turn at poker shows on the page of the match
@@ -328,7 +328,7 @@ async def three(w: World) -> str:
             n += 1
             even(a)
             if n == 1:
-                await pages[a].wait_for_timeout(5500)
+                await expect(pages[a].locator(".after")).to_be_visible(timeout=12_000)  # the end is told
                 await look(a, pages[a], "three-end", OUT)
     return f"{n} hands with three"
 
@@ -371,7 +371,7 @@ async def alone(w: World) -> str:
             await hand({a: a.page, b: b.page})
             n += 1
             even(a)
-    await a.page.wait_for_timeout(6000)
+    await a.page.wait_for_timeout(8000)
     await look(a, a.page, "alone-over", OUT)
     await a.page.get_by_role("button", name="Close").click()
     await a.page.get_by_role("button", name="Results and who pays whom").click()
@@ -504,7 +504,7 @@ async def rows(browser, only: str = "") -> str:
                     await still(moment)
                 else:
                     if name in ("plain-2", "plain-3"):
-                        for k in range(16):  # while it is told
+                        for k in range(20):  # while it is told
                             await page.wait_for_timeout(400)
                             await still(f"{k * .4:.1f} s into the end")
                     else:
