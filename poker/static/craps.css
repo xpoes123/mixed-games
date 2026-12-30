@@ -1,7 +1,8 @@
 /* The craps page, craps.js. The cloth, the chips and the dice are those of the poker table. Every line of the layout is drawn once, by the left and top of what is right of or below it.
    Heights are fixed for each window: nothing may move when bets, words or the clock change. */
 .cr { --line: #ffffff70; --w: 1px; --gold: #f3d683; --red: #ffb0a6; --die: 46px; --mid: 34px; --stage: 92px; --say: 38px; --cell: 64px; --band: 34px; --area: 50px; --low: 46px; --gap: 8px;
-  min-height: 0; width: 100%; max-width: 560px; margin: 0 auto; padding: 0 8px 8px; display: grid; gap: 5px; align-content: center; }
+  min-height: 0; width: 100%; max-width: 560px; margin: 0 auto; padding: 0 8px 8px; display: grid; gap: 5px; align-content: center; overflow-x: clip; }
+.cr.flying .go .btn { opacity: .5; }
 @media (min-resolution: 1.5dppx) { .cr { --w: 1.5px; } }
 .cr .cloth { min-width: 0; margin: 7px; border-radius: 22px; padding: 8px; color: #fff; background: url(grain.svg), var(--felt); background-blend-mode: soft-light, normal; box-shadow: 0 0 0 6px #202329, 0 0 0 7px #3a3e47; }
 .cr button { color: #fff; }
@@ -20,7 +21,8 @@
 .cr .rolls i:first-child { background: #fff; color: #0d0e10; }
 .cr .puck { position: absolute; left: 0; top: 2px; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 800; background: #0d0e10; color: #fff; box-shadow: inset 0 0 0 2px #fff, 0 2px 4px #0006; z-index: 2; }
 .cr .puck.up { width: 28px; height: 28px; font-size: 11.5px; left: -9px; top: -9px; background: #fff; color: #0d0e10; box-shadow: 0 2px 4px #0008; }
-.cr .say { height: var(--say); display: flex; flex-wrap: wrap; align-content: start; justify-content: center; column-gap: 12px; }
+.cr .puck.gone { visibility: hidden; }
+.cr .say { height: var(--say); display: flex; flex-direction: column; align-items: center; }
 .cr .goal { flex: 0 1 auto; text-align: center; font-size: 14px; font-weight: 650; line-height: 17px; text-wrap: balance; }
 .cr .goal.later { visibility: hidden; } /* the result of the last roll has the word first */
 .cr .goal b { font-weight: 800; }
@@ -30,7 +32,7 @@
 .cr .onoff[aria-checked="true"] i { background: #fff; } .cr .onoff[aria-checked="true"] i::after { translate: 13px 0; background: #0d0e10; }
 
 /* the layout */
-.cr .pan { display: grid; grid-template-columns: minmax(0, 1fr); overflow: clip; overflow-clip-margin: 14px; }
+.cr .pan { display: grid; grid-template-columns: minmax(0, 1fr); clip-path: inset(-400px -14px -20px); }
 .cr .nums, .cr .rares { grid-area: 1 / 1; min-width: 0; transition: translate .26s cubic-bezier(.3, .1, .2, 1), visibility 0s .26s; }
 .cr :is(.nums, .rares):not([inert]) { transition-delay: 0s; }
 .cr .nums { display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: var(--cell) var(--band) var(--cell); }
@@ -39,7 +41,7 @@
 .cr .num { display: grid; grid-template-rows: 23px 23px 15px; align-content: center; justify-items: center; align-items: center; }
 .cr .num b { font-size: 23px; font-weight: 800; letter-spacing: -.02em; }
 .cr .spot small { font-size: 13px; line-height: 1; font-weight: 650; color: #ffffffb8; white-space: nowrap; }
-.cr .num small { grid-row: 2 / 4; } .cr .num.on small { grid-row: 3; }
+.cr .num small { grid-row: 2 / 4; white-space: pre-line; text-align: center; line-height: 1.2; } .cr .num.on small { line-height: 1; } .cr .num.on small { grid-row: 3; }
 .cr .spot small.up { color: var(--gold); font-weight: 800; } .cr .spot small.down { color: var(--red); font-weight: 800; }
 .cr .has { display: inline-flex; align-items: center; gap: 3px; font-size: 15px; font-weight: 800; line-height: 1; white-space: nowrap; }
 .cr .has:empty, .cr small:empty { display: none; }
@@ -91,7 +93,7 @@
 .cr .go .btn { height: 50px; color: #0d0e10; font-size: 18px; font-weight: 750; display: flex; align-items: center; justify-content: center; gap: 10px; } .cr .go .btn small { font-size: 15px; font-weight: 650; color: #0d0e10a8; }
 .cr .go p { align-self: center; text-align: center; font-size: 16px; font-weight: 650; color: #fff; }
 .cr .crowd { display: none; }
-.cr .bankside { display: grid; gap: 6px; } .cr .bankside p { display: flex; flex-wrap: wrap; column-gap: 12px; min-height: 20px; font-size: 14px; font-weight: 600; color: var(--muted); } .cr .bankside p > :first-child { min-width: 64px; } .cr .bankside b { color: #fff; }
+.cr .bankside { display: grid; gap: 6px; } .cr .bankside p { display: flex; flex-wrap: wrap; column-gap: 12px; height: 20px; overflow: hidden; line-height: 20px; font-size: 14px; font-weight: 600; color: var(--muted); } .cr .bankside p > :first-child { min-width: 64px; } .cr .bankside b { color: #fff; }
 .cr .close { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; } .cr .close .btn { white-space: normal; line-height: 1.15; font-size: 14px; padding: 0 6px; }
 
 /* chips on their way */
@@ -115,15 +117,15 @@
 @media (max-height: 640px) {
   .cr { --stage: 78px; --die: 38px; --mid: 27px; --cell: 58px; --band: 30px; --area: 48px; --gap: 6px; --say: 36px; gap: 3px; padding-bottom: 6px; }
   .cr .num { grid-template-rows: 20px 21px 14px; } .cr .num b { font-size: 20px; } .cr .has svg { width: 20px; }
-  .cr .low { grid-template: "p o m" var(--area) / 1.35fr 1.3fr .8fr; } .cr .area { flex-direction: column; gap: 3px; } .cr .area b { font-size: 15px; } .cr .area small { font-size: 12px; } .cr .area.more { font-size: 13px; } .cr .pass:has(.who i) > b { translate: -10px; } .cr .odds { border-bottom-left-radius: 0; } .cr .pass { border-bottom-left-radius: 15px; }
+  .cr .low { grid-template: "p o m" var(--area) / 1.35fr 1.3fr .8fr; } .cr .area { flex-direction: column; gap: 3px; } .cr .area b { font-size: 15px; } .cr .area small { font-size: 12px; } .cr .area.more { font-size: 13px; } .cr .pass:has(.who i) > b { translate: -15px; } .cr .odds { border-bottom-left-radius: 0; } .cr .pass { border-bottom-left-radius: 15px; }
   .cr .desk { gap: 5px; } .cr .go, .cr .go .btn { height: 46px; }
 }
 /* A phone held sideways: the cloth beside the panel, all totals in one row. */
 @media (max-height: 499px) and (min-width: 560px) {
-  .cr { --stage: 78px; --cell: 84px; --band: auto; --say: 36px; max-width: 960px; grid-template-columns: minmax(0, 1fr) 194px; gap: 8px; }
+  .cr { --stage: 78px; --mid: 25px; --cell: 91px; --band: auto; --say: 35px; max-width: 960px; grid-template-columns: minmax(0, 1fr) 194px; gap: 8px; }
   .cr .nums { grid-template: var(--cell) / repeat(5, 1fr) 1.05fr repeat(5, 1fr); }
-  .cr .num { grid-template-rows: 25px 21px 18px; align-content: end; } .cr .num b { font-size: 21px; } .cr .num:has(.who i) > b { translate: none !important; } .cr .num small { font-size: 12px; } .cr .num:not(.on) small:not(.up, .down) { white-space: normal; width: min-content; line-height: 1.1; text-align: center; align-self: start; margin-top: 5px; }
-  .cr .num .has { gap: 1px; font-size: 12.5px; } .cr .num .has svg { width: 16px; } .cr .num .has em { padding: 0 2px; }
+  .cr .num { grid-template-rows: 25px 21px 18px; align-content: end; } .cr .num b { font-size: 21px; } .cr .num:has(.who i) > b { translate: none !important; } .cr .num small { font-size: 12px; } .cr .num:not(.on) small:not(.up, .down) { align-self: start; margin-top: 4px; font-size: 11.5px; letter-spacing: -.03em; }
+  .cr .num .has { gap: 1px; font-size: 12.5px; } .cr .num .has svg { width: 16px; } .cr .num .has em { padding: 0 3px; } .cr .num .has:has(em) { grid-row: 2 / 4; flex-direction: column; gap: 3px; }
   .cr .band { grid-column: auto; flex-direction: column; gap: 6px; font-size: 12px; text-align: center; line-height: 1.15; }
   .cr .band span b { display: block; font-size: 13px; }
   .cr .rares { grid-template: repeat(2, calc(var(--cell) / 2)) / 3.5fr 3fr; } .cr .rares > div:last-child b { font-size: 11.5px; letter-spacing: 0; white-space: nowrap; } .cr .rare { gap: 3px; } .cr .rare small { line-height: 14px; } .cr .rare .has { height: 14px; } .cr .rares > div:first-child { grid-column: 1 / -1; } .cr .rares > div:nth-child(2) { border-right: 0; border-bottom-width: var(--w); }
@@ -137,17 +139,17 @@
   .cr { --u: clamp(.78px, min(100vw / 1366, 100dvh / 768), 2.4px); --stage: calc(256 * var(--u)); --die: calc(104 * var(--u)); --mid: calc(100 * var(--u)); --say: calc(48 * var(--u)); --cell: calc(168 * var(--u)); --area: calc(92 * var(--u)); --low: calc(70 * var(--u)); --gap: calc(14 * var(--u)); }
   .cr.open { --stage: calc(178 * var(--u)); --die: calc(78 * var(--u)); --mid: calc(66 * var(--u)); --cell: calc(136 * var(--u)); --area: calc(72 * var(--u)); --low: calc(60 * var(--u)); --row: calc(68 * var(--u)); }
   .cr .cloth { padding: calc(18 * var(--u)); border-radius: calc(38 * var(--u)); }
-  .cr .said { font-size: calc(32 * var(--u)); bottom: calc(8 * var(--u)); }
+  .cr .said { font-size: calc(32 * var(--u)); inset: auto calc(44 * var(--u)) calc(8 * var(--u)); }
   .cr .rolls { width: calc(34 * var(--u)); gap: calc(5 * var(--u)); } .cr .rolls i { width: calc(34 * var(--u)); height: calc(30 * var(--u)); font-size: max(12px, 16 * var(--u)); line-height: calc(31 * var(--u)); }
   .cr .puck { width: calc(62 * var(--u)); height: calc(62 * var(--u)); font-size: calc(18 * var(--u)); } .cr .puck.up { width: calc(42 * var(--u)); height: calc(42 * var(--u)); font-size: max(11.5px, 15 * var(--u)); left: calc(-13 * var(--u)); top: calc(-17 * var(--u)); }
-  .cr .goal { font-size: calc(20 * var(--u)); line-height: calc(28 * var(--u)); } .cr .onoff { font-size: calc(18 * var(--u)); line-height: calc(20 * var(--u)); margin: calc(18 * var(--u) - 44px) 0 0; }
-  .cr .pan { display: block; overflow: visible; }
+  .cr .goal { font-size: calc(20 * var(--u)); line-height: calc(28 * var(--u)); } .cr .onoff { font-size: calc(18 * var(--u)); line-height: calc(20 * var(--u)); margin: calc(20 * var(--u) - 44px) 0 0; }
+  .cr .pan { display: block; clip-path: none; }
   .cr .nums { grid-template: var(--cell) / repeat(5, 1fr) 1.3fr repeat(5, 1fr); } .cr.open .nums { translate: 0; visibility: visible; }
   .cr .num { grid-template-rows: calc(56 * var(--u)) calc(44 * var(--u)) calc(30 * var(--u)); } .cr .num b { font-size: calc(46 * var(--u)); }
   .cr.open .num { grid-template-rows: calc(48 * var(--u)) calc(40 * var(--u)) calc(26 * var(--u)); } .cr.open .num b { font-size: calc(40 * var(--u)); }
   .cr .spot small { font-size: max(12px, 17 * var(--u)); } .cr .num small.up, .cr .num small.down { font-size: calc(21 * var(--u)); }
-  .cr .has { font-size: calc(21 * var(--u)); gap: calc(4 * var(--u)); } .cr .has svg { width: calc(38 * var(--u)); } .cr .has em { font-size: max(11.5px, 15 * var(--u)); line-height: 1.5; }
-  .cr .who { right: calc(4 * var(--u)); top: calc(3 * var(--u)); } .cr .num:has(.who i) > b { translate: calc(-9 * var(--u)); } .cr .odds:has(.who i) { padding-right: 0; } .cr .who i, .cr .num .who i { font-size: max(11.5px, 13 * var(--u)); line-height: 1.35; } .cr .who svg { width: calc(14 * var(--u)); }
+  .cr .has { font-size: calc(21 * var(--u)); gap: calc(4 * var(--u)); } .cr .has svg { width: calc(38 * var(--u)); } .cr .has em { font-size: max(11.5px, 15 * var(--u)); line-height: 1.5; } .cr .num .has:has(em) { font-size: calc(18 * var(--u)); }
+  .cr .who { right: calc(4 * var(--u)); top: calc(3 * var(--u)); } .cr .num:has(.who i) > b { translate: calc(-9 * var(--u)); } .cr .num.tens.point > b { translate: calc(11 * var(--u)) !important; } .cr .odds:has(.who i) { padding-right: 0; } .cr .who i, .cr .num .who i { font-size: max(11.5px, 13 * var(--u)); line-height: 1.35; } .cr .who svg { width: calc(14 * var(--u)); }
   .cr .band { grid-column: auto; flex-direction: column; gap: calc(16 * var(--u)); font-size: calc(18 * var(--u)); text-align: center; line-height: 1.2; } .cr .band > b { font-size: calc(46 * var(--u)); } .cr .band span span { display: block; } .cr .band span b { font-size: calc(23 * var(--u)); }
   .cr .low { border-radius: 0 0 calc(24 * var(--u)) calc(24 * var(--u)); grid-template-columns: 1.6fr 1fr; } .cr .odds { border-bottom-left-radius: calc(24 * var(--u)); } .cr .more { border-bottom-right-radius: calc(24 * var(--u)); }
   .cr .area { gap: calc(14 * var(--u)); } .cr .area b { font-size: calc(30 * var(--u)); } .cr .area.odds b { font-size: calc(23 * var(--u)); } .cr .area.more { font-size: calc(18 * var(--u)); } .cr .area small { font-size: calc(19 * var(--u)); }
@@ -156,7 +158,7 @@
   .cr .rare { gap: calc(6 * var(--u)); } .cr .rare b { font-size: calc(17 * var(--u)); } .cr .pair2 svg { width: calc(25 * var(--u)); height: calc(25 * var(--u)); } .cr .rare .has { font-size: calc(18 * var(--u)); height: calc(22 * var(--u)); } .cr .rare .has svg { width: calc(27 * var(--u)); } .cr .rare small { line-height: calc(22 * var(--u)); }
   .ghost svg { width: 40px; } .ghost b { font-size: 19px; }
 }
-@media (min-width: 700px) and (max-width: 1099px) and (min-height: 900px) { .cr { --u: .8px; max-width: 860px; } .cr .desk { width: 100%; max-width: 560px; margin: 8px auto 0; gap: 10px; } }
+@media (min-width: 700px) and (max-width: 1099px) and (min-height: 900px) { .cr { --u: .8px; --stage: 270px; --die: 96px; --mid: 108px; --cell: 176px; --area: 92px; --low: 64px; max-width: 860px; } .cr.open { --stage: 216px; --die: 84px; --mid: 82px; --cell: 140px; --area: 76px; --low: 56px; --row: 64px; } .cr .desk { width: 100%; max-width: 560px; margin: 8px auto 0; gap: 10px; } }
 @media (min-width: 1100px) and (min-height: 600px) {
   .cr { max-width: calc(1366 * var(--u)); grid-template-columns: calc(290 * var(--u)) minmax(0, 1fr); gap: calc(18 * var(--u)); padding: 0 calc(16 * var(--u)) 8px; }
   .cr .desk { grid-area: 1 / 1; margin: 7px 0; display: flex; flex-direction: column; gap: calc(12 * var(--u)); }
@@ -166,6 +168,6 @@
   .cr .stakes .back { grid-area: 1 / 3; } .cr .stakes > :nth-child(3) { border-left: 0; } .cr .stakes > :nth-child(n + 3) { border-top: 1px solid #3a3e47; } .cr .stakes button { font-size: calc(18 * var(--u)); }
   .cr .quick { grid-template-columns: 1fr 1fr; gap: calc(8 * var(--u)); } .cr .quick .btn { min-height: max(44px, 52 * var(--u)); font-size: calc(17 * var(--u)); } .cr .quick .quiet { grid-column: 1 / -1; font-size: calc(16 * var(--u)); }
   .cr .go, .cr .go .btn { height: calc(72 * var(--u)); } .cr .go .btn { font-size: calc(24 * var(--u)); } .cr .go .btn small { font-size: calc(19 * var(--u)); } .cr .go p { font-size: calc(20 * var(--u)); }
-  .cr .bankside { gap: calc(16 * var(--u)); } .cr.rest .bankside p:first-child { display: none; } .cr .bankside p { display: grid; gap: calc(6 * var(--u)); font-size: calc(18 * var(--u)); } .cr .close { grid-auto-flow: row; } .cr .close .btn { min-height: max(44px, 48 * var(--u)); font-size: calc(16 * var(--u)); }
+  .cr .bankside { gap: calc(16 * var(--u)); } .cr.rest .bankside p:first-child { display: none; } .cr .bankside p { display: grid; height: auto; line-height: 1.2; gap: calc(6 * var(--u)); font-size: calc(18 * var(--u)); } .cr .close { grid-auto-flow: row; } .cr .close .btn { min-height: max(44px, 48 * var(--u)); font-size: calc(16 * var(--u)); }
 }
 @media (prefers-reduced-motion: reduce) { .cr .nums, .cr .rares, .cr .onoff i::after, .cr .spot, .cr .band { transition: none; } }

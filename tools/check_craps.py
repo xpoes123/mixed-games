@@ -133,7 +133,7 @@ class Desk:
 
 def tap(g, where, **k):
     e = g.locator(where, **k).first
-    e.tap(force=True) if g.touch else e.click(force=True)
+    e.tap(force=True) if g.touch else (e.click(force=True), g.mouse.move(2, 2))
     g.wait_for_timeout(120)
 
 
@@ -232,12 +232,12 @@ def play(pw, size, out):
     d.look(out, "08-travelled")
     # a bet held down
     n6 = a.locator(spot("Number 6")).first.bounding_box()
-    a.mouse.move(n6["x"] + 20, n6["y"] + 30); a.mouse.down(); a.wait_for_timeout(550); a.mouse.up(); a.wait_for_timeout(150)
+    a.mouse.move(n6["x"] + 20, n6["y"] + 30); a.mouse.down(); a.wait_for_timeout(700); a.mouse.up(); a.wait_for_timeout(150)
     d.need(a.locator(".tune").count() == 1 and bets()["place"]["6"] == 20, "holding a bet does not open it, or changes it")
     d.look(out, "09-held", [a])
     a.locator('.tune [data-do="n6-"]').first.click(); a.wait_for_timeout(150)
     d.need("6" not in bets()["place"], "less on a held bet did nothing")
-    a.mouse.click(5, 300) if size != "sideways" else a.keyboard.press("Escape"); a.wait_for_timeout(100)
+    a.mouse.click(5, 300) if size != "sideways" else a.keyboard.press("Escape"); a.mouse.move(2, 2); a.wait_for_timeout(100)
     d.need(not a.locator(".tune").count(), "the held bet stays open")
     roll(3, 3)
     d.need("Hard 6. You win 92" in said(a) and "comes" not in bets(), f"the come bet with odds: {said(a)}")

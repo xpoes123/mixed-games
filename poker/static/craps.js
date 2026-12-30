@@ -66,6 +66,7 @@ function arrange() {
   text(more.firstChild, on ? (roomy.matches ? "Fewer bets" : "Numbers") : "More bets");
   more.setAttribute("aria-expanded", String(on));
   closeTune();
+  over = null; // what is gone from under the mouse does not say so itself
   if (dice.lie && !busy) dice.clear(); // the stage may be of another size now
 }
 
@@ -92,6 +93,7 @@ function onState(next) {
       dice.lay(last.dice, `${g.game} ${last.roll}`, true);
       text(words, "");
       lit();
+      stage.classList.remove("ready");
       board.classList.add("flying");
       busy = setTimeout(() => { busy = 0; landed(old); }, THROW);
     }
@@ -181,7 +183,7 @@ let box = null;
 function hold(x) {
   let timer = 0, held = false;
   const stop = () => clearTimeout(timer), open = () => { held = true; tune(x); };
-  x.node.onpointerdown = (e) => { held = false; stop(); if (!e.button) timer = setTimeout(open, 420); };
+  x.node.onpointerdown = (e) => { held = false; stop(); if (!e.button) timer = setTimeout(() => { timer = setTimeout(open, 30); }, 450); /* twice, so that a slow page hears a finger that is up already first */ };
   x.node.onpointerup = x.node.onpointercancel = stop;
   x.node.onpointerenter = (e) => { if (e.pointerType === "mouse") { over = x; drawGoal(); } };
   x.node.onpointerleave = () => { stop(); if (over === x) { over = null; drawGoal(); } };
@@ -275,12 +277,12 @@ const nameOfPerson = (id) => s.people.find((p) => p.id === id)?.name || "Somebod
 /** An amount for a small place: 100,000 is 100k. The full one is in the name of the spot. */
 function short(n) {
   const t = num(n);
-  if (t.length <= (roomy.matches ? 6 : 5)) return t;
+  if (t.length <= 5) return t;
   const v = Number(t.replace(/,/g, "")), k = (by, z) => `${Math.floor(v / by * 10) / 10}${z}`;
   return Math.abs(v) >= 1e6 ? k(1e6, "M") : Math.abs(v) >= 1000 ? k(1000, "k").replace(/^(\d\d+)\.\d/, "$1") : String(Math.floor(v));
 }
 function drawHas(e, n, asleep) {
-  const shape = `${n} ${!!asleep} ${roomy.matches}`;
+  const shape = `${n} ${!!asleep}`;
   if (e.shape === shape) return;
   e.shape = shape;
   e.replaceChildren(...(n ? [asleep ? el("em", {}, "OFF") : art.chip(n), el("span", {}, short(n))] : []));
@@ -319,6 +321,7 @@ function drawBets() {
   drawHas(more.lastChild, rare.inert ? away : 0);
   const sleepy = !rest && !g.point && Object.keys(have).some(sleeps);
   onoff.hidden = !sleepy;
+  puck.classList.toggle("gone", sleepy); // two things that say OFF are one too many
   text(onoff.firstChild, on ? "Numbers are on: a 7 takes them" : "Numbers are off: no win, no loss");
   onoff.setAttribute("aria-checked", String(on));
   drawGoal(g, have, nets, total, rest, bank, on);
@@ -351,7 +354,7 @@ function drawSpot(x, g, have, m, rest, on, nets) {
   if (x.n) {
     const w = nets[x.n], point = g.point === x.n;
     x.node.classList.toggle("point", point);
-    setTells(x, w ? signed(w).length > (roomy.matches ? 7 : 6) ? (w > 0 ? "+" : "\u2212") + short(Math.abs(w)) : signed(w) : rest || n + line ? "" : `wins ${short(pays(k, stake))}`, w > 0 ? "up" : w < 0 ? "down" : "");
+    setTells(x, w ? signed(w).length > 6 ? (w > 0 ? "+" : "\u2212") + short(Math.abs(w)) : signed(w) : rest || n + line ? "" : `bet ${short(stake)}\nwin ${short(pays(k, stake))}`, w > 0 ? "up" : w < 0 ? "down" : "");
   } else {
     const a = k === "odds" ? m.odds || 0 : SETS[k] ? Math.min(stake, g.max_bonus) : stake;
     setTells(x, n || rest || !open || !a ? "" : k === "pass" || k === "odds" ? `bet ${short(a)}, win ${short(pays(k === "odds" ? `o${g.point}` : k, a))}` : `wins ${short(pays(k, a))}`, "");
@@ -362,8 +365,8 @@ function drawSpot(x, g, have, m, rest, on, nets) {
   x.node.classList.toggle("next", k === "pass" && !rest && !g.point && !have.pass);
   x.node.setAttribute("aria-disabled", String(!open));
   const others = rest ? [] : alsoOn(x);
-  const shape = others.join("|") + roomy.matches;
-  if (x.whose !== shape) { x.whose = shape; x.who.replaceChildren(...(others.length ? [el("i", {}, art.chip(others.reduce((a, o) => a + o[1], 0)), [...others[0][0]].slice(0, roomy.matches ? 6 : 2).join("") + (others.length > 1 ? "+" : ""))] : [])); }
+  const shape = others.join("|") + roomy.matches + innerWidth;
+  if (x.whose !== shape) { x.whose = shape; x.who.replaceChildren(...(others.length ? [el("i", {}, art.chip(others.reduce((a, o) => a + o[1], 0)), [...others[0][0]].slice(0, k === "pass" && x.node.clientWidth > 250 ? 8 : !roomy.matches ? 2 : innerWidth < 1300 ? 3 : 6).join("") + (others.length > 1 ? "+" : ""))] : [])); }
   const label = `${nameOf(k, g.point)}${k === "odds" ? (g.point ? `, pays ${price(`o${g.point}`)}` : "") : `, pays ${price(k)}`}${n ? `, ${rest ? "bets of" : "you have"} ${num(n)}` : ""}${n && asleep ? ", off this roll" : ""}${line ? `, come bet ${num(line)}${behind ? ` with odds ${num(behind)}` : ""}` : ""}${x.n && g.point === x.n ? ", the point" : ""}${others.map(([p, a]) => `, ${p} ${num(a)}`).join("")}`;
   if (x.label !== label) { x.label = label; x.node.setAttribute("aria-label", label); }
 }
@@ -380,7 +383,7 @@ function drawGoal(g, have, nets, total, rest, bank, on) {
     const sleepy = !onoff.hidden, w7 = nets[7], seven = w7 < 0 ? ` !7! loses ${-w7 === total ? "all " : ""}${num(-w7)}.` : w7 > 0 ? ` *7* wins ${num(w7)}.` : "", awake = Object.keys(have).some((k) => /^[nco]\d/.test(k)) && (g.point || on);
     hope = g.last?.back && !rest && g.last.people.some((p) => p.person === s.you.id) ? "The bank is low on chips: some of your bets came back." : bank ? (total ? (w7 > 0 ? `*7* brings you ${num(w7)}.` : w7 < 0 ? `!7! costs you ${num(-w7)}.` : "Their numbers are off this roll.") : "Nobody has bet yet.")
       : rest ? (g.point ? `${g.point} wins the Pass Line, 7 loses it.` : "7 wins the Pass Line, any other number becomes the point.")
-      : !g.point ? (have.pass ? `*7* wins ${num(nets[7] > 0 ? nets[7] : have.pass)}. ${sleepy ? "Others become the" : "Any other number becomes your"} point.` : sleepy ? "Bet the Pass Line to roll." : "Bet the Pass Line. *7* wins at once, any other number becomes your point.")
+      : !g.point ? (have.pass ? `*7* wins ${num(nets[7] > 0 ? nets[7] : have.pass)}. Any other number ${sleepy ? "sets the" : "becomes your"} point.` : sleepy ? "Bet the Pass Line to roll." : "Bet the Pass Line. *7* wins at once, any other number becomes your point.")
       : have.pass ? `*${g.point}* wins ${num(nets[g.point])}${awake ? ", gold numbers win too" : ""}.${seven}`
       : total ? `Gold numbers win.${seven}` : "Bet a number: it wins each time it comes, until a 7.";
   }
