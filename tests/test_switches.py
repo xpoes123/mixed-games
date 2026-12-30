@@ -132,3 +132,17 @@ def test_switched_off_after_it_was_chosen_the_button_picks_again(game):
     send(t, p, "choose_game", game="plo")
     due(t, NOW + 60)
     assert t.hand.game == "plo"
+
+
+@pytest.mark.parametrize("choice", ["hand", "orbit"])
+def test_a_game_taken_off_the_list_after_it_was_chosen_is_not_replaced_without_asking(choice):
+    t = make(3)
+    host(t, "settings", games=["nlhe", "plo", "drawmaha"], choice=choice)
+    host(t, "start")
+    p = t.people[t.choosing["person"]]
+    send(t, p, "choose_game", game="plo")
+    host(t, "settings", games=["nlhe", "drawmaha"])
+    assert t.choosing["person"] == p.id
+    send(t, p, "choose_game", game="drawmaha")
+    due(t, NOW + 60)
+    assert t.hand.game == "drawmaha"

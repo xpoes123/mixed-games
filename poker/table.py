@@ -3812,8 +3812,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
             self.game_index = self.games.index(current)
         else:
             self.game_index = self.hands_in_game = 0
-            if self.chooser == RANDOM:  # drawn, and then taken off the list
-                self.chooser = None
+            self.chooser = self.orbit = None  # drawn or chosen, and then taken off the list: drawn or asked again
         self.hands_in_game = min(self.hands_in_game, self.rotate_every - 1)
         if new:
             self._record(now, "settings_now", **self._settings())
