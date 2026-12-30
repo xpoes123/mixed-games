@@ -143,7 +143,7 @@ export function mountOfc(k) {
   root.addEventListener("pointerdown", (e) => {
     if (drag || e.button || e.target.closest("button") || !h) return;
     const at = under(e.clientX, e.clientY), row = at === "tray" ? null : at, card = e.target.closest(".card"), n = free() && card?.n !== undefined && (put[card.n] === null ? row === null : put[card.n] === row) ? card.n : null; // else a card is flying over the place that was meant
-    drag = { id: e.pointerId, n, card, x: e.clientX, y: e.clientY, on: false, row };
+    drag = { id: e.pointerId, n, card, x: e.clientX, y: e.clientY, on: false, row, mark };
     if (n !== null) try { root.setPointerCapture(e.pointerId); } catch { /* it is gone already */ }
   });
   const scale = () => root.getBoundingClientRect().width / root.offsetWidth || 1;
@@ -197,6 +197,7 @@ export function mountOfc(k) {
   const lay = (slot, c) => { if (!c) { if (slot.firstChild) slot.replaceChildren(); } else if (slot.firstChild !== c || slot.childNodes.length > 1) slot.replaceChildren(c); };
   function render(still = false) {
     if (!h || root.hidden) return;
+    if (drag?.on && drag.mark === mark && free()) return; // a card hangs on the finger: what the others did is drawn when it is let go
     if (!free()) sel = spot = null;
     const before = still || calm.matches || document.hidden ? null : rects(), had = new Set([...cards].filter(([, c]) => c.isConnected).map(([i]) => i));
     const over = h.phase === "done", first = main(), used = new Set();

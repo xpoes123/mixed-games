@@ -147,6 +147,11 @@ def live(pw, size, out):
             if how == "drag":
                 g.mouse.move(*a); g.mouse.down(); g.mouse.move((a[0] + z[0]) / 2, (a[1] + z[1]) / 2, steps=3)
                 one = g.locator(".card.held").bounding_box()
+                s.now += 1; b.push(); g.wait_for_timeout(60)  # news from the table while the card hangs on the pointer
+                if not g.locator(".card.held").count():
+                    bad.append(f"{size} live: news from the table takes the card off the pointer")
+                    g.mouse.up()
+                    return
                 g.mouse.move(*z, steps=3)
                 two = g.locator(".card.held").bounding_box()
                 if abs(two["x"] - one["x"] - (z[0] - a[0]) / 2) > 2 or abs(two["y"] - one["y"] - (z[1] - a[1]) / 2) > 2:
