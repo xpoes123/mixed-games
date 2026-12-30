@@ -104,7 +104,7 @@ dialog.flip:has(> .game) h2 { margin-right: 176px; }
   .flip > .game { top: 4px; } dialog.flip:has(> .game, .again) h2 { margin-bottom: 12px; } .flip .games { margin-top: 14px; }
   .flip form { grid-template-columns: 3fr 2fr; align-items: end; } .flip form > * { grid-column: 1 / -1; } .flip form:has(> .field:not([hidden])) > .flips { grid-column: 1; } .flip form > .field { grid-column: 2; } }
 .wholes { position: relative; } .flip .boards { position: absolute; top: -11px; right: 0; display: flex; align-items: center; gap: 10px; height: 36px; font-size: 14px; font-weight: 600; cursor: pointer; } /* on the line "Or a whole stack": the dialog is no taller for it */
-@media (max-height: 420px) and (orientation: landscape) { .wholes { position: static; } .flip .boards { top: 46px; right: 20px; } .flip form:has(.boards:not([hidden])) > p:first-child { padding-right: 150px; font-size: 14px; line-height: 19px; } }
+@media (max-height: 420px) and (orientation: landscape) { .wholes { position: static; } .flip .boards { top: 46px; right: 20px; height: 34px; } dialog.flip:not(:has(> .game)) .boards { top: 9px; } .flip form:has(.boards:not([hidden])) > p:first-child { padding-right: 150px; font-size: 14px; line-height: 19px; min-height: 24px; } }
 .stacks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .stacks p { grid-column: 1 / -1; font-size: 14px; }
 .stacks label { position: relative; min-width: 0; }
