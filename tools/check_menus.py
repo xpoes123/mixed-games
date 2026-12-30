@@ -7,8 +7,9 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_table import OUTSIDE, Sim  # noqa: E402
+from check_table import OUTSIDE, SIZES, Sim  # noqa: E402
 from check_picks import FIVE, GROUPS, Page, toggle, whole  # noqa: E402
+SIZES["390x844"] = (390, 844)
 from poker.games import FAMILY, READY  # noqa: E402
 from poker.table import Clock, digest  # noqa: E402,F401
 from playwright.sync_api import sync_playwright  # noqa: E402
@@ -97,15 +98,15 @@ def short(p, label, games):
     g = p.g
     ids = lambda where: g.locator(f"{where} .tile[data-id]").evaluate_all("L=>L.map(b=>b.dataset.id)")
     spots = lambda where, n: g.locator(f"{where} .tile").evaluate_all("L=>L.map(b=>[b.dataset.id||b.className,Math.round(b.getBoundingClientRect().x),Math.round(b.getBoundingClientRect().y)].join())")[:n]
-    heads, banks, row = {FAMILY.get(x, x) for x in games}, {"blackjack", "baccarat"}, ".question .allgames"
+    heads, banks, row = {FAMILY.get(x, x) for x in games}, {"blackjack", "baccarat", "ofc"}, ".question .allgames"
     many = len(heads) > 14
     def ask(n=4, stars=(), **more):
         g.evaluate("L=>localStorage.setItem('poker.stars',JSON.stringify(L))", list(stars))
         s = table(p, games, n=n, **more); p.still(s.view())
         g.wait_for_selector(".question:not([hidden]) .deal", timeout=15000); g.wait_for_timeout(150)
         return s
-    for how in ("press", "0", "Enter"):
-        s = ask(counts={})
+    for how in ("press", "0", "Enter", *(["ofc"] if int(p.size.split("x")[1]) > 400 else [])):  # ofc: with a tile more, the others need a line more on a phone. On its side all of it is longer than the screen, and scrolls to them
+        s = ask(counts={}, **({"ofc": "on"} if how == "ofc" else {}))
         tidy(p, ".question", f"short-{label}"); p.fits(".question", 6, f"short-{label}")
         L = [x for x in ids(".question") if x not in banks]
         if not many:
@@ -114,13 +115,14 @@ def short(p, label, games):
         names = g.locator(f"{row} small").inner_text().replace("\u00a0", " ")
         p.need(all(x in names for x in ("Team PLO", "Omaha Hi-Lo", "Big O Hi-Lo", "Irish")), f"short-{label}: the line does not name the new games: {names}")
         n = g.locator(".question .tile").count(); was = spots(".question", n); sent = len(p.sent)
-        if how == "press": g.click(row)
+        if how in ("press", "ofc"): g.click(row)
         elif how == "0": g.keyboard.press("0")
         else: g.locator(row).focus(); g.keyboard.press("Enter")
         g.wait_for_timeout(100)
         now = {FAMILY.get(x, x) for x in ids(".question") if x not in banks}
         p.need(now == heads and not g.locator(row).count() and len(p.sent) == sent, f"short-{label} {how}: not all games are there, or something was dealt: {heads - now} {p.sent[sent:]}")
-        p.need(spots(".question", n) == was, f"short-{label} {how}: the tiles move")
+        at = [(x, y) for x, y in zip(was, spots(".question", n)) if x != y]
+        p.need(not at, f"short-{label} {how}: {len(at)} tiles move, the first from {at and at[0]}")
         if how == "Enter": p.need(g.evaluate("!!document.activeElement.closest('.others')"), "the keys are not on the first of the others")
         tidy(p, ".question", f"short-{label}-open"); p.fits(".question", 6, f"short-{label}-open")
         g.click(".question .tile[data-id=bigo]"); g.keyboard.press("Enter"); g.wait_for_timeout(200)
@@ -378,9 +380,9 @@ def main():
     Path(a.out).mkdir(parents=True, exist_ok=True)
     bad = []
     with sync_playwright() as pw:
-        for size in [a.size] if a.size else [f"{w}x{h}" for w, h in FIVE]:
+        for size in [a.size] if a.size else [*(f"{w}x{h}" for w, h in FIVE), "390x844"]:
             for name, what in {"ask": ask, "short": short, "ahead": ahead, "flip": flip, "list": games_list, "own": own, "stars": stars, "plain": plain, "rules": rules}.items():
-                if a.only and name != a.only: continue
+                if a.only and name != a.only or size == "390x844" and name != "short": continue  # a high phone: only there the menu grows upwards
                 for label, games in LISTS.items():
                     if a.games and label != a.games or name == "rules" and label != "all": continue
                     p = Page(pw, size, a.out, int(size.split("x")[0]) < 1000)

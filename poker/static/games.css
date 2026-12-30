@@ -187,6 +187,7 @@ div.foot > :first-child:has(+ [hidden]) { grid-column: 1 / -1; }
 .builder .grid [aria-pressed=true]:focus-visible { outline-color: #6b727e; }
 /* the games that are not played much here, in one line */
 .allgames { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 8px; border-radius: 8px; text-align: left; cursor: pointer; }
+.allgames.two { min-height: 84px; } /* as much as the others will take, so that no tile moves */
 .allgames b { flex: none; font-size: 14px; font-weight: 650; }
 .allgames small { flex: 1; min-width: 0; font-size: 13px; line-height: 15px; color: var(--muted); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .allgames .chev { width: 7px; height: 7px; margin: -4px 4px 0 0; transform: rotate(135deg); }
@@ -201,7 +202,9 @@ div.foot > :first-child:has(+ [hidden]) { grid-column: 1 / -1; }
   .grid:not(.few) .kind > :nth-child(4n + 6) { grid-column: 2; } /* the fifth and ninth go under the first */
   .grid:not(.few) h4 { display: block; padding: 0; grid-row: 1; margin: 0; font-size: 13px; line-height: 40px; font-weight: 600; color: var(--muted); }
   .grid .tile b { font-size: 15px; letter-spacing: 0; }
-  .grid:not(.few) .allgames { margin-left: 79px; }
+  .grid:not(.few) .allgames { margin-left: 79px; min-height: 40px; }
+  .grid:not(.few) .others { grid-template-columns: 74px; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); } /* one line, where the row was: the list grows upwards, and a second one would move every tile */
+  .grid:not(.few) .others > .tile { grid-column: auto; }
   .allgames kbd { display: block; }
   .grid button.tile:has(kbd) { padding: 0 16px; }
 }
