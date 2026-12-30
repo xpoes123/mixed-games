@@ -209,7 +209,7 @@ def live(pw, size, out):
         b.b.close()
         return bad
     took, began = time.time() - began, time.time()
-    g.wait_for_function("() => [...document.querySelectorAll('.sums3')].some(e => !e.hidden && /You (win|lose|break)/.test(e.textContent))", timeout=9000)
+    g.wait_for_function("() => [...document.querySelectorAll('.sums3')].some(e => !e.hidden && /You (win|lose|break)/.test(e.textContent))", timeout=11000)
     told, given = time.time() - began, ofc.show_time(s.t.ofc_last)
     print(f"{size} live: {rounds} rounds in {took:.0f} s, the end told in {told:.1f} s of {given:.1f}")
     if told > given + 3:  # a busy machine is slower
@@ -222,22 +222,25 @@ def live(pw, size, out):
 
 
 def quick(pw, size, out):
-    """A round of three cards is two taps and Set, also with both in one row, and a tap takes a card back."""
+    """A round of three cards is a card and a row, twice, and Set, also with both in one row, and a tap takes a card back."""
     b, bad = Browser(pw, size), []
     s = b.sim = my_turn(table(3, seed=14), 2)
     b.push()
     g = b.g
-    g.locator(".hand3 .card.picked").wait_for()
+    g.locator(".hand3 .card").first.wait_for()
     g.wait_for_timeout(900)
+    if g.locator(".hand3 .picked, .here3").count():
+        bad.append(f"{size} quick: something is picked before a tap")
     row = max(range(3), key=lambda r: (3, 5, 5)[r] - len(s.t.deal_now.boards[0]["rows"][r]))
     r = g.locator(f".mine3 [data-row='{row}']").bounding_box()
     at = (r["x"] + r["width"] / 2, r["y"] + r["height"] / 2)
-    g.mouse.click(*at)
-    g.wait_for_timeout(90)
-    g.mouse.click(*at)
-    g.wait_for_timeout(1000)
+    for _ in range(2):
+        g.locator(".hand3 .card").first.click()
+        g.mouse.click(*at)
+        g.wait_for_timeout(330)  # the hand moves together
+    g.wait_for_timeout(700)
     if g.locator(".mine3 .card.move").count() != 2 or not g.is_visible(".set3"):
-        bad.append(f"{size} quick: two taps on a row do not set two cards")
+        bad.append(f"{size} quick: a card and a row, twice, do not set two cards")
     else:
         bad += [f"{size} quick: {x}" for x in g.evaluate(CHECK)]
         g.screenshot(path=out / f"quick-{size}.png")
@@ -367,7 +370,7 @@ def around(pw, size, out):
 
     s = b.sim = asks(3, ("nlhe", "plo", "sohe", "tictac", "drawmaha"), True)
     b.push()
-    g.wait_for_selector(".question:not([hidden])", timeout=9000)
+    g.wait_for_selector(".question:not([hidden])", timeout=11000)
     g.wait_for_timeout(500)
     shot("pick", g.evaluate(SEEN))
     g.click(".question [data-t='q-ofc']")
@@ -393,7 +396,7 @@ def around(pw, size, out):
     v = asks(4)
     b.sim = v
     b.push()
-    g.wait_for_selector(".question:not([hidden])", timeout=9000)
+    g.wait_for_selector(".question:not([hidden])", timeout=11000)
     g.wait_for_timeout(400)
     dim = g.locator(".question [data-t='q-ofc']")
     shot("four", [*g.evaluate(SEEN), *([] if "2 or 3 players" in dim.inner_text() else ["it does not say why it cannot be picked"])])

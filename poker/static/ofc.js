@@ -4,29 +4,31 @@
 import { button, dialog, el } from "./panel.js";
 import { cfg, clothOf, onLook, railOf, stillOf } from "./looks.js";
 import { ROOM, best, chain, isJoker, royalty, word } from "./ofcscore.js";
+import { TOLD, broken, rowExtra, rowWon, scooped, story } from "./ofctell.js";
 import { num, signed } from "./money.js";
 import { art, face } from "./table.js";
 import { snd } from "./sound.js";
 
-// Seconds before what follows, at the end of a hand. show_time in poker/ofc.py adds up the same ones, so change both.
-const PACE = { hidden: .9, open: .3, row: 1.1, sum: .9, chips: .8 };
 const ROWS = ["Front", "Middle", "Back"], CELLS = "23456789TJQKA";
 const EARLY = 350; // a press this soon was meant for what was there before
 const TWICE = 900; // a card set this shortly ago is not taken back by a tap: the next card was meant for the same row
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const plus = (n) => (n > 0 ? "+" : n < 0 ? "\u2212" : "") + Math.abs(n);
+/** Something new comes up where it stands. */
+const pop = (e, from = .5) => { if (!calm.matches && !document.hidden) e.animate([{ opacity: 0, transform: `scale(${from})` }, { opacity: 1, transform: "none" }], { duration: 240, easing: "cubic-bezier(.2,.9,.25,1)" }); };
 const codes = (faces) => faces.map((c) => c.card);
 
 /** What this seat got for each row, against everybody: the row itself and the royalties in it, less theirs. All seats together get nothing. */
-function rowPoints(h, seat, row) {
-  const extra = (s) => h.players.find((p) => p.seat === s).result.rows[row].royalty;
-  return h.pairs.reduce((n, x) => (x.a === seat ? n + x.rows[row] + extra(x.a) - extra(x.b) : x.b === seat ? n - x.rows[row] + extra(x.b) - extra(x.a) : n), 0);
-}
+const rowPoints = (h, seat, row) => rowWon(h, seat, row) + rowExtra(h, seat, row);
+const pointsOf = (n) => `${plus(n) || "0"} point${Math.abs(n) === 1 ? "" : "s"}`;
 /** The pairs this seat is in, as it sees them. */
 const against = (h, seat) => h.pairs.filter((x) => x.a === seat || x.b === seat).map((x) => {
   const k = x.a === seat ? 1 : -1;
   return { seat: k > 0 ? x.b : x.a, rows: k * x.rows.reduce((a, b) => a + b), scoop: k * x.scoop, royalties: k * x.royalties, points: k * x.points };
 });
+
+/** A number that has just changed. */
+const bump = (e) => { if (!calm.matches && !document.hidden) e.animate([{ transform: "scale(1.16)" }, { transform: "none" }], { duration: 260, easing: "cubic-bezier(.2,.9,.25,1)" }); };
 
 function makeCard(code, place) {
   const e = el("div", { class: "card up flat", role: "img" });
@@ -62,15 +64,16 @@ function drawFelt(node, w, h, T, bend) {
 
 export function mountOfc(k) {
   const root = el("section", { class: "ofc", "aria-label": "Open-face Chinese", hidden: true }), felt = el("div", { class: "felt3", "aria-hidden": "true" }), others = el("div", { class: "others3" }), own = board(true);
-  const line = el("p", { class: "say3", role: "status" }), hand = el("div", { class: "hand3" }), sums = el("button", { type: "button", class: "sums3", hidden: true, onclick: () => summary() });
+  const line = el("p", { class: "say3", role: "status" }), hand = el("div", { class: "hand3" }), sums = el("button", { type: "button", class: "sums3", hidden: true, onclick: () => { if (!timer && performance.now() - jumped > EARLY) summary(); } });
   const set = button("Set", () => send(), "btn white set3"), suits = button("By suit", () => { suited = !suited; render(); }, "suits3");
   const out = el("button", { type: "button", class: "out3", onclick: () => k.sitOut() }, el("i"), k.outWords || "Sit out next hand");
   const foot = el("div", { class: "foot3" }, out, line, suits);
   root.append(felt, others, own.el, hand, set, sums, foot);
   k.root.append(root);
   let h = null, S = null, key = "", news = false, told = true, queue = [], timer = 0, ticker = 0, asked = "", since = 0;
-  let seen = { open: true, rows: 3, sum: true }; // how much of the end is shown
+  let seen = TOLD, again = false, began = 0, jumped = 0; // how much of the end is shown, see ofctell.js. again: it is played once more, and nothing depends on it. jumped: when a tap went to the end
   let mark = "", put = [], order = [], sel = null, spot = null, picked = 0, sent = "", suited = false; // your cards: which row each is in, in what order they were put there, the one you picked, or the row you picked, and when
+  let quick = false; // drawn at once, nothing comes up
   let set_ = new Map(), words = "", wordsTill = 0, boards = new Map(), cards = new Map(), full = new Map(), drag = null;
 
   const mine = () => h?.mine, main = () => h.players.find((p) => p.seat === S.you.seat && p.person === S.you.id) || h.players[0], isMe = (p) => p.seat === S.you.seat && p.person === S.you.id;
@@ -141,6 +144,7 @@ export function mountOfc(k) {
   }
 
   root.addEventListener("pointerdown", (e) => {
+    if (timer) { if (performance.now() - began > EARLY) jump(); return; }
     if (drag || e.button || e.target.closest("button") || !h) return;
     const at = under(e.clientX, e.clientY), row = at === "tray" ? null : at, card = e.target.closest(".card"), n = free() && card?.n !== undefined && (put[card.n] === null ? row === null : put[card.n] === row) ? card.n : null; // else a card is flying over the place that was meant
     drag = { id: e.pointerId, n, card, x: e.clientX, y: e.clientY, on: false, row, mark };
@@ -202,11 +206,12 @@ export function mountOfc(k) {
     const before = still || calm.matches || document.hidden ? null : rects(), had = new Set([...cards].filter(([, c]) => c.isConnected).map(([i]) => i));
     const over = h.phase === "done", first = main(), used = new Set();
     root.classList.toggle("over3", over);
+    quick = still;
     root.classList.toggle("watch3", !h.players.some(isMe));
     root.classList.toggle("lifted3", free() && sel !== null);
-    const wrong = free() && many() ? fouls(with_()) : [], blind = !over && !!mine()?.rows && mine().now, early = !over && (mine()?.round ?? h.log.at(-1)?.round ?? 1) <= 1;
+    const wrong = free() && many() ? broken(with_()) : [], blind = !over && !!mine()?.rows && mine().now, early = !over && (mine()?.round ?? h.log.at(-1)?.round ?? 1) <= 1;
     for (const p of h.players) {
-      const b = p === first ? own : boards.get(p.seat), hid = blind && !isMe(p) || p.fantasy && !p.rows.some((r) => r.length) || over && p.fantasy && !seen.open && !isMe(p);
+      const b = p === first ? own : boards.get(p.seat), hid = blind && !isMe(p) || p.fantasy && !p.rows.some((r) => r.length) || over && (p.fantasy || isMe(first) && first.fantasy) && !seen.open && !isMe(p);
       const last = !over && h.log.findLast((e) => e.seat === p.seat), fresh = new Set(last && last.round === lately(p) ? last.rows.flat() : []);
       p.rows.forEach((faces, row) => {
         const mineNow = p === first && free() ? order.filter((n) => put[n] === row) : [], laid = mine()?.rows && isMe(p) ? mine().rows[row] : hid ? [] : faces;
@@ -225,15 +230,18 @@ export function mountOfc(k) {
           c.fresh = p !== first && fresh.has(f.i);
           lay(slot, c);
         });
-        const r = over && p.result.rows[row], shown = r && seen.rows > 2 - row, won = shown ? rowPoints(h, p.seat, row) : 0;
+        const r = over && p.result.rows[row], shown = r && seen.rows[row] > 0, told4 = r && seen.rows[row] > 3, won = told4 ? rowPoints(h, p.seat, row) : shown && seen.rows[row] > 1 ? rowWon(h, p.seat, row) : 0;
+        const why = over && !!seen.wrong[p.seat]?.includes(row), here = over && seen.focus?.[p.seat]?.includes(row);
         if (r) { let j = 0; faces.forEach((f) => { if (isJoker(f.card)) { const s = shown && !p.result.foul ? r.stands[j++] : ""; const c = cards.get(f.i); if (c) { c.dataset.stands = s ? inWords(s) : ""; } } }); }
         const { el: line3, label: note } = b.rows[row];
-        line3.classList.toggle("lit", won > 0 && (seen.sum || seen.rows === 3 - row));
+        line3.classList.toggle("lit", over && (seen.focus ? !!here && !why && (won > 0 || seen.gold[p.seat] || !["row", "extra"].includes(seen.at)) : seen.row === null && won > 0));
         line3.classList.toggle("lost", won < 0);
-        line3.classList.toggle("wrong", p === first && wrong.includes(row) || !!shown && p.result.foul);
+        line3.classList.toggle("dusk", over && (seen.focus ? !here : seen.at === "foul" && p.result.foul));
+        line3.classList.toggle("gold", over && !!seen.gold[p.seat]?.includes(row));
+        line3.classList.toggle("wrong", p === first && wrong.includes(row) || why || over && seen.foul && p.result.foul);
         line3.classList.toggle("open", list.length < ROOM[row]);
         line3.dataset.name = p === first && !list.length && !over && isMe(p) && early ? ROWS[row] : "";
-        label(note, p, row, shown);
+        label(note, p, row, over ? seen.rows[row] : 0, why);
       });
       b.veil.hidden = !hid || isMe(p) && !over;
       b.el.classList.toggle("hid", !b.veil.hidden);
@@ -249,6 +257,7 @@ export function mountOfc(k) {
   const lately = (p) => h.log.findLast((e) => e.seat === p.seat)?.round;
   function glide(before, had) {
     const z = scale();
+    const apart = Math.min(45, 500 / ([...cards.keys()].filter((i) => !had.has(i)).length || 1)); // many at once, after Fantasyland, take no longer
     let n = 0;
     for (const [i, c] of cards) {
       if (c.classList.contains("held")) { c.classList.remove("held"); c.style.transform = ""; }
@@ -258,26 +267,20 @@ export function mountOfc(k) {
         if (Math.hypot(dx, dy) > 2) c.animate([{ transform: `translate(${dx}px, ${dy}px) scale(${a.width / b.width})`, transformOrigin: "0 0", zIndex: 5 }, { transform: "none", transformOrigin: "0 0", zIndex: 5 }], { duration: 300, easing: "cubic-bezier(.2,.9,.25,1)" });
       } else {
         if (c.fresh) c.querySelector(".f").animate([{ boxShadow: "0 0 0 2px #fff, 0 0 18px 6px #ffe9a8" }, { boxShadow: "0 0 0 1px #fff8, 0 0 14px 4px #ffe9a899", offset: .5 }, { boxShadow: "0 0 0 .5px #0006, 0 2px 6px #0006" }], { duration: 1900, easing: "ease-out" });
-        c.animate([{ opacity: 0, transform: "translateY(-14px)" }, { opacity: 1, transform: "none" }], { duration: 260, delay: 45 * n++, fill: "backwards", easing: "cubic-bezier(.2,.9,.25,1)" });
+        c.animate([{ opacity: 0, transform: "translateY(-14px)" }, { opacity: 1, transform: "none" }], { duration: 260, delay: apart * n++, fill: "backwards", easing: "cubic-bezier(.2,.9,.25,1)" });
       }
     }
   }
-  /** The rows that no card can save any more. */
-  function fouls(rows) {
-    if (chain(rows)) return [];
-    const two = [[1, 2], [0, 1]].find((L) => !chain(rows.map((r, i) => (L.includes(i) ? r : []))));
-    return two || [0, 1, 2];
-  }
   /** The tag at the end of a row, once it means something: what it is and its royalties, and at the end the points it brought. */
-  function label(node, p, row, shown) {
+  function label(node, p, row, told4, why) {
     const large = p === main(), bits = [];
     let n = 0;
     if (h.phase === "done") {
-      if (shown) {
-        n = rowPoints(h, p.seat, row);
-        if (large && !p.result.foul) bits.push(el("span", {}, p.result.rows[row].name));
-        if (n) bits.push(el("b", {}, plus(n)));
-      }
+      if (why || told4 && !p.result.foul && (large || told4 < 4)) bits.push(el("span", {}, p.result.rows[row].name));
+      n = told4 > 3 ? rowPoints(h, p.seat, row) : told4 > 1 ? rowWon(h, p.seat, row) : 0;
+      if (n) bits.push(el("b", {}, plus(n)));
+      const more = told4 === 3 ? rowExtra(h, p.seat, row) : 0; // royalties stand beside what the row itself brought, then both are one number
+      if (more) bits.push(el("b", { class: more > 0 ? "extra3" : "less3" }, plus(more)));
     } else if (large && isMe(p)) {
       const all = mine()?.rows?.some((r) => r.length) ? mine().rows.map(codes) : with_();
       if (all[row].length === ROOM[row]) {
@@ -287,16 +290,42 @@ export function mountOfc(k) {
       }
     }
     node.className = n > 0 ? "up3" : n < 0 ? "down3" : "";
+    const both = (e) => e.className + e.textContent, was = [...node.children].map(both), text = bits.map(both);
+    if (was.join("|") === text.join("|")) return;
     node.replaceChildren(...bits);
+    if (h.phase !== "done" || quick || seen.at === "end") return;
+    if (!was.length) pop(node, .8);
+    else if (text.length > was.length || told4 > 3 && was.length > 2) pop(bits.at(-1));
   }
-  const land = (p) => h.phase === "done" && seen.sum && p.result.next;
+  /** A number that runs from one amount to another. Anything written there later stops it. */
+  function count(node, from, to, write) {
+    const start = performance.now(), id = node.run = {};
+    (function go(t) {
+      if (node.run !== id) return;
+      const k = Math.max(0, Math.min(1, (t - start) / 450));
+      node.textContent = write(k < 1 ? Math.round(from + (to - from) * (1 - (1 - k) ** 3)) : to);
+      if (k < 1) requestAnimationFrame(go); else node.run = null;
+    })(start);
+  }
+  const land = (p) => h.phase === "done" && seen.land && p.result.next;
   function head(b, p) {
     b.el.dataset.seat = p.seat;
-    const over = h.phase === "done", who = S.people.find((x) => x.id === p.person), net = over && told ? p.result.net : 0;
+    const over = h.phase === "done", who = S.people.find((x) => x.id === p.person), paid = over && seen.chips, net = paid ? p.result.net : 0, points = over && !paid ? seen.total?.[p.seat] : undefined;
     b.name.textContent = isMe(p) ? "You" : p.name;
-    b.chips.textContent = over && told ? (net ? signed(net) : "Even") : (k.stands || k.fmt)(over ? p.stack - p.result.net - p.result.bankroll : p.stack);
+    const chips = paid ? (net ? signed(net) : "Even") : points !== undefined ? `${plus(points)} pts` : p.stack === undefined ? "" /* out of the match with this hand */ : (k.stands || k.fmt)(over ? p.stack - p.result.net - p.result.bankroll : p.stack);
+    if (b.says !== chips) {
+      const run = over && !quick && !calm.matches && !document.hidden;
+      const was = b.says?.endsWith(" pts");
+      b.says = chips;
+      b.chips.run = null;
+      if (run && seen.at === "chips" && net) count(b.chips, seen.total[p.seat], net, signed);
+      else { b.chips.textContent = chips; if (run && points !== undefined && was) bump(b.chips); }
+    }
     b.dealer.hidden = h.button !== p.seat;
-    b.tag.textContent = over ? (land(p) ? "Fantasyland" : p.result.foul && seen.rows ? "Fouled" : "") : p.fantasy ? "Fantasyland" : who && (who.left ? "Left" : !who.connected || who.away ? "Away" : "");
+    const scoop = over && seen.at === "scoop" ? scooped(h, p.seat) : 0, tag = b.tag.textContent;
+    b.tag.textContent = over ? (land(p) ? "Fantasyland" : p.result.foul && seen.foul ? "Fouled" : scoop > 0 ? `Scoop ${plus(scoop)}` : "") : p.fantasy ? "Fantasyland" : who && (who.left ? "Left" : !who.connected || who.away ? "Away" : "");
+    b.tag.classList.toggle("gold", scoop > 0 || over && seen.at === "land" && !!land(p));
+    if (over && !quick && seen.at !== "end" && b.tag.textContent && b.tag.textContent !== tag) pop(b.tag);
     b.el.classList.toggle("acts", !over && (h.to_act === p.seat || !!S.passing?.waiting.some((x) => x.seat === p.seat)));
     b.el.classList.toggle("won", net > 0);
     b.el.classList.toggle("down", net < 0);
@@ -340,8 +369,21 @@ export function mountOfc(k) {
     line.classList.toggle("hint", !talks && open && !hinted && m.round < 2);
     out.hidden = !(h.players.some(isMe) && h.phase === "play" && S.you.can.includes(S.you.sitting_out ? "sit_in" : "sit_out"));
     out.setAttribute("aria-pressed", String(!!S.you.sitting_out));
-    sums.hidden = !over || !seen.sum;
-    if (over && seen.sum) sums.replaceChildren(el("b", { class: outcome().length > 36 ? "long" : "" }, outcome()), el("span", {}, extras(), el("i", {}, "Points")));
+    const said = over && !seen.chips ? running() : "";
+    sums.hidden = !over || !seen.chips && !said;
+    if (said) { const extra = brings(); if (sums.textContent !== said + extra) { sums.replaceChildren(el("b", {}, said), el("span", { class: "also3" }, extra)); if (!quick && seen.at !== "meet") bump(sums.firstChild); } }
+    else if (!sums.hidden) sums.replaceChildren(el("b", { class: outcome().length > 36 ? "long" : "" }, outcome()), el("span", {}, extras(), el("i", {}, "Points")));
+  }
+  /** Where the result will stand: your points so far, and then what they are worth. For who watches only that, of who won the most. */
+  function running() {
+    if (!seen.total) return "";
+    const me = h.players.find(isMe), worth = seen.at === "worth", p = me || worth && h.players.reduce((a, b) => (b.result.points > a.result.points ? b : a)), n = p && seen.total[p.seat];
+    return p ? `${me ? "" : `${p.name} `}${pointsOf(n)}${worth && n ? ` \u00d7 ${num(h.point)}` : ""}` : "";
+  }
+  /** Under your points, what brings more than a row: your plate may be far away, or not there. */
+  function brings() {
+    const me = h.players.find(isMe), n = me && seen.at === "scoop" ? scooped(h, me.seat) : 0;
+    return n ? `Scoop ${plus(n)}` : me && seen.at === "land" && land(me) ? "Fantasyland" : "";
   }
   /** Scoops and royalties, said once. */
   function extras() {
@@ -354,7 +396,8 @@ export function mountOfc(k) {
     const me = h.players.find(isMe), table = el("table");
     if (me) table.append(el("tr", {}, el("th"), ...["Rows", "Scoop", "Royalties", "Points"].map((x) => el("th", {}, x))), ...against(h, me.seat).map((x) => el("tr", {}, el("th", {}, nameOf(x.seat)), cell(x.rows), cell(x.scoop), cell(x.royalties), cell(x.points))));
     else table.append(el("tr", {}, el("th"), el("th", {}, "Points"), el("th", {}, "Chips")), ...h.players.map((p) => el("tr", {}, el("th", {}, p.name), cell(p.result.points), el("td", {}, signed(p.result.net) || "0"))));
-    dialog("Points", el("p", {}, `A point is worth ${num(h.point)}.`), table).classList.add("points3");
+    const id = h.hand, d = dialog("Points", el("p", {}, `A point is worth ${num(h.point)}.`), table, button("Show it again", () => { d.close(); if (h?.hand === id) tell(true); }, "btn wide"));
+    d.classList.add("points3");
   }
   function outcome() {
     const me = h.players.find(isMe);
@@ -455,29 +498,61 @@ export function mountOfc(k) {
   function next() {
     while (queue.length) { const [f, gap = 0] = queue.shift(); f(); if (gap) { timer = setTimeout(next, gap * 1000); return; } }
     timer = 0;
-    k.idle();
+    if (again) { again = false; render(); } else k.idle();
   }
-  function flush() { clearTimeout(timer); timer = 0; const q = queue; queue = []; q.forEach(([f]) => f(true)); }
-  function steps() {
-    const hidden = h.players.some((p) => p.fantasy);
-    return [[(fast) => { if (hidden && !fast) snd.flip(); seen.open = true; render(fast); }, hidden ? PACE.hidden : PACE.open], ...ROWS.toReversed().map((name, i) => [(fast) => { seen.rows = i + 1; render(fast); if (!fast) k.live(`${name}: ${h.players.map((p) => `${nameOf(p.seat)} ${rowPoints(h, p.seat, 2 - i)}`).join(", ")}`); }, PACE.row]),
-      [(fast) => { seen.sum = true; render(fast); }, PACE.sum], [settle, PACE.chips]];
+  /** Straight to how it stays. */
+  function flush() {
+    if (!timer && !queue.length) return;
+    clearTimeout(timer);
+    timer = 0;
+    queue = [];
+    again = false;
+    if (!h) return;
+    for (const c of cards.values()) c.getAnimations().forEach((a) => a instanceof CSSTransition || a.cancel());
+    seen = TOLD;
+    if (told) render(true); else settle();
   }
-  function settle(fast) {
-    if (told) return;
+  function jump() { const real = !again; jumped = performance.now(); flush(); if (real) k.idle(); }
+  function tell(more = false) {
+    if (timer || h?.phase !== "done") return;
+    const { before, steps } = story(h);
+    again = more;
+    began = performance.now();
+    seen = before;
+    render(true);
+    queue = [...steps.map((x) => [() => step(x), x.s]), [() => { seen = TOLD; render(); }]];
+    timer = setTimeout(next, 0);
+  }
+  function step(x) {
+    seen = x;
+    if (x.at === "open" && h.players.some((p) => p.fantasy)) snd.flip();
+    if (x.at === "chips") { fly(); if (!told) return settle(true); }
+    render();
+    if (again) return;
+    const row = x.at === "row" || x.at === "extra" ? x.row : null;
+    if (row !== null) k.live(`${ROWS[row]}: ${h.players.map((p) => `${nameOf(p.seat)} ${plus(x.total[p.seat])}`).join(", ")}`);
+    if (x.at === "land" && h.players.find(isMe)?.result.next) { snd.game(); k.buzz([20, 50, 20]); }
+  }
+  /** From everybody who lost to everybody who won, and the plate of a winner takes them. */
+  function fly() {
+    const to = h.players.filter((p) => p.result.net > 0), from = h.players.filter((p) => p.result.net < 0), plate = (p) => (p === main() ? own : boards.get(p.seat)).plate, at = (p) => (plate(p).hidden ? sums : plate(p)).getBoundingClientRect(), base = root.getBoundingClientRect(), z = scale();
+    if (from.length) snd.bet(.5, false);
+    if (calm.matches || document.hidden) return;
+    for (const a of from) for (const b of to) {
+      const c = el("div", { class: "chip3" }, art.chip(Math.min(-a.result.net, b.result.net))), [p, q] = [at(a), at(b)].map((r) => [(r.left - base.left) / z, (r.top - base.top) / z]);
+      root.append(c);
+      c.animate([{ transform: `translate(${p[0]}px, ${p[1]}px)` }, { transform: `translate(${q[0]}px, ${q[1]}px)` }], { duration: 480, easing: "cubic-bezier(.3,.7,.3,1)", fill: "forwards" }).finished.finally(() => c.remove());
+    }
+    for (const p of to) plate(p).animate([{ transform: "none" }, { transform: "scale(1.08)" }, { transform: "none" }], { duration: 320, delay: 300, easing: "ease-out" });
+  }
+  /** The stacks as they are now. `shown`: somebody sees it happen. */
+  function settle(shown) {
     told = true;
-    if (!fast) {
-      const to = h.players.filter((p) => p.result.net > 0), from = h.players.filter((p) => p.result.net < 0), at = (p) => (p === main() ? own : boards.get(p.seat)).plate.getBoundingClientRect(), base = root.getBoundingClientRect(), z = scale();
-      for (const a of from) for (const b of to) {
-        const c = el("div", { class: "chip3" }, art.chip(Math.min(-a.result.net, b.result.net))), [p, q] = [at(a), at(b)].map((r) => [(r.left - base.left) / z, (r.top - base.top) / z]);
-        root.append(c);
-        c.animate([{ transform: `translate(${p[0]}px, ${p[1]}px)` }, { transform: `translate(${q[0]}px, ${q[1]}px)` }], { duration: calm.matches ? 1 : 520, easing: "cubic-bezier(.3,.7,.3,1)", fill: "forwards" }).finished.finally(() => c.remove());
-      }
-      if (from.length) snd.bet(.5, false);
+    if (shown) {
       if (h.players.find(isMe)?.result.net > 0) k.buzz([20, 50, 20]);
       k.live(outcome());
     }
-    render(fast);
+    render(!shown);
     k.redraw(S);
   }
 
@@ -489,6 +564,8 @@ export function mountOfc(k) {
     h = null;
     key = mark = "";
     told = true;
+    again = false;
+    seen = TOLD;
     drag = null;
     cards.clear(); boards.clear(); full.clear();
     others.replaceChildren();
@@ -501,6 +578,7 @@ export function mountOfc(k) {
 
   const KEYS = { 1: 0, 2: 1, 3: 2, f: 0, m: 1, b: 2 };
   function onKey(e) {
+    if (timer && !root.hidden) { if (performance.now() - began > EARLY) jump(); return ["Enter", " ", "Escape"].includes(e.key); }
     if (!h || root.hidden || h.phase !== "play" || !mine()?.cards.length) return false;
     const c = e.key.toLowerCase();
     if (c === "enter") { if (e.target !== document.body && !root.contains(e.target)) return false; send(); return true; }
@@ -515,7 +593,7 @@ export function mountOfc(k) {
     }
     return false;
   }
-  const unlook = onLook(layout);
+  const unlook = onLook(() => { layout(); render(true); }); // also the faces, which may come after the first cards
   const watch = new ResizeObserver(layout);
   watch.observe(root);
 
@@ -536,7 +614,7 @@ export function mountOfc(k) {
       h = v;
       key = now;
       if (news && v.phase === "done") wordsTill = 0;
-      if (news) { told = still || v.phase !== "done"; seen = v.phase === "done" && !told ? { open: false, rows: 0, sum: false } : { open: true, rows: 3, sum: true }; }
+      if (news) { told = still || v.phase !== "done"; seen = told ? TOLD : story(v).before; }
       const m = v.mine, id = m ? `${v.hand}/${m.round}/${m.cards.length}` : "";
       if (id !== mark) { mark = id; put = (m?.cards || []).map(() => null); order = []; set_ = new Map(); sel = spot = null; sent = ""; }
       if (told || v.phase !== "done") return state;
@@ -549,7 +627,7 @@ export function mountOfc(k) {
       layout();
       const fresh = news;
       news = false;
-      if (fresh && h.phase === "done" && !told) { queue = steps(); if (still) flush(); else { render(); timer = setTimeout(next, 0); } }
+      if (fresh && h.phase === "done" && !told) { if (still) { seen = TOLD; settle(); } else tell(); }
       else render(still);
       if (fresh && !still && h.phase === "play" && h.log.length && h.log.at(-1).seat !== S.you.seat) snd.fold(.5, .3);
       const m = mine(), q = m?.now ? `${h.hand}/${m.round}` : "";
@@ -557,12 +635,12 @@ export function mountOfc(k) {
       ticker ||= setInterval(clocks, 200);
       clocks();
     },
-    finish() { if (timer) { flush(); k.idle(); } },
+    finish() { if (timer) jump(); },
     on: () => !root.hidden,
     say,
     layout() { layout(); render(true); },
     key: onKey,
-    busy: () => !!timer || news,
+    busy: () => !!timer && !again || news,
     destroy() { unlook(); watch.disconnect(); clear(); root.remove(); },
   };
 }

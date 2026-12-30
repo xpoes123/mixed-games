@@ -15,6 +15,9 @@ export const NEWS = [
   { id: "2026-12-29u", date: "December 29", lines: [
     "Hosts pick Hold'em, PLO or mixed, as a normal or a home game",
   ] },
+  { id: "2026-12-29t", date: "December 29", lines: [
+    "Open-face: the end is told row by row, until the points become chips",
+  ] },
   { id: "2026-12-29s", date: "December 29", lines: [
     "New start page: one press for your seat, one to start like last time",
     "End or leave a table from the start page, also one that never started",

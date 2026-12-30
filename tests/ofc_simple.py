@@ -58,3 +58,25 @@ def against(x, y):
         return n if a else -n
     won = sum(p > q for p, q in zip(a, b)) - sum(p < q for p, q in zip(a, b))
     return won + (3 if won == 3 else -3 if won == -3 else 0) + sum(bonus(i, v) for i, v in enumerate(a)) - sum(bonus(i, v) for i, v in enumerate(b))
+
+
+def told(hands):
+    """How everybody's points stand after each part of the end: [(part, row, points)], a part "row", "extra" for its royalties, or "scoop". Fouled everybody: nothing."""
+    v, n = [hand(h) for h in hands], len(hands)
+    points, out = [0] * n, []
+
+    def part(name, row, of):
+        """of(i, j): what the one gets from the other."""
+        more = [sum(of(i, j) for j in range(n) if j != i) for i in range(n)]
+        points[:] = [a + b for a, b in zip(points, more)]
+        if name == "row" or any(more):
+            out.append((name, row, points[:]))
+
+    def beats(i, j, row):
+        return 0 if not v[i] and not v[j] else 1 if not v[j] else -1 if not v[i] else (v[i][row] > v[j][row]) - (v[i][row] < v[j][row])
+
+    for row in range(3) if any(v) else ():
+        part("row", row, lambda i, j: beats(i, j, row))
+        part("extra", row, lambda i, j: (bonus(row, v[i][row]) if v[i] else 0) - (bonus(row, v[j][row]) if v[j] else 0))
+    part("scoop", None, lambda i, j: {3: 3, -3: -3}.get(sum(beats(i, j, r) for r in range(3)), 0))
+    return out
