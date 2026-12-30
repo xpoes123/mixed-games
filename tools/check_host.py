@@ -15,11 +15,11 @@ def one(job):
         def snap(name):
             nonlocal n; n += 1; g.screenshot(path=OUT / f"{w}-{n:02}-{name}.png")
         try:
-            g.goto(base + "/"); f = g.locator("#create"); f.get_by_label("Your name", exact=True).fill("Host"); f.get_by_label("Table name").fill("Test"); f.get_by_label("6-digit PIN").fill("135790")
+            g.goto(base + "/"); g.locator("#open").click(); f = g.locator("#create"); f.get_by_label("Your name", exact=True).fill("Host"); f.get_by_label("Table name").fill("Test"); f.locator("[name=pin]").fill("135790")
             for box in f.locator("input[name=games]").all():
                 if box.is_checked() != (box.get_attribute("value") in GAMES): box.evaluate("e=>e.click()")
             [f.locator(f"input[value={x}][type=radio]").evaluate("e=>e.click()") for x in ("dealer", "hand")]; snap("form"); wide = g.evaluate("document.documentElement.scrollWidth-innerWidth"); assert wide <= 0, f"scrolls sideways by {wide}"
-            f.locator("button.white").click(); g.wait_for_url("**/t/*")
+            f.locator("button.red").click(); g.wait_for_url("**/t/*")
             bots = subprocess.Popen([PY, "tools/bots.py", g.url, "-n", "2", "--pace", "0.3", "0.9", "--timeouts", "0"], cwd=ROOT, stdout=log, stderr=log)
             def host():
                 """Press what a host presses: approve seats and rebuys, start. A new notice ignores taps for 0.4 s."""

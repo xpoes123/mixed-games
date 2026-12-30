@@ -36,7 +36,7 @@ def visit(browser, base, name, out, hands):
     shot = lambda n: g.screenshot(path=f"{out}/{name}-{n}.png")
     g.goto(base + "/")
     r = g.locator("#bots").bounding_box()
-    need(r and r["y"] >= 0 and r["y"] + r["height"] <= h and r["x"] + r["width"] <= w, f"Play with bots is not in sight: {r}")
+    need(r and r["y"] >= 0 and r["y"] + r["height"] <= h and r["x"] + r["width"] <= w, f"Play bots is not in sight: {r}")
     shot("0-start")
     g.locator("#bots").click()
     d = g.locator("dialog[open]")
@@ -85,7 +85,7 @@ def visit(browser, base, name, out, hands):
     g.get_by_role("button", name="New table with friends").click()
     try: g.wait_for_url(base + "/", timeout=12000)
     except Exception: need(False, "New table with friends does not lead to the start page")
-    need(g.locator("#create").is_visible(), "no form for a new table")
+    need(g.locator("#start").is_visible(), "no way to a new table")
     ctx.close()
     return bad + ["page error: " + e for e in before], dealt, done, seen
 

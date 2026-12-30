@@ -64,14 +64,14 @@ def walk(p, size, d):
     try:
         time.sleep(1.5)
         host = person(); host.goto(base + "/"); need(not host.locator("#mine").is_visible(), "a way back for somebody who never played")
-        f = host.locator("#create"); f.locator("[name=name]").fill("Maya"); f.locator("[name=title]").fill("Friday night"); f.locator("[name=pin]").fill("135790"); f.get_by_text("Normal", exact=True).click(); f.locator("button.white").click()
+        host.locator("#open").click(); f = host.locator("#create"); f.locator("[name=name]").fill("Maya"); f.locator("[name=title]").fill("Friday night"); f.locator("[name=pin]").fill("135790"); f.get_by_text("Normal", exact=True).click(); f.locator("button.red").click()
         host.wait_for_url("**/t/*"); url = host.url; seated(host)
         g = person(); g.goto(url); says(g, "Friday night"); snap(g, "link"); press(g, "Take a seat"); snap(g, "take-a-seat"); press(g, "Back"); press(g, "Watch"); snap(g, "watch")
         g.evaluate("document.getElementById('ask-more').open=true"); need(not g.locator("#ask [name=stack]").is_visible(), "a buy-in for somebody who watches"); press(g, "Back"); says(g, "Friday night"); g.close()
         leo = sit("Leo"); ines = sit("Bartholomew the 2nd!")
         # the tab was closed
-        leo.close(); leo = person(leo); leo.goto(base + "/"); leo.locator("#mine .door").wait_for(); snap(leo, "start-page"); need("Back to Friday night" in leo.inner_text("#mine"), "no way back on the start page")
-        leo.locator("#mine .door").click(); seated(leo)
+        leo.close(); leo = person(leo); leo.goto(base + "/"); leo.locator("#run .me").wait_for(); snap(leo, "start-page"); need("Friday night" in leo.inner_text("#run") and leo.inner_text("#run .me") == "Back to your seat", "no way back on the start page")
+        leo.locator("#run a").click(); seated(leo)
         # another phone, no PIN, the old one says no; then it is off, and the host gives the seat back
         new = person(); new.goto(url); press(new, "I already have a seat"); snap(new, "seat-back"); new.fill("#pin [name=name]", "Leo"); press(new, "Get my seat back"); says(new, "Asking Maya"); snap(new, "asking")
         need("wants their seat back" in new.inner_text("#say-text"), "the waiting page does not say what was asked"); mine = new.inner_text("#s-say")
@@ -100,7 +100,7 @@ def walk(p, size, d):
         again.click(); leo.locator(".seatme").wait_for(state="hidden"); seated(leo); need(not host.locator(".notice", has_text="is back with").count(), "the host was asked about somebody who watched")
         # removed
         host.keyboard.press("Escape"); host.locator("#nav-players:visible, #nav-table:visible").first.click(); r = host.locator("#panel .person", has_text="Leo"); r.locator("button.small").click(); r.get_by_role("button", name=re.compile("^Remove")).click(); press(host, "Remove")
-        says(leo, "You were removed"); snap(leo, "removed"); need("You can ask again in" in leo.inner_text("#say-text") and leo.get_by_role("button", name="Ask again").is_disabled(), "no countdown"); leo.goto(base + "/"); leo.wait_for_timeout(500); need(not leo.locator("#mine").is_visible(), "a way back to a seat that is gone")
+        says(leo, "You were removed"); snap(leo, "removed"); need("You can ask again in" in leo.inner_text("#say-text") and leo.get_by_role("button", name="Ask again").is_disabled(), "no countdown"); leo.goto(base + "/"); leo.wait_for_timeout(500); need(not leo.locator("#mine, #run").filter(visible=True).count(), "a way back to a seat that is gone")
         leo.evaluate("localStorage.clear()"); leo.goto(url); says(leo, "You were removed"); need("You can ask again in" in leo.inner_text("#say-text") and leo.get_by_role("button", name="Ask again").is_disabled(), "they could ask at once"); snap(leo, "too-early")
         kept = host.evaluate("JSON.stringify(localStorage)"); need("135790" not in kept, "a PIN is kept in the browser")
         log.seek(0); words = log.read(); need(not words.strip(), "the server logged: " + re.sub(r"/t/\S+", "/t/...", words)[-300:])

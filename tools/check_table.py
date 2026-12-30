@@ -1084,7 +1084,7 @@ def fits(a):
         key("q"); look("emotes", ".talkbar", 9); key("Escape"); g.wait_for_timeout(150)
         key("h"); look("hand history", "#review", 3); key("h")
         # the pages before you sit
-        g.goto("http://table.test/"); look("new table", "#s-create", 6)
+        g.goto("http://table.test/"); look("start page", "#s-create", 5); g.click("#open"); look("new table", "#lay", 6)
         for status, box in (("none", "#s-door"), ("pending", "#s-say"), ("declined", "#s-say")):
             p.status = status; p.more = {"refused": {"why": "removed", "left": 250}} if status == "declined" else {}; g.goto("http://table.test/t/" + "x" * 16); look("page " + status, box)
             if status == "declined" and "You can ask again in 4:" not in g.locator(box).inner_text(): bad.append("page declined: it does not say when")
@@ -1653,18 +1653,18 @@ def money(a):
         def create(route):
             made.append(json.loads(route.request.post_data)); route.fulfill(status=429, json={"error": "slow_down"})
         g.route("**/api/tables", create)
-        g.goto("http://table.test/"); g.wait_for_selector("#create")
+        g.goto("http://table.test/"); g.wait_for_selector("#start"); g.click("#open"); g.get_by_role("button", name="Other").click()
         g.fill("#create [name=name]", "Maya"); g.fill("#create [name=pin]", "123456")
         need(g.input_value("#create [name=stack]") == "1,000", "a new table does not start with 1,000")
         g.fill("#create [name=small]", "0.10"); g.fill("#create [name=big]", "0.20")
         need(g.input_value("#create [name=stack]") == "20", "0.10/0.20 does not start with 20 but " + g.input_value("#create [name=stack]")); shot("create")
-        g.click("#create .btn.white"); g.wait_for_timeout(200)
+        g.click("#create .btn.red"); g.wait_for_timeout(200)
         need(made and made[-1]["stakes"] == {"small_blind": 10, "big_blind": 20} and made[-1]["stack"] == 2000 and made[-1].get("cents") is True, f"0.10 and 0.20 send {made[-1:]}")
-        g.fill("#create [name=stack]", "12.5"); g.fill("#create [name=small]", ".25"); g.fill("#create [name=big]", ".5"); g.click("#create .btn.white"); g.wait_for_timeout(200)
+        g.fill("#create [name=stack]", "12.5"); g.fill("#create [name=small]", ".25"); g.fill("#create [name=big]", ".5"); g.click("#create .btn.red"); g.wait_for_timeout(200)
         need(made[-1]["stack"] == 1250 and made[-1]["stakes"] == {"small_blind": 25, "big_blind": 50}, f"12.5, .25 and .5 send {made[-1:]}")
-        g.fill("#create [name=stack]", "1,000"); g.fill("#create [name=small]", "5"); g.fill("#create [name=big]", "10"); g.click("#create .btn.white"); g.wait_for_timeout(200)
+        g.fill("#create [name=stack]", "1,000"); g.fill("#create [name=small]", "5"); g.fill("#create [name=big]", "10"); g.click("#create .btn.red"); g.wait_for_timeout(200)
         need(made[-1]["stack"] == 1000 and made[-1]["stakes"]["big_blind"] == 10 and "cents" not in made[-1], f"whole blinds send {made[-1:]}")
-        n = len(made); g.fill("#create [name=small]", "0.125"); g.click("#create .btn.white"); g.wait_for_timeout(200); need(len(made) == n, "0.125 is taken for an amount")
+        n = len(made); g.fill("#create [name=small]", "0.125"); g.click("#create .btn.red"); g.wait_for_timeout(200); need(len(made) == n, "0.125 is taken for an amount")
         p.b.close()
 
         p = Browser(pw, name)

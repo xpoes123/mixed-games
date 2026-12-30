@@ -84,7 +84,7 @@ def walk(p, size, d):
                 if not x.connect_ex(("127.0.0.1", a.port)): break
             time.sleep(.2)
         host = person(); host.goto(base + "/"); none(host, "the start page of somebody new")
-        f = host.locator("#create"); f.locator("[name=name]").fill("Maya"); f.locator("[name=title]").fill("Friday night"); f.locator("[name=pin]").fill("135790"); f.get_by_text("Normal", exact=True).click(); f.locator("[name=stack]").fill("50,000"); f.locator("button.white").click()
+        host.locator("#open").click(); f = host.locator("#create"); f.locator("[name=name]").fill("Maya"); f.locator("[name=title]").fill("Friday night"); f.locator("[name=pin]").fill("135790"); f.get_by_text("Normal", exact=True).click(); f.locator("[name=stack]").fill("50,000"); f.locator("button.red").click()
         host.wait_for_url("**/t/*"); url = host.url; seated(host)
         g = person(); g.goto(url); says(g, "Friday night"); none(g, "the first visit")
         no = person("Object.defineProperty(window,'localStorage',{get(){throw new DOMException('no','SecurityError')}})"); no.goto(url); says(no, "Friday night"); none(no, "a browser without storage"); no.close()
@@ -124,10 +124,10 @@ def walk(p, size, d):
         # everybody goes: the table closes
         bots.terminate(); bots.wait(15); bots = None; host.keyboard.press("Escape"); host.wait_for_timeout(1500); leave(host, "^Leave( now and fold)?$"); host.locator("#s-say").wait_for(); offered(host, "the host, left"); snap(host, "host-left")
         host.wait_for_timeout(1500); g.reload(); says(g, "The table is closed"); need(offered(g, "closed") == all_, "hands are gone with the table"); snap(g, "closed")
-        g.goto(base + "/"); row = g.locator("#mine .door", has_text="Closed."); row.wait_for(); need(row.count() == 1 and "Friday night" in row.inner_text() and f"Your {all_} hands" in row.inner_text(), "the line on the start page"); g.locator("#mine").scroll_into_view_if_needed(); snap(g, "start-page")
+        g.goto(base + "/"); row = g.locator("#mine .go", has_text="Closed,"); row.wait_for(); need(row.count() == 1 and "Friday night" in row.inner_text() and f"{all_} hands" in row.inner_text(), "the line on the start page"); g.locator("#mine").scroll_into_view_if_needed(); snap(g, "start-page")
         row.click(); g.locator("#hands .rv-row").first.wait_for(); need(g.locator("#hands .rv-row").count() == all_, "other hands from the start page")
         g.locator("#hands").get_by_role("button", name="Delete all").click(); g.locator("#hands").get_by_role("button", name=re.compile("^Delete .* hands?$")).click(); snap(g, "deleted"); need(not g.evaluate(KEPT) and not g.locator("#hands .rv-row").count(), "hands are left after deleting")
-        g.keyboard.press("Escape"); g.wait_for_timeout(500); need(not g.locator("#mine .door").count(), "a line without hands"); g.goto(url); says(g, "This link does not work"); none(g, "after deleting")
+        g.keyboard.press("Escape"); g.wait_for_timeout(500); need(not g.locator("#mine .go").count(), "a line without hands"); g.goto(url); says(g, "This link does not work"); none(g, "after deleting")
         log.seek(0); words = log.read(); need("Traceback" not in words, "the server had an error")
     except Exception as e:
         for i, x in enumerate(x for c in b.contexts for x in c.pages): x.screenshot(path=out / f"{size}-BAD-{i}.png")

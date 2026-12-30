@@ -340,7 +340,7 @@ async def alone(w: World) -> str:
         await a.page.wait_for_timeout(200)
         await a.page.screenshot(path=OUT / f"front-{size}.png")
     await a.page.set_viewport_size(DESKTOP)
-    await a.page.get_by_role("button", name="Play open-face").click()
+    await a.page.get_by_role("button", name="Open-face").click()
     d = a.page.locator("dialog[open]")
     await d.get_by_label("Your name", exact=True).fill("Ann")
     await d.get_by_label("A point is worth").fill("2")

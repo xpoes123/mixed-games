@@ -132,7 +132,7 @@ def new_table(pw, size, out):
     ctx.route("**/*", p._file)
     ctx.route("**/api/tables", lambda r: (posted.append(r.request.post_data_json), r.fulfill(json={"code": "x" * 16})))
     g.goto("http://table.test/")
-    g.wait_for_selector("#create .kinds2 :checked", state="attached")
+    g.locator("#open").click(); g.wait_for_selector("#create .kinds2 :checked", state="attached")
     chosen = lambda: g.locator("#create .kinds2 :checked").evaluate_all("L=>L.map(e=>e.value)")
     rows = lambda: g.locator("#create .kinds > .block .set:visible > b").all_inner_texts()
     choose = lambda v: g.locator(f"#create .kinds2 label:has([value={v}])").click()
@@ -152,7 +152,7 @@ def new_table(pw, size, out):
     want = PRESETS["holdem_normal"]["settings"]
     p.need(posted and {k: posted[0].get(k) for k in want} == want and posted[0]["act_seconds"] == 30, f"the new table is {posted}")
     g.goto("http://table.test/")
-    g.wait_for_selector("#create .kinds2 :checked", state="attached")
+    g.locator("#open").click(); g.wait_for_selector("#create .kinds2 :checked", state="attached")
     p.need(chosen() == ["holdem", "normal"], f"the next one starts as {chosen()}")
     # A home game with something of one's own: Custom, still seen with Advanced shut, and one press goes back.
     choose("mixed"), choose("home")
@@ -182,6 +182,7 @@ def new_table(pw, size, out):
     late = []  # the list of presets comes late: what was set by hand by then stays
     ctx.route("**/api/presets", lambda r: late.append(r))
     g.goto("http://table.test/")
+    g.locator("#open").click()
     name("Omaha").first.click()
     name("Random").click()
     for _ in range(50):
