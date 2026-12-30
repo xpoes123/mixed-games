@@ -289,7 +289,7 @@ export function mountOfc(k) {
       }
     }
     node.className = n > 0 ? "up3" : n < 0 ? "down3" : "";
-    const was = [...node.children].map((e) => e.textContent), text = bits.map((e) => e.textContent);
+    const both = (e) => e.className + e.textContent, was = [...node.children].map(both), text = bits.map(both);
     if (was.join("|") === text.join("|")) return;
     node.replaceChildren(...bits);
     if (h.phase !== "done" || quick || seen.at === "end") return;
@@ -370,7 +370,7 @@ export function mountOfc(k) {
     out.setAttribute("aria-pressed", String(!!S.you.sitting_out));
     const said = over && !seen.chips ? running() : "";
     sums.hidden = !over || !seen.chips && !said;
-    if (said) { if (sums.textContent !== said) { sums.replaceChildren(el("b", {}, said)); if (!quick && seen.at !== "meet") bump(sums.firstChild); } }
+    if (said) { const extra = brings(); if (sums.textContent !== said + extra) { sums.replaceChildren(el("b", {}, said), el("span", {}, extra)); if (!quick && seen.at !== "meet") bump(sums.firstChild); } }
     else if (!sums.hidden) sums.replaceChildren(el("b", { class: outcome().length > 36 ? "long" : "" }, outcome()), el("span", {}, extras(), el("i", {}, "Points")));
   }
   /** Where the result will stand: your points so far, and then what they are worth. For who watches only that, of who won the most. */
@@ -378,6 +378,11 @@ export function mountOfc(k) {
     if (!seen.total) return "";
     const me = h.players.find(isMe), worth = seen.at === "worth", p = me || worth && h.players.reduce((a, b) => (b.result.points > a.result.points ? b : a)), n = p && seen.total[p.seat];
     return p ? `${me ? "" : `${p.name} `}${pointsOf(n)}${worth && n ? ` \u00d7 ${num(h.point)}` : ""}` : "";
+  }
+  /** Under your points, what brings more than a row: your plate may be far away, or not there. */
+  function brings() {
+    const me = h.players.find(isMe), n = me && seen.at === "scoop" ? scooped(h, me.seat) : 0;
+    return n ? `Scoop ${plus(n)}` : me && seen.at === "land" && land(me) ? "Fantasyland" : "";
   }
   /** Scoops and royalties, said once. */
   function extras() {

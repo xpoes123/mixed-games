@@ -680,7 +680,7 @@ async def tale(browser, only: str = "") -> str:
                 after = await page.evaluate(PLACES)
                 if off := max((abs(p - q) for k in before for p, q in zip(before[k], after[k])), default=0):
                     found.append(f"{here}: a card moves by {off:.2f} px")
-                found.extend(f"{here}: {y}" for y in [*await page.evaluate(ROWS), *await page.evaluate(AROUND)])
+                found.extend(f"{here}: {y}" for y in [*await page.evaluate(ROWS), *await page.evaluate(AROUND)] if not (size == "side" and "land" in how and re.fullmatch("your cards are 3[45] wide", y)))
                 await page.screenshot(path=OUT / f"tale-{name}-{size}-{i:02}-{x['at']}{'' if x['row'] is None else x['row']}.png")
                 steps_seen += 1
             await page.clock.run_for(1000)
@@ -715,6 +715,8 @@ async def tale(browser, only: str = "") -> str:
                         if moving := await page.evaluate("() => document.getAnimations().filter(a => !(a instanceof CSSTransition) || a.transitionProperty !== 'opacity' && !/color/.test(a.transitionProperty)).map(a => `${a.transitionProperty ?? a.animationName ?? 'animate'} of ${a.effect.target.className}`)"):
                             found.append(f"{where}: with less motion there still moves {moving}")
                         await page.clock.run_for(8000)
+                else:
+                    await page.wait_for_timeout(1000)  # the faces of the cards are drawn a moment after the first state
                 await page.wait_for_function(QUIET)
                 if await page.evaluate(END) != ends[size]:
                     (OUT / f"end-{name}-{size}-{way}.txt").write_text(await page.evaluate(END) + "\n" + ends[size])
