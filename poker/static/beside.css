@@ -5,7 +5,7 @@
 .beside > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 0 4px; }
 .beside > header h1 { font-size: 16px; font-weight: 700; letter-spacing: 0; }
 .beside > header a { min-height: 44px; min-width: 96px; display: flex; align-items: center; padding: 0 10px; color: var(--muted); font-weight: 600; text-decoration: none; }
-.beside > header a.turn { background: #fff; color: #0d0e10; border-radius: 8px; min-height: 36px; margin-block: 4px; justify-content: center; font-size: 14px; font-weight: 700; }
+.beside > header a.turn { position: static; background: #fff; color: #0d0e10; border-radius: 8px; min-height: 36px; margin-block: 4px; justify-content: center; font-size: 14px; font-weight: 700; }
 .beside > header div { min-width: 96px; display: flex; justify-content: flex-end; }
 @media (hover: hover) { .beside > header a:not(.turn):hover { color: #fff; } }
 
