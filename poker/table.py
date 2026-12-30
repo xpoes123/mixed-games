@@ -2649,8 +2649,8 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         return old and old["person"]
 
     def off_balance(self) -> int:
-        """What all lines sum to. Always 0, but for tables where the fault below happened."""
-        return sum(p.stack + self.aside.get(p.id, 0) - p.bought_in for p in self.people.values()) + sum(g["stack"] - g["bought_in"] for g in self.gone)
+        """What all lines and the rake sum to. Always 0, but for tables where the fault below happened."""
+        return self.raked + sum(p.stack + self.aside.get(p.id, 0) - p.bought_in for p in self.people.values()) + sum(g["stack"] - g["bought_in"] for g in self.gone)
 
     def mend(self, events: list[dict], now: float) -> bool:
         """The version of Dec 28 2026 could leave a line standing after somebody went on with it, when the browser had two: its result counted

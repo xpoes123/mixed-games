@@ -184,5 +184,5 @@ def test_whatever_is_played_the_ledger_shows_what_was_added(seed):
         for p in people:
             assert line(t, p)["bought_in"] + coming.get(p.id, 0) == brought[p.id]
         balanced(t) if t.raked == 0 else None
-        assert t.off_balance() + t.raked == 0
+        assert t.off_balance() == 0
     assert t.hand_number > 5 and mod.MAX_CHIPS
