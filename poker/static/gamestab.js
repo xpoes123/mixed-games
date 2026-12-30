@@ -12,7 +12,7 @@ export function gamesTab(send, now, settings) {
   const about = (open, key) => {
     const name = document.createTextNode(""), says = el("small"), price = el("span"), start = key === "flips" && button("", () => askFlip(send, now), "btn small");
     const row = el(open ? "button" : "div", open ? { type: "button", class: "set go about", onclick: open } : { class: "set about" }, el("b", {}, name, says), price, !open && start);
-    return { node: open && start ? el("div", { class: "beside" }, row, start) : row, set(x) {
+    return { node: open && start ? el("div", { class: "flipline" }, row, start) : row, set(x) {
       if (start) { start.hidden = !now().you.can.includes("flip_start"); start.textContent = now().you.can.includes("flip_ok") ? "Start one" : "Propose one"; }
       name.data = x.name; says.textContent = x.says; price.textContent = x.price;
     } };

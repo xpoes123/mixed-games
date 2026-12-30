@@ -379,7 +379,7 @@ nav [aria-expanded=true] { color: #fff; background: var(--surface); }
 
 /* a line that says what it is set to: it opens a page (.go) or is a switch */
 .view .block { margin: 0; }
-.beside { display: flex; align-items: center; gap: 12px; } .beside > .set { flex: 1; min-width: 0; }
+.flipline { display: flex; align-items: center; gap: 12px; } .flipline > .set { flex: 1; min-width: 0; }
 div.set.about { cursor: default; } .set.about > span { color: #fff; white-space: nowrap; }
 .extra { padding: 4px 0 12px; border-top: 1px solid #ffffff1f; } .extra .set { cursor: pointer; } .extra .field { margin: 4px 0 0; } .extra div.set { cursor: default; } .extra .seg { margin: 4px 0 10px; }
 .quicks:empty { display: none; }
