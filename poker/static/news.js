@@ -8,6 +8,9 @@ import { button, dialog, el, run } from "./panel.js";
 
 const HOST = "host", PLAYERS = "players";
 export const NEWS = [
+  { id: "2026-12-29t", date: "December 29", lines: [
+    "Open-face: the end is told row by row, until the points become chips",
+  ] },
   { id: "2026-12-29r", date: "December 29", lines: [
     "A limit you set for yourself no longer asks the host for anything",
     "With a seat you read the most each side game can cost you",

@@ -1,8 +1,9 @@
 """Matches of open-face beside the game, in real browsers against a server it starts itself: a challenge at a table, a third player, the end by the stop loss, and a table with nothing else.
 `rows` needs no server: one hand after another with fouls, jokers, royalties, Fantasyland, long names and high points, from the first cards to the end of the match. No card may move by a pixel in a hand.
+`tale`, as it: how the end is told, step by step.
 Pictures of every moment on five sizes, and nothing over anything else on any of them.
 
-    ~/code/games/games/venv/bin/python tools/check_openface.py [--out DIR] [--port N, else a free one] [rows] [table] [three] [alone]
+    ~/code/games/games/venv/bin/python tools/check_openface.py [--out DIR] [--port N, else a free one] [rows] [tale] [table] [three] [alone]
 """
 import argparse
 import asyncio
@@ -522,6 +523,218 @@ async def rows(browser, only: str = "") -> str:
     return f"{seen} moments measured, {tags} tags"
 
 
+# ---- tale: how the end is told
+
+def ending(hands, land=None, jokers=False, point=5, stop=100, watch=False):
+    """A match in which these hands come to their end: {"first": two cards of yours still to be set, "end"}. hands: for each, you first, "front | middle | back". land: {person: cards}, who was in Fantasyland."""
+    from check_table import Sim
+    from poker.ofc import Deal
+    n = len(hands)
+    s = Sim(n + watch)
+    t, ids = s.t, s.ids
+    t.openface = True
+    you = ids[n if watch else 0]
+    t.command(ids[0], {"type": "openface_ask", "to": ids[1:n], "terms": {"point": point, "stop": stop, "jokers": jokers}}, s.now)
+    for p in ids[1:n]:
+        t.command(p, {"type": "openface_answer", "ask": t.openface_game["asks"][-1]["id"], "ok": True}, s.now)
+    m = t.openface_game["matches"][-1]
+    m["button"] = -1
+    t._face_deal(m, s.now)
+    d, at = Deal.load(m["deal"]), 0
+    m["fantasy"] = {ids[k]: v for k, v in (land or {}).items()}
+    for k, text in enumerate(hands):
+        rows = [r.split() if isinstance(r, str) else r for r in (text.split("|") if isinstance(text, str) else text)]
+        for r in rows:
+            for i, code in enumerate(r):  # the deck lies as it has to
+                j = d.deck["cards"].index(code)
+                d.deck["cards"][at], d.deck["cards"][j] = d.deck["cards"][j], d.deck["cards"][at]
+                r[i], at = at, at + 1
+        d.boards[k].update(rows=rows, hand=[], dead=[], fantasy=(land or {}).get(k, 0))
+    d.round, d.log = 5, []
+    last = d.boards[0]
+    d.to_act = None if last["fantasy"] else 0
+    last["hand"] = [last["rows"][1].pop(), last["rows"][2].pop(), 51] if d.to_act == 0 else [*(i for r in last["rows"] for i in r), 51]
+    if d.to_act is None:
+        last["rows"] = [[], [], []]
+    m["deal"], m["until"] = d.dump(), {ids[0]: s.now + 60}
+    out = {}
+    for moment in ("first", "end"):
+        s.version += 1
+        out[moment] = json.loads(json.dumps({**t.state_for(you, s.now), "type": "state", "now": int(s.now * 1000), "version": s.version}))
+        if moment == "first":
+            move = {"front": [], "middle": [0], "back": [1]} if d.to_act == 0 else {"front": [0, 1, 2], "middle": [3, 4, 5, 6, 7], "back": [8, 9, 10, 11, 12]}
+            t.command(ids[0], {"type": "openface_set", "match": m["id"], "hand": d.id, "round": d.round_of(0), **move}, s.now)
+    return out
+
+
+TALES = {
+    "win": dict(hands=["Qs 5h 5d | 3s 3h 7d 7c Tc | Ks Kh Kd 6c 9c", "2d 4h Ad | 5s 5c 6h 6d Ts | Qh Qc Jc Js 9h"]),
+    "foul": dict(hands=["6s 6h Ad | 2s 3h 4d 5c 6c | Kh Jh 8h 5h 2h", "Ks Kd 4c | 9s 9d 7c Td Jc | As Ac Qd Qc 3c"]),
+    "own-foul": dict(hands=["Ks Kd 4c | 9s 9d 7c Td Jc | 8s 8c Qd Jd 3c", "6s 6h Ad | 2s 3h 4d 5c 6c | Kh Jh 8h 5h 2h"]),
+    "both-foul": dict(hands=["Ks Kd 4c | 9s 9d 7c Td Jc | 8s 8c Qd Jd 3c", "As Ad 4h | 2s 3h 4d 5c 7h | Th Jh 8h 5h 2d"]),
+    "three": dict(hands=["7s 7h Ad | 4s 4h 4d 9c 9h | Kh Jh 8h 5h 2h", "8s 8d Kc | 5s 6s 7d 8c 9d | Qs Qh Qd 3c 3h", "2c 6h Jd | Ts Th 5d 5c Ks | As Ac Jc Js 6d"]),
+    "land": dict(hands=["Qs Qh 5d | Ks Kh 7d 7c Tc | Ad Jd 9d 6d 3d", "2s 4h Jh | 5s 5c 8h 8d Ts | Ah Ac 4c 6s 9h"]),
+    "stay": dict(hands=["9s 9h 9d | Ks Kh Kd 7c Tc | 3s 4s 5s 6s 7s", "Qd 4h Jh | 5c 5h 8h 8d Ts | Ah Ac 4c 6d 9c"], land={0: 14}),
+    "tie-3": dict(hands=["Qs 5h 5d | 3s 3h 7d 7c Tc | Ks Kh 4d 6c 9c", "Qh 5s 5c | 3d 3c 7s 7h Th | Kd Kc 4s 6d 9d", "2s 4h Jd | Ts Js Ad 8h 2d | Qd Qc 6s 9h Ah"]),
+    "jokers-3": dict(hands=["Ks X1 7h | As Ah 8d 8c 2c | Td Th Tc 4s 4d", "3s 3d Js | 6s 6h 7d Jc 2h | 9s 9h 9d 5c X2", "Ad Qh Qc | Jd Jh 4c 8s 2s | 5s 5h 5d 7c 9c"], jokers=True, land={2: 15}),
+    "stop": dict(hands=["2s 4h Jd | 5s 5c 8h 8d Ts | Qh Qc Jc Js 9h", "As Ah 6h | Ks Kh Kd 7c Tc | 3s 4s 6s 7s 9s"], stop=10, point=1000),
+    "watched": dict(hands=["7s 7h Ad | 4s 4h 4d 9c 9h | Kh Jh 8h 5h 2h", "8s 8d Kc | 5s 6s 7d 8c 9d | Qs Qh Qd 3c 3h"], watch=True),
+}
+SEEN = """() => Object.fromEntries([...document.querySelectorAll('.ofc .board3')].map(b => [b.querySelector('header b').textContent, { says: b.querySelector('header').hidden ? null : b.querySelector('header span').textContent, tag: b.querySelector('header em').textContent,
+  rows: [...b.querySelectorAll('.row3')].map(r => ({ tags: [...r.querySelectorAll('p b')].map(e => e.textContent), name: r.querySelector('p span')?.textContent ?? '', dim: r.classList.contains('dusk'), lit: r.classList.contains('lit') })) }]))"""
+END = """() => { const e = document.querySelector('.ofc').cloneNode(true); e.querySelectorAll('.chip3').forEach(x => x.remove()); e.querySelectorAll('[class]').forEach(x => x.setAttribute('class', [...x.classList].sort().join(' '))); const say = x => x.nodeType === 3 ? x.data : `<${x.nodeName} ${[...x.attributes].filter(a => a.value || a.name === 'hidden').map(a => `${a.name}=${a.value}`).sort().join(' ')}>${[...x.childNodes].map(say).join('')}`; return [...e.childNodes].map(say).join('\\n'); }"""
+number = lambda t: int(re.sub(r"[^\d-]", "", t.replace("\u2212", "-")) or 0)
+
+
+async def opened(browser, states, view, calm=False, late=False, clock=True):
+    """The page of the match with states that were made here. Gives (its context, page, a way to send the end)."""
+    import mimetypes
+    from urllib.parse import urlparse
+    w, h = view
+    now = {"state": states["end" if late else "first"]}
+
+    async def files(route):
+        path = urlparse(route.request.url).path
+        f = ROOT / "poker/static" / (path.removeprefix("/static/") if path.startswith("/static/") else "openface.html")
+        await (route.fulfill(body=f.read_bytes(), content_type=mimetypes.guess_type(f.name)[0] or "font/woff2") if f.is_file() else route.fulfill(status=204))
+
+    def socket(ws):
+        now["ws"] = ws
+        ws.on_message(lambda x: json.loads(x)["type"] == "ping" and ws.send(json.dumps({"type": "pong", "t": json.loads(x)["t"], "now": now["state"]["now"]})))
+        ws.send(json.dumps(now["state"]))
+
+    ctx = await browser.new_context(viewport={"width": w, "height": h}, device_scale_factor=2 if w < 900 else 1, reduced_motion="reduce" if calm else "no-preference")
+    await ctx.route("**/*", files)
+    page = await ctx.new_page()
+    page.on("pageerror", lambda e: found.append(f"tale: {e}"))
+    await page.route_web_socket(re.compile("/ws$"), socket)
+    if clock:
+        await page.clock.install()
+    await page.goto("http://table.test/t/" + "x" * 16 + "/openface")
+    if await page.evaluate("document.querySelector('.ofc').hidden"):
+        await page.get_by_role("button", name=re.compile("^Watch ")).click()
+    await page.wait_for_selector(".ofc:visible")
+    await page.evaluate("document.fonts.ready")
+
+    def end():
+        now["state"] = states["end"]
+        now["ws"].send(json.dumps(states["end"]))
+    return ctx, page, end
+
+
+QUIET = "() => !document.getAnimations().some(a => a.playState === 'running' && a.effect.getComputedTiming().duration < 1500)"
+
+
+async def tale(browser, only: str = "") -> str:
+    """Every step of the end, one by one with a clock that stands: the points on the plates and on the tags against tests/ofc_simple.py, no card moved, nothing over a rank, a suit or each other.
+    Then the same end by a tap, a key, less motion, coming late and playing it again, and how long it takes by a real clock."""
+    sys.path.append(str(ROOT / "tests"))
+    import ofc_simple
+    from poker.ofc import show_time
+    steps_seen, took = 0, []
+    for name, how in TALES.items():
+        if only and name != only:
+            continue
+        states = ending(**how)
+        table = next(m for m in states["end"]["openface"]["matches"])
+        hand_, me = table["hand"], states["end"]["you"]["id"]
+        who = ["You" if p["person"] == me else p["name"] for p in hand_["players"]]
+        hands = [[[f["card"] for f in r] for r in p["rows"]] for p in hand_["players"]]
+        want, ends = ofc_simple.told(hands), {}
+        for size, view in SIZES.items():
+            where = f"tale {name} {size}"
+            ctx, page, end = await opened(browser, states, view)
+            await page.wait_for_function(QUIET)
+            before = await page.evaluate(PLACES)
+            await page.clock.pause_at(await page.evaluate("Date.now() + 1000"))
+            steps = await page.evaluate("async h => (await import('/static/ofctell.js')).story(h).steps", {**hand_, "players": [{**p, "result": {**p["result"], "next": 0 if table["over"] else p["result"]["next"]}} for p in hand_["players"]]})
+            left = list(want)
+            end()
+            await page.wait_for_selector(".ofc.over3")
+            total = None
+            for i, x in enumerate(steps):
+                await page.clock.run_for(1 if not i else round(steps[i - 1]["s"] * 1000))
+                if x["at"] == "chips":  # the numbers run
+                    await page.clock.run_for(500)
+                    x["s"] -= .5
+                await page.wait_for_function(QUIET)
+                saw, here = await page.evaluate(SEEN), f"{where} {i} {x['at']} {x['row'] if x['row'] is not None else ''}"
+                if x["at"] in ("row", "extra", "scoop"):
+                    part, row, total = left.pop(0)
+                    if (part, row) != (x["at"], x["row"]):
+                        found.append(f"{here}: {part} {row} was to come")
+                for k, n in enumerate(who):
+                    b, shown = saw[n], sum(number(t) for r in saw[n]["rows"] for t in r["tags"])
+                    if x["at"] == "chips":
+                        if b["says"] is not None and number(b["says"].replace("Even", "0")) != hand_["players"][k]["result"]["net"]:
+                            found.append(f"{here}: {n} has {b['says']}")
+                    elif total and b["says"] is not None and number(b["says"]) != total[k]:
+                        found.append(f"{here}: {n} has {b['says']}, not {total[k]}")
+                    scoop = 0 if left or not want or want[-1][0] != "scoop" else want[-1][2][k] - (want[-2][2][k])
+                    if total and shown + scoop != total[k]:
+                        found.append(f"{here}: the tags of {n} make {shown}, not {total[k] - scoop}")
+                    if x["at"] == "scoop" and scoop > 0 and number(b["tag"]) != scoop:
+                        found.append(f"{here}: {b['tag']} for {scoop}")
+                if total and "You" in who and x["at"] not in ("chips",) and number((await page.inner_text(".sums3 b")).split("\u00d7")[0]) != total[who.index("You")]:
+                    found.append(f"{here}: the middle says {await page.inner_text('.sums3 b')}")
+                after = await page.evaluate(PLACES)
+                if off := max((abs(p - q) for k in before for p, q in zip(before[k], after[k])), default=0):
+                    found.append(f"{here}: a card moves by {off:.2f} px")
+                found.extend(f"{here}: {y}" for y in [*await page.evaluate(ROWS), *await page.evaluate(AROUND)])
+                await page.screenshot(path=OUT / f"tale-{name}-{size}-{i:02}-{x['at']}{'' if x['row'] is None else x['row']}.png")
+                steps_seen += 1
+            await page.clock.run_for(1000)
+            await page.wait_for_function(QUIET)
+            ends[size] = await page.evaluate(END)
+            await page.screenshot(path=OUT / f"tale-{name}-{size}-end.png")
+            if name in ("three", "land", "own-foul") and "You" in who:  # once more, and it stays as it was
+                await page.locator(".sums3").click()
+                await page.get_by_role("button", name="Show it again").click()
+                await page.clock.run_for(900)
+                if await page.evaluate(END) == ends[size]:
+                    found.append(f"{where}: it is not shown again")
+                if not await page.locator(".after:visible").count():
+                    found.append(f"{where}: showing it again hides what one can do")
+                await page.clock.run_for(8000)
+                await page.wait_for_function(QUIET)
+                if await page.evaluate(END) != ends[size]:
+                    found.append(f"{where}: another end after showing it again")
+            await ctx.close()
+            for way in ("tap", "key", "late", "calm") if size in ("phone", "side", "laptop") else ():
+                ctx, page, end = await opened(browser, states, view, calm=way == "calm", late=way == "late")
+                if way != "late":
+                    await page.clock.pause_at(await page.evaluate("Date.now() + 1000"))
+                    end()
+                    await page.wait_for_selector(".ofc.over3")
+                    await page.clock.run_for(1100)
+                    if way == "tap":
+                        await page.locator(".ofc").click(position={"x": view[0] // 2, "y": 80})
+                    elif way == "key":
+                        await page.keyboard.press("Enter")
+                    else:
+                        if moving := await page.evaluate("() => document.getAnimations().filter(a => !(a instanceof CSSTransition) || a.transitionProperty !== 'opacity' && !/color/.test(a.transitionProperty)).map(a => `${a.transitionProperty ?? a.animationName ?? 'animate'} of ${a.effect.target.className}`)"):
+                            found.append(f"{where}: with less motion there still moves {moving}")
+                        await page.clock.run_for(8000)
+                await page.wait_for_function(QUIET)
+                if await page.evaluate(END) != ends[size]:
+                    (OUT / f"end-{name}-{size}-{way}.txt").write_text(await page.evaluate(END) + "\n" + ends[size])
+                    found.append(f"{where}: another end by {way}")
+                if not await page.locator(".after").is_visible():
+                    found.append(f"{where}: nothing to do after {way}")
+                await ctx.close()
+        ctx, page, end = await opened(browser, states, SIZES["laptop"], clock=False)
+        await page.wait_for_function(QUIET)
+        await page.evaluate("""() => { window.took = new Promise(done => { let from; const see = () => { const over = document.querySelector('.ofc.over3'), f = document.querySelector('.after'); if (over) from ??= performance.now(); if (over && !f.hidden && f.style.visibility !== 'hidden') done(performance.now() - from); else requestAnimationFrame(see); }; see(); }); }""")
+        end()
+        ms, given = await page.evaluate("window.took"), show_time(hand_) * 1000
+        given -= 700 * bool(table["over"] and any(p["result"]["next"] for p in hand_["players"]))
+        took.append(f"{name} {ms / 1000:.1f} s")
+        if not -60 < ms - given < 500:
+            found.append(f"tale {name}: takes {ms:.0f} ms, {given:.0f} were counted")
+        await ctx.close()
+    return f"{steps_seen} steps measured. By a real clock: {', '.join(took)}"
+
+
 async def main(a) -> int:
     base, failed = f"http://127.0.0.1:{a.port}", 0
     with tempfile.TemporaryDirectory(dir=OUT) as folder:
@@ -533,10 +746,17 @@ async def main(a) -> int:
             async with async_playwright() as pw:
                 browser = await pw.chromium.launch()
                 try:
-                    for i, step in enumerate(a.steps or ["rows", "table", "three", "alone"]):
+                    for i, step in enumerate(a.steps or ["rows", "tale", "table", "three", "alone"]):
                         if step.startswith("rows"):
                             try:
                                 print(step, "ok:", await rows(browser, step[5:]))  # rows:foul for one kind of them
+                            except Exception:
+                                failed += 1
+                                print(step, "FAILED", traceback.format_exc()[-1500:])
+                            continue
+                        if step.startswith("tale"):
+                            try:
+                                print(step, "ok:", await tale(browser, step[5:]))
                             except Exception:
                                 failed += 1
                                 print(step, "FAILED", traceback.format_exc()[-1500:])
@@ -564,7 +784,7 @@ async def main(a) -> int:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("steps", nargs="*", metavar="rows[:scene]|table|three|alone")
+    ap.add_argument("steps", nargs="*", metavar="rows[:scene]|tale[:hand]|table|three|alone")
     ap.add_argument("--out", default=str(Path.home() / "data/mixed-games/shots/ofc/side"))
     ap.add_argument("--port", type=int, default=free_port())
     args = ap.parse_args()

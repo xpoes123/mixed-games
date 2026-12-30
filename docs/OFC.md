@@ -62,7 +62,9 @@ same hand without one. Royalties and Fantasyland count. What each was is shown o
 - Set appears only when it can be pressed, where the hand was. The card left over says "Goes away".
 - Nothing on the table changes its place or size from the first card of a hand to its end, also when the match is over: `layout()` keeps the room for the result, and for the buttons of a match (`under`), free from the start. Fantasyland has its sizes for the whole hand too.
 - A tag lies in the gap below its row and never over a rank or a suit; 11 px at least on a phone, 13 on a large screen. Both are measured by the checks.
-- The end is told from the back row to the front one, as `PACE` says. The table of points opens with a tap on the result.
+- The end is told in steps, `story()` in static/ofctell.js: a foul first, with the rows that broke the order; then front, middle and back, the hands beside each other, who won, and in gold the royalties; a scoop; Fantasyland; what the points are worth; the chips.
+  Every tag says what a row brought against all the others together, so with three the numbers of a player still add up to their points. Only what happens takes time: about 4 s for a plain hand, 7 s at most, and `show_time` in `poker/ofc.py` counts the same. A tap or a key goes to the end.
+- The table of points opens with a tap on the result, and from there the end can be shown again.
 
 ## Matches
 The usual way to play open-face here. At the poker table itself (host setting `ofc`) it is off in a new table and in all three presets, and the host may switch it on.
@@ -87,4 +89,4 @@ Several hands in a row for two or three, beside the poker game and on a page of 
 - The deck is sealed as in every game: `seals` before the first card, 52 or 54 of them, and the page checks every card it is shown. A thrown away card stays sealed.
 
 ## Checks
-`tests/test_ofc.py` (rules, payments, table; `tests/ofc_simple.py` is a second scorer that tries every card for a joker), `tests/test_privacy_ofc.py`, `tools/check_ofc.py` (pictures, five sizes). For matches `tests/test_openface.py`, `tests/test_privacy_openface.py` and `tools/check_openface.py`.
+`tests/test_ofc.py` (rules, payments, table; `tests/ofc_simple.py` is a second scorer that tries every card for a joker), `tests/test_privacy_ofc.py`, `tools/check_ofc.py` (pictures, five sizes). For matches `tests/test_openface.py`, `tests/test_privacy_openface.py` and `tools/check_openface.py`, where `tale` goes through the end of a hand step by step.
