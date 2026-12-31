@@ -25,7 +25,7 @@ def test_headers_on_every_answer(s):
     host = Player(s).create()
     c = f"/api/t/{host.code}"
     cases = [
-        ("GET", "/", None, ORIGIN, 200), ("GET", f"/t/{host.code}", None, ORIGIN, 200), ("GET", "/static/app.js", None, ORIGIN, 200),
+        ("GET", "/", None, ORIGIN, 200), ("GET", "/about", None, ORIGIN, 200), ("GET", f"/t/{host.code}", None, ORIGIN, 200), ("GET", "/static/app.js", None, ORIGIN, 200),
         ("GET", "/static/app.css", None, ORIGIN, 200), ("GET", "/static/nope", None, ORIGIN, 404), ("GET", "/static/%2e%2e/server.py", None, ORIGIN, 404),
         ("GET", "/static/", None, ORIGIN, 404), ("GET", "/nope", None, ORIGIN, 404), ("GET", "/api", None, ORIGIN, 404), ("GET", "/docs", None, ORIGIN, 404),
         ("GET", "/redoc", None, ORIGIN, 404), ("GET", "/openapi.json", None, ORIGIN, 404), ("GET", c, None, ORIGIN, 200), ("GET", c + "/ws", None, ORIGIN, 404),

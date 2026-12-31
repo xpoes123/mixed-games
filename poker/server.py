@@ -1261,6 +1261,10 @@ def create_app(config: Config) -> Harden:
     async def page():
         return FileResponse(STATIC / "index.html")
 
+    @app.get("/about")
+    async def about():
+        return FileResponse(STATIC / "about.html")
+
     @app.get("/t/{code}/{beside}")
     async def beside_page(beside: str):
         """The page of a game beside the table (beside.py), the same for every code, like the table's own. It has the table's socket."""

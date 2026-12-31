@@ -51,7 +51,7 @@ LOOK = """(form)=>{const E=[],box=e=>e.getBoundingClientRect(),root=document.que
   if(getComputedStyle(e).display!=='inline'&&e.scrollWidth>e.clientWidth+1&&!e.matches('.pl'))E.push('cut off: '+name(e));if(r.left<-1||r.right>innerWidth+1)E.push('off the side: '+name(e))}
  if(document.documentElement.scrollWidth>innerWidth||(e=>e.scrollWidth>e.clientWidth+1)(form?root:document.querySelector('#gate')))E.push('scrolls sideways');
  if(!form){const cross=(a,b)=>{const p=box(a),q=box(b);return Math.min(p.right,q.right)-Math.max(p.left,q.left)>3&&Math.min(p.bottom,q.bottom)-Math.max(p.top,q.top)>4},text=e=>{const r=document.createRange();r.selectNodeContents(e);return {getBoundingClientRect:()=>r.getBoundingClientRect()}};
-  const L=[...root.querySelectorAll('.pl,.in :is(.t,.s),.new h1,.terms,.chip,.yourname,.row,.pair2 .btn')].filter(seen).map(e=>[name(e),e.matches('.t,.s,h1')?text(e):e]);const end=root.querySelector('.tbl .end');if(end&&seen(end))L.push(['End of the table',text(end)]);
+  const L=[...root.querySelectorAll('.pl,.in :is(.t,.s),.new h1,.terms,.chip,.yourname,.row,.pair2 .btn,.about')].filter(seen).map(e=>[name(e),e.matches('.t,.s,h1')?text(e):e]);const end=root.querySelector('.tbl .end');if(end&&seen(end))L.push(['End of the table',text(end)]);
   for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++)if(cross(L[i][1],L[j][1]))E.push(`${L[i][0]} lies over ${L[j][0]}`)}
  return E}"""
 
@@ -83,7 +83,7 @@ def one(pw, size, out):
                 return route.fulfill(**(answer(posted) if answer else {"json": {"code": "new"}}))
             if path.startswith("/api/t/t"): return route.fulfill(json=tables[int(path[8:])])
             if path.startswith("/api/"): return route.fulfill(status=404, json={"error": "not_found"})
-            route.fulfill(body=(STATIC / "index.html").read_text() if path == "/" else "<p>table</p>", content_type="text/html")
+            route.fulfill(body=(STATIC / "index.html").read_text() if path == "/" else (STATIC / "about.html").read_text() if path == "/about" else "<p>table</p>", content_type="text/html")
         c.route("**/*", serve)
         g.goto("http://table.test/")
         g.wait_for_function("()=>!document.querySelector('#s-create').matches('.wait,[hidden]')&&/ [\\d.]+\\//.test(document.querySelector('#open').textContent)")
@@ -202,6 +202,23 @@ def one(pw, size, out):
             g.wait_for_timeout(300)
             g.screenshot(path=out / f"{size}-{name}.png")
             need(g.locator("dialog[open]").count() == 1, f"{name}: no question")
+            g.context.close()
+
+        # About: from the first visit's page and from one with eight tables, a page of words that fits, and the way back
+        for world in ("none", "eight"):
+            g, posted = page(world)
+            g.locator("#s-create .about").click()
+            g.wait_for_url("**/about")
+            g.evaluate("document.fonts.ready")
+            need(g.locator("li").count() >= 20 and "David" in g.inner_text(".who"), "about: the words are not there")
+            for wrong in g.evaluate("""()=>{const E=[];if(document.documentElement.scrollWidth>innerWidth)E.push('scrolls sideways');
+              for(const e of document.querySelectorAll('a')){const r=e.getBoundingClientRect();if(e.matches('.btn')&&(r.height<43.5||r.width<43.5))E.push('small: '+e.innerText);if(r.left<0||r.right>innerWidth)E.push('off the side: '+e.innerText)}
+              for(const e of document.querySelectorAll('h1,h2,li,p')){const r=e.getBoundingClientRect();if(r.left<0||r.right>innerWidth+1||e.scrollWidth>e.clientWidth+1)E.push('cut off: '+e.innerText.slice(0,40))}return E}"""): need(False, f"about: {wrong}")
+            if world == "none":
+                g.screenshot(path=out / f"{size}-about.png")
+                g.screenshot(path=out / f"{size}-about-all.png", full_page=True)
+            g.locator(".who .btn").click()
+            g.wait_for_url("http://table.test/")
             g.context.close()
     except Exception as e:  # noqa: BLE001
         bad.append(f"{type(e).__name__} {str(e)[:400]}")
