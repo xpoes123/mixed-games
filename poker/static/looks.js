@@ -64,8 +64,8 @@ return[...all,...merry(fun.CLOTHS)].map(c=>({...c,draw:(w,h,s,close)=>{tight=clo
 
 /* ---------- the rail, the room, the plates ---------- */
 const RAILS=[{id:'black',name:'Original, black leather',c:'#202329',e:'#5a5f69'},{id:'brown',name:'Brown leather',c:'#4a2c1d',e:'#855a40'},{id:'tan',name:'Tan leather',c:'#7d5433',e:'#a37850'},{id:'wine',name:'Wine leather',c:'#4d101b',e:'#97404f'},{id:'walnut',name:'Walnut',c:'#5d3920',e:'#94643f',wood:1},...merry(fun.RAILS)];
-const ROOMS=[['black','Black','#0b0c0e'],['grey','Grey','#1c1e22'],['navy','Navy','#0c1424'],['brown','Brown','#1a120d'],['teal','Deep green','#07201f'],['plum','Plum','#190f20']];
-const PLATES=[['black','Black','#141518'],['grey','Grey','#2b2e34'],['navy','Navy','#14203a'],['brown','Brown','#2c1c13'],['wine','Wine','#35121a']];
+const ROOMS=[['black','Black','#0b0c0e'],['grey','Gray','#1c1e22'],['navy','Navy','#0c1424'],['brown','Brown','#1a120d'],['teal','Deep green','#07201f'],['plum','Plum','#190f20']];
+const PLATES=[['black','Black','#141518'],['grey','Gray','#2b2e34'],['navy','Navy','#14203a'],['brown','Brown','#2c1c13'],['wine','Wine','#35121a']];
 /** The rail around a felt of w by h, T wide, as a drawing that starts T outside of it. Leather and wood are padded: lighter along the middle, with a dark seam at the cloth, so a dark rail is an edge on a dark cloth too. */
 export function railOf(w, h, id = cfg.rail, T = 15) {
   const r = RAILS.find(x => x.id == id), W = w + 2 * T, H = h + 2 * T, g = (i, c, t, o = 1) => `<rect x="${i}" y="${i}" width="${W - 2 * i}" height="${H - 2 * i}" rx="${Math.min(W, H) / 2 - i}" fill="none" stroke="${c}" stroke-width="${t}" stroke-opacity="${o}"/>`;

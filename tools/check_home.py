@@ -17,7 +17,7 @@ from poker.presets import LIST, PRESETS  # noqa: E402
 STATIC, OUT = ROOT / "poker/static", Path.home() / "data/mixed-games/shots/home"
 SIZES = ["360x560", "390x664", "740x360", "820x1100", "1366x768", "1920x1080", "2560x1440"]
 DAY, NOW = 86_400_000, time.time() * 1000
-TYPES = {"js": "text/javascript", "css": "text/css", "svg": "image/svg+xml", "woff2": "font/woff2", "png": "image/png"}
+TYPES = {"js": "text/javascript", "css": "text/css", "svg": "image/svg+xml", "woff2": "font/woff2", "png": "image/png", "jpg": "image/jpeg", "mp4": "video/mp4"}
 
 
 def table(title, names=(), here=0, begun=True, game="plo", ago=0, hosting=True, status="member", blinds=(5, 10), cents=False, **more):
@@ -210,14 +210,15 @@ def one(pw, size, out):
             g.locator("#s-create .about").click()
             g.wait_for_url("**/about")
             g.evaluate("document.fonts.ready")
-            need(g.locator("li").count() >= 20 and "David" in g.inner_text(".who"), "about: the words are not there")
+            need(g.locator("figure").count() >= 10 and "David" in g.inner_text("footer"), "about: the words are not there")
+            need(all((STATIC.parent / u.lstrip("/")).is_file() for u in g.eval_on_selector_all("video,img", "L => L.flatMap(e => [e.getAttribute('src'), e.getAttribute('poster')]).filter(Boolean)")), "about: a clip or a picture is missing")  # this Chromium plays no h264, so the files are looked for
             for wrong in g.evaluate("""()=>{const E=[];if(document.documentElement.scrollWidth>innerWidth)E.push('scrolls sideways');
-              for(const e of document.querySelectorAll('a')){const r=e.getBoundingClientRect();if(e.matches('.btn')&&(r.height<43.5||r.width<43.5))E.push('small: '+e.innerText);if(r.left<0||r.right>innerWidth)E.push('off the side: '+e.innerText)}
-              for(const e of document.querySelectorAll('h1,h2,li,p')){const r=e.getBoundingClientRect();if(r.left<0||r.right>innerWidth+1||e.scrollWidth>e.clientWidth+1)E.push('cut off: '+e.innerText.slice(0,40))}return E}"""): need(False, f"about: {wrong}")
+              for(const e of document.querySelectorAll('a')){const r=e.getBoundingClientRect();if(e.matches('nav a')&&(r.height<43.5||r.width<43.5))E.push('small: '+e.innerText);if(r.left<0||r.right>innerWidth)E.push('off the side: '+e.innerText)}
+              for(const e of document.querySelectorAll('h1,h2,figcaption,p')){const r=e.getBoundingClientRect();if(r.left<0||r.right>innerWidth+1||e.scrollWidth>e.clientWidth+1)E.push('cut off: '+e.innerText.slice(0,40))}return E}"""): need(False, f"about: {wrong}")
             if world == "none":
                 g.screenshot(path=out / f"{size}-about.png")
                 g.screenshot(path=out / f"{size}-about-all.png", full_page=True)
-            g.locator(".who .btn").click()
+            g.locator("footer nav a").click()
             g.wait_for_url("http://table.test/")
             g.context.close()
     except Exception as e:  # noqa: BLE001

@@ -3837,7 +3837,7 @@ class Table(HouseTable, OfcTable, WatchTable, EveningTable, MenuTable, BuyTable,
         self._see_pay(now, told=False)  # the cards were seen all the same
         self._round_check(now)
         self._between(now)
-        self._say(now, "The hand was cancelled and all bets returned")
+        self._say(now, "The hand was canceled and all bets returned")
 
     # --- time ---
 

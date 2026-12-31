@@ -813,7 +813,7 @@ const KEYS = [
   ["Open-face", [["1 2 3", "Into the front, middle or back"], ["\u2190 \u2192", "Pick a card"], ["\u232b", "Take the last one back"], ["Enter", "Set them"]]],
   ["You", [["1 2", "Sit down or pass, when you waited and a seat is free"], ["Shift O", "Sit out, or back in"], ["Shift B", "Add chips"], ["Shift F", "Start or propose a flip"], ["Shift M", "Move to another device"], ["Shift X", "Leave"]]],
   ["Hand history", [["\u2191 \u2193", "Hand above or below"], ["\u2190 \u2192", "Step by step"], ["F", "Filters"]]],
-  ["Look and sound", [["M", "Sound on or off"], ["G B X", "Felt, card back, card style"], ["Shift G", "Felt colour"], ["D", "Two or four suit colours"], ["U", "Chips or big blinds"]]],
+  ["Look and sound", [["M", "Sound on or off"], ["G B X", "Felt, card back, card style"], ["Shift G", "Felt color"], ["D", "Two or four suit colors"], ["U", "Chips or big blinds"]]],
   ["Host", [["Shift A", "Approve the first request"], ["Shift D", "Decline it"], ["Shift S", "Start, pause or resume"], ["M", "Manage a player: Shift T, then M"]]],
 ];
 /** Keys of what the host has switched off are not in the list. */

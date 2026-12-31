@@ -20,7 +20,7 @@ const keep = (L) => { try { localStorage.setItem(KEEP, JSON.stringify(L.slice(0,
 /** All lists for this table, without the games that have too few cards for who is here. */
 export function lists(s) {
   const n = s.people.filter((p) => !p.left).length, liked = Object.entries(s.likes?.games || {}).filter(([, k]) => k > 1).slice(0, LIKED).map(([g]) => g);
-  return [{ name: ALL, games: Object.keys(GAMES) }, ...READY.map(([name, games]) => ({ name, games })), ...(liked.length ? [{ name: "Favourites", games: liked, title: "What more than one person here has starred" }] : []), ...saved()]
+  return [{ name: ALL, games: Object.keys(GAMES) }, ...READY.map(([name, games]) => ({ name, games })), ...(liked.length ? [{ name: "Favorites", games: liked, title: "What more than one person here has starred" }] : []), ...saved()]
     .map((x) => ({ ...x, games: x.games.filter((g) => playersOf(recipeOf(g)) >= n) })).filter((x) => x.games.length);
 }
 /** What the games that are on are called, or nothing. */
@@ -53,7 +53,7 @@ export function mountLists(send, now, changed) {
       e.preventDefault();
       const said = name.value.trim();
       if (!said) return;
-      if (READY.some(([n]) => n === said) || said === ALL || said === "Favourites") { error.textContent = "There is a list with that name."; return; }
+      if (READY.some(([n]) => n === said) || said === ALL || said === "Favorites") { error.textContent = "There is a list with that name."; return; }
       if (!keep([...saved().filter((x) => x.name !== said), { name: said, games, names }])) { error.textContent = "This browser does not keep it."; return; }
       d.close(); changed();
     };

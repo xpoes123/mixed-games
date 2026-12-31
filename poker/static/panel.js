@@ -63,7 +63,7 @@ export const WHY = {
   flip_open: "A flip is already on.", flip_too_big: "A flip needs 2 connected players with chips, and one with that many.", no_flip: "The flip is already over.",
   flip_short: "You have no chips for a flip.", flip_wait: "After a flip, also a failed one, the table first plays an orbit. The host can start one any time.", flip_nobody: "They have no chips now, or are not connected.",
   below_bought_in: "You have already bought in more than that.", own_limit: "That is past your limit. You can change it in the ledger.",
-  limit_in_play: "You are playing for more than that now. Lower it afterwards.", side_stale: "The host has changed the side game. Look again.",
+  limit_in_play: "You are playing for more than that now. Lower it afterward.", side_stale: "The host has changed the side game. Look again.",
   craps_open: "There is a craps table already.", craps_full: "The bank cannot cover more on that.",
   comes_back: "They come back with what they left with. Let them buy in new first.",
   rebuy_waits: "The chips you asked for would go past that. Take that back first.", no_request: "That request is gone.", no_person: "They are no longer at the table.",

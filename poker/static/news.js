@@ -18,8 +18,8 @@ export const NEWS = [
     "Turn off Every time I get the button and you are asked again",
   ] },
   { id: "2026-12-29w", date: "December 29", lines: [
-    "Red or black: turn on Every hand and your colour stays in",
-    "The table now sees each bet at once: who, which colour, how much",
+    "Red or black: turn on Every hand and your color stays in",
+    "The table now sees each bet at once: who, which color, how much",
     "Tap the empty board to take the other side",
   ] },
   { id: "2026-12-29v", date: "December 29", lines: [
@@ -88,7 +88,7 @@ export const NEWS = [
   ] },
   { id: "2026-12-29g", date: "December 29", lines: [
     "Sell a look: tap your card, name a price, all see it",
-    "Red or black flop: tap the empty board and pick a colour",
+    "Red or black flop: tap the empty board and pick a color",
     "Pick your next game, or mark your draw, ahead of time",
   ], host: [
     "Red or black is off: Settings, Host, Extras",

@@ -257,7 +257,7 @@ def games_list(p, label, games):
             p.need(nights.last.inner_text().startswith("Our Friday") and nights.last.get_attribute("aria-pressed") == "true", "the list is not saved")
             line.get_by_role("button", name="Delete list").click(); g.wait_for_timeout(200)
             p.need(not nights.filter(has_text="Our Friday").count(), "a deleted list is there")
-            nights.filter(has_text="Favourites").click(); g.wait_for_timeout(300)
+            nights.filter(has_text="Favorites").click(); g.wait_for_timeout(300)
             p.need(s.t.docket_view() == ["nlhe", "tictac"], f"favourites: {s.t.docket_view()}")
             line.get_by_role("button", name="Undo").click(); g.wait_for_timeout(300)
             if label == "3":

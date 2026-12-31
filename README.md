@@ -15,4 +15,4 @@ Read how the deck is shuffled and dealt in `poker/`, and run the tests yourself:
 
 ## Credits
 
-Sounds are mixed from free recordings listed in `design/sounds/CREDITS.md`; those recordings belong to their makers and are not ours to license. The font is Overpass, under the licence in `design/fonts/`.
+Sounds are mixed from free recordings listed in `design/sounds/CREDITS.md`; those recordings belong to their makers and are not ours to license. The font is Overpass, under the license in `design/fonts/`.

@@ -84,7 +84,7 @@ export function settingsView(send, now, go, keysOpen) {
   };
   const usualCost = () => (amount(big.value) || 10) * 2;
   const cardRow = extra("Bounty card", "Win with the card named before the hand: each player pays you.", named), streakRow = extra("Hot streak", "Each player pays for the third win in a row, twice as much for the fourth, and so on.", streak);
-  const colourRow = extra("Red or black", "Before the flop, players may bet on the colour of most of it.", colour, "For a pick");
+  const colourRow = extra("Red or black", "Before the flop, players may bet on the color of most of it.", colour, "For a pick");
   const flipRow = extra("Flips", "All in without looking. A player's flip needs a majority, and an orbit since the last.");
   const sides = [["off", "Off"], ["stand", "Stand-up"], ["squid", "Squid"]].map(([id, label]) => [el("input", { type: "radio", name: "set-side", value: id }), label]);
   const side = () => sides.find(([r]) => r.checked)?.[0].value || "off", costField = field("", cost);

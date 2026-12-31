@@ -200,7 +200,7 @@ const PART = { high: " for high", low: " for low", omaha: " in Omaha", draw: " i
 const using = (w) => `${made(w.hand)}${PART[w.half] || ""}`;
 /** How it ended, in one line. you: hand.me is the person reading. */
 export function result(f, you = true) {
-  if (f.void) return "Cancelled, bets returned";
+  if (f.void) return "Canceled, bets returned";
   if (!f.done) return "The end was not seen";
   const best = f.wins[0]?.hand ? using(f.wins[0]) : "", seats = [...new Set(f.wins.map((w) => w.seat))];
   const who = listed(seats.map((s) => seatOf(f.players, s).name));
@@ -1005,7 +1005,7 @@ export function mountReview(root, { code, art: drawings, unit = () => "chips", e
     const sides = el("p", "rv-price", v.pays.map((p) => payText(p, v)).join(". "));
     caption.setAttribute("aria-live", "polite");
     const jumps = [["Start", () => 0], ...(f.states.some((s) => s.type === "board" || s.type === "gap" && s.board.length)
-      ? isSquare(hand.game) ? [["Corners", () => street(4)], ...(draw < 0 ? [] : [["Draw", () => draw]]), ...(isWide(hand.game) ? [["Sides", () => street(12)], ["Middle", () => street(16)]] : [["Edges", () => street(8)], ["Centre", () => street(9)]]), ...(second < 0 ? [] : [["2nd", () => second]])] : [["Flop", () => street(3)], ...(draw < 0 ? [] : [["Draw", () => draw]]), ["Turn", () => (dice ? thrown(1) : street(4))], ["River", () => (dice ? thrown(2) : street(5))], ...(second < 0 ? [] : [["2nd", () => second]])] : []), ["End", end]].map(([label, n]) => {
+      ? isSquare(hand.game) ? [["Corners", () => street(4)], ...(draw < 0 ? [] : [["Draw", () => draw]]), ...(isWide(hand.game) ? [["Sides", () => street(12)], ["Middle", () => street(16)]] : [["Edges", () => street(8)], ["Center", () => street(9)]]), ...(second < 0 ? [] : [["2nd", () => second]])] : [["Flop", () => street(3)], ...(draw < 0 ? [] : [["Draw", () => draw]]), ["Turn", () => (dice ? thrown(1) : street(4))], ["River", () => (dice ? thrown(2) : street(5))], ...(second < 0 ? [] : [["2nd", () => second]])] : []), ["End", end]].map(([label, n]) => {
       const b = button("rv-jump", label, go(n));
       b.disabled = n() < 0;
       if (label === "2nd") b.setAttribute("aria-label", "Second board");

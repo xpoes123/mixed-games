@@ -3,8 +3,8 @@ import { CHOICES, FACES, FUN, ORIGINAL, PARTS, SETS, backOf, calm, canMove, cfg,
 import { KS, chipTop } from "./table.js";
 
 const GROUPS = {
-  Table: [["cloth", "Felt"], ["felt", "Felt colour"], ["rail", "Rail"], ["room", "Room"]],
-  Cards: [["pat", "Card back"], ["back", "Back colour"], ["face", "Cards"], ["deck", "Suit colours"]],
+  Table: [["cloth", "Felt"], ["felt", "Felt color"], ["rail", "Rail"], ["room", "Room"]],
+  Cards: [["pat", "Card back"], ["back", "Back color"], ["face", "Cards"], ["deck", "Suit colors"]],
   "Chips and seats": [["chips", "Chips"], ["plate", "Name plates"]],
 };
 const chip = (set, value, r = 20) => `<svg viewBox="${-r} ${-r} ${2 * r} ${2 * r}">${chipTop(KS.find((k) => k[0] === value), r, 12, false, set)}</svg>`;

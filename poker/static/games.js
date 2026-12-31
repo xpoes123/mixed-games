@@ -12,7 +12,7 @@ export const TYPES = [["one", "One winner"], ["two", "Halves"], ["three", "Third
 /** Where a game stands when one is picked: always in this order, whatever is on or played most, so that a finger finds it again. With a full list each kind fills whole rows of four. */
 export const KINDS = [["one", "One pot"], ["split", "Split pot"], ["draw", "Draw"], ["board", "Board"], ["own", "Yours"], ["bank", "Bank"]];
 export const kindOf = (f) => (["bank", "rows"].includes(f.type) ? "bank" : f.board !== "row" || f.act === "die" ? "board" : f.parts.length < 2 ? "one" : f.act === "draw" ? "draw" : "split");
-export const STEPS = { cards: ["", 1], one: ["", 0], bid: ["Bid", 0], pick: ["Pick", 1], flop: ["Flop", 1], turn: ["Turn", 1], river: ["River", 1], corners: ["Four corners", 1], edges: ["Four edges", 1], centre: ["The centre", 1],
+export const STEPS = { cards: ["", 1], one: ["", 0], bid: ["Bid", 0], pick: ["Pick", 1], flop: ["Flop", 1], turn: ["Turn", 1], river: ["River", 1], corners: ["Four corners", 1], edges: ["Four edges", 1], centre: ["The center", 1],
   corners4: ["Four corners", 1], sides4: ["The eight between them", 1], middle4: ["The middle four", 1], all: ["The whole board", 1], die1: ["A die", 1], die2: ["A second die", 1], away: ["Throw one away", 0], away2: ["Throw two away", 0], split: ["Split them", 0], draw: ["Draw", 0], pass3: ["Pass 3", 0], pass2: ["Pass 2", 0], pass1: ["Pass 1", 0] }; // 1: then a round of betting
 const BACC = "Aces 1, tens and pictures 0, only the last digit counts. 9 is the best.", JACK = "Aces 1 or 11, pictures 10. 21 is the best, over 21 is bust.";
 export const PARTS = { // name, how it is won, how many of your cards play it, are those drawn open
