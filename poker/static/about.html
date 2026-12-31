@@ -12,8 +12,8 @@
 <body>
 <main>
   <header>
-    <h1>About this table</h1>
-    <p>This is a poker table for home games. You start a table and send your friends the link. They tap it and sit down. There are no accounts and nothing to install, and it's play chips only.</p>
+    <h1>Have the full home game experience online</h1>
+    <p>We built this to host home games online, with more than the basic games. You start a table and send your friends the link. They tap it and sit down. There are no accounts and nothing to install, and it's play chips only.</p>
     <p>Most poker sites deal Hold'em and Omaha. This one deals 28 games, plus all the stuff you'd normally only do around a real table. Here's some of it.</p>
   </header>
 
@@ -42,6 +42,7 @@
       </figure>
     </div>
     <p>There's also the whole 8-game mix, PLO with 5 or 6 cards, Big O, Drawmaha, Crayfish, where two dice knock cards off the board, and Team PLO, where the player across from you is your partner. Dealer's choice works by hand or by orbit. You can build your own game, name it and save it.</p>
+    <p>Want a game that isn't here? <a href="mailto:jiangdavid144@gmail.com">Email me</a> and I'll add it.</p>
   </section>
 
   <section>
@@ -87,15 +88,23 @@
   </section>
 
   <section>
-    <h2>Money and cheating</h2>
-    <p>Every deck is sealed before the deal, and your browser checks the seals after the hand. Nobody can swap a card once the hand has started.</p>
-    <p>The ledger always adds up to zero, and at the end of the night it tells you who pays whom. Every hand is saved, so you can go back through them later. The host approves everyone who sits down. If you're short a player, there are bots.</p>
+    <h2>Cheating</h2>
+    <p>Your browser is only ever sent the cards you're allowed to see. Other players' cards aren't hidden somewhere on the page. They aren't there at all, so no extension or script can read them. That goes for the host too, and for anyone watching.</p>
+    <p>Folded and mucked hands stay private, in the hand history too. When a hand ends, the deck and every card that was never shown are erased. Cards never go into a log.</p>
+    <p>The shuffle uses the server's own randomness, with no seed that could be guessed or replayed. Before the deal, the server publishes a seal for each of the 52 cards. Every card you see comes with the key to its seal, and your browser checks it. The dice in Crayfish and dice bombs are sealed the same way.</p>
+    <p>That proves the deck wasn't changed after the deal. It doesn't prove the server didn't look at it, so on that part you're trusting me.</p>
+    <p>The bots play from what their own seat is sent and nothing else. Nobody gets in without the host saying yes, and anyone the host removes is disconnected right away.</p>
+  </section>
+
+  <section>
+    <h2>Money</h2>
+    <p>The ledger always adds up to zero, and at the end of the night it tells you who pays whom. Every hand is saved, so you can go back through them later. If you're short a player, there are bots.</p>
   </section>
 
   <footer>
     <h2>Who made this</h2>
-    <p>I'm David Jiang, a software engineer in New York. I built this table. It's free and it has no ads.</p>
-    <p>More of what I make is at <a href="https://djiang.xyz" rel="noopener">djiang.xyz</a>.</p>
+    <p>I'm David Jiang, a software engineer in New York. It's free and it has no ads.</p>
+    <p>If you want a game added, or something is broken, email me at <a href="mailto:jiangdavid144@gmail.com">jiangdavid144@gmail.com</a>. More of what I make is at <a href="https://djiang.xyz" rel="noopener">djiang.xyz</a>.</p>
     <nav><a href="/">Start a table</a></nav>
   </footer>
 </main>
